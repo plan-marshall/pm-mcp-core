@@ -1296,10 +1296,11 @@ resumable cut.
 
 `SweepStep` declares two kinds of selection. `PENDING_ENTRY_RECORDS` and `FILESYSTEM_RESIDUE` select from the end of
 the item itself (`END_EVIDENCE`): the entry's record or the item's end evidence decides, whatever its age. The residue
-steps of the stores and `ROTATED_AUDIT_FILES` select by retention (`RETENTION`): the item's end must be positively
-evidenced — a closed finding, an answered question, a closed decision, a cached screen verdict, a recorded task row, a
-closed queue task, a settled job, a rotated file's checkpoint — and the instant the store recorded that end must be
-older than the step's window. A row whose evidence or instant cannot be read is kept; an unknown resolution of an
+steps of the stores, `ROTATED_AUDIT_FILES` and `RETIRED_LESSON_BODIES` select by retention (`RETENTION`): the item's
+end must be positively evidenced — a closed finding, an answered question, a closed decision, a cached screen verdict, a
+recorded task row, a closed queue task, a settled job, a rotated file's checkpoint, a lesson's recorded retirement —
+and the instant the store recorded that end must be older than the step's window. A row whose evidence or instant
+cannot be read is kept; an unknown resolution of an
 identified finding, a decision-log line without a `decision_id`, or a malformed line that skips its whole store is
 counted `skipped_no_evidence`. A row with end evidence but no recorded instant is never selected.
 link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027] records the
@@ -1320,6 +1321,17 @@ scope still lists: a closed queue task its scope's `active_tasks` still lists is
 epic is kept with its archived plan or epic. A job record whose job-private directory still exists is kept as well,
 counted in the report, and the filesystem step removes the directory. Every removal hands its audit record over before
 the record file is deleted, so a failing audit sink leaves the record in place.
+
+`RetiredLessonBodiesSweep` implements `RETIRED_LESSON_BODIES` and `ResidueLister` with the `RETENTION` selection
+(ADR `runtime-start/035`): a lesson resolved `found` with a verified digest, retired, unclaimed and with a non-blank
+body is selected exactly when its recorded `retired.at` lies before the run instant less
+`retention.retired_lesson_bodies_days`; an active, claimed or unreadable lesson, a lesson whose digest is unverified
+and a lesson at or inside the boundary is kept. The listing names each removal as `retired_lesson_body` with the
+evidence `retired at <at> (<verdict>)`; the run re-judges each candidate under the lesson store lock over the same
+evidence, removes only the body (a blank body, the front matter and the file staying, the digest entry consistent and
+the lesson resolving `empty_shell`), each removal in its own transaction with one `technical_residue_removed` audit
+record and one `PM_RUNTIME-44` log record. A body removed once is not listed or removed again and the next pass
+reports it as done.
 
 `FilesystemResidueSweep` implements `FILESYSTEM_RESIDUE` (daemon store directories of a write-set digest no longer the
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary

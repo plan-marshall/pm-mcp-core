@@ -1,0 +1,56 @@
+= ADR 035: The Retired-Lesson-Bodies Step Selects by the Recorded Retirement
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The periodic sweep removes the body of a retired lesson after `retention.retired_lesson_bodies_days`, whatever the
+verdict, keeping the front matter and the file (Store Schemas § Lesson Record, Retirement; Evidence-Based Removal
+Sweeps). It is a step of the `RETENTION` kind of `SweepStep` that PLAN-CL-29's ADR runtime-start/027 records: the
+selection must rest on positive end evidence and a recorded instant older than the window, never on a file's age, and
+it must follow the list-apply contract of ADR runtime-start/028.
+
+== Decision
+
+`RetiredLessonBodiesSweep` implements `SweepStep` (name `RETIRED_LESSON_BODIES`) and `ResidueLister` with the
+`RETENTION` selection:
+
+* The positive end evidence is the recorded `retired` block of a lesson resolved `found` with a verified digest,
+  carrying no claim and a non-blank body. It is selected exactly when `retired.at` is before the run instant less
+  `retention.retired_lesson_bodies_days`; a lesson at the boundary instant and a younger one are kept, as are an
+  active, claimed or unreadable lesson and any lesson whose digest is unverified. Only the body is removed (a blank
+  body and the unchanged front matter), so the removed lesson resolves `empty_shell`, keeps its digest entry
+  consistent through the journaled transaction, and is not selected again on a later pass.
+* `list` and `run` share one selection and report the evidence `retired at <at> (<verdict>)` under the listing kind
+  `retired_lesson_body`. The run re-judges every candidate under the lesson store lock over the same evidence; each
+  removal is its own transaction with one `technical_residue_removed` audit record and one `PM_RUNTIME-44` log record,
+  and a body removed once is reported as done (`retired lesson bodies: none`) on the next pass.
+
+== Alternatives Considered
+
+* Select by the file's modification age: dropped; the sweep rule forbids selecting from an age, and an edit to a
+  retired lesson would move its age.
+* Remove the bodies in one transaction for the whole project: dropped; the delivery requires each removal to be
+  its own transaction with one audit record, and a later fault must not undo earlier durable removals.
+* Remove the file: dropped; the lesson file stays in place with its front matter and digest entry, and the body
+  alone is removed.
+
+== Consequences
+
+* `RetiredLessonBodiesSweepTest` pins the boundary both ways, the untouched active, claimed and unreadable lessons,
+  the body-less retired lesson's front matter and digest, the no-op second pass, the audit and log records, and the
+  list-apply equality; `SweepRunTest` and `PeriodicSweepTest` know the new step.
+* The step shares the `SweepRetention` configuration record and the periodic sweep step list with the other steps.
+
+== Source
+
+PLAN-CL-68 deliverable 2; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
+Schemas § Lesson Record] (Retirement); link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#evidence-based-removal-sweeps[Store
+Schemas § Evidence-Based Removal Sweeps]; ADR runtime-start/027 and runtime-start/028.
