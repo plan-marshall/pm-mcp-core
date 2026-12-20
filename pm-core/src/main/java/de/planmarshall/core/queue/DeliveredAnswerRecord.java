@@ -13,9 +13,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import de.planmarshall.core.store.QuestionRecord;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.QuestionRecord;
 
 /**
  * The durable record of an answer delivered to a task ({@code queue/<queue_task_id>.answer.json}), beside the queue

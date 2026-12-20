@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -61,13 +62,13 @@ class DeliveredAnswerCodecTest {
 
     @Test
     @DisplayName("the queue store refuses a delivered-answer record naming another task")
-    void queueStoreRefusesAnotherTaskId(@TempDir java.nio.file.Path base) throws java.io.IOException {
+    void queueStoreRefusesAnotherTaskId(@TempDir Path base) throws Exception {
         var queue = QueueStore.ofProject(base, "project-a", new TestLocks());
-        java.nio.file.Files.createDirectories(queue.directory());
+        Files.createDirectories(queue.directory());
         var record = record();
-        java.nio.file.Files.write(queue.deliveredAnswerPath("qt-0000000000000001"),
+        Files.write(queue.deliveredAnswerPath("qt-0000000000000001"),
                 DeliveredAnswerCodec.write(record));
-        java.nio.file.Files.copy(queue.deliveredAnswerPath("qt-0000000000000001"),
+        Files.copy(queue.deliveredAnswerPath("qt-0000000000000001"),
                 queue.deliveredAnswerPath("qt-0000000000000002"));
 
         assertAll("The delivered-answer record identity",
