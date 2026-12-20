@@ -1,0 +1,47 @@
+= ADR core-store 136: The Waiver Lookup Computes the Consumption Line
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+A waivable gate of the Pre-Merge Review Barrier admits a failure only through `waiver.lookup`, which appends one line
+per evaluation that relies on a `met` waiver to `plans/<plan_id>/waiver-consumptions.jsonl` (Store Schemas § Waiver
+Record, § Consumption). The logs `WaiverLog` and `WaiverConsumptionLog` exist in `core.store` with exactly one writer
+of the consumption log, `waiver.lookup`; the barrier policy lives in `pm-workflow`.
+
+== Decision
+
+No new `core.store` API is added and no store format changes. `WaiverLookup` in `workflow.finalize` folds the waiver
+log lines to the current state of each waiver, validates the closed waivable merge-gate list, and computes the
+`WaiverConsumptionRecord` (waiver id, requested gate, instant, state id, `HEAD`, covered items) the evaluation relies
+on. The `waiver.lookup` primitive in the assembly appends that record through `WaiverConsumptionLog.append` inside the
+plan's `ScopeTransaction`; a revoked waiver no longer admits and a `raise` waiver never admits a gate failure. The
+consumption record keeps `format_version` 1 (R13).
+
+== Alternatives Considered
+
+1. *A store-side lookup that reads the waiver log and decides the gate in `core.store`.* Rejected: it would move
+   barrier policy into the store and split one decision between two modules.
+2. *Returning no consumption record and letting the caller rebuild it.* Rejected: the record names exactly what the
+   evaluation admitted and must not be re-derived by another caller.
+
+== Consequences
+
+The lookup and the consumption content are pure and tested in `WaiverLookupTest` and `BarrierEvaluatorTest`; the
+primitive wiring that appends the record is owed to `plan-marshall-mcp`. The consumption line carries the state id,
+the `HEAD` and the covered items, so a finding filed after an evaluation is covered only by a later evaluation's line;
+the pull-request body's `## Waivers` section is owed to the assembly's landing writer.
+
+== Source
+
+* The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverable 3
+* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas § Waiver Record]
+* link:../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#waiver-lookup[Phase Workflows § Waiver Lookup & Consumption]
+* link:../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]

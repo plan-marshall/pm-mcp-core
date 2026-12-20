@@ -1,0 +1,58 @@
+= ADR workflow-finalize 015: The Barrier Decides over Ports and Values
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The Pre-Merge Review Barrier, its waivable gates, the waiver lookup and the ADR number at landing (Phase Workflows §
+Two Fail-Closed Barrier Predicates, § Waivable Merge Gates, § Waiver Lookup & Consumption, § ADR Number at Landing)
+must decide fail-closed before the merge. `pm-workflow` depends on `pm-core` alone and reads no git and no store; the
+merge path's states and the store writers are wired in the assembly.
+
+== Decision
+
+1. *The predicates are pure.* `BarrierPredicates.unhandledFindings` evaluates Predicate 1 over the findings read, the
+   waiver lines and the evaluation instant; a findings store that cannot be evaluated is `indeterminate`, neither a
+   pass nor a waivable failure. `BarrierPredicates.botParticipation` evaluates Predicate 2 over the required roster,
+   the participation records, the head, the currency setting and the last push; a SHA match without an author match
+   never satisfies, and an answered empty roster is `vacuous` while an unanswered one is `unestablished`.
+2. *The evaluator joins values.* `BarrierEvaluator` takes the findings read, the participation records, the waiver
+   lines, the check read with its completeness, the `baseline_red` rows, the realized footprint, the operator-path
+   globs and `PLAN-AR-11`'s `BaseResultSource`. A check read without completeness is never green.
+3. *The waiver lookup is pure over the closed list.* `WaiverLookup` validates the closed waivable merge-gate list,
+   folds the waiver lines to the current state of each waiver, and returns the `WaiverConsumptionRecord` the
+   `waiver.lookup` writer appends; a gate off the list has no lookup and a `raise` waiver never admits a gate failure.
+4. *The ADR numbers are a pure rewrite.* `AdrLandingNumbers.confirm` keeps free numbers and the numbers of updated
+   ADRs, assigns the next free number to a clash, and rewrites titles and references over the plan's changed files.
+
+`indeterminate` and `baseline_cleared` count together against `merge_barrier_indeterminate`.
+
+== Alternatives Considered
+
+1. *An evaluator that reads stores and git itself.* Rejected: `pm-workflow` reads no store and no git, and the values
+   keep the tests pure and deterministic.
+2. *A base-read port of this package.* Rejected: operator decision I5 of 2026-12-11 makes deliverable 5 consume
+   `PLAN-AR-11`'s `BaseResultSource` in `pm-core`.
+3. *An evaluator that writes the consumption line.* Rejected: the primitive `waiver.lookup` is the sole writer of
+   `waiver-consumptions.jsonl`.
+
+== Consequences
+
+The predicates and the evaluator are tested over values with an EasyMock `BaseResultSource`. The state
+`finalize.merge-barrier`, the primitive wiring that appends the consumption and the git commit and push of the ADR
+renumbering stay owed to `plan-marshall-mcp`. No store format changes: the waiver consumption record stays at
+`format_version` 1.
+
+== Source
+
+* The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverables 1 to 5
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Pre-Merge Review Barrier & Waivers]
+* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc[Store Schemas § Waiver Record]
+* link:../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]
