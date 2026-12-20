@@ -1162,16 +1162,25 @@ public final class TaskProtocol {
         var released = new ArrayList<String>();
         var fallen = new ArrayList<QueueTaskRecord>();
         var swept = new ArrayList<String>();
+        var recovered = new ArrayList<PendingNext>();
+        var deletes = new ArrayList<String>();
         synchronized (answerLock) {
-            queue.updateAll(records -> {
+            queue.updateAllAfter(records -> {
                 var after = new ArrayList<QueueTaskRecord>(records.size());
                 for (var task : records) {
                     after.add(sweepTask(task, generationAlive, currentFacts, suspendedHarnessVersions, at, released,
                             fallen));
                 }
+                reconcileDeliveredAnswers(records, recovered, deletes);
                 return after;
-            }, transaction -> swept.addAll(queue.sweepOrphanDeliveredAnswers(transaction)));
+            }, transaction -> {
+                for (var id : deletes) {
+                    queue.deleteDeliveredAnswer(transaction, id);
+                }
+                swept.addAll(queue.sweepOrphanDeliveredAnswers(transaction));
+            });
             fallen.forEach(this::rememberNextAnswer);
+            recovered.forEach(next -> nextAnswers.merge(next.key(), next.answers(), Answers::plusAll));
         }
         return new RestartSweep(released, fallen.stream().map(QueueTaskRecord::queueTaskId).toList(), swept);
     }

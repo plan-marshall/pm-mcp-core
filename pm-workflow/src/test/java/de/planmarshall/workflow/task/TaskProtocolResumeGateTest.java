@@ -676,6 +676,8 @@ class TaskProtocolResumeGateTest {
         }
         queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
         var restarted = protocol(queue, locks);
+        restarted.restartSweep(generation -> true, task -> Optional.empty(), task -> Optional.empty(),
+                AT.plusSeconds(5));
 
         var next = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6));
 
