@@ -49,7 +49,7 @@ class KitCallersArchTest {
         @Override
         public void check(JavaClass javaClass, ConditionEvents events) {
             if (KIT_PACKAGE.equals(javaClass.getPackageName())
-                    || javaClass.getPackageName().startsWith(KIT_PACKAGE + ".")) {
+                    || (KIT_PACKAGE + ".fixtures.IntakeCallerFixture").equals(javaClass.getName())) {
                 return;
             }
             javaClass.getDirectDependenciesFromSelf().stream()

@@ -45,7 +45,7 @@ public class AbsoluteAddressScan {
      */
     private static final Pattern ABSOLUTE_ADDRESS = Pattern.compile("[A-Za-z][A-Za-z0-9+.-]*://[^\\s<>\"'`)\\]]+");
 
-    private static final String TRAILING_PUNCTUATION = ".,;:!";
+    private static final String TRAILING_PUNCTUATION = ".,;:!?";
 
     /**
      * One absolute address found in a cleaned file.

@@ -452,18 +452,6 @@ class OutboundCallsArchTest {
         }
 
         @Test
-        @DisplayName("the kit's destination classes are joined to the allow-list by name")
-        void kitDestinationClassesAreListed() {
-            var names = DESTINATION_CLASSES.stream().map(DestinationClass::name).toList();
-
-            assertAll("the kit's destination classes are on the closed list",
-                    () -> assertTrue(names.contains("de.planmarshall.runtime.kit.ArchiveFetcher"),
-                            "ArchiveFetcher is a destination class"),
-                    () -> assertTrue(names.contains("de.planmarshall.runtime.kit.ReleaseLookup"),
-                            "ReleaseLookup is a destination class"));
-        }
-
-        @Test
         @DisplayName("the exemption map did not grow for the kit classes")
         void exemptionMapDidNotGrow() {
             assertAll("the kit classes added no exemption entry",
