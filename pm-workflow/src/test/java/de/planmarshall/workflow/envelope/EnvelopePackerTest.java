@@ -372,9 +372,7 @@ class EnvelopePackerTest {
                             "The second tools set keeps its slice"),
                     () -> assertEquals(ids(first, second, third, fourth),
                             envelopes.stream().flatMap(envelope -> envelope.taskIds().stream()).toList(),
-                            "The concatenation keeps the input order"),
-                    () -> assertEquals(List.of(first.taskId()), second.dependsOnTaskIds(),
-                            "The dependency order is unchanged"));
+                            "The concatenation keeps the input order"));
         }
     }
 

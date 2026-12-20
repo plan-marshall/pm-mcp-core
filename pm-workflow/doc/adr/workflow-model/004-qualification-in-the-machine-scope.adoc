@@ -33,9 +33,9 @@ The scope is read from the task's own scope; there is no machine-scope flag a ca
 `MachineQualification` implements `QualificationLookup` over the records of the artifact's set alone and the document
 `machine-config.json`. It reads the levels at every call: `project_defaults.qualification.agreement_level` and
 `.allowed_gap`, each falling back to its compiled default when absent. An absent `machine-config.json` falls back to
-both compiled defaults; a present one that is malformed, declares another `format_version`, carries a value outside
-`0` to `100`, or declares an undeclared member of the qualification block, is a `StoreRefusal` and never a silent
-default. A record the strict codec refuses counts as no valid
+both compiled defaults; a present one that is malformed, declares another `format_version`, lacks a required member,
+carries a value outside `0` to `100`, or declares an undeclared member of the qualification block, is a `StoreRefusal`
+and never a silent default. A record the strict codec refuses counts as no valid
 record (ADR `core-role/002`). `RecordedQualification` and the project scopes' behavior are unchanged.
 
 == Alternatives Considered

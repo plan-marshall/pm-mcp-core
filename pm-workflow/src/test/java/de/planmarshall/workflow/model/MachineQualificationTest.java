@@ -88,8 +88,7 @@ class MachineQualificationTest {
         var config = config("{\"agreement_level\":90}");
         var lookup = lookup(artifacts, config);
         var atNinety = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
-        writeConfig("{\"format_version\":1,\"revision\":1,"
-                + "\"project_defaults\":{\"qualification\":{\"agreement_level\":80}}}");
+        writeConfig(validConfig("{\"agreement_level\":80}"));
         var atEighty = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
 
         assertAll(
@@ -175,8 +174,7 @@ class MachineQualificationTest {
     @Test
     @DisplayName("an empty qualification block falls back to both compiled defaults")
     void emptyQualificationBlock() {
-        var config = writeConfig("{\"format_version\":1,\"revision\":1,"
-                + "\"project_defaults\":{\"qualification\":{}}}");
+        var config = writeConfig(validConfig("{}"));
 
         var lookup = lookup(artifactsWith(bothForms(85, 80, 5)), config);
 
@@ -195,23 +193,33 @@ class MachineQualificationTest {
                 () -> lookup(artifacts, notJson).qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "malformed machine configuration is refused");
         var anotherVersion = assertThrows(StoreRefusal.class,
-                () -> lookup(artifacts, writeConfig("{\"format_version\":2,\"revision\":1}"))
+                () -> lookup(artifacts, writeConfig("{\"format_version\":2,\"revision\":1,"
+                        + "\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900}"))
                         .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "another format version is refused");
         var invalidValue = assertThrows(StoreRefusal.class,
                 () -> lookup(artifacts, writeConfig("{\"format_version\":1,\"revision\":1,"
+                        + "\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,"
                         + "\"project_defaults\":{\"qualification\":{\"agreement_level\":101}}}"))
                         .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "an out-of-range agreement level is refused");
+        var invalidGap = assertThrows(StoreRefusal.class,
+                () -> lookup(artifacts, writeConfig(validConfig("{\"allowed_gap\":-1}")))
+                        .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "an out-of-range allowed gap is refused");
         var unknownKey = assertThrows(StoreRefusal.class,
-                () -> lookup(artifacts, writeConfig("{\"format_version\":1,\"revision\":1,"
-                        + "\"project_defaults\":{\"qualification\":{\"allowedGap\":5}}}"))
+                () -> lookup(artifacts, writeConfig(validConfig("{\"allowedGap\":5}")))
                         .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "an undeclared qualification member is refused");
         var missingVersion = assertThrows(StoreRefusal.class,
-                () -> lookup(artifacts, writeConfig("{\"revision\":1}"))
+                () -> lookup(artifacts, writeConfig("{\"revision\":1,\"max_build_slots\":2,"
+                        + "\"lsp_idle_timeout_seconds\":900}"))
                         .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                 "a missing format version is refused");
+        var missingRequired = assertThrows(StoreRefusal.class,
+                () -> lookup(artifacts, writeConfig("{\"format_version\":1,\"revision\":1}"))
+                        .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a missing required top-level member is refused");
 
         assertAll(
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
@@ -221,10 +229,14 @@ class MachineQualificationTest {
                         "another format version is refused as newer"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, invalidValue.outcome(),
                         "an out-of-range value is an unreadable refusal"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, invalidGap.outcome(),
+                        "an out-of-range allowed gap is unreadable"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, unknownKey.outcome(),
                         "an undeclared qualification member is unreadable"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingVersion.outcome(),
-                        "a missing format version is unreadable"));
+                        "a missing format version is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingRequired.outcome(),
+                        "a missing required member is unreadable"));
     }
 
     @Test
@@ -284,8 +296,12 @@ class MachineQualificationTest {
     }
 
     private Path config(String qualification) {
-        return writeConfig("{\"format_version\":1,\"revision\":1,"
-                + "\"project_defaults\":{\"qualification\":" + qualification + "}}");
+        return writeConfig(validConfig(qualification));
+    }
+
+    private static String validConfig(String qualification) {
+        return "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,"
+                + "\"project_defaults\":{\"qualification\":" + qualification + "}}";
     }
 
     private Path writeConfig(String document) {

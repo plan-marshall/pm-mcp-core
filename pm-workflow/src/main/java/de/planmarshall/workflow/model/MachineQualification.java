@@ -40,8 +40,9 @@ import de.planmarshall.core.store.StoreSnapshot;
  * The levels are read at every call, so a changed machine configuration applies to an existing record at its next
  * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
- * never a silent default, as an undeclared member of the qualification block is. A record the strict codec refuses
- * counts as no valid record, so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
+ * never a silent default, as an undeclared member of the qualification block or a missing required member is. A record
+ * the strict codec refuses counts as no valid record, so the role is re-qualified rather than the lookup failing
+ * (ADR {@code core-role/002}).
  *
  * @since 0.1
  */
@@ -50,6 +51,9 @@ public final class MachineQualification implements QualificationLookup {
     private static final int FORMAT_VERSION = 1;
 
     private static final String FIELD_FORMAT_VERSION = "format_version";
+    private static final String FIELD_REVISION = "revision";
+    private static final String FIELD_MAX_BUILD_SLOTS = "max_build_slots";
+    private static final String FIELD_LSP_IDLE_TIMEOUT = "lsp_idle_timeout_seconds";
     private static final String FIELD_PROJECT_DEFAULTS = "project_defaults";
     private static final String FIELD_QUALIFICATION = "qualification";
     private static final String FIELD_AGREEMENT_LEVEL = "agreement_level";
@@ -122,6 +126,7 @@ public final class MachineQualification implements QualificationLookup {
             throw unreadable("the document is not an object");
         }
         requireVersion(root);
+        requireRequiredMembers(root);
         var level = QualificationSettings.DEFAULT_AGREEMENT_LEVEL;
         var gap = QualificationSettings.DEFAULT_ALLOWED_GAP;
         var defaults = root.member(FIELD_PROJECT_DEFAULTS).orElse(null);
@@ -161,6 +166,22 @@ public final class MachineQualification implements QualificationLookup {
             throw unreadable("'format_version' is outside the integer range: " + found);
         }
         throw StoreRefusal.ofVersion(machineConfig, (int) found, FORMAT_VERSION);
+    }
+
+    private void requireRequiredMembers(JsonNode root) {
+        requireInteger(root, FIELD_REVISION, 0);
+        requireInteger(root, FIELD_MAX_BUILD_SLOTS, 1);
+        requireInteger(root, FIELD_LSP_IDLE_TIMEOUT, 1);
+    }
+
+    private void requireInteger(JsonNode root, String field, long minimum) {
+        var value = root.member(field).orElse(null);
+        if (value == null || !value.isInteger()) {
+            throw unreadable("'%s' is missing or not an integer".formatted(field));
+        }
+        if (value.integerValue().orElseThrow() < minimum) {
+            throw unreadable("'%s' is below %d".formatted(field, minimum));
+        }
     }
 
     private int levelOf(JsonNode qualification, String field, int fallback) {

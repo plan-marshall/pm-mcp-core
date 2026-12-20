@@ -197,6 +197,26 @@ class QualificationCheckTest {
     }
 
     @Test
+    @DisplayName("the kit-item topic is judged by the compiled margin of ten points")
+    void kitItemTopicHonoursTheMargin() {
+        var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
+        var atMargin = QualificationFixtures.recordWithBaseline(
+                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY), new BigDecimal("80"));
+        var belowMargin = QualificationFixtures.recordWithBaseline(
+                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY), new BigDecimal("81"));
+
+        var atMarginVerdict = check(topics).check(QualificationFixtures.ROLE, atMargin,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+        var belowMarginVerdict = check(topics).check(QualificationFixtures.ROLE, belowMargin,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertTrue(atMarginVerdict.qualified(), "exactly ten above baseline qualifies"),
+                () -> assertTrue(codes(belowMarginVerdict).contains(Code.BELOW_CONSTANT_BASELINE),
+                        "one point short of the margin is refused"));
+    }
+
+    @Test
     @DisplayName("a role with only kit-item items cannot qualify")
     void kitItemOnlyRoleCannotQualify() {
         var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
