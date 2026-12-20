@@ -152,7 +152,7 @@ public final class NeedsOperator {
     private static @Nullable List<NeedsOperatorSource.Entry> contributionsOf(NeedsOperatorSource source) {
         try {
             return source.contributions();
-        // cui-rewrite:disable InvalidExceptionUsageRecipe
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException _) {
             return null;
         }

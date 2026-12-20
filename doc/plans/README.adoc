@@ -42,6 +42,14 @@ integration guard `UpstreamServerIT`; the assembly wiring is owed outside to `pl
 |`done`
 |`server-template-catalogue`
 |Milestone 6
+|`kit-fetches`
+|The kit's fetches on the closed outbound list: `ArchiveFetcher`, `ArchiveFetchRefusal`, `ReleaseLookup` and
+`SourceCredential` in `pm-runtime` (`runtime.kit`) with the caller guard `KitCallersArchTest` and the integration guard
+`KitFetchIT`, and the absolute-address scan `AbsoluteAddressScan` with `IntakeVerdict`; the intake driver and kit acts
+are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
+|`done`
+|nothing
+|Milestone 6
 |`z3-deferred-code-removal`
 |The code of the deferred mechanisms removed (capability specs and EARS, interfaces and key links, the protocol `system_one` and the judgment vote, the qualification and decision members beyond the baseline, the navigation figures; link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36] to link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-41[L-41]), and stale class documentation corrected
 |`done`
