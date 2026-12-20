@@ -11,3 +11,4 @@ de.planmarshall.workflow.primitive.StartSources$PremiseTargets=the branch-scoped
 de.planmarshall.workflow.primitive.StartSources$StoreOutcome$Failed=detail and resetsAt are nullable and have no placeholder
 de.planmarshall.workflow.task.TaskProtocol$NextAnswerKey=scope has no placeholder and null is accepted
 de.planmarshall.workflow.unit.BuildingBlockCatalogue$TemplateContext=context has no placeholder and null is accepted
+de.planmarshall.workflow.finalize.WaiverLookup$Result=consumption has no placeholder and null is accepted
