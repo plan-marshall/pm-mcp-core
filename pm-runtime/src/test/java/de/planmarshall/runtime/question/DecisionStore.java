@@ -224,26 +224,47 @@ final class DecisionStore {
      */
     static DecisionRecord appendAdjudication(FileLockManager locks, JournalScope scope, String questionId,
             List<DecisionVote> votes, String reason) {
+        return appendAdjudicationWith(locks, scope, questionId,
+                Decider.builder().kind(DeciderKind.QUORUM).votes(votes).build(), reason);
+    }
+
+    /**
+     * Appends one check-escalation {@code question.adjudicate} decision-log record without votes.
+     *
+     * @param locks      the lock manager of the test
+     * @param scope      the scope whose decision log is appended
+     * @param questionId the question the record subject names
+     * @param reason     the check's escalation reason
+     * @return the record appended
+     */
+    static DecisionRecord appendCheckAdjudication(FileLockManager locks, JournalScope scope, String questionId,
+            String reason) {
+        return appendAdjudicationWith(locks, scope, questionId,
+                Decider.builder().kind(DeciderKind.SERVER_RULE).rule("adjudicate.check").build(), reason);
+    }
+
+    private static DecisionRecord appendAdjudicationWith(FileLockManager locks, JournalScope scope,
+            String questionId, Decider decider, String reason) {
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var write = ScopeTransaction.open(lock, scope, event -> {
             }, CLOCK);
             var log = new DecisionLog(scope);
             var decisionId = log.allocateDecisionId(write);
-            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+            var decisionRecord = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
                     .decisionPoint("question.adjudicate").stateId("adjudicate.escalated")
                     .subject(new Subject(SubjectKind.QUESTION, questionId))
                     .decisionKind(DecisionRecord.DecisionKind.APPROACH)
-                    .decider(Decider.builder().kind(DeciderKind.QUORUM).votes(votes).build())
+                    .decider(decider)
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null)
                     .measurements(List.of()).choice(null).reason(reason).rationale(null).headSha(null).follows(null)
                     .at(AT).build();
-            var refusal = log.append(write, record);
+            var refusal = log.append(write, decisionRecord);
             if (refusal.isPresent()) {
                 throw new IllegalStateException("the adjudication fixture should be accepted: " + refusal.get());
             }
             write.commit();
-            return record;
+            return decisionRecord;
         }
     }
 

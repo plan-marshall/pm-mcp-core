@@ -21,6 +21,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.toon.ToonValue.ToonArray;
@@ -39,7 +40,7 @@ class BlindVoteInputTest {
     private static ToonObject stateFacts() {
         return ToonObject.builder()
                 .add("evidence", new ToonArray(List.of(new ToonString("pm://plan/fix-relay/file"))))
-                .add("goal", "the work is bounded")
+                .add("goal", Generators.letterStrings(10, 30).next())
                 .build();
     }
 
@@ -84,7 +85,7 @@ class BlindVoteInputTest {
                 () -> assertFalse(serialised.contains("93"),
                         "the confidence value itself is absent"),
                 () -> assertFalse(serialised.contains("score"), "the declaration's score is withheld"),
-                () -> assertTrue(serialised.contains("Which option does the question"),
+                () -> assertTrue(serialised.contains(part.questionText()),
                         "the question text is carried"),
                 () -> assertTrue(serialised.contains("decision_kind")
                         && serialised.contains("answer_type"), "the kind and the answer type are carried"),
@@ -110,12 +111,14 @@ class BlindVoteInputTest {
     @DisplayName("a repeated question and an asking-state 'questions' field are refused")
     void malformedInputIsRefused() {
         var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
+        var repeated = List.of(part, part);
+        var state = stateFacts();
         var collidingState = ToonObject.builder().add("questions", new ToonString("mine")).build();
         var facts = BlindVoteInput.facts(List.of(part), collidingState);
 
         assertAll("Malformed blind facts are refused",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> BlindVoteInput.facts(List.of(part, part), stateFacts()),
+                        () -> BlindVoteInput.facts(repeated, state),
                         "a question repeated in one vote task is refused"),
                 () -> assertThrows(IllegalArgumentException.class, facts::toToon,
                         "the questions owned by the vote facts cannot be overwritten"));

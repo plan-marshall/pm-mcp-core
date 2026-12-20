@@ -42,6 +42,8 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class BlindVoteInput {
 
+    private static final String FIELD_QUESTIONS = "questions";
+
     /**
      * One option as the voter sees it.
      *
@@ -115,7 +117,7 @@ public class BlindVoteInput {
          * @throws NullPointerException if a component is {@code null}
          */
         public Facts {
-            questions = List.copyOf(Objects.requireNonNull(questions, "questions"));
+            questions = List.copyOf(Objects.requireNonNull(questions, FIELD_QUESTIONS));
             Objects.requireNonNull(stateFacts, "stateFacts");
         }
 
@@ -131,9 +133,9 @@ public class BlindVoteInput {
          */
         public ToonValue toToon() {
             var root = ToonObject.builder();
-            root.add("questions", new ToonArray(questions.stream().map(Facts::questionToToon).toList()));
+            root.add(FIELD_QUESTIONS, new ToonArray(questions.stream().map(Facts::questionToToon).toList()));
             for (var field : stateFacts.fields()) {
-                if ("questions".equals(field.key())) {
+                if (FIELD_QUESTIONS.equals(field.key())) {
                     throw new IllegalArgumentException(
                             "the asking state's facts carry a 'questions' field, which the vote facts own");
                 }

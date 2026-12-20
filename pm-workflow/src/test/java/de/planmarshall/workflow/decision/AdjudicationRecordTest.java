@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionLog;
@@ -70,6 +72,7 @@ class AdjudicationRecordTest {
     private static final String SITE = "adjudicate.decisions";
     private static final Clock CLOCK = Clock.fixed(QuorumFixtures.AT, ZoneOffset.UTC);
     private static final List<String> ROLES = List.of("quorum-a", "quorum-b");
+    private static final String RATIONALE = Generators.letterStrings(10, 40).next();
 
     @TempDir
     Path root;
@@ -95,7 +98,7 @@ class AdjudicationRecordTest {
         return builder.build();
     }
 
-    private JournalScope scopeWithAsked(String planId, String phase, QuestionRecord... asked) {
+    private JournalScope scopeWithAsked(String planId, QuestionRecord... asked) {
         var journal = QuorumFixtures.createdScope(root, planId);
         try (var lock = LockDoubles.holdingEverything()) {
             lock.acquire(journal.lockKey());
@@ -126,7 +129,7 @@ class AdjudicationRecordTest {
     private static Ballot ballot(String role, String option, int confidence) {
         return Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
                 .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED)
-                .choice(new QuorumRule.Option(option)).confidence(confidence).rationale("a valid rationale")
+                .choice(new QuorumRule.Option(option)).confidence(confidence).rationale(RATIONALE)
                 .build();
     }
 
@@ -153,7 +156,7 @@ class AdjudicationRecordTest {
         void oneRecordPerQuestion() {
             var first = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
             var second = QuorumFixtures.onePart(QuorumFixtures.SECOND_QUESTION, "alpha");
-            var journal = scopeWithAsked("record-one", "phase-4-plan",
+            var journal = scopeWithAsked("record-one",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"),
                     asked(QuorumFixtures.SECOND_QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             var scope = decisionScope(journal);
@@ -173,7 +176,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                result = AdjudicationRecord.record(transaction, scope, request, CLOCK);
+                result = AdjudicationRecord.write(transaction, scope, request, CLOCK);
                 assertTrue(result.recorded(), "the record should be staged");
                 transaction.commit();
             }
@@ -185,32 +188,34 @@ class AdjudicationRecordTest {
                     () -> assertEquals(4, recorded.questionLines().size(),
                             "two adjudicated and two answered lines are staged"),
                     () -> assertEquals(2, decisions.size(), "the decision log holds one record per question"),
-                    () -> assertEquals(2, decisions.stream().flatMap(record -> record.measurements().stream())
+                    () -> assertEquals(2, decisions.stream().flatMap(decision -> decision.measurements().stream())
                                     .filter(measurement -> "declared_score".equals(measurement.name())
                                             && measurement.value().intValue() == 90).count(),
                             "every record carries its declared score measurement"),
-                    () -> assertTrue(decisions.stream().allMatch(record -> "agreement".equals(record.reason())),
+                    () -> assertTrue(decisions.stream().allMatch(decision -> "agreement".equals(decision.reason())),
                             "every record carries the agreement reason"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    "question.adjudicate".equals(record.decisionPoint())),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    "question.adjudicate".equals(decision.decisionPoint())),
                             "the point is question.adjudicate"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    record.decider().kind() == DeciderKind.QUORUM && record.decider().votes().size() == 2),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    decision.decider().kind() == DeciderKind.QUORUM
+                                            && decision.decider().votes().size() == 2),
                             "each record has the quorum decider with its two votes"),
                     () -> assertEquals(95, decisions.getFirst().decider().votes().getFirst().confidence(),
                             "the first question carries its own first vote"),
                     () -> assertEquals(91, decisions.get(1).decider().votes().getFirst().confidence(),
                             "the second question carries its own first vote"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    record.declarationDigest() != null && record.declarationDigest().matches("[0-9a-f]{64}")),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    decision.declarationDigest() != null
+                                            && decision.declarationDigest().matches("[0-9a-f]{64}")),
                             "the declaration digest of PLAN-CL-36 is recorded"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    record.measurements().stream().anyMatch(measurement ->
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    decision.measurements().stream().anyMatch(measurement ->
                                             "agreeing_votes".equals(measurement.name())
                                                     && measurement.value().intValue() == 2)),
                             "the agreeing votes against the listed roles are measured"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    record.evidence().factsDigest().equals("a".repeat(64))),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    decision.evidence().factsDigest().equals("a".repeat(64))),
                             "the facts digest is recorded"),
                     () -> assertEquals("alpha", decisions.getFirst().choice(), "the agreed option is the choice"),
                     () -> assertEquals(QuestionEvent.ANSWERED,
@@ -231,10 +236,81 @@ class AdjudicationRecordTest {
         }
 
         @Test
+        @DisplayName("a request naming one question twice is refused before anything is staged")
+        void duplicateQuestionRefused() {
+            var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
+            var journal = scopeWithAsked("record-duplicate",
+                    asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
+            var declaration = applied(QuorumFixtures.QUESTION, part, QuorumFixtures.quorum(ROLES, 90));
+            var outcome = decided(vote(QuorumFixtures.QUESTION, part, "alpha", 95, 96));
+
+            assertAll("A duplicate declaration is refused before staging",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION)
+                                    .revision(1).declarations(List.of(declaration, declaration)).outcome(outcome)
+                                    .factsDigest("a".repeat(64)).evidenceUris(List.of()).build(),
+                            "the request refuses the repeated question"),
+                    () -> assertTrue(new DecisionLog(journal).read().records().isEmpty(),
+                            "no decision line was staged"));
+        }
+
+        @Test
+        @DisplayName("a second revision after none fits records its votes but closes nothing and amends nothing")
+        void secondRevisionIsAdvisory() {
+            var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
+            var journal = scopeWithAsked("record-advisory",
+                    asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
+            try (var lock = LockDoubles.holdingEverything()) {
+                lock.acquire(journal.lockKey());
+                var transaction = ScopeTransaction.open(lock, journal, event -> {
+                }, CLOCK);
+                var revised = QuestionRecord.builder().event(QuestionEvent.REVISED)
+                        .questionId(QuorumFixtures.QUESTION).revision(2).envelope("{}")
+                        .decision(QuorumFixtures.decisionWithRevisits(null)).at(QuorumFixtures.AT).build();
+                var refusal = new QuestionLog(journal).revise(transaction, List.of(revised));
+                if (refusal.isPresent()) {
+                    throw new IllegalStateException("fixture revise refused: " + refusal.get());
+                }
+                transaction.commit();
+            }
+            var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(2)
+                    .declarations(List.of(applied(QuorumFixtures.QUESTION, part,
+                            QuorumFixtures.quorum(ROLES, 90))))
+                    .outcome(decided(vote(QuorumFixtures.QUESTION, part, "alpha", 95, 96)))
+                    .factsDigest("a".repeat(64)).evidenceUris(List.of()).build();
+
+            try (var lock = LockDoubles.holdingEverything()) {
+                lock.acquire(journal.lockKey());
+                var transaction = ScopeTransaction.open(lock, journal, event -> {
+                }, CLOCK);
+                assertTrue(AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK).recorded(),
+                        "the advisory rerun should be recorded");
+                transaction.commit();
+            }
+
+            var decision = new DecisionLog(journal).read().records().getFirst();
+            var status = new WorkflowStatusStore(journal).read().orElseThrow();
+            var current = new QuestionLog(journal).read().current(QuorumFixtures.QUESTION).orElseThrow();
+            assertAll("The advisory rerun keeps the votes and closes nothing",
+                    () -> assertEquals("adjudicate.escalated", decision.stateId(),
+                            "the advisory rerun sits in the escalated state"),
+                    () -> assertNull(decision.choice(), "the advisory rerun records no automatic choice"),
+                    () -> assertEquals(QuorumRule.AGREEMENT, decision.reason(),
+                            "the rule result stays agreement"),
+                    () -> assertEquals(2, decision.decider().votes().size(),
+                            "the votes are retained for the operator"),
+                    () -> assertEquals(QuestionEvent.ADJUDICATED, current.event(),
+                            "the question receives its adjudicated line"),
+                    () -> assertFalse(current.closes(), "the question stays open for the operator"),
+                    () -> assertTrue(status.amendments().isEmpty(), "no intent amendment is staged"),
+                    () -> assertNull(current.amendmentId(), "the question names no amendment"));
+        }
+
+        @Test
         @DisplayName("a rolled-back adjudication leaves no decision line, no counter, no amendment and no question line")
         void rollbackLeavesNothing() {
             var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
-            var journal = scopeWithAsked("record-rollback", "phase-4-plan",
+            var journal = scopeWithAsked("record-rollback",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             var scope = decisionScope(journal);
             var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)
@@ -247,7 +323,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                assertTrue(AdjudicationRecord.record(transaction, scope, request, CLOCK).recorded(),
+                assertTrue(AdjudicationRecord.write(transaction, scope, request, CLOCK).recorded(),
                         "the record should be staged before the rollback");
             }
 
@@ -276,7 +352,7 @@ class AdjudicationRecordTest {
         @DisplayName("a decided question that changes the plan's intent appends a quorum amendment in the transaction")
         void quorumAmendment() {
             var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
-            var journal = scopeWithAsked("record-amendment", "phase-4-plan",
+            var journal = scopeWithAsked("record-amendment",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)
                     .declarations(List.of(applied(QuorumFixtures.QUESTION, part,
@@ -288,7 +364,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                assertTrue(AdjudicationRecord.record(transaction, decisionScope(journal), request, CLOCK)
+                assertTrue(AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK)
                         .recorded(), "the record should be staged");
                 transaction.commit();
             }
@@ -340,7 +416,7 @@ class AdjudicationRecordTest {
         @Test
         @DisplayName("a later adjudication of the same question taking another choice appends a reverted correction")
         void revertedCorrection() {
-            var journal = scopeWithAsked("record-reverted", "phase-4-plan",
+            var journal = scopeWithAsked("record-reverted",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             seedStandingDecision(journal, "D-0001", "question.adjudicate", "alpha");
             var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
@@ -354,7 +430,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                assertTrue(AdjudicationRecord.record(transaction, decisionScope(journal), request, CLOCK)
+                assertTrue(AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK)
                         .recorded(), "the later adjudication is recorded");
                 transaction.commit();
             }
@@ -383,7 +459,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                var result = AdjudicationRecord.record(transaction, decisionScope(journal), request, CLOCK);
+                var result = AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK);
                 if (result.recorded()) {
                     transaction.commit();
                 }
@@ -401,7 +477,7 @@ class AdjudicationRecordTest {
         void mixedSetEscalatedWhole() {
             var first = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
             var second = QuorumFixtures.onePart(QuorumFixtures.SECOND_QUESTION, "alpha");
-            var journal = scopeWithAsked("record-mixed", "phase-4-plan",
+            var journal = scopeWithAsked("record-mixed",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"),
                     asked(QuorumFixtures.SECOND_QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             var outcome = QuorumRule.decide(List.of(
@@ -421,7 +497,7 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                assertTrue(AdjudicationRecord.record(transaction, decisionScope(journal), request, CLOCK)
+                assertTrue(AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK)
                         .recorded(), "the escalated set is recorded");
                 transaction.commit();
             }
@@ -430,13 +506,13 @@ class AdjudicationRecordTest {
             var questionLog = new QuestionLog(journal).read();
             assertAll("The escalated set is recorded whole",
                     () -> assertEquals(2, decisions.size(), "one record per question"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    "disagreement".equals(record.reason())),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    "disagreement".equals(decision.reason())),
                             "every question carries the set's escalated reason"),
-                    () -> assertTrue(decisions.stream().allMatch(record -> record.choice() == null),
+                    () -> assertTrue(decisions.stream().allMatch(decision -> decision.choice() == null),
                             "an escalated record carries no choice"),
-                    () -> assertTrue(decisions.stream().allMatch(record ->
-                                    record.decider().kind() == DeciderKind.QUORUM),
+                    () -> assertTrue(decisions.stream().allMatch(decision ->
+                                    decision.decider().kind() == DeciderKind.QUORUM),
                             "the quorum decider carries the votes taken"),
                     () -> assertTrue(questionLog.of(QuorumFixtures.QUESTION).stream()
                                     .noneMatch(line -> line.event() == QuestionEvent.ANSWERED),
@@ -450,7 +526,7 @@ class AdjudicationRecordTest {
         @DisplayName("an escalation of the check without votes is a server_rule adjudicate.check record")
         void checkEscalationIsServerRule() {
             var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
-            var journal = scopeWithAsked("record-check-escalation", "phase-4-plan",
+            var journal = scopeWithAsked("record-check-escalation",
                     asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
             var ask = new DecisionDeclaration.Ask(new SourceLocation("adjudicate-decisions.pmwf", 16, 1));
             var outcome = QuorumRule.Escalated.builder().reason(AdjudicationUnit.KIND_ASK)
@@ -464,26 +540,27 @@ class AdjudicationRecordTest {
                 lock.acquire(journal.lockKey());
                 var transaction = ScopeTransaction.open(lock, journal, event -> {
                 }, CLOCK);
-                assertTrue(AdjudicationRecord.record(transaction, decisionScope(journal), request, CLOCK)
+                assertTrue(AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK)
                         .recorded(), "the check escalation is recorded");
                 transaction.commit();
             }
 
-            var record = new DecisionLog(journal).read().records().getFirst();
+            var recordedDecision = new DecisionLog(journal).read().records().getFirst();
             assertAll("A check escalation is a server_rule record",
-                    () -> assertEquals(DeciderKind.SERVER_RULE, record.decider().kind(),
+                    () -> assertEquals(DeciderKind.SERVER_RULE, recordedDecision.decider().kind(),
                             "the decider kind is server_rule"),
-                    () -> assertEquals("adjudicate.check", record.decider().rule(),
+                    () -> assertEquals("adjudicate.check", recordedDecision.decider().rule(),
                             "the rule is adjudicate.check"),
-                    () -> assertEquals(AdjudicationUnit.KIND_ASK, record.reason(),
+                    () -> assertEquals(AdjudicationUnit.KIND_ASK, recordedDecision.reason(),
                             "the reason is kind_ask"),
-                    () -> assertNull(record.choice(), "the escalated record carries no choice"),
-                    () -> assertNull(record.declarationDigest(), "an ask declaration has no quorum digest"));
+                    () -> assertNull(recordedDecision.choice(), "the escalated record carries no choice"),
+                    () -> assertNull(recordedDecision.declarationDigest(),
+                            "an ask declaration has no quorum digest"));
         }
     }
 
     private JournalScope seedQuestionAnswer(String planId) {
-        var journal = scopeWithAsked(planId, "phase-4-plan",
+        var journal = scopeWithAsked(planId,
                 asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION, QuorumFixtures.decisionWithRevisits("D-0001"),
                         "phase-4-plan"));
         seedStandingDecision(journal, "D-0001", "question.answer", "alpha");
@@ -499,7 +576,7 @@ class AdjudicationRecordTest {
             if (!allocated.equals(decisionId)) {
                 throw new IllegalStateException("the fixture allocation should be " + decisionId);
             }
-            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+            var decisionRecord = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
                     .decisionPoint(point).stateId("decision.record")
                     .subject(new Subject(SubjectKind.QUESTION, QuorumFixtures.QUESTION))
                     .decisionKind(DecisionRecord.DecisionKind.APPROACH)
@@ -509,7 +586,7 @@ class AdjudicationRecordTest {
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null)
                     .measurements(List.of()).choice(choice).reason(null).rationale(null).headSha(null).follows(null)
                     .at(QuorumFixtures.AT).build();
-            var refusal = new DecisionLog(journal).append(transaction, record);
+            var refusal = new DecisionLog(journal).append(transaction, decisionRecord);
             if (refusal.isPresent()) {
                 throw new IllegalStateException("fixture decision refused: " + refusal.get());
             }

@@ -118,12 +118,13 @@ the interpreting task, before the read-back. The assembly resolves a decision's 
 stores through `Scope.questionLog()` and `Scope.decisionLog()`, derives its block with `Scope.blocks(...)`, offers or
 disables its chat with `Scope.chat(...)`, and asks `Scope.changesPlanIntent(asked)` before recording an intent
 amendment. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
-whole-decision links, and `NoneFitsAndLater.record(transaction, questionLog, decisionLog, outcome, at)` is the
+whole-decision links, and `NoneFitsAndLater.recordOutcome(transaction, questionLog, decisionLog, outcome, at)` is the
 production path that consumes a whole-decision outcome: a quorum's _none fits_ appends its revised lines and _later_
 appends nothing to either log; `WaiverRequestAnswer` is the override wait's answer rule. The assembly's adjudication
 states call `AdjudicationUnit.check`, create the vote tasks from `AdjudicationUnit.Eligible.tasks()` through the task
 entity, render `BlindVoteInput` and `VoteTask`, apply `QuorumRule.decide` to the collected ballots and record with
-`AdjudicationRecord.record`. No class here reads a clock, a store or a model request; the caller supplies the instants,
+`AdjudicationRecord.write`. The pure planning and evaluation functions read no clock, store or model request; the
+transactional `AdjudicationRecord.write` reads both logs and the supplied clock, and the caller supplies the instants,
 the ids and the facts digest.
 
 == Invariants and Failure Modes
@@ -177,20 +178,22 @@ the ids and the facts digest.
 * `QuorumAvailabilityTest` — the passing control and `ask` declaration, every refusal naming its declaration,
   `harness_not_eligible` and `harness_unknown` as `role_unavailable`, the refusal order, and the model-identity table
   of `PM-WATCH-DISP-67` with its matched controls.
-* `AdjudicationUnitTest` — one vote task per listed role covering its questions, the asking role excluded and the
-  single-asker empty plan, the new revision after _none fits_, every check refusal and the declared order, the
-  vote-wait bounds read from the unit, and the end on the last vote and on the bound with a missing vote.
+* `AdjudicationUnitTest` — one vote task per listed role other than the asking role covering its questions, the
+  asking role excluded and the single-asker empty plan, the new revision after _none fits_, every check refusal and
+  the declared order, the vote-wait bounds read from the unit, and the end on the last vote and on the bound with a
+  missing vote.
 * `BlindVoteInputTest` — a recommended option listed first reaching the voter sorted while the recorded envelope keeps
   its order, the whole serialised facts carrying no withheld value, a value part, and malformed facts refused.
 * `VoteTaskTest` — the entity key and the one `submit:vote` link with no `ask` or `consult`, accepted option, set and
-  value items, and each refused vote (unknown question or option, missing or duplicate item, confidence outside the
-  bound, second vote) with its reason.
+  value items, and each refused vote (unknown question or option, missing or duplicate item, missing rationale,
+  confidence outside the bound, second vote) with its reason.
 * `QuorumRuleTest` — a fixture per escalation reason, the reason order when two hold, a missing vote under unanimous
   agreement, the score at and below its edge, the asking role's recommendation counted only where listed, the same set
   or value, and a mixed set escalated whole.
 * `AdjudicationRecordTest` — one record per question with its own votes and measurements in one transaction, the
-  rollback leaving none, the `adjudicated` and answered lines, the `quorum` amendment, both corrections, the check
-  escalation as `server_rule`, and the escalated set written whole.
+  rollback leaving none, the `adjudicated` and answered lines, the `quorum` amendment, both corrections, the duplicate
+  request refusal, the advisory second revision, the check escalation as `server_rule`, and the escalated set written
+  whole.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
   a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
   `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.

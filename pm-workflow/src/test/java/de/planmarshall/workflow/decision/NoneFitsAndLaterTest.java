@@ -197,7 +197,7 @@ class NoneFitsAndLaterTest {
             lock.acquire(scope.lockKey());
             var write = ScopeTransaction.open(lock, scope, event -> {
             }, CLOCK);
-            var written = NoneFitsAndLater.record(write, questionLog, decisionLog, NoneFitsAndLater.later(),
+            var written = NoneFitsAndLater.recordOutcome(write, questionLog, decisionLog, NoneFitsAndLater.later(),
                     AT.plusSeconds(5));
             assertEquals(0, written, "later writes no question line");
             try {
@@ -236,7 +236,7 @@ class NoneFitsAndLaterTest {
             lock.acquire(scope.lockKey());
             var write = ScopeTransaction.open(lock, scope, event -> {
             }, CLOCK);
-            var written = NoneFitsAndLater.record(write, questionLog, decisionLog, revision, AT.plusSeconds(5));
+            var written = NoneFitsAndLater.recordOutcome(write, questionLog, decisionLog, revision, AT.plusSeconds(5));
             assertEquals(1, written, "the none fits outcome writes its revised line");
             write.commit();
         }
@@ -286,16 +286,16 @@ class NoneFitsAndLaterTest {
             var write = ScopeTransaction.open(lock, scope, event -> {
             }, CLOCK);
             var decisionId = decisionLog.allocateDecisionId(write);
-            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+            var decisionRecord = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
                     .decisionPoint(decisionPoint).stateId("decision.record")
                     .subject(new Subject(SubjectKind.QUESTION, questions.getFirst().questionId()))
                     .decisionKind(DecisionRecord.DecisionKind.APPROACH)
                     .decider(Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
                             .answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(false).build())
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null)
-                    .measurements(List.of()).choice("demo").reason(null).rationale(null).headSha(null).follows(null)
-                    .at(AT).build();
-            var refusal = decisionLog.append(write, record);
+                    .measurements(List.of()).choice(Generators.letterStrings(4, 12).next()).reason(null)
+                    .rationale(null).headSha(null).follows(null).at(AT).build();
+            var refusal = decisionLog.append(write, decisionRecord);
             if (refusal.isPresent()) {
                 throw new IllegalStateException("fixture decision refused: " + refusal.get());
             }

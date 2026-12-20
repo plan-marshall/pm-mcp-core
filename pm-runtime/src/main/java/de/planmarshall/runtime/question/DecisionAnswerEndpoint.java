@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.question;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -54,6 +55,7 @@ import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.question.AnswerOutcome.Accepted;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
 
@@ -94,6 +96,7 @@ public final class DecisionAnswerEndpoint {
 
     private static final int MAX_CHOICE = 64;
     private static final int MAX_RATIONALE = 2000;
+    private static final CuiLogger LOGGER = new CuiLogger(DecisionAnswerEndpoint.class);
     private static final Set<String> INTENT_PHASES = Set.of("phase-3-outline", "phase-4-plan", "phase-5-execute",
             "phase-sanity-check", "phase-6-finalize");
 
@@ -307,23 +310,27 @@ public final class DecisionAnswerEndpoint {
      */
     private AnswerOutcome reportClosed(QuestionScope scope, ScopeTransaction transaction, AnswerOutcome outcome) {
         var sink = reportSink;
-        if (sink == null || !(outcome instanceof AnswerOutcome.Accepted accepted)) {
+        if (sink == null || !(outcome instanceof AnswerOutcome.Accepted(var lines))) {
             return outcome;
         }
-        var closing = accepted.lines().stream().filter(line -> line.event() == QuestionEvent.ANSWERED).toList();
+        var closing = lines.stream().filter(line -> line.event() == QuestionEvent.ANSWERED).toList();
         if (closing.isEmpty()) {
             return outcome;
         }
         var from = reportFrom(scope);
-        var scopeId = scope.scopeId() == null ? projectId : scope.scopeId();
+        var scopeId = scope.scopeId();
         var scopeType = scope.scope().type().wireName();
         transaction.afterCommit(() -> {
             for (var line : closing) {
                 var channel = Objects.requireNonNull(line.channel(), "channel").wireName();
-                sink.report(ReportKind.DECISION_CLOSED_ELSEWHERE, from,
-                        Map.of("question_id", line.questionId(), "scope_id", scopeId),
-                        Map.of("question_id", line.questionId(), "channel", channel, "scope_type", scopeType),
-                        null);
+                try {
+                    sink.report(ReportKind.DECISION_CLOSED_ELSEWHERE, from,
+                            Map.of("question_id", line.questionId(), "scope_id", scopeId),
+                            Map.of("question_id", line.questionId(), "channel", channel, "scope_type", scopeType),
+                            null);
+                } catch (UncheckedIOException e) {
+                    LOGGER.warn(e, WARN.DECISION_CLOSING_REPORT_FAILED, line.questionId(), e.getMessage());
+                }
             }
         });
         return outcome;

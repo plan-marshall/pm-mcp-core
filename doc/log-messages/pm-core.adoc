@@ -15,6 +15,7 @@
 |ID |Message
 |PM_CORE-100 |Audit record '%s' with transaction id '%s' not handed over, kept owed in '%s': %s
 |PM_CORE-101 |Incomplete staged write of the enrolment of project '%s' discarded, the enrolment is as it was before the write: %s
+|PM_CORE-103 |After-commit action of transaction '%s' failed after the commit: %s
 |===
 
 === ERROR Level (200-299)

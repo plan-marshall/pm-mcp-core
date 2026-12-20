@@ -12,6 +12,7 @@ package de.planmarshall.workflow.decision;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -35,6 +36,7 @@ import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.model.AvailabilityGuard;
@@ -51,6 +53,8 @@ class QuorumAvailabilityTest {
 
     private static final String SITE = "adjudicate.decisions";
     private static final String DECLARATION = "decide approach -> quorum(quorum-a, quorum-b, 90)";
+    private static final String MODEL_A = "model-" + CoreGenerators.lowerCaseWords(3, 12).next();
+    private static final String MODEL_B = "model-" + CoreGenerators.lowerCaseWords(3, 12).next();
 
     private static QuorumAvailability.Result check(DecisionDeclaration declaration,
             RoleResolver resolver, QualificationLookup lookup,
@@ -75,8 +79,8 @@ class QuorumAvailabilityTest {
         @Test
         @DisplayName("an ask declaration lists no role and a passing quorum lists its roles in order")
         void passingControl() {
-            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", "model-a"),
-                    QuorumFixtures.readOnly("quorum-b", "model-b")));
+            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", MODEL_A),
+                    QuorumFixtures.readOnly("quorum-b", MODEL_B)));
             var ask = new DecisionDeclaration.Ask(
                     new SourceLocation("adjudicate-decisions.pmwf", 16, 1));
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
@@ -105,7 +109,7 @@ class QuorumAvailabilityTest {
         @DisplayName("an undefined role is quorum_invalid and names the declaration and the role")
         void undefinedRoleIsQuorumInvalid() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", "model-a"));
+            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", MODEL_A));
 
             var refusal = refusal(check(quorum, resolver, QuorumFixtures.qualified(), QuorumFixtures.noGuard()));
 
@@ -124,7 +128,7 @@ class QuorumAvailabilityTest {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
             RoleResolver resolver = createMock(RoleResolver.class);
             expect(resolver.resolve("quorum-a"))
-                    .andReturn(new RoleResolution.Defined(QuorumFixtures.readOnly("quorum-a", "model-a")))
+                    .andReturn(new RoleResolution.Defined(QuorumFixtures.readOnly("quorum-a", MODEL_A)))
                     .anyTimes();
             expect(resolver.resolve("quorum-b"))
                     .andReturn(new RoleResolution.Undefined("quorum-b", RoleValidationReason.HARNESS_NOT_ELIGIBLE,
@@ -147,7 +151,7 @@ class QuorumAvailabilityTest {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
             RoleResolver resolver = createMock(RoleResolver.class);
             expect(resolver.resolve("quorum-a"))
-                    .andReturn(new RoleResolution.Defined(QuorumFixtures.readOnly("quorum-a", "model-a")))
+                    .andReturn(new RoleResolution.Defined(QuorumFixtures.readOnly("quorum-a", MODEL_A)))
                     .anyTimes();
             expect(resolver.resolve("quorum-b"))
                     .andReturn(new RoleResolution.Undefined("quorum-b", RoleValidationReason.HARNESS_UNKNOWN,
@@ -162,11 +166,31 @@ class QuorumAvailabilityTest {
         }
 
         @Test
+        @DisplayName("each listed role is resolved once for all inspection stages")
+        void eachRoleResolvedOnce() {
+            var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
+            RoleResolver resolver = createMock(RoleResolver.class);
+            expect(resolver.resolve("quorum-a"))
+                    .andReturn(new RoleResolution.Defined(QuorumFixtures.readOnly("quorum-a", MODEL_A))).once();
+            expect(resolver.resolve("quorum-b"))
+                    .andReturn(new RoleResolution.Undefined("quorum-b", RoleValidationReason.HARNESS_NOT_ELIGIBLE,
+                            "the harness is not eligible for workers")).once();
+            replay(resolver);
+
+            var refusal = refusal(check(quorum, resolver, QuorumFixtures.qualified(), QuorumFixtures.noGuard()));
+
+            assertAll("One resolution determines validation, availability and task membership",
+                    () -> assertEquals(QuorumAvailability.ROLE_UNAVAILABLE, refusal.reason(),
+                            "the harness eligibility refusal is unavailable"),
+                    () -> verify(resolver));
+        }
+
+        @Test
         @DisplayName("a role that is not read_only is quorum_invalid")
         void nonReadOnlyRoleIsQuorumInvalid() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", "model-a"),
-                    QuorumFixtures.role("quorum-b", RoleClass.WRITER, RoleForm.FRESH, "opencode", "model-b",
+            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", MODEL_A),
+                    QuorumFixtures.role("quorum-b", RoleClass.WRITER, RoleForm.FRESH, "opencode", MODEL_B,
                             null));
 
             var refusal = refusal(check(quorum, resolver, QuorumFixtures.qualified(), QuorumFixtures.noGuard()));
@@ -182,8 +206,8 @@ class QuorumAvailabilityTest {
         @DisplayName("a listed role whose start-failure guard holds is role_unavailable")
         void holdingGuardIsUnavailable() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", "model-a"),
-                    QuorumFixtures.readOnly("quorum-b", "model-b")));
+            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", MODEL_A),
+                    QuorumFixtures.readOnly("quorum-b", MODEL_B)));
 
             var refusal = refusal(check(quorum, resolver, QuorumFixtures.qualified(),
                     QuorumFixtures.guardHolds(Set.of("quorum-b"))));
@@ -199,8 +223,8 @@ class QuorumAvailabilityTest {
         @DisplayName("a listed role without a qualification record is role_unqualified")
         void unqualifiedRole() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", "model-a"),
-                    QuorumFixtures.readOnly("quorum-b", "model-b")));
+            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", MODEL_A),
+                    QuorumFixtures.readOnly("quorum-b", MODEL_B)));
 
             var refusal = refusal(check(quorum, resolver,
                     QuorumFixtures.qualifiedExcept(Set.of("quorum-b")), QuorumFixtures.noGuard()));
@@ -216,7 +240,7 @@ class QuorumAvailabilityTest {
         @DisplayName("the validation refusal holds before unavailable and unqualified refusals")
         void validationOrder() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", "model-a"));
+            var resolver = QuorumFixtures.resolverOf(QuorumFixtures.readOnly("quorum-a", MODEL_A));
 
             var refusal = refusal(check(quorum, resolver, QuorumFixtures.unqualified(),
                     QuorumFixtures.guardHolds(Set.of("quorum-a"))));
@@ -229,8 +253,8 @@ class QuorumAvailabilityTest {
         @DisplayName("availability before qualification when both hold")
         void availabilityBeforeQualification() {
             var quorum = QuorumFixtures.quorum(List.of("quorum-a", "quorum-b"), 90);
-            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", "model-a"),
-                    QuorumFixtures.readOnly("quorum-b", "model-b")));
+            var resolver = QuorumFixtures.resolver(pair(QuorumFixtures.readOnly("quorum-a", MODEL_A),
+                    QuorumFixtures.readOnly("quorum-b", MODEL_B)));
 
             var refusal = refusal(check(quorum, resolver, QuorumFixtures.unqualified(),
                     QuorumFixtures.guardHolds(Set.of("quorum-a"))));

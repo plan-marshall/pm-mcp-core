@@ -180,8 +180,9 @@ public final class OpenDecisions {
 
     /**
      * The votes of every adjudicated question in the scope's decision log, from the last {@code question.adjudicate}
-     * record that names a matter of the quorum. A log that is absent contributes none; one that is unreadable, refused
-     * or torn contributes none of its votes rather than failing the listing.
+     * record of each question whatever its decider: a quorum record contributes its votes, and a record without votes
+     * clears the question's support rather than retaining an older quorum's. A log that is absent contributes none;
+     * one that is unreadable, refused or torn contributes none of its votes rather than failing the listing.
      */
     private Map<String, List<DecisionVote>> votesByQuestion(QuestionScope scope) {
         var log = scope.entryId() == null ? new DecisionLog(scope.scope())
@@ -194,18 +195,19 @@ public final class OpenDecisions {
             if (!lines.refused().isEmpty() || lines.tornTailOffset() != null) {
                 return Map.of();
             }
-            var votes = new LinkedHashMap<String, List<DecisionVote>>();
-            for (var record : lines.records()) {
-                if (record.event() == DecisionRecord.Event.DECIDED
-                        && "question.adjudicate".equals(record.decisionPoint())
-                        && record.subject() != null && record.subject().kind() == SubjectKind.QUESTION
-                        && record.subject().ref() != null
-                        && record.decider().kind() == DeciderKind.QUORUM
-                        && record.decider().votes() != null) {
-                    votes.put(record.subject().ref(), record.decider().votes());
+            var byQuestion = new LinkedHashMap<String, List<DecisionVote>>();
+            for (var line : lines.records()) {
+                if (line.event() == DecisionRecord.Event.DECIDED
+                        && "question.adjudicate".equals(line.decisionPoint())
+                        && line.subject() != null && line.subject().kind() == SubjectKind.QUESTION
+                        && line.subject().ref() != null) {
+                    var recorded = line.decider().kind() == DeciderKind.QUORUM
+                            && line.decider().votes() != null
+                            ? line.decider().votes() : List.<DecisionVote>of();
+                    byQuestion.put(line.subject().ref(), recorded);
                 }
             }
-            return votes;
+            return byQuestion;
         } catch (UncheckedIOException _) {
             return Map.of();
         }

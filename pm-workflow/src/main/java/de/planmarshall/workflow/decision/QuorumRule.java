@@ -57,6 +57,7 @@ public class QuorumRule {
     /** The reason of a set whose agreeing votes carry a confidence below the score. */
     public static final String BELOW_SCORE = "below_score";
 
+    private static final String FIELD_QUESTIONS = "questions";
     private static final Pattern BRANCH_KEY = Pattern.compile("[a-z][a-z0-9_]{1,31}");
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
 
@@ -341,7 +342,7 @@ public class QuorumRule {
 
         /** @throws NullPointerException if the list is {@code null} */
         public Decided {
-            questions = List.copyOf(Objects.requireNonNull(questions, "questions"));
+            questions = List.copyOf(Objects.requireNonNull(questions, FIELD_QUESTIONS));
         }
     }
 
@@ -361,7 +362,7 @@ public class QuorumRule {
         /** @throws NullPointerException if a required component is {@code null} */
         public Escalated {
             Objects.requireNonNull(reason, "reason");
-            questions = List.copyOf(Objects.requireNonNull(questions, "questions"));
+            questions = List.copyOf(Objects.requireNonNull(questions, FIELD_QUESTIONS));
         }
     }
 
@@ -374,7 +375,7 @@ public class QuorumRule {
      * @throws NullPointerException if the list is {@code null}
      */
     public static Outcome decide(List<QuestionVote> questions, @Nullable String askingRole) {
-        Objects.requireNonNull(questions, "questions");
+        Objects.requireNonNull(questions, FIELD_QUESTIONS);
         var evaluated = new ArrayList<Evaluated>(questions.size());
         var allDecided = true;
         for (var question : questions) {
@@ -428,20 +429,10 @@ public class QuorumRule {
         }
         var ordered = new ArrayList<Ballot>(question.listedRoles().size());
         var missing = new ArrayList<String>();
-        var missingDetail = new StringBuilder();
         for (var role : question.listedRoles()) {
-            Ballot ballot;
-            if (role.equals(askingRole)) {
-                ballot = askerBallot(question.part(), role);
-            } else {
-                ballot = byRole.get(role);
-            }
-            if (ballot == null || ballot.choice() == null || ballot.confidence() == null) {
+            var ballot = role.equals(askingRole) ? askerBallot(question.part(), role) : byRole.get(role);
+            if (!counts(ballot)) {
                 missing.add(role);
-                if (missingDetail.length() > 0) {
-                    missingDetail.append(", ");
-                }
-                missingDetail.append('\'').append(role).append('\'');
             }
             if (ballot != null) {
                 ordered.add(ballot);
@@ -451,6 +442,17 @@ public class QuorumRule {
             return new Evaluated(question.questionId(), List.copyOf(ordered), null, ROLE_UNAVAILABLE,
                     "the listed role(s) %s have no vote on %s".formatted(missing, question.questionId()));
         }
+        return compare(question, ordered);
+    }
+
+    private static boolean counts(@Nullable Ballot ballot) {
+        if (ballot == null || ballot.choice() == null || ballot.confidence() == null) {
+            return false;
+        }
+        return ballot.asker() || ballot.taskOutcome() == DecisionVote.Outcome.SUBMITTED;
+    }
+
+    private static Evaluated compare(QuestionVote question, List<Ballot> ordered) {
         var first = ordered.getFirst().choice();
         for (var index = 1; index < ordered.size(); index++) {
             if (!same(first, ordered.get(index).choice())) {
@@ -474,7 +476,12 @@ public class QuorumRule {
         if (recommendation == null) {
             return Ballot.builder().role(role).asker(true).choice(null).confidence(0).build();
         }
-        return Ballot.builder().role(role).asker(true).choice(new Option(recommendation.branchKey()))
+        Choice choice = switch (part.answerType()) {
+            case ONE -> new Option(recommendation.branchKey());
+            case SEVERAL -> new Options(List.of(recommendation.branchKey()));
+            case VALUE -> new Option(recommendation.branchKey());
+        };
+        return Ballot.builder().role(role).asker(true).choice(choice)
                 .confidence(recommendation.confidence()).rationale(recommendation.rationale()).build();
     }
 }

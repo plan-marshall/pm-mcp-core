@@ -650,16 +650,19 @@ Tested by `ScopeTransactionTest` (a create of an absent store, the refused commi
 written and the transaction left open, two transactions of one lock transaction creating the same store: the first
 commits, the second is refused, the first content stays).
 
-[#_pending_entry_record]
-[#_audit_log]
 == After-Commit Actions of a Scope Transaction
 `ScopeTransaction.afterCommit(Runnable)` holds an action for the end of the commit: it runs once after the targets are
-applied, the digests are written, the owed audit records are handed over and the journal is closed. Nothing of the
-action belongs to the transaction, so a transaction that is not committed runs no action, and its failure cannot undo
-the commit. A null action is refused, and an action registered after the commit is refused. The runtime answer endpoint
-registers its `decision.closed_elsewhere` report here so the report is handed over after the closing transaction
-committed (ADR `runtime-question/008`); `ScopeTransactionTest` covers both the committed and the rolled-back case.
+applied, the digests are written and the owed audit records are handed over. Where the audit sink refused an owed
+record, the journal stays for the recovery, and the action still runs because the committed data is already in place;
+an action therefore reconciles against the committed stores rather than assuming the journal is closed. Nothing of the
+action belongs to the transaction, so a transaction that is not committed runs no action; a failing action is caught,
+logged as `PM_CORE-103` and contained, so it neither masks the commit nor stops the later actions. A null action is
+refused, and an action registered after the commit is refused. The runtime answer endpoint registers its
+`decision.closed_elsewhere` report here so the report is handed over after the closing transaction committed (ADR
+`runtime-question/008`); `ScopeTransactionTest` covers the committed, the rolled-back and the failing-action case.
 
+[#_pending_entry_record]
+[#_audit_log]
 == The Audit Log
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_
 

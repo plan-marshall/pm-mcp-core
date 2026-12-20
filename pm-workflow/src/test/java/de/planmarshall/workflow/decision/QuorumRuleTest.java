@@ -23,6 +23,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionVote;
@@ -39,6 +40,7 @@ import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 class QuorumRuleTest {
 
     private static final List<String> ROLES = List.of("quorum-a", "quorum-b");
+    private static final String RATIONALE = Generators.letterStrings(10, 40).next();
 
     private static long sequence = 0;
 
@@ -50,14 +52,14 @@ class QuorumRuleTest {
     private static QuorumRule.Ballot ballot(String role, String option, int confidence) {
         return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
                 .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED)
-                .choice(new QuorumRule.Option(option)).confidence(confidence).rationale("a valid rationale")
+                .choice(new QuorumRule.Option(option)).confidence(confidence).rationale(RATIONALE)
                 .build();
     }
 
     private static QuorumRule.Ballot choiceBallot(String role, QuorumRule.Choice choice, int confidence) {
         return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
                 .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED).choice(choice)
-                .confidence(confidence).rationale("a valid rationale").build();
+                .confidence(confidence).rationale(RATIONALE).build();
     }
 
     private static QuorumRule.Ballot lost(String role) {
@@ -142,6 +144,22 @@ class QuorumRuleTest {
                     () -> assertEquals(DecisionVote.Outcome.LOST, lostVote.taskOutcome(),
                             "the lost vote names its task outcome"),
                     () -> assertNull(lostVote.branchKey(), "the lost vote names no branch key"));
+        }
+
+        @Test
+        @DisplayName("a lost task that retained a choice and confidence still counts as no vote")
+        void lostTaskWithRetainedChoiceIsNoVote() {
+            var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
+            var retained = QuorumRule.Ballot.builder().role("quorum-b").asker(false).harness("opencode")
+                    .model("model-quorum-b").queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.LOST)
+                    .choice(new QuorumRule.Option("beta")).confidence(95).rationale(RATIONALE).build();
+            var outcome = QuorumRule.decide(List.of(question(part, 90, ballot("quorum-a", "beta", 95), retained)),
+                    null);
+
+            var escalated = assertInstanceOf(QuorumRule.Escalated.class, outcome,
+                    "a lost task with a retained choice escalates");
+            assertEquals(QuorumRule.ROLE_UNAVAILABLE, escalated.reason(),
+                    "only a submitted task counts as a vote");
         }
 
         @Test
@@ -249,6 +267,22 @@ class QuorumRuleTest {
                             assertInstanceOf(QuorumRule.Decided.class, unlisted,
                                     "an unlisted asking role is ignored").questions().getFirst().agreedChoice(),
                             "the unlisted asking role's recommendation is not counted"));
+        }
+
+        @Test
+        @DisplayName("the asking role's recommendation on a several part agrees with a singleton set")
+        void askerSeveralSingletonAgrees() {
+            var part = QuorumFixtures.severalPart(QuorumFixtures.QUESTION, "alpha");
+            var outcome = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder()
+                    .questionId(QuorumFixtures.QUESTION).part(part).score(90).listedRoles(ROLES)
+                    .ballots(List.of(choiceBallot("quorum-b", new QuorumRule.Options(List.of("alpha")), 95)))
+                    .build()), "quorum-a");
+
+            var decided = assertInstanceOf(QuorumRule.Decided.class, outcome,
+                    "the singleton set should agree with the recommendation");
+            assertEquals(new QuorumRule.Options(List.of("alpha")),
+                    decided.questions().getFirst().agreedChoice(),
+                    "the several recommendation is a singleton set");
         }
 
         @Test

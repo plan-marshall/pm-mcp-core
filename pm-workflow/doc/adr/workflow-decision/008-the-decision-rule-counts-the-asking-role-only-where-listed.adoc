@@ -27,8 +27,8 @@ the listed roles. A choice is the closed `Choice` value `Option`, `Options` (sor
 or confidence makes the question missing and the set escalates `role_unavailable` first, then `disagreement` when two
 votes of one question differ, then `below_score` when the votes agree and one confidence is below the score. The
 outcome is `Decided` with each question's agreed choice or `Escalated` carrying the set's reason and each question's
-ballots; `Ballot.toDecisionVote` converts a ballot to the store's `DecisionVote` with a task outcome `lost` and a null
-branch key for a missing answer.
+ballots; `Ballot.toDecisionVote` converts a ballot to the store's `DecisionVote` preserving its task outcome (for
+example `infeasible` or `lost`) and leaving the branch key absent when no choice exists.
 
 == Alternatives Considered
 
@@ -41,8 +41,10 @@ already sort the options.
 == Consequences
 
 `QuorumRuleTest` covers one fixture per reason, the reason order when two hold, a missing vote under unanimous
-agreement, the score exactly at and one below its edge, the asking role's recommendation counted only where listed,
-the same set or value, and a mixed set escalated whole; the record tests carry the set's reason to every question.
+agreement, a lost task that retained a choice and confidence still counting as no vote, the score exactly at and one
+below its edge, the asking role's recommendation counted only where listed, the several part's singleton set agreeing
+with the recommendation, the same set or value, and a mixed set escalated whole; the record tests carry the set's
+reason to every question.
 
 == Source
 

@@ -2141,7 +2141,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionSupport.java[De
 
 Implementation (`PLAN-CL-37`: the adjudication, its blind quorum and its record in `pm-workflow` and `pm-runtime` — the
 per-declaration availability and validation check `quorum_invalid`, `quorum_not_diverse`, `role_unavailable`,
-`role_unqualified`; the adjudication unit's check, one vote task per listed role, the declared vote-wait bound and the
+`role_unqualified`; the adjudication unit's check, one vote task per listed role other than the asking role, the
+declared vote-wait bound and the
 end on the last vote or the bound; the blind facts sorted by `branch_key` with no recommendation, confidence, score or
 other vote, the one `submit:vote` link and its refusals; the decision rule with `agreement`, `role_unavailable`,
 `disagreement` and `below_score`, a missing vote never counting as agreement; the decision-log record pair with the

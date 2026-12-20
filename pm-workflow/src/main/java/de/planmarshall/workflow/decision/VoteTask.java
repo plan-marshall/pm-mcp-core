@@ -61,6 +61,7 @@ public class VoteTask {
     public static final String ALREADY_VOTED = "already_voted";
 
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
+    private static final String FIELD_QUESTION_ID = "questionId";
 
     /**
      * An offered link of a task entity.
@@ -127,7 +128,7 @@ public class VoteTask {
             var seen = new HashSet<String>();
             for (var part : parts) {
                 Objects.requireNonNull(part, "part");
-                var questionId = Objects.requireNonNull(part.questionId(), "questionId");
+                var questionId = Objects.requireNonNull(part.questionId(), FIELD_QUESTION_ID);
                 if (!seen.add(questionId)) {
                     throw new IllegalArgumentException("The question " + questionId + " occurs twice");
                 }
@@ -179,7 +180,7 @@ public class VoteTask {
          * @throws NullPointerException if the question id or the branch keys are {@code null}
          */
         public Item {
-            Objects.requireNonNull(questionId, "questionId");
+            Objects.requireNonNull(questionId, FIELD_QUESTION_ID);
             branchKeys = List.copyOf(Objects.requireNonNull(branchKeys, "branchKeys"));
         }
     }
@@ -275,7 +276,7 @@ public class VoteTask {
         }
         var partsById = new LinkedHashMap<String, DecisionPart>();
         for (var part : task.parts()) {
-            partsById.put(Objects.requireNonNull(part.questionId(), "questionId"), part);
+            partsById.put(Objects.requireNonNull(part.questionId(), FIELD_QUESTION_ID), part);
         }
         var unknown = byQuestion.keySet().stream().filter(id -> !partsById.containsKey(id)).findFirst();
         if (unknown.isPresent()) {
@@ -305,12 +306,13 @@ public class VoteTask {
             return Optional.of("the confidence of %s lies outside 0 to 100: %d"
                     .formatted(item.questionId(), item.confidence()));
         }
-        if (item.rationale() != null) {
-            var length = item.rationale().codePointCount(0, item.rationale().length());
-            if (length < 10 || length > 500) {
-                return Optional.of("the rationale of %s has 10 to 500 characters, not %d"
-                        .formatted(item.questionId(), length));
-            }
+        if (item.rationale() == null) {
+            return Optional.of("the rationale of %s is required".formatted(item.questionId()));
+        }
+        var length = item.rationale().codePointCount(0, item.rationale().length());
+        if (length < 10 || length > 500) {
+            return Optional.of("the rationale of %s has 10 to 500 characters, not %d"
+                    .formatted(item.questionId(), length));
         }
         return switch (part.answerType()) {
             case ONE -> {

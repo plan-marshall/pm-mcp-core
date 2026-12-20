@@ -20,7 +20,7 @@ one decision and must not survive a rollback separately.
 
 == Decision
 
-`AdjudicationRecord.record(transaction, scope, request, clock)` stages all records in the caller's transaction through
+`AdjudicationRecord.write(transaction, scope, request, clock)` stages all records in the caller's transaction through
 the existing writers:
 
 * `DecisionLog.allocateDecisionId` allocates one identifier per question and `DecisionLog.append` appends the batch of
@@ -36,10 +36,16 @@ the existing writers:
   the amendment;
 * a revisiting decided question whose choice differs from the revisited record's `choice` adds a `corrected` line of
   cause `answered_differently`; a later `question.adjudicate` on the same question that takes another choice adds one
-  of cause `reverted` naming the earlier decision;
+  of cause `reverted` naming the earlier decision; both compare the full answered choice from the question log where
+  that line exists, so a value or set differing only after the decision record's 64-code-point `choice` bound is still
+  detected;
 * an escalation of the check without votes is a `server_rule` decider with rule `adjudicate.check`; an escalation
   after votes is a `quorum` decider carrying the votes. An escalated set writes its records and `adjudicated` lines
   only, leaving the questions open for delivery to the operator.
+* a set at a revision above 1, adjudicated again after the operator answered _none fits_, is advisory: its record
+  keeps the rule result and the votes in the decision log for the operator's support display, while no answered line,
+  `quorum` amendment or correction is staged, so the question stays open for the operator.
+* duplicate `questionId` values in the request are refused before any log is read or staged;
 
 Every deterministic refusal is decided from the reads of the question and decision logs and the status document before
 anything is staged; a rolled-back transaction leaves no line, counter or amendment.
@@ -56,8 +62,9 @@ votes (`runtime-question/006`, amended).
 == Consequences
 
 `AdjudicationRecordTest` proves one record per question with its own votes and the measured score, the rollback leaving
-no line, counter or amendment, the `adjudicated` line, the `quorum` amendment source, both corrections and the escalated
-set delivered whole; `OpenDecisionsTest` proves the support per option derived from the logged votes; the engine code
+no line, counter or amendment, the `adjudicated` line, the `quorum` amendment source, both corrections, the duplicate
+request refusal, the advisory second revision, and the escalated set delivered whole; `OpenDecisionsTest` proves the
+support per option derived from the logged votes and its clearing by a later record without votes; the engine code
 keeps `DecisionLog` and `QuestionLog` as the only writers. `PLAN-CL-38` reads the corrections and calibration
 measurements from these records.
 

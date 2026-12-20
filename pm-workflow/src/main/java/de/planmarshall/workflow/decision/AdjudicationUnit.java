@@ -106,6 +106,8 @@ public class AdjudicationUnit {
     public static final int MAX_VOTE_WAIT_SECONDS = 1800;
 
     private static final String VOTE_ENTITY_PREFIX = "vote-";
+    private static final String FIELD_QUESTION_SET = "questionSet";
+    private static final String FIELD_DECLARATIONS = "declarations";
     private static final Pattern QUESTION_ID = Pattern.compile("Q-\\d{3,6}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
@@ -244,7 +246,7 @@ public class AdjudicationUnit {
         public VoteTaskPlan {
             Objects.requireNonNull(entityKey, "entityKey");
             Objects.requireNonNull(role, "role");
-            Objects.requireNonNull(questionSet, "questionSet");
+            Objects.requireNonNull(questionSet, FIELD_QUESTION_SET);
             questionIds = List.copyOf(questionIds);
             if (!QUESTION_ID.matcher(questionSet).matches()) {
                 throw new IllegalArgumentException("Not a question set: " + questionSet);
@@ -291,7 +293,7 @@ public class AdjudicationUnit {
          *                                  empty or repeat a question
          */
         public CheckInput {
-            Objects.requireNonNull(questionSet, "questionSet");
+            Objects.requireNonNull(questionSet, FIELD_QUESTION_SET);
             if (!QUESTION_ID.matcher(questionSet).matches()) {
                 throw new IllegalArgumentException("Not a question set: " + questionSet);
             }
@@ -315,7 +317,7 @@ public class AdjudicationUnit {
                     throw new IllegalArgumentException("The part " + part.questionId() + " occurs twice");
                 }
             }
-            declarations = Map.copyOf(Objects.requireNonNull(declarations, "declarations"));
+            declarations = Map.copyOf(Objects.requireNonNull(declarations, FIELD_DECLARATIONS));
             Objects.requireNonNull(source, "source");
             Objects.requireNonNull(roles, "roles");
             Objects.requireNonNull(qualifications, "qualifications");
@@ -351,8 +353,8 @@ public class AdjudicationUnit {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Eligible {
-            Objects.requireNonNull(questionSet, "questionSet");
-            declarations = List.copyOf(Objects.requireNonNull(declarations, "declarations"));
+            Objects.requireNonNull(questionSet, FIELD_QUESTION_SET);
+            declarations = List.copyOf(Objects.requireNonNull(declarations, FIELD_DECLARATIONS));
             tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
         }
     }
@@ -374,11 +376,11 @@ public class AdjudicationUnit {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Ineligible {
-            Objects.requireNonNull(questionSet, "questionSet");
+            Objects.requireNonNull(questionSet, FIELD_QUESTION_SET);
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(questionId, "questionId");
             Objects.requireNonNull(detail, "detail");
-            declarations = List.copyOf(Objects.requireNonNull(declarations, "declarations"));
+            declarations = List.copyOf(Objects.requireNonNull(declarations, FIELD_DECLARATIONS));
         }
     }
 
@@ -391,6 +393,18 @@ public class AdjudicationUnit {
      */
     public static CheckResult check(CheckInput input) {
         Objects.requireNonNull(input, "input");
+        var prepared = prepare(input);
+        for (var entry : prepared.applied()) {
+            var refusal = refusalOf(input, entry, prepared);
+            if (refusal != null) {
+                return refusal;
+            }
+        }
+        return new Eligible(input.questionSet(), input.revision(), prepared.applied(),
+                voteTaskPlans(input, prepared.applied()));
+    }
+
+    private static Prepared prepare(CheckInput input) {
         var applied = new ArrayList<AppliedDeclaration>(input.parts().size());
         var inspections = new LinkedHashMap<String, QuorumAvailability.Inspection>();
         var quorums = new LinkedHashMap<String, DecisionDeclaration.Quorum>();
@@ -408,60 +422,78 @@ public class AdjudicationUnit {
                 applied.add(new AppliedDeclaration(part.questionId(), part, declaration, input.source(), List.of()));
             }
         }
-        for (var entry : applied) {
-            var questionId = entry.questionId();
-            var part = entry.part();
-            if (entry.ask()) {
-                return new Ineligible(input.questionSet(), input.revision(), KIND_ASK, questionId,
-                        "decide %s -> ask puts the question to the operator".formatted(
-                                part.decisionKind().wireName()),
-                        applied);
-            }
-            var quorum = quorums.get(questionId);
-            var kind = part.decisionKind().wireName();
-            var inspection = inspections.get(questionId);
-            var declaration = QuorumAvailability.label(kind, quorum);
-            var validation = inspection.validation();
-            if (validation.isPresent()) {
-                var refusal = validation.get();
-                var reason = QuorumAvailability.QUORUM_NOT_DIVERSE.equals(refusal.reason())
-                        ? QUORUM_INVALID : refusal.reason();
-                var detail = QuorumAvailability.QUORUM_NOT_DIVERSE.equals(refusal.reason())
-                        ? refusal.detail().replace(QuorumAvailability.QUORUM_NOT_DIVERSE, QUORUM_INVALID)
-                        : refusal.detail();
-                return new Ineligible(input.questionSet(), input.revision(), reason, questionId, detail, applied);
-            }
-            var calibration = input.calibration().calibration(kind, quorum);
-            if (calibration == Calibration.CALIBRATION_FAILED) {
-                return new Ineligible(input.questionSet(), input.revision(), CALIBRATION_FAILED, questionId,
-                        declaration + ": the quorum declaration is not calibrated", applied);
-            }
-            if (calibration == Calibration.LIVE_CORRECTIONS) {
-                return new Ineligible(input.questionSet(), input.revision(), LIVE_CORRECTIONS, questionId,
-                        declaration + ": the quorum declaration is demoted by live corrections", applied);
-            }
-            if (inspection.availability().isPresent()) {
-                var refusal = inspection.availability().get();
-                return new Ineligible(input.questionSet(), input.revision(), ROLE_UNAVAILABLE, questionId,
-                        refusal.detail(), applied);
-            }
-            if (inspection.qualification().isPresent()) {
-                var refusal = inspection.qualification().get();
-                return new Ineligible(input.questionSet(), input.revision(), ROLE_UNQUALIFIED, questionId,
-                        refusal.detail(), applied);
-            }
-            if (input.askingRole() != null && quorum.roles().contains(input.askingRole())) {
-                var confidence = part.recommendation() == null ? 0 : part.recommendation().confidence();
-                if (confidence < quorum.score()) {
-                    return new Ineligible(input.questionSet(), input.revision(), BELOW_SCORE, questionId,
-                            "%s: the asking role '%s' has confidence %d below the declared score %d".formatted(
-                                    declaration, input.askingRole(), confidence, quorum.score()),
-                            applied);
-                }
-            }
+        return new Prepared(List.copyOf(applied), inspections, quorums);
+    }
+
+    private static @Nullable Ineligible refusalOf(CheckInput input, AppliedDeclaration entry, Prepared prepared) {
+        var questionId = entry.questionId();
+        var part = entry.part();
+        if (entry.ask()) {
+            return new Ineligible(input.questionSet(), input.revision(), KIND_ASK, questionId,
+                    "decide %s -> ask puts the question to the operator".formatted(
+                            part.decisionKind().wireName()),
+                    prepared.applied());
         }
-        var tasks = voteTaskPlans(input, applied);
-        return new Eligible(input.questionSet(), input.revision(), applied, tasks);
+        var quorum = prepared.quorums().get(questionId);
+        var kind = part.decisionKind().wireName();
+        var inspection = prepared.inspections().get(questionId);
+        var declaration = QuorumAvailability.label(kind, quorum);
+        var validation = validationRefusal(input, questionId, inspection, prepared.applied());
+        if (validation != null) {
+            return validation;
+        }
+        var calibration = input.calibration().calibration(kind, quorum);
+        if (calibration == Calibration.CALIBRATION_FAILED) {
+            return new Ineligible(input.questionSet(), input.revision(), CALIBRATION_FAILED, questionId,
+                    declaration + ": the quorum declaration is not calibrated", prepared.applied());
+        }
+        if (calibration == Calibration.LIVE_CORRECTIONS) {
+            return new Ineligible(input.questionSet(), input.revision(), LIVE_CORRECTIONS, questionId,
+                    declaration + ": the quorum declaration is demoted by live corrections", prepared.applied());
+        }
+        if (inspection.availability().isPresent()) {
+            var refusal = inspection.availability().get();
+            return new Ineligible(input.questionSet(), input.revision(), ROLE_UNAVAILABLE, questionId,
+                    refusal.detail(), prepared.applied());
+        }
+        if (inspection.qualification().isPresent()) {
+            var refusal = inspection.qualification().get();
+            return new Ineligible(input.questionSet(), input.revision(), ROLE_UNQUALIFIED, questionId,
+                    refusal.detail(), prepared.applied());
+        }
+        return belowScore(input, part, quorum, declaration, prepared.applied());
+    }
+
+    private static @Nullable Ineligible validationRefusal(CheckInput input, String questionId,
+            QuorumAvailability.Inspection inspection, List<AppliedDeclaration> applied) {
+        var validation = inspection.validation();
+        if (validation.isEmpty()) {
+            return null;
+        }
+        var refusal = validation.get();
+        var diverse = QuorumAvailability.QUORUM_NOT_DIVERSE.equals(refusal.reason());
+        var reason = diverse ? QUORUM_INVALID : refusal.reason();
+        var detail = diverse ? refusal.detail().replace(QuorumAvailability.QUORUM_NOT_DIVERSE, QUORUM_INVALID)
+                : refusal.detail();
+        return new Ineligible(input.questionSet(), input.revision(), reason, questionId, detail, applied);
+    }
+
+    private static @Nullable Ineligible belowScore(CheckInput input, DecisionPart part,
+            DecisionDeclaration.Quorum quorum, String declaration, List<AppliedDeclaration> applied) {
+        if (input.askingRole() == null || !quorum.roles().contains(input.askingRole())) {
+            return null;
+        }
+        var confidence = part.recommendation() == null ? 0 : part.recommendation().confidence();
+        if (confidence >= quorum.score()) {
+            return null;
+        }
+        return new Ineligible(input.questionSet(), input.revision(), BELOW_SCORE, part.questionId(),
+                "%s: the asking role '%s' has confidence %d below the declared score %d".formatted(
+                        declaration, input.askingRole(), confidence, quorum.score()), applied);
+    }
+
+    private record Prepared(List<AppliedDeclaration> applied,
+    Map<String, QuorumAvailability.Inspection> inspections, Map<String, DecisionDeclaration.Quorum> quorums) {
     }
 
     private static List<VoteTaskPlan> voteTaskPlans(CheckInput input, List<AppliedDeclaration> applied) {
@@ -487,7 +519,7 @@ public class AdjudicationUnit {
      * @throws IllegalArgumentException if the question set or the role breaks its form
      */
     public static String entityKey(String questionSet, String role) {
-        Objects.requireNonNull(questionSet, "questionSet");
+        Objects.requireNonNull(questionSet, FIELD_QUESTION_SET);
         Objects.requireNonNull(role, "role");
         if (!QUESTION_ID.matcher(questionSet).matches()) {
             throw new IllegalArgumentException("Not a question set: " + questionSet);

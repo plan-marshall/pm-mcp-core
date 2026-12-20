@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import lombok.Builder;
 
+import de.planmarshall.core.log.CoreLogMessages.WARN;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
@@ -53,9 +55,12 @@ import de.planmarshall.core.store.TransactionJournal.Target;
  * <li><em>Digests</em>: the digest sidecar of the scope is written with the size and SHA-256 the journal records for
  * each replaced or appended store, and without the entry of each deleted store.</li>
  * <li><em>Close</em>: the audit records the transaction owes ({@link #owe(AuditEvent)}) are handed to the audit sink,
- * then the journal is deleted and its directory forced to disk. A refused record keeps the journal for the recovery,
- * which hands it over again. After this step the actions registered through {@link #afterCommit(Runnable)} run; they
- * belong to no transaction and a rollback runs none.</li>
+ * then, where none stayed owed, the journal is deleted and its directory forced to disk. A refused record keeps the
+ * journal for the recovery, which hands it over again. After this step the actions registered through
+ * {@link #afterCommit(Runnable)} run; they belong to no transaction, a rollback runs none of them, and a failing
+ * action is logged and contained so it neither masks the commit nor stops the later actions. Because a refused audit
+ * record keeps the journal, an after-commit action may run while the journal still exists for the recovery; the
+ * committed data is already in place, and reconciliation happens against the stores rather than the report alone.</li>
  * </ol>
  * Every step is a check-then-act on files that only the holder of the scope lock writes, so the transaction is opened
  * and committed only by a transaction that holds the key of the scope. Nothing removes a staged file or the journal
@@ -73,6 +78,8 @@ import de.planmarshall.core.store.TransactionJournal.Target;
  * @since 0.1
  */
 public final class ScopeTransaction {
+
+    private static final CuiLogger LOGGER = new CuiLogger(ScopeTransaction.class);
 
     /**
      * A step of {@link #commit()}, after which the step hook is called.
@@ -272,6 +279,16 @@ public final class ScopeTransaction {
     }
 
     /**
+     * @param logStorePath the decision log's store path
+     * @return the decision identifiers this transaction allocated for the log, in allocation order
+     */
+    Set<String> decisionAllocations(String logStorePath) {
+        var prefix = Objects.requireNonNull(logStorePath, "logStorePath") + '\0';
+        return decisionAllocations.stream().filter(marked -> marked.startsWith(prefix))
+                .map(marked -> marked.substring(prefix.length())).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
      * @param store a store of the scope, absolute and normalized
      * @return whether the store is a replace or create target of this transaction
      */
@@ -310,11 +327,14 @@ public final class ScopeTransaction {
     }
 
     /**
-     * Registers an action to run after the transaction committed: the targets are applied, their digests are written,
-     * the owed audit records are handed over and the journal is closed. Nothing of the action belongs to the
-     * transaction, so a rolled-back transaction runs it not, and its failure cannot undo the commit. The close sites
-     * that announce a committed change through an outside port (for example the {@code decision.closed_elsewhere}
-     * report of an answer) register that call here rather than before the commit.
+     * Registers an action to run after the transaction committed its data: the targets are applied, their digests are
+     * written, the owed audit records are handed over and, where none stayed owed, the journal is closed. A refused
+     * owed audit record keeps the journal for the recovery, and the actions still run because the data is already
+     * committed; an action must therefore reconcile against the committed stores rather than assume the journal is
+     * gone. Nothing of the action belongs to the transaction, so a rolled-back transaction runs it not, and a failing
+     * action is logged and does not undo the commit or stop the actions after it. The close sites that announce a
+     * committed change through an outside port (for example the {@code decision.closed_elsewhere} report of an answer)
+     * register that call here rather than before the commit.
      *
      * @param action the action
      * @throws NullPointerException  if the action is {@code null}
@@ -457,7 +477,11 @@ public final class ScopeTransaction {
                 close(scope);
             }
             for (var action : afterCommitActions) {
-                action.run();
+                try {
+                    action.run();
+                } catch (UncheckedIOException e) {
+                    LOGGER.warn(e, WARN.AFTER_COMMIT_ACTION_FAILED, transactionId.value(), e.getMessage());
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Transaction %s of the scope %s cannot be written"

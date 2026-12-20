@@ -157,10 +157,12 @@ plan answer in phases 3 to 6 or a task answer changes the plan's intent; the ans
 identifier and the amendment. A quorum answer names each part's own adjudication record from its `adjudicated` line
 and writes no `question.answer` line and no amendment. On an accepted answer with a `ReportSink`, the endpoint registers
 one `decision.closed_elsewhere` report per answered question on the caller's transaction through
-`ScopeTransaction.afterCommit`; the report runs after the transaction committed, carries the closing channel and the
-question and scope ids, and no report is registered for a refused answer. A rolled-back transaction leaves none of
-these; the caller commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a
-refused decision-log line) is decided before anything is staged. The production callers of `QuestionLog.withdraw` and
+`ScopeTransaction.afterCommit`; each report runs after the transaction committed, carries the closing channel and the
+question and scope ids, and no report is registered for a refused answer. A failing report is caught and logged as
+`PM_RUNTIME-168` and the reports of the answer's other questions still run; the closing itself stays committed and a
+client that missed the report reconciles against the stores. A rolled-back transaction leaves none of these; the
+caller commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a refused
+decision-log line) is decided before anything is staged. The production callers of `QuestionLog.withdraw` and
 `QuestionLog.cancel` that would report a withdrawn or cancelled closing are owed outside with the plan that builds
 them.
 

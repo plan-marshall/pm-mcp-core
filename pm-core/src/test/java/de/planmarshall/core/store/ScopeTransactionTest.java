@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Serial;
@@ -46,6 +49,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.planmarshall.core.log.CoreLogMessages.WARN;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
@@ -65,6 +69,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * are generated. Targets added to one transaction stay in a deliberate order.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Scope transaction")
 class ScopeTransactionTest {
 
@@ -1074,6 +1079,29 @@ class ScopeTransactionTest {
             assertAll("The action follows the commit only",
                     () -> assertTrue(committed.get(), "the committed action runs after the commit"),
                     () -> assertFalse(rolledBack.get(), "a rolled-back action never runs"));
+        }
+
+        @Test
+        @DisplayName("a failing action is logged and contained and the later actions still run")
+        void failingActionContained() {
+            var later = new AtomicBoolean();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = openUnder(transaction);
+                write.replace(STATUS, bytes(newStatus));
+                write.afterCommit(() -> {
+                    throw new UncheckedIOException(new IOException("the report could not be written"));
+                });
+                write.afterCommit(() -> later.set(true));
+                write.commit();
+            }
+
+            assertAll("A failing after-commit action is contained",
+                    () -> assertTrue(later.get(), "the later action still runs after the failing one"),
+                    () -> assertEquals(newStatus, Files.readString(store(STATUS)),
+                            "the committed store stays written"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.AFTER_COMMIT_ACTION_FAILED.resolveIdentifierString()));
         }
 
         @Test

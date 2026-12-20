@@ -267,7 +267,7 @@ public class NoneFitsAndLater {
      * @throws NullPointerException  if a component is {@code null}
      * @throws IllegalStateException if the question log refuses the lines
      */
-    public static int record(ScopeTransaction transaction, QuestionLog questionLog, DecisionLog decisionLog,
+    public static int recordOutcome(ScopeTransaction transaction, QuestionLog questionLog, DecisionLog decisionLog,
             RevisionOutcome outcome, Instant at) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(questionLog, "questionLog");

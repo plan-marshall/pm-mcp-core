@@ -17,11 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.toon.ToonValue.ToonObject;
@@ -34,6 +39,8 @@ import de.planmarshall.core.toon.ToonValue.ToonObject;
 @DisplayName("Vote task")
 class VoteTaskTest {
 
+    private static final String RATIONALE = Generators.letterStrings(10, 40).next();
+
     private static VoteTask.Task task() {
         return VoteTask.task(QuorumFixtures.QUESTION, 1, "quorum-a",
                 List.of(QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha"),
@@ -42,17 +49,26 @@ class VoteTaskTest {
     }
 
     private static VoteTask.Item one(String key, int confidence) {
-        return new VoteTask.Item(QuorumFixtures.QUESTION, List.of(key), null, confidence, "the rationale of alpha");
+        return new VoteTask.Item(QuorumFixtures.QUESTION, List.of(key), null, confidence, RATIONALE);
     }
 
     private static VoteTask.Item several(List<String> keys, int confidence) {
-        return new VoteTask.Item(QuorumFixtures.SECOND_QUESTION, keys, null, confidence,
-                "the rationale of the set");
+        return new VoteTask.Item(QuorumFixtures.SECOND_QUESTION, keys, null, confidence, RATIONALE);
     }
 
     private static VoteTask.Item value(int number) {
         return new VoteTask.Item(QuorumFixtures.QUESTION, List.of(), new AnswerValue.Numeric(BigDecimal.valueOf(number)),
-                90, "the rationale of the value");
+                90, RATIONALE);
+    }
+
+    static Stream<Arguments> entityShapeRefusals() {
+        return Stream.of(
+                Arguments.of("unknown question", new VoteTask.Submission(List.of(
+                        one("alpha", 95), several(List.of("alpha"), 90),
+                        new VoteTask.Item("Q-009", List.of("alpha"), null, 90, RATIONALE)))),
+                Arguments.of("missing item", new VoteTask.Submission(List.of(one("alpha", 95)))),
+                Arguments.of("duplicate item", new VoteTask.Submission(List.of(
+                        one("alpha", 95), one("beta", 95), several(List.of("alpha"), 90)))));
     }
 
     @Test
@@ -155,25 +171,27 @@ class VoteTaskTest {
     }
 
     @Test
-    @DisplayName("an unknown question, a missing or duplicate item is refused invalid_link_args")
-    void entityShapeRefusals() {
-        var unknown = VoteTask.submit(task(), new VoteTask.Submission(List.of(
-                one("alpha", 95), several(List.of("alpha"), 90),
-                new VoteTask.Item("Q-009", List.of("alpha"), null, 90, "another question's rationale"))), false);
-        var missing = VoteTask.submit(task(),
-                new VoteTask.Submission(List.of(one("alpha", 95))), false);
-        var duplicate = VoteTask.submit(task(), new VoteTask.Submission(List.of(
-                one("alpha", 95), one("beta", 95), several(List.of("alpha"), 90))), false);
+    @DisplayName("an item without a rationale is refused invalid_link_args")
+    void missingRationaleRefused() {
+        var result = VoteTask.submit(task(), new VoteTask.Submission(List.of(one("alpha", 95),
+                new VoteTask.Item(QuorumFixtures.SECOND_QUESTION, List.of("alpha"), null, 90, null))), false);
 
+        var refused = assertInstanceOf(VoteTask.Refused.class, result, "the missing rationale is refused");
+        assertAll("A missing rationale is invalid_link_args",
+                () -> assertEquals(VoteTask.INVALID_LINK_ARGS, refused.reason(),
+                        "the refusal names invalid_link_args"),
+                () -> assertTrue(refused.detail().contains("rationale"), "the refusal names the rationale"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("entityShapeRefusals")
+    @DisplayName("an unknown, missing or duplicate item is refused invalid_link_args")
+    void entityShapeRefusals(String variant, VoteTask.Submission submission) {
+        var result = VoteTask.submit(task(), submission, false);
+
+        var refused = assertInstanceOf(VoteTask.Refused.class, result, "the malformed submission is refused");
         assertAll("The submission fits the task entity",
-                () -> assertEquals(VoteTask.INVALID_LINK_ARGS,
-                        assertInstanceOf(VoteTask.Refused.class, unknown, "an unknown question is refused")
-                                .reason(), "an unknown question is invalid_link_args"),
-                () -> assertEquals(VoteTask.INVALID_LINK_ARGS,
-                        assertInstanceOf(VoteTask.Refused.class, missing, "a missing item is refused")
-                                .reason(), "a missing item is invalid_link_args"),
-                () -> assertEquals(VoteTask.INVALID_LINK_ARGS,
-                        assertInstanceOf(VoteTask.Refused.class, duplicate, "a duplicate item is refused")
-                                .reason(), "a duplicate item is invalid_link_args"));
+                () -> assertEquals(VoteTask.INVALID_LINK_ARGS, refused.reason(),
+                        "the refusal names invalid_link_args"));
     }
 }
