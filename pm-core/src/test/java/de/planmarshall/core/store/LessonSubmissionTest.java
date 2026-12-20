@@ -110,7 +110,10 @@ class LessonSubmissionTest {
     private <T> T withoutCommit(Function<ScopeTransaction, T> work) {
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(lessons.lockKey());
-            return work.apply(ScopeTransaction.open(transaction, lessons, audit, CLOCK));
+            var write = ScopeTransaction.open(transaction, lessons, audit, CLOCK);
+            var result = work.apply(write);
+            assertTrue(write.targetPaths().isEmpty(), "a refused submission stages no target");
+            return result;
         }
     }
 

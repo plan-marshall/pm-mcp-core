@@ -55,10 +55,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The upstream release of a lesson (Store Schemas § Lesson Record, Upstream Release and Promotion Provenance;
- * PM-ARCH-2, PM-WATCH-CLI-4, PM-WATCH-STORE-15, PM-WATCH-STORE-16, PM-WATCH-STORE-34): the release renders the issue
- * body from the stored record only, refuses a local lesson with {@code audience_mismatch} without a write, reports a
- * matching destination as {@code already_promoted}, detects duplicates by component and normalised rule or title,
- * appends the promotion entry and leaves the lesson {@code upstream_pending} without a provider call.
+ * PM-ARCH-2, PM-WATCH-STORE-15, PM-WATCH-STORE-16, PM-WATCH-STORE-34): the release renders the issue body from the
+ * stored record only, refuses a local lesson with {@code audience_mismatch} without a write, reports a matching
+ * destination as {@code already_promoted}, detects duplicates by component and normalised rule or title, appends the
+ * promotion entry and leaves the lesson {@code upstream_pending} without a provider call.
  * <p>
  * The component {@code default:ci-verify} and the promotion kind are contract values; titles, rules, plan ids, bodies
  * and destination references are generated, and the two normalised titles differ only in case and whitespace.
@@ -148,7 +148,11 @@ class UpstreamReleaseTest {
     }
 
     private Outcome releaseWithoutCommit(LessonId lessonId, Promotion destination, Instant now) {
-        return withoutCommit(write -> UpstreamRelease.release(write, store, lessonId, destination, now));
+        return withoutCommit(write -> {
+            var outcome = UpstreamRelease.release(write, store, lessonId, destination, now);
+            assertTrue(write.targetPaths().isEmpty(), "a refused release stages no target");
+            return outcome;
+        });
     }
 
     @Nested
@@ -195,10 +199,10 @@ class UpstreamReleaseTest {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
 
             var early = assertInstanceOf(Released.class,
-                    releaseWithoutCommit(id(lesson), destination(), NOW.plusSeconds(60)),
+                    release(id(lesson), destination(), NOW.plusSeconds(60)),
                     "the early release renders the body");
             var late = assertInstanceOf(Released.class,
-                    releaseWithoutCommit(id(lesson), destination(), NOW.plusSeconds(86400)),
+                    release(id(lesson), destination(), NOW.plusSeconds(86400)),
                     "the late release renders the body");
 
             assertEquals(early.issueBody(), late.issueBody(),

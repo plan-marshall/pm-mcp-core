@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -59,12 +60,18 @@ public class ArchConstraintRecurrence {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(submission, "submission");
         Objects.requireNonNull(submitted, "submitted");
+        Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(clock, "clock");
+        var refusal = submission.validate(submitted, facts);
+        if (refusal.isPresent()) {
+            return new Refused(refusal.get().refusal(), refusal.get().detail());
+        }
         if (submitted.category() == Category.ARCH_CONSTRAINT && submitted.rule() != null
                 && !submitted.rule().isBlank()) {
-            var reinforced = reinforceMatching(transaction, store, submitted.rule(), clock.instant());
-            if (reinforced != null) {
-                return reinforced;
+            var untrusted = facts.writingTaskGivenUntrustedText() || facts.planReadThirdPartyContent();
+            var reinforced = reinforceMatching(transaction, store, submitted.rule(), untrusted, clock.instant());
+            if (reinforced.isPresent()) {
+                return reinforced.get();
             }
         }
         var outcome = submission.submit(transaction, submitted, facts, clock);
@@ -172,8 +179,8 @@ public class ArchConstraintRecurrence {
         return new Report(List.copyOf(retired), List.copyOf(refused), List.copyOf(skipped));
     }
 
-    private static AddOutcome reinforceMatching(ScopeTransaction transaction, LessonStore store, String rule,
-            Instant now) {
+    private static Optional<Reinforced> reinforceMatching(ScopeTransaction transaction, LessonStore store, String rule,
+            boolean derivedFromUntrusted, Instant now) {
         var target = UpstreamRelease.normalise(rule);
         for (var resolution : store.list()) {
             if (!(resolution instanceof LessonResolution.Found listed)) {
@@ -193,12 +200,13 @@ public class ArchConstraintRecurrence {
             var next = frontMatter.toBuilder()
                     .recurrenceCount(previous == null ? LessonFrontMatter.MIN_RECURRENCE_COUNT : previous + 1)
                     .lastSeen(LocalDate.ofInstant(now, ZoneOffset.UTC))
+                    .derivedFromUntrusted(frontMatter.derivedFromUntrusted() || derivedFromUntrusted)
                     .build();
             var reinforced = new Lesson(next, found.lesson().body());
             transaction.replace(LessonStore.storePath(found.lessonId()), LessonCodec.encode(reinforced));
-            return new Reinforced(found.lessonId(), reinforced);
+            return Optional.of(new Reinforced(found.lessonId(), reinforced));
         }
-        return null;
+        return Optional.empty();
     }
 
     /**

@@ -153,7 +153,7 @@ public final class LessonStore {
      * @param transaction an open transaction of the lesson store
      * @param lessonId    the id the new lesson is written under, drawn by {@link #allocate}
      * @param newLesson   the members the caller gives
-     * @param clock       the clock of {@code created_at} and of the first revision
+     * @param clock       the clock of {@code created_at}, of the first revision and of the first {@code last_seen} date
      * @return the lesson as it is written
      * @throws IllegalArgumentException if the transaction belongs to another scope, a member violates a rule of
      *                                  the record, or a source of the kind {@code lesson} names no lesson id

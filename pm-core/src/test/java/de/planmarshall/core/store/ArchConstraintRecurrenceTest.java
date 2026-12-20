@@ -39,6 +39,7 @@ import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ArchConstraintRecurrence.AddOutcome;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Candidates;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Created;
+import de.planmarshall.core.store.ArchConstraintRecurrence.Refused;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Reinforced;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Report;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
@@ -129,8 +130,20 @@ class ArchConstraintRecurrenceTest {
     }
 
     private AddOutcome add(Submission submitted, Clock clock) {
-        return inTransaction(write -> ArchConstraintRecurrence.add(write, store, submission(), submitted, facts(),
+        return add(submitted, facts(), clock);
+    }
+
+    private AddOutcome add(Submission submitted, CreatingTransition facts, Clock clock) {
+        return inTransaction(write -> ArchConstraintRecurrence.add(write, store, submission(), submitted, facts,
                 clock));
+    }
+
+    private AddOutcome addWithoutCommit(Submission submitted, Clock clock) {
+        return withoutCommit(write -> {
+            var outcome = ArchConstraintRecurrence.add(write, store, submission(), submitted, facts(), clock);
+            assertTrue(write.targetPaths().isEmpty(), "a refused add stages no transaction target");
+            return outcome;
+        });
     }
 
     private static Clock atDate(LocalDate date) {
@@ -153,8 +166,11 @@ class ArchConstraintRecurrenceTest {
     }
 
     private Report applyWithoutCommit(Candidates evidence) {
-        return withoutCommit(write -> ArchConstraintRecurrence.applyQuietRetirement(write, store, evidence,
-                OPERATOR, NOW));
+        return withoutCommit(write -> {
+            var outcome = ArchConstraintRecurrence.applyQuietRetirement(write, store, evidence, OPERATOR, NOW);
+            assertTrue(write.targetPaths().isEmpty(), "a refused retirement stages no target");
+            return outcome;
+        });
     }
 
     private Lesson stored(LessonId lessonId) {
@@ -213,6 +229,56 @@ class ArchConstraintRecurrenceTest {
                             "the first recurrence count is one"),
                     () -> assertEquals(LocalDate.of(2026, 12, 20), first.frontMatter().lastSeen(),
                             "the first last-seen date is the creation day"));
+        }
+
+        @Test
+        @DisplayName("refuses an invalid submission before it reinforces a matching lesson")
+        void invalidSubmissionIsRefusedBeforeReinforcing() {
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var first = assertInstanceOf(Created.class,
+                    add(arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), CLOCK),
+                    "the valid add creates the lesson").lesson();
+            var lessonId = first.frontMatter().lessonId();
+
+            var outcome = addWithoutCommit(arch(rule, " ", LessonFixtures.body()).build(),
+                    Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC));
+
+            assertAll("the refused reinforcing add",
+                    () -> assertEquals(LessonSubmission.Refusal.BLANK_TITLE,
+                            assertInstanceOf(Refused.class, outcome, "the add is refused as blank title").refusal(),
+                            "the refusal is the submission refusal"),
+                    () -> assertEquals(1, stored(lessonId).frontMatter().recurrenceCount(),
+                            "the matching lesson is not reinforced"),
+                    () -> assertEquals(LocalDate.of(2026, 12, 20), stored(lessonId).frontMatter().lastSeen(),
+                            "the matching lesson keeps its last-seen date"));
+        }
+
+        @Test
+        @DisplayName("marks the reinforced lesson untrusted when the add carries untrusted facts")
+        void reinforcementAppliesTheUntrustedFacts() {
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var first = assertInstanceOf(Created.class,
+                    add(arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), CLOCK),
+                    "the clean add creates the lesson").lesson();
+            var lessonId = first.frontMatter().lessonId();
+            var untrusted = CreatingTransition.builder()
+                    .planId("plan-" + CoreGenerators.lowerCaseWords(3, 10).next())
+                    .references(List.of())
+                    .writingTaskGivenUntrustedText(true)
+                    .planReadThirdPartyContent(false)
+                    .build();
+
+            var second = assertInstanceOf(Reinforced.class,
+                    add(arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), untrusted,
+                            Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC)),
+                    "the untrusted add reinforces the matching lesson");
+
+            assertAll("the untrusted reinforcement",
+                    () -> assertFalse(first.frontMatter().derivedFromUntrusted(),
+                            "the clean first add is not marked untrusted"),
+                    () -> assertEquals(lessonId, second.lessonId(), "the reinforced id is the first lesson"),
+                    () -> assertTrue(stored(lessonId).frontMatter().derivedFromUntrusted(),
+                            "the reinforcement sets the untrusted mark"));
         }
     }
 

@@ -60,7 +60,7 @@ created lessons directly call `LessonSubmission` instead. For an `arch-constrain
   reads the catalogue it is given and no file of the repository.
 * A refused submission returns its refusal value and writes no file or transaction target.
 * The front matter carries no `golden_label`, `labelled_at`, `audience_override` or `tool_version_override`; the
-  submission has no member that could write them (PM-WATCH-STORE-19).
+  submission has no member that could write them.
 
 == Source
 

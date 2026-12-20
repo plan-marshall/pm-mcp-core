@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -67,6 +68,10 @@ public final class LessonSubmission {
      * Submits one lesson to the store: validates the submitted members, derives the audience and the untrusted mark,
      * stamps the runtime version, allocates the id and creates the lesson as a create target of the transaction.
      *
+     * <p>
+     * An {@code arch-constraint} add goes through {@link ArchConstraintRecurrence#add}: that entry calls
+     * {@link #validate} before it reinforces an active lesson or delegates the creation here.
+     *
      * @param transaction the open transaction of the lesson store, which holds the lesson store lock
      * @param submitted   the members the task submitted
      * @param facts       the facts the creating transition resolved
@@ -79,46 +84,12 @@ public final class LessonSubmission {
         Objects.requireNonNull(submitted, "submitted");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(clock, "clock");
-        if (submitted.title().isBlank()) {
-            return refused(Refusal.BLANK_TITLE, "A lesson title must not be blank");
-        }
-        if (submitted.component().isBlank()) {
-            return refused(Refusal.BLANK_COMPONENT, "A lesson component must not be blank");
+        var refusal = validate(submitted, facts);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         var category = submitted.category();
         var rule = submitted.rule();
-        if (category == Category.ARCH_CONSTRAINT) {
-            if (rule == null || rule.isBlank()) {
-                return refused(Refusal.MISSING_RULE, "An arch-constraint lesson requires a rule");
-            }
-        } else if (rule != null) {
-            return refused(Refusal.RULE_ON_NON_ARCH_CATEGORY,
-                    "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'");
-        }
-        if (submitted.body().isBlank()) {
-            return refused(Refusal.BLANK_BODY, "A lesson body must not be blank");
-        }
-        if (submitted.body().length() > MAX_BODY_LENGTH) {
-            return refused(Refusal.BODY_OVER_BOUND,
-                    "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH));
-        }
-        if (facts.planId().isBlank()) {
-            return refused(Refusal.MISSING_PLAN, "The creating transition requires a plan");
-        }
-        if (isPathLike(facts.planId())) {
-            return refused(Refusal.CALLER_PATH_AS_SOURCE,
-                    "The plan reference is an identifier, not a caller path: " + facts.planId());
-        }
-        for (var reference : facts.references()) {
-            if (isPathLike(reference.ref())) {
-                return refused(Refusal.CALLER_PATH_AS_SOURCE,
-                        "A source reference is resolved by the server, not a caller path: " + reference.ref());
-            }
-            if (reference.kind() == Source.Kind.LESSON && LessonId.parse(reference.ref()).isEmpty()) {
-                return refused(Refusal.INVALID_LESSON_REFERENCE,
-                        "A lesson source names a lesson id: " + reference.ref());
-            }
-        }
         var audience = LessonAudiences.classify(submitted.component(), shippedComponents);
         var sources = new ArrayList<Source>(facts.references().size() + 1);
         sources.add(new Source(Source.Kind.PLAN, facts.planId(), null));
@@ -141,6 +112,61 @@ public final class LessonSubmission {
                 .build();
         var lesson = store.create(transaction, lessonId, newLesson, clock);
         return new Created(lessonId, lesson);
+    }
+
+    /**
+     * Validates the submitted members and the transition facts, returning the refusal without a write where one
+     * applies. The creating transition and {@link ArchConstraintRecurrence#add} share it, so an add that reinforces an
+     * existing lesson refuses an invalid submission with the same rule as one that creates a lesson.
+     *
+     * @param submitted the members the task submitted
+     * @param facts     the facts the creating transition resolved
+     * @return the refusal, or empty when the submission is valid
+     */
+    Optional<Refused> validate(Submission submitted, CreatingTransition facts) {
+        Objects.requireNonNull(submitted, "submitted");
+        Objects.requireNonNull(facts, "facts");
+        if (submitted.title().isBlank()) {
+            return Optional.of(refused(Refusal.BLANK_TITLE, "A lesson title must not be blank"));
+        }
+        if (submitted.component().isBlank()) {
+            return Optional.of(refused(Refusal.BLANK_COMPONENT, "A lesson component must not be blank"));
+        }
+        var category = submitted.category();
+        var rule = submitted.rule();
+        if (category == Category.ARCH_CONSTRAINT) {
+            if (rule == null || rule.isBlank()) {
+                return Optional.of(refused(Refusal.MISSING_RULE, "An arch-constraint lesson requires a rule"));
+            }
+        } else if (rule != null) {
+            return Optional.of(refused(Refusal.RULE_ON_NON_ARCH_CATEGORY,
+                    "A rule belongs to the category 'arch-constraint', not to '" + category.wireName() + "'"));
+        }
+        if (submitted.body().isBlank()) {
+            return Optional.of(refused(Refusal.BLANK_BODY, "A lesson body must not be blank"));
+        }
+        if (submitted.body().length() > MAX_BODY_LENGTH) {
+            return Optional.of(refused(Refusal.BODY_OVER_BOUND,
+                    "A lesson body is at most %d characters".formatted(MAX_BODY_LENGTH)));
+        }
+        if (facts.planId().isBlank()) {
+            return Optional.of(refused(Refusal.MISSING_PLAN, "The creating transition requires a plan"));
+        }
+        if (isPathLike(facts.planId())) {
+            return Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
+                    "The plan reference is an identifier, not a caller path: " + facts.planId()));
+        }
+        for (var reference : facts.references()) {
+            if (isPathLike(reference.ref())) {
+                return Optional.of(refused(Refusal.CALLER_PATH_AS_SOURCE,
+                        "A source reference is an identifier, not a caller path: " + reference.ref()));
+            }
+            if (reference.kind() == Source.Kind.LESSON && LessonId.parse(reference.ref()).isEmpty()) {
+                return Optional.of(refused(Refusal.INVALID_LESSON_REFERENCE,
+                        "A lesson source names a lesson id: " + reference.ref()));
+            }
+        }
+        return Optional.empty();
     }
 
     private static Refused refused(Refusal refusal, String detail) {
@@ -182,7 +208,8 @@ public final class LessonSubmission {
 
     /**
      * The facts the creating transition resolved: the plan the lesson is produced in, the references the server
-     * resolved for the lesson's sources, and the two facts that mark a lesson derived from untrusted text.
+     * resolved for the lesson's sources as identifiers, and the two facts that mark a lesson derived from untrusted
+     * text. A path-like reference is refused as a caller path; a store path of a file is never a submit reference.
      *
      * @param planId                      the plan the creating transition runs in, written as the plan source
      * @param references                  the other sources the server resolved, never a caller path

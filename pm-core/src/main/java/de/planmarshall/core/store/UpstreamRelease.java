@@ -28,8 +28,8 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 
 /**
  * The upstream release of a lesson (Store Schemas § Lesson Record, Upstream Release, Duplicates and Promotion
- * Provenance; PM-ARCH-2, PM-WATCH-CLI-4, PM-WATCH-STORE-15, PM-WATCH-STORE-16, PM-WATCH-STORE-34): the operator's
- * reviewed release of an {@code upstream} lesson.
+ * Provenance; PM-ARCH-2, PM-WATCH-STORE-15, PM-WATCH-STORE-16, PM-WATCH-STORE-34): the operator's reviewed release of an
+ * {@code upstream} lesson.
  * <p>
  * The release renders the issue body from the stored record only — the body, the component, the producing plan id of
  * the lesson's sources and the recorded {@code tool_version}, never a value sampled at release time — detects
