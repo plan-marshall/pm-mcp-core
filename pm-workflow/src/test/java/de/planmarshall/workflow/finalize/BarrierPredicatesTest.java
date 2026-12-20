@@ -613,6 +613,32 @@ class BarrierPredicatesTest {
         }
 
         @Test
+        @DisplayName("a stale review fails beside a current one on another bot")
+        void staleReviewFailsBesideCurrentOne() {
+            var currentBot = botKind();
+            var staleBot = botKind() + "x";
+            var author = login("a");
+            var head = head();
+            var current = participation(currentBot, State.PARTICIPATED, head, author, null);
+            var stale = participation(staleBot, State.PARTICIPATED, head(), author, null);
+            var required = new RequiredRoster(List.of(
+                    new RequiredBot(currentBot, author, ReviewedShaCarrier.STRUCTURED),
+                    new RequiredBot(staleBot, author, ReviewedShaCarrier.STRUCTURED)), RosterProvenance.ANSWERED);
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(current, stale), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+
+            var missing = org.junit.jupiter.api.Assertions.assertInstanceOf(ParticipationMissing.class, outcome,
+                    "the stale bot should fail beside the current one");
+            assertAll("Per-bot currency",
+                    () -> assertEquals(1, missing.missing().size(), "only the stale bot should be missing"),
+                    () -> assertEquals(staleBot, missing.missing().getFirst().botKind(),
+                            "the missing bot is the stale one"),
+                    () -> assertEquals("stale_evidence", missing.missing().getFirst().reason(),
+                            "the reason names the stale evidence"));
+        }
+
+        @Test
         @DisplayName("the three review states are reviewed, vacuous and unreviewed_by_waiver")
         void threeReviewStates() {
             var bot = botKind();

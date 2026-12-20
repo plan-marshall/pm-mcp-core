@@ -153,6 +153,21 @@ class WaiverLookupTest {
         }
 
         @Test
+        @DisplayName("an analysis_gate waiver covers only its own provider")
+        void analysisGateWaiverCoversOnlyItsProvider() {
+            var first = provider();
+            var second = provider() + "x";
+            var lookup = lookup(List.of(met(waiverId(), "analysis_gate:" + first)), instant());
+
+            var other = lookup.lookup("analysis_gate:" + second, List.of(second), head());
+
+            assertAll("Analysis gate waiver",
+                    () -> assertFalse(other.admitted(), "another provider gate is not admitted"),
+                    () -> assertEquals("no_met_waiver", other.reason(),
+                            "no met waiver matches the other provider"));
+        }
+
+        @Test
         @DisplayName("a ci_check waiver never covers another check")
         void ciCheckWaiverNeverCoversAnotherCheck() {
             var first = "check-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);

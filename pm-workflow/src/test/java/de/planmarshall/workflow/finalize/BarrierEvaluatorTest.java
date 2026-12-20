@@ -301,6 +301,24 @@ class BarrierEvaluatorTest {
         }
 
         @Test
+        @DisplayName("an analysis_gate waiver does not admit missing review evidence")
+        void analysisGateWaiverDoesNotAdmitEvidenceMissing() {
+            var bot = botKind();
+            var author = login();
+            var provider = "p" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .required(new RequiredRoster(List.of(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED)),
+                            RosterProvenance.ANSWERED))
+                    .waiverLines(List.of(met(waiverId(), "analysis_gate:" + provider))).build());
+
+            assertAll("Analysis gate waiver",
+                    () -> assertEquals(Kind.EVIDENCE_MISSING, outcome.kind(),
+                            "the analysis waiver never admits missing review evidence"),
+                    () -> assertEquals(bot, outcome.missingBots().getFirst().botKind(),
+                            "the missing bot is still listed"));
+        }
+
+        @Test
         @DisplayName("an unestablished roster fails until a review waiver admits it")
         void unestablishedRosterFails() {
             var input = input().required(new RequiredRoster(List.of(), RosterProvenance.NEVER_ASKED));
