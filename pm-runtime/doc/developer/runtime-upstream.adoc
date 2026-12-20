@@ -20,9 +20,9 @@ Servers], link:{spec}/timeouts/02-runtime-leases-operator-web.adoc#upstream-serv
 Server Idle Timeout]). The server is started only from a template record and only through `pm-exec`, under the
 filesystem and exec confinement of a job of its project and with its network intended to be limited to the record's
 `egress_hosts` through an egress proxy; enforcing the child's exclusive route and egress tunnel in `pm-exec` is owed to
-`pm-mcp-clients` (`doc/plans/owed-outside.adoc`), so the proxy alone is not a network boundary until that lands. It
-speaks MCP over `stdio` and never opens a listening TCP port, and it is no job: it writes no job
-record, takes no build or model slot and allocates no `job_id`.
+`pm-mcp-clients` (`doc/plans/owed-outside.adoc`), so the proxy alone is not a network boundary until that lands. It is
+intended to speak MCP over `stdio`; no enforcement yet prevents the child from opening a listening TCP port, and it is
+no job: it writes no job record, takes no build or model slot and allocates no `job_id`.
 
 The package holds the launch, the handle of one live instance, the registry of live instances with its owner-end
 listener seam, the drain participant, the idle timeout, the typed refusals and the owner value. The implementation watch
@@ -86,9 +86,10 @@ container-engine sockets), the record's working directory (the worktree of a `sh
 for the instance with the record's `egress_hosts` and no record mode; its URL is available to the environment when the
 record's `env` allowlist names `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. The process is no job: no job record, no job
 log, no slot and no `job_id` are written; the instance id has the form `u-` and 16 lower-case hex digits, outside the
-`job_id` grammar. The spawned process is bound to its start reservation before registration, so a stop that reaches
-`terminateRemaining()` while registration is still pending can kill and name that process too. The fixture launcher and
-the fixture MCP server of the tests are below `pm-runtime/src/test/resources/upstream-fixture/`.
+`job_id` grammar. The spawned process is created under the registry monitor and bound to its start reservation before
+registration, so a stop either refuses that spawn or sees the process for `terminateRemaining()`, which escalates the
+whole bound process group, not only its leader. The fixture launcher and the fixture MCP server of the tests are below
+`pm-runtime/src/test/resources/upstream-fixture/`.
 
 == Ownership, Idle Timeout and End
 
@@ -121,19 +122,20 @@ Every instance has one owner. A `shared` template serves one worktree and a `per
   instance. A `per_worker` instance has no idle timer. The value is no configuration key and the machine configuration
   schema does not gain one.
 * *Runtime crash.* The child's stdin is the runtime's pipe write end. When the runtime dies, that end closes and the
-  server sees EOF on `stdin` and exits by itself; the watcher probes the group without signalling a process and, if a
-  helper member still lives, terminates the group through the same `TerminationProtocol` before the instance leaves
-  tracking. The launch
-  keeps no descriptor in the child that would hold the stdin pipe open (its descriptor table holds exactly one
-  descriptor for the pipe, file descriptor 0). A server that ignores EOF is not signalled by this repository after the
-  runtime is gone; killing it on crash and cleaning the orphan process group is owed to `pm-exec` in `pm-mcp-clients`
-  (`doc/plans/owed-outside.adoc`).
+  server sees EOF on `stdin`; a server that honours EOF exits by itself. The launch keeps no descriptor in the child
+  that would hold the stdin pipe open (its descriptor table holds exactly one descriptor for the pipe, file descriptor
+  0). While the runtime is alive, the watcher on a server that exits by itself probes the group without signalling a
+  process and, if a helper member still lives, terminates the group through the same `TerminationProtocol` before the
+  instance leaves tracking. After an actual runtime crash the watcher is gone: it cannot probe or terminate surviving
+  helpers, nor stop a server that ignores EOF; that crash cleanup, including the orphan process group, is owed to
+  `pm-exec` in `pm-mcp-clients` (`doc/plans/owed-outside.adoc`).
 * *Drain and stop.* The registry is a `DrainParticipant` named `upstream-servers`: `stopAdmitting()` refuses new
   starts and marks starting reservations ended, `endIdle()` requests the end of every live instance on a background
   thread so the drain thread does not wait through each grace period, `awaitQuiet(Instant)` waits until every tracked
-  process has exited and every pending start has been resolved and answers `false` when the deadline passed first so
-  the drain reports an instance that did not end rather than finishing silently, and `terminateRemaining()` kills the
-  remaining processes and names their ids. Stopping the runtime closes every instance too.
+  process has exited, its group cleanup has settled and every pending start has been resolved and answers `false` when
+  the deadline passed first so the drain reports an instance that did not end rather than finishing silently, and
+  `terminateRemaining()` sends `SIGKILL` to a bound pending process's group and escalates every unsettled instance,
+  naming their ids. Stopping the runtime closes every instance too.
 
 == Logging
 

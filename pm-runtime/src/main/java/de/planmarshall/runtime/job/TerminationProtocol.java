@@ -113,6 +113,21 @@ public final class TerminationProtocol {
     }
 
     /**
+     * Sends {@code SIGKILL} to the process group at once, without the grace period, for a drain deadline that must not
+     * wait through it.
+     *
+     * @param pid the process-group id
+     * @return how the escalation ended
+     */
+    public Report killGroupNow(long pid) {
+        return switch (signals.signalGroup(pid, Signal.SIGKILL)) {
+            case Delivered _ -> new Report(Ending.GROUP_KILLED, false, null);
+            case NoSuchProcess _ -> new Report(Ending.GROUP_NOT_REACHED, false, null);
+            case Refused(var errno) -> refused(errno, false);
+        };
+    }
+
+    /**
      * How the protocol waits.
      *
      * @since 0.1

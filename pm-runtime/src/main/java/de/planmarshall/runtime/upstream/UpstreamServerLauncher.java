@@ -208,12 +208,15 @@ public final class UpstreamServerLauncher {
         var registered = false;
         Throwable failure = null;
         try {
-            proxy = startEgress(instanceId, template.egressHosts());
-            var launched = launcher.launchPiped(new PmExecLauncher.Piped(workingDirectory(owner, project),
-                    template.argv(), environment.forUpstreamServer(project, template.env(), proxy.proxyUrl()),
-                    confinement.forUpstreamServer(project)));
-            spawned = launched.process();
-            registry.bind(reservation, instanceId, spawned);
+            var startedProxy = startEgress(instanceId, template.egressHosts());
+            proxy = startedProxy;
+            spawned = registry.launch(reservation, instanceId, termination, () -> {
+                var launched = launcher.launchPiped(new PmExecLauncher.Piped(workingDirectory(owner, project),
+                        template.argv(),
+                        environment.forUpstreamServer(project, template.env(), startedProxy.proxyUrl()),
+                        confinement.forUpstreamServer(project)));
+                return launched.process();
+            });
             var idleTimeout = template.state() == ServerTemplate.State.SHARED ? UpstreamIdleTimer.IDLE_TIMEOUT : null;
             var instance = new UpstreamServerInstance(instanceId, reference, owner,
                     new UpstreamServerInstance.ProcessBinding(spawned, termination, proxy),
@@ -221,7 +224,7 @@ public final class UpstreamServerLauncher {
                     () -> registry.activeEnded(instanceId), () -> registry.processExited(instanceId));
             registry.register(instance, reservation);
             registered = true;
-            LOGGER.info(INFO.UPSTREAM_SERVER_STARTED, reference.text(), instanceId, launched.pid());
+            LOGGER.info(INFO.UPSTREAM_SERVER_STARTED, reference.text(), instanceId, spawned.pid());
             return instance;
         } catch (IOException e) {
             failure = e;

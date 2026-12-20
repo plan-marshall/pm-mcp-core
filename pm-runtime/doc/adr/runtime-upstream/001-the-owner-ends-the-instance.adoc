@@ -38,17 +38,21 @@ reusing an older child. Ending goes through the existing
 `TerminationProtocol` (`SIGTERM` to the process group, the grace period, `SIGKILL`); once the process exit has been
 observed the bare-PID signal of step 4 is skipped, and a protocol ending `SIGNAL_REFUSED` leaves the instance active,
 rearms its idle timer and returns false; process-exit handling and the end share one lifecycle lock so the state is
-never restored over an exit. A process that exits by itself after its stdin closes after a runtime crash probes its
-group without signalling a process; when a helper member still lives, the same protocol terminates the group before the
-tracked entry goes. A spawned process is bound to its reservation before registration, so `terminateRemaining()` can
-kill and name it while registration is still pending. A second end is a no-op and sends no further signal; stopping a
-server that ignores EOF is owed to `pm-exec` in `pm-mcp-clients`.
+never restored over an exit. While the runtime is alive, a process that exits by itself probes its group without
+signalling a process; when a helper member still lives, the same protocol terminates the group before the tracked entry
+goes. After an actual runtime crash the watcher is gone and cannot probe or terminate surviving helpers, nor stop a
+server that ignores EOF; that crash cleanup is owed to `pm-exec` in `pm-mcp-clients`. A spawned process is bound to its
+reservation before registration, so `terminateRemaining()` can kill and name it while registration is still pending. A
+second end is a no-op and sends no further signal.
 
-The registry is the pool's `DrainParticipant` named `upstream-servers`: `endIdle` requests the termination of every
-live instance on a background thread so the drain thread does not wait through each grace period, `awaitQuiet` waits
-against the injected clock until every tracked process exited and every pending start is resolved and returns `false`
-when the deadline passed, and `terminateRemaining` kills and names what remained alive, including processes whose start
-ended during its launch and stayed tracked until exit.
+The registry is the pool's `DrainParticipant` named `upstream-servers`: a process is spawned under the registry monitor
+and bound to its reservation before registration, so a stop either refuses the spawn or sees the process for
+`terminateRemaining()`, which sends `SIGKILL` to the bound process's whole group. `endIdle` requests the termination of
+every live instance on a background thread so the drain thread does not wait through each grace period; `awaitQuiet`
+waits against the injected clock until every tracked process exited, its group cleanup settled and every pending start
+was resolved and returns `false` when the deadline passed; and `terminateRemaining` kills and names what remained alive
+or unsettled, including an exited leader whose helpers survived a self-exit and a process whose start ended during its
+launch and stayed tracked until cleanup.
 
 == Alternatives Considered
 

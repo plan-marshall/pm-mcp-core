@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
+import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.start.DrainParticipant;
 
 /**
@@ -163,7 +164,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             }
             toEnd = tracked.values().stream()
                     .filter(instance -> instance.owner().equals(owner))
-                    .filter(instance -> instance.state() != UpstreamServerInstance.State.ENDED).toList();
+                    .filter(instance -> !instance.settled()).toList();
         }
         var ended = 0;
         for (var instance : toEnd) {
@@ -221,12 +222,15 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         while (true) {
             requireAdmitting();
             requireOwnerLifetime(owner, start.ends());
-            var active = liveActive(key);
-            if (active != null) {
-                return new Claim.Active(active);
+            var id = activeByKey.get(key);
+            var current = id == null ? null : tracked.get(id);
+            var live = current != null && current.state() != UpstreamServerInstance.State.ENDED;
+            var ending = live && current.ending();
+            if (live && !ending) {
+                return new Claim.Active(current);
             }
             var pending = pendingByKey.get(key);
-            if (activeEnding(key) || pending != null && pending.ended) {
+            if (ending || pending != null && pending.ended) {
                 try {
                     wait(WAIT_SLICE_MILLIS);
                 } catch (InterruptedException _) {
@@ -256,19 +260,6 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
     }
 
-    private @Nullable UpstreamServerInstance liveActive(Key key) {
-        var id = activeByKey.get(key);
-        var instance = id == null ? null : tracked.get(id);
-        return instance == null || instance.state() == UpstreamServerInstance.State.ENDED || instance.ending()
-                ? null : instance;
-    }
-
-    private boolean activeEnding(Key key) {
-        var id = activeByKey.get(key);
-        var instance = id == null ? null : tracked.get(id);
-        return instance != null && instance.state() != UpstreamServerInstance.State.ENDED && instance.ending();
-    }
-
     private Reservation reserve(UpstreamServerOwner owner, Key key) {
         var reservation = new Reservation(owner, key);
         reservations.add(reservation);
@@ -276,13 +267,45 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         return reservation;
     }
 
-    /** Binds the spawned process to its reservation, so a stop while registration is pending can still kill and name it. */
-    synchronized void bind(Reservation reservation, String instanceId, Process process) {
+    /**
+     * Spawns the process of a reservation while holding the registry monitor, so a stop cannot close admission between
+     * the spawn and its process binding: a reservation marked ended before this call refuses to spawn, and one that
+     * spawned is already visible to {@link #terminateRemaining()}.
+     *
+     * @param reservation the leader reservation
+     * @param instanceId  the instance id
+     * @param termination the termination protocol of the process group
+     * @param spawner     the spawn call
+     * @return the spawned process
+     * @throws IOException              if the spawn fails
+     * @throws IllegalStateException    if the reservation ended before the spawn
+     * @throws NullPointerException     if an argument is {@code null}
+     */
+    synchronized Process launch(Reservation reservation, String instanceId, TerminationProtocol termination,
+            ProcessLauncher spawner) throws IOException {
         Objects.requireNonNull(reservation, ARG_RESERVATION);
         Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
-        Objects.requireNonNull(process, "process");
+        Objects.requireNonNull(termination, "termination");
+        Objects.requireNonNull(spawner, "spawner");
+        if (reservation.ended) {
+            throw new IllegalStateException("The upstream server start ended before its process could spawn");
+        }
+        var process = spawner.launch();
         reservation.instanceId = instanceId;
         reservation.process = process;
+        reservation.termination = termination;
+        return process;
+    }
+
+    /** The spawn call of a reservation, run under the registry monitor. */
+    @FunctionalInterface
+    interface ProcessLauncher {
+
+        /**
+         * @return the spawned process
+         * @throws IOException if the process cannot be started
+         */
+        Process launch() throws IOException;
     }
 
     /** Releases a reservation whose start failed before any instance was created, failing a joined follower too. */
@@ -364,7 +387,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
                 reservation.ended = true;
             }
             toEnd = tracked.values().stream()
-                    .filter(instance -> instance.state() != UpstreamServerInstance.State.ENDED).toList();
+                    .filter(instance -> !instance.settled()).toList();
             notifyAll();
         }
         if (!toEnd.isEmpty()) {
@@ -395,26 +418,30 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         List<UpstreamServerInstance> toKill;
         List<String> pendingIds = new ArrayList<>();
         List<Process> pendingProcesses = new ArrayList<>();
+        List<TerminationProtocol> pendingTerminations = new ArrayList<>();
         synchronized (this) {
             toKill = new ArrayList<>(tracked.values());
             for (var reservation : reservations) {
-                if (reservation.process != null) {
+                if (reservation.process != null && reservation.termination != null) {
                     pendingIds.add(reservation.instanceId == null ? "upstream-start" : reservation.instanceId);
                     pendingProcesses.add(reservation.process);
+                    pendingTerminations.add(reservation.termination);
                 }
             }
         }
         var terminated = new ArrayList<String>();
         for (var index = 0; index < pendingProcesses.size(); index++) {
             var process = pendingProcesses.get(index);
-            if (process.isAlive()) {
+            var termination = pendingTerminations.get(index);
+            if (process.isAlive() || termination.groupAlive(process.pid())) {
+                termination.killGroupNow(process.pid());
                 process.destroyForcibly();
                 awaitExit(process);
                 terminated.add(pendingIds.get(index));
             }
         }
         for (var instance : toKill) {
-            if (instance.alive()) {
+            if (instance.alive() || !instance.settled()) {
                 instance.forceKill();
                 terminated.add(instance.id());
             }
@@ -436,7 +463,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         List<UpstreamServerInstance> toEnd;
         synchronized (this) {
             toEnd = tracked.values().stream()
-                    .filter(instance -> instance.state() != UpstreamServerInstance.State.ENDED).toList();
+                    .filter(instance -> !instance.settled()).toList();
         }
         for (var instance : toEnd) {
             instance.end();
@@ -503,6 +530,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
         private @Nullable String instanceId;
         private @Nullable Process process;
+        private @Nullable TerminationProtocol termination;
         private boolean ended;
 
         private Reservation(UpstreamServerOwner owner, Key key) {

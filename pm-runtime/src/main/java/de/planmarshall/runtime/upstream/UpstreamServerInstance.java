@@ -137,6 +137,8 @@ public final class UpstreamServerInstance {
     private final InputStream stdout;
     private final OutputStream stdin;
     private boolean finished;
+    private boolean exitObserved;
+    private boolean exitPublished;
 
     /**
      * @param id              the instance id
@@ -257,13 +259,22 @@ public final class UpstreamServerInstance {
         if (idleTimer != null) {
             idleTimer.cancel();
         }
-        var report = termination.terminate(process.pid(), !exited.isDone());
+        boolean leaderMayLive;
         synchronized (lifecycle) {
-            if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED && !exited.isDone()
-                    && process.isAlive()) {
+            leaderMayLive = !exitObserved && !exited.isDone();
+        }
+        var report = termination.terminate(process.pid(), leaderMayLive);
+        synchronized (lifecycle) {
+            if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED
+                    && (process.isAlive() || termination.groupAlive(process.pid()))) {
                 ending.set(false);
-                if (idleTimer != null) {
-                    idleTimer.start();
+                if (process.isAlive()) {
+                    state.set(State.RUNNING);
+                    if (idleTimer != null) {
+                        idleTimer.start();
+                    }
+                } else {
+                    state.set(State.ENDED);
                 }
                 return false;
             }
@@ -278,8 +289,12 @@ public final class UpstreamServerInstance {
         synchronized (lifecycle) {
             clean = !finished;
             finished = true;
+            state.set(State.ENDED);
         }
         if (clean) {
+            if (idleTimer != null) {
+                idleTimer.cancel();
+            }
             onActiveEnded.run();
             try {
                 closeStreams();
@@ -288,14 +303,16 @@ public final class UpstreamServerInstance {
                 LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
             }
         }
+        publishExitIfComplete();
     }
 
-    /** Ends the process forcibly after the drain's deadline: requests the end when it was not requested, then kills. */
+    /** Ends the process group forcibly after the drain's deadline; kills the group, not only its leader. */
     void forceKill() {
         if (!ending.get()) {
             end();
         }
         process.destroyForcibly();
+        termination.killGroupNow(process.pid());
         try {
             process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException _) {
@@ -303,11 +320,19 @@ public final class UpstreamServerInstance {
         }
         closeStreams();
         closeEgress();
+        finishEnded();
     }
 
     /** @return whether the process is alive */
     boolean alive() {
         return process.isAlive();
+    }
+
+    /** @return whether the end cleanup and lifecycle record are complete */
+    boolean settled() {
+        synchronized (lifecycle) {
+            return finished;
+        }
     }
 
     private void onIdleExpired() {
@@ -318,26 +343,34 @@ public final class UpstreamServerInstance {
         boolean clean;
         synchronized (lifecycle) {
             state.set(State.ENDED);
-            clean = !finished && !ending.get();
-            if (clean) {
-                ending.set(true);
-                finished = true;
-            }
+            exitObserved = true;
+            clean = !finished && ending.compareAndSet(false, true);
         }
         if (clean) {
-            if (termination.groupAlive(process.pid())) {
-                termination.terminate(process.pid(), false);
+            var refused = termination.groupAlive(process.pid())
+                    && termination.terminate(process.pid(), false).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
+            if (refused) {
+                ending.set(false);
+                return;
             }
-            if (idleTimer != null) {
-                idleTimer.cancel();
-            }
-            onActiveEnded.run();
-            closeStreams();
-            closeEgress();
-            LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
+            finishEnded();
+            return;
         }
-        onProcessExited.run();
-        exited.complete(null);
+        publishExitIfComplete();
+    }
+
+    private void publishExitIfComplete() {
+        boolean publish;
+        synchronized (lifecycle) {
+            publish = finished && exitObserved && !exitPublished;
+            if (publish) {
+                exitPublished = true;
+            }
+        }
+        if (publish) {
+            onProcessExited.run();
+            exited.complete(null);
+        }
     }
 
     void touch() {
