@@ -9,8 +9,6 @@
  */
 package de.planmarshall.core.domain;
 
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -70,21 +68,10 @@ public sealed interface EdgeDerivationAxis
     }
 
     /**
-     * @return the eight Axis-C resolvers, one instance per sealed permit, derived from the permits and ordered by
-     *         resolver id
+     * @return the eight Axis-C resolvers, one instance per sealed permit, listed once in resolver-id order; the same
+     *         list instance answers every call, so no query constructs the resolvers again
      */
     static List<EdgeDerivationAxis> all() {
-        return Arrays.stream(EdgeDerivationAxis.class.getPermittedSubclasses())
-                .map(EdgeDerivationAxis::instantiate)
-                .sorted(Comparator.comparing(EdgeDerivationAxis::resolverId))
-                .toList();
-    }
-
-    private static EdgeDerivationAxis instantiate(Class<?> type) {
-        try {
-            return (EdgeDerivationAxis) type.getDeclaredConstructor().newInstance();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("the permitted resolver " + type.getName() + " cannot be instantiated", e);
-        }
+        return EdgeDerivationAxisResolvers.ALL;
     }
 }

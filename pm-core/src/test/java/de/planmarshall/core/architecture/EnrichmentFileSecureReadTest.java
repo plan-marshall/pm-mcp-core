@@ -125,6 +125,22 @@ class EnrichmentFileSecureReadTest {
     }
 
     @Test
+    @DisplayName("a symlinked .marshall directory inside the root is read")
+    void readsASymlinkedMarshallDirectoryInsideTheRoot(@TempDir Path root) throws Exception {
+        var module = module();
+        var store = root.resolve("real-marshall");
+        var target = store.resolve("project-architecture").resolve(module).resolve("enriched.json");
+        Files.createDirectories(target.getParent());
+        Files.writeString(target, document(module), StandardCharsets.UTF_8);
+        Files.createSymbolicLink(root.resolve(".marshall"), root.relativize(store));
+
+        var reading = EnrichmentFile.read(root, module, module);
+
+        assertInstanceOf(EnrichmentFile.Reading.Present.class, reading,
+                "The symlinked .marshall tree inside the root is read");
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("an unreadable document is refused unreadable_document")
     void refusesAnUnreadableDocument(@TempDir Path root) throws Exception {

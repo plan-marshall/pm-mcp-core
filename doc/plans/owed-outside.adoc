@@ -1171,9 +1171,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
-|The `IgnoredPathSource` adapter and its compile-level `IOException`
-|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`)
-|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl now rebases them to a nested project root and drops paths outside it), and `ignoredPaths()` declares `IOException`, a compile-level change for the adapter; the production `of`/`unreadable` factories are removed.
+|The `IgnoredPathSource` adapter, the removed factories and the two-argument `discover`
+|PLAN-AR-18 deliverable 6(b), 6(d) (package `domain-extensions-and-architecture`; `PM-WATCH-EXT-49`), corrected by PLAN-AR-25 deliverable 3
+|The assembly's `IgnoredPathSource` over `git.status` lists repository-relative ignored paths (the discovery crawl rebases them to a nested project root and drops paths outside it). The production `of`/`unreadable` factories are removed, a compile-level change for the adapter; `ignoredPaths()` already declared `IOException` at the parent of #1100. The public two-argument `ModuleDiscovery.discover(WorkspaceRoots, Path)` is removed too: no consumer in this repository calls it (grep over the repository), and the assembly's recompile is owed (R24).
+|`plan-marshall-mcp`
+|none
+
+|The native build of `pm-mcpd` against the listed edge-resolver instances
+|PLAN-AR-25 deliverable 1(c) (package `architecture-graph-and-queries`)
+|The native build of `pm-mcpd` in `plan-marshall-mcp` against `EdgeDerivationAxis.all()`'s explicitly listed resolver instances; the native-image behaviour is a hypothesis until that build runs.
 |`plan-marshall-mcp`
 |none
 

@@ -40,7 +40,10 @@ import de.planmarshall.core.SchemaValidation;
  * Architecture enrichment; ADR core-architecture/007): the same documents are fed to {@link EnrichmentFile} and to the
  * JSON Schema of {@code enriched.schema.json}, and both must agree on accept and refuse. The documents are derived from
  * the schema itself, so a property, required member, enum or nested item a schema change adds is exercised without an
- * edit here and fails the build when the Java validator does not know it.
+ * edit here; the parity holds for the keywords the reader derives (properties, types, enum, const, required,
+ * additionalProperties and items) on their supported type combinations, while a keyword the reader ignores
+ * ({@code minLength}, {@code pattern}, {@code minItems}) or a keyword/type combination it does not support (for example
+ * {@code const} on a boolean-typed node) is not exercised and the reader would not enforce it.
  */
 @EnableGeneratorController
 @DisplayName("The enrichment file schema and reader agree")
