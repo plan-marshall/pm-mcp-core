@@ -100,6 +100,8 @@ class SupervisorEnvironmentTest {
                 .form(WorkerState.Form.WARM)
                 .harness(harnessName)
                 .harnessVersion("1.0.0")
+                .profileSource(WorkerState.ProfileSource.RELEASE)
+                .profileDigest("sha256:" + digest)
                 .model(modelName)
                 .generationId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next()))
                 .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null))

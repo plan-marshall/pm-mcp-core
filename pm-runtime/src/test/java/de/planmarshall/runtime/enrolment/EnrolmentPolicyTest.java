@@ -74,7 +74,7 @@ class EnrolmentPolicyTest {
             List<String> writePaths, Map<String, String> environment) {
         return new ProjectEnrolment(PROJECT, "/home/dev/git/" + PROJECT, Instant.parse("2026-10-11T08:00:00Z"), false,
                 null, null, List.of(), List.of(), build, providers, new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
-                writePaths, new TreeMap<>(environment));
+                writePaths, List.of(), null, List.of(), new TreeMap<>(environment), null, null);
     }
 
     private List<String> violations(ProjectEnrolment enrolment) {
@@ -369,7 +369,8 @@ class EnrolmentPolicyTest {
         var enrolment = new ProjectEnrolment(PROJECT, "/home/dev/git/" + PROJECT,
                 Instant.parse("2026-10-11T08:00:00Z"), false, null, null, List.of(), List.of(),
                 Build.defaults(), Map.of(Provider.GLAB, new ProviderVerification(vector(literal("{x}")))),
-                scripts, new TreeMap<>(), new TreeMap<>(), List.of(base.toString()), new TreeMap<String, String>());
+                scripts, new TreeMap<>(), new TreeMap<>(), List.of(base.toString()), List.of(), null, List.of(),
+                new TreeMap<String, String>(), null, null);
 
         var found = violations(enrolment);
 

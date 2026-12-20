@@ -85,29 +85,46 @@ class MachineConfigurationProviderFindingsTest {
     @Test
     @DisplayName("documents-mode and transcribe writes keep switched-off, removed, retired and tampered provider keys byte for byte")
     void unrelatedWritesKeepProviderKeysByteForByte() throws Exception {
-        var rawProviders = ("{\"git\":{\"available\":false},\"%s\":{\"available\":true},"
+        var rawProviders = ("{\"git\":{\"available\":false,\"variant\":\"cli\"},\"%s\":{\"available\":true},"
                 + "\"%s\":{\"available\":false},\"%s\":{\"available\":\"tampered\",\"nested\":[1,2]}}")
                 .formatted(ghost, ghost + "-retired", ghost + "/tampered~key");
         Files.writeString(file, document(rawProviders));
 
         var snapshot = store.read();
-        var before = Files.readString(file);
-        var beforeProviders = before.substring(before.indexOf("\"providers\":"));
+        var beforeProviders = providersBytes(Files.readString(file));
         store.writeDocumentsMode(DocumentsMode.MOVE, snapshot.revision());
-        var afterMode = Files.readString(file);
+        var afterModeProviders = providersBytes(Files.readString(file));
         store.writeTranscribe(TranscribeConfiguration.off(), snapshot.revision() + 1);
-        var afterTranscribe = Files.readString(file);
+        var afterTranscribeProviders = providersBytes(Files.readString(file));
         var escapedPointer = "/providers/" + (ghost + "/tampered~key").replace("~", "~0").replace("/", "~1");
 
         assertAll("an unrelated write keeps every provider key byte for byte",
                 () -> assertEquals(3, snapshot.findings().size(), "the read reports the three skipped keys"),
                 () -> assertEquals(escapedPointer, snapshot.findings().getLast().pointer(),
                         "the pointer escapes the raw key"),
-                () -> assertEquals(beforeProviders, afterMode.substring(afterMode.indexOf("\"providers\":")),
+                () -> assertEquals(beforeProviders, afterModeProviders,
                         "the documents-mode write keeps the providers bytes"),
-                () -> assertEquals(beforeProviders, afterTranscribe.substring(afterTranscribe.indexOf("\"providers\":")),
+                () -> assertEquals(beforeProviders, afterTranscribeProviders,
                         "the transcribe write keeps the providers bytes"),
                 () -> assertEquals(3, snapshot.findingMessages().size(), "the findings reader reports each finding"));
+    }
+
+    private static String providersBytes(String document) {
+        var start = document.indexOf("\"providers\":");
+        var open = document.indexOf('{', start);
+        var depth = 0;
+        for (var index = open; index < document.length(); index++) {
+            var character = document.charAt(index);
+            if (character == '{') {
+                depth++;
+            } else if (character == '}') {
+                depth--;
+                if (depth == 0) {
+                    return document.substring(open, index + 1);
+                }
+            }
+        }
+        throw new AssertionError("the providers member is not closed");
     }
 
     @Test

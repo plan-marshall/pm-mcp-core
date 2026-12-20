@@ -130,7 +130,7 @@ public class SpeechLogs {
 
     /**
      * @param log the job log
-     * @return the sidecar file that receives the stderr of a speech job
+     * @return the file beside the job log that the startup sweep checks for a leftover stderr record
      */
     public static Path stderrLog(Path log) {
         return log.resolveSibling(log.getFileName() + STDERR_SUFFIX);

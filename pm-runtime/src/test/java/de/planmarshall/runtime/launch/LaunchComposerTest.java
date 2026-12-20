@@ -398,7 +398,8 @@ class LaunchComposerTest {
     @Test
     @DisplayName("a refusal block names the role's class and is marked a start failure")
     void refusalBlock() {
-        var block = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation, LaunchFixtures.now());
+        var block = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation, LaunchFixtures.now(),
+                "release", List.of());
         var machineBlock = LaunchComposer.refusalBlock(LaunchFixtures.writer(skills), generation,
                 LaunchFixtures.now(), "machine", List.of("api.example:443"));
         assertAll(

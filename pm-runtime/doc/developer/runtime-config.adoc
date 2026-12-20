@@ -200,8 +200,9 @@ runtime-config/009] records the decision.
 `TranscribeConfiguration` is the machine's `transcribe` value (`methods`, `local_model`, `provider`) and
 `MachineConfigurationCodec` reads, exposes and writes it (`writeTranscribe`, `createTranscribe`). A `providers` key
 that names no effective record is reported as a `CatalogueFinding` with code `unknown_catalogue_record` and skipped:
-the document's other members (`documents_mode`, `cleanup`, `plan_defaults`, `transcribe`) still read, and a store
-write drops the key. See
+the document's other members (`documents_mode`, `cleanup`, `plan_defaults`, `transcribe`) still read; a write of
+another member keeps the skipped provider keys byte for byte, and the operator's providers write replaces the
+`providers` member without them. See
 link:../adr/runtime-config/011-the-transcription-value-and-provider-findings.adoc[ADR runtime-config/011].
 
 == Specification Tracing

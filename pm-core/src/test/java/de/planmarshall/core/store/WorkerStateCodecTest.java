@@ -163,7 +163,8 @@ class WorkerStateCodecTest {
     /** The builder of a worker that connected and waits for its first offer, every optional member absent. */
     static WorkerStateBuilder base() {
         return WorkerState.builder().role(ROLE).configurationDigest(DIGEST).roleClass(RoleClass.WRITER)
-                .form(Form.FRESH).harness(HARNESS).harnessVersion(HARNESS_VERSION).model(MODEL)
+                .form(Form.FRESH).harness(HARNESS).harnessVersion(HARNESS_VERSION)
+                .profileSource(ProfileSource.RELEASE).profileDigest("sha256:" + DIGEST).model(MODEL)
                 .generationId(GENERATION).workdir(new Workdir(Workdir.Kind.PLAN_WORKTREE, PLAN_ID))
                 .promptDigest(DIGEST).jobTokenSha256(DIGEST).connectedAt(CONNECTED_AT).state(State.WAITING)
                 .stateAt(CONNECTED_AT.plusSeconds(1)).servedTasks(List.of()).idleWakeups(0)

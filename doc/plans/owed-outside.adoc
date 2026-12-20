@@ -1421,8 +1421,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The launcher's `--listed-read` mode for a build job
-|PLAN-CL-73 deliverable 1 and PLAN-CL-95 deliverable 7(a) (package `job-confinement-and-environment`)
-|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read` yet, so the interim state is recorded in ADR runtime-job/036 and the launch vector carries the flag.
+|PLAN-CL-73 deliverable 1, PLAN-CL-95 deliverable 7(a) and PLAN-CL-98 deliverable 3(c) (package `job-confinement-and-environment`)
+|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read`, so a launch carrying it is refused at parse time (exit `64`: `Command.parse` requires an absolute path after the flag, and Linux additionally requires `--deny-read`); a build or project-script job therefore neither launches nor runs without the denials. The interim state is recorded in ADR runtime-job/036.
 |`pm-mcp-clients` (`pm-exec`)
 |none
 

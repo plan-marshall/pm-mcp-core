@@ -150,7 +150,7 @@ class EnrolmentsTest {
     private static ProjectEnrolment enrolment(String projectId, boolean pilot, Instant releasedAt) {
         return new ProjectEnrolment(projectId, "/home/dev/git/" + projectId, Instant.parse("2026-10-11T08:00:00Z"),
                 pilot, null, releasedAt, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(),
-                new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+                new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
     }
 
     /** The enrolment with one approved project script whose argument schema is the given one. */
@@ -162,7 +162,8 @@ class EnrolmentsTest {
                 enrolment.pilot(), enrolment.containerEngine(), enrolment.releasedAt(), enrolment.wrappers(),
                 enrolment.hostTools(), enrolment.build(), enrolment.providers(), scripts,
                 enrolment.languageServers(), enrolment.commandBudgets(), enrolment.writePaths(),
-                enrolment.buildEnvironment());
+                enrolment.egressHosts(), enrolment.buildNetwork(), enrolment.buildCredentialFiles(),
+                enrolment.buildEnvironment(), enrolment.sshAgentSocket(), enrolment.mark());
     }
 
     /** A string schema that matches by this pattern and admits strings up to this maximal length. */
@@ -1896,7 +1897,7 @@ class EnrolmentsTest {
                 TreeMap<String, String> environment) {
             return new ProjectEnrolment(PROJECT, "/home/dev/git/" + PROJECT, Instant.parse("2026-10-11T08:00:00Z"),
                     false, null, null, List.of(), List.of(), build, Map.of(), new TreeMap<>(), new TreeMap<>(),
-                    new TreeMap<>(), writePaths, environment);
+                    new TreeMap<>(), writePaths, List.of(), null, List.of(), environment, null, null);
         }
 
         private static ProjectEnrolment writingTo(Path writePath) {

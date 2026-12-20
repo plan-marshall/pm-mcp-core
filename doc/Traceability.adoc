@@ -2561,12 +2561,14 @@ recognition and the `pm-api` consent kinds to `pm-mcp-clients`): link:../pm-core
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/TranscribeConfiguration.java[TranscribeConfiguration],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java[SpeechModelCheck],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java[SpeechTranscription],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLogs.java[SpeechLogs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/config/TranscribeMethodsTest.java[TranscribeMethodsTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/TranscribeConfigurationTest.java[TranscribeConfigurationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java[SpeechModelCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java[SpeechTranscriptionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechLogsTest.java[SpeechLogsTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java[SpeechProviderClientTest]
 
 Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_local_transcription_and_the_provider[Job Runtime Developer Guide § Speech Jobs, Local Transcription and the Provider],
@@ -3253,7 +3255,9 @@ and the provider's one destination class on the closed outbound list; the SSH ag
 `ssh -G` and the socket list of a CLI-variant `git` job): link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechBudget.java[SpeechBudget],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechStart.java[SpeechStart],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java[SpeechProviderClient],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SshAgentResolver.java[SshAgentResolver]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechLogs.java[SpeechLogs],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SshAgentResolver.java[SshAgentResolver],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SshAgentEnrolment.java[SshAgentEnrolment]
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechBudgetTest.java[SpeechBudgetTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechJobTest.java[SpeechJobTest],
