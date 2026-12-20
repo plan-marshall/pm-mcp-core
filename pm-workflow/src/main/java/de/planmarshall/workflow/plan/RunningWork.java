@@ -208,7 +208,7 @@ public final class RunningWork {
                     .filter(landing -> landing.projectId().equals(facts.projectId()))
                     .sorted(Comparator.comparing(InFlightLanding::kind).thenComparing(InFlightLanding::state))
                     .toList();
-            if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty()) {
+            if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty() && facts.needsOperator().empty()) {
                 continue;
             }
             var oldest = oldestActiveAt(facts, plans, epics);
@@ -257,13 +257,9 @@ public final class RunningWork {
         var instants = new LinkedHashSet<Instant>();
         plans.forEach(plan -> instants.add(plan.createdAt()));
         epics.forEach(epic -> instants.add(epic.createdAt()));
-        if (instants.isEmpty()) {
-            return facts.landings().stream()
-                    .filter(landing -> landing.projectId().equals(facts.projectId()))
-                    .map(landing -> Instant.EPOCH)
-                    .findFirst()
-                    .orElse(Instant.EPOCH);
-        }
+        facts.landings().stream()
+                .filter(landing -> landing.projectId().equals(facts.projectId()))
+                .forEach(landing -> instants.add(landing.startedAt()));
         return instants.stream().min(Comparator.naturalOrder()).orElse(Instant.EPOCH);
     }
 }

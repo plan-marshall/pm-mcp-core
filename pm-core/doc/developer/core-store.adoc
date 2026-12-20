@@ -3172,8 +3172,9 @@ The reader refuses a target, as an unreadable journal, when:
 base, as a journal no transaction of the scope wrote.
 
 An owed record is the object `{"event", "category", "outcome", "details"}` that `OwedAuditEvents` reads and writes. A
-detail value is a string, an integer, a list of strings or one nested object, and the details are written in the sorted
-order of their names; `ScopeTransaction.owe` refuses a record with another value type with `IllegalArgumentException`.
+detail value is a string, an integer, a list of strings or one nested object (the nested object must not be empty, its
+keys are strings and its values pass the same rule), and the details are written in the sorted order of their
+names; `ScopeTransaction.owe` refuses a record with another value type with `IllegalArgumentException`.
 
 `DigestSidecar` is the record of the sidecar document `{"format_version": 1, "stores": {"<relative path>": {"size",
 "sha256"}}}`. Its entries are written in the sorted order of their paths, so the same digests give the same bytes.
@@ -3664,7 +3665,8 @@ a `StoreRefusal` naming it and is left in place.
 * `auditIntent(projectId)` is the path of the intent file.
 * `oweAudit(transaction, projectId, event)` writes the record durably to the intent before the mutation; a record whose
   `transaction_id` is already owed is not owed twice, and a detail value an intent cannot hold (anything but a string,
-  an integer, a list of strings or one nested object) is an `IllegalArgumentException` before anything is written.
+  an integer, a list of strings or one nested object, which must not be empty and whose keys and values pass the same
+  rule) is an `IllegalArgumentException` before anything is written.
 * `confirmAudit(transaction, projectId, confirmed)` replaces the owed record of the same `transaction_id` by the
   confirmed one, in place and written durably, and keeps the others; when no record of that transaction is owed, the
   confirmed record is owed afresh.

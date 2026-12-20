@@ -188,7 +188,7 @@ public final class EndedWork {
     public static List<PlanEnd> archivedPlans(Path base, String projectId) {
         var store = new ProjectStore(base, projectId);
         var archive = store.directory(ProjectStore.Directory.ARCHIVE);
-        if (!Files.isDirectory(archive)) {
+        if (!Files.exists(archive)) {
             return List.of();
         }
         List<String> ids;
@@ -203,8 +203,15 @@ public final class EndedWork {
             switch (location.locate(id)) {
                 case PlanLocation.Deleted _ -> ended.add(new PlanEnd(id, "deleted", Instant.EPOCH, true));
                 case PlanLocation.Archived(Path directory) -> readArchived(directory, id).ifPresent(ended::add);
-                default -> {
-                    // a live or absent plan is no entry of the archive list
+                case PlanLocation.Unreadable unreadable -> throw new UncheckedIOException(new IOException(
+                        "The plan location cannot be read: " + id, unreadable.refusal()));
+                case PlanLocation.Fault _ -> throw new UncheckedIOException(
+                        new IOException("The plan exists both live and archived: " + id));
+                case PlanLocation.Live _ -> {
+                    // a live plan is no entry of the archive list
+                }
+                case PlanLocation.Absent _ -> {
+                    // an absent plan is no entry of the archive list
                 }
             }
         }
@@ -244,7 +251,7 @@ public final class EndedWork {
         Objects.requireNonNull(archivedAt, "archivedAt");
         var store = new ProjectStore(base, projectId);
         var epics = store.directory(ProjectStore.Directory.EPICS);
-        if (!Files.isDirectory(epics)) {
+        if (!Files.exists(epics)) {
             return List.of();
         }
         List<String> ids;

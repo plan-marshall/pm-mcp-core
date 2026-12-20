@@ -186,18 +186,16 @@ public final class PlanTimeline {
     }
 
     private static List<Entry> numbered(List<Draft> drafts) {
-        var sorted = new ArrayList<>(drafts);
-        sorted.sort(Comparator.comparing(Draft::anchorAt)
-                .thenComparingInt(Draft::source)
-                .thenComparing(Draft::tie));
-        var ordinalInGroup = new LinkedHashMap<String, Long>();
-        var entries = new ArrayList<Entry>(sorted.size());
-        for (var draft : sorted) {
-            var group = draft.anchorAt().toEpochMilli() + "/" + draft.source();
-            var ordinal = ordinalInGroup.merge(group, 1L, Long::sum);
-            var seq = draft.anchorAt().toEpochMilli() * 1_000_000L + draft.source() * 100_000L + ordinal;
+        var keyed = new ArrayList<Keyed>();
+        for (var draft : drafts) {
+            keyed.add(new Keyed(seqOf(draft), draft.tie(), draft));
+        }
+        keyed.sort(Comparator.comparingLong(Keyed::seq).thenComparing(Keyed::tie));
+        var entries = new ArrayList<Entry>(keyed.size());
+        for (var item : keyed) {
+            var draft = item.draft();
             entries.add(Entry.builder()
-                    .seq(seq)
+                    .seq(item.seq())
                     .at(draft.at())
                     .kind(draft.kind())
                     .nodeId(draft.nodeId())
@@ -215,6 +213,15 @@ public final class PlanTimeline {
                     .build());
         }
         return List.copyOf(entries);
+    }
+
+    private static long seqOf(Draft draft) {
+        var micros = draft.anchorAt().getEpochSecond() * 1_000_000L + draft.anchorAt().getNano() / 1000L;
+        var tie = Math.floorMod(draft.tie().hashCode(), 100);
+        return micros * 1000L + draft.source() * 100L + tie;
+    }
+
+    private record Keyed(long seq, String tie, Draft draft) {
     }
 
     private static Draft historyDraft(PlanHistoryLine line, Map<List<String>, String> prefixes,
@@ -312,7 +319,7 @@ public final class PlanTimeline {
                     null, null, interval.id()));
             if (interval.closedAt() != null) {
                 var duration = Duration.between(interval.openedAt(), interval.closedAt()).toMillis();
-                drafts.add(new Draft(interval.closedAt(), interval.openedAt(), 5, interval.id() + "#1closed",
+                drafts.add(new Draft(interval.closedAt(), interval.closedAt(), 5, interval.id() + "#1closed",
                         prefix + ".closed", interval.nodeId(), null, null, null, null, null, interval.reason(),
                         duration, null, null, null, interval.id()));
             }

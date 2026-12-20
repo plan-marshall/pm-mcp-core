@@ -909,7 +909,8 @@ is the overview's own).
 `RunningWork.list` derives the projects with running work from the facts read for each enrolled project: running plans
 (not in a terminal phase, with phase, state, activity, `needs_operator`, tokens, `created_at`, `phase_entered_at`),
 running epics, and the project's in-flight short landings of the three kinds (`git.land-removal`, `git.land-unit`,
-`git.land-setup`) read through `InFlightLandingStatePort` of `core.spi`. A project with nothing running is absent. The
+`git.land-setup`) read through `InFlightLandingStatePort` of `core.spi`. A project with nothing running and no
+`needs_operator` item is absent. The
 order puts what needs the operator first, then newest `created_at` first; `ProjectDetail.of` carries a project's active
 plans, active epics, onboarding state and summary (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038]).
 

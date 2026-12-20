@@ -106,12 +106,12 @@ class RunningWorkTest {
     @DisplayName("an in-flight short landing of each kind is listed and keeps its project present")
     void shortLandingsListedForAllThreeKinds() {
         var landings = List.of(
-                InFlightLanding.builder().projectId("project-a").kind("git.land-removal").state("git.land-removal.prepare")
-                        .build(),
+                InFlightLanding.builder().projectId("project-a").kind("git.land-removal")
+                        .state("git.land-removal.prepare").startedAt(T0).build(),
                 InFlightLanding.builder().projectId("project-a").kind("git.land-unit").state("git.land-unit.merge")
-                        .pullRequest(12).build(),
+                        .pullRequest(12).startedAt(T0.plusSeconds(5)).build(),
                 InFlightLanding.builder().projectId("project-a").kind("git.land-setup").state("git.land-setup.push")
-                        .build());
+                        .startedAt(T0.plusSeconds(10)).build());
         var onlyLanding = project("project-a", List.of(), List.of(), landings, EMPTY);
 
         var listed = RunningWork.list(List.of(onlyLanding));
@@ -123,6 +123,21 @@ class RunningWorkTest {
                 () -> assertEquals(12, listed.getFirst().inFlightLandings().stream()
                         .filter(landing -> landing.kind().equals("git.land-unit")).findFirst().orElseThrow()
                         .pullRequest(), "the landing keeps its open pull request number"));
+    }
+
+    @Test
+    @DisplayName("a workspace-only needs operator item keeps its project in the overview")
+    void workspaceOnlyNeedsOperatorKeepsProject() {
+        var workspaceOnly = project("project-workspace", List.of(), List.of(), List.of(), WAITING);
+
+        var listed = RunningWork.list(List.of(workspaceOnly));
+
+        assertAll(
+                () -> assertEquals(1, listed.size(), "the project with a workspace item is present"),
+                () -> assertEquals(WAITING, listed.getFirst().needsOperator(),
+                        "the overview carries the workspace needs operator summary"),
+                () -> assertTrue(listed.getFirst().runningPlans().isEmpty(),
+                        "the project has no running plan in the overview"));
     }
 
     @Test

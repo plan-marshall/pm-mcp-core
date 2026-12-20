@@ -15,9 +15,11 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -141,6 +143,19 @@ class PlanNeedsOperatorTest {
                 () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.SETUP),
                         entries.stream().map(Entry::kind).toList(), "the stores yield the three open kinds"),
                 () -> assertEquals(1L, entries.getLast().count(), "the workspace setup question is counted"));
+    }
+
+    @Test
+    @DisplayName("a refused question line makes the store read fail")
+    void refusedLineFailsRead(@TempDir Path base) throws IOException {
+        var planScope = JournalScope.plan(base, "project-fixture", "plan-fixture");
+        var workspaceScope = JournalScope.workspace(base, "project-fixture");
+        var file = planScope.resolve("questions.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "not-json\n");
+        var records = PlanNeedsOperator.storeRecords(planScope, workspaceScope);
+
+        assertThrows(UncheckedIOException.class, records::planQuestions, "a refused line fails the read");
     }
 
     private static void writeLines(Path file, List<QuestionRecord> records) throws IOException {

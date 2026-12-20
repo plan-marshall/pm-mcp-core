@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -40,10 +41,12 @@ public interface InFlightLandingStatePort {
      * @param kind        the kind, one of {@link #KINDS}
      * @param state       the current state of the landing instance
      * @param pullRequest the number of the open pull request; {@code null} where none is open
+     * @param startedAt   when the landing started
      * @since 0.1
      */
     @Builder
-    record InFlightLanding(String projectId, String kind, String state, @Nullable Integer pullRequest) {
+    public record InFlightLanding(String projectId, String kind, String state, @Nullable Integer pullRequest,
+    Instant startedAt) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}; blank project or state fails
@@ -52,6 +55,7 @@ public interface InFlightLandingStatePort {
             Objects.requireNonNull(projectId, "projectId");
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(startedAt, "startedAt");
             if (projectId.isBlank() || state.isBlank()) {
                 throw new IllegalArgumentException("A landing names its project and its state, never blank");
             }

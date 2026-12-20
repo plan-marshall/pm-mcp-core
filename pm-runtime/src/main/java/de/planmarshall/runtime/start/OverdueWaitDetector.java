@@ -367,6 +367,9 @@ public final class OverdueWaitDetector {
      */
     public List<Hold> retireVanished(java.util.function.Predicate<Hold> stillInSweep) {
         Objects.requireNonNull(stillInSweep, "stillInSweep");
+        for (var key : List.copyOf(pendingReleases.keySet())) {
+            announceReleases(key);
+        }
         var released = new ArrayList<Hold>();
         for (var entry : overdue.entrySet()) {
             if (!stillInSweep.test(entry.getValue().hold())) {

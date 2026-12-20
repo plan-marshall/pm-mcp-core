@@ -106,6 +106,20 @@ class ScopeEventStreamTest {
     }
 
     @Test
+    @DisplayName("a resume from the reset event id receives the next publication")
+    void resumeFromResetReceivesNextPublication() {
+        var stream = stream();
+        var reset = stream.resume(null).getFirst();
+        var published = publish(stream, "state.entered");
+
+        var resumed = stream.resume(stream.idOf(reset));
+
+        assertAll(
+                () -> assertEquals(1, resumed.size(), "the next publication follows the reset id"),
+                () -> assertEquals(published, resumed.getFirst(), "the delivered event is the publication"));
+    }
+
+    @Test
     @DisplayName("a closed stream carries its reason and refuses a further publish")
     void closedStreamCarriesReason() {
         var stream = stream();

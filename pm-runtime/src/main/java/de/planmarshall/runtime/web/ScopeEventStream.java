@@ -47,6 +47,7 @@ public final class ScopeEventStream {
     private final Set<String> catalogue;
     private final ArrayDeque<ScopeEvent> buffer = new ArrayDeque<>(BUFFER_CAPACITY);
     private long lastSeq;
+    private long lastResetSeq;
     private @Nullable String closedReason;
 
     /**
@@ -110,6 +111,12 @@ public final class ScopeEventStream {
             return List.of(resetEvent());
         }
         var seq = parsed.get().seq();
+        if (seq == lastResetSeq) {
+            if (!buffer.isEmpty() && buffer.getFirst().seq() > seq + 1) {
+                return List.of(resetEvent());
+            }
+            return buffer.stream().filter(event -> event.seq() > seq).toList();
+        }
         if (buffer.isEmpty() || seq < buffer.getFirst().seq() || seq > lastSeq) {
             return List.of(resetEvent());
         }
@@ -165,8 +172,9 @@ public final class ScopeEventStream {
     }
 
     private ScopeEvent resetEvent() {
-        return new ScopeEvent(RESET, new ScopeEvent.Scope("stream", runtimeId, null), Math.max(1, lastSeq + 1),
-                Instant.EPOCH, Map.of());
+        lastResetSeq = ++lastSeq;
+        return new ScopeEvent(RESET, new ScopeEvent.Scope("stream", runtimeId, null), lastResetSeq, Instant.EPOCH,
+                Map.of());
     }
 
     private static Optional<Parsed> parse(String id) {

@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.plan;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -89,7 +91,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
 
             @Override
             public List<QuestionRecord> planQuestions() {
-                return new QuestionLog(planScope).read().records();
+                return readableRecords(planScope);
             }
 
             @Override
@@ -101,9 +103,18 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
 
             @Override
             public List<QuestionRecord> workspaceQuestions() {
-                return new QuestionLog(workspaceScope).read().records();
+                return readableRecords(workspaceScope);
             }
         };
+    }
+
+    private static List<QuestionRecord> readableRecords(JournalScope scope) {
+        var lines = new QuestionLog(scope).read();
+        if (!lines.refused().isEmpty()) {
+            throw new UncheckedIOException(
+                    new IOException("The question log holds refused lines: " + lines.store()));
+        }
+        return lines.records();
     }
 
     private static String planIdOf(JournalScope scope) {
@@ -116,8 +127,8 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         var decisions = new ArrayList<String>();
         var operatorWaits = new ArrayList<String>();
         var setups = new ArrayList<String>();
-        classify(records.planQuestions(), path, decisions, operatorWaits, setups);
-        classify(records.workspaceQuestions(), path, decisions, operatorWaits, setups);
+        classify(records.planQuestions(), path, decisions, operatorWaits, setups, false);
+        classify(records.workspaceQuestions(), path, decisions, operatorWaits, setups, true);
         var waivers = new ArrayList<String>();
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
@@ -142,7 +153,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
     }
 
     private static void classify(List<QuestionRecord> records, String path, List<String> decisions,
-            List<String> operatorWaits, List<String> setups) {
+            List<String> operatorWaits, List<String> setups, boolean setupOnly) {
         var current = new LinkedHashMap<String, QuestionRecord>();
         var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
         for (var line : records) {
@@ -159,8 +170,16 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             var questionClass = asked.get(entry.getKey());
             switch (questionClass) {
                 case SETUP -> setups.add(path + "/setup/" + entry.getKey());
-                case ASK -> operatorWaits.add(path + "/operator-waits/" + entry.getKey());
-                case null, default -> decisions.add(path + "/decisions/" + entry.getKey());
+                case ASK -> {
+                    if (!setupOnly) {
+                        operatorWaits.add(path + "/operator-waits/" + entry.getKey());
+                    }
+                }
+                case null, default -> {
+                    if (!setupOnly) {
+                        decisions.add(path + "/decisions/" + entry.getKey());
+                    }
+                }
             }
         }
     }
