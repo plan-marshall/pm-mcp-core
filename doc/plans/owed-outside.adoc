@@ -1296,6 +1296,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The per-task selection of the kit's tools that fills a plan task's `tools[]` and passes it into `EnvelopePacker.PlannedTaskSummary`; no task record in either epic carries the field yet, so every task is packed with an empty set and the envelope rule has no production caller until that source exists.
 |`plan-marshall-mcp` (the task record and the kit selection per task)
 |none
+
+|The end-to-end scenario matrix of PLAN-CL-72 deliverables 2 and 3
+|PLAN-CL-46 deliverable 6(e) (from landing PLAN-CL-72)
+|The end-to-end scenario matrix (hold after acknowledgement, resume in a new generation, each fallback reason, missing acknowledgement, token budget while holding, restart with a suspended task, hold outside the budget) cannot be built in this repository because `pm-workflow` and `pm-runtime` may not depend on each other and the `tests` jars are the assembly's. The assembly starts the resumed generation from the stored session and its transport calls `TaskProtocol.checkResume`, `TaskProtocol.restartSweep`, `TaskProtocol.resumeUnacknowledged` and `QuestionContinuation.afterBudget`; no production caller of the gate, the sweep, `resumeUnacknowledged` or `afterBudget` exists in this repository.
+|`plan-marshall-mcp` (the assembly; `pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

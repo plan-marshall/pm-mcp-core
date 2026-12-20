@@ -675,6 +675,36 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleComposition
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java[RoleUse],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/CompositionRefusal.java[CompositionRefusal]
 
+Implementation (the task envelope execution of `PLAN-CL-46`: the plan-task record and its codec, the envelope entity
+state machine and links, the early ends with the closed `yield_reason`, the return evaluation and the next-envelope
+allocation; and the durable delivered-answer sidecar with the plan-task-keyed carried answer and the fail-closed
+resume gate):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeLinks.java[EnvelopeLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeReturn.java[EnvelopeReturn],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java[EnvelopeAllocator],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/DeliveredAnswerRecord.java[DeliveredAnswerRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/queue/DeliveredAnswerCodec.java[DeliveredAnswerCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/question/ResumeGate.java[ResumeGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java[TaskProtocol]
+
+Verified by:
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanTaskRecordTest.java[PlanTaskRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java[EnvelopeEntityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java[EnvelopeReturnTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeAllocatorTest.java[EnvelopeAllocatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/queue/DeliveredAnswerCodecTest.java[DeliveredAnswerCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolResumeGateTest.java[TaskProtocolResumeGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/question/ResumeGateTest.java[ResumeGateTest]
+
+Documentation:
+link:../pm-workflow/doc/developer/workflow-task.adoc[Task Protocol Developer Guide],
+link:../pm-core/doc/developer/core-queue.adoc[Task Queue Developer Guide],
+link:../pm-core/doc/adr/core-queue/014-the-delivered-answer-record-is-a-durable-sidecar.adoc[ADR core-queue/014],
+link:../pm-workflow/doc/adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR workflow-task/009]
+
 Implementation (the `worker-launch` part of bullets 3, 4 and 5's service side, `runtime.launch`): the launch of a worker
 of an enrolled harness from the role's effective configuration and the harness's harness profile — the model tier rendered,
 the effort narrowed, the working directory fixed, the launch contract projected out of the profile's `headless` block
@@ -1400,10 +1430,10 @@ with its six sizes, the size-to-token table with its compiled defaults and their
 budget with its precedence, the cap of its two fallbacks at the long-context threshold read beside the harness projection
 (`LongContextThresholds`) and the flag on a kept value above it, and the Next-Fit packer with the sharing by module, role and
 `tools` set and the below-minimum merge on the same three criteria. No task record supplies `tools[]` yet, so every
-task carries an empty set until that source exists (link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[PM-WATCH-DISP-90]).
+task carries an empty set until that source exists (link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[PM-WATCH-DISP-90]);
+the sequential task yield within an envelope is in the next implementation line.
 Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
-threshold there, the sequential task yield within an envelope and the Task Diff Record of a submit (the packages
-link:plans/task-envelope-execution.adoc[`task-envelope-execution`] and link:plans/task-diff-record.adoc[`task-diff-record`]),
+threshold there and the Task Diff Record of a submit (the package link:plans/task-diff-record.adoc[`task-diff-record`]),
 the recalibration `cost_calibration`, the reading of
 `envelope_budget_tokens` from `local-config.json` and the rendering of `below_minimum_task`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskCostEstimator.java[TaskCostEstimator],
@@ -1425,6 +1455,31 @@ link:../pm-workflow/doc/adr/workflow-envelope/001-cost-size-and-the-records-foll
 link:../pm-workflow/doc/adr/workflow-envelope/002-the-size-token-table-is-an-argument.adoc[ADR workflow-envelope/002],
 link:../pm-workflow/doc/adr/workflow-envelope/003-the-budget-is-resolved-from-plain-values.adoc[ADR workflow-envelope/003],
 link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[Implementation Watch § PM-WATCH-DISP-90]
+
+Implementation (the plan-task record, the envelope entity unit, the early ends and the closed `yield_reason`, the
+return evaluation and the next-envelope allocation, as the pure library half of `PLAN-CL-46`; the plan-task record
+lives beside `task-record.schema.json` in `pm-core` `core.store`, the state machine, return evaluation and allocator in
+`pm-workflow` `workflow.envelope`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeLinks.java[EnvelopeLinks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeReturn.java[EnvelopeReturn],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java[EnvelopeAllocator]
+
+Verified by (the task envelope execution):
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanTaskRecordTest.java[PlanTaskRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java[EnvelopeEntityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java[EnvelopeReturnTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeAllocatorTest.java[EnvelopeAllocatorTest]
+
+Documentation (the task envelope execution):
+link:../pm-workflow/doc/developer/workflow-envelope.adoc[Task Envelopes Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_the_plan_task_record[Scope Stores Developer Guide § The Plan-Task Record],
+link:../pm-core/doc/adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135],
+link:../pm-workflow/doc/adr/workflow-envelope/004-the-envelope-entity-is-a-pure-state-machine.adoc[ADR workflow-envelope/004],
+link:../pm-workflow/doc/adr/workflow-envelope/005-the-closed-yield-reason-reuses-the-metrics-row-enumeration.adoc[ADR workflow-envelope/005],
+link:../pm-workflow/doc/adr/workflow-envelope/006-the-return-evaluation-is-a-pure-precedence.adoc[ADR workflow-envelope/006]
 
 Implementation (the token split and the coverage aggregate every view calls, and the token facts of a plan and an epic):
 link:../pm-core/src/main/java/de/planmarshall/core/store/HarnessUsage.java[HarnessUsage],

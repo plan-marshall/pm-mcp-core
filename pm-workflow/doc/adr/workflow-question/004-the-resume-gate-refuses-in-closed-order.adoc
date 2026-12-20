@@ -20,12 +20,12 @@ pass 5, M5); `pm-runtime` hands the stored and current facts in as values and on
 == Decision
 
 `ResumeGate.refuse(Suspended, Current, Instant)` returns `Optional<FallbackReason>` and answers the first refusal in this
-closed order: `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed`, `worktree_moved`. A stored
-comparison fact that is unknown (`null`) does not by itself refuse; a missing or blank session id refuses
-`session_missing`, because a resumed generation without a session would start a new session instead of continuing the
-context, and an absent resume limit refuses `resume_expired`, because an unknown limit cannot admit a resume. The window
-is refused when the instant is after `resume_until`; equality is still inside the window. `ResumeGate.unacknowledged()`
-names the post-admission reason `resume_unacknowledged`.
+closed order: `session_missing`, `resume_expired`, `configuration_changed`, `harness_changed`, `worktree_moved`. Every
+comparison fact fails closed: a missing or blank session id refuses `session_missing`, an absent resume limit refuses
+`resume_expired`, and a stored configuration digest, harness version or worktree head that is unknown (`null`) refuses
+`configuration_changed`, `harness_changed` or `worktree_moved` (amended by `PLAN-CL-46` D6, ADR workflow-task/009). The
+window is refused when the instant is after `resume_until`; equality is still inside the window.
+`ResumeGate.unacknowledged()` names the post-admission reason `resume_unacknowledged`.
 
 `TaskProtocol.checkResume` applies the gate to a suspended continuation and records a refusal through the same
 `applyFallback` path as every other fallback; `TaskProtocol.resumeUnacknowledged` closes an offered suspension leased

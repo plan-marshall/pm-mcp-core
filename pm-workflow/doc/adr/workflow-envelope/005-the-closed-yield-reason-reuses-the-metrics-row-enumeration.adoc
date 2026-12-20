@@ -1,0 +1,46 @@
+= ADR workflow-envelope 005: The Closed `yield_reason` Reuses the Metrics-Row Enumeration
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+The early ends of an envelope task record a `yield_reason` from the closed set `chain_tail | question | context |
+off_track`. `MetricsRow.YieldReason` in `pm-core` `core.store` and `metrics.schema.json` already declare the same four
+values; the entity unit's table names only the three exits a worker takes, `off_track` being the yield the server
+takes on an off-track signal.
+
+== Decision
+
+* `EnvelopeEntity` records the existing `MetricsRow.YieldReason`; no second enumeration is added. A wire name is
+  resolved through `MetricsRow.YieldReason.fromWireName`, and an unknown value is refused.
+* Every early end completes the entity, moves the remaining unfinished plan tasks (the asking task included on a
+  question) to `envelope-(M+1)` with the answer in `facts.answers` where there is one, and stages the moved task
+  records and the metrics-row append in one `ScopeTransaction`; a crash leaves the previous stores readable and the
+  recovery rolls the whole transaction forward.
+* An off-track end writes one `task.off_track` report through `ReportSink` for the actions `yield` and `restart` and
+  none for the other reasons.
+
+== Alternatives Considered
+
+* A new `YieldReason` type in `pm-workflow`: refused by the orchestrator decision E-16 (2026-12-11): one closed
+  enumeration serves the metrics row and the envelope.
+* Recording the reason in a separate allocation file: refused; the task's metrics row carries it and the moved task
+  records share the transaction.
+
+== Consequences
+
+The landing and metrics read the same four values; the report of an off-track end is a port call, EasyMock in the
+tests, with no hard dependency edge.
+
+== Source
+
+Orchestrator decision E-16 (2026-12-11); Plan `PLAN-CL-46` deliverable 3; Phase Workflows § Task Envelope Execution,
+item 3; Model Work § Early End of an Envelope Task, item 4.

@@ -102,6 +102,46 @@ public final class MetricsStore {
     }
 
     /**
+     * Records the closed yield reason on the task's metrics row inside the caller's transaction: the row of the same
+     * queue task and attempt is replaced with the row carrying the yield reason, or added when no row exists yet. This
+     * keeps the one-row-per-attempt invariant of the store when the task's metrics row was written before the early
+     * end.
+     *
+     * @param transaction an open transaction of this store's scope, opened by the caller's lock transaction
+     * @param row         the task's metrics row, without the yield reason
+     * @param reason      the closed yield reason
+     * @throws IllegalArgumentException if the row is outside the partition of the store's scope or the transaction
+     *                                  belongs to another scope
+     * @throws StoreRefusal             if the store is in another format version or unreadable
+     * @throws IllegalStateException    if the transaction was committed
+     * @throws UncheckedIOException     if the store cannot be read
+     */
+    public void recordYieldReason(ScopeTransaction transaction, MetricsRow row, MetricsRow.YieldReason reason) {
+        Objects.requireNonNull(transaction, PARAMETER_TRANSACTION);
+        Objects.requireNonNull(row, "row");
+        Objects.requireNonNull(reason, "reason");
+        WaiverLog.requireOwnScope(transaction, scope, STORE_NAME);
+        requireTaskRowOfThisScope(row);
+        update(transaction, document -> {
+            var tasks = new ArrayList<>(document.taskRows());
+            var replaced = false;
+            for (var index = 0; index < tasks.size(); index++) {
+                var existing = tasks.get(index);
+                if (existing.queueTaskId().equals(row.queueTaskId())
+                        && Objects.equals(existing.attempt(), row.attempt())) {
+                    tasks.set(index, existing.withYieldReason(reason));
+                    replaced = true;
+                }
+            }
+            if (!replaced) {
+                tasks.add(row.withYieldReason(reason));
+            }
+            return new MetricsCodec.Document(tasks, document.idleRows(), document.waitRows(),
+                    document.foreignRows());
+        });
+    }
+
+    /**
      * Adds one worker-idle row as the new content of the store to a transaction of the workspace scope; it is written
      * when the caller commits the transaction.
      *

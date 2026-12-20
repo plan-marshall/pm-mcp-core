@@ -4805,3 +4805,28 @@ Tests: `ProjectMarkTest`, `EpicMarkTest`, `EnrolmentCodecTest` (the mark members
 `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decisions
 link:../adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126] and
 link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+
+[#_the_plan_task_record]
+== The Plan-Task Record
+
+`PlanTaskRecord` is the plan task of `tasks/TASK-NNN.json` (Store Schemas § Task Record), beside its schema file
+`de/planmarshall/core/store/task-record.schema.json`. It is deliberately distinct from `core.queue.QueueTaskRecord`,
+which is the queue entry of the task protocol; the plan-task record carries the deliverable, the profile, the status,
+the dependencies, the cost size and the verification. `PlanTaskCodec` reads and writes it strictly through
+`StrictJson`: `format_version` 1, every declared member at most once, the required members present, each with its one
+JSON type, and the schema's value rules; the writer writes every member in schema order. The closed vocabularies are
+nested in the record (`Profile`, `Status`, `CostSize`, `PredictedCostBasis`, `Disposition`, `DispositionBy`,
+`Verification`, `Step`, `StepStatus`).
+
+The status transitions are `pending` to `in_progress` to `completed`; `infeasible` and `removed` are terminal and carry
+their non-null `Disposition`, every other status carries none. `transitioned`, `start`, `complete`, `infeasible` and
+`removed` refuse an illegal transition or a mismatched disposition with `IllegalArgumentException`. The
+dependency-ordered selection `topologicalOrder`, `runnableTasks` and `nextRunnable` applies Kahn's algorithm with ties
+broken by task id; a dangling dependency or a cycle is refused as a corrupt record (`task_dependency_unresolved`,
+`task_dependency_cycle`), which is the read of this plan; the full task-graph validator is `PLAN-CL-87`'s. An infeasible
+or removed task is never a completed dependency, so it stops only its transitive dependents while independent tasks
+stay runnable.
+
+Tests: `PlanTaskRecordTest` round-trips the record against the schema, covers every transition and its refusals, the
+dependency order and the transitive dependents of an infeasible task. Design decision:
+link:../adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135].

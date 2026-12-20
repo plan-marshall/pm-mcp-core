@@ -1,0 +1,49 @@
+= ADR core-queue 014: The Delivered-Answer Record Is a Durable Sidecar
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+`TaskProtocol` kept delivered answers in a process-local map keyed by queue task id. A runtime restart emptied the
+map, so a task suspended while waiting for its answer could no longer be offered for resume even after the answer was
+delivered. The operator decided on 2026-12-19 that a delivered answer is made durable (answer "2", handle-open).
+
+== Decision
+
+* The delivered answer is the strict, closed record `DeliveredAnswerRecord` in `pm-core` `core.queue`, written by
+  `DeliveredAnswerCodec` with `format_version` `1` to `queue/<queue_task_id>.answer.json` beside the queue task record
+  it is named from.
+* The record carries the queue task id, the question id, the generation that received the answer (nullable when no
+  attempt or lease exists), the delivery instant and the answer items with their closed kind. The codec refuses an
+  unknown member, a duplicated member, an absent required member and another format version.
+* `QueueStore` writes and deletes the record through the queue's atomic store seam under the queue lock; the write
+  runs in the deciding transaction of the delivery. Reads take no lock through `StoreSnapshot`, as every queue read;
+  atomic replacement gives a reader a whole file, never queue-lock synchronization. A record whose queue task no
+  longer exists is refused and swept by the restart sweep (`QueueStore.sweepOrphanDeliveredAnswers`).
+* `format_version` stays `1` (R13). An older reader that does not know the sidecar ignores the file and reads the
+  queue task record unchanged; a reader of this version refuses an unreadable or foreign version record as every
+  store codec does.
+
+== Alternatives Considered
+
+* A new member of the queue task record: refused; the queue task record's schema is closed and the answer is a
+  delivery sidecar, not the delivery's state machine member.
+* A process-local cache only: refused; it loses the answer at a runtime restart, the defect this decision closes.
+
+== Consequences
+
+A suspended task answered before a restart is offered for resume with the answer after it; the answer record is
+removed when the answer is acknowledged, carried to the next task or the scope ends, always after the task record it
+belongs to is written, and a leftover record is reconciled on the next wait or restart sweep.
+
+== Source
+
+Operator decision 2026-12-19 (handle-open, answer "2"); Plan `PLAN-CL-46` deliverable 6; Store Schemas § Task Queue.

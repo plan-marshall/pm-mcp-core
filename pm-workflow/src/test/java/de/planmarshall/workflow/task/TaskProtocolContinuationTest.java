@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Optional;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
+import de.planmarshall.workflow.question.ResumeGate;
 
 /**
  * The continuation of a task after its question in the task protocol (Model Work § Continuing after a Question): the
@@ -68,7 +70,11 @@ class TaskProtocolContinuationTest {
     private static final String SESSION = "session-" + Generators.letterStrings(3, 10).next();
 
     private static TaskProtocol protocol(QueueStore queue, TestLocks locks) {
-        return TaskProtocol.builder(queue, locks).build();
+        return TaskProtocol.builder(queue, locks)
+                .resumeCurrent(task -> Optional.of(new ResumeGate.Current(TaskFixtures.DIGEST, "1.5.0",
+                        "c".repeat(40))))
+                .suspendedHarnessVersions(task -> Optional.of("1.5.0"))
+                .build();
     }
 
     private static Continuation continuation(ContinuationForm form, Instant at) {

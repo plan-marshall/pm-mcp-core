@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
@@ -233,9 +234,7 @@ public final class EndedWork {
                 return Optional.empty();
             }
             return Optional.of(new PlanEnd(planId, status.outcome().wireName(), status.updatedAt(), false));
-        }
-        // cui-rewrite:disable InvalidExceptionUsageRecipe
-        catch (RuntimeException e) {
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             throw new UncheckedIOException(new IOException("The archived status cannot be read: " + statusFile, e));
         }
     }
@@ -272,9 +271,7 @@ public final class EndedWork {
             Optional<WorkflowStatus> status;
             try {
                 status = new WorkflowStatusStore(JournalScope.epic(base, projectId, id)).read();
-            }
-            // cui-rewrite:disable InvalidExceptionUsageRecipe
-            catch (RuntimeException e) {
+            } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
                 throw new UncheckedIOException(new IOException("The epic status cannot be read: " + id, e));
             }
             if (status.isPresent() && status.get().terminalReason() != null) {

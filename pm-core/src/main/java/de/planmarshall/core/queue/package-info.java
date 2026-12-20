@@ -20,6 +20,12 @@
  * <p>
  * The records of the machine scope live in the machine's own queue {@code machine/queue/} under
  * {@code machine/locks/queue.lock}, beside the per-project queue of each project.
+ * <p>
+ * Beside a queue task record lies the delivered-answer sidecar {@code <queue_task_id>.answer.json}
+ * ({@link de.planmarshall.core.queue.DeliveredAnswerRecord}, written by
+ * {@link de.planmarshall.core.queue.DeliveredAnswerCodec} through {@link de.planmarshall.core.queue.QueueStore}):
+ * a strict, closed record with {@code format_version} 1 carrying the answer's identity, the generation that received
+ * it and the delivery instant; an older reader ignores it.
  *
  * @since 0.1
  */
