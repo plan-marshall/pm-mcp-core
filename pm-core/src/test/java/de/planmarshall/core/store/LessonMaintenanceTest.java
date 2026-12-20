@@ -282,7 +282,7 @@ class LessonMaintenanceTest {
             var blank = " ";
             withoutCommit(write -> {
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store, List.of(),
-                        INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor, NOW),
+                                INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor, NOW),
                         "a merge with no ids is refused by its validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
                         List.of(INTO), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor,
@@ -291,23 +291,23 @@ class LessonMaintenanceTest {
                         List.of(FIRST, FIRST), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false,
                         actor, NOW), "a merge with a repeated id is refused by its validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
-                        List.of(FIRST), INTO, blank, List.of(LessonFixtures.source()), false, actor, NOW),
+                                List.of(FIRST), INTO, blank, List.of(LessonFixtures.source()), false, actor, NOW),
                         "a merge with a blank body is refused by its validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
-                        List.of(FIRST), INTO, LessonFixtures.body(), List.of(), false, actor, NOW),
+                                List.of(FIRST), INTO, LessonFixtures.body(), List.of(), false, actor, NOW),
                         "a merge with empty sources is refused by its validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
-                        List.of(FIRST), INTO, LessonFixtures.body(),
-                        List.of(new Source(Source.Kind.LESSON, "not-a-lesson", null)), false, actor, NOW),
+                                List.of(FIRST), INTO, LessonFixtures.body(),
+                                List.of(new Source(Source.Kind.LESSON, "not-a-lesson", null)), false, actor, NOW),
                         "a malformed lesson citation fails validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
                         List.of(FIRST), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false,
                         blank, NOW), "a blank actor is refused by the validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.supersede(write, store, FIRST,
-                        FIRST, LessonFixtures.text(), actor, NOW),
+                                FIRST, LessonFixtures.text(), actor, NOW),
                         "a supersession into itself is refused by its validation");
                 assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.retire(write, store, FIRST,
-                        Verdict.MERGED, LessonFixtures.text(), null, null, actor, NOW),
+                                Verdict.MERGED, LessonFixtures.text(), null, null, actor, NOW),
                         "the merged verdict is refused by the retire validation");
                 return null;
             });

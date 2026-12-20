@@ -266,7 +266,7 @@ class StalledLessonsTest {
 
         @Test
         @DisplayName("accompanies an empty result as root_unreadable when the lesson store path is not a directory")
-        void unreadableRootCarriesTheDiscriminator() throws IOException {
+        void unreadableRootCarriesTheDiscriminator() throws Exception {
             var projectStore = LockKey.projectStore(base, "project-" + CoreGenerators.lowerCaseWords(3, 10).next());
             Files.createDirectories(projectStore);
             var unreadableProject = projectStore.getFileName().toString();

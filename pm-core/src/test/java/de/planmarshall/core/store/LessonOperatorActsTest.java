@@ -320,7 +320,7 @@ class LessonOperatorActsTest {
         @DisplayName("refuses non-UTF-8 bytes that cannot be kept verbatim as a body")
         void nonUtf8BytesAreRefused() throws Exception {
             create(LESSON_ID);
-            var invalid = new byte[] { (byte) 0xFF, (byte) 0xFE, (byte) 0xFD };
+            var invalid = new byte[]{(byte) 0xFF, (byte) 0xFE, (byte) 0xFD};
             Files.write(pathOf(LESSON_ID), invalid);
             rebaseline(LESSON_ID);
 
