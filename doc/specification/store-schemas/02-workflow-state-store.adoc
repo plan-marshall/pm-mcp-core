@@ -129,3 +129,17 @@ The plan's `merge_outcome` (this store) and the landing's `merge_state` (link:..
 Once that budget is spent, a failed observation archives the plan with `merge_state` `unknown` and the `merge_outcome` its own records determine, the merge record first and then the hand-back record (link:../state-catalogue/07-plan-finalize-merge-post-run.adoc#state-finalize.archive-plan[State Catalogue, `finalize.archive-plan`]; link:../workflow-dsl/03-reference-excerpt.adoc[Workflow DSL Specification, Reference Excerpt], _Unobservable pull request_), so no plan stays unarchived for an observation that never succeeds. This is the reading of an open pull request whose `queue_state` stays `unobservable`: where the base requires the merge queue, GitHub cannot tell an ejection from an entry not yet made, so the observation never reads `ejected` there and the plan is never recorded `dequeued` for it. A plan whose queue wait ended with the pull request still queued carries its hand-back record and the owed item `post_merge_cleanup` that `finalize.merge-queue-exit` wrote, and ends `enqueued_not_landed`.
 
 The table leaves no observation unmapped. A pull request merged by someone other than the plan, whose merge carries the plan's `HEAD`, is recorded `merged` / `landed`, and its merge commit is read from git as the base-branch commit whose subject ends with `(#<pr_number>)`, the squash-aware landing commit that link:../model-work/08-epic-coordination.adoc[Model Work § Epic Coordination] selects rather than a two-parent lookup alone. A merge for which that lookup yields no commit is the table's failed read: `merge_state` `unknown`, the plan not archived, and `archive-plan` re-observes it.
+
+[[wait-rows]]
+=== Wait Rows
+
+A plan's waits are recorded as the typed `wait` rows of its metrics store (`mcp/metrics.json`), one per wait slice and
+carrying its phase, one of the 13 reasons of `WaitReason` (`build`, `git`, `ci`, `model_job`, `review_bot_window`,
+`operator_wait`, `paused`, `merge_queue`, `merge_mutex`, `server_retry`, `provider_rate_limit`, `prerequisite` and
+`integrity_hold`), `deliberate` as the attribution mapping states, its `started_at` and its `duration_ms`. `WaitSlices`
+is the one writer of a wait row in `pm-workflow`: a wait opens when the scope enters its state and closes when it
+leaves, the start instant is the plan history's `ENTERED` line of the state (so a wait open over a restart closes with
+its true beginning), the closing transaction appends the rows sliced by `PauseSlices` over the sleep spans the
+`SleepSpans` port reads (a sleep span inside the wait becomes a `paused` slice and the rest keeps the wait's reason),
+and a wait still open appends none. The one exception is `integrity_hold`, whose wait row is appended by the hold act
+surface (`HoldActs`) in the transaction that releases the last integrity cause.
