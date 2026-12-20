@@ -1366,14 +1366,53 @@ Journal, Writes outside the scope).
 follows every lesson file of that hour, every sequence the sidecar records (an out-of-band delete does not free an id)
 and every lesson the transaction already holds as a target, at least three digits and at most 50. A draw is free for the
 transaction that creates its lesson in the same step; two draws before the first create return the same id, because
-neither is a target yet. `create` adds a create target (`mustBeAbsent`), refuses an id the sidecar records already,
-refuses an id whose hour is not the UTC hour of the clock and refuses a body without a non-whitespace character; its
-server-set members are derived by the store:
-`format_version` 1, the id, `created_at`, the status (`upstream_pending` for the audience `upstream`, `active` otherwise),
-revision 1 with its first `revisions` entry and the SHA-256 of the UTF-8 body, and the null claim and retirement. The
-caller gives the title, component, category, bundle, rule, remedy, provenance, audience, `derived_from_untrusted`,
-`tool_version`, the non-empty sources and the body; the store writes `derived_from_untrusted` as the caller's value or
-the mark its `sources[]` carry, whichever is `true`.
+neither is a target yet. `create` is package-private, so `LessonSubmission` beside it is its only production caller: it
+adds a create target (`mustBeAbsent`), refuses an id the sidecar records already, refuses an id whose hour is not the
+UTC hour of the clock and refuses a body without a non-whitespace character; its server-set members are derived by the
+store: `format_version` 1, the id, `created_at`, the status (`upstream_pending` for the audience `upstream`, `active`
+otherwise), revision 1 with its first `revisions` entry and the SHA-256 of the UTF-8 body, the first `recurrence_count`
+and the UTC `last_seen` date of an `arch-constraint` lesson, and the null claim and retirement. The caller gives the
+title, component, category, bundle, rule, remedy, provenance, audience, `derived_from_untrusted`, `tool_version`, the
+non-empty sources and the body; the store writes `derived_from_untrusted` as the caller's value or the mark its
+`sources[]` carry, whichever is `true`.
+
+**The creating transition.** `LessonSubmission` is the `submit:lesson` transition (PM-WF-31, PM-IMPL-2): it validates
+the submitted members — `title`, `component`, the closed `category`, `rule` required for `arch-constraint` and absent
+otherwise, the remedy with its kind, the provenance and a body of 1 to 16384 Unicode code points that encodes as
+UTF-8 — and returns a `Refused` value
+without a target or a file on a violation. It derives the audience with `LessonAudiences.classify(component,
+shippedComponents)` from the catalogue the runtime gives it (no file of the repository is read; the comparison is exact
+and case-sensitive, so a project-prefixed component, an unprefixed one and a case-variant of a shipped identifier are
+`local`), stamps the runtime's release version, records the plan and the references of the `CreatingTransition` as the
+sources (`plan` first, then the resolved references as identifiers only — a store path of a file is never a submit
+reference and a path-like reference is refused — never a caller path) and sets `derived_from_untrusted` from the
+writing task's untrusted text or a plan that read third-party content. No submitted member chooses a store, a route,
+the tool version or the audience; the validations and the derivation are one place (ADR `core-store/133`).
+
+**The upstream release.** `UpstreamRelease.release` renders the issue body of an `upstream` lesson from its stored
+record only — the component, the producing plan id of its creation revision's plan source, the recorded `tool_version`
+and the body — checks
+duplicates, appends the `promotions[]` entry, makes no provider call and leaves the lesson `upstream_pending`. A
+`local` lesson is refused `audience_mismatch` stating its audience and leaves the file byte-equal; a destination already
+in `promotions[]` is reported `already_promoted`. Duplicate detection keys on (`component`, normalised `rule`) for
+`arch-constraint` lessons and (`component`, normalised `title`) for every other category, with the normalisation
+Unicode NFC, lower case, whitespace collapse and strip; the `no_duplicate` verdict carries the compared population
+(count and ids), and a duplicate refuses the release without a promotion (ADR `core-store/134`).
+
+**The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` validates the submission
+before it acts, and reinforces the active `arch-constraint` lesson whose normalised rule matches the submission
+(increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
+`derived_from_untrusted` true when the add carries an untrusted fact); it recovers a stopped journal and reads the
+transaction's staged targets before the committed listing, so two matching adds in one transaction reinforce the first
+staged lesson and a committed record whose path is a staged target is skipped — a lesson staged retired is not read
+again as active; otherwise it creates the lesson through `LessonSubmission`. The references of a reinforcing add are
+discarded, so a lesson cited only among them does not enter the persisted derivation; only the add's two untrusted
+facts extend the mark.
+`quietCandidates(store, quietDays, today)` lists the active `arch-constraint` lessons resolved `found` with a verified
+digest whose `last_seen` lies before `today - quietDays` with their evidence, and `applyQuietRetirement` retires that
+evidence with the verdict `obsolete`; a lesson at the boundary date is inside the window and survives, a claimed lesson
+is refused with its state, and a candidate whose evidence changed is skipped. The quiet-window retirement is the
+operator's sweep act; the sweep run surface calls these functions through a port and is not built here.
 
 **The two read flavours.** `list()` and `get(LessonId)` take no lock and read through `ScopeIntegrity.snapshot`: a file
 that differs from its sidecar entry is `found` with `StoreIntegrity.DIGEST_UNVERIFIED`, and `get(transaction, LessonId)`
@@ -1452,7 +1491,9 @@ process leaves, and `JournalRecovery` brings the store to one of the two stable 
 Tested by `LessonStoreTest` (allocation, creation, the transition table of create, revise and retire), `LessonResolverTest`
 (the fifteen ported fixtures, the four states, the three integrity states, the listing, the candidates, a property test),
 `LessonRevisionTest`, `LessonRetirementTest`, `LessonClaimTest` and `LessonStoreCrashTest` (the five steps of every write,
-two concurrent claims, a claim racing a retirement, the repeated release and end, the staged namespace).
+two concurrent claims, a claim racing a retirement, the repeated release and end, the staged namespace), and the
+creating transition, the audience, the release and the recurrence by `LessonSubmissionTest`, `LessonAudiencesTest`,
+`UpstreamReleaseTest` and `ArchConstraintRecurrenceTest`.
 
 [#_operator_and_question_stores]
 == Operator and Question Stores, the Project Store and the Project Resolution

@@ -1,0 +1,72 @@
+= ADR core-store/133: The Submit Is the Single Writer That Creates a Lesson
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The lesson record carried `audience`, `tool_version`, `derived_from_untrusted` and the sources as caller inputs of
+`LessonStore.NewLesson`, and `LessonStore.create` was public. Nothing outside the record derived the audience, stamped
+the runtime's release version or resolved the sources of the creating transition, and a production caller outside
+`core.store` could write a lesson directly.
+
+The specification makes `submit:lesson` the only writer that creates a lesson: the server validates the submitted
+members, derives the audience, stamps `tool_version` from its own release version and records the sources from the
+creating transition, and no submit parameter chooses a store, a route, `tool_version` or `audience` (Phase Workflows §
+Lesson Creation &amp; Body; Store Schemas § Lesson Record, Version Provenance, Provenance and Derived from Untrusted
+Text). The operator's decision of 2026-12-11 (grilling pass 4, G-20) made `LessonStore.create` package-private so that
+the submission beside it is its only production caller.
+
+== Decision
+
+`LessonSubmission` in `de.planmarshall.core.store` is the creating transition `submit:lesson`:
+
+* It validates the submitted members (`title`, `component`, the closed `category`, `rule` exactly for
+  `arch-constraint`, the remedy with its kind, the provenance and a body of 1 to 16384 characters) and returns a
+  `Refused` value without adding a transaction target on a violation.
+* It derives the audience with `LessonAudiences.classify(component, shippedComponents)`, stamps the runtime's release
+  version given to its constructor, records the plan and the references of the `CreatingTransition` as the sources and
+  sets `derived_from_untrusted` from the two facts of the creating transition (a task given untrusted text or a plan
+  that read third-party content), OR-ed with the store's citation rule.
+* It draws the id with `LessonStore.allocate` and writes revision 1 with the package-private `LessonStore.create` in
+  the same transaction.
+* Neither the submission record nor its transition record carries a store, a route, `tool_version` or `audience`.
+
+`LessonStore.create` is package-private; the tests of `core.store` are in its package, and the `pm-workflow` tests that
+created lessons directly call `LessonSubmission` instead. For an `arch-constraint` lesson `create` sets the first
+`recurrence_count` and the UTC `last_seen` date of its creation day.
+
+== Alternatives Considered
+
+* Leave `LessonStore.create` public and validate in the future link wiring of `plan-marshall-mcp`: the validation and
+  the derivation would be a property of one caller, and another writer could create a lesson with a caller-chosen
+  audience or version. The operator chose the package-private `create` (G-20).
+* Put the validation in `LessonStore.create` and accept the audience and version from the caller: the store would mix
+  the trusted server facts with the submitted members, and the specification states the audience and the version are
+  never submit parameters.
+* Keep the audience in `LessonStore.NewLesson` only: the record type of the storage layer must carry every front-matter
+  member, so the internal type keeps it; the public transition computes it.
+
+== Consequences
+
+* A lesson is created only through `submit:lesson`; no production class outside `core.store` names `LessonStore.create`.
+* The shipped catalogue and the release version come from the assembly that wires the runtime; the core classification
+  reads the catalogue it is given and no file of the repository.
+* A refused submission returns its refusal value and writes no file or transaction target.
+* The front matter carries no `golden_label`, `labelled_at`, `audience_override` or `tool_version_override`; the
+  submission has no member that could write them.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson
+  Record] (Version Provenance, Provenance, Derived from Untrusted Text, Remedy)
+* link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_direct_in_band_text_submissions_pm_wf_2_pm_wf_6[Phase
+  Workflows § Direct In-Band Text Submissions] (Lesson Creation &amp; Body)
+* link:../../../../doc/plans/lesson-lifecycle.adoc[Work Package `lesson-lifecycle`]
+* The operator's decision G-20 of 2026-12-11 (grilling pass 4)

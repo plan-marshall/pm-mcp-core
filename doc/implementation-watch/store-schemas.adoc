@@ -546,21 +546,6 @@ nifi `2026-07-16-21-002` change-ledger worktree no-op); one defect filed as `…
 and `…:baseline-reconcile`.
 Source:: plan-marshall lessons-routing PLAN-LR-03 D2; truthful-signals (quality-aspect) PLAN-211 D8.
 
-[#PM-WATCH-STORE-19]
-=== PM-WATCH-STORE-19: Lesson precision and confidence are candidates, not rules
-
-Anchor:: link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record]
-Hazard:: The lesson corpus grows with no signal on accuracy or relevance, and confidence or decay mechanics could be
-built before anyone knows their cost or need.
-Guard:: The lesson front matter carries no label (`golden_label`, `labelled_at`) and no override
-(`audience_override`, `tool_version_override`), because no operator verb writes them; an absent label is never a
-verdict. A
-precision measure against an enumerated golden set, with its population published, is an activity after the lifecycle gate has opened
-whose labelling cost is published first. Confidence and decay (corroboration up; age and contradiction down;
-pruning; tool-output-derived lessons as the lowest-trust class) are specified only after that measurement shows a
-need.
-Source:: plan-marshall instrumentation-substrate PLAN-09 deliverables 1, 2 and 4 (§ The two absent mechanisms, a confidence that moves).
-
 [#PM-WATCH-STORE-20]
 === PM-WATCH-STORE-20: Lesson supersede and prune semantics survive the port
 
