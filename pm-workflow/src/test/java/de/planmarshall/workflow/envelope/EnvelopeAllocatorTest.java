@@ -197,6 +197,39 @@ class EnvelopeAllocatorTest {
     }
 
     @Test
+    @DisplayName("an assigned in-progress task keeps the phase loop going")
+    void assignedInProgressTaskKeepsTheLoopAlive() {
+        var started = pending("TASK-001", "D1", List.of()).start();
+        var yielded = EnvelopeEntity.start("envelope-1", List.of(started)).yieldEnvelope();
+        var moved = yielded.movedTasks().stream().map(EnvelopeEntity.MovedTask::task).toList();
+
+        var allocation = EnvelopeAllocator.allocate(moved, BUDGET, placements("TASK-001"), Set.of());
+
+        assertAll("The in-progress continuation",
+                () -> assertTrue(allocation.envelopes().isEmpty(), "The in-progress task is not allocated again"),
+                () -> assertFalse(allocation.endsPhaseLoop(),
+                        "The resumable in-progress task keeps the phase loop going"));
+    }
+
+    @Test
+    @DisplayName("allocates a remediation task after the normal chain tail")
+    void allocatesRemediationAfterNormalChainTail() {
+        var first = pending("TASK-001", "D1", List.of());
+        var normalTail = pending("TASK-003", "D1", List.of("TASK-001"));
+        var remediation = pending("TASK-002", "D2", List.of("TASK-001"));
+
+        var allocation = EnvelopeAllocator.allocate(List.of(first, normalTail, remediation), BUDGET,
+                placements("TASK-001", "TASK-002", "TASK-003"), Set.of("TASK-002"));
+
+        assertAll("The remediation ordering",
+                () -> assertEquals(2, allocation.envelopes().size(), "The remediation task opens a second envelope"),
+                () -> assertEquals(List.of("TASK-001", "TASK-003"), allocation.envelopes().get(0).taskIds(),
+                        "The normal chain completes before remediation"),
+                () -> assertEquals(List.of("TASK-002"), allocation.envelopes().get(1).taskIds(),
+                        "The remediation task follows the normal chain tail"));
+    }
+
+    @Test
     @DisplayName("numbers the next envelopes beyond the signed integer range")
     void numbersEnvelopesBeyondSignedIntRange() {
         var assigned = task("TASK-001", "D1", Status.COMPLETED, List.of()).withEnvelopeId("envelope-2147483647");

@@ -51,10 +51,13 @@ closes an offered suspension whose generation missed the acknowledgement; `TaskP
 generations that no longer exist, checks suspended tasks through the same gate and leaves an intact suspension suspended
 (ADR 005). The delivered answer is the durable `DeliveredAnswerRecord` beside the queue task record
 (ADR `core-queue/014`); `TaskProtocol.wait()` applies the gate before offering a suspended or requeued resume
-continuation and refuses unknown facts. A task that fell back retains its delivered answer for the next task of its
-scope, role, task kind and plan task (the answer's plan task id, else the task entity; a next envelope task matches
-the carried plan-task answers) as `facts.answers`, carried on `WaitAnswer.Offered`, including a successor already
-selected in the same wait; `endScope` prunes the entries of the ended scope
+continuation and refuses unknown facts. Sidecar reads on the queue-wide wait and sweep paths contain a store refusal,
+so a damaged sidecar leaves its own task ineligible without failing unrelated work; an answer on an `executing` task or
+an acknowledged requeued resume is treated as consumed. A task that fell back retains its delivered answer for the next
+task of its scope, role, task kind and plan task (the answer's plan task id, else the task entity; a next envelope task
+matches the carried plan-task answers) as `facts.answers`, carried on `WaitAnswer.Offered`, including a successor
+already selected in the same wait; `endScope` prunes the entries of the ended scope and deletes answer records without
+decoding them
 (link:../adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR workflow-task/009]).
 The engine's `<state>.asked` wiring, the envelope's `ask:TASK-NNN` path, the adapter
 that hands the runtime's values into the gate and starts the resumed generation, and the wiring of

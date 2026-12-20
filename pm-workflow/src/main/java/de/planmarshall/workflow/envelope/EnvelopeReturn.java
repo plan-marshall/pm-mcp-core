@@ -227,7 +227,7 @@ public class EnvelopeReturn {
      * @param tasks the plan tasks in dependency order
      * @return the ids of the chain-tail tasks (the last task of each deliverable)
      */
-    static Set<String> chainTails(List<PlanTaskRecord> tasks) {
+    public static Set<String> chainTails(List<PlanTaskRecord> tasks) {
         var last = new LinkedHashMap<String, String>();
         for (var task : tasks) {
             last.put(task.deliverableId(), task.taskId());

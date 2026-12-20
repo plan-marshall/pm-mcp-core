@@ -350,7 +350,7 @@ public final class TaskProtocol {
                     fallen.add(new PendingNext(nextAnswerKey(task, answers), answers));
                 }
                 deletes.add(queueTaskId);
-            } else if (task.status() == Status.EXECUTING || !matchesQuestion) {
+            } else if (answerConsumed(task) || !matchesQuestion) {
                 deletes.add(queueTaskId);
             }
         } catch (StoreRefusal _) {
@@ -363,7 +363,7 @@ public final class TaskProtocol {
                 && continuation.form() == QueueTaskRecord.ContinuationForm.RESUME
                 && continuation.fallbackReason() == null
                 && (task.status() == Status.SUSPENDED || task.status() == Status.QUEUED)
-                && durableAnswer(task.queueTaskId()).isPresent();
+                && liveAnswer(task).isPresent();
     }
 
     private List<QueueTaskRecord> applyResumeGates(List<QueueTaskRecord> records, Instant at,
@@ -378,7 +378,7 @@ public final class TaskProtocol {
                         : ResumeGate.refuse(ResumeGate.Suspended.of(continuation,
                         suspendedHarnessVersions.apply(task).orElse(null)), current.get(), at);
                 if (refusal.isPresent()) {
-                    var answer = durableAnswer(task.queueTaskId()).map(TaskProtocol::answersOf).orElse(Answers.empty());
+                    var answer = liveAnswer(task).map(TaskProtocol::answersOf).orElse(Answers.empty());
                     var settled = applyFallback(task, refusal.get(), at);
                     fallen.add(new PendingNext(nextAnswerKey(task, answer), answer));
                     deletes.add(task.queueTaskId());
@@ -394,7 +394,7 @@ public final class TaskProtocol {
     private List<QueueTaskRecord> offer(List<QueueTaskRecord> records, QueueTaskRecord selected,
             QueueTaskRecord offered, AtomicReference<WaitAnswer> answer,
             AtomicReference<PendingAnswerTransfer> transfer, List<PendingNext> fallen) {
-        var delivered = durableAnswer(selected.queueTaskId());
+        var delivered = liveAnswer(selected);
         var carried = carriedAnswers.get(selected.queueTaskId());
         Answers next = null;
         if (delivered.isEmpty() && !resumable(selected)) {
@@ -418,6 +418,29 @@ public final class TaskProtocol {
 
     private Optional<DeliveredAnswerRecord> durableAnswer(String queueTaskId) {
         return queue.readDeliveredAnswer(Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID));
+    }
+
+    private Optional<DeliveredAnswerRecord> liveAnswer(QueueTaskRecord task) {
+        if (task.isClosed() || answerConsumed(task)) {
+            return Optional.empty();
+        }
+        var continuation = task.continuation();
+        if (continuation == null) {
+            return Optional.empty();
+        }
+        try {
+            return durableAnswer(task.queueTaskId())
+                    .filter(sidecar -> sidecar.questionId().equals(continuation.questionId()));
+        } catch (StoreRefusal _) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean answerConsumed(QueueTaskRecord task) {
+        return task.status() == Status.EXECUTING
+                || (task.status() == Status.QUEUED && task.continuation() != null
+                && task.continuation().form() == QueueTaskRecord.ContinuationForm.RESUME
+                && task.currentAttempt().map(attempt -> attempt.acknowledgedAt() != null).orElse(false));
     }
 
     private static NextAnswerKey nextAnswerKey(QueueTaskRecord task, Answers answers) {
@@ -514,7 +537,7 @@ public final class TaskProtocol {
         }
         switch (held.status()) {
             case OFFERED -> {
-                var delivered = durableAnswer(held.queueTaskId());
+                var delivered = liveAnswer(held);
                 var carried = carriedAnswers.get(held.queueTaskId());
                 if (delivered.isPresent()) {
                     answer.set(new WaitAnswer.Answered(held, answersOf(delivered.get())));
@@ -524,7 +547,7 @@ public final class TaskProtocol {
             }
             case CONSULTING -> answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.CONSULTING));
             case AWAITING_ANSWER -> {
-                var delivered = durableAnswer(held.queueTaskId());
+                var delivered = liveAnswer(held);
                 if (delivered.isPresent()) {
                     answer.set(new WaitAnswer.Answered(held, answersOf(delivered.get())));
                 } else {
@@ -555,12 +578,21 @@ public final class TaskProtocol {
     private Optional<QueueTaskRecord> select(List<QueueTaskRecord> records, WaitRequest request) {
         return records.stream()
                 .filter(task -> task.status() == Status.QUEUED || resumable(task))
+                .filter(task -> !resumeContinuationWithoutAnswer(task))
                 .filter(request::matchesRole)
                 .filter(task -> !isPaused(task))
                 .filter(task -> !isHeld(task))
                 .filter(task -> writerAllowed(records, task))
                 .filter(task -> !awaitsConsultationDelivery(task))
                 .min(OFFER_ORDER);
+    }
+
+    private boolean resumeContinuationWithoutAnswer(QueueTaskRecord task) {
+        return task.status() == Status.QUEUED && task.continuation() != null
+                && task.continuation().form() == QueueTaskRecord.ContinuationForm.RESUME
+                && task.continuation().fallbackReason() == null
+                && !answerConsumed(task)
+                && liveAnswer(task).isEmpty();
     }
 
     /**
@@ -578,7 +610,7 @@ public final class TaskProtocol {
      * @return whether the task is a suspension whose answer arrived: its resume is offered with that answer
      */
     private boolean resumable(QueueTaskRecord task) {
-        return task.status() == Status.SUSPENDED && durableAnswer(task.queueTaskId()).isPresent();
+        return task.status() == Status.SUSPENDED && liveAnswer(task).isPresent();
     }
 
     /**
@@ -1428,9 +1460,7 @@ public final class TaskProtocol {
 
     private void deleteDeliveredAnswers(LockTransaction transaction, List<String> taskIds) {
         for (var taskId : taskIds) {
-            if (queue.readDeliveredAnswer(taskId).isPresent()) {
-                queue.deleteDeliveredAnswer(transaction, taskId);
-            }
+            queue.deleteDeliveredAnswer(transaction, taskId);
         }
     }
 

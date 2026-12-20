@@ -53,7 +53,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord> planTasks, int currentIndex,
-@Nullable String pendingQuestionId, @Nullable String answer, MetricsRow.@Nullable YieldReason yieldReason) {
+@Nullable String pendingQuestionId, @Nullable String answer, MetricsRow.@Nullable YieldReason yieldReason,
+@Nullable Set<String> chainTailTaskIds) {
 
     private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-\\d+$");
     private static final String ANSWER_FACT = "answers";
@@ -195,6 +196,9 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         if (currentIndex < 0 || currentIndex >= planTasks.size()) {
             throw new IllegalArgumentException("The current index is outside the envelope's tasks: " + currentIndex);
         }
+        if (chainTailTaskIds != null) {
+            chainTailTaskIds = Set.copyOf(chainTailTaskIds);
+        }
     }
 
     /**
@@ -210,6 +214,27 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
                 .state(State.TASK_ACTIVE)
                 .planTasks(planTasks)
                 .currentIndex(0)
+                .build();
+    }
+
+    /**
+     * Starts the entity with the authoritative chain-tail task ids of the full plan, so a deliverable whose tail lies in a
+     * later envelope is not ended early as a chain tail.
+     *
+     * @param envelopeId       the envelope id, for example {@code envelope-1}
+     * @param planTasks        the plan tasks of the envelope, in dependency order
+     * @param chainTailTaskIds the chain-tail task ids of the full plan
+     * @return the entity in {@code envelope.task.active}
+     */
+    public static EnvelopeEntity start(String envelopeId, List<PlanTaskRecord> planTasks,
+            Set<String> chainTailTaskIds) {
+        Objects.requireNonNull(chainTailTaskIds, "chainTailTaskIds");
+        return EnvelopeEntity.builder()
+                .envelopeId(envelopeId)
+                .state(State.TASK_ACTIVE)
+                .planTasks(planTasks)
+                .currentIndex(0)
+                .chainTailTaskIds(Set.copyOf(chainTailTaskIds))
                 .build();
     }
 
@@ -383,6 +408,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
                 .planTasks(updatedTasks)
                 .currentIndex(currentIndex)
                 .yieldReason(null)
+                .chainTailTaskIds(chainTailTaskIds)
                 .build();
         return Result.accepted(completed, moved, moved.isEmpty() ? null : nextEnvelopeId());
     }
@@ -559,7 +585,11 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
     }
 
     private boolean isChainTail(int index) {
-        var deliverable = planTasks.get(index).deliverableId();
+        var task = planTasks.get(index);
+        if (chainTailTaskIds != null) {
+            return chainTailTaskIds.contains(task.taskId());
+        }
+        var deliverable = task.deliverableId();
         for (var later = index + 1; later < planTasks.size(); later++) {
             if (planTasks.get(later).deliverableId().equals(deliverable)) {
                 return false;
@@ -578,6 +608,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
                 .pendingQuestionId(questionId)
                 .answer(answerText)
                 .yieldReason(newYieldReason)
+                .chainTailTaskIds(chainTailTaskIds)
                 .build();
     }
 }

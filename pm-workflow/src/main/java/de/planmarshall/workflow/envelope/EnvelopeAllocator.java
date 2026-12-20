@@ -12,11 +12,14 @@ package de.planmarshall.workflow.envelope;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -112,17 +115,21 @@ public class EnvelopeAllocator {
                 .filter(task -> task.status() == PlanTaskRecord.Status.PENDING)
                 .filter(task -> !blocked(ordered, task))
                 .toList();
-        if (runnable.isEmpty()) {
+        var resumable = ordered.stream()
+                .filter(task -> task.status() == PlanTaskRecord.Status.IN_PROGRESS)
+                .toList();
+        if (runnable.isEmpty() && resumable.isEmpty()) {
             return Allocation.builder().envelopes(List.of()).endsPhaseLoop(true).build();
         }
         var unassigned = runnable.stream().filter(task -> task.envelopeId() == null).toList();
         if (unassigned.isEmpty()) {
             return Allocation.builder().envelopes(List.of()).endsPhaseLoop(false).build();
         }
+        var orderedRunnable = allocationOrder(unassigned, remediationTaskIds);
         var segments = new ArrayList<List<PlanTaskRecord>>();
         var current = new ArrayList<PlanTaskRecord>();
         PlanTaskRecord previous = null;
-        for (var task : unassigned) {
+        for (var task : orderedRunnable) {
             var startsNew = previous == null
                     || chainTails.contains(previous.taskId())
                     || remediationTaskIds.contains(task.taskId()) != remediationTaskIds.contains(previous.taskId());
@@ -157,6 +164,42 @@ public class EnvelopeAllocator {
         Objects.requireNonNull(tasks, "tasks");
         Objects.requireNonNull(envelopeId, "envelopeId");
         return tasks.stream().filter(task -> envelopeId.equals(task.envelopeId())).toList();
+    }
+
+    private static List<PlanTaskRecord> allocationOrder(List<PlanTaskRecord> unassigned,
+            Set<String> remediationTaskIds) {
+        var byId = new HashMap<String, PlanTaskRecord>();
+        unassigned.forEach(task -> byId.put(task.taskId(), task));
+        var indegree = new HashMap<String, Integer>();
+        var dependents = new HashMap<String, List<String>>();
+        for (var task : unassigned) {
+            var degree = 0;
+            for (var dependency : task.dependsOn()) {
+                if (byId.containsKey(dependency)) {
+                    degree++;
+                    dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
+                }
+            }
+            indegree.put(task.taskId(), degree);
+        }
+        var ready = new PriorityQueue<PlanTaskRecord>(Comparator
+                .comparingInt((PlanTaskRecord task) -> remediationTaskIds.contains(task.taskId()) ? 1 : 0)
+                .thenComparing(PlanTaskRecord::taskId));
+        unassigned.stream().filter(task -> indegree.get(task.taskId()) == 0).forEach(ready::add);
+        var allocationOrder = new ArrayList<PlanTaskRecord>(unassigned.size());
+        while (!ready.isEmpty()) {
+            var task = ready.poll();
+            allocationOrder.add(task);
+            for (var dependentId : dependents.getOrDefault(task.taskId(), List.of())) {
+                if (indegree.merge(dependentId, -1, Integer::sum) == 0) {
+                    ready.add(byId.get(dependentId));
+                }
+            }
+        }
+        if (allocationOrder.size() != unassigned.size()) {
+            throw new IllegalArgumentException("task_dependency_cycle: the task graph carries a cycle");
+        }
+        return allocationOrder;
     }
 
     private static boolean blocked(List<PlanTaskRecord> ordered, PlanTaskRecord task) {

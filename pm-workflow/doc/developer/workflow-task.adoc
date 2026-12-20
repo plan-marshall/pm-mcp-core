@@ -191,7 +191,9 @@ transitions.
   `facts.answers` (`workflow.hypermedia`), and only `ack` is offered. `acknowledgeAnswer` is that link: the task returns
   to `executing`, its links are offered again and the answer record is consumed after the task record is written; an
   interrupted deletion is reconciled by the next wait or restart sweep, which discards an answer on an `executing`
-  task or one whose question no longer matches. `submit` before the acknowledgement is `link_not_available`.
+  task, an acknowledged requeued resume, or one whose question no longer matches. Eligibility probes treat an
+  unreadable sidecar as no answer for its own task, so other workers keep receiving offers. `submit` before the
+  acknowledgement is `link_not_available`.
 * A suspended task whose answer arrived is offered like a queued task, leased to the new generation, only after the
   resume gate allowed it: `wait()` applies the gate (facts from the builder's `resumeCurrent` and
   `suspendedHarnessVersions`, whose defaults are unknown and therefore refuse) to a suspended task and to a requeued
@@ -204,7 +206,8 @@ transitions.
   kind and the plan task (the answer's plan task id, else the task's entity; not scope and role alone), so a
   consultation task selected first never takes another task's answer; a successor selected in the same wait carries
   it too, and a leftover answer record on a closed `asked` task is recovered into the carried entry. `endScope`
-  prunes the entries of the ended scope and deletes its answer records after its task records are written.
+  prunes the entries of the ended scope and deletes its answer records after its task records are written, without
+  decoding them, so a malformed sidecar cannot fail a scope end.
 
 The form, the bounds and the fallback reasons are `workflow.question`'s
 (link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005], superseded by

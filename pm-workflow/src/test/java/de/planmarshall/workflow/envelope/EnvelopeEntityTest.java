@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -299,6 +300,22 @@ class EnvelopeEntityTest {
                             "The refusal is invalid_link_args"),
                     () -> assertEquals("unknown parameter own_calls", result.detail(),
                             "The refusal says the parameter is unknown"));
+        }
+
+        @Test
+        @DisplayName("an authoritative chain-tail set prevents a premature chain_tail end")
+        void authoritativeChainTailsPreventPrematureEnd() {
+            var entity = EnvelopeEntity.start("envelope-1",
+                    List.of(pending("TASK-001", "D1"), pending("TASK-002", "D2")),
+                    Set.of("TASK-002", "TASK-003"));
+
+            var result = entity.submit("TASK-001");
+
+            assertAll("The full-graph chain tail",
+                    () -> assertTrue(result.accepted(), "The submit is accepted"),
+                    () -> assertEquals(State.TASK_ACTIVE, result.entity().state(), "The entity stays active"),
+                    () -> assertEquals("TASK-002", result.entity().factsTaskId(), "The next task becomes current"),
+                    () -> assertNull(result.yieldReason(), "A non-tail D1 task records no chain_tail"));
         }
 
         @Test

@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
@@ -687,6 +688,72 @@ class TaskProtocolResumeGateTest {
                         "The successor carries the recovered answer"),
                 () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
                         "The leftover answer record is removed"));
+    }
+
+    @Test
+    @DisplayName("a paused holding task is offered without its discarded answer")
+    void pausedHoldingTaskIsOfferedWithoutDiscardedAnswer(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        var protocol = protocol(queue, locks);
+        var offered = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), AT);
+        var executing = assertInstanceOf(CallResult.Accepted.class,
+                protocol.acknowledge(TaskFixtures.call(TaskFixtures.task(offered)), AT.plusSeconds(1)),
+                "the offered task is acknowledged").task();
+        protocol.hold(TaskFixtures.call(executing), TaskFixtures.holdContinuation(), AT.plusSeconds(2));
+        protocol.answer(QUESTION, answer(), AT.plusSeconds(3));
+        protocol.pausePlan(TaskFixtures.PLAN, AT.plusSeconds(4));
+
+        var wait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+
+        var paused = assertInstanceOf(WaitAnswer.Offered.class, wait, "The paused task is offered normally");
+        assertAll("The discarded answer",
+                () -> assertTrue(paused.answers().isEmpty(), "The discarded answer is not delivered"),
+                () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
+                        "The discarded answer record is removed"));
+    }
+
+    @Test
+    @DisplayName("an unreadable sidecar does not block other workers' offers")
+    void unreadableSidecarDoesNotBlockOtherWork(@TempDir Path base) throws Exception {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(suspendedTask(TASK, resumeContinuation(AT.plusSeconds(3600), TaskFixtures.DIGEST,
+                TaskFixtures.SESSION, "c".repeat(40))));
+        Files.createDirectories(queue.directory());
+        Files.writeString(queue.deliveredAnswerPath(TASK), "{not-json");
+        queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
+        var protocol = protocolWithResumeFacts(queue, locks);
+
+        var wait = protocol.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(5));
+
+        assertAll("The unreadable sidecar isolation",
+                () -> assertInstanceOf(WaitAnswer.Offered.class, wait, "The valid task is offered"),
+                () -> assertEquals(OTHER, ((WaitAnswer.Offered) wait).task().queueTaskId(),
+                        "The valid task is the one offered"),
+                () -> assertEquals(Status.SUSPENDED, queue.read(TASK).orElseThrow().status(),
+                        "The damaged suspension stays ineligible"));
+    }
+
+    @Test
+    @DisplayName("endPlan deletes malformed answer sidecars without decoding them")
+    void endPlanDeletesMalformedSidecar(@TempDir Path base) throws Exception {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(TaskFixtures.queued(TASK, TaskFixtures.ROLE).build());
+        Files.createDirectories(queue.directory());
+        Files.writeString(queue.deliveredAnswerPath(TASK), "{not-json");
+        var protocol = protocol(queue, locks);
+
+        var closed = protocol.endPlan(TaskFixtures.PLAN, AT.plusSeconds(5));
+
+        assertAll("The malformed sidecar cleanup",
+                () -> assertEquals(1, closed, "The plan end closes its open task"),
+                () -> assertEquals(Status.CLOSED, queue.read(TASK).orElseThrow().status(),
+                        "The open task is closed"),
+                () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
+                        "The malformed sidecar is deleted without decoding"));
     }
 
     private static void assertRefusal(Path base, Continuation continuation, String suspendedHarness,
