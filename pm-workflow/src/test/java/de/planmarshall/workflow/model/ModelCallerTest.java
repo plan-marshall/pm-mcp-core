@@ -39,16 +39,16 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffectiveRole;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.role.RoleCatalog;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The one model caller of {@code model-work/01-roles-and-configuration.adoc#model-caller}: Resolve, Qualify, Available,
@@ -347,89 +347,165 @@ class ModelCallerTest {
     class CarriesTheScope {
 
         @Test
-        @DisplayName("a plan task is queued with its plan as the scope")
+        @DisplayName("a plan task is queued with its plan scope")
         void planTaskIsQueuedWithItsScope() {
             var fixtures = new Fixtures(Map.of(IMPLEMENT,
                     ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
             fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
-            var planId = planId();
+            var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, planId());
 
-            var result = fixtures.caller.call(job(planId, "task", IMPLEMENT, false));
+            var result = fixtures.caller.call(job(scope, "task", IMPLEMENT, false));
 
             assertAll(
                     () -> assertInstanceOf(ModelCallResult.Queued.class, result, "the plan task must be queued"),
-                    () -> assertEquals(planId, fixtures.enqueued().getFirst().scopeId(),
+                    () -> assertEquals(scope, fixtures.enqueued().getFirst().scope(),
                             "the queued task carries the plan as its scope"));
         }
 
         @Test
-        @DisplayName("a task of the workspace scope is queued without a scope id")
+        @DisplayName("a task of the workspace scope is queued with the workspace scope")
         void workspaceTaskIsQueued() {
             var fixtures = new Fixtures(Map.of(IMPLEMENT,
                     ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
             fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
+            var scope = workspaceScope();
 
-            var result = fixtures.caller.call(job(null, "task", IMPLEMENT, false));
+            var result = fixtures.caller.call(job(scope, "task", IMPLEMENT, false));
 
             assertAll(
                     () -> assertInstanceOf(ModelCallResult.Queued.class, result,
                             "the workspace task must be queued"),
                     () -> assertEquals(1, fixtures.enqueued().size(), "exactly one task is queued"),
-                    () -> assertNull(fixtures.enqueued().getFirst().scopeId(),
-                            "the queued workspace task has no scope id"),
+                    () -> assertEquals(scope, fixtures.enqueued().getFirst().scope(),
+                            "the queued workspace task keeps its scope"),
                     () -> assertTrue(fixtures.closed().isEmpty(), "a queued task is not also closed"));
         }
 
         @Test
-        @DisplayName("a task of the workspace scope closes without a scope id")
+        @DisplayName("a task of the workspace scope closes with the workspace scope")
         void workspaceTaskCloses() {
             var fixtures = new Fixtures(Map.of());
+            var scope = workspaceScope();
 
-            var result = (ModelCallResult.Closed) fixtures.caller.call(job(null, "task", IMPLEMENT, false));
+            var result = (ModelCallResult.Closed) fixtures.caller.call(job(scope, "task", IMPLEMENT, false));
 
             assertAll(
                     () -> assertEquals("role_undefined", result.reason(), "the absent role closes role_undefined"),
                     () -> assertNull(result.validationReason(), "an absent role carries no validation reason"),
                     () -> assertEquals(1, fixtures.closed().size(), "exactly one task is closed"),
-                    () -> assertNull(fixtures.closed().getFirst().scopeId(),
-                            "the closed workspace task has no scope id"),
+                    () -> assertEquals(scope, fixtures.closed().getFirst().scope(),
+                            "the closed workspace task keeps its scope"),
                     () -> assertEquals("role_undefined", fixtures.closed().getFirst().reason(),
                             "the queue closes the task role_undefined"),
                     () -> assertTrue(fixtures.enqueued().isEmpty(), "a closed task is never queued"));
         }
 
         @Test
-        @DisplayName("a consultation of the workspace scope is queued without a scope id")
+        @DisplayName("a consultation of the workspace scope is queued with the workspace scope")
         void workspaceConsultationIsQueued() {
             var fixtures = new Fixtures(Map.of("architecture",
                     ModelFixtures.role("architecture", RoleClass.READ_ONLY, RoleForm.FRESH)));
             fixtures.qualifies("architecture", RoleForm.FRESH);
+            var scope = workspaceScope();
 
-            var result = fixtures.caller.call(job(null, "decision", "architecture", true));
+            var result = fixtures.caller.call(job(scope, "decision", "architecture", true));
 
             assertAll(
                     () -> assertInstanceOf(ModelCallResult.Queued.class, result,
                             "the workspace consultation is queued"),
-                    () -> assertNull(fixtures.enqueued().getFirst().scopeId(),
-                            "the workspace consultation has no scope id"),
+                    () -> assertEquals(scope, fixtures.enqueued().getFirst().scope(),
+                            "the workspace consultation keeps its scope"),
                     () -> assertTrue(fixtures.enqueued().getFirst().consultation(),
                             "the queued task keeps its consultation flag"));
         }
     }
 
-    private static ModelJob job(String entityKind, String role, boolean consultation) {
-        return job(planId(), entityKind, role, consultation);
+    @Nested
+    @DisplayName("the machine scope")
+    class MachineScope {
+
+        @Test
+        @DisplayName("a machine task consults the machine qualification lookup")
+        void machineTaskUsesMachineLookup() {
+            var fixtures = new Fixtures(Map.of(IMPLEMENT,
+                    ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
+            fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
+            fixtures.qualifiesOnMachine(IMPLEMENT, RoleForm.WARM);
+
+            var result = fixtures.caller.call(job(machineScope(), "task", IMPLEMENT, false));
+
+            assertAll(
+                    () -> assertInstanceOf(ModelCallResult.Queued.class, result, "the machine task is queued"),
+                    () -> assertEquals(RoleForm.WARM, ((ModelCallResult.Queued) result).form(),
+                            "the machine lookup's form is used"),
+                    () -> assertTrue(fixtures.looked().isEmpty(), "the project lookup is not consulted"),
+                    () -> assertEquals(List.of(IMPLEMENT), fixtures.machineLooked(),
+                            "the machine lookup is consulted"));
+        }
+
+        @Test
+        @DisplayName("an unqualified machine task closes role_unqualified with the machine scope")
+        void unqualifiedMachineTaskCloses() {
+            var fixtures = new Fixtures(Map.of(IMPLEMENT,
+                    ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
+            fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
+            var scope = machineScope();
+
+            var result = (ModelCallResult.Closed) fixtures.caller.call(job(scope, "task", IMPLEMENT, false));
+
+            assertAll(
+                    () -> assertEquals("role_unqualified", result.reason(),
+                            "the unqualified machine task closes"),
+                    () -> assertTrue(fixtures.enqueued().isEmpty(), "an unqualified task is never queued"),
+                    () -> assertEquals(scope, fixtures.closed().getFirst().scope(),
+                            "the closed machine task keeps the machine scope"),
+                    () -> assertTrue(fixtures.looked().isEmpty(), "the project lookup is not consulted"),
+                    () -> assertEquals(List.of(IMPLEMENT), fixtures.machineLooked(),
+                            "the machine lookup is consulted"));
+        }
+
+        @Test
+        @DisplayName("a project task still consults the project qualification lookup")
+        void projectTaskUsesProjectLookup() {
+            var fixtures = new Fixtures(Map.of(IMPLEMENT,
+                    ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
+            fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
+
+            fixtures.caller.call(job(workspaceScope(), "task", IMPLEMENT, false));
+
+            assertAll(
+                    () -> assertEquals(List.of(IMPLEMENT), fixtures.looked(),
+                            "the project lookup is consulted"),
+                    () -> assertTrue(fixtures.machineLooked().isEmpty(),
+                            "the machine lookup is not consulted"));
+        }
     }
 
-    private static ModelJob job(@Nullable String scopeId, String entityKind, String role, boolean consultation) {
+    private static ModelJob job(String entityKind, String role, boolean consultation) {
+        return job(planScope(), entityKind, role, consultation);
+    }
+
+    private static ModelJob job(QueueTaskRecord.Scope scope, String entityKind, String role, boolean consultation) {
         var entity = "entity-" + WorkflowGenerators.identifiers(3, 12).next();
         return consultation
-                ? ModelJob.consultation(scopeId, STATE, entity, role)
-                : ModelJob.forModelJob(scopeId, STATE, entity, entityKind, role);
+                ? ModelJob.consultation(scope, STATE, entity, role)
+                : ModelJob.forModelJob(scope, STATE, entity, entityKind, role);
+    }
+
+    private static QueueTaskRecord.Scope planScope() {
+        return new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, planId());
+    }
+
+    private static QueueTaskRecord.Scope workspaceScope() {
+        return new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.WORKSPACE, null);
+    }
+
+    private static QueueTaskRecord.Scope machineScope() {
+        return new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.MACHINE, null);
     }
 
     private static String planId() {
-        return "plan-" + WorkflowGenerators.identifiers(3, 12).next();
+        return "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private static String customRole() {
@@ -444,19 +520,24 @@ class ModelCallerTest {
     private static final class Fixtures {
 
         private final Capture<String> looked = newCapture(CaptureType.ALL);
+        private final Capture<String> machineLooked = newCapture(CaptureType.ALL);
         private final Capture<String> digests = newCapture(CaptureType.ALL);
         private final Map<String, RoleForm> forms = new LinkedHashMap<>();
+        private final Map<String, RoleForm> machineForms = new LinkedHashMap<>();
         private final Set<String> held = new HashSet<>();
-        private final QualificationLookup qualifications = qualifications();
+        private final QualificationLookup qualifications = qualifications(looked, digests, forms);
+        private final QualificationLookup machineQualifications = qualifications(machineLooked,
+                newCapture(CaptureType.ALL), machineForms);
         private final AvailabilityGuard guard = guard();
         private final Capture<ModelQueue.Enqueue> enqueued = newCapture(CaptureType.ALL);
         private final Capture<ModelQueue.Close> closed = newCapture(CaptureType.ALL);
         private final ModelQueue queue;
         private final ModelCaller caller;
 
-        private QualificationLookup qualifications() {
+        private static QualificationLookup qualifications(Capture<String> capture, Capture<String> digests,
+                Map<String, RoleForm> forms) {
             QualificationLookup lookup = createMock(QualificationLookup.class);
-            expect(lookup.qualifiedForm(capture(looked), capture(digests), anyObject(RoleForm.class)))
+            expect(lookup.qualifiedForm(capture(capture), capture(digests), anyObject(RoleForm.class)))
                     .andAnswer(() -> Optional.ofNullable(forms.get((String) getCurrentArguments()[0]))).anyTimes();
             replay(lookup);
             return lookup;
@@ -474,12 +555,20 @@ class ModelCallerTest {
             forms.put(role, form);
         }
 
+        private void qualifiesOnMachine(String role, RoleForm form) {
+            machineForms.put(role, form);
+        }
+
         private void holds(String role) {
             held.add(role);
         }
 
         private List<String> looked() {
             return looked.getValues();
+        }
+
+        private List<String> machineLooked() {
+            return machineLooked.getValues();
         }
 
         private List<String> digests() {
@@ -497,7 +586,7 @@ class ModelCallerTest {
             queue.close(capture(closed));
             expectLastCall().anyTimes();
             replay(queue);
-            this.caller = new ModelCaller(roles, steward, qualifications, guard, queue);
+            this.caller = new ModelCaller(roles, steward, qualifications, machineQualifications, guard, queue);
         }
 
         private List<ModelQueue.Enqueue> enqueued() {

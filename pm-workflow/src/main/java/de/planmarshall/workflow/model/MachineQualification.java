@@ -1,0 +1,190 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.model;
+
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.role.corpus.ImportedItem;
+import de.planmarshall.core.role.qualification.QualificationCheck;
+import de.planmarshall.core.role.qualification.QualificationRecord;
+import de.planmarshall.core.role.qualification.QualificationRecords;
+import de.planmarshall.core.role.qualification.RoleTopics;
+import de.planmarshall.core.store.QualificationSettings;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StoreSnapshot;
+
+/**
+ * The {@link QualificationLookup} of the machine scope (Model Work § Qualification Records, *In the machine scope*): a
+ * task that runs where no project exists looks its record up in the set of the role's artifact alone, never in a
+ * project set, and decides against the levels of {@code machine-config.json} {@code project_defaults.qualification},
+ * falling back per key to the compiled defaults ({@code 80} and {@code 5}).
+ * <p>
+ * The levels are read at every call, so a changed machine configuration applies to an existing record at its next
+ * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
+ * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
+ * never a silent default. A record the strict codec refuses counts as no valid record, so the role is re-qualified
+ * rather than the lookup failing (ADR {@code core-role/002}).
+ *
+ * @since 0.1
+ */
+public final class MachineQualification implements QualificationLookup {
+
+    private static final int FORMAT_VERSION = 1;
+
+    private static final String FIELD_FORMAT_VERSION = "format_version";
+    private static final String FIELD_PROJECT_DEFAULTS = "project_defaults";
+    private static final String FIELD_QUALIFICATION = "qualification";
+    private static final String FIELD_AGREEMENT_LEVEL = "agreement_level";
+    private static final String FIELD_ALLOWED_GAP = "allowed_gap";
+
+    private final QualificationRecords records;
+    private final Path machineConfig;
+    private final Supplier<List<ImportedItem>> corpus;
+    private final Function<String, RoleTopics> topics;
+    private final String corpusRevision;
+
+    /**
+     * @param records        the records of the set of the role's artifact alone
+     * @param machineConfig  the machine's {@code machine-config.json}
+     * @param corpus         the effective corpus items
+     * @param topics         the topics of a role, derived from that role's class and the corpus
+     * @param corpusRevision the shipped corpus revision
+     */
+    public MachineQualification(QualificationRecords records, Path machineConfig,
+            Supplier<List<ImportedItem>> corpus, Function<String, RoleTopics> topics, String corpusRevision) {
+        this.records = Objects.requireNonNull(records, "records");
+        this.machineConfig = Objects.requireNonNull(machineConfig, "machineConfig");
+        this.corpus = Objects.requireNonNull(corpus, "corpus");
+        this.topics = Objects.requireNonNull(topics, "topics");
+        this.corpusRevision = Objects.requireNonNull(corpusRevision, "corpusRevision");
+    }
+
+    /**
+     * @throws StoreRefusal if {@code machine-config.json} exists and is unreadable
+     */
+    @Override
+    public Optional<RoleForm> qualifiedForm(String roleName, String qualificationDigest, RoleForm artifactForm) {
+        Objects.requireNonNull(roleName, "roleName");
+        Objects.requireNonNull(qualificationDigest, "qualificationDigest");
+        Objects.requireNonNull(artifactForm, "artifactForm");
+        var entry = stored(roleName).orElse(null);
+        if (entry == null) {
+            return Optional.empty();
+        }
+        var level = settings();
+        var check = new QualificationCheck(topics.apply(roleName), corpus.get(), level);
+        return Optional.ofNullable(
+                check.check(roleName, entry, qualificationDigest, corpusRevision, artifactForm).qualifiedForm());
+    }
+
+    /**
+     * @param roleName a role name
+     * @return the role's record, or empty where the artifact's set holds none or the one it holds is refused
+     */
+    private Optional<QualificationRecord> stored(String roleName) {
+        try {
+            return records.lookup(roleName);
+        } catch (StoreRefusal _) {
+            // A refused record is no valid record, so the role is re-qualified; ADR core-role/002, operator J1.
+            return Optional.empty();
+        }
+    }
+
+    private QualificationSettings settings() {
+        var document = read().orElse(null);
+        if (document == null) {
+            return QualificationSettings.defaults();
+        }
+        var root = parse(document);
+        if (!root.isObject()) {
+            throw unreadable("the document is not an object");
+        }
+        requireVersion(root);
+        var level = QualificationSettings.DEFAULT_AGREEMENT_LEVEL;
+        var gap = QualificationSettings.DEFAULT_ALLOWED_GAP;
+        var defaults = root.member(FIELD_PROJECT_DEFAULTS).orElse(null);
+        if (defaults != null) {
+            if (!defaults.isObject()) {
+                throw unreadable("'project_defaults' is not an object");
+            }
+            var qualification = defaults.member(FIELD_QUALIFICATION).orElse(null);
+            if (qualification != null) {
+                if (!qualification.isObject()) {
+                    throw unreadable("'project_defaults.qualification' is not an object");
+                }
+                level = levelOf(qualification, FIELD_AGREEMENT_LEVEL,
+                        QualificationSettings.DEFAULT_AGREEMENT_LEVEL);
+                gap = levelOf(qualification, FIELD_ALLOWED_GAP, QualificationSettings.DEFAULT_ALLOWED_GAP);
+            }
+        }
+        return new QualificationSettings(level, gap, List.of(), false);
+    }
+
+    private void requireVersion(JsonNode root) {
+        var version = root.member(FIELD_FORMAT_VERSION).orElse(null);
+        if (version == null || !version.isInteger()) {
+            throw unreadable("'format_version' is missing or not an integer");
+        }
+        var found = version.integerValue().orElseThrow();
+        if (found == FORMAT_VERSION) {
+            return;
+        }
+        if (found < Integer.MIN_VALUE || found > Integer.MAX_VALUE) {
+            throw unreadable("'format_version' is outside the integer range: " + found);
+        }
+        throw StoreRefusal.ofVersion(machineConfig, (int) found, FORMAT_VERSION);
+    }
+
+    private int levelOf(JsonNode qualification, String field, int fallback) {
+        var value = qualification.member(field).orElse(null);
+        if (value == null) {
+            return fallback;
+        }
+        if (!value.isInteger()) {
+            throw unreadable("'%s' is not an integer".formatted(field));
+        }
+        var read = value.integerValue().orElseThrow();
+        if (read < 0 || read > 100) {
+            throw unreadable("'%s' lies outside 0 to 100: %d".formatted(field, read));
+        }
+        return (int) read;
+    }
+
+    private JsonNode parse(byte[] document) {
+        try {
+            return JsonDocument.parse(document, machineConfig.toString());
+        } catch (ProfileRefusal refusal) {
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, refusal.getMessage(), refusal);
+        }
+    }
+
+    private Optional<byte[]> read() {
+        try {
+            return StoreSnapshot.read(machineConfig).content();
+        } catch (UncheckedIOException unreadable) {
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, String.valueOf(unreadable.getMessage()),
+                    unreadable);
+        }
+    }
+
+    private StoreRefusal unreadable(String detail) {
+        return StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, detail, null);
+    }
+}
