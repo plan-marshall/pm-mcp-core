@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-02",
+  "slug": "upstream-server-pool",
+  "workstream": "WS-01",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-02-upstream-server-pool",
+  "pr": "1114",
+  "landing": "landings/PLAN-KIT-02.md",
+  "seq": 2
+}
