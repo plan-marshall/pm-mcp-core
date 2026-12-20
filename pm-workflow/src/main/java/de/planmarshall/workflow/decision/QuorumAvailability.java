@@ -293,25 +293,30 @@ public class QuorumAvailability {
         Refusal invalid = null;
         for (var name : quorum.roles()) {
             var resolution = resolutions.get(name);
-            if (resolution instanceof RoleResolution.Undefined(_, var reason, var detail)) {
-                if (!isHarnessAvailability(reason) && invalid == null) {
-                    invalid = new Refusal(QUORUM_INVALID, declaration,
-                            describe(declaration, site, "the role '%s' is not defined: %s".formatted(name, detail)));
+            var refusal = validateResolution(declaration, name, resolution, site);
+            if (refusal != null) {
+                if (invalid == null) {
+                    invalid = refusal;
                 }
-            } else {
-                var role = ((RoleResolution.Defined) resolution).role();
-                if (role.roleClass() != RoleClass.READ_ONLY) {
-                    if (invalid == null) {
-                        invalid = new Refusal(QUORUM_INVALID, declaration,
-                                describe(declaration, site, "the role '%s' is %s, a quorum lists only read_only roles"
-                                        .formatted(name, role.roleClass().wireName())));
-                    }
-                } else {
-                    listed.add(new ListedRole(name, role));
-                }
+            } else if (resolution instanceof RoleResolution.Defined(var role)) {
+                listed.add(new ListedRole(name, role));
             }
         }
         return invalid;
+    }
+
+    private static @Nullable Refusal validateResolution(String declaration, String name,
+            RoleResolution resolution, String site) {
+        if (resolution instanceof RoleResolution.Undefined(_, var reason, var detail)) {
+            return isHarnessAvailability(reason) ? null
+                    : new Refusal(QUORUM_INVALID, declaration,
+                    describe(declaration, site, "the role '%s' is not defined: %s".formatted(name, detail)));
+        }
+        var role = ((RoleResolution.Defined) resolution).role();
+        return role.roleClass() == RoleClass.READ_ONLY ? null
+                : new Refusal(QUORUM_INVALID, declaration,
+                describe(declaration, site, "the role '%s' is %s, a quorum lists only read_only roles"
+                        .formatted(name, role.roleClass().wireName())));
     }
 
     private static @Nullable Refusal availability(String declaration, DecisionDeclaration.Quorum quorum,

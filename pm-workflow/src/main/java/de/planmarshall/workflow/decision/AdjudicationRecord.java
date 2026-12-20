@@ -232,7 +232,6 @@ public class AdjudicationRecord {
         }
         var decidedOutcome = request.outcome() instanceof QuorumRule.Decided;
         var decided = decidedOutcome && request.revision() == 1;
-        var reason = decidedOutcome ? QuorumRule.AGREEMENT : ((QuorumRule.Escalated) request.outcome()).reason();
         var plans = planQuestions(request, declarations.asked(), questionLines, decisionLines, decided);
         if (plans.refusal() != null) {
             return new Refused(plans.refusal());
@@ -409,22 +408,7 @@ public class AdjudicationRecord {
                 adjudicatedLines.add(QuestionRecord.builder().event(QuestionEvent.ADJUDICATED).questionId(id)
                         .revision(request.revision()).decisionId(decisionId).at(now).build());
                 if (decided) {
-                    String amendmentId = null;
-                    if (phase != null) {
-                        var amendment = AmendmentAppender.append(transaction, AmendmentAppender.Draft.builder()
-                                .at(now).phase(phase).source(DeciderKind.QUORUM).questionId(id)
-                                .text(amendmentText(id, Objects.requireNonNull(plan.choice(), "choice")))
-                                .supersedes(null).changes(null).build());
-                        amendmentId = amendment.amendmentId();
-                    }
-                    var answered = QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(id)
-                            .revision(request.revision()).decisionId(decisionId)
-                            .answer(answer(Objects.requireNonNull(plan.choice(), "choice")))
-                            .channel(QuestionChannel.QUORUM).at(now);
-                    if (amendmentId != null) {
-                        answered.amendmentId(amendmentId);
-                    }
-                    answeredLines.add(answered.build());
+                    answeredLines.add(answeredLine(transaction, request, plan, phase, decisionId, now));
                 }
             }
             allDecisions = new ArrayList<DecisionRecord>(decisionRecords.size() + corrections.size());
@@ -446,6 +430,27 @@ public class AdjudicationRecord {
             return new Refused(e.getMessage() == null ? "the adjudication cannot be recorded" : e.getMessage());
         }
         return new Recorded(List.copyOf(allDecisions), List.copyOf(allQuestionLines));
+    }
+
+    private static QuestionRecord answeredLine(ScopeTransaction transaction, Request request, QuestionPlan plan,
+            @Nullable String phase, String decisionId, Instant now) {
+        var id = plan.declaration().questionId();
+        String amendmentId = null;
+        if (phase != null) {
+            var amendment = AmendmentAppender.append(transaction, AmendmentAppender.Draft.builder()
+                    .at(now).phase(phase).source(DeciderKind.QUORUM).questionId(id)
+                    .text(amendmentText(id, Objects.requireNonNull(plan.choice(), "choice")))
+                    .supersedes(null).changes(null).build());
+            amendmentId = amendment.amendmentId();
+        }
+        var answered = QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(id)
+                .revision(request.revision()).decisionId(decisionId)
+                .answer(answer(Objects.requireNonNull(plan.choice(), "choice")))
+                .channel(QuestionChannel.QUORUM).at(now);
+        if (amendmentId != null) {
+            answered.amendmentId(amendmentId);
+        }
+        return answered.build();
     }
 
     private static Decider decider(List<Ballot> ballots) {
