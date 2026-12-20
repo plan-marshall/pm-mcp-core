@@ -80,6 +80,7 @@ import de.planmarshall.core.store.TransactionJournal.Target;
 public final class ScopeTransaction {
 
     private static final CuiLogger LOGGER = new CuiLogger(ScopeTransaction.class);
+    private static final String FIELD_LOG_STORE_PATH = "logStorePath";
 
     /**
      * A step of {@link #commit()}, after which the step hook is called.
@@ -263,7 +264,7 @@ public final class ScopeTransaction {
      */
     void markDecisionAllocation(String logStorePath, String decisionId) {
         requireOpen();
-        decisionAllocations.add(Objects.requireNonNull(logStorePath, "logStorePath")
+        decisionAllocations.add(Objects.requireNonNull(logStorePath, FIELD_LOG_STORE_PATH)
                 + '\0' + Objects.requireNonNull(decisionId, "decisionId"));
     }
 
@@ -274,7 +275,7 @@ public final class ScopeTransaction {
      */
     boolean isDecisionAllocationMarked(String logStorePath, String decisionId) {
         return decisionAllocations.contains(
-                Objects.requireNonNull(logStorePath, "logStorePath") + '\0' + Objects.requireNonNull(decisionId,
+                Objects.requireNonNull(logStorePath, FIELD_LOG_STORE_PATH) + '\0' + Objects.requireNonNull(decisionId,
                         "decisionId"));
     }
 
@@ -283,7 +284,7 @@ public final class ScopeTransaction {
      * @return the decision identifiers this transaction allocated for the log, in allocation order
      */
     Set<String> decisionAllocations(String logStorePath) {
-        var prefix = Objects.requireNonNull(logStorePath, "logStorePath") + '\0';
+        var prefix = Objects.requireNonNull(logStorePath, FIELD_LOG_STORE_PATH) + '\0';
         return decisionAllocations.stream().filter(marked -> marked.startsWith(prefix))
                 .map(marked -> marked.substring(prefix.length())).collect(Collectors.toUnmodifiableSet());
     }
@@ -476,16 +477,20 @@ public final class ScopeTransaction {
             if (OwedAuditEvents.deliver(journal.owedEvents(), auditSink, scope.journalFile()).isEmpty()) {
                 close(scope);
             }
-            for (var action : afterCommitActions) {
-                try {
-                    action.run();
-                } catch (UncheckedIOException e) {
-                    LOGGER.warn(e, WARN.AFTER_COMMIT_ACTION_FAILED, transactionId.value(), e.getMessage());
-                }
-            }
+            runAfterCommitActions();
         } catch (IOException e) {
             throw new UncheckedIOException("Transaction %s of the scope %s cannot be written"
                     .formatted(transactionId, scope.pathBase()), e);
+        }
+    }
+
+    private void runAfterCommitActions() {
+        for (var action : afterCommitActions) {
+            try {
+                action.run();
+            } catch (UncheckedIOException e) {
+                LOGGER.warn(e, WARN.AFTER_COMMIT_ACTION_FAILED, transactionId.value(), e.getMessage());
+            }
         }
     }
 

@@ -242,8 +242,8 @@ public class AdjudicationRecord {
         if (phase instanceof PhaseRefusal(var detail)) {
             return new Refused(detail);
         }
-        return stage(transaction, request, decisionLog, questionLog, plans.plans(), decided,
-                reason, phase instanceof PhaseValue(var value) ? value : null, clock.instant());
+        return stage(transaction, scope, request, plans.plans(),
+                phase instanceof PhaseValue(var value) ? value : null, clock.instant());
     }
 
     private static DeclarationRead readDeclarations(QuestionLog.Lines questionLines, Request request) {
@@ -275,10 +275,7 @@ public class AdjudicationRecord {
 
     private static Plans planQuestions(Request request, Map<String, QuestionRecord> asked,
             QuestionLog.Lines questionLines, DecisionLog.Lines decisionLines, boolean decided) {
-        var outcomeQuestions = new LinkedHashMap<String, QuestionResult>();
-        for (var result : request.outcome().questions()) {
-            outcomeQuestions.put(result.questionId(), result);
-        }
+        var outcomeQuestions = outcomeQuestions(request);
         for (var declaration : request.declarations()) {
             if (!outcomeQuestions.containsKey(declaration.questionId())) {
                 return new Plans(List.of(),
@@ -288,37 +285,46 @@ public class AdjudicationRecord {
         var firstAsked = asked.get(request.declarations().getFirst().questionId());
         var existing = decisionLines.records();
         var questionRecords = questionLines.records();
+        var revisits = decided && firstAsked.decision() != null ? firstAsked.decision().revisits() : null;
+        if (revisits != null && findDecision(existing, revisits).isEmpty()) {
+            return new Plans(List.of(),
+                    "the revisited decision '%s' is not held by the decision log".formatted(revisits));
+        }
         var plans = new ArrayList<QuestionPlan>(request.declarations().size());
         for (var declaration : request.declarations()) {
-            var id = declaration.questionId();
-            var result = outcomeQuestions.get(id);
-            var choice = decided ? Objects.requireNonNull(result.agreedChoice(), "agreedChoice") : null;
-            var choiceText = choice == null ? null : truncate(choice.text(), MAX_CHOICE);
-            var revisitedCorrection = Optional.<String>empty();
-            var revertedCorrection = Optional.<String>empty();
-            if (decided) {
-                var revisits = firstAsked.decision() == null ? null : firstAsked.decision().revisits();
-                if (revisits != null) {
-                    var revisited = findDecision(existing, revisits);
-                    if (revisited.isEmpty()) {
-                        return new Plans(List.of(),
-                                "the revisited decision '%s' is not held by the decision log".formatted(revisits));
-                    }
-                    if (choiceDiffers(choice, revisited.get().choice(), questionRecords, revisits)) {
-                        revisitedCorrection = Optional.of(revisits);
-                    }
-                }
-                var previous = previousAdjudication(existing, id);
-                if (previous.isPresent()
-                        && choiceDiffers(choice, previous.get().choice(), questionRecords,
-                        previous.get().decisionId())) {
-                    revertedCorrection = Optional.of(previous.get().decisionId());
-                }
-            }
-            plans.add(new QuestionPlan(declaration, result, choice, choiceText, revisitedCorrection.orElse(null),
-                    revertedCorrection.orElse(null)));
+            plans.add(planQuestion(declaration, outcomeQuestions.get(declaration.questionId()), decided, existing,
+                    questionRecords, revisits));
         }
         return new Plans(List.copyOf(plans), null);
+    }
+
+    private static Map<String, QuestionResult> outcomeQuestions(Request request) {
+        var results = new LinkedHashMap<String, QuestionResult>();
+        for (var result : request.outcome().questions()) {
+            results.put(result.questionId(), result);
+        }
+        return results;
+    }
+
+    private static QuestionPlan planQuestion(AppliedDeclaration declaration, QuestionResult result, boolean decided,
+            List<DecisionRecord> existing, List<QuestionRecord> questionRecords, @Nullable String revisits) {
+        var id = declaration.questionId();
+        var choice = decided ? Objects.requireNonNull(result.agreedChoice(), "agreedChoice") : null;
+        var choiceText = choice == null ? null : truncate(choice.text(), MAX_CHOICE);
+        String revisitedCorrection = null;
+        String revertedCorrection = null;
+        if (decided) {
+            if (revisits != null && choiceDiffers(choice, findDecision(existing, revisits).orElseThrow().choice(),
+                    questionRecords, revisits)) {
+                revisitedCorrection = revisits;
+            }
+            var previous = previousAdjudication(existing, id);
+            if (previous.isPresent() && choiceDiffers(choice, previous.get().choice(), questionRecords,
+                    previous.get().decisionId())) {
+                revertedCorrection = previous.get().decisionId();
+            }
+        }
+        return new QuestionPlan(declaration, result, choice, choiceText, revisitedCorrection, revertedCorrection);
     }
 
     private static boolean choiceDiffers(Choice choice, String recordedChoice, List<QuestionRecord> questionLines,
@@ -341,7 +347,7 @@ public class AdjudicationRecord {
                     && key.equals(answer.branchKeys().getFirst());
             case QuorumRule.Options(var keys) -> answer.branchKeys().size() == keys.size()
                     && new LinkedHashSet<>(answer.branchKeys()).equals(new LinkedHashSet<>(keys));
-            case QuorumRule.Value(var value) -> answer.value() != null
+            case QuorumRule.Value(_) -> answer.value() != null
                     && QuorumRule.same(choice, new QuorumRule.Value(answer.value()));
         };
     }
@@ -376,9 +382,13 @@ public class AdjudicationRecord {
         }
     }
 
-    private static Result stage(ScopeTransaction transaction, Request request, DecisionLog decisionLog,
-            QuestionLog questionLog, List<QuestionPlan> plans, boolean decided, String reason,
-            @Nullable String phase, Instant now) {
+    private static Result stage(ScopeTransaction transaction, DecisionScopes.Scope scope, Request request,
+            List<QuestionPlan> plans, @Nullable String phase, Instant now) {
+        var decisionLog = scope.decisionLog();
+        var questionLog = scope.questionLog();
+        var decidedOutcome = request.outcome() instanceof QuorumRule.Decided;
+        var decided = decidedOutcome && request.revision() == 1;
+        var reason = decidedOutcome ? QuorumRule.AGREEMENT : ((QuorumRule.Escalated) request.outcome()).reason();
         var decisionRecords = new ArrayList<DecisionRecord>(plans.size());
         var corrections = new ArrayList<DecisionRecord>();
         var adjudicatedLines = new ArrayList<QuestionRecord>(plans.size());

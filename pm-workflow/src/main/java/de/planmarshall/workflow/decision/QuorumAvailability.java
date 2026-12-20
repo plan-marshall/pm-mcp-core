@@ -61,6 +61,8 @@ public class QuorumAvailability {
     /** A listed role has no valid qualification record for its qualification digest. */
     public static final String ROLE_UNQUALIFIED = "role_unqualified";
 
+    private static final String FIELD_ROLES = "roles";
+
     /**
      * A listed role with its ready name, in declaration order.
      *
@@ -120,7 +122,7 @@ public class QuorumAvailability {
          * @throws NullPointerException if the roles are {@code null}
          */
         public Inspection {
-            roles = List.copyOf(Objects.requireNonNull(roles, "roles"));
+            roles = List.copyOf(Objects.requireNonNull(roles, FIELD_ROLES));
         }
 
         /** @return the validation refusal, when the declaration is invalid */
@@ -232,7 +234,7 @@ public class QuorumAvailability {
             QualificationLookup qualifications, AvailabilityGuard guard, String site) {
         Objects.requireNonNull(decisionKind, "decisionKind");
         Objects.requireNonNull(declaration, "declaration");
-        Objects.requireNonNull(roles, "roles");
+        Objects.requireNonNull(roles, FIELD_ROLES);
         Objects.requireNonNull(qualifications, "qualifications");
         Objects.requireNonNull(guard, "guard");
         Objects.requireNonNull(site, "site");
@@ -261,15 +263,12 @@ public class QuorumAvailability {
             QualificationLookup qualifications, AvailabilityGuard guard, String site) {
         Objects.requireNonNull(decisionKind, "decisionKind");
         Objects.requireNonNull(quorum, "quorum");
-        Objects.requireNonNull(roles, "roles");
+        Objects.requireNonNull(roles, FIELD_ROLES);
         Objects.requireNonNull(qualifications, "qualifications");
         Objects.requireNonNull(guard, "guard");
         Objects.requireNonNull(site, "site");
         var declaration = label(decisionKind, quorum);
-        var resolutions = new LinkedHashMap<String, RoleResolution>();
-        for (var name : quorum.roles()) {
-            resolutions.computeIfAbsent(name, roles::resolve);
-        }
+        var resolutions = resolveRoles(quorum, roles);
         var listed = new ArrayList<ListedRole>(quorum.roles().size());
         var validation = validate(declaration, quorum, resolutions, listed, site);
         if (validation == null) {
@@ -280,16 +279,24 @@ public class QuorumAvailability {
         return new Inspection(validation, availability, qualification, List.copyOf(listed));
     }
 
+    private static Map<String, RoleResolution> resolveRoles(DecisionDeclaration.Quorum quorum,
+            RoleResolver roles) {
+        var resolutions = new LinkedHashMap<String, RoleResolution>();
+        for (var name : quorum.roles()) {
+            resolutions.computeIfAbsent(name, roles::resolve);
+        }
+        return resolutions;
+    }
+
     private static @Nullable Refusal validate(String declaration, DecisionDeclaration.Quorum quorum,
             Map<String, RoleResolution> resolutions, List<ListedRole> listed, String site) {
         Refusal invalid = null;
         for (var name : quorum.roles()) {
             var resolution = resolutions.get(name);
-            if (resolution instanceof RoleResolution.Undefined undefined) {
-                if (!isHarnessAvailability(undefined.reason()) && invalid == null) {
+            if (resolution instanceof RoleResolution.Undefined(_, var reason, var detail)) {
+                if (!isHarnessAvailability(reason) && invalid == null) {
                     invalid = new Refusal(QUORUM_INVALID, declaration,
-                            describe(declaration, site, "the role '%s' is not defined: %s".formatted(name,
-                                    undefined.detail())));
+                            describe(declaration, site, "the role '%s' is not defined: %s".formatted(name, detail)));
                 }
             } else {
                 var role = ((RoleResolution.Defined) resolution).role();
@@ -311,10 +318,9 @@ public class QuorumAvailability {
             Map<String, RoleResolution> resolutions, AvailabilityGuard guard, String site) {
         for (var name : quorum.roles()) {
             var resolution = resolutions.get(name);
-            if (resolution instanceof RoleResolution.Undefined undefined) {
+            if (resolution instanceof RoleResolution.Undefined(_, _, var detail)) {
                 return new Refusal(ROLE_UNAVAILABLE, declaration,
-                        describe(declaration, site, "the role '%s' is unavailable: %s".formatted(name,
-                                undefined.detail())));
+                        describe(declaration, site, "the role '%s' is unavailable: %s".formatted(name, detail)));
             }
             var role = ((RoleResolution.Defined) resolution).role();
             if (guard.holds(name, role.harness())) {
@@ -330,9 +336,8 @@ public class QuorumAvailability {
             Map<String, RoleResolution> resolutions, QualificationLookup qualifications, String site) {
         for (var name : quorum.roles()) {
             var resolution = resolutions.get(name);
-            if (resolution instanceof RoleResolution.Defined defined
-                    && qualifications.qualifiedForm(name, defined.role().qualificationDigest(),
-                    defined.role().form()).isEmpty()) {
+            if (resolution instanceof RoleResolution.Defined(var role)
+                    && qualifications.qualifiedForm(name, role.qualificationDigest(), role.form()).isEmpty()) {
                 return new Refusal(ROLE_UNQUALIFIED, declaration,
                         describe(declaration, site, "no valid qualification record covers the role '%s'"
                                 .formatted(name)));

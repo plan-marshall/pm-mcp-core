@@ -133,6 +133,13 @@ class AdjudicationRecordTest {
                 .build();
     }
 
+    private static AdjudicationRecord.Request duplicateRequest(AppliedDeclaration declaration,
+            QuorumRule.Outcome outcome) {
+        return AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)
+                .declarations(List.of(declaration, declaration)).outcome(outcome)
+                .factsDigest("a".repeat(64)).evidenceUris(List.of()).build();
+    }
+
     private static QuorumRule.QuestionVote vote(String questionId, DecisionPart part, String option, int first,
             int second) {
         return QuorumRule.QuestionVote.builder().questionId(questionId).part(part).score(90).listedRoles(ROLES)
@@ -244,14 +251,10 @@ class AdjudicationRecordTest {
             var declaration = applied(QuorumFixtures.QUESTION, part, QuorumFixtures.quorum(ROLES, 90));
             var outcome = decided(vote(QuorumFixtures.QUESTION, part, "alpha", 95, 96));
 
-            assertAll("A duplicate declaration is refused before staging",
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION)
-                                    .revision(1).declarations(List.of(declaration, declaration)).outcome(outcome)
-                                    .factsDigest("a".repeat(64)).evidenceUris(List.of()).build(),
-                            "the request refuses the repeated question"),
-                    () -> assertTrue(new DecisionLog(journal).read().records().isEmpty(),
-                            "no decision line was staged"));
+            assertThrows(IllegalArgumentException.class, () -> duplicateRequest(declaration, outcome),
+                    "the request refuses the repeated question");
+            assertTrue(new DecisionLog(journal).read().records().isEmpty(),
+                    "no decision line was staged");
         }
 
         @Test
