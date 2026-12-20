@@ -23,8 +23,9 @@ import org.jspecify.annotations.Nullable;
  * Glance): given the {@link NeedsOperatorSource sources} of a scope, it merges their contributions into one summary in
  * the closed order of {@link NeedsOperatorSource.Kind}. The summary is derived on read and never stored.
  * <p>
- * A source that cannot read its store throws; the composer keeps the contributions of the other sources and marks the
- * summary {@code available=false} — a count the store cannot give is {@code unavailable}, never {@code 0}.
+ * A source that cannot read its store throws; the composer keeps the contributions of the other sources and lists the
+ * kinds it could not determine in {@link Summary#unavailableKinds()} — a count the store cannot give is
+ * {@code unavailable}, never {@code 0}.
  * <p>
  * A change of the summary is announced once per change as {@link #CHANGED_EVENT} through
  * {@link #announceChange(ScopeType, String, Summary, Summary, Consumer)}.
@@ -70,11 +71,11 @@ public final class NeedsOperator {
     /**
      * The merged summary of one scope: the kinds that need the operator, in the closed order of
      * {@link NeedsOperatorSource.Kind}, each with its count and the address of the first item. A kind with no item is
-     * absent. {@code available} is {@code false} when at least one source could not be read; a failed read never
-     * appears as a {@code 0}.
+     * absent. An unreadable source names the kinds it leaves undetermined in {@code unavailableKinds}; a failed read
+     * never appears as a {@code 0}.
      *
-     * @param entries   the entries with at least one item, in the closed order
-     * @param available whether every source answered
+     * @param entries          the entries with at least one item, in the closed order
+     * @param unavailableKinds the kinds a failed source left undetermined
      * @since 0.1
      */
     public record Summary(List<NeedsOperatorSource.Entry> entries, List<NeedsOperatorSource.Kind> unavailableKinds) {
@@ -187,9 +188,13 @@ public final class NeedsOperator {
 
     private static void mergeInto(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
             NeedsOperatorSource.Entry entry) {
-        merged.merge(entry.kind(), entry,
-                (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
-                        first.count() + next.count(), first.address()));
+        merged.merge(entry.kind(), entry, (first, next) -> sameAddress(first, next)
+                ? new NeedsOperatorSource.Entry(first.kind(), Math.max(first.count(), next.count()), first.address())
+                : new NeedsOperatorSource.Entry(first.kind(), first.count() + next.count(), first.address()));
+    }
+
+    private static boolean sameAddress(NeedsOperatorSource.Entry first, NeedsOperatorSource.Entry next) {
+        return first.address().equals(next.address());
     }
 
     /**

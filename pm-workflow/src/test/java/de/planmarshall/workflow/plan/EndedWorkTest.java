@@ -115,7 +115,7 @@ class EndedWorkTest {
                 () -> assertEquals(List.of("plan-c", "plan-b"), first.entries().stream()
                         .map(EndedWork.Item::id).toList(), "the first page is newest first"),
                 () -> assertEquals(List.of("plan-a"), second.entries().stream().map(EndedWork.Item::id).toList(),
-                        "the second page continues after the cursor key without repeating"));
+                        "the second page continues after the cursor key"));
     }
 
     @Test

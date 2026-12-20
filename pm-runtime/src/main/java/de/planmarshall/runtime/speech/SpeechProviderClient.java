@@ -188,8 +188,8 @@ public final class SpeechProviderClient {
     /**
      * The call was refused or the provider failed, with its reason.
      *
-     * @param reasonCode the reason code, {@code invalid_arguments}, {@code transcription_not_allowed} or
-     *                   {@code transcription_failed}
+     * @param reasonCode the reason code, {@code invalid_arguments}, {@code transcription_not_allowed},
+     *                   {@code transcription_failed} or {@code provider_timeout}
      * @param detail     the reason in prose, never the recording or the text
      * @since 0.1
      */

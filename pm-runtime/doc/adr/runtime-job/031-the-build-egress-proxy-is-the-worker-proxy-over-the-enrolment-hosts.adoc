@@ -20,7 +20,8 @@ whose name matches before resolution, checks every reached address and reads no 
 == Decision
 
 `BuildEgress` reuses `WorkerEgressProxy` for build and project-script jobs; no second connection-opening class exists.
-It admits only the enrolment's `egress_hosts` in normal mode and every reachable destination in record mode, reporting
+It admits only the enrolment's `egress_hosts` in normal mode and reachable destinations in record mode up to the
+64-host recorded bound (a 65th distinct destination is refused and audited), reporting
 each distinct admitted `host:port` through a consumer. Under `build_network: open` it starts no proxy and points the
 build tool at an outbound proxy supplied by its caller where one is set and at none otherwise (reading `machine-config.json`'s
 proxy is owed in the assembly). The build tool is pointed at the

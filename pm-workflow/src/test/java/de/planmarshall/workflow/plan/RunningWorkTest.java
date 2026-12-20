@@ -150,8 +150,7 @@ class RunningWorkTest {
 
         var listed = RunningWork.list(List.of(workspaceOnly), port(List.of()));
 
-        assertTrue(listed.isEmpty(),
-                "a workspace-level needs-operator entry is carried by the machine scope, not the project");
+        assertTrue(listed.isEmpty(), "workspace-only project stays absent");
     }
 
     @Test
@@ -189,7 +188,7 @@ class RunningWorkTest {
 
         assertAll("a paused plan adds no needs-operator item",
                 () -> assertEquals("plan-a", paused.planId(), "the fixture plan is named"),
-                () -> assertEquals(WorkflowStatus.Activity.PAUSED, paused.activity(), "the plan is paused"),
+                () -> assertEquals(WorkflowStatus.Activity.PAUSED, paused.activity(), "the plan carries paused activity"),
                 () -> assertTrue(paused.needsOperator().empty(), "a paused plan needs no operator item"));
     }
 

@@ -128,6 +128,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         var operatorWaits = new ArrayList<String>();
         var setups = new ArrayList<String>();
         classifyPlan(records.planQuestions(), path, decisions, operatorWaits, setups);
+        classifyWorkspace(records.workspaceQuestions(), path, setups);
         var waivers = new ArrayList<String>();
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
@@ -164,6 +165,16 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
                 case SETUP -> setups.add(path + "/setup/" + entry.getKey());
                 case ASK -> operatorWaits.add(path + "/operator-waits/" + entry.getKey());
                 case null, default -> decisions.add(path + "/decisions/" + entry.getKey());
+            }
+        }
+    }
+
+    private static void classifyWorkspace(List<QuestionRecord> records, String path, List<String> setups) {
+        var current = currentQuestions(records);
+        var asked = askedClasses(records);
+        for (var entry : current.entrySet()) {
+            if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
+                setups.add(path + "/setup/" + entry.getKey());
             }
         }
     }

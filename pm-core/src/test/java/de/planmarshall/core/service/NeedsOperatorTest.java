@@ -180,8 +180,8 @@ class NeedsOperatorTest {
     @Test
     @DisplayName("the workspace setup count is not multiplied by the number of plans")
     void workspaceSetupNotMultiplied() {
-        var workspaceSetup = source(entry(Kind.SETUP, 1, "/api/v1/projects/project-1/workspace/setup/Q-001"));
-        var project = NeedsOperator.summarize(ScopeType.PROJECT, List.of(workspaceSetup));
+        var setup = entry(Kind.SETUP, 1, "/api/v1/projects/project-1/workspace/setup/Q-001");
+        var project = NeedsOperator.summarize(ScopeType.PROJECT, List.of(source(setup), source(setup)));
 
         assertAll("the workspace setup appears once",
                 () -> assertEquals(1L, project.entries().stream().filter(entry -> entry.kind() == Kind.SETUP)

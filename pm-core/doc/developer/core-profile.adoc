@@ -696,8 +696,8 @@ replacement (member absent), each return a `RenderRefusal` and log `PM_CORE-201`
 token reaches the model. A literal `{{` outside the recognised placeholder and span forms is reserved and refused, with
 no escape, and a refusal token is bounded to 256 UTF-16 code units before it is stored in the refusal and logged,
 never splitting a surrogate pair, so a large template is never carried whole. The token bound is pinned at the
-surrogate boundary by `HarnessProfileRendererRefusalTest` (a supplementary character at index 256 and a BMP control
-at index 256). The drift pin of `HarnessProfileRendererTest` is this repository's: a corrected `pm-api` turns the pin
+surrogate boundary by `HarnessProfileRendererRefusalTest` (a supplementary character at index 255, the 256th UTF-16
+unit, and a BMP control at the same index). The drift pin of `HarnessProfileRendererTest` is this repository's: a corrected `pm-api` turns the pin
 red and this repository re-pins or removes it in the same pair as the clients' correction. The
 refusal is a value, never an exception, so a caller decides what a template defect means where it renders
 (link:../adr/core-profile/023-a-template-defect-is-a-value-refusal-not-an-exception.adoc[ADR core-profile/023]).

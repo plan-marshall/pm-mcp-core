@@ -2548,7 +2548,7 @@ class SubprocessJobRunnerTest {
                     () -> assertEquals(JobRecord.Egress.UNENFORCED, settled.egress(),
                             "the egress value is unenforced"),
                     () -> assertEquals(List.of("allowed.example:443"), settled.egressHosts(),
-                            "the admitted hosts are the enrolment's, never record mode's empty set"));
+                            "the admitted hosts are the enrolment's"));
         }
 
         @ParameterizedTest(name = "{0}")

@@ -28,7 +28,9 @@ import org.jspecify.annotations.Nullable;
  * Event names are opaque here: the stream checks each against the set the assembly injects, the union its producers
  * compose, and refuses a name outside it. An event is never stored beyond the bounded buffer, and an id is held only
  * while its event is in the buffer and the same runtime produced it. A resume whose id is no longer held, or that
- * names a previous runtime, answers one {@code reset} event; a closed stream carries its reason.
+ * names a previous runtime, answers one {@code reset} event; a closed stream carries its reason and appends its
+ * {@value #STREAM_CLOSED} event. Publish, resume and close are synchronized, so concurrent publishers and resumers
+ * see one serialised sequence per stream.
  *
  * @since 0.1
  */
@@ -74,7 +76,8 @@ public final class ScopeEventStream {
      * @param at    when the event happened
      * @return the published event with its sequence id
      * @throws NullPointerException     if a required value is {@code null}
-     * @throws IllegalArgumentException if the name is not in the injected catalogue or the stream is closed
+     * @throws IllegalArgumentException if the name is not in the injected catalogue
+     * @throws IllegalStateException    if the stream is closed
      */
     public synchronized ScopeEvent publish(String name, ScopeEvent.Scope scope, Map<String, Object> data, Instant at) {
         Objects.requireNonNull(name, "name");

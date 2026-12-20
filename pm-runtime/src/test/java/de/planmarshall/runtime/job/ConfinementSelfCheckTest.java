@@ -93,7 +93,7 @@ class ConfinementSelfCheckTest {
         assertAll("the self-check budget is enforced",
                 () -> assertTrue(refused.getMessage().contains("budget"), "the refusal names the budget"),
                 () -> assertTrue(java.time.Duration.ofNanos(System.nanoTime() - started).toMillis() < 5_000,
-                        "the run ends within the configured budget rather than sleeping ten seconds"));
+                        "the run ends within the configured budget"));
     }
 
     @Test

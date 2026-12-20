@@ -459,7 +459,8 @@ A probe's environment is composed for the probe alone: the rows that name all jo
 
 A `build` or `project_script` job's egress is composed by `BuildEgress` over the same `WorkerEgressProxy` (no second
 connection-opening class): the proxy admits only the enrolment's `egress_hosts` with the same name match and public
-address check, and in record mode admits every reachable destination and reports each admitted `host:port` once. A
+address check, and in record mode admits reachable destinations and reports each admitted `host:port` once up to the
+64-host recorded bound; a 65th distinct destination is refused and audited. A
 refused destination is audited `egress_refused` of the job and `BuildEgress.failureEnvelope()` composes the sentence
 naming the refused hosts and the enrolment field `egress_hosts` that admits them (wiring that sentence into the job's
 failure output is owed with the plan failure envelope). The composed argument vector carries the proxy flags —

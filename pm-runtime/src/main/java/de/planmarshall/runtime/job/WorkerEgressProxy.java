@@ -41,7 +41,8 @@ import de.planmarshall.core.service.AuditSink;
  * The egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker generation
  * and one per build or project-script job. It admits a tunnel only to a host and port of its allowlist (the harness
  * profile's {@code headless.endpoints} for a worker, the enrolment's {@code egress_hosts} for a build job) and refuses
- * every other destination; in record mode it admits every reachable destination and reports each admitted host.
+ * every other destination; in record mode it admits reachable destinations, reports each admitted host up to the
+ * recorded bound and refuses and audits a further distinct destination.
  * <p>
  * The proxy matches the requested host by name before it resolves anything (ASCII case-insensitive, one trailing dot
  * removed, an IP literal compared as an address), resolves an admitted name through the {@link Resolver} seam and
@@ -244,7 +245,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /**
-     * Starts a proxy for a build job, optionally in record mode, which admits every reachable destination and reports
+     * Starts a proxy for a build job, optionally in record mode, which admits reachable destinations and reports
      * each admitted {@code host:port} through {@code admitted}; the allowlist may be empty.
      *
      * @param generationId the job the proxy serves
@@ -464,6 +465,12 @@ public final class WorkerEgressProxy implements AutoCloseable {
         }
     }
 
+    private boolean canRecordAdmitted(String key) {
+        synchronized (recordedAdmitted) {
+            return recordedAdmitted.contains(key) || recordedAdmitted.size() < MAX_REFUSED_DESTINATIONS;
+        }
+    }
+
     private boolean recordAdmitted(String key) {
         synchronized (recordedAdmitted) {
             if (recordedAdmitted.contains(key)) {
@@ -497,14 +504,19 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 return;
             }
             try {
+                if (recordMode) {
+                    var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
+                            : destination.host()) + ":" + destination.port();
+                    if (!canRecordAdmitted(key)) {
+                        refuse(client.getOutputStream(), key, RefusalReason.DESTINATION_NOT_ADMITTED);
+                        return;
+                    }
+                }
                 connector.connect(remote, address, destination.port());
                 if (recordMode) {
                     var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
                             : destination.host()) + ":" + destination.port();
-                    if (!recordAdmitted(key)) {
-                        refuse(client.getOutputStream(), key, RefusalReason.DESTINATION_NOT_ADMITTED);
-                        return;
-                    }
+                    recordAdmitted(key);
                     admittedCallback.accept(key);
                 }
                 respond(client.getOutputStream(), "200 Connection Established");

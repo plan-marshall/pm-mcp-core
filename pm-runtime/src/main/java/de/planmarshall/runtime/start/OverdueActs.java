@@ -66,9 +66,9 @@ public final class OverdueActs {
 
     /**
      * Runs one act of an overdue hold. A performed act answers {@link HoldActs.Outcome.Released}, the shared act
-     * surface's marker to re-read the hold as it then stands; a refusal names its reason. A port failure
-     * ({@link java.io.UncheckedIOException}) propagates to the act surface ({@link HoldActs}), which answers
-     * {@code store_unreadable} and audits the failed act; the route of the wait is unchanged.
+     * surface's marker to re-read the hold as it then stands; a refusal names its reason. A port failure is caught
+     * here and answered with its own reason, {@code observation_failed} or {@code cancel_failed}, carrying the detail;
+     * the route of the wait is unchanged.
      *
      * @param request   the act
      * @param presented the hold the operator acts on

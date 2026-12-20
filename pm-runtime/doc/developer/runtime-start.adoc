@@ -260,7 +260,7 @@ to the interval. The runtime's recorder derives the slices of a wait with it
 (link:runtime-metrics.adoc[`runtime.metrics`]); the observer itself names no `PauseSlices`.
 
 The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
-engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
+engine writes through the progress sleep-span stamps (`ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
 step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less every
 kept span whose observation interval reaches into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle
 — plus the awake time since the sighting, with a per-scope anchor on the awake clock. Because a span is placed at the
