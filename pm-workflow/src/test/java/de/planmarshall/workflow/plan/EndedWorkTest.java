@@ -20,10 +20,20 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.RetryCounters;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
 
 /**
  * Ended work: the plans and epics that ended, newest first by stable cursor; a tombstoned plan or epic is left out of
@@ -101,6 +111,60 @@ class EndedWorkTest {
                         "a tombstoned plan and epic are absent from the list"),
                 () -> assertEquals(3L, EndedWork.page(items, 0, 10).nextCursor(),
                         "the cursor counts only the listed items"));
+    }
+
+    @Test
+    @DisplayName("reads archived plans and ended epics from the stores and skips tombstones")
+    void readsArchiveAndEpicsFromStores(@TempDir Path base) throws IOException {
+        var projectId = "project-fixture";
+        var store = new ProjectStore(base, projectId);
+        var archive = store.directory(ProjectStore.Directory.ARCHIVE);
+        var archivedPlan = archive.resolve("plan-archived").resolve("mcp").resolve("status.json");
+        Files.createDirectories(archivedPlan.getParent());
+        Files.write(archivedPlan, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN).scopeId("plan-archived").phase("completed").state("plan.ended")
+                .outcome(PlanOutcome.MERGED).callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                .activeTasks(Map.of()).createdAt(T0).phaseEnteredAt(T0).updatedAt(T0.plusSeconds(5))
+                .retained(Map.of()).build()));
+        var deletedPlan = archive.resolve("plan-deleted");
+        Files.createDirectories(deletedPlan);
+        Files.writeString(deletedPlan.resolve("deleted.json"), "{}");
+
+        var epicStatus = JournalScope.epic(base, projectId, "epic-ended").resolve("status.json");
+        Files.createDirectories(epicStatus.getParent());
+        Files.write(epicStatus, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.EPIC).scopeId("epic-ended").phase("epic").state("epic.archived")
+                .terminalReason("completed").callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                .activeTasks(Map.of()).createdAt(T0).phaseEnteredAt(T0).updatedAt(T0)
+                .retained(Map.of()).build()));
+        var epicDeleted = JournalScope.epic(base, projectId, "epic-deleted").pathBase();
+        Files.createDirectories(epicDeleted);
+        Files.writeString(epicDeleted.resolve("deleted.json"), "{}");
+        var epicOpen = JournalScope.epic(base, projectId, "epic-open").resolve("status.json");
+        Files.createDirectories(epicOpen.getParent());
+        Files.write(epicOpen, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.EPIC).scopeId("epic-open").phase("epic").state("epic.running")
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(T0).phaseEnteredAt(T0).updatedAt(T0).retained(Map.of()).build()));
+
+        var plans = EndedWork.archivedPlans(base, projectId);
+        var epics = EndedWork.endedEpics(base, projectId,
+                id -> id.equals("epic-ended") ? Optional.of(T0.plusSeconds(20)) : Optional.empty());
+        var items = EndedWork.items(plans, epics);
+
+        assertAll(
+                () -> assertEquals(2, plans.size(), "both the archived and the deleted plan are read"),
+                () -> assertTrue(plans.stream().anyMatch(plan -> plan.planId().equals("plan-deleted") && plan.deleted()),
+                        "the deleted archive entry is flagged as deleted"),
+                () -> assertEquals("merged", plans.stream().filter(plan -> !plan.deleted()).findFirst()
+                        .orElseThrow().outcome(), "the archived plan carries its outcome"),
+                () -> assertEquals(2, epics.size(), "both the ended and the deleted epic are read"),
+                () -> assertEquals(List.of("epic-ended", "plan-archived"),
+                        items.stream().map(EndedWork.Item::id).toList(),
+                        "the tombstones and the open epic stay out of the list"));
     }
 
     @Test

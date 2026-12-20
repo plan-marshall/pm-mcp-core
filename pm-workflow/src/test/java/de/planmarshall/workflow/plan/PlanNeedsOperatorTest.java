@@ -17,19 +17,31 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.QuestionRecordCodec;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
 
 /**
  * The plan's {@code needs_operator} source: open questions, open waiver requests, operator waits and setup questions
@@ -100,6 +112,44 @@ class PlanNeedsOperatorTest {
                 () -> assertEquals(SCOPE + "/setup/Q-003", entries.get(3).address(),
                         "the setup address names the open setup question"));
         verify(records);
+    }
+
+    @Test
+    @DisplayName("storeRecords reads the plan and workspace question logs and the waiver status")
+    void storeRecordsReadsStores(@TempDir Path base) throws IOException {
+        var projectId = "project-fixture";
+        var planId = "plan-fixture";
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(planScope.resolve("questions.jsonl"), List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK)));
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
+        var statusFile = planScope.resolve("mcp/status.json");
+        Files.createDirectories(statusFile.getParent());
+        Files.write(statusFile, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).phase("phase-5-execute").state("execute.task")
+                .callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of(waiver("WR-0001", null)))
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build()));
+
+        var records = PlanNeedsOperator.storeRecords(planScope, workspaceScope);
+        var entries = new PlanNeedsOperator(planId, records).contributions();
+
+        assertAll(
+                () -> assertEquals(SCOPE, records.scopePath(), "the scope path names the plan"),
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.SETUP),
+                        entries.stream().map(Entry::kind).toList(), "the stores yield the three open kinds"),
+                () -> assertEquals(1L, entries.getLast().count(), "the workspace setup question is counted"));
+    }
+
+    private static void writeLines(Path file, List<QuestionRecord> records) throws IOException {
+        Files.createDirectories(file.getParent());
+        var content = new StringBuilder();
+        for (var record : records) {
+            content.append(new String(QuestionRecordCodec.write(record), StandardCharsets.UTF_8)).append('\n');
+        }
+        Files.writeString(file, content.toString());
     }
 
     @Test
