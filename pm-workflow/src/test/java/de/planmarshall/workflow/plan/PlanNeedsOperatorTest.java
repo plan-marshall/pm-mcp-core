@@ -32,6 +32,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.service.NeedsOperator;
+import de.planmarshall.core.service.NeedsOperator.ScopeType;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.store.JournalScope;
@@ -55,6 +57,7 @@ class PlanNeedsOperatorTest {
 
     private static final Instant AT = Instant.parse("2026-10-29T08:00:00Z");
     private static final String SCOPE = "/api/v1/plans/plan-fixture";
+    private static final String WORKSPACE = "/api/v1/projects/project-fixture/workspace";
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
@@ -82,6 +85,7 @@ class PlanNeedsOperatorTest {
             List<QuestionRecord> workspace) {
         PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
         expect(records.scopePath()).andReturn(SCOPE).anyTimes();
+        expect(records.workspacePath()).andReturn(WORKSPACE).anyTimes();
         expect(records.planQuestions()).andReturn(plan).once();
         expect(records.waiverRequests()).andReturn(waivers).once();
         expect(records.workspaceQuestions()).andReturn(workspace).once();
@@ -112,8 +116,8 @@ class PlanNeedsOperatorTest {
                         "the waiver address names the first pending request"),
                 () -> assertEquals(SCOPE + "/operator-waits/Q-002", entries.get(2).address(),
                         "the operator wait address names the open ask question"),
-                () -> assertEquals(SCOPE + "/setup/Q-003", entries.get(3).address(),
-                        "the setup address names the open setup question"));
+                () -> assertEquals(WORKSPACE + "/setup/Q-003", entries.get(3).address(),
+                        "the setup address names the workspace setup question"));
         verify(records);
     }
 
@@ -141,10 +145,35 @@ class PlanNeedsOperatorTest {
 
         assertAll(
                 () -> assertEquals(SCOPE, records.scopePath(), "the scope path names the plan"),
+                () -> assertEquals(WORKSPACE, records.workspacePath(), "the workspace path names the workspace"),
                 () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.SETUP),
                         entries.stream().map(Entry::kind).toList(),
                         "the stores yield the three open kinds"),
-                () -> assertEquals(1L, entries.getLast().count(), "the workspace setup is counted once"));
+                () -> assertEquals(1L, entries.getLast().count(), "the workspace setup is counted once"),
+                () -> assertEquals(WORKSPACE + "/setup/Q-003", entries.getLast().address(),
+                        "the setup address names the workspace question"));
+    }
+
+    @Test
+    @DisplayName("two real plan sources sharing one workspace log count the setup once")
+    void twoPlanSourcesShareOneWorkspaceSetup(@TempDir Path base) throws Exception {
+        var workspaceScope = JournalScope.workspace(base, "project-fixture");
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
+        var first = new PlanNeedsOperator("plan-one",
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", "plan-one"),
+                        workspaceScope));
+        var second = new PlanNeedsOperator("plan-two",
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", "plan-two"),
+                        workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(first, second));
+
+        assertAll("the shared workspace setup is counted once",
+                () -> assertEquals(1L, summary.entries().getFirst().count(),
+                        "the workspace setup is not multiplied by plan count"),
+                () -> assertEquals(WORKSPACE + "/setup/Q-003", summary.entries().getFirst().address(),
+                        "both plan sources name the workspace setup address"));
     }
 
     @Test

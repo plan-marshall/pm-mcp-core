@@ -1129,9 +1129,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
-|The production caller of `SpeechTranscription.transcribe`
+|The production caller of `SpeechTranscription.transcribeLocal`
 |PLAN-CL-98 deliverable 2(d)
-|The local transcription route/caller that reads the local method and consent gate decision and calls `SpeechTranscription.transcribe(model, recording, consent)`; no production code in this repository calls it.
+|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal(model, recording)`, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

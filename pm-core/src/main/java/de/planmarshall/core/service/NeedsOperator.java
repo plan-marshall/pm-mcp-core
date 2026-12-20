@@ -12,7 +12,9 @@ package de.planmarshall.core.service;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.experimental.UtilityClass;
@@ -138,44 +140,52 @@ public final class NeedsOperator {
 
     private static Summary summarize(Collection<? extends NeedsOperatorSource> sources, @Nullable ScopeType scope) {
         Objects.requireNonNull(sources, SOURCES);
-        var merged = new EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry>(
+        var firstAddresses = new EnumMap<NeedsOperatorSource.Kind, String>(NeedsOperatorSource.Kind.class);
+        var countsByAddress = new EnumMap<NeedsOperatorSource.Kind, Map<String, Long>>(
                 NeedsOperatorSource.Kind.class);
         var unavailable = java.util.EnumSet.noneOf(NeedsOperatorSource.Kind.class);
         for (var source : sources) {
             Objects.requireNonNull(source, "sources[]");
             var contributions = contributionsOf(source);
             if (contributions == null) {
-                addUnavailable(unavailable, scope);
+                addUnavailable(unavailable, source.ownedKinds(), scope);
             } else {
-                mergeContributions(merged, contributions, scope);
+                mergeContributions(firstAddresses, countsByAddress, contributions, scope);
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
         for (var kind : NeedsOperatorSource.Kind.values()) {
-            var entry = merged.get(kind);
-            if (entry != null) {
-                entries.add(entry);
+            var counts = countsByAddress.get(kind);
+            if (counts != null && !counts.isEmpty()) {
+                var total = counts.values().stream().mapToLong(Long::longValue).sum();
+                entries.add(new NeedsOperatorSource.Entry(kind, total, firstAddresses.get(kind)));
             }
         }
         return new Summary(entries, List.copyOf(unavailable));
     }
 
     private static void addUnavailable(java.util.EnumSet<NeedsOperatorSource.Kind> unavailable,
-            @Nullable ScopeType scope) {
-        for (var kind : NeedsOperatorSource.Kind.values()) {
+            List<NeedsOperatorSource.Kind> ownedKinds, @Nullable ScopeType scope) {
+        Objects.requireNonNull(ownedKinds, "ownedKinds");
+        for (var kind : ownedKinds) {
+            Objects.requireNonNull(kind, "ownedKinds[]");
             if (scope == null || fitsScope(scope, kind)) {
                 unavailable.add(kind);
             }
         }
     }
 
-    private static void mergeContributions(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
+    private static void mergeContributions(EnumMap<NeedsOperatorSource.Kind, String> firstAddresses,
+            EnumMap<NeedsOperatorSource.Kind, Map<String, Long>> countsByAddress,
             List<NeedsOperatorSource.Entry> contributions, @Nullable ScopeType scope) {
         for (var entry : contributions) {
             Objects.requireNonNull(entry, "contribution");
-            if (scope == null || fitsScope(scope, entry.kind())) {
-                mergeInto(merged, entry);
+            if (scope != null && !fitsScope(scope, entry.kind())) {
+                continue;
             }
+            firstAddresses.putIfAbsent(entry.kind(), entry.address());
+            countsByAddress.computeIfAbsent(entry.kind(), ignored -> new HashMap<>())
+                    .merge(entry.address(), entry.count(), Math::max);
         }
     }
 
@@ -194,17 +204,6 @@ public final class NeedsOperator {
         } catch (RuntimeException _) {
             return null;
         }
-    }
-
-    private static void mergeInto(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
-            NeedsOperatorSource.Entry entry) {
-        merged.merge(entry.kind(), entry, (first, next) -> sameAddress(first, next)
-                ? new NeedsOperatorSource.Entry(first.kind(), Math.max(first.count(), next.count()), first.address())
-                : new NeedsOperatorSource.Entry(first.kind(), first.count() + next.count(), first.address()));
-    }
-
-    private static boolean sameAddress(NeedsOperatorSource.Entry first, NeedsOperatorSource.Entry next) {
-        return first.address().equals(next.address());
     }
 
     /**

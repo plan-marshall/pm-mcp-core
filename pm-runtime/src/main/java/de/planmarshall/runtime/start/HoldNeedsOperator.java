@@ -51,6 +51,11 @@ public final class HoldNeedsOperator implements NeedsOperatorSource {
         this.source = Objects.requireNonNull(source, "source");
     }
 
+    @Override
+    public List<Kind> ownedKinds() {
+        return List.of(Kind.INTEGRITY_HOLD, Kind.STALLED, Kind.CONDITION, Kind.HELD, Kind.LANDING_FAILED);
+    }
+
     /**
      * @return one entry per hold kind that has at least one standing hold, in the closed order of the kinds
      */

@@ -490,6 +490,11 @@ public final class EpicRegisters implements NeedsOperatorSource {
      * @return one entry for the kind {@code findings}, or an empty list
      */
     @Override
+    public List<Kind> ownedKinds() {
+        return List.of(Kind.FINDINGS);
+    }
+
+    @Override
     public List<Entry> contributions() {
         var findings = newFindings();
         if (findings.isEmpty()) {

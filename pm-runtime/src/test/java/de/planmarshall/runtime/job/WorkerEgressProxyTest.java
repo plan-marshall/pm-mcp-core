@@ -256,6 +256,30 @@ class WorkerEgressProxyTest {
         }
     }
 
+    @Test
+    @DisplayName("record mode notifies the consumer only for the first admission of a destination")
+    void recordModeNotifiesOnlyForNewlyRecordedDestination() throws Exception {
+        var admitted = new CopyOnWriteArrayList<String>();
+        var connections = new WorkerEgressProxy.Connections(resolver(PUBLIC_IP),
+                (socket, address, port) -> {
+                });
+        try (var proxy = WorkerEgressProxy.startForBuild(generation, List.of(), activity::add, audit::add, true,
+                admitted::add, connections)) {
+            var request = "CONNECT once.example:443 HTTP/1.1\r\nHost: once.example:443\r\n\r\n";
+            var first = rawStatus(proxy.port(), request);
+            var second = rawStatus(proxy.port(), request);
+
+            assertAll("a repeated destination is allowed but announced once",
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", first,
+                            "the first connection is admitted"),
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", second,
+                            "a repeated connection is admitted"),
+                    () -> assertEquals(List.of("once.example:443"), admitted,
+                            "the consumer is notified only once"),
+                    () -> assertTrue(audit.isEmpty(), "no refusal is audited"));
+        }
+    }
+
     private static String rawStatus(int port, String request) throws IOException {
         try (var socket = new Socket("127.0.0.1", port)) {
             socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));

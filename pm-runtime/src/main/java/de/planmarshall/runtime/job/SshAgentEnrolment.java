@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.SortedMap;
+import java.util.TreeMap;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.ProjectEnrolment;
@@ -46,7 +47,8 @@ public class SshAgentEnrolment {
      * @param host      the remote's host
      * @param job       the {@code ssh -G} job seam
      * @param home      the operator's home directory
-     * @return the enrolment with its {@code ssh_agent_socket}, unchanged when no socket resolved
+     * @return the enrolment with its {@code ssh_agent_socket}; unchanged when the job produced no output, and with its
+     *         captured {@code SSH_AUTH_SOCK} removed when an explicit selection is unreachable or {@code none}
      */
     public static ProjectEnrolment recordSocket(ProjectEnrolment enrolment, String host, SshGJob job, Path home) {
         Objects.requireNonNull(enrolment, "enrolment");
@@ -59,9 +61,19 @@ public class SshAgentEnrolment {
         }
         var resolution = SshAgentResolver.fromSshG(output.get(), enrolment.buildEnvironment(), home, host);
         if (!resolution.reachable()) {
-            return enrolment;
+            return withoutAmbientAgentFallback(enrolment);
         }
         return enrolment.toBuilder().sshAgentSocket(resolution.socket().toString()).build();
+    }
+
+    private static ProjectEnrolment withoutAmbientAgentFallback(ProjectEnrolment enrolment) {
+        var environment = enrolment.buildEnvironment();
+        if (!environment.containsKey("SSH_AUTH_SOCK")) {
+            return enrolment;
+        }
+        var withoutAmbient = new TreeMap<>(environment);
+        withoutAmbient.remove("SSH_AUTH_SOCK");
+        return enrolment.toBuilder().buildEnvironment(withoutAmbient).build();
     }
 
     /**

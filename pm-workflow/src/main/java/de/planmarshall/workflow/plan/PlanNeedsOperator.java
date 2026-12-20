@@ -52,6 +52,9 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         /** @return the local-API path of the scope, without a trailing slash */
         String scopePath();
 
+        /** @return the local-API path of the workspace scope, without a trailing slash */
+        String workspacePath();
+
         /** @return every readable record of the plan's question log, in log order */
         List<QuestionRecord> planQuestions();
 
@@ -91,6 +94,11 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             }
 
             @Override
+            public String workspacePath() {
+                return "/api/v1/projects/" + projectIdOf(workspaceScope) + "/workspace";
+            }
+
+            @Override
             public List<QuestionRecord> planQuestions() {
                 return readableRecords(planScope);
             }
@@ -122,6 +130,15 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         return Objects.requireNonNull(scope.scopeId(), "scopeId");
     }
 
+    private static String projectIdOf(JournalScope workspaceScope) {
+        return Objects.requireNonNull(workspaceScope.pathBase().getFileName(), "workspace project id").toString();
+    }
+
+    @Override
+    public List<Kind> ownedKinds() {
+        return List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT, Kind.SETUP);
+    }
+
     @Override
     public List<Entry> contributions() {
         var path = records.scopePath();
@@ -129,7 +146,7 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         var operatorWaits = new ArrayList<String>();
         var setups = new ArrayList<String>();
         classifyPlan(records.planQuestions(), path, decisions, operatorWaits, setups);
-        classifyWorkspace(records.workspaceQuestions(), path, setups);
+        classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), setups);
         var waivers = new ArrayList<String>();
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
@@ -170,12 +187,12 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         }
     }
 
-    private static void classifyWorkspace(List<QuestionRecord> records, String path, List<String> setups) {
+    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath, List<String> setups) {
         var current = currentQuestions(records);
         var asked = askedClasses(records);
         for (var entry : current.entrySet()) {
             if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
-                setups.add(path + "/setup/" + entry.getKey());
+                setups.add(workspacePath + "/setup/" + entry.getKey());
             }
         }
     }

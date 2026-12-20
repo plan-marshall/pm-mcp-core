@@ -805,10 +805,10 @@ its stable sequence, instant, kind, `node_id` where it has one and the correlati
   `hold.closed`, `condition.opened`, `condition.closed`), which the assembly wires from the records of PLAN-CL-17 and
   PLAN-CL-19.
 
-`PlanTimeline.page(cursor, limit)` returns the entries after the cursor and whether the page reaches the end. The
-cursor is the stable sequence of the derived list: pages on one derived timeline are stable and complete, while a
-re-derivation after a source record changed recalculates the sequence from the current timestamps, as the timeline
-keeps no snapshot and stores nothing. `PlanTimeline.of` also accepts the resolved digest-bound sub-units by unit id,
+`PlanTimeline.page(cursor, limit)` returns the entries after the entry carrying the cursor and whether the page reaches
+the end. The cursor is the stable identity sequence of an entry: pages on one derived timeline are stable and
+complete, and a re-derivation after a source record changed keeps the sequence of every entry whose immutable
+discriminator did not change, as the timeline keeps no snapshot and stores nothing. `PlanTimeline.of` also accepts the resolved digest-bound sub-units by unit id,
 like the tree and the events.
 The `HoldIntervals` and `StepFirings` ports are declared and tested with EasyMock doubles; their production wiring is
 owed to the assembly (`plan-marshall-mcp`) and is listed as not built here. `PlanTimelineTest` proves the merged
@@ -928,7 +928,9 @@ a tombstoned plan or epic is left out before the list is ordered so it never shi
 
 == The Timeline's Stable Sequence
 
-`PlanTimeline` numbers each entry by its stable anchor instant (history line instant, job `created_at`, attempt
-`offered_at`, wait `started_at`, hold opened instant, firing instant), its source and a collision-free tie ordinal
-counted in log order among entries sharing the anchor microsecond and source, and orders entries by that sequence; a
-late wait row or a closing job keeps the cursor value of every entry a client already holds (link:../adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR 040]).
+`PlanTimeline` gives each entry a stable identity sequence derived from its source, kind and immutable per-entry
+discriminator (history line sequence, job id, queue task and attempt, wait row fields, hold interval and open/closed
+side, step firing identity), orders entries by their stable anchor instant (history line instant, job `created_at`,
+attempt `offered_at`, wait `started_at`, hold opened instant, firing instant), source and discriminator, and resumes a
+page after the entry carrying the cursor sequence; a late wait row or a closing job keeps the cursor value of every
+entry a client already holds, and no tie cap rejects admitted records (link:../adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR 040]).

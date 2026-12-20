@@ -129,18 +129,19 @@ class EndedWorkTest {
                 plan("plan-d", "merged", T0.plusSeconds(40))), List.of());
         var first = EndedWork.page(items, null, 2);
         var withTombstone = EndedWork.items(List.of(
-                new EndedWork.PlanEnd("plan-a", "merged", T0.plusSeconds(10), true),
+                plan("plan-a", "merged", T0.plusSeconds(10)),
                 plan("plan-b", "merged", T0.plusSeconds(20)),
                 plan("plan-c", "merged", T0.plusSeconds(30)),
-                plan("plan-d", "merged", T0.plusSeconds(40))), List.of());
+                new EndedWork.PlanEnd("plan-d", "merged", T0.plusSeconds(40), true)), List.of());
 
         var second = EndedWork.page(withTombstone, first.nextCursor(), 2);
 
         assertAll("a tombstone before the cursor key skips no later entry",
                 () -> assertEquals(List.of("plan-d", "plan-c"), first.entries().stream()
                         .map(EndedWork.Item::id).toList(), "the first page is newest first"),
-                () -> assertEquals(List.of("plan-b"), second.entries().stream().map(EndedWork.Item::id).toList(),
-                        "the second page keeps plan-b after plan-a's tombstone"));
+                () -> assertEquals(List.of("plan-b", "plan-a"), second.entries().stream()
+                        .map(EndedWork.Item::id).toList(),
+                        "the second page returns plan-b and plan-a"));
     }
 
     @Test

@@ -103,6 +103,7 @@ class NeedsOperatorTest {
         var reading = source(entry(Kind.DECISION, 1, null));
         NeedsOperatorSource failing = createMock(NeedsOperatorSource.class);
         expect(failing.contributions()).andThrow(new UncheckedIOException(new IOException("store")));
+        expect(failing.ownedKinds()).andReturn(List.of(Kind.DECISION));
         replay(failing);
 
         var summary = NeedsOperator.summarize(List.of(reading, failing));
@@ -120,6 +121,7 @@ class NeedsOperatorTest {
     void nullContributionIsUnavailable() {
         NeedsOperatorSource silent = createMock(NeedsOperatorSource.class);
         expect(silent.contributions()).andReturn(null);
+        expect(silent.ownedKinds()).andReturn(List.of(Kind.DECISION, Kind.WAIVER_REQUEST));
         replay(silent);
 
         var summary = NeedsOperator.summarize(List.of(silent));
@@ -166,15 +168,52 @@ class NeedsOperatorTest {
     void failedSourceNamesUnavailableKinds() {
         NeedsOperatorSource failing = createMock(NeedsOperatorSource.class);
         expect(failing.contributions()).andThrow(new IllegalStateException("store unavailable"));
+        expect(failing.ownedKinds()).andReturn(List.of(Kind.DECISION, Kind.WAIVER_REQUEST));
         replay(failing);
 
         var summary = NeedsOperator.summarize(ScopeType.PLAN, List.of(failing));
 
         assertAll("a failed source reports unavailable kinds, not one flag",
                 () -> assertFalse(summary.available(), "the summary is unavailable"),
-                () -> assertFalse(summary.unavailableKinds().isEmpty(), "the unavailable kinds are listed"),
-                () -> assertTrue(summary.unavailableKinds().contains(Kind.DECISION),
-                        "the plan kinds are named unavailable"));
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST), summary.unavailableKinds(),
+                        "only the failed source's kinds are named unavailable"));
+    }
+
+    @Test
+    @DisplayName("a failed findings source leaves a readable decision source available")
+    void failedSourceNamesOnlyItsOwnedKinds() {
+        var reading = source(entry(Kind.DECISION, 1, null));
+        NeedsOperatorSource findings = createMock(NeedsOperatorSource.class);
+        expect(findings.contributions()).andThrow(new IllegalStateException("register unavailable"));
+        expect(findings.ownedKinds()).andReturn(List.of(Kind.FINDINGS));
+        replay(findings);
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(reading, findings));
+
+        assertAll("a failed source marks only its owned kind unavailable",
+                () -> assertEquals(List.of(Kind.DECISION), summary.entries().stream().map(Entry::kind).toList(),
+                        "the readable source still contributes its decision"),
+                () -> assertEquals(List.of(Kind.FINDINGS), summary.unavailableKinds(),
+                        "the failed findings source marks only findings unavailable"));
+        verify(reading, findings);
+    }
+
+    @Test
+    @DisplayName("duplicate addresses aggregate before summing, independent of source order")
+    void duplicateAddressesAggregateIndependentOfOrder() {
+        var setupA = entry(Kind.SETUP, 1, "/api/v1/projects/p/workspace/setup/Q-001");
+        var setupB = entry(Kind.SETUP, 1, "/api/v1/projects/p/workspace/setup/Q-002");
+        var first = NeedsOperator.summarize(ScopeType.PROJECT,
+                List.of(source(setupA, setupB, setupB)));
+        var second = NeedsOperator.summarize(ScopeType.PROJECT,
+                List.of(source(setupB, setupB, setupA)));
+
+        assertAll("duplicate addresses are counted once regardless of order",
+                () -> assertEquals(2L, first.entries().getFirst().count(),
+                        "A then B, B counts each address once"),
+                () -> assertEquals(2L, second.entries().getFirst().count(),
+                        "B, B then A counts each address once"),
+                () -> assertEquals(first.total(), second.total(), "the total is independent of source order"));
     }
 
     @Test

@@ -30,7 +30,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -258,11 +262,15 @@ class BuildEgressTest {
         }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             var argv = egress.toolArguments(List.of("/usr/bin/npm", "--", "test"), "npm:test");
 
+            var separator = argv.indexOf("--");
+            var proxy = argv.indexOf("--proxy");
+            var httpsProxy = argv.indexOf("--https-proxy");
             assertAll("npm's proxy flags precede the separator",
-                    () -> assertTrue(argv.indexOf("--proxy") < argv.indexOf("--"),
-                            "--proxy precedes the -- separator"),
-                    () -> assertTrue(argv.indexOf("--https-proxy") < argv.indexOf("--"),
-                            "--https-proxy precedes the -- separator"));
+                    () -> assertTrue(separator >= 0, "the double-dash separator stays present"),
+                    () -> assertTrue(proxy >= 0 && proxy < separator,
+                            "--proxy exists and precedes the -- separator"),
+                    () -> assertTrue(httpsProxy >= 0 && httpsProxy < separator,
+                            "--https-proxy exists and precedes the -- separator"));
         }
     }
 
@@ -314,6 +322,58 @@ class BuildEgressTest {
                                     && "overflow.example:443".equals(
                                             event.details().get(AuditEvent.DETAIL_DESTINATION))),
                             "the refusal to record the 65th host is audited"));
+        }
+    }
+
+    @Test
+    @DisplayName("record mode reserves capacity before connecting so a concurrent 65th host is refused")
+    void recordModeReservesCapacityBeforeConnecting() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var admitted = new CopyOnWriteArrayList<String>();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var block = new AtomicBoolean(false);
+        WorkerEgressProxy.TunnelConnector connector = (socket, address, port) -> {
+            if (block.get()) {
+                entered.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        };
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
+                new BuildEgress.Seams(publicResolver(), connector))) {
+            for (var index = 0; index < 63; index++) {
+                assertEquals(200, status(egress, "fill-" + index + ".example:443"),
+                        "a public host is admitted before the race");
+            }
+            block.set(true);
+            var firstStatus = new CompletableFuture<Integer>();
+            Thread.ofVirtual().start(() -> {
+                try {
+                    firstStatus.complete(status(egress, "race-a.example:443"));
+                } catch (IOException failure) {
+                    firstStatus.completeExceptionally(failure);
+                }
+            });
+            assertTrue(entered.await(5, TimeUnit.SECONDS), "the first handler reserves its destination");
+            var second = status(egress, "race-b.example:443");
+            release.countDown();
+            var first = firstStatus.get(5, TimeUnit.SECONDS);
+
+            assertAll("the second concurrent handler is refused before it connects",
+                    () -> assertEquals(200, first, "the first reserved destination is admitted"),
+                    () -> assertEquals(403, second, "the concurrent overflow destination is refused"),
+                    () -> assertEquals(64, admitted.size(), "only 64 destinations are recorded"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                                    && "race-b.example:443".equals(
+                                            event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                            "the concurrent overflow refusal is audited"));
+        } finally {
+            release.countDown();
         }
     }
 }

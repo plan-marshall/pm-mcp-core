@@ -244,6 +244,32 @@ class SshAgentResolverTest {
     }
 
     @Test
+    @DisplayName("an explicit missing IdentityAgent suppresses the ambient SSH_AUTH_SOCK fallback")
+    void explicitMissingIdentityAgentSuppressesAmbientFallback() throws Exception {
+        var missing = temp.resolve("missing-explicit-agent.sock");
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(),
+                Map.of("SSH_AUTH_SOCK", defaultAgent.toString()), List.of());
+        SshAgentEnrolment.SshGJob reporting = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(reporting.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent " + missing + "\n"));
+        replay(reporting);
+
+        var recorded = SshAgentEnrolment.recordSocket(enrolment, "example.test", reporting, home);
+        var composer = new JobConfinementComposer(temp.resolve("base"), temp.resolve("tmp"), temp.resolve("dev"),
+                null);
+        var confinement = composer.forJob(recorded, new JobId("g-0000000000000002"), List.of(), null, null,
+                false);
+
+        assertAll("a missing explicit IdentityAgent is not replaced by the ambient agent",
+                () -> assertNull(recorded.sshAgentSocket(), "the missing socket is not recorded"),
+                () -> assertFalse(recorded.buildEnvironment().containsKey("SSH_AUTH_SOCK"),
+                        "SSH_AUTH_SOCK is removed from the environment"),
+                () -> assertFalse(confinement.socketPaths().contains(defaultAgent),
+                        "the ambient agent is not on the git job's socket list"));
+    }
+
+    @Test
     @DisplayName("a socket removed after resolution is reported missing and a FIDO key fails the verification")
     void removedSocketReportedMissing() throws Exception {
         var present = identity("SSH_AUTH_SOCK");

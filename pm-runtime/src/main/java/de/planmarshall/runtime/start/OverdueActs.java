@@ -102,7 +102,7 @@ public final class OverdueActs {
                     .deviceId(request.deviceId())
                     .build());
         } catch (java.io.UncheckedIOException failure) {
-            return new HoldActs.Outcome.Refused("observation_failed", failure.getMessage());
+            return new HoldActs.Outcome.Refused("observation_failed", detailOf(failure));
         }
         return switch (result) {
             case WaitObservation.Observed _ -> new HoldActs.Outcome.Released();
@@ -127,7 +127,7 @@ public final class OverdueActs {
                     .deviceId(request.deviceId())
                     .build());
         } catch (java.io.UncheckedIOException failure) {
-            return new HoldActs.Outcome.Refused("cancel_failed", failure.getMessage());
+            return new HoldActs.Outcome.Refused("cancel_failed", detailOf(failure));
         }
         return switch (result) {
             case RunCancelPort.Cancelled _ -> new HoldActs.Outcome.Released();
@@ -138,5 +138,10 @@ public final class OverdueActs {
 
     private static String waitId(Hold presented) {
         return presented.awaited() == null ? presented.state() : presented.awaited().id();
+    }
+
+    private static String detailOf(RuntimeException failure) {
+        var message = failure.getMessage();
+        return message == null ? failure.getClass().getSimpleName() : message;
     }
 }

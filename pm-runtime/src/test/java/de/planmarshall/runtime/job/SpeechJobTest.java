@@ -198,7 +198,7 @@ class SpeechJobTest {
                     try {
                         Files.writeString(SpeechLogs.stderrFile(Path.of("/tmp"), jobId), "stderr");
                     } catch (IOException e) {
-                        throw new IllegalStateException(e);
+                        throw new AssertionError("the stderr fixture cannot be written", e);
                     }
                     throw new IllegalStateException("the speech environment cannot be composed");
                 })

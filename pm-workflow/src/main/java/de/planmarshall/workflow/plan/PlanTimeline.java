@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.plan;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,7 +56,7 @@ public final class PlanTimeline {
     }
 
     /**
-     * @param cursor the last sequence the client saw; 0 for the whole timeline
+     * @param cursor the stable identity sequence of the last entry the client saw; 0 for the whole timeline
      * @param limit  the largest number of entries a page holds, at least 1
      * @return the page after the cursor
      */
@@ -63,10 +67,23 @@ public final class PlanTimeline {
         if (limit < 1) {
             throw new IllegalArgumentException("the page limit is at least 1: " + limit);
         }
-        var after = entries.stream().filter(entry -> entry.seq() > cursor).toList();
+        int start = 0;
+        if (cursor != 0) {
+            start = indexAfter(cursor);
+        }
+        var after = entries.subList(start, entries.size());
         var page = after.stream().limit(limit).toList();
         var nextCursor = page.isEmpty() ? cursor : page.getLast().seq();
         return new Page(page, nextCursor, page.size() == after.size());
+    }
+
+    private int indexAfter(long cursor) {
+        for (var index = 0; index < entries.size(); index++) {
+            if (entries.get(index).seq() == cursor) {
+                return index + 1;
+            }
+        }
+        throw new IllegalArgumentException("the timeline cursor is not an entry sequence: " + cursor);
     }
 
     /**
@@ -172,27 +189,37 @@ public final class PlanTimeline {
         indexUnits(instance.unit(), List.of(), "", prefixes, units);
         var opened = new LinkedHashMap<String, Instant>();
         var lastStateByUnitPath = new LinkedHashMap<List<String>, String>();
+        var waitKeys = new HashMap<String, Integer>();
+        var firingKeys = new HashMap<String, Integer>();
+        var holdKeys = new HashMap<String, Integer>();
         history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq))
                 .forEach(line -> drafts.add(historyDraft(line, prefixes, lastStateByUnitPath, opened)));
         jobs.forEach(job -> drafts.add(jobDraft(job)));
         queueTasks.forEach(task -> drafts.addAll(taskDrafts(task)));
-        waitRows.forEach(row -> drafts.add(waitDraft(row)));
+        waitRows.forEach(row -> drafts.add(waitDraft(row, waitKeys)));
         if (stepFirings != null) {
-            drafts.addAll(firingDrafts(stepFirings, instance));
+            drafts.addAll(firingDrafts(stepFirings, instance, firingKeys));
         }
         if (holdIntervals != null) {
-            drafts.addAll(holdDrafts(holdIntervals, instance));
+            drafts.addAll(holdDrafts(holdIntervals, instance, holdKeys));
         }
         return new PlanTimeline(numbered(drafts));
     }
 
     private static List<Entry> numbered(List<Draft> drafts) {
+        var identities = new HashMap<String, Integer>();
+        var usedSeq = new HashMap<Long, String>();
         var keyed = new ArrayList<Keyed>();
-        var ordinals = new HashMap<Long, Integer>();
         for (var draft : drafts) {
-            keyed.add(new Keyed(seqOf(draft, ordinals), draft.tie(), draft));
+            var base = draft.source() + ":" + draft.kind() + ":" + draft.key();
+            var occurrence = identities.merge(base, 1, Integer::sum) - 1;
+            var identity = occurrence == 0 ? base : base + "#" + occurrence;
+            var seq = seqOf(identity, usedSeq);
+            keyed.add(new Keyed(seq, identity, draft));
         }
-        keyed.sort(Comparator.comparingLong(Keyed::seq).thenComparing(Keyed::tie));
+        keyed.sort(Comparator.comparingLong((Keyed item) -> micros(item.draft().anchorAt()))
+                .thenComparingInt(item -> item.draft().source())
+                .thenComparing(Keyed::identity));
         var entries = new ArrayList<Entry>(keyed.size());
         for (var item : keyed) {
             var draft = item.draft();
@@ -217,17 +244,30 @@ public final class PlanTimeline {
         return List.copyOf(entries);
     }
 
-    private static long seqOf(Draft draft, Map<Long, Integer> ordinals) {
-        var micros = draft.anchorAt().getEpochSecond() * 1_000_000L + draft.anchorAt().getNano() / 1000L;
-        var bucket = micros * 10L + draft.source();
-        var tie = ordinals.merge(bucket, 1, Integer::sum) - 1;
-        if (tie >= 100) {
-            throw new IllegalStateException("More than 100 timeline entries share an anchor and source: " + bucket);
+    private static long seqOf(String identity, Map<Long, String> used) {
+        for (var salt = 0; ; salt++) {
+            var seq = digestSeq(salt == 0 ? identity : identity + "#" + salt);
+            if (seq != 0 && !used.containsKey(seq)) {
+                used.put(seq, identity);
+                return seq;
+            }
         }
-        return micros * 1000L + draft.source() * 100L + tie;
     }
 
-    private record Keyed(long seq, String tie, Draft draft) {
+    private static long digestSeq(String identity) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
+            return ByteBuffer.wrap(digest, 0, Long.BYTES).getLong() & Long.MAX_VALUE;
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException("SHA-256 is unavailable", failure);
+        }
+    }
+
+    private static long micros(Instant instant) {
+        return instant.getEpochSecond() * 1_000_000L + instant.getNano() / 1000L;
+    }
+
+    private record Keyed(long seq, String identity, Draft draft) {
     }
 
     private static Draft historyDraft(PlanHistoryLine line, Map<List<String>, String> prefixes,
@@ -299,38 +339,50 @@ public final class PlanTimeline {
         return Duration.between(attempt.offeredAt(), attempt.endedAt()).toMillis();
     }
 
-    private static Draft waitDraft(WaitRow row) {
-        return new Draft(row.startedAt(), row.startedAt(), 4, row.phase().wireName() + "#" + row.waitReason().wireName(),
-                "wait", null, null, null, null, null, null, row.waitReason().wireName(), row.durationMs(), null, null,
-                null, row.phase().wireName());
+    private static Draft waitDraft(WaitRow row, Map<String, Integer> keys) {
+        var base = "wait:" + row.phase().wireName() + ":" + row.waitReason().wireName() + ":"
+                + "%020d".formatted(row.durationMs()) + ":" + row.deliberate() + ":" + row.startedAt();
+        var key = key(base, keys);
+        return new Draft(row.startedAt(), row.startedAt(), 4, key, "wait", null, null, null, null, null, null,
+                row.waitReason().wireName(), row.durationMs(), null, null, null, row.phase().wireName());
     }
 
-    private static List<Draft> firingDrafts(StepFirings stepFirings, PlanInstance instance) {
+    private static List<Draft> firingDrafts(StepFirings stepFirings, PlanInstance instance,
+            Map<String, Integer> keys) {
         var drafts = new ArrayList<Draft>();
         for (var firing : stepFirings.firings(instance.header().planId())) {
             var taskId = firing.queueTaskIds().isEmpty() ? null : firing.queueTaskIds().getFirst();
-            drafts.add(new Draft(firing.firedAt(), firing.firedAt(), 1, firing.stepId(), "step.firing", null, null,
+            var base = "step:" + firing.stepId() + ":" + firing.firedAt() + ":" + firing.loopBackIteration() + ":"
+                    + firing.jobId() + ":" + String.join(",", firing.queueTaskIds());
+            drafts.add(new Draft(firing.firedAt(), firing.firedAt(), 1, key(base, keys), "step.firing", null, null,
                     firing.jobId(), taskId, null, firing.outcome(), null, null, null, firing.stepId(), null,
                     "loop_back_iteration=" + firing.loopBackIteration()));
         }
         return List.copyOf(drafts);
     }
 
-    private static List<Draft> holdDrafts(HoldIntervals holdIntervals, PlanInstance instance) {
+    private static List<Draft> holdDrafts(HoldIntervals holdIntervals, PlanInstance instance,
+            Map<String, Integer> keys) {
         var drafts = new ArrayList<Draft>();
         for (var interval : holdIntervals.read(new HoldIntervals.ReadRequest(instance.header().planId()))) {
             var prefix = "condition".equals(interval.kind()) ? "condition" : "hold";
-            drafts.add(new Draft(interval.openedAt(), interval.openedAt(), 5, interval.id() + "#0open",
+            var intervalKey = interval.kind() + ":" + interval.id();
+            drafts.add(new Draft(interval.openedAt(), interval.openedAt(), 5, key(intervalKey + "#0open", keys),
                     prefix + ".opened", interval.nodeId(), null, null, null, null, null, interval.reason(), null, null,
                     null, null, interval.id()));
             if (interval.closedAt() != null) {
                 var duration = Duration.between(interval.openedAt(), interval.closedAt()).toMillis();
-                drafts.add(new Draft(interval.closedAt(), interval.closedAt(), 5, interval.id() + "#1closed",
+                drafts.add(new Draft(interval.closedAt(), interval.closedAt(), 5, key(intervalKey + "#1closed", keys),
                         prefix + ".closed", interval.nodeId(), null, null, null, null, null, interval.reason(),
                         duration, null, null, null, interval.id()));
             }
         }
         return List.copyOf(drafts);
+    }
+
+    private static String key(String base, Map<String, Integer> keys) {
+        var occurrence = keys.merge(base, 1, Integer::sum) - 1;
+        return occurrence == 0 ? base : base + "#" + occurrence;
     }
 
     private static void indexUnits(WorkflowDefinition unit, List<String> unitPath, String prefix,
@@ -350,7 +402,7 @@ public final class PlanTimeline {
     }
 
     @Builder
-    private record Draft(Instant at, Instant anchorAt, int source, String tie, String kind, @Nullable String nodeId,
+    private record Draft(Instant at, Instant anchorAt, int source, String key, String kind, @Nullable String nodeId,
     @Nullable String transactionId, @Nullable String jobId, @Nullable String queueTaskId,
     @Nullable String generationId, @Nullable String outcome, @Nullable String reason,
     @Nullable Long durationMs, @Nullable Long budgetSeconds, @Nullable String stepId,

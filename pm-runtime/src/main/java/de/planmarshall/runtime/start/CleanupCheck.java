@@ -555,6 +555,11 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     }
 
     @Override
+    public List<Kind> ownedKinds() {
+        return List.of(Kind.CLEANUP_DUE);
+    }
+
+    @Override
     public List<Entry> contributions() {
         var fold = journal.fold();
         var open = fold.jobs().stream().filter(job -> job.state() == JobState.OPEN).count();

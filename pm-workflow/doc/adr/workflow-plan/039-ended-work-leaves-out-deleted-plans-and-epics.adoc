@@ -20,8 +20,8 @@ while `roadmap.adoc:706` says the contrary and is corrected in the documentation
 
 * `EndedWork` derives the list from the archived plan statuses, located through `PlanLocation`, and from the epic
   scope's status (`terminal_reason`) and the epic header's `archived_at`; nothing is stored or written.
-* An item with a tombstone is left out before the list is numbered, so it is absent from every page and the cursor
-  counts only the listed items.
+* An item with a tombstone is left out before the list is ordered, so it is absent from every page and it does not
+  shift the cursor key.
 * An epic without both `terminal_reason` and `archived_at` is not listed.
 * The cursor is the key of the last delivered item: its end instant, kind and id (not a count); the completion address of
   a plan is `/api/v1/plans/{plan_id}/completion` and of an epic `/api/v1/epics/{epic_id}/completion`. An item that ends

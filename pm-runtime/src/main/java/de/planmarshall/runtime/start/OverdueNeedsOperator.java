@@ -47,6 +47,11 @@ public final class OverdueNeedsOperator implements NeedsOperatorSource {
         this.source = Objects.requireNonNull(source, "source");
     }
 
+    @Override
+    public List<Kind> ownedKinds() {
+        return List.of(Kind.OVERDUE);
+    }
+
     /**
      * @return one entry for the kind {@code overdue} while a hold stands, with the count of holds and the address of the
      *         first; an empty list when no hold stands

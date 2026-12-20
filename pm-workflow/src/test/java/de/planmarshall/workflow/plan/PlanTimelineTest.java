@@ -434,14 +434,58 @@ class PlanTimelineTest {
                 null);
         var entries = timeline.entries();
 
-        assertAll("same anchor and source entries keep log order with distinct sequences",
+        assertAll("same anchor and source entries have distinct identities",
                 () -> assertEquals(2, entries.size(), "both entries are present"),
                 () -> assertNotEquals(entries.get(0).seq(), entries.get(1).seq(),
-                        "the tie ordinal is collision-free"),
-                () -> assertTrue(entries.get(0).seq() < entries.get(1).seq(),
-                        "the tie ordinal follows the log order"),
+                        "the identity sequence is collision-free"),
+                () -> assertEquals(List.of(1L, 2L), entries.stream().map(PlanTimeline.Entry::durationMs).toList(),
+                        "the entries stay in their stable deterministic order"),
                 () -> assertEquals(entries, walk(timeline, 1),
                         "the page boundary delivers each entry exactly once"));
+    }
+
+    @Test
+    @DisplayName("a hold closing at the next opening timestamp keeps the opening sequence")
+    void holdCloseAtNextOpeningKeepsOpeningSequence() {
+        var aOpen = HoldIntervals.HoldInterval.builder().id("hold-a").kind("hold").nodeId("finalize.land")
+                .openedAt(T0.plusSeconds(1)).reason("merge_queue").build();
+        var bOpen = HoldIntervals.HoldInterval.builder().id("hold-b").kind("hold").nodeId("finalize.land")
+                .openedAt(T0.plusSeconds(5)).reason("merge_queue").build();
+        var aClosed = HoldIntervals.HoldInterval.builder().id("hold-a").kind("hold").nodeId("finalize.land")
+                .openedAt(T0.plusSeconds(1)).closedAt(T0.plusSeconds(5)).reason("merge_queue").build();
+        HoldIntervals before = request -> List.of(aOpen, bOpen);
+        HoldIntervals after = request -> List.of(aClosed, bOpen);
+
+        var beforeTimeline = PlanTimeline.of(outline(), List.of(), List.of(), List.of(), List.of(), null, before);
+        var afterTimeline = PlanTimeline.of(outline(), List.of(), List.of(), List.of(), List.of(), null, after);
+        var beforeB = beforeTimeline.entries().stream()
+                .filter(entry -> "hold-b".equals(entry.detail())).findFirst().orElseThrow();
+        var afterB = afterTimeline.entries().stream()
+                .filter(entry -> "hold-b".equals(entry.detail())).findFirst().orElseThrow();
+
+        assertAll("a later closing hold does not renumber the next opening",
+                () -> assertEquals(beforeB.seq(), afterB.seq(), "the opening keeps its identity sequence"),
+                () -> assertEquals(afterTimeline.entries(), walk(afterTimeline, 1),
+                        "the page walk delivers each entry exactly once"));
+    }
+
+    @Test
+    @DisplayName("more than one hundred history lines at one microsecond keep distinct identities")
+    void moreThanOneHundredTiedHistoryLinesAreAccepted() {
+        var history = new ArrayList<PlanHistoryLine>();
+        for (var seq = 1; seq <= 101; seq++) {
+            history.add(line(seq, Event.INSTANCE, "plan", "instance", T0.plusSeconds(1)));
+        }
+
+        var timeline = PlanTimeline.of(outline(), history, List.of(), List.of(), List.of(), null, null);
+        var entries = timeline.entries();
+
+        assertAll("101 tied history lines are returned without a tie cap",
+                () -> assertEquals(101, entries.size(), "all 101 history lines are present"),
+                () -> assertEquals(101, entries.stream().map(PlanTimeline.Entry::seq).distinct().count(),
+                        "all 101 identities are distinct"),
+                () -> assertEquals(entries, walk(timeline, 17),
+                        "the page walk delivers each history line exactly once"));
     }
 
     private static List<PlanTimeline.Entry> walk(PlanTimeline timeline, int limit) {
