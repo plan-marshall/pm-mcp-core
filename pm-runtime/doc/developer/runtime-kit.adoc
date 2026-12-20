@@ -43,11 +43,10 @@ when the source's origin has a credential entry, its `Authorization`, and no bod
 |`ArchiveFetchRefusal` |The typed refusals of the download: `digest_mismatch`, `too_large`, `timed_out`,
 `redirect_refused` and `unreachable`. Each leaves nothing behind in the destination directory.
 
-|`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host, sending only the transfer and
-writing nothing. It serves the release of an archive or release-asset source only; the lookup of a commit of a git
-source is a bounded operation of kind `git` and belongs to the providers epic. It reports a newer release or none, with
-the age of the recorded pin; a failed lookup is `unreachable` or `malformed_response`, never "no newer release"
-(ADR-019).
+|`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing. It serves the release of an archive or
+release-asset source only; the lookup of a commit of a git source is a bounded operation of kind `git` and belongs to
+the providers epic. It reports a newer release or none, with the age of the recorded pin; a failed lookup is
+`unreachable` or `malformed_response`, never "no newer release" (ADR-019).
 
 |`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
@@ -108,9 +107,9 @@ A link to such an address is level 1's concern and is not refused by this scan.
 `IntakeVerdict` computes the flag from the cleaned text on every call and never from a cached verdict: it returns
 `suspicious` for a screener verdict of `clean` with at least one span and for a verdict that is already `suspicious`, and
 `clean` only for `clean` with no span. The flag's spans are returned beside the screener's spans, never merged into
-them. The scan has no production caller until the intake driver exists; the route of `kit-intake.screen` sending a
-`clean` verdict with a flag span to `kit-intake.suspicious` is unit text of `plan-marshall-mcp`, owed outside with item
-18.
+them. The scan has no caller outside `IntakeVerdict` until the intake driver exists; the route of `kit-intake.screen`
+sending a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text of `plan-marshall-mcp`, owed outside
+with item 18.
 
 == The Outbound-Call Guard
 

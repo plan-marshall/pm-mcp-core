@@ -216,6 +216,21 @@ class ArchiveFetcherTest {
     }
 
     @Test
+    @DisplayName("a body streamed beyond the time bound is refused timed_out and leaves nothing behind")
+    void bodyTimedOutLeavesNothingBehind() throws Exception {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, new MockResponse.Builder().code(200).body(content)
+                .bodyDelay(2, TimeUnit.SECONDS).build());
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
+                Duration.ofMillis(300)), destination);
+
+        assertRefused(result, ArchiveFetchRefusal.TIMED_OUT);
+        assertEquals("timed_out", ArchiveFetchRefusal.TIMED_OUT.code(), "the refusal code is timed_out");
+    }
+
+    @Test
     @DisplayName("a redirect to a non-HTTPS URL is refused redirect_refused and leaves nothing behind")
     void redirectToCleartextRefused() throws Exception {
         var path = "/" + word();

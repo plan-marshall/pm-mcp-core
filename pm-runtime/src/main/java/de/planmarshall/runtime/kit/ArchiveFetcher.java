@@ -275,7 +275,8 @@ public final class ArchiveFetcher {
                                 "the source answered HTTP " + answer.statusCode());
                     }
                     try (var body = answer.body()) {
-                        var digest = copyAndHash(body, temporary, remote.limits().maxBytes());
+                        var digest = copyAndHash(body, temporary, remote.limits().maxBytes(), started,
+                                remote.limits().timeBound());
                         if (digest.isEmpty()) {
                             return new Result.Refused(ArchiveFetchRefusal.TOO_LARGE,
                                     "the body exceeds the size bound");
@@ -308,6 +309,9 @@ public final class ArchiveFetcher {
                 } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE, "the transfer was interrupted");
+                } catch (IllegalArgumentException | IllegalStateException failure) {
+                    return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                            "the request could not be built: " + failure.getClass().getSimpleName());
                 }
             }
             return new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED, "too many redirects");
@@ -339,27 +343,36 @@ public final class ArchiveFetcher {
     }
 
     /**
-     * Copies the body to the temporary file while hashing it.
+     * Copies the body to the temporary file while hashing it, enforcing the transfer's whole time bound.
      *
-     * @param body     the response body stream
-     * @param target   the temporary file
-     * @param maxBytes the size bound
+     * @param body      the response body stream
+     * @param target    the temporary file
+     * @param maxBytes  the size bound
+     * @param started   the {@link System#nanoTime()} at which the transfer started
+     * @param timeBound the whole transfer's time bound
      * @return the hex SHA-256 of the bytes, or empty when the body exceeded {@code maxBytes}
-     * @throws IOException on a stream or file failure
+     * @throws IOException on a stream, file or timeout failure
      */
-    private static Optional<String> copyAndHash(InputStream body, Path target, long maxBytes) throws IOException {
+    private static Optional<String> copyAndHash(InputStream body, Path target, long maxBytes, long started,
+            Duration timeBound) throws IOException {
         var digest = sha256();
         var buffer = new byte[8192];
         long total = 0;
         try (var out = Files.newOutputStream(target, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
             int read;
             while ((read = body.read(buffer)) != -1) {
+                if (elapsed(started).compareTo(timeBound) >= 0) {
+                    throw new HttpTimeoutException("the transfer timed out");
+                }
                 total += read;
                 if (total > maxBytes) {
                     return Optional.empty();
                 }
                 digest.update(buffer, 0, read);
                 out.write(buffer, 0, read);
+            }
+            if (elapsed(started).compareTo(timeBound) >= 0) {
+                throw new HttpTimeoutException("the transfer timed out");
             }
         }
         return Optional.of(HexFormat.of().formatHex(digest.digest()));

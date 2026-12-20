@@ -51,7 +51,8 @@ import de.planmarshall.runtime.credentials.SecretStore;
 
 /**
  * The lookup of a newer release of an item's source on {@code kit check} (Kits § The Machine Registry, <em>Check</em>;
- * Credentials &amp; Enrolment § The Kit's Fetches): read-only, one request to the source's host, with the age of the
+ * Credentials &amp; Enrolment § The Kit's Fetches): read-only, one request to the source's host with a same-origin
+ * redirect followed at most once and no request to another host (a cross-origin redirect is refused), with the age of the
  * recorded pin; a failed lookup is {@code unreachable} or {@code malformed_response}, never "no newer release"; and the
  * credential rule of the source's origin applies unchanged.
  */
@@ -180,6 +181,35 @@ class ReleaseLookupTest {
                         "no credential is sent to another host"));
         verify(store);
         verify(otherStore);
+    }
+
+    @Test
+    @DisplayName("a cross-origin redirect is refused without a second request or a foreign credential")
+    void crossOriginRedirectIsRefused() throws Exception {
+        var path = "/" + word();
+        var otherHost = "localhost".equalsIgnoreCase(root.getHost()) ? "127.0.0.1" : "localhost";
+        var other = "https://" + otherHost + ":" + root.getPort() + "/" + word();
+        routing.on("GET", path, Routing.response(302, "", Map.of("Location", other)));
+        var secret = word();
+        var account = CredentialAccount.global("kit-" + word());
+        SecretStore store = createMock(SecretStore.class);
+        expect(store.get(account)).andReturn(Optional.of(secret));
+        replay(store);
+        var withEntry = new ReleaseLookup(
+                new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))),
+                sslContext, clock);
+
+        var result = withEntry.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+
+        var sent = server.takeRequest(2, TimeUnit.SECONDS);
+        assertAll("a cross-origin redirect is a failed lookup with no second request",
+                () -> assertInstanceOf(ReleaseLookup.Result.Failed.class, result,
+                        "the redirected lookup ends failed"),
+                () -> assertEquals(1, routing.requests().size(), "only the source host saw a request"),
+                () -> assertEquals(1, server.getRequestCount(), "the fixture saw only the initial request"),
+                () -> assertEquals("Bearer " + secret, header(sent, "Authorization"),
+                        "the source's request carries its entry's credential"));
+        verify(store);
     }
 
     @Test

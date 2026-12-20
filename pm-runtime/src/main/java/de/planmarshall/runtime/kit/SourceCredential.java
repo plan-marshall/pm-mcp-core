@@ -51,8 +51,11 @@ public final class SourceCredential {
         public Entry {
             Objects.requireNonNull(origin, "origin");
             Objects.requireNonNull(account, "account");
+            var path = origin.getRawPath();
             if (!"https".equalsIgnoreCase(origin.getScheme()) || origin.getHost() == null
-                    || origin.getRawUserInfo() != null) {
+                    || origin.getRawUserInfo() != null
+                    || path != null && !path.isEmpty() && !"/".equals(path)
+                    || origin.getRawQuery() != null || origin.getRawFragment() != null) {
                 throw new IllegalArgumentException("Not an HTTPS credential origin: " + origin);
             }
         }

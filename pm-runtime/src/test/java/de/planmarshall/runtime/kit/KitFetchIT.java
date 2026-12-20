@@ -9,6 +9,11 @@
  */
 package de.planmarshall.runtime.kit;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -31,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,6 +45,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import javax.net.ssl.SSLContext;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,7 +54,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.api.MachinePaths;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.testing.routing.Routing;
+import de.planmarshall.runtime.enrolment.EnrolmentWiring;
+import de.planmarshall.runtime.start.AuditChainVerification;
+import de.planmarshall.runtime.start.StartupSequence;
+import de.planmarshall.runtime.test.TestBases;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.worker.EndCause;
+import de.planmarshall.runtime.worker.PlanWorkerEnding;
 
 /**
  * The integration guard of {@code PM-WATCH-TOOL-30} for the archive source, with a recording fixture archive server
@@ -136,7 +156,6 @@ class KitFetchIT {
         var path = "/" + word();
         var latest = word();
         routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
-        var lookupDirectory = Files.createDirectory(intakeDirectory.resolve(word()));
 
         var result = lookup.lookup(new ReleaseLookup.Request(root.resolve(path), word(), now.minus(Duration.ofDays(3))));
 
@@ -149,13 +168,52 @@ class KitFetchIT {
                         "the lookup is a GET request"),
                 () -> assertEquals(path, routing.requests().getFirst().getTarget(),
                         "the lookup targets the source's path"),
-                () -> assertEquals(0, entries(lookupDirectory).length,
-                        "the lookup writes nothing"));
+                () -> assertEquals(0, entries(intakeDirectory).length,
+                        "the lookup writes nothing into the intake directory"));
     }
 
     @Test
-    @DisplayName("a runtime start, a plan run and an onboarding without a kit act make no request")
-    void noKitActMakesNoRequest() {
+    @DisplayName("a runtime start, a plan worker end and an onboarding without a kit act make no request")
+    void noKitActMakesNoRequest() throws Exception {
+        var runtimeBase = TestBases.create("pkrs");
+        try {
+            var paths = new MachinePaths(runtimeBase, MachinePaths.Os.current());
+            List<AuditEvent> events = new CopyOnWriteArrayList<>();
+            var outcome = new StartupSequence(paths, System.getProperty("user.name"), AuditChainVerification.NONE,
+                    events::add).run(new SecureRandom());
+            var ready = assertInstanceOf(StartupSequence.Outcome.Ready.class, outcome,
+                    "the runtime start steps reach the ready outcome");
+            try (var _ = ready.lock()) {
+                assertTrue(Files.exists(paths.runtimeToken()), "The runtime start wrote its token");
+            }
+        } finally {
+            TestBases.delete(runtimeBase);
+        }
+        var onboardingBase = TestBases.create("pkos");
+        try {
+            List<AuditEvent> events = new CopyOnWriteArrayList<>();
+            var wiring = new EnrolmentWiring(onboardingBase, events::add);
+            var generated = CoreGenerators.projectEnrolments().next();
+            var projectId = RuntimeGenerators.projectIds().next();
+            var enrolment = new ProjectEnrolment(projectId, generated.projectRoot(), generated.enrolledAt(), false,
+                    null, null, List.of(), List.of(), ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(),
+                    new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+            var enrolled = wiring.enrolments.enrol(enrolment, false);
+            assertEquals(projectId, enrolled.projectId(), "The onboarding enrolment is written unmodified");
+        } finally {
+            TestBases.delete(onboardingBase);
+        }
+        var planId = RuntimeGenerators.planIds().next();
+        PlanWorkerEnding.WorkerEnds workers = createMock(PlanWorkerEnding.WorkerEnds.class);
+        PlanWorkerEnding.JobCancels jobs = createMock(PlanWorkerEnding.JobCancels.class);
+        workers.end(planId, EndCause.PLAN_ENDED);
+        expectLastCall();
+        expect(jobs.cancel(planId, EndCause.PLAN_ENDED.cancelCause())).andReturn(0);
+        replay(workers, jobs);
+        var ended = new PlanWorkerEnding(workers, jobs)
+                .end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, now));
+        assertEquals(new WorkerEndPort.EndResult.Ended(0), ended, "The plan ending request has no job to cancel");
+        verify(workers, jobs);
         var mainClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("de.planmarshall.runtime");

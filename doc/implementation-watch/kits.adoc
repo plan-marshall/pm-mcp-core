@@ -79,7 +79,8 @@ supporting file; a text scan because `IngestionValidator`'s `commonmark` parser 
 bare address plain text and checks only `Link` nodes) and `IntakeVerdict` (a `clean` verdict with at least one span is
 `suspicious`, computed from the cleaned text on every call and never from a cached verdict, with the flag spans beside
 the screener's spans and never merged into them) are in `pm-runtime` package `runtime.kit` with `AbsoluteAddressScanTest`
-and `IntakeVerdictTest` (PLAN-KIT-03). The scan has no production caller until the intake driver exists (closure M2);
+and `IntakeVerdictTest` (PLAN-KIT-03). The scan has no caller outside `IntakeVerdict` until the intake driver exists
+(closure M2);
 the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake
 scenario tests and the `kit-item` corpus items are unit text and content of `plan-marshall-mcp`, owed outside with item
 18 (R24) and recorded in `doc/plans/owed-outside.adoc`.
@@ -113,7 +114,9 @@ origin rule `SourceCredential` over the recorded credential store (no new store;
 stripped at a cross-origin redirect), the caller guard `KitCallersArchTest` (only the kit package references the two
 fetchers) and the integration guard `KitFetchIT` against a recording fixture archive server are in `pm-runtime` package
 `runtime.kit` (PLAN-KIT-03, ADRs `runtime-guard/001`; the two classes are joined to
-`OutboundCallsArchTest.DESTINATION_CLASSES` by name, not to the exemption map). The git fetch of a pin, its destination
+`OutboundCallsArchTest.DESTINATION_CLASSES` by name, not to the exemption map). `KitFetchIT` exercises the startup
+steps, a plan's worker-ending request and a project's enrolment without a kit act and records that the fixture server
+saw no request. The git fetch of a pin, its destination
 class and the recording fixture git host half of the Guard remain owed to the providers epic
 (`pm-mcp-core-providers`). The intake driver that calls the fetchers, the `kit add`, `kit update` and `kit check` acts
 and their screens, and the registry stores the fetched item is recorded in are owed to `plan-marshall-mcp` and

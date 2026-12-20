@@ -55,7 +55,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's absolute-address flag route and intake units (item 18)
 |PLAN-KIT-03 deliverable 5 (R24; `PM-WATCH-TOOL-31`)
-|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no production caller.
+|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no caller outside `IntakeVerdict`.
 |`plan-marshall-mcp`
 |none
 

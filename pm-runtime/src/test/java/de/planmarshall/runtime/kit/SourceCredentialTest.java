@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -246,7 +247,10 @@ class SourceCredentialTest {
                 () -> assertTrue(credential.credentialFor(URI.create("http://a.example/x")).isEmpty(),
                         "cleartext is another origin"),
                 () -> assertTrue(credential.credentialFor(URI.create("https://b.example/x")).isEmpty(),
-                        "another host is another origin"));
+                        "another host is another origin"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new SourceCredential.Entry(URI.create("https://a.example/org"), account),
+                        "An entry with a path is not an origin"));
         verify(store);
     }
 }

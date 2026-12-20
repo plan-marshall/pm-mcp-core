@@ -105,6 +105,22 @@ class AbsoluteAddressScanTest {
                 Arguments.of("supporting file", SUPPORTING, "source=local-file"));
     }
 
+    @Test
+    @DisplayName("an absolute link destination is a span too; the scan decides nothing else")
+    void absoluteLinkDestinationIsASpan() {
+        var address = address();
+        var text = "Read [the guide](" + address + ") now";
+        Map<Path, String> files = Map.of(SKILL, text);
+
+        var spans = AbsoluteAddressScan.scan(files).get(SKILL);
+
+        assertAll("the scan returns the address span and leaves the link decision to level 1",
+                () -> assertEquals(1, spans.size(), "the absolute destination yields one span"),
+                () -> assertEquals(address, spans.get(0).matchedText(), "the matched text is the address"),
+                () -> assertEquals(text.indexOf(address), spans.get(0).offset(),
+                        "the span offset is the destination's start"));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("twinsWithoutAddress")
     @DisplayName("the matched twin without an address yields no span")

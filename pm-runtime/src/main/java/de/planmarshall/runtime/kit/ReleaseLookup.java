@@ -30,9 +30,11 @@ import de.planmarshall.core.profile.ProfileRefusal;
 
 /**
  * The lookup of a newer release of an item's source on {@code kit check} (Kits § The Machine Registry, <em>Check</em>;
- * Credentials &amp; Enrolment § The Kit's Fetches): read-only, one request to the source's host and nothing else,
- * sending only the request and writing nothing. It serves the release of an archive or release-asset source only; the
- * lookup of a commit of a git source is a bounded operation of kind {@code git} and belongs to the providers epic.
+ * Credentials &amp; Enrolment § The Kit's Fetches): read-only, one request to the source's host with a same-origin
+ * redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the
+ * request and writing nothing. It
+ * serves the release of an archive or release-asset source only; the lookup of a commit of a git source is a bounded
+ * operation of kind {@code git} and belongs to the providers epic.
  * <p>
  * A lookup that failed is {@link #UNREACHABLE} or {@link #MALFORMED_RESPONSE}, never "no newer release" (ADR-019). The
  * credential rule of the source's origin applies unchanged: the request carries the credential of the entry whose origin
@@ -198,6 +200,9 @@ public final class ReleaseLookup {
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return new Result.Failed(UNREACHABLE, "the lookup was interrupted");
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return new Result.Failed(UNREACHABLE,
+                    "the request could not be built: " + failure.getClass().getSimpleName());
         }
     }
 

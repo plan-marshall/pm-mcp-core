@@ -34,7 +34,7 @@ link:../pm-core/doc/adr/core-store/111-the-unenrolment-record-is-written-by-the-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-2[PM-ARCH-2]
 
-Implementation (of the "local, no telemetry" claim as the closed list of outbound calls: the static architecture rule over `pm-runtime` and `pm-core`; the integration test behind a recording test network that the same specification section names is not implemented): link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the primitive rule, the destination list, the exemption map and the allow-list)
+Implementation (of the "local, no telemetry" claim as the closed list of outbound calls: the static architecture rule over `pm-runtime` and `pm-core`; the integration test behind a recording test network that the same specification section names is not implemented, while the kit's archive half has its own recording fixture guard in `KitFetchIT`): link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the primitive rule, the destination list, the exemption map and the allow-list)
 
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (one control fixture per hazard, two positive controls, and the two symmetry tests that make each list load-bearing)
 
@@ -2897,7 +2897,7 @@ origin and send none across a cross-origin redirect. `AbsoluteAddressScan` retur
 followed by `://` with offset, length, matched text and reason `absolute_url` in prose, inline code, a fenced block of
 any language and a supporting file, and `IntakeVerdict` flags a `clean` verdict with a span suspicious, computing the
 flag from the cleaned text on every call and returning the flag spans beside the screener's spans. The scan has no
-production caller until the intake driver exists; the intake driver, the `kit add`, `kit update` and `kit check` acts
+caller outside `IntakeVerdict` until the intake driver exists; the intake driver, the `kit add`, `kit update` and `kit check` acts
 and their screens, the registry stores and the route of `kit-intake.screen` sending a `clean` verdict with a flag span
 to `kit-intake.suspicious` are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, and the git fetch of a pin to
 the providers epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
