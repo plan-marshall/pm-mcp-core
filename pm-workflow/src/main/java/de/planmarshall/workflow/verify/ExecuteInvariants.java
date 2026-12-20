@@ -17,6 +17,8 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.UnitType;
+import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
 import lombok.experimental.UtilityClass;
@@ -37,7 +39,10 @@ import lombok.experimental.UtilityClass;
  * and every transition from a state of an earlier phase into a state of phase {@code finalize} leaves an exit
  * barrier or a post-run-only route ({@code plan.return}, {@code outline.empty-harvest}), is the {@code adopt} lane's
  * {@code init.ready -> finalize.adopt-pr}, enters a fallback state, or is a transition of the default unit. The task
- * footprint check of a {@code submit} runs in the task's return evaluation, which Rule 1 binds.</li>
+ * footprint check of a {@code submit} runs in the task's return evaluation, which Rule 1 binds. The expanded call graph
+ * of the unit must hold the {@code phase-5-execute} phase: a plan or recipe replacement that omits it is refused, never
+ * excused by the early return; a composed {@code adopt} version is exempt because its lane prunes the execute phase by
+ * design. (<code>INV-FIN-4</code> likewise requires {@code phase-6-finalize}).</li>
  * <li>{@link InvariantId#INV_EXEC_3}: the envelope task states are the {@code job llm} states of Phase 5 with a
  * transition into {@code execute.evaluate-envelope-return}; there is at most one, it fans out to no list and no roles,
  * and every transition of it enters {@code execute.evaluate-envelope-return}; and the unit has no {@code job llm} state
@@ -113,12 +118,12 @@ final class ExecuteInvariants {
 
     private static void worktree(Context context) {
         var id = InvariantId.INV_EXEC_1;
-        var unguarded = Context.avoiding(context.graph(), context.unit().startingStates(), WORKTREE_INITS);
-        var referenceUnguarded = Context.avoiding(context.referenceGraph(), context.reference().startingStates(),
-                WORKTREE_INITS);
+        var unguarded = context.avoidingFrom(context.unit().startingStates(), WORKTREE_INITS);
+        var referenceUnguarded = context.referenceAvoidingFrom(context.reference().startingStates(), WORKTREE_INITS);
         for (var state : context.states()) {
-            if (WORKTREE_INITS.contains(state.id()) || !unguarded.contains(state.id())
-                    || referenceUnguarded.contains(state.id())) {
+            var key = context.keyOf(state);
+            if (WORKTREE_INITS.contains(state.id()) || !unguarded.contains(key)
+                    || referenceUnguarded.contains(key)) {
                 continue;
             }
             if (context.inPhase(state, CompiledInvariants.PHASE_EXECUTE) && needsWorktree(state)) {
@@ -133,7 +138,7 @@ final class ExecuteInvariants {
             if (!LOOP_BACK_OUTLINE.equals(edge.transition().outcomeName())) {
                 continue;
             }
-            var intoOutline = context.state(edge.transition().targetStateId())
+            var intoOutline = context.targetOf(edge)
                     .filter(target -> context.inPhase(target, PHASE_OUTLINE)).isPresent();
             if (!intoOutline) {
                 context.reportTransition(id, edge.source(), edge.transition(),
@@ -161,7 +166,7 @@ final class ExecuteInvariants {
     private static void footprintAndExit(Context context) {
         var id = InvariantId.INV_EXEC_2;
         for (var state : context.states()) {
-            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state.id()).orElse(""))) {
+            if (CompiledInvariants.GIT_UNIT.equals(context.ownerOf(state).orElse(""))) {
                 continue;
             }
             if (Context.primitiveId(state).filter(COMMIT_PRIMITIVE::equals).isPresent()) {
@@ -170,6 +175,13 @@ final class ExecuteInvariants {
             }
         }
         if (!context.expandedUnits().containsKey(Phase.EXECUTE.unitId())) {
+            var composedAdopt = context.composedInstance()
+                    && context.lane().filter(Lane.ADOPT.wireName()::equals).isPresent();
+            if (!composedAdopt && (context.reference().frontmatter().type() == UnitType.RECIPE
+                    || context.referenceExpandedUnits().containsKey(Phase.EXECUTE.unitId()))) {
+                context.reportUnit(id, "the expanded call graph has no '%s' phase, where the deliverable builds, the"
+                        .formatted(Phase.EXECUTE.unitId()) + " verify sweep and the exit barrier live");
+            }
             return;
         }
         context.requirePresent(id, DELIVERABLE_BUILD);
@@ -179,7 +191,7 @@ final class ExecuteInvariants {
         for (var edge : context.allEdges()) {
             var source = edge.source();
             var transition = edge.transition();
-            var target = context.state(transition.targetStateId());
+            var target = context.targetOf(edge);
             var entersPhaseSix = !AFTER_PHASE_FIVE.contains(context.phaseOf(source).orElse(""))
                     && target.filter(state -> context.inPhase(state, CompiledInvariants.PHASE_FINALIZE))
                     .isPresent();

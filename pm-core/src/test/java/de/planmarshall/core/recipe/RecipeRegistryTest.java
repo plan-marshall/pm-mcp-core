@@ -14,18 +14,24 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.recipe.RecipeDescriptor.DeliverableTemplate;
@@ -126,6 +132,43 @@ class RecipeRegistryTest {
     }
 
     @Test
+    @DisplayName("refuses a symlinked .marshall or recipes directory that leaves the checkout or machine base")
+    void refusesEscapingSymlink() throws Exception {
+        var outside = Files.createDirectories(temp.resolve("outside"));
+        write(outside.resolve("recipes"), "outside-recipe", null, "outside workflow");
+        var machineBase = Files.createDirectories(temp.resolve("symlink-machine"));
+        var projectLinkedMarshall = Files.createDirectories(temp.resolve("project-linked-marshall"));
+        Files.createSymbolicLink(projectLinkedMarshall.resolve(".marshall"), outside);
+        var projectLinkedRecipes = temp.resolve("project-linked-recipes");
+        Files.createDirectories(projectLinkedRecipes.resolve(".marshall"));
+        Files.createSymbolicLink(projectLinkedRecipes.resolve(RecipeRegistry.PROJECT_DIRECTORY),
+                outside.resolve("recipes"));
+        var machineLinkedRecipes = Files.createDirectories(temp.resolve("machine-linked-recipes"));
+        Files.createSymbolicLink(machineLinkedRecipes.resolve(RecipeRegistry.MACHINE_DIRECTORY),
+                outside.resolve("recipes"));
+        var noRecipes = List.<RecipeRegistry.CompiledRecipe>of();
+        var absentProject = temp.resolve("project-absent");
+
+        var linkedMarshall = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noRecipes, machineBase, projectLinkedMarshall),
+                "a symlinked .marshall leaving the checkout is refused");
+        var linkedRecipes = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noRecipes, machineBase, projectLinkedRecipes),
+                "a linked recipes directory is refused");
+        var linkedMachine = assertThrows(IllegalArgumentException.class,
+                () -> RecipeRegistry.of(noRecipes, machineLinkedRecipes, absentProject),
+                "a linked machine recipes directory is refused");
+
+        assertAll(
+                () -> assertTrue(linkedMarshall.getMessage().contains("refused"),
+                        "the .marshall link refusal names the refusal"),
+                () -> assertTrue(linkedRecipes.getMessage().contains("refused"),
+                        "the recipes link refusal names the refusal"),
+                () -> assertTrue(linkedMachine.getMessage().contains("refused"),
+                        "the machine recipes link refusal names the refusal"));
+    }
+
+    @Test
     @DisplayName("refuses a blank compiled workflow, a mismatched key and unreadable directories")
     void refusesMalformedRegistrySources() throws Exception {
         var blankDescriptor = descriptor("blank-workflow", null);
@@ -149,7 +192,6 @@ class RecipeRegistryTest {
         var notDirectory = assertThrows(IllegalArgumentException.class,
                 () -> RecipeRegistry.of(noCompiled, regularFileBase, fileProject),
                 "a recipe directory that is a regular file is refused");
-
         assertAll(
                 () -> assertTrue(blank.getMessage().contains("workflow"),
                         "the blank workflow refusal names the workflow"),
@@ -157,6 +199,40 @@ class RecipeRegistryTest {
                         "the key mismatch refusal names the declared key"),
                 () -> assertTrue(notDirectory.getMessage().contains("no readable directory"),
                         "the directory refusal names the unreadable directory"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("refuses a recipe root whose traversal is denied")
+    void refusesInaccessibleRecipeRoot() throws Exception {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                "POSIX file attributes are required");
+        var restrictedBase = Files.createDirectories(temp.resolve("restricted-base"));
+        Files.setPosixFilePermissions(restrictedBase, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeTrue(traversalDenied(restrictedBase), "filesystem permissions deny traversal");
+            var inaccessibleBase = restrictedBase.resolve("child");
+            var noCompiled = List.<CompiledRecipe>of();
+            var absentProject = temp.resolve("project-absent");
+            var inspectionFailure = assertThrows(IllegalArgumentException.class,
+                    () -> RecipeRegistry.of(noCompiled, inaccessibleBase, absentProject),
+                    "a root that cannot be inspected is refused");
+            assertTrue(inspectionFailure.getMessage().contains("restricted-base"),
+                    "the inspection refusal names the root");
+        } finally {
+            Files.setPosixFilePermissions(restrictedBase, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    private static boolean traversalDenied(Path directory) {
+        try (var listing = Files.list(directory)) {
+            listing.toList();
+            return false;
+        } catch (AccessDeniedException _) {
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     @Test
@@ -227,6 +303,23 @@ class RecipeRegistryTest {
                         "the refusal names the missing workflow"),
                 () -> assertTrue(missingDescriptor.getMessage().contains("descriptor"),
                         "the refusal names the missing descriptor"));
+    }
+
+    @Test
+    @DisplayName("a built-in's workflow is never resolved by level")
+    void builtInWorkflowNeverResolvedByLevel() throws Exception {
+        var machineBase = Files.createDirectories(temp.resolve("built-in-machine"));
+        var projectRoot = Files.createDirectories(temp.resolve("built-in-project"));
+        write(machineBase.resolve(RecipeRegistry.MACHINE_DIRECTORY), "machine-only", null, "machine workflow");
+        write(projectRoot.resolve(RecipeRegistry.PROJECT_DIRECTORY), "project-only", null, "project workflow");
+        var registry = RecipeRegistry.of(List.of(compiled("built-in", null)), machineBase, projectRoot);
+        var builtIn = registry.find("built-in").orElseThrow();
+
+        assertAll(
+                () -> assertEquals(Origin.COMPILED, builtIn.origin(),
+                        "the built-in workflow keeps the compiled origin"),
+                () -> assertEquals("compiled workflow built-in", builtIn.workflowText(),
+                        "the built-in workflow keeps the compiled text"));
     }
 
     @Test

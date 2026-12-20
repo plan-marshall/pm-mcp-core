@@ -2154,13 +2154,22 @@ Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-22[PM-WF-22]
 
 Implementation (the machine level of the designable workflow units and their level resolution: the `MACHINE` origin,
-the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the deferral of an
-absent copy, the machine origin in the instance header and the configuration rows with the level in force; the recipe
-places in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
-no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the designable set,
-the validation and dry-run, the catalogue, placing and removing, the short landing, the designer endpoints and the
-content of the built-in units and recipes):
+the machine unit store and loader, the one unit resolver over project, machine and compiled levels, the typed refused
+level, the deferral of an absent copy, the machine origin in the instance header and the configuration rows with the
+level in force; the closed designable set and its recipe verdict, the closed axis variant lists and `INV-AXIS-1`, the
+installed units read model in the project and machine scopes, the canonical unit-name grammar and its confinement and
+designable refusals at machine and project level, and the call-resolved graph keyed by unit and state; the recipe places
+in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
+no-route verifier rule; the recipe start logic and creation hand-over port. Not implemented here: the validation and
+dry-run, the catalogue, the placing and removing routes (their data and refusals are `UnitNames`), the short landing,
+the designer endpoints and the content of the built-in units and recipes):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DesignableUnits.java[DesignableUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.java[InstalledUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisVariants.java[AxisVariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java[CallGraphExpansion],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/store/MachineUnitStore.java[MachineUnitStore],
@@ -2170,20 +2179,35 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/RecipeStart
 link:../pm-core/src/main/java/de/planmarshall/core/spi/RecipePlanCreationPort.java[RecipePlanCreationPort]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitResolverTest.java[UnitResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java[DesignableUnitsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/InstalledUnitsTest.java[InstalledUnitsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/MachineOriginHeaderTest.java[MachineOriginHeaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RecipeCompositionTest.java[RecipeCompositionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RecipeRouteRefusalTest.java[RecipeRouteRefusalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/RecipeStartTest.java[RecipeStartTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/MachineUnitStoreTest.java[MachineUnitStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest]
 
 Documentation: link:../pm-core/doc/developer/core-recipe.adoc[Recipes Developer Guide],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_levels_and_the_unit_resolver[Workflow Units Developer Guide § The Levels and the Unit Resolver],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_designable_set[Workflow Units Developer Guide § The Designable Set],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_installed_units[Workflow Units Developer Guide § The Installed Units],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_compiled_invariants[Workflow Verification Developer Guide § Compiled Invariants],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],
 link:../pm-workflow/doc/developer/workflow-plan.adoc#_a_recipes_plan_instance[Plan Instance Developer Guide § A Recipe's Plan Instance],
 link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Workflow Primitive Developer Guide § The Recipe Start],
 link:../pm-workflow/doc/adr/workflow-unit/012-the-unit-resolves-by-level-in-loader-and-composition.adoc[ADR workflow-unit/012],
+link:../pm-workflow/doc/adr/workflow-unit/013-the-designable-units-are-one-closed-registry.adoc[ADR workflow-unit/013],
+link:../pm-workflow/doc/adr/workflow-unit/014-the-installed-units-read-the-resolver.adoc[ADR workflow-unit/014],
+link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015],
+link:../pm-workflow/doc/adr/workflow-unit/016-a-refused-level-is-a-typed-value.adoc[ADR workflow-unit/016],
+link:../pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR workflow-verify/033],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050],
 link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035],
 link:../pm-workflow/doc/adr/workflow-primitive/002-the-recipe-start-validates-parameters-and-hands-creation-over.adoc[ADR workflow-primitive/002]
 
@@ -2537,6 +2561,18 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessa
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/LandingMessageTest.java[LandingMessageTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_landing_message[Finalize Pipeline Developer Guide § The Landing Message],
 link:../pm-workflow/doc/adr/workflow-finalize/012-the-landing-message-facts-enter-as-values.adoc[ADR workflow-finalize/012]
+
+Implementation (the axis invariant `INV-AXIS-1` over the closed variant lists of the three plan behaviour axes: the
+shared lists `AxisVariants`, the checker `AxisInvariants` holding a landing variant to `git.commit_and_push` and the
+finalize order, a method variant to ordering and an asking variant to operator waits, the declaration bounds mapped to
+the invariant, matched controls over the three default variant fixtures): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisVariants.java[AxisVariants]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/DesignableUnitsTest.java[DesignableUnitsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050]
 
 [#PM-WF-26]
 === PM-WF-26: Machine Onboarding & the Machine Scope
@@ -3880,6 +3916,19 @@ Documentation: link:../pm-providers/pm-provider-ci/doc/developer/provider-ci.ado
 link:../pm-providers/pm-provider-ci/doc/adr/provider-ci/023-a-cut-read-is-incomplete-with-its-bound-and-never-whole.adoc[ADR provider-ci/023],
 link:../pm-providers/pm-provider-github/doc/adr/provider-github/001-a-granted-query-holds-no-scope-of-its-own.adoc[ADR provider-github/001]
 
+Implementation (the confinement of a directory or file saved from untrusted input at the workflow stores: the recipe
+registry confines `.marshall/recipes` and `<PM_MCP_BASE>/recipes` through `PathConfinement` after normalisation and link
+resolution, and `UnitNames` validates a canonical unit name and confines its target below `<PM_MCP_BASE>/workflows`,
+`<PM_MCP_BASE>/recipes`, `.marshall/config` or `.marshall/recipes` before any write or delete): link:../pm-core/src/main/java/de/planmarshall/core/recipe/RecipeRegistry.java[RecipeRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/recipe/RecipeRegistryTest.java[RecipeRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.java[UnitNamesTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
+link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
+
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
 
@@ -5207,19 +5256,27 @@ link:../pm-workflow/doc/adr/workflow-diagram/013-positioned-layout.adoc[ADR work
 
 Implementation (the compiled invariants of a project's or a plan instance's units, as far as `pm-workflow` carries them:
 `INV-GEN-1` compares a unit's inputs against its default unit's — the type, the optional form, the default, the fallback,
-an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-PLAN-1`
+an added or dropped input and the declaration order — and each difference is refused at the unit header; `INV-AXIS-1`
+holds an axis variant to the part it takes over (a landing variant to `git.commit_and_push` and the finalize order, a
+method variant to ordering, an asking variant to operator waits) and maps declaration bounds; the call-resolved graph
+keys every state, edge and owner by `<unit>/<state>` so equal local ids in two units stay separate; `INV-PLAN-1`
 requires `plan.qgate`'s presence and the remediation call of a `blocking` verdict, while its dominance clause over the
 plan phase is cut because the specification's own land lane reaches `execute.land` from `init` with no plan-phase state
 on the path, so no plan-phase state dominates every execute target (ADR workflow-verify/047, `PM-WATCH-DSL-53`)): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java[CompiledInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/CallGraphExpansion.java[CallGraphExpansion],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/AxisInvariants.java[AxisInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PlanInvariants.java[PlanInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/GeneralInvariants.java[GeneralInvariants]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest]
 (the `INV-GEN-1` input cases for the optional form, the default, the fallback, an added input and the reorder; the
-`INV-PLAN-1` rows), link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest]
+`INV-AXIS-1` refusing cases over the three axis variants; the `INV-PLAN-1` rows), link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DefaultPlanUnitTest.java[DefaultPlanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CallGraphExpansionTest.java[CallGraphExpansionTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification Developer Guide],
+link:../pm-workflow/doc/adr/workflow-verify/033-invariants-over-the-call-resolved-graph.adoc[ADR workflow-verify/033],
 link:../pm-workflow/doc/adr/workflow-verify/047-the-plan-entry-start-guard-is-cut-over-the-land-lane.adoc[ADR workflow-verify/047],
+link:../pm-workflow/doc/adr/workflow-verify/050-inv-axis-1-holds-an-axis-variant-to-the-part-it-takes-over.adoc[ADR workflow-verify/050],
 link:../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-53[Workflow DSL Implementation Watch, PM-WATCH-DSL-53]
 
 Implementation (the command and its settlement, as far as the library modules carry them and not yet wired into the runtime `pm-mcpd`: the engine runs every primitive as a `Command` with a fresh command id, the advance's correlation id and the provenance of the advance, and returns one `CommandSettlement` per run on the step of the advance, on the routed and on the raised exit; neither is persisted, the persisted command log is not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/spi/Command.java[Command],
@@ -5273,7 +5330,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyStep
 Documentation (the simplify step): link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[Finalize Pipeline Developer Guide § The Simplify Step],
 link:../pm-workflow/doc/adr/workflow-finalize/004-clone-candidates-are-evidence-never-findings.adoc[ADR workflow-finalize/004]
 
-Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/` and of the machine's units from `<PM_MCP_BASE>/workflows/` through the confined machine store, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, and `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
+Implementation (the project-owned units and the compiled invariants: the loader of the default units from a classpath root the assembly names, each unit loaded on its own — the plan unit calling its seven phase sub-workflows and the land lane, never a merged tree — and the loader of a project's units from `.marshall/config/` and of the machine's units from `<PM_MCP_BASE>/workflows/` through the confined machine store, which confines every path, bounds every unit file at 1048576 bytes, refuses an author equal to the reserved one after NFKC normalisation, removal of its format characters, stripping and case folding, refuses another DSL format, verifies Rules 1-12, the declarations within their compiled bounds, the finalize pipeline over the project roster, the thirty-one compiled invariants against the default unit of the same id (among them the remediation invariants over the six remediation units, without a spend unit, `INV-FIN-5`, which checks only that every path to the merge passes `finalize.merge-gate`, and `INV-AXIS-1` over the axis variants), the invariants of a composed plan over the call-resolved graph of its calls, and the binding of the project steps, and returns every verified unit or every finding with file and line, refusing the lifecycle with `config_invalid` and never falling back to a default unit; the finalize step descriptor and the validator of the pipeline rules; the parts of `INV-GEN-2`, `INV-GEN-4` and `INV-REM-6` that need runtime facts, the `work_performed` clause of the validator's rule 6, its rule 7, the write-time refusal of its rule 8, the reading of `workflow.json` and the enrolment for the project steps, and the check of the shipped default units are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java[DefaultUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java[ProjectUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java[MachineUnitLoader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],

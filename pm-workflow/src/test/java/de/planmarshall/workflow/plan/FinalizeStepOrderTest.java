@@ -60,14 +60,14 @@ class FinalizeStepOrderTest {
         return List.copyOf(roster);
     }
 
-    private static PlanInstanceComposer composerWithRoster(List<FinalizeStepDescriptor> roster) {
+    private static FixtureComposer composerWithRoster(List<FinalizeStepDescriptor> roster) {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(PlanFixtures.parse(PlanFixtures.TEMPLATE_FILE, PlanFixtures.read(PlanFixtures.TEMPLATE_FILE),
                 UnitOrigin.DEFAULT));
         PlanFixtures.subUnits().forEach(subUnit -> defaults.add(subUnit.definition()));
-        return new PlanInstanceComposer(PlanFixtures.context(), defaults, roster,
+        return new FixtureComposer(new PlanInstanceComposer(PlanFixtures.context(), defaults, roster,
                 ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
-                Clock.fixed(PlanFixtures.COMPOSED_AT, ZoneOffset.UTC));
+                Clock.fixed(PlanFixtures.COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /** @return the fixture's Phase 6 steps with the landing step at order 70 beside branch-cleanup */

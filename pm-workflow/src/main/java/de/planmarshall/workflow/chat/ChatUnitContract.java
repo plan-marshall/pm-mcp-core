@@ -26,7 +26,7 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.plan.PlanFacts;
+import de.planmarshall.workflow.unit.DesignableUnits;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -69,28 +69,12 @@ public class ChatUnitContract {
 
     private static final String SUBJECT = "subject";
 
-    // The unit identifiers workflow-dsl § Designable Workflow Units and Compiled Invariants makes designable;
-    // recipe workflows are designable by recipe key and are no unit identifier.
-    private static final Set<String> DESIGNED_UNITS;
-    private static final String REMEDIATION_PREFIX = "remediation.";
-
-    static {
-        var names = new LinkedHashSet<String>();
-        names.addAll(Phase.unitIds());
-        names.addAll(Set.of("land", "sanity-check", "git.commit_and_push", "replan", "adjudicate.decisions"));
-        for (var axis : PlanFacts.Axis.values()) {
-            names.addAll(axis.variants());
-        }
-        DESIGNED_UNITS = Set.copyOf(names);
-    }
-
     /**
      * @param unitId a unit identifier
      * @return whether the unit is designable and may be placed by a project or machine
      */
     public static boolean isDesignable(String unitId) {
-        Objects.requireNonNull(unitId, "unitId");
-        return DESIGNED_UNITS.contains(unitId) || unitId.startsWith(REMEDIATION_PREFIX);
+        return DesignableUnits.isDesignable(unitId);
     }
 
     /**

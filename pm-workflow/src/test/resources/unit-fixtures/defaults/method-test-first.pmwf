@@ -1,0 +1,31 @@
+---
+name: method.test-first
+description: The test-first method variant written for the invariant tests.
+type: subworkflow
+icon: workflow.default
+entry: main
+exit: done
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The test-first method variant of the fixture corpus: it only orders the plan's implementing and testing tasks,
+# written for the invariant and unit-loader tests.
+workflow method.test-first version 1 format 1
+scope subworkflow
+declare order = tests_first
+entry main -> method-test-first.order
+
+state method-test-first.order
+    auto test.proceed
+        done -> method-test-first.test-task
+
+state method-test-first.test-task
+    auto test.proceed
+        done -> method-test-first.implement-task
+
+state method-test-first.implement-task
+    auto test.proceed
+        done -> method-test-first.done
+
+state method-test-first.done terminal done success

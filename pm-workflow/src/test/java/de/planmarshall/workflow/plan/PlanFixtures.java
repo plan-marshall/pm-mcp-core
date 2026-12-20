@@ -234,25 +234,25 @@ final class PlanFixtures {
      * @param rules the composition rules
      * @return a composer whose default units are the template and its sub-units, over the test roster
      */
-    static PlanInstanceComposer composer(CompositionRules rules) {
+    static FixtureComposer composer(CompositionRules rules) {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(parse(TEMPLATE_FILE, read(TEMPLATE_FILE), UnitOrigin.DEFAULT));
         subUnits().forEach(subUnit -> defaults.add(subUnit.definition()));
-        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(), rules,
-                CompositionChecks.NONE, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+                rules, CompositionChecks.NONE, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**
      * @return a composer with the shipped composition rules
      */
-    static PlanInstanceComposer composer() {
+    static FixtureComposer composer() {
         return composer(((CompositionRules.Loaded) CompositionRules.shipped()).rules());
     }
 
     /**
      * @return a composer that evaluates no composition rule, for the cases about the binding of the axes alone
      */
-    static PlanInstanceComposer composerWithoutRules() {
+    static FixtureComposer composerWithoutRules() {
         return composer(((CompositionRules.Loaded) CompositionRules.parse(
                 "{\"format_version\": 1, \"revision\": \"t0\", \"rules\": []}".getBytes(StandardCharsets.UTF_8)))
                 .rules());
@@ -350,7 +350,7 @@ final class PlanFixtures {
      * @return a composer with the shipped composition rules whose default units are the passing units of the invariant
      *         fixtures, the merged plan unit of their seven phase files with both lanes among them
      */
-    static PlanInstanceComposer mergedComposer() {
+    static FixtureComposer mergedComposer() {
         return mergedComposer(((CompositionRules.Loaded) CompositionRules.shipped()).rules());
     }
 
@@ -359,19 +359,20 @@ final class PlanFixtures {
      * @param checks the role and skill ports of Rules 13 and 14
      * @return a composer over the plan unit of the invariant fixtures and its phase units
      */
-    static PlanInstanceComposer mergedComposer(CompositionRules rules, CompositionChecks checks) {
-        return new PlanInstanceComposer(context(), InvariantFixtures.passingUnits(UnitOrigin.DEFAULT).values(),
-                InvariantFixtures.defaultRoster(), rules, checks, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+    static FixtureComposer mergedComposer(CompositionRules rules, CompositionChecks checks) {
+        return new FixtureComposer(new PlanInstanceComposer(context(),
+                InvariantFixtures.passingUnits(UnitOrigin.DEFAULT).values(), InvariantFixtures.defaultRoster(),
+                rules, checks, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**
      * @param rules the composition rules
      * @return a composer over the plan unit of the invariant fixtures and its phase units
      */
-    static PlanInstanceComposer mergedComposer(CompositionRules rules) {
-        return new PlanInstanceComposer(context(), InvariantFixtures.passingUnits(UnitOrigin.DEFAULT).values(),
-                InvariantFixtures.defaultRoster(), rules, CompositionChecks.NONE,
-                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+    static FixtureComposer mergedComposer(CompositionRules rules) {
+        return new FixtureComposer(new PlanInstanceComposer(context(),
+                InvariantFixtures.passingUnits(UnitOrigin.DEFAULT).values(), InvariantFixtures.defaultRoster(),
+                rules, CompositionChecks.NONE, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**
@@ -429,7 +430,7 @@ final class PlanFixtures {
      * @return a composer with the shipped composition rules whose default units are the per-lane plan unit and the
      *         phase units it calls
      */
-    static PlanInstanceComposer perLaneComposer() {
+    static FixtureComposer perLaneComposer() {
         return perLaneComposer(((CompositionRules.Loaded) CompositionRules.shipped()).rules());
     }
 
@@ -437,12 +438,12 @@ final class PlanFixtures {
      * @param rules the composition rules
      * @return a composer over the per-lane plan unit and the phase units it calls
      */
-    static PlanInstanceComposer perLaneComposer(CompositionRules rules) {
+    static FixtureComposer perLaneComposer(CompositionRules rules) {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(parse(PER_LANE_FILE, read(PER_LANE_FILE), UnitOrigin.DEFAULT));
         phaseUnits().forEach(subUnit -> defaults.add(subUnit.definition()));
-        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(), rules,
-                CompositionChecks.NONE, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+                rules, CompositionChecks.NONE, Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**
@@ -656,15 +657,15 @@ final class PlanFixtures {
      * @return a composer whose default units are the template with the landing call and its sub-units, the three
      *         landing variants among them
      */
-    static PlanInstanceComposer landingComposer() {
+    static FixtureComposer landingComposer() {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(parse(TEMPLATE_FILE, read(TEMPLATE_FILE).replace(LANDING_AUTO, LANDING_CALL), UnitOrigin.DEFAULT));
         subUnits().forEach(subUnit -> defaults.add(subUnit.definition()));
         PlanFacts.Axis.LANDING.variants().forEach(variant -> defaults
                 .add(parse(variant.replace('.', '-') + ".pmwf", landingVariant(variant), UnitOrigin.DEFAULT)));
-        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
                 ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
-                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**
@@ -694,7 +695,7 @@ final class PlanFixtures {
     /**
      * @return a composer over the plain template and the merged landing variants
      */
-    static PlanInstanceComposer mergedLandingComposer() {
+    static FixtureComposer mergedLandingComposer() {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(parse(TEMPLATE_FILE, read(TEMPLATE_FILE), UnitOrigin.DEFAULT));
         subUnits().stream()
@@ -703,9 +704,9 @@ final class PlanFixtures {
                 .forEach(subUnit -> defaults.add(subUnit.definition()));
         PlanFacts.Axis.LANDING.variants().forEach(variant -> defaults
                 .add(parse(variant.replace('.', '-') + ".pmwf", mergedLandingVariant(variant), UnitOrigin.DEFAULT)));
-        return new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
+        return new FixtureComposer(new PlanInstanceComposer(context(), defaults, InvariantFixtures.defaultRoster(),
                 ((CompositionRules.Loaded) CompositionRules.shipped()).rules(), CompositionChecks.NONE,
-                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC));
+                Clock.fixed(COMPOSED_AT, ZoneOffset.UTC)));
     }
 
     /**

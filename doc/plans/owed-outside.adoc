@@ -1237,6 +1237,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (the git-blame adapter)
 |none
 
+|The assembly wiring of the unit levels, recipe registry and recipe start
+|PLAN-CL-63 deliverable 6(g) (landing of PLAN-CL-62)
+|The assembly builds `MachineUnitStore` and `MachineUnitLoader`, `ProjectUnitLoader` and `UnitResolver.of` from their loads and passes the resolver into `PlanInstanceComposer`; builds `RecipeRegistry.of` over the compiled, machine and project recipes; wires `RecipeStart` (the recipe choice, parameter validation and creation re-check) behind the start routes; and implements `RecipePlanCreationPort` over `CreateScopeSequence`. No production caller of these types exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The `DefaultTemplates` port change
 |PLAN-AR-22 deliverable 4(a)
 |The assembly's `VerifyNotResolvePipeline` construction over the changed `DefaultTemplates` port, which now returns `Optional<DefaultTemplates.DefaultTemplate>` carrying the template and its `release` or `machine` level; `RecordDefaultTemplates` takes the level for a machine-level record set.

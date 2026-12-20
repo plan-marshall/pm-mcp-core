@@ -232,7 +232,7 @@ final class GeneralInvariants {
     private static void waiverDataFlow(Context context) {
         var id = InvariantId.INV_GEN_2;
         for (var state : context.states()) {
-            var remediationUnit = context.ownerOf(state.id())
+            var remediationUnit = context.ownerOf(state)
                     .filter(owner -> owner.startsWith(CompiledInvariants.REMEDIATION_PREFIX)).isPresent();
             var waivedTerminal = Context.isTerminal(state)
                     && Context.reports(state, WAIVED);

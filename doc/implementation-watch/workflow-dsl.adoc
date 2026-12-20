@@ -316,22 +316,6 @@ of every phase with the plan unit's catalogue; a fixture whose `execute` call si
 `stepped_out` to the phase's own exit `hand_back` passes.
 Source:: design review.
 
-[#PM-WATCH-DSL-39]
-=== PM-WATCH-DSL-39: A project copy loosens an input
-
-Anchor:: link:../specification/workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL § Designable Workflow
-Units, Levels & Compiled Invariants] (`INV-GEN-1`), link:../specification/workflow-dsl/01-grammar.adoc#unit-frontmatter[Workflow DSL § Unit Frontmatter]
-
-Hazard:: A project's copy of a designable sub-workflow widens the domain of an input, drops one, or moves a default into
-the input of its own, so a call site written against the default unit binds a value the copy no longer admits, or the copy
-silently changes what the default does. The input is part of the interface a caller relies on, and the copy is resolved
-over the default without a warning.
-
-Guard:: `INV-GEN-1` refuses a project unit that changes an input's default or fallback, its optional form, or the order
-of the inputs, naming the input; matched control: a copy that only rewords an input's description passes.
-
-Source:: design review (PLAN-V2-04).
-
 [#PM-WATCH-DSL-44]
 === PM-WATCH-DSL-44: A reason becomes a route
 

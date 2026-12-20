@@ -250,7 +250,7 @@ final class RemediationInvariants {
             context.reportState(id, state, "the class of '%s' has no waivable gate, so it ends nothing waived"
                     .formatted(unitId));
         }
-        if (!reachable.contains(state.id())) {
+        if (!reachable.contains(context.keyOf(state))) {
             context.reportState(id, state, "the terminal '%s' is not reachable".formatted(state.id()));
         }
     }
@@ -294,7 +294,8 @@ final class RemediationInvariants {
 
     private static void noDeadEnd(Context context) {
         var id = InvariantId.INV_REM_2;
-        context.stateWithSuffix(DECIDE).ifPresent(decide -> context.graph().predecessors(decide.id()).stream()
+        context.stateWithSuffix(DECIDE).ifPresent(decide -> context.graph().predecessors(context.keyOf(decide)).stream()
+                .map(key -> context.stateByKey(key).map(StateNode::id).orElse(key))
                 .filter(source -> !hasSuffix(source, BUDGET_CHECK))
                 .forEach(source -> context.reportState(id, decide, "'%s' is entered from '%s', not only from '%s'"
                         .formatted(decide.id(), source, BUDGET_CHECK))));
@@ -467,7 +468,8 @@ final class RemediationInvariants {
      */
     private static boolean replanAdmitted(Context context, StateNode state, Set<String> afterMerge) {
         return context.inPhase(state, CompiledInvariants.PHASE_EXECUTE) && !state.id().startsWith("land.")
-                || context.inPhase(state, CompiledInvariants.PHASE_FINALIZE) && !afterMerge.contains(state.id());
+                || context.inPhase(state, CompiledInvariants.PHASE_FINALIZE)
+                        && !afterMerge.contains(context.keyOf(state));
     }
 
     /**
@@ -515,8 +517,9 @@ final class RemediationInvariants {
         if (Context.isTerminal(state)) {
             return reportsOneOf(state, accepted);
         }
-        var terminals = context.graph().forwardClosure(Set.of(target)).stream()
-                .map(context::state).flatMap(Optional::stream)
+        var key = context.keyFor(target);
+        var terminals = context.graph().forwardClosure(Set.of(key)).stream()
+                .map(context::stateByKey).flatMap(Optional::stream)
                 .filter(Context::isTerminal).toList();
         return !terminals.isEmpty() && terminals.stream().allMatch(terminal -> reportsOneOf(terminal, accepted));
     }
@@ -545,7 +548,7 @@ final class RemediationInvariants {
     private static Set<String> afterMerge(Context context) {
         var mergeTargets = context.allEdges().stream()
                 .filter(edge -> FinalizeInvariants.MERGED.equals(edge.transition().outcomeName()))
-                .map(edge -> edge.transition().targetStateId())
+                .map(CompiledInvariants.Edge::targetKey)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         return context.graph().forwardClosure(mergeTargets);
     }
@@ -590,7 +593,7 @@ final class RemediationInvariants {
         context.referenceStates()
                 .forEach(state -> Context.primitiveId(state).ifPresent(known::add));
         for (var state : context.states()) {
-            var remediationUnit = context.ownerOf(state.id())
+            var remediationUnit = context.ownerOf(state)
                     .filter(owner -> owner.startsWith(CompiledInvariants.REMEDIATION_PREFIX)).isPresent();
             Context.primitiveId(state).filter(primitive -> primitive.startsWith(CompiledInvariants.REMEDIATION_PREFIX))
                     .filter(primitive -> !remediationUnit || !known.contains(primitive))
@@ -650,8 +653,8 @@ final class RemediationInvariants {
                 // the evidence job
             }
             case StateBehavior.AutoStep _ -> {
-                var onCycle = context.graph().forwardClosure(context.graph().successors(gather.id()))
-                        .contains(gather.id());
+                var onCycle = context.graph().forwardClosure(context.graph().successors(context.keyOf(gather)))
+                        .contains(context.keyOf(gather));
                 if (onCycle) {
                     context.reportState(id, gather, "the auto state '%s' lies on a cycle of the unit".formatted(
                             gather.id()));
@@ -664,7 +667,8 @@ final class RemediationInvariants {
 
     private static void requireEntries(Context context, InvariantId id, String remedy, Set<String> admitted) {
         for (var state : Context.statesWithSuffix(context.unit(), remedy)) {
-            context.graph().predecessors(state.id()).stream()
+            context.graph().predecessors(context.keyOf(state)).stream()
+                    .map(key -> context.stateByKey(key).map(StateNode::id).orElse(key))
                     .filter(source -> admitted.stream().noneMatch(suffix -> hasSuffix(source, suffix)))
                     .forEach(source -> context.reportState(id, state, "the remedy state '%s' is entered from '%s',"
                             .formatted(state.id(), source) + " past '%s'".formatted(DECIDE)));

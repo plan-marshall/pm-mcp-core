@@ -106,8 +106,8 @@ final class InitInvariants {
         if (gate.isEmpty()) {
             return;
         }
-        var ungated = Context.avoiding(context.graph(), LaneEntryIds.LIGHT_ENTRY, LIGHT_PATH_ENDS);
-        if (ungated.contains(OutlineInvariants.GATE)) {
+        var ungated = context.avoidingFrom(List.of(LaneEntryIds.LIGHT_ENTRY), LIGHT_PATH_ENDS);
+        if (ungated.contains(context.keyOf(gate.get()))) {
             context.reportState(InvariantId.INV_INIT_2, gate.get(),
                     "a path from '%s' reaches '%s' without passing '%s'".formatted(LaneEntryIds.LIGHT_ENTRY,
                             OutlineInvariants.GATE, LaneEntryIds.LIGHT_GATE));

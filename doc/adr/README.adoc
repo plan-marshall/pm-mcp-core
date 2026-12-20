@@ -134,7 +134,7 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 * link:../../pm-workflow/doc/adr/workflow-scenario/[`pm-workflow/doc/adr/workflow-scenario/`]: the scenario replay harness.
 * link:../../pm-workflow/doc/adr/workflow-setup/[`pm-workflow/doc/adr/workflow-setup/`]: the setup gate, the start that consults it and the derivation of the setup run.
 * link:../../pm-workflow/doc/adr/workflow-task/[`pm-workflow/doc/adr/workflow-task/`]: the task protocol: the protocol decides and the runtime transports, the re-offer budget, the `agent_started` audit and the delivery record.
-* link:../../pm-workflow/doc/adr/workflow-unit/[`pm-workflow/doc/adr/workflow-unit/`]: the loaders of the default and the project-owned units.
+* link:../../pm-workflow/doc/adr/workflow-unit/[`pm-workflow/doc/adr/workflow-unit/`]: the loaders of the default, machine and project-owned units, the unit resolver, the designable registry, the installed units and the name confinement.
 * link:../../pm-workflow/doc/adr/workflow-verify/[`pm-workflow/doc/adr/workflow-verify/`]: the static verifier, the fuzzer, the compiled invariants and the declaration bounds.
 
 The README of each module links the ADR directories of its packages.
