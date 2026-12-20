@@ -1,0 +1,61 @@
+= ADR 005: The Adjudication Runs on the Engine with a Declared Vote Wait
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The unit `adjudicate.decisions` runs for every new question set before the set is delivered (State Catalogue § Unit
+`adjudicate.decisions`). Its states are pinned to the catalogue (`workflow-decision/001`): the check reads the
+declaration of each question's kind, one vote task is created per listed role other than the asking role, the unit
+ends when every vote task has ended or the vote-wait bound is reached, and a new revision after the operator answered
+_none fits_ is adjudicated again with the earlier votes not counted. The vote wait is the unit's declared
+`vote_wait_seconds`, bounded 60 to 1800, never a time chosen inside the engine; free-form role listing and vote facts
+belong to the pure engine logic, while task creation and queue task identities are the task protocol and the assembly's.
+
+== Decision
+
+`AdjudicationUnit` in `workflow.decision` holds the engine logic as pure functions over values:
+
+* `check(CheckInput)` reads the declarations of the set's kinds, applies `QuorumAvailability` and the calibration gate in
+  the specification's order (`kind_ask`, `quorum_invalid`, `calibration_failed`, `live_corrections`, `role_unavailable`,
+  `role_unqualified`, `below_score`), and on success returns one `VoteTaskPlan` per listed role other than the asking
+  role, covering the questions whose declaration lists it, with the entity key `vote-<question_set>-<role>` and the
+  set's revision. An empty plan (the asking role as the only listed role) lets the vote step complete at once;
+* a new revision produces its own plan at the new revision, so the caller creates new queue tasks and the old votes are
+  not part of the new revision;
+* `voteWaitSeconds(unit)` reads `vote_wait_seconds` from the unit's declarations and the compiled bounds; `voteWait`
+  counts the deadline from the set's creation;
+* `end(wait, tasks, now)` answers `WAITING`, `COLLECTED` when every task has ended, or `EXPIRED` when the deadline is
+  reached with open tasks, naming those tasks as missing votes. The tests pass a fixed clock.
+
+The calibration seam is the functional `CalibrationGate`; the compiled default treats every declaration as calibrated
+and `PLAN-CL-38` supplies the calibration record and live-corrections state.
+
+== Alternatives Considered
+
+Reading a wall clock or a timer inside the engine was rejected: the vote wait is the unit's declaration, and the
+specification requires tests on a test clock. Letting the asking role get a vote task was rejected: its vote is its
+recommendation with its confidence, taken without a task when the declaration lists it. Counting earlier revision votes
+for a re-adjudication after _none fits_ was rejected: the specification requires one new vote task per role on the new
+revision and excludes the earlier votes. Building the calibration state in this plan was rejected: it belongs to
+`PLAN-CL-38`; the gate keeps the check order open for it without a stubbed record.
+
+== Consequences
+
+`AdjudicationUnitTest` covers one task per role with its question coverage, the asking role excluded and the single-asker
+empty plan, the new revision after _none fits_, every check refusal and its declared order, the vote-wait bounds and
+the end on the last vote and on the bound with a missing vote. Task creation and the queue task identities stay the
+assembly's through the task protocol.
+
+== Source
+
+`PLAN-CL-37` deliverable 2; `doc/specification/model-work/10-decision-quorum.adoc` § The Adjudication, § Decision Rule;
+`doc/specification/state-catalogue/13-question-adjudication.adoc` § Unit `adjudicate.decisions`;
+`doc/specification/timeouts/01-job-budgets-and-waits.adoc` § Vote Wait.
