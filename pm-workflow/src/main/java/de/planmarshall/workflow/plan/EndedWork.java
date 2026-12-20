@@ -99,14 +99,40 @@ public final class EndedWork {
     }
 
     /**
+     * The key of the last delivered item: its end instant, kind and id, the sort key of the list.
+     *
+     * @param endedAt when the item ended
+     * @param kind    {@code plan} or {@code epic}
+     * @param id      the plan or epic id
+     * @since 0.1
+     */
+    public record Cursor(Instant endedAt, String kind, String id) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Cursor {
+            Objects.requireNonNull(endedAt, "endedAt");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(id, "id");
+        }
+
+        /**
+         * @param item an ended item
+         * @return the cursor key of that item
+         */
+        public static Cursor of(Item item) {
+            return new Cursor(item.endedAt(), item.kind(), item.id());
+        }
+    }
+
+    /**
      * One page of ended work.
      *
      * @param entries    the ended items of the page, newest first
-     * @param nextCursor the cursor for the next page
+     * @param nextCursor the cursor of the last delivered item; {@code null} when the page is empty
      * @param complete   whether the page reaches the end of the list
      * @since 0.1
      */
-    public record Page(List<Item> entries, long nextCursor, boolean complete) {
+    public record Page(List<Item> entries, @Nullable Cursor nextCursor, boolean complete) {
 
         /** Copies the entries. */
         public Page {
@@ -153,27 +179,38 @@ public final class EndedWork {
     }
 
     /**
-     * Answers one page of the ended items. The cursor is the number of items already delivered; the page returns the
-     * items after it. Because tombstoned items are absent from {@link #items(List, List)}, the cursor skips them.
+     * Answers one page of the ended items after the cursor key of the last delivered item: an end instant, kind and
+     * id. Items sorted before the cursor are already delivered; a tombstoned item is absent from the list and shifts no
+     * delivered key, so an item ending between pages is not repeated and a tombstone appearing between pages skips
+     * nothing.
      *
-     * @param items the ended items, newest first
-     * @param cursor how many items the client has seen; 0 for the whole list
+     * @param items  the ended items, newest first
+     * @param cursor the cursor of the last delivered item; {@code null} for the first page
      * @param limit  the largest number of items a page holds, at least 1
      * @return the page
-     * @throws IllegalArgumentException if the cursor is negative or the limit below 1
+     * @throws IllegalArgumentException if the limit is below 1
      */
-    public static Page page(List<Item> items, long cursor, int limit) {
+    public static Page page(List<Item> items, @Nullable Cursor cursor, int limit) {
         Objects.requireNonNull(items, "items");
-        if (cursor < 0) {
-            throw new IllegalArgumentException("The cursor is not negative: " + cursor);
-        }
         if (limit < 1) {
             throw new IllegalArgumentException("The page limit is at least 1: " + limit);
         }
-        var start = (int) Math.min(cursor, items.size());
-        var page = items.stream().skip(start).limit(limit).toList();
-        var next = cursor + page.size();
-        return new Page(page, next, next >= items.size());
+        var after = cursor == null ? items : items.stream().filter(item -> afterCursor(item, cursor)).toList();
+        var page = after.stream().limit(limit).toList();
+        var next = page.isEmpty() ? cursor : Cursor.of(page.getLast());
+        return new Page(page, next, page.size() == after.size());
+    }
+
+    private static boolean afterCursor(Item item, Cursor cursor) {
+        var byEnd = item.endedAt().compareTo(cursor.endedAt());
+        if (byEnd != 0) {
+            return byEnd < 0;
+        }
+        var byKind = item.kind().compareTo(cursor.kind());
+        if (byKind != 0) {
+            return byKind > 0;
+        }
+        return item.id().compareTo(cursor.id()) > 0;
     }
 
     /**

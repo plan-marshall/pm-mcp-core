@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -403,7 +404,7 @@ class PlanTimelineTest {
 
     private static String identity(PlanTimeline.Entry entry) {
         return entry.kind() + "|" + entry.nodeId() + "|" + entry.jobId() + "|" + entry.queueTaskId() + "|"
-                + entry.detail() + "|" + entry.reason() + "|" + entry.stepId() + "|" + entry.at();
+                + entry.detail() + "|" + entry.reason() + "|" + entry.stepId();
     }
 
     private static Map<String, Long> seqByIdentity(List<PlanTimeline.Entry> entries) {
@@ -415,11 +416,43 @@ class PlanTimelineTest {
     private static void assertHeldSeqsKept(Map<String, Long> baseSeq, PlanTimeline after) {
         var afterSeq = seqByIdentity(after.entries());
         for (var entry : baseSeq.entrySet()) {
-            if (!entry.getKey().startsWith("job|") && !entry.getKey().startsWith("queue_attempt|")) {
-                assertEquals(entry.getValue(), afterSeq.get(entry.getKey()),
-                        "an unchanged entry keeps its cursor after a late change");
-            }
+            assertEquals(entry.getValue(), afterSeq.get(entry.getKey()),
+                    "every entry keeps its cursor after a late change");
         }
+    }
+
+    @Test
+    @DisplayName("entries sharing an anchor microsecond and source keep log order and are each delivered once")
+    void sameAnchorSameSourceKeepLogOrderAndUniqueSequences() {
+        var first = WaitRow.builder().phase(MetricsRow.Phase.PHASE_5_EXECUTE).waitReason(WaitReason.BUILD)
+                .deliberate(false).durationMs(1L).startedAt(T0.plusSeconds(30)).build();
+        var second = WaitRow.builder().phase(MetricsRow.Phase.PHASE_5_EXECUTE).waitReason(WaitReason.BUILD)
+                .deliberate(false).durationMs(2L).startedAt(T0.plusSeconds(30)).build();
+
+        var timeline = PlanTimeline.of(outline(), List.of(), List.of(), List.of(), List.of(first, second), null,
+                null);
+        var entries = timeline.entries();
+
+        assertAll("same anchor and source entries keep log order with distinct sequences",
+                () -> assertEquals(2, entries.size(), "both entries are present"),
+                () -> assertNotEquals(entries.get(0).seq(), entries.get(1).seq(),
+                        "the tie ordinal is collision-free"),
+                () -> assertTrue(entries.get(0).seq() < entries.get(1).seq(),
+                        "the tie ordinal follows the log order"),
+                () -> assertEquals(entries, walk(timeline, 1),
+                        "the page boundary delivers each entry exactly once"));
+    }
+
+    private static List<PlanTimeline.Entry> walk(PlanTimeline timeline, int limit) {
+        var collected = new ArrayList<PlanTimeline.Entry>();
+        long cursor = 0;
+        PlanTimeline.Page page;
+        do {
+            page = timeline.page(cursor, limit);
+            collected.addAll(page.entries());
+            cursor = page.nextCursor();
+        } while (!page.complete());
+        return collected;
     }
 
     private static void assertAllEntriesWalkedOnce(PlanTimeline timeline) {

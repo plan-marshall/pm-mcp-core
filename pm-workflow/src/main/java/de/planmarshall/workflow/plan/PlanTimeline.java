@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -187,8 +188,9 @@ public final class PlanTimeline {
 
     private static List<Entry> numbered(List<Draft> drafts) {
         var keyed = new ArrayList<Keyed>();
+        var ordinals = new HashMap<Long, Integer>();
         for (var draft : drafts) {
-            keyed.add(new Keyed(seqOf(draft), draft.tie(), draft));
+            keyed.add(new Keyed(seqOf(draft, ordinals), draft.tie(), draft));
         }
         keyed.sort(Comparator.comparingLong(Keyed::seq).thenComparing(Keyed::tie));
         var entries = new ArrayList<Entry>(keyed.size());
@@ -215,9 +217,13 @@ public final class PlanTimeline {
         return List.copyOf(entries);
     }
 
-    private static long seqOf(Draft draft) {
+    private static long seqOf(Draft draft, Map<Long, Integer> ordinals) {
         var micros = draft.anchorAt().getEpochSecond() * 1_000_000L + draft.anchorAt().getNano() / 1000L;
-        var tie = Math.floorMod(draft.tie().hashCode(), 100);
+        var bucket = micros * 10L + draft.source();
+        var tie = ordinals.merge(bucket, 1, Integer::sum) - 1;
+        if (tie >= 100) {
+            throw new IllegalStateException("More than 100 timeline entries share an anchor and source: " + bucket);
+        }
         return micros * 1000L + draft.source() * 100L + tie;
     }
 

@@ -82,7 +82,7 @@ class EndedWorkTest {
         }
         var items = EndedWork.items(plans, List.of());
 
-        var first = EndedWork.page(items, 0, 2);
+        var first = EndedWork.page(items, null, 2);
         var second = EndedWork.page(items, first.nextCursor(), 2);
         var third = EndedWork.page(items, second.nextCursor(), 2);
 
@@ -96,6 +96,52 @@ class EndedWorkTest {
     }
 
     @Test
+    @DisplayName("an item that ends between two pages is not repeated before the cursor key")
+    void itemEndingBetweenPagesIsNotRepeated() {
+        var items = EndedWork.items(List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
+                plan("plan-b", "merged", T0.plusSeconds(20)),
+                plan("plan-c", "merged", T0.plusSeconds(30))), List.of());
+        var first = EndedWork.page(items, null, 2);
+        var inserted = new ArrayList<EndedWork.PlanEnd>();
+        inserted.add(plan("plan-new", "merged", T0.plusSeconds(40)));
+        inserted.add(plan("plan-a", "merged", T0.plusSeconds(10)));
+        inserted.add(plan("plan-b", "merged", T0.plusSeconds(20)));
+        inserted.add(plan("plan-c", "merged", T0.plusSeconds(30)));
+        var changed = EndedWork.items(inserted, List.of());
+
+        var second = EndedWork.page(changed, first.nextCursor(), 2);
+
+        assertAll("the cursor key does not repeat an item after an insertion at the front",
+                () -> assertEquals(List.of("plan-c", "plan-b"), first.entries().stream()
+                        .map(EndedWork.Item::id).toList(), "the first page is newest first"),
+                () -> assertEquals(List.of("plan-a"), second.entries().stream().map(EndedWork.Item::id).toList(),
+                        "the second page continues after the cursor key without repeating"));
+    }
+
+    @Test
+    @DisplayName("a tombstone appearing between pages skips no entry after the cursor key")
+    void tombstoneBetweenPagesSkipsNothing() {
+        var items = EndedWork.items(List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
+                plan("plan-b", "merged", T0.plusSeconds(20)),
+                plan("plan-c", "merged", T0.plusSeconds(30)),
+                plan("plan-d", "merged", T0.plusSeconds(40))), List.of());
+        var first = EndedWork.page(items, null, 2);
+        var withTombstone = EndedWork.items(List.of(
+                new EndedWork.PlanEnd("plan-a", "merged", T0.plusSeconds(10), true),
+                plan("plan-b", "merged", T0.plusSeconds(20)),
+                plan("plan-c", "merged", T0.plusSeconds(30)),
+                plan("plan-d", "merged", T0.plusSeconds(40))), List.of());
+
+        var second = EndedWork.page(withTombstone, first.nextCursor(), 2);
+
+        assertAll("a tombstone before the cursor key skips no later entry",
+                () -> assertEquals(List.of("plan-d", "plan-c"), first.entries().stream()
+                        .map(EndedWork.Item::id).toList(), "the first page is newest first"),
+                () -> assertEquals(List.of("plan-b"), second.entries().stream().map(EndedWork.Item::id).toList(),
+                        "the second page keeps plan-b after plan-a's tombstone"));
+    }
+
+    @Test
     @DisplayName("a tombstoned plan and epic are absent from every page and the cursor skips them")
     void tombstonedItemsAreAbsent() {
         var plans = List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
@@ -106,11 +152,13 @@ class EndedWorkTest {
 
         var items = EndedWork.items(plans, epics);
 
-        assertAll(
-                () -> assertEquals(List.of("epic-a", "plan-b", "plan-a"), items.stream().map(EndedWork.Item::id).toList(),
+        assertAll("a tombstoned plan and epic are absent from the list",
+                () -> assertEquals(List.of("epic-a", "plan-b", "plan-a"),
+                        items.stream().map(EndedWork.Item::id).toList(),
                         "a tombstoned plan and epic are absent from the list"),
-                () -> assertEquals(3L, EndedWork.page(items, 0, 10).nextCursor(),
-                        "the cursor counts only the listed items"));
+                () -> assertEquals(new EndedWork.Cursor(T0.plusSeconds(10), "plan", "plan-a"),
+                        EndedWork.page(items, null, 10).nextCursor(),
+                        "the cursor is the key of the last delivered item"));
     }
 
     @Test
@@ -173,7 +221,7 @@ class EndedWorkTest {
         var before = Files.list(base).map(path -> path.getFileName().toString()).sorted().toList();
 
         EndedWork.items(List.of(plan("plan-a", "merged", T0)), List.of(epic("epic-a", "completed", T0)));
-        EndedWork.page(EndedWork.items(List.of(plan("plan-a", "merged", T0)), List.of()), 0, 10);
+        EndedWork.page(EndedWork.items(List.of(plan("plan-a", "merged", T0)), List.of()), null, 10);
 
         assertEquals(before, Files.list(base).map(path -> path.getFileName().toString()).sorted().toList(),
                 "deriving ended work writes no file to the store");
