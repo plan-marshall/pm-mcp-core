@@ -34,6 +34,7 @@ import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreIntegrity;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 
 /**
@@ -106,15 +107,16 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
     public List<Candidate> list(String projectId, Instant at) {
         Objects.requireNonNull(at, "at");
         var store = new LessonStore(JournalScope.lessons(base, projectId));
-        var cutoff = cutoff(at);
-        List<LessonResolution> resolutions;
         try {
-            resolutions = store.list();
-        } catch (UncheckedIOException | IllegalArgumentException _) {
+            return candidates(store, cutoff(at));
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException _) {
             return List.of();
         }
+    }
+
+    private List<Candidate> candidates(LessonStore store, Instant cutoff) {
         var candidates = new ArrayList<Candidate>();
-        for (var resolution : resolutions) {
+        for (var resolution : store.list()) {
             select(resolution, cutoff)
                     .ifPresent(selected -> candidates.add(new Candidate(RETIRED_LESSON_BODY,
                             selected.lessonId().value(), evidence(selected))));
@@ -139,10 +141,10 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
         var swept = new ArrayList<String>();
         var skipped = new ArrayList<String>();
         try {
-            for (var candidate : list(projectId, at)) {
+            for (var candidate : candidates(store, cutoff)) {
                 sweepCandidate(store, scope, candidate, cutoff, at, swept, skipped);
             }
-        } catch (UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
             return new RecoveryStep.Outcome.Failed("retired lesson bodies not swept: "
                     + e.getClass().getSimpleName() + ": " + e.getMessage() + "; removed before the fault: "
                     + swept);

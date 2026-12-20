@@ -263,5 +263,23 @@ class StalledLessonsTest {
                             "the discriminator says root_absent"),
                     () -> assertFalse(population.storeScanned(), "the discriminator says not scanned"));
         }
+
+        @Test
+        @DisplayName("accompanies an empty result as root_unreadable when the lesson store path is not a directory")
+        void unreadableRootCarriesTheDiscriminator() throws IOException {
+            var projectStore = LockKey.projectStore(base, "project-" + CoreGenerators.lowerCaseWords(3, 10).next());
+            Files.createDirectories(projectStore);
+            var unreadableProject = projectStore.getFileName().toString();
+            Files.writeString(projectStore.resolve("lessons"), "not a directory");
+            var unreadableStore = new LessonStore(JournalScope.lessons(base, unreadableProject));
+
+            var population = StalledLessons.population(unreadableStore);
+
+            assertAll("the unreadable root",
+                    () -> assertTrue(population.entries().isEmpty(), "an unreadable root lists no entry"),
+                    () -> assertEquals(StoreResolution.ROOT_UNREADABLE, population.storeResolution(),
+                            "the discriminator says root_unreadable"),
+                    () -> assertFalse(population.storeScanned(), "the discriminator says not scanned"));
+        }
     }
 }

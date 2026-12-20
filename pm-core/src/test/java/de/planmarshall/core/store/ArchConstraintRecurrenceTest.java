@@ -55,8 +55,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The recurrence of an {@code arch-constraint} lesson and its quiet-window retirement (Store Schemas § Lesson Record,
- * arch-constraint Recurrence; PM-WATCH-STORE-34): an add with a matching active rule reinforces the lesson instead of
- * allocating one, and the operator's sweep retires the quiet lessons outside the window with the verdict
+ * arch-constraint Recurrence; PM-WATCH-STORE-34): an add with a matching active or upstream_pending rule reinforces
+ * the lesson instead of allocating one (a retired lesson is never reinforced), and the operator's sweep retires the
+ * quiet lessons outside the window with the verdict
  * {@code obsolete} while leaving a claimed lesson alone and reporting its state.
  * <p>
  * The quiet-window days, the boundary dates and the {@code operator} principal are the contract values; rules,

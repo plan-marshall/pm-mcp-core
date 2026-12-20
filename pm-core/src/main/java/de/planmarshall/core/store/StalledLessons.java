@@ -27,11 +27,12 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A stale claim is a claim of a lesson that resolves {@link LessonResolution.State#PRESENT_UNREADABLE} — the store
  * cannot tell from an unreadable file whether a plan holds the claim, and `LessonStore.claims()` reports those ids
- * separately — or a claim of a lesson that resolves {@link LessonResolution.State#FOUND} whose claiming plan has ended
- * (no status, or a terminal phase). A claimed lesson of a live plan is a healthy claim and is not listed; an
- * unclaimed lesson is not listed either. Each entry carries the claiming plan where it can be read and the raw file of
- * the lesson; a lesson whose file presence differs from its listing is reported by its own state
- * ({@code deleted_out_of_band} or {@code untracked}) and is never omitted or read as absent.
+ * separately — or a claim of a lesson that resolves {@link LessonResolution.State#FOUND} or
+ * {@link LessonResolution.State#EMPTY_SHELL} whose claiming plan has ended (no status, or a terminal phase). A claimed
+ * lesson of a live plan is a healthy claim and is not listed; an unclaimed lesson is not listed either. Each entry
+ * carries the claiming plan where it can be read and the raw file of the lesson; a lesson whose file presence differs
+ * from its listing is reported by its own state ({@code deleted_out_of_band} or {@code untracked}) and is never
+ * omitted or read as absent.
  * <p>
  * The store-resolution discriminator accompanies every result, zero results included: {@link StoreResolution#RESOLVED}
  * means the store was resolved and scanned, {@link StoreResolution#ROOT_ABSENT} that the lesson directory does not
@@ -123,26 +124,27 @@ public class StalledLessons {
     public static Population population(LessonStore store) {
         Objects.requireNonNull(store, "store");
         Path directory = store.directoryPath();
-        if (!Files.isDirectory(directory)) {
+        if (!Files.exists(directory)) {
             return new Population(List.of(), StoreResolution.ROOT_ABSENT, null);
         }
+        if (!Files.isDirectory(directory)) {
+            return new Population(List.of(), StoreResolution.ROOT_UNREADABLE,
+                    "the lesson store path is not a directory: " + directory);
+        }
         var entries = new ArrayList<Entry>();
-        var projectStore = directory.getParent();
-        var projectId = projectStore.getFileName().toString();
-        var base = projectStore.getParent().getParent();
-        DigestSidecar sidecar;
-        List<LessonResolution> resolutions;
         try {
-            sidecar = DigestSidecar.load(store.scope().sidecarFile());
-            resolutions = store.list();
+            var projectStore = directory.getParent();
+            var projectId = projectStore.getFileName().toString();
+            var base = projectStore.getParent().getParent();
+            var sidecar = DigestSidecar.load(store.scope().sidecarFile());
+            for (var resolution : store.list()) {
+                var entry = entryOf(resolution, base, projectId, sidecar);
+                if (entry != null) {
+                    entries.add(entry);
+                }
+            }
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException unreadable) {
             return new Population(List.of(), StoreResolution.ROOT_UNREADABLE, unreadable.getMessage());
-        }
-        for (var resolution : resolutions) {
-            var entry = entryOf(resolution, base, projectId, sidecar);
-            if (entry != null) {
-                entries.add(entry);
-            }
         }
         return new Population(List.copyOf(entries), StoreResolution.RESOLVED, null);
     }

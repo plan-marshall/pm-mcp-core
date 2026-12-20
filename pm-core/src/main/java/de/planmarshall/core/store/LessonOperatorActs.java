@@ -52,10 +52,11 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
  * {@code found}; before the repair, and whenever the lesson does not resolve found, the release is refused.</li>
  * </ul>
  * <p>
- * Each act returns a value, never an exception for a state the lesson is in. The acts write through the caller's
- * transaction of the lesson scope under its lock; the re-baseline of {@link #acceptEdit} is its own journaled
- * transaction through {@link ScopeIntegrity#rebaseline}, so the caller holds the lock and need not commit the
- * transaction it passed.
+ * Each act returns a {@link Refused} value for a state of the lesson it cannot act on; an unreadable store, a
+ * malformed path or non-UTF-8 bytes that cannot be kept verbatim as a body is refused with an exception. The acts
+ * write through the caller's transaction of the lesson scope under its lock; the re-baseline of {@link #acceptEdit} is
+ * its own journaled transaction through {@link ScopeIntegrity#rebaseline}, owing its audit record in the same
+ * transaction, so the caller holds the lock and need not commit the transaction it passed.
  *
  * @since 0.1
  */
@@ -180,13 +181,13 @@ public class LessonOperatorActs {
         }
         var preview = new EditPreview(lessonId, tampered.path(), tampered.recorded(), tampered.current());
         var verifications = ScopeIntegrity.rebaseline(transaction.lockTransaction(), store.scope(),
-                LessonStore.storePath(lessonId), transaction.auditSink());
+                LessonStore.storePath(lessonId), transaction.auditSink(),
+                write -> AuditEvent.lessonRebaselined(lessonId.value(), store.store(lessonId).toString(),
+                        tampered.recorded(), tampered.current(), write.recordId().value()));
         if (verifications.stream().anyMatch(JournalRecovery.InvariantViolation.class::isInstance)) {
             return new Refused(lessonId, resolution.state(), "the journal of the lesson store could not be rolled forward",
                     null);
         }
-        transaction.auditSink().append(AuditEvent.lessonRebaselined(lessonId.value(), store.store(lessonId).toString(),
-                tampered.recorded(), tampered.current(), transaction.recordId().value()));
         LOGGER.info(INFO.LESSON_EDIT_ACCEPTED, lessonId.value());
         var after = store.get(transaction, lessonId);
         return new Accepted(lessonId, after.state(), lessonOf(after), preview);

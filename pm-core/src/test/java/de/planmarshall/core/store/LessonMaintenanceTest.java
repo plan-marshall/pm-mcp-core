@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
 import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
@@ -53,8 +54,8 @@ import de.planmarshall.core.store.LessonResolution.Unavailable;
  * records one disposition per lesson keyed on the duplicate key, is a no-op on unchanged input and reports the
  * population delta without adopting it.
  * <p>
- * The verdicts, the two lesson ids at the fixed clock's hour and the stated statements are the contract; titles,
- * components, bodies, plan ids and the actor are generated.
+ * The verdicts and the fixed lesson ids at the fixed clock's hour are the contract; titles, components, bodies, plan
+ * ids, reasons and the actor are generated.
  */
 @EnableGeneratorController
 @DisplayName("Lesson maintenance")
@@ -234,6 +235,83 @@ class LessonMaintenanceTest {
                     () -> assertArrayEquals(firstBefore, Files.readAllBytes(pathOf(FIRST)),
                             "the merged lesson file stays unchanged"));
         }
+
+        @Test
+        @DisplayName("a merge of a flagged and an unflagged lesson keeps the untrusted mark")
+        void mergePropagatesTheUntrustedMark() {
+            inTransaction(write -> store.create(write, FIRST,
+                    LessonFixtures.newLesson().derivedFromUntrusted(true).build(), CLOCK));
+            create(INTO);
+
+            var outcome = inTransaction(write -> LessonMaintenance.merge(write, store, List.of(FIRST), INTO,
+                    LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor, NOW));
+
+            var merged = assertInstanceOf(Merged.class, outcome, "the merge of the flagged lesson takes effect");
+            assertAll("the untrusted mark",
+                    () -> assertTrue(read(INTO).frontMatter().derivedFromUntrusted(),
+                            "the merged lesson keeps the untrusted mark"),
+                    () -> assertEquals(INTO, merged.lessonId(), "the merge names the absorbing lesson"));
+        }
+
+        @Test
+        @DisplayName("refuses a retired lesson and changes nothing")
+        void retiredLessonRefused() throws Exception {
+            create(INTO);
+            create(FIRST);
+            inTransaction(write -> LessonMaintenance.retire(write, store, FIRST, Verdict.OBSOLETE,
+                    LessonFixtures.text(), null, null, actor, NOW));
+            var before = Files.readAllBytes(pathOf(FIRST));
+
+            var outcome = withoutCommit(write -> LessonMaintenance.merge(write, store, List.of(FIRST), INTO,
+                    LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor, NOW));
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the merge refuses the retired lesson");
+            assertAll("the retired refusal",
+                    () -> assertEquals(FIRST, refused.lessonId(), "the refusal names the retired lesson"),
+                    () -> assertEquals(LessonResolution.Refusal.RETIRED, refused.refusal(),
+                            "the refusal names the retired state"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(pathOf(FIRST)),
+                            "the retired lesson file is unchanged"));
+        }
+
+        @Test
+        @DisplayName("refuses malformed merge and retire requests before staging")
+        void malformedRequestsAreRefused() {
+            create(INTO);
+            create(FIRST);
+            var blank = " ";
+            withoutCommit(write -> {
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store, List.of(),
+                        INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor, NOW),
+                        "a merge with no ids is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(INTO), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false, actor,
+                        NOW), "a merge into itself is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(FIRST, FIRST), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false,
+                        actor, NOW), "a merge with a repeated id is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(FIRST), INTO, blank, List.of(LessonFixtures.source()), false, actor, NOW),
+                        "a merge with a blank body is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(FIRST), INTO, LessonFixtures.body(), List.of(), false, actor, NOW),
+                        "a merge with empty sources is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(FIRST), INTO, LessonFixtures.body(),
+                        List.of(new Source(Source.Kind.LESSON, "not-a-lesson", null)), false, actor, NOW),
+                        "a malformed lesson citation fails validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.merge(write, store,
+                        List.of(FIRST), INTO, LessonFixtures.body(), List.of(LessonFixtures.source()), false,
+                        blank, NOW), "a blank actor is refused by the validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.supersede(write, store, FIRST,
+                        FIRST, LessonFixtures.text(), actor, NOW),
+                        "a supersession into itself is refused by its validation");
+                assertThrows(IllegalArgumentException.class, () -> LessonMaintenance.retire(write, store, FIRST,
+                        Verdict.MERGED, LessonFixtures.text(), null, null, actor, NOW),
+                        "the merged verdict is refused by the retire validation");
+                return null;
+            });
+        }
     }
 
     @Nested
@@ -244,7 +322,7 @@ class LessonMaintenanceTest {
         @DisplayName("supersede retires with the verdict superseded and into naming the successor")
         void supersede() {
             create(FIRST);
-            var reason = "the successor states the same";
+            var reason = LessonFixtures.text();
 
             var outcome = inTransaction(write -> LessonMaintenance.supersede(write, store, FIRST, INTO,
                     reason, actor, NOW));
@@ -294,20 +372,21 @@ class LessonMaintenanceTest {
             claim(FIRST);
             var before = Files.readAllBytes(pathOf(FIRST));
 
+            var reason = LessonFixtures.text();
             var supersede = withoutCommit(write -> {
-                var result = LessonMaintenance.supersede(write, store, FIRST, INTO, "reason", actor, NOW);
+                var result = LessonMaintenance.supersede(write, store, FIRST, INTO, reason, actor, NOW);
                 assertTrue(write.targetPaths().isEmpty(), "a refused supersession stages no target");
                 return result;
             });
             var retire = withoutCommit(write -> {
-                var result = LessonMaintenance.retire(write, store, FIRST, Verdict.OBSOLETE, "reason", null, null,
+                var result = LessonMaintenance.retire(write, store, FIRST, Verdict.OBSOLETE, reason, null, null,
                         actor, NOW);
                 assertTrue(write.targetPaths().isEmpty(), "a refused retirement stages no target");
                 return result;
             });
             var missing = new LessonId("2026-11-02-09-088");
             var absent = withoutCommit(write -> LessonMaintenance.retire(write, store, missing, Verdict.OBSOLETE,
-                    "reason", null, null, actor, NOW));
+                    reason, null, null, actor, NOW));
 
             var supersedeUnavailable = assertInstanceOf(Unavailable.class, supersede, "supersede is refused");
             var retireUnavailable = assertInstanceOf(Unavailable.class, retire,
@@ -400,10 +479,19 @@ class LessonMaintenanceTest {
         var second = LessonFixtures.frontMatterBuilder().component(component).title(title.toLowerCase()).build();
         var other = LessonFixtures.frontMatterBuilder().component(component + LessonFixtures.text()).title(title)
                 .build();
+        var rule = LessonFixtures.text();
+        var archFirst = LessonFixtures.frontMatterBuilder().component(component).category(Category.ARCH_CONSTRAINT)
+                .rule(rule.toUpperCase()).title(LessonFixtures.text()).build();
+        var archSecond = LessonFixtures.frontMatterBuilder().component(component).category(Category.ARCH_CONSTRAINT)
+                .rule(rule).title(LessonFixtures.text()).build();
 
         assertAll("the duplicate key",
                 () -> assertEquals(LessonMaintenance.duplicateKey(first), LessonMaintenance.duplicateKey(second),
                         "case and whitespace normalise to one key"),
-                () -> assertNotEquals(LessonMaintenance.duplicateKey(first), LessonMaintenance.duplicateKey(other), "a different component is a different key"));
+                () -> assertNotEquals(LessonMaintenance.duplicateKey(first), LessonMaintenance.duplicateKey(other),
+                        "a different component is a different key"),
+                () -> assertEquals(LessonMaintenance.duplicateKey(archFirst),
+                        LessonMaintenance.duplicateKey(archSecond),
+                        "an arch-constraint key uses the normalised rule"));
     }
 }

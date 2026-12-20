@@ -274,7 +274,7 @@ public class ArchConstraintRecurrence {
     }
 
     /**
-     * The add reinforced an active {@code arch-constraint} lesson.
+     * The add reinforced an {@code active} or {@code upstream_pending} {@code arch-constraint} lesson.
      *
      * @param lessonId the reinforced lesson
      * @param lesson   the lesson as it is recorded after the reinforcement

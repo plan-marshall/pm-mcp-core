@@ -199,11 +199,19 @@ class LessonOperatorActsTest {
             assertAll("the audit record",
                     () -> assertEquals(LESSON_ID.value(), event.get().details().get(AuditEvent.DETAIL_LESSON_ID),
                             "the audit record names the lesson"),
+                    () -> assertEquals(recorded.size(), event.get().details().get(AuditEvent.DETAIL_RECORDED_SIZE),
+                            "the audit record carries the recorded size"),
+                    () -> assertEquals(recorded.sha256(),
+                            event.get().details().get(AuditEvent.DETAIL_RECORDED_SHA256),
+                            "the audit record carries the recorded digest"),
                     () -> assertEquals(current.size(), event.get().details().get(AuditEvent.DETAIL_CURRENT_SIZE),
                             "the audit record carries the current size"),
                     () -> assertEquals(current.sha256(),
                             event.get().details().get(AuditEvent.DETAIL_CURRENT_SHA256),
-                            "the audit record carries the current digest"));
+                            "the audit record carries the current digest"),
+                    () -> assertEquals(pathOf(LESSON_ID).toString(),
+                            event.get().details().get(AuditEvent.DETAIL_STORE),
+                            "the audit record names the lesson store"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                     INFO.LESSON_EDIT_ACCEPTED.resolveIdentifierString());
         }
@@ -235,7 +243,7 @@ class LessonOperatorActsTest {
         @DisplayName("keeps the original bytes verbatim as the body and writes the minimal valid front matter")
         void retirementKeepsTheOriginalBytesVerbatim() throws Exception {
             create(LESSON_ID);
-            var original = "# Legacy lesson\n\n" + LessonFixtures.body();
+            var original = "# " + LessonFixtures.text() + "\n\n" + LessonFixtures.body();
             Files.write(pathOf(LESSON_ID), bytesOf(original));
             rebaseline(LESSON_ID);
             var verdict = Verdict.OBSOLETE;
@@ -300,12 +308,27 @@ class LessonOperatorActsTest {
         @DisplayName("requires the covering clause and input of completely_covered")
         void completelyCoveredRequiresItsMembers() throws Exception {
             create(LESSON_ID);
-            Files.write(pathOf(LESSON_ID), bytesOf("# No front matter\n"));
+            Files.write(pathOf(LESSON_ID), bytesOf("# " + LessonFixtures.text() + "\n"));
             rebaseline(LESSON_ID);
 
             assertThrows(IllegalArgumentException.class, () -> withoutCommit(write -> LessonOperatorActs
                     .retireUnreadable(write, store, LESSON_ID, Verdict.COMPLETELY_COVERED, LessonFixtures.text(), null,
                             null, actor, NOW)), "completely_covered requires its clause and input");
+        }
+
+        @Test
+        @DisplayName("refuses non-UTF-8 bytes that cannot be kept verbatim as a body")
+        void nonUtf8BytesAreRefused() throws Exception {
+            create(LESSON_ID);
+            var invalid = new byte[] { (byte) 0xFF, (byte) 0xFE, (byte) 0xFD };
+            Files.write(pathOf(LESSON_ID), invalid);
+            rebaseline(LESSON_ID);
+
+            assertThrows(IllegalArgumentException.class, () -> withoutCommit(write -> LessonOperatorActs
+                    .retireUnreadable(write, store, LESSON_ID, Verdict.OBSOLETE, LessonFixtures.text(), null, null,
+                            actor, NOW)), "non-UTF-8 unreadable bytes are refused for the body");
+            assertArrayEquals(invalid, Files.readAllBytes(pathOf(LESSON_ID)),
+                    "the refused non-UTF-8 file stays unchanged");
         }
     }
 
@@ -320,7 +343,7 @@ class LessonOperatorActsTest {
             run(write -> store.claim(write, LESSON_ID, plan, NOW));
             var claimed = read(LESSON_ID);
             var claimedBytes = LessonCodec.encode(claimed);
-            var corrupt = "# Not a lesson header\n";
+            var corrupt = "# " + LessonFixtures.text() + "\n";
             Files.write(pathOf(LESSON_ID), bytesOf(corrupt));
             rebaseline(LESSON_ID);
 

@@ -53,8 +53,8 @@ unchanged input and reports the population delta without adopting it.
 
 * `LessonMaintenance.Merged` reports the revised lesson and the retired merged lessons; `LessonResolution.Outcome`
   carries the supersede and retire outcomes with the store's refusal vocabulary.
-* A refusal leaves no target staged and every lesson file unchanged; the duplicate key is the one definition shared
-  with `UpstreamRelease`.
+* A refusal leaves no target staged and every lesson file unchanged; the duplicate key uses the one normalisation of
+  `UpstreamRelease.normalise` that the upstream release's duplicate key shares.
 * The operator verb and the recipe unit remain owed outside; the store logic is framework-free.
 
 == Source

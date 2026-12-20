@@ -16,9 +16,11 @@ import java.nio.file.LinkOption;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockTransaction;
@@ -223,7 +225,32 @@ public class ScopeIntegrity {
      */
     public static List<Verification> rebaseline(LockTransaction transaction, JournalScope scope, String relativePath,
             AuditSink auditSink) {
+        return rebaseline(transaction, scope, relativePath, auditSink, write -> null);
+    }
+
+    /**
+     * Re-records the digest of one store as it is now, through the journal of the scope, and owes one audit record in
+     * the same journaled transaction, called with the write transaction so the record can carry its own id; this is
+     * how an edit of a store outside a transaction is accepted with its audit record durable before or with the
+     * re-baseline.
+     *
+     * @param transaction  a transaction that holds the key of the scope
+     * @param scope        the scope
+     * @param relativePath the store, relative to the path base of the scope
+     * @param auditSink    where the records of the recovery and the transaction are handed over
+     * @param owed         the audit record to owe in the re-baseline transaction, or {@code null} for none
+     * @return {@link #verifyAll} of the scope after the re-baseline; the {@link InvariantViolation} of the recovery
+     *         alone if it could not roll a journal forward, and then nothing was re-recorded
+     * @throws InternalFaultException   if the transaction does not hold the key of the scope; nothing was touched then
+     * @throws IllegalArgumentException if the store does not exist, or is no store a transaction of the scope writes;
+     *                                  nothing was journaled then
+     * @throws StoreRefusal             if the journal or the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException     if a file of the scope cannot be read or written
+     */
+    public static List<Verification> rebaseline(LockTransaction transaction, JournalScope scope, String relativePath,
+            AuditSink auditSink, Function<ScopeTransaction, @Nullable AuditEvent> owed) {
         Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(owed, "owed");
         var store = scope.resolveWithoutLinks(relativePath);
         if (JournalRecovery.recover(transaction, scope, auditSink) instanceof InvariantViolation violation) {
             return List.of(violation);
@@ -232,6 +259,10 @@ public class ScopeIntegrity {
                 "Store '%s' does not exist; there is no digest to re-record".formatted(relativePath)));
         var write = ScopeTransaction.open(transaction, scope, auditSink, Clock.systemUTC());
         write.replace(relativePath, content);
+        var event = owed.apply(write);
+        if (event != null) {
+            write.owe(event);
+        }
         write.commit();
         return verifyAll(transaction, scope, auditSink);
     }

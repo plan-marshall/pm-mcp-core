@@ -763,8 +763,8 @@ Guard:: Scenario over a plan whose findings store holds one `github_pr` comment 
 writes a lesson with `derived_from_untrusted: true`; a body revision by the lesson review that reads no untrusted text
 keeps it `true`; choosing it at a start passes level 1 and the screener, and with a screener verdict `suspicious` the
 start waits in `source-lesson.flagged`. Matched controls: a lesson of a plan whose facts held no untrusted text is
-`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true` (the `lesson-lifecycle`
-package).
+`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true`
+(`LessonMaintenance.merge`).
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized
 web page and reused in every later session).
 

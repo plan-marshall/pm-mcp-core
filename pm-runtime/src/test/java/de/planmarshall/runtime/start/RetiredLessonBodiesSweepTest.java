@@ -279,6 +279,21 @@ class RetiredLessonBodiesSweepTest {
     }
 
     @Test
+    @DisplayName("reports an unreadable lesson store as a failed outcome")
+    void unreadableStoreFails() throws Exception {
+        var retired = createActive();
+        retire(retired, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
+        Files.writeString(lessons.sidecarFile(), "not a digest sidecar");
+
+        var outcome = sweep.run(projectId, now);
+
+        var failed = assertInstanceOf(RecoveryStep.Outcome.Failed.class, outcome,
+                "the unreadable store fails the step");
+        assertTrue(failed.reason().startsWith("retired lesson bodies not swept"),
+                "the failure report names the sweep step");
+    }
+
+    @Test
     @DisplayName("the listing names exactly the bodies the run removes")
     void listingNamesExactlyTheRemovedBodies() {
         var first = createActive();
