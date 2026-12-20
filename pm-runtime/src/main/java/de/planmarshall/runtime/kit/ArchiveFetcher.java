@@ -303,36 +303,8 @@ public final class ArchiveFetcher {
                     "the redirect target is not a valid HTTPS URL"));
         }
         try (var handler = handler(current, bound)) {
-            var request = handler.requestBuilder().uri(current)
-                    .timeout(bound)
-                    .header(USER_AGENT_HEADER, USER_AGENT);
-            if (firstHop) {
-                credential.credentialFor(current)
-                        .ifPresent(secret -> request.header(AUTHORIZATION, "Bearer " + secret));
-            }
-            request.GET();
-            var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
-            if (answer.statusCode() < 200 || answer.statusCode() >= 300) {
-                closeQuietly(answer.body());
-                return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
-                        "the source answered HTTP " + answer.statusCode()));
-            }
-            try (var body = answer.body()) {
-                var bodyBound = remaining(remote.limits().timeBound(), started);
-                if (bodyBound.isEmpty()) {
-                    return AttemptOutcome.done(timedOut());
-                }
-                var digest = copyAndHash(body, temporary, remote.limits().maxBytes(), bodyBound.get());
-                if (digest.isEmpty()) {
-                    return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.TOO_LARGE,
-                            "the body exceeds the size bound"));
-                }
-                if (!digest.get().equalsIgnoreCase(remote.expectedSha256())) {
-                    return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.DIGEST_MISMATCH,
-                            "the archive's SHA-256 differs from the expected one"));
-                }
-            }
-            return AttemptOutcome.done(placeArchive(temporary, destinationDirectory.resolve(archiveName(current))));
+            return AttemptOutcome.done(execute(remote, current, firstHop, handler, destinationDirectory, temporary,
+                    started, bound));
         } catch (RedirectNotAllowedException refusal) {
             if (refusal.getReason() == RedirectRefusal.CROSS_ORIGIN
                     && validatedHttps(refusal.getTo())) {
@@ -356,6 +328,40 @@ public final class ArchiveFetcher {
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
                     "the request could not be built: " + failure.getClass().getSimpleName()));
         }
+    }
+
+    private Result execute(Source.Remote remote, URI current, boolean firstHop, HttpHandler handler,
+            Path destinationDirectory, Path temporary, long started, Duration bound)
+            throws IOException, InterruptedException {
+        var request = handler.requestBuilder().uri(current)
+                .timeout(bound)
+                .header(USER_AGENT_HEADER, USER_AGENT);
+        if (firstHop) {
+            credential.credentialFor(current)
+                    .ifPresent(secret -> request.header(AUTHORIZATION, "Bearer " + secret));
+        }
+        request.GET();
+        var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+        if (answer.statusCode() < 200 || answer.statusCode() >= 300) {
+            closeQuietly(answer.body());
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the source answered HTTP " + answer.statusCode());
+        }
+        try (var body = answer.body()) {
+            var bodyBound = remaining(remote.limits().timeBound(), started);
+            if (bodyBound.isEmpty()) {
+                return timedOut();
+            }
+            var digest = copyAndHash(body, temporary, remote.limits().maxBytes(), bodyBound.get());
+            if (digest.isEmpty()) {
+                return new Result.Refused(ArchiveFetchRefusal.TOO_LARGE, "the body exceeds the size bound");
+            }
+            if (!digest.get().equalsIgnoreCase(remote.expectedSha256())) {
+                return new Result.Refused(ArchiveFetchRefusal.DIGEST_MISMATCH,
+                        "the archive's SHA-256 differs from the expected one");
+            }
+        }
+        return placeArchive(temporary, destinationDirectory.resolve(archiveName(current)));
     }
 
     private static Result timedOut() {
