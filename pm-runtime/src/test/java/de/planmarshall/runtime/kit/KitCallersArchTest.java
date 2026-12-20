@@ -41,7 +41,8 @@ class KitCallersArchTest {
 
     private static final String KIT_PACKAGE = "de.planmarshall.runtime.kit";
 
-    private static final List<String> CALLED_TYPES = List.of(ArchiveFetcher.class.getName());
+    private static final List<String> CALLED_TYPES = List.of(ArchiveFetcher.class.getName(),
+            ReleaseLookup.class.getName());
 
     private static final ArchCondition<JavaClass> ONLY_THE_KIT_PACKAGE_CALLS = new ArchCondition<>(
             "be referenced only by the kit's operator-act path") {
@@ -75,7 +76,8 @@ class KitCallersArchTest {
     @Test
     @DisplayName("no main class outside the kit package references the kit fetcher")
     void noMainCallerOutsideKit() {
-        assertTrue(mainClasses.contain(ArchiveFetcher.class), "The import contains the kit fetcher");
+        assertTrue(mainClasses.contain(ArchiveFetcher.class) && mainClasses.contain(ReleaseLookup.class),
+                "The import contains both kit classes");
 
         var result = classes().should(ONLY_THE_KIT_PACKAGE_CALLS).evaluate(mainClasses);
 

@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.kit.fixtures;
 
 import de.planmarshall.runtime.kit.ArchiveFetcher;
+import de.planmarshall.runtime.kit.ReleaseLookup;
 import de.planmarshall.runtime.kit.SourceCredential;
 
 /**
@@ -26,5 +27,12 @@ public final class IntakeCallerFixture {
      */
     public static ArchiveFetcher fetcher() {
         return new ArchiveFetcher(SourceCredential.none());
+    }
+
+    /**
+     * @return a release lookup as the intake's operator-act path would construct it
+     */
+    public static ReleaseLookup lookup() {
+        return new ReleaseLookup(SourceCredential.none());
     }
 }
