@@ -1,0 +1,255 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.envelope;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.workflow.envelope.EnvelopePacker.PackedEnvelope;
+import de.planmarshall.workflow.envelope.EnvelopePacker.PlannedTaskSummary;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
+/**
+ * The allocation of the next envelope at {@code execute.envelope-ready}: the packer over the runnable plan tasks in
+ * dependency order, one envelope per chain segment, a remediation task allocated into a new envelope after the chain
+ * tail.
+ * <p>
+ * The allocator reads the plan task records (the dependency order and the runnable selection are
+ * {@link PlanTaskRecord#runnableTasks}), packs each segment with {@link EnvelopePacker} under the budget and numbers
+ * the resulting envelopes after the highest envelope id already assigned to a plan task. Every plan task is placed in
+ * exactly one envelope: a task that already carries an envelope id is never allocated again, and a task appears in one
+ * packed envelope only. An empty runnable set ends the phase's loop. The allocator declares no submit-link port;
+ * {@code PLAN-CL-47} and {@code PLAN-CL-48} extend the submit path directly in this module.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class EnvelopeAllocator {
+
+    private static final Pattern ENVELOPE_ID = Pattern.compile("^envelope-([0-9]+)$");
+    private static final String DEFAULT_MODULE = "plan";
+    private static final String DEFAULT_ROLE = "implement";
+
+    /**
+     * Where a plan task lands: the module the task targets and the role that serves it.
+     *
+     * @param moduleId the module the task targets
+     * @param role     the role that serves the task
+     * @since 0.1
+     */
+    public record TaskPlacement(String moduleId, String role) {
+
+        /**
+         * @param moduleId the module the task targets
+         * @param role     the role that serves the task
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public TaskPlacement {
+            Objects.requireNonNull(moduleId, "moduleId");
+            Objects.requireNonNull(role, "role");
+        }
+    }
+
+    /**
+     * The allocation result.
+     *
+     * @param envelopes    the packed envelopes in order
+     * @param endsPhaseLoop whether the runnable set is empty, which ends the phase's envelope loop
+     * @since 0.1
+     */
+    @Builder
+    public record Allocation(List<PackedEnvelope> envelopes, boolean endsPhaseLoop) {
+
+        /**
+         * @param envelopes     the packed envelopes
+         * @param endsPhaseLoop whether the loop ends
+         */
+        public Allocation {
+            envelopes = List.copyOf(Objects.requireNonNull(envelopes, "envelopes"));
+        }
+    }
+
+    /**
+     * Allocates the next envelopes from the runnable plan tasks not yet in an envelope.
+     *
+     * @param tasks              the plan task records
+     * @param budgetTokens       the per-envelope budget in tokens
+     * @param placements         the module and role of each task by task id; the defaults {@code plan} and
+     *                           {@code implement} apply to a task without a placement
+     * @param remediationTaskIds the ids of the remediation tasks
+     * @return the allocation; an empty runnable set ends the phase's loop
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the graph is corrupt or the budget is not positive
+     */
+    public static Allocation allocate(List<PlanTaskRecord> tasks, long budgetTokens,
+            Map<String, TaskPlacement> placements, Set<String> remediationTaskIds) {
+        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(placements, "placements");
+        Objects.requireNonNull(remediationTaskIds, "remediationTaskIds");
+        if (budgetTokens <= 0) {
+            throw new IllegalArgumentException("The envelope budget must be positive: " + budgetTokens);
+        }
+        var ordered = PlanTaskRecord.topologicalOrder(tasks);
+        var chainTails = EnvelopeReturn.chainTails(ordered);
+        var runnable = ordered.stream()
+                .filter(task -> task.status() == PlanTaskRecord.Status.PENDING)
+                .filter(task -> task.envelopeId() == null)
+                .filter(task -> !blocked(ordered, task))
+                .toList();
+        if (runnable.isEmpty()) {
+            return Allocation.builder().envelopes(List.of()).endsPhaseLoop(true).build();
+        }
+        var segments = new ArrayList<List<PlanTaskRecord>>();
+        var current = new ArrayList<PlanTaskRecord>();
+        PlanTaskRecord previous = null;
+        for (var task : runnable) {
+            var startsNew = previous == null
+                    || chainTails.contains(previous.taskId())
+                    || remediationTaskIds.contains(task.taskId()) != remediationTaskIds.contains(previous.taskId());
+            if (startsNew && !current.isEmpty()) {
+                segments.add(current);
+                current = new ArrayList<>();
+            }
+            current.add(task);
+            previous = task;
+        }
+        if (!current.isEmpty()) {
+            segments.add(current);
+        }
+        var next = nextEnvelopeNumber(ordered);
+        var envelopes = new ArrayList<PackedEnvelope>();
+        for (var segment : segments) {
+            var summaries = segment.stream().map(task -> summary(task, placements, budgetTokens)).toList();
+            for (var packed : EnvelopePacker.packEnvelopes(summaries, budgetTokens)) {
+                envelopes.add(relabel(packed, next++));
+            }
+        }
+        return Allocation.builder().envelopes(envelopes).endsPhaseLoop(false).build();
+    }
+
+    /**
+     * @param tasks the plan task records
+     * @param envelopeId the envelope id to read
+     * @return the tasks of the envelope, or empty when none carries the id
+     */
+    public static List<PlanTaskRecord> tasksOfEnvelope(List<PlanTaskRecord> tasks, String envelopeId) {
+        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(envelopeId, "envelopeId");
+        return tasks.stream().filter(task -> envelopeId.equals(task.envelopeId())).toList();
+    }
+
+    private static boolean blocked(List<PlanTaskRecord> ordered, PlanTaskRecord task) {
+        if (task.dependsOn().isEmpty()) {
+            return false;
+        }
+        var byId = new LinkedHashMap<String, PlanTaskRecord>();
+        ordered.forEach(entry -> byId.put(entry.taskId(), entry));
+        var seen = new HashSet<String>();
+        var stack = new ArrayList<>(task.dependsOn());
+        while (!stack.isEmpty()) {
+            var dependency = stack.removeLast();
+            if (!seen.add(dependency)) {
+                continue;
+            }
+            var record = byId.get(dependency);
+            if (record == null) {
+                return true;
+            }
+            if (record.status() == PlanTaskRecord.Status.INFEASIBLE
+                    || record.status() == PlanTaskRecord.Status.REMOVED) {
+                return true;
+            }
+            stack.addAll(record.dependsOn());
+        }
+        return false;
+    }
+
+    private static int nextEnvelopeNumber(List<PlanTaskRecord> tasks) {
+        var highest = 0;
+        for (var task : tasks) {
+            var envelopeId = task.envelopeId();
+            if (envelopeId == null) {
+                continue;
+            }
+            var matcher = ENVELOPE_ID.matcher(envelopeId);
+            if (matcher.matches()) {
+                highest = Math.max(highest, Integer.parseInt(matcher.group(1)));
+            }
+        }
+        return highest + 1;
+    }
+
+    private static PlannedTaskSummary summary(PlanTaskRecord task, Map<String, TaskPlacement> placements,
+            long budgetTokens) {
+        var placement = placements.getOrDefault(task.taskId(), new TaskPlacement(DEFAULT_MODULE, DEFAULT_ROLE));
+        var costSize = task.costSize() == null ? CostSize.M
+                : CostSize.valueOf(task.costSize().name());
+        var predicted = task.predictedCostTokens() == null
+                ? SizeTokenTable.COMPILED_DEFAULTS.tokensFor(costSize)
+                : task.predictedCostTokens();
+        if (predicted == 0 && budgetTokens > 0) {
+            predicted = SizeTokenTable.COMPILED_DEFAULTS.tokensFor(costSize);
+        }
+        return PlannedTaskSummary.builder()
+                .taskId(task.taskId())
+                .moduleId(placement.moduleId())
+                .role(placement.role())
+                .skillUris(Set.copyOf(task.skills()))
+                .costSize(costSize)
+                .predictedCostTokens(predicted)
+                .dependsOnTaskIds(task.dependsOn())
+                .build();
+    }
+
+    private static PackedEnvelope relabel(PackedEnvelope envelope, int number) {
+        return PackedEnvelope.builder()
+                .envelopeId("envelope-" + number)
+                .moduleId(envelope.moduleId())
+                .role(envelope.role())
+                .taskIds(envelope.taskIds())
+                .unionSkillUris(envelope.unionSkillUris())
+                .totalPredictedCostTokens(envelope.totalPredictedCostTokens())
+                .build();
+    }
+
+    /**
+     * @param allocation an allocation
+     * @return the assigned envelope id of each task, in envelope order
+     */
+    public static Map<String, String> envelopeByTask(Allocation allocation) {
+        Objects.requireNonNull(allocation, "allocation");
+        var byTask = new LinkedHashMap<String, String>();
+        for (var envelope : allocation.envelopes()) {
+            for (var taskId : envelope.taskIds()) {
+                byTask.put(taskId, envelope.envelopeId());
+            }
+        }
+        return Map.copyOf(byTask);
+    }
+
+    /**
+     * @param envelopes packed envelopes
+     * @param taskId    a task id
+     * @return the number of envelopes that name the task
+     */
+    public static long occurrences(List<PackedEnvelope> envelopes, String taskId) {
+        Objects.requireNonNull(envelopes, "envelopes");
+        Objects.requireNonNull(taskId, "taskId");
+        return envelopes.stream().filter(envelope -> envelope.taskIds().contains(taskId)).count();
+    }
+}
