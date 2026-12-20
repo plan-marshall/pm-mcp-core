@@ -201,6 +201,13 @@ final class DesignerFixtures {
         return RoleSetLoader.load(RoleSets.of(shipped));
     }
 
+    /**
+     * @return an effective role set with one shipped role
+     */
+    static RoleSet singleRole() {
+        return RoleSetLoader.load(RoleSets.of(Map.of("worker", new RoleSets.ShippedRole(roleJson("worker", "writer")))));
+    }
+
     private static byte[] roleJson(String name, String roleClass) {
         return """
                 {"format_version":1,"name":"%s","description":"A role written for the designer tests.",

@@ -11,9 +11,11 @@ package de.planmarshall.workflow.dsl;
 
 /**
  * The closed table of the grammar keywords and clauses of the workflow language (Workflow DSL § Grammar): one entry
- * per statement or clause keyword with a template of its source form. The parser reads its statement keywords from
- * this table where it keeps a keyword constant, and the process designer's catalogue generates the keyword building
- * blocks from {@link #values()}, so the catalogue and the parser offer the same vocabulary.
+ * per designer-facing statement or clause keyword with a template of its source form. The parser reads its statement
+ * keyword constants from this table; its switch dispatch matches the same keyword text as compile-time literals
+ * because Java switch labels require constants. The process designer's catalogue generates the keyword building blocks
+ * from {@link #values()}, and every offered template is validated through the parser and verifier, so the catalogue
+ * offers exactly what validation accepts.
  * <p>
  * A template contains the clause keyword and its placeholders in braces; the catalogue substitutes the values the
  * running assembly supplies (a primitive id, a role name, an entry) for the placeholders.

@@ -121,8 +121,6 @@ public final class WorkflowParser {
     private static final String KEYWORD_LINK = GrammarClause.LINK.keyword();
     private static final String KEYWORD_STATE = GrammarClause.STATE.keyword();
     private static final String KEYWORD_LIST = "list";
-    private static final String KEYWORD_INT = "int";
-    private static final String KEYWORD_ENUM = "enum";
     private static final String KEYWORD_EACH = GrammarClause.EACH.keyword();
     private static final String KEYWORD_NOT = GrammarClause.NOT.keyword();
     private static final String KEYWORD_MIGRATE = GrammarClause.MIGRATE.keyword();
@@ -133,6 +131,15 @@ public final class WorkflowParser {
     private static final String KEYWORD_FILLS = GrammarClause.FILLS.keyword();
     private static final String KEYWORD_ASK = GrammarClause.ASK.keyword();
     private static final String KEYWORD_FRESH = GrammarClause.FRESH.keyword();
+    private static final String KEYWORD_AUTO = GrammarClause.AUTO.keyword();
+    private static final String KEYWORD_JOB = GrammarClause.JOB.keyword();
+    private static final String KEYWORD_CALL = GrammarClause.CALL.keyword();
+    private static final String KEYWORD_DO = GrammarClause.DO.keyword();
+    private static final String KEYWORD_DEPENDS_ON_CONFIG = GrammarClause.DEPENDS_ON_CONFIG.keyword();
+    private static final String KEYWORD_AND = GrammarClause.AND.keyword();
+    private static final String KEYWORD_OR = GrammarClause.OR.keyword();
+    private static final String KEYWORD_DERIVED_FROM = GrammarClause.DERIVED_FROM.keyword();
+    private static final String KEYWORD_LLM = GrammarClause.LLM.keyword();
 
     private static final String EXPECTED_BUT_FOUND = "expected %s but found '%s'";
     private static final String EXPECTED_BUT_UNIT_ENDS = "expected %s but the unit ends";
@@ -162,8 +169,8 @@ public final class WorkflowParser {
             .map(QuestionRecord.QuestionClass::wireName)
             .collect(Collectors.toUnmodifiableSet());
 
-    private static final Set<String> BODY_KEYWORDS = Set.of("auto", "job", KEYWORD_COMPOSITE_JOB, "call",
-            KEYWORD_QUESTION, KEYWORD_LINK);
+    private static final Set<String> BODY_KEYWORDS = Set.of(KEYWORD_AUTO, KEYWORD_JOB, KEYWORD_COMPOSITE_JOB,
+            KEYWORD_CALL, KEYWORD_QUESTION, KEYWORD_LINK);
 
     private static final Pattern PARAM_NAME = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SEGMENT = Pattern.compile("[a-z][a-z0-9-]*");
@@ -291,7 +298,7 @@ public final class WorkflowParser {
      * derives from nothing.
      */
     private Map<String, Integer> parseDerivedFrom(LineCursor header, String id, UnitOrigin origin) {
-        if (!header.hasNext() || !header.peek().is("derived_from")) {
+        if (!header.hasNext() || !header.peek().is(KEYWORD_DERIVED_FROM)) {
             return Map.of();
         }
         var keyword = header.next("the keyword 'derived_from'");
@@ -486,7 +493,7 @@ public final class WorkflowParser {
     private StateBehavior parseJob() {
         var line = nextLine();
         var keyword = line.next("'job' or 'composite_job'");
-        if (keyword.is("job") && line.hasNext() && line.peek().is("llm") && !line.peekIs(1, DOT)) {
+        if (keyword.is(KEYWORD_JOB) && line.hasNext() && line.peek().is(KEYWORD_LLM) && !line.peekIs(1, DOT)) {
             return parseModelJob(line);
         }
         var primitive = primitiveId(line);
@@ -495,7 +502,7 @@ public final class WorkflowParser {
     }
 
     private StateBehavior parseModelJob(LineCursor line) {
-        line.expect("llm");
+        line.expect(KEYWORD_LLM);
         var entityKind = checkedIdentifier(line, "an entity kind");
         line.expect("role");
         @Nullable String roleName = null;
@@ -620,7 +627,7 @@ public final class WorkflowParser {
         }
         line.expectEnd();
         @Nullable GuardSpec guard = nextStatementIs(KEYWORD_GUARD) ? parseGuard() : null;
-        var action = statement("do", "the 'do <primitive>' action of the link");
+        var action = statement(KEYWORD_DO, "the 'do <primitive>' action of the link");
         var primitive = primitiveId(action);
         action.expectEnd();
         return new LinkSpec(relation, idPattern.toString(), form, params, guard,
@@ -642,7 +649,7 @@ public final class WorkflowParser {
         var expr = guardExpr(line, 0);
         line.expectEnd();
         var keys = new ArrayList<String>();
-        if (nextStatementIs("depends_on_config")) {
+        if (nextStatementIs(KEYWORD_DEPENDS_ON_CONFIG)) {
             var config = nextLine();
             config.next("the keyword 'depends_on_config'");
             config.expect(OPEN_BRACKET);
@@ -657,7 +664,7 @@ public final class WorkflowParser {
 
     private GuardExpr guardExpr(LineCursor line, int depth) {
         var left = guardTerm(line, depth);
-        while (line.consumeIf("or")) {
+        while (line.consumeIf(KEYWORD_OR)) {
             left = new GuardExpr.Or(left, guardTerm(line, depth));
         }
         return left;
@@ -665,7 +672,7 @@ public final class WorkflowParser {
 
     private GuardExpr guardTerm(LineCursor line, int depth) {
         var left = guardFactor(line, depth);
-        while (line.consumeIf("and")) {
+        while (line.consumeIf(KEYWORD_AND)) {
             left = new GuardExpr.And(left, guardFactor(line, depth));
         }
         return left;

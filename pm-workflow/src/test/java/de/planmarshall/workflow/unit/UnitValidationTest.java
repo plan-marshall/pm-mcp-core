@@ -351,7 +351,9 @@ class UnitValidationTest {
             Files.createDirectories(projectRoot.resolve(".marshall/config"));
             Files.writeString(temp.resolve("status.json"), "the status fixture");
             Files.writeString(projectRoot.resolve(".marshall/config/replan.pmwf"), "the unit fixture");
-            var before = snapshot(temp);
+            var root = Path.of("").toAbsolutePath();
+            var beforeRoot = snapshot(root);
+            var beforeTemp = snapshot(temp);
             var environment = DesignerFixtures.project(projectRoot.toString(), DesignerFixtures.resolver());
 
             var result = UnitValidation.validate(DesignerFixtures.validationRequest("replan", replanText(),
@@ -359,13 +361,16 @@ class UnitValidationTest {
 
             assertAll(
                     () -> assertTrue(result.valid(), "the validated unit has no finding"),
-                    () -> assertEquals(before, snapshot(temp), "the store snapshot is unchanged"));
+                    () -> assertEquals(beforeRoot, snapshot(root), "the worktree snapshot is unchanged"),
+                    () -> assertEquals(beforeTemp, snapshot(temp), "the store snapshot is unchanged"));
         }
 
         private static Map<String, String> snapshot(Path root) throws IOException {
             var entries = new LinkedHashMap<String, String>();
             try (Stream<Path> paths = Files.walk(root)) {
-                for (var path : paths.filter(Files::isRegularFile).sorted().toList()) {
+                for (var path : paths.filter(Files::isRegularFile)
+                        .filter(candidate -> !root.relativize(candidate).startsWith("target"))
+                        .sorted().toList()) {
                     entries.put(root.relativize(path).toString(), digest(Files.readAllBytes(path)));
                 }
             }

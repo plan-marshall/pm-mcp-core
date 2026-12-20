@@ -373,16 +373,16 @@ public class BuildingBlockCatalogue {
      *
      * @param keyword     the clause keyword
      * @param description what the clause writes
-     * @param template    the concrete source template derived from the assembly's registries
+     * @param template    the concrete source template derived from the assembly's registries, or {@code null} when
+     *                    the registry cannot form it
      * @since 0.1
      */
-    public record KeywordBlock(String keyword, String description, String template) {
+    public record KeywordBlock(String keyword, String description, @Nullable String template) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if a required component is {@code null} */
         public KeywordBlock {
             Objects.requireNonNull(keyword, "keyword");
             Objects.requireNonNull(description, "description");
-            Objects.requireNonNull(template, "template");
         }
     }
 
@@ -504,7 +504,9 @@ public class BuildingBlockCatalogue {
                         declaration.template()));
             }
             for (var keyword : keywords) {
-                blocks.add(new Block("keyword", keyword.keyword(), null, keyword.template()));
+                if (keyword.template() != null) {
+                    blocks.add(new Block("keyword", keyword.keyword(), null, keyword.template()));
+                }
             }
             return List.copyOf(blocks);
         }
@@ -727,7 +729,7 @@ public class BuildingBlockCatalogue {
             if (declarable) {
                 var form = usableForm(relation, template.support());
                 if (form.isPresent()) {
-                    var primitive = template.support().forForm(form.get());
+                    var primitive = template.support().forForm(form.get()).orElseThrow();
                     var linkId = relation == LinkRelation.ESCALATE ? "request_waiver" : "catalogue_link";
                     example = linkState(linkId, relation, form.get(), primitive, null, template.support());
                 }
@@ -740,19 +742,20 @@ public class BuildingBlockCatalogue {
 
     private static Optional<LinkForm> usableForm(LinkRelation relation, PrimitiveSupport support) {
         var preferred = relation.defaultForm();
-        if (relation.allowedForms().contains(preferred) && support.forForm(preferred) != null) {
+        if (relation.allowedForms().contains(preferred) && support.forForm(preferred).isPresent()) {
             return Optional.of(preferred);
         }
         return Arrays.stream(LinkForm.values()).filter(relation.allowedForms()::contains)
-                .filter(form -> support.forForm(form) != null).findFirst();
+                .filter(form -> support.forForm(form).isPresent()).findFirst();
     }
 
     private static List<LinkFormBlock> linkFormBlocks(TemplateContext template) {
         var blocks = new ArrayList<LinkFormBlock>();
         for (var form : LinkForm.values()) {
-            var primitive = template.support().forForm(form);
-            var example = primitive == null ? null
-                    : linkState("catalogue_link", LinkRelation.NEXT, form, primitive, null, template.support());
+            var example = template.support().forForm(form)
+                    .map(primitive -> linkState("catalogue_link", LinkRelation.NEXT, form, primitive, null,
+                            template.support()))
+                    .orElse(null);
             blocks.add(new LinkFormBlock(form.name().toLowerCase(Locale.ROOT), example));
         }
         return List.copyOf(blocks);
@@ -907,8 +910,9 @@ public class BuildingBlockCatalogue {
             if (clause == GrammarClause.WORKFLOW) {
                 clauseValues.put("unit", "catalogue");
             }
-            blocks.add(new KeywordBlock(clause.keyword(), clause.description(),
-                    substitute(clause.template(), clauseValues)));
+            String rendered = clause == GrammarClause.QUORUM && roles.size() < 2 ? null
+                    : substitute(clause.template(), clauseValues);
+            blocks.add(new KeywordBlock(clause.keyword(), clause.description(), rendered));
         }
         return List.copyOf(blocks);
     }
@@ -1007,11 +1011,11 @@ public class BuildingBlockCatalogue {
 
     private record PrimitiveSupport(List<Primitive<?, ?>> primitives) {
 
-        private @Nullable Primitive<?, ?> forForm(LinkForm form) {
+        private Optional<Primitive<?, ?>> forForm(LinkForm form) {
             var wanted = form == LinkForm.SUBMIT;
             var matching = primitives.stream().filter(primitive -> hasFreeParameters(primitive) == wanted).toList();
             return matching.stream().filter(primitive -> !primitive.enqueuesJob()).findFirst()
-                    .orElse(matching.isEmpty() ? null : matching.getFirst());
+                    .or(() -> matching.stream().findFirst());
         }
 
         private LinkForm preferredForm(Primitive<?, ?> primitive) {

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -160,6 +161,21 @@ class BuildingBlockCatalogueTest {
                             "every keyword carries a template"),
                     () -> assertEquals(1, catalogue.guards().stream().filter(block -> "in_worktree".equals(block.id()))
                             .count(), "the guard condition kinds are listed"));
+        }
+
+        @Test
+        @DisplayName("a quorum keyword is not offered when the role set has fewer than two roles")
+        void quorumNeedsTwoRoles() {
+            var catalogue = BuildingBlockCatalogue.project(new Input(DesignerFixtures.context(),
+                    DesignerFixtures.resolver(), DesignerFixtures.singleRole(), DesignerFixtures.RUNTIME_VERSION));
+            var quorum = catalogue.keywords().stream().filter(block -> "quorum".equals(block.keyword())).findFirst()
+                    .orElseThrow();
+
+            assertAll(
+                    () -> assertNull(quorum.template(), "the quorum template cannot be formed"),
+                    () -> assertFalse(catalogue.blocks().stream().anyMatch(block ->
+                                    "keyword".equals(block.kind()) && "quorum".equals(block.id())),
+                            "the unformable quorum block is not offered"));
         }
 
         @Test

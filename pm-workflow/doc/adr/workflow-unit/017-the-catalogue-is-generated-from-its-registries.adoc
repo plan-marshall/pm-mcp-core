@@ -38,8 +38,9 @@ the runtime version:
   entry;
 * the roles are read from the effective `RoleSet`, and the `MACHINE` scope omits a role whose set is `PROJECT`;
 * the declarable parameters are read from `DeclarationBounds.schema(unitId)` over `DeclarationBounds.schemaUnitIds()`;
-* the keywords and clauses are read from `WorkflowParser.clauses()`, the closed `GrammarClause` table the parser also
-  reads its keyword constants from.
+* the keywords and clauses are read from `WorkflowParser.clauses()`, the closed `GrammarClause` table the parser
+  also reads its keyword constants from; its switch dispatch uses compile-time literal keyword text, which Java switch
+  labels require.
 
 A template that cannot be formed from the registries (an engine-owned relation, a form no primitive carries) is
 `null` and `Catalogue.blocks()` offers only blocks with a template. `Catalogue` carries the runtime version and a
@@ -59,11 +60,12 @@ project copy.
 
 == Consequences
 
-Adding a grammar clause, guard condition kind, guard combinator, link relation, form, primitive, role, sub-workflow or
-declaration schema changes what the catalogue offers without a second edit. The parser's keyword constants and
+Adding a primitive, guard condition kind, guard combinator, link relation, form, role, sub-workflow or declaration
+schema changes what the catalogue offers without a second edit. The parser's keyword constants and
 `WorkflowParser.clauses()` share `GrammarClause`, and the guard atoms read `GuardKind`; a keyword added to the
-language without its table entry is outside the catalogue. A client sees a changed digest after an upgrade or a
-placing and reloads the catalogue.
+language takes its table entry beside its parser branch, and `BuildingBlockCatalogueTest` validates every offered
+template through the parser and verifier so a drifted template is refused in the build. A client sees a changed digest
+after an upgrade or a placing and reloads the catalogue.
 
 == Source
 
