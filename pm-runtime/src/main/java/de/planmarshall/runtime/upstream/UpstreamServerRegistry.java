@@ -226,7 +226,12 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             if (claim.isPresent()) {
                 return claim.orElseThrow();
             }
-            awaitChange();
+            try {
+                wait(WAIT_SLICE_MILLIS);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while awaiting an upstream server change");
+            }
         }
     }
 
@@ -246,15 +251,6 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             return Optional.of(new Claim.Leader(reserve(owner, key)));
         }
         return Optional.of(new Claim.Follower(pending.started()));
-    }
-
-    private void awaitChange() {
-        try {
-            wait(WAIT_SLICE_MILLIS);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while awaiting an upstream server change");
-        }
     }
 
     private void requireAdmitting() {
