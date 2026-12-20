@@ -14,8 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.QuestionBound;
@@ -84,6 +87,22 @@ public class NoneFitsAndLater {
     }
 
     /**
+     * What a whole-decision answer left to the logs: <em>later</em> leaves none, and a quorum's <em>none fits</em>
+     * prepares the new revision's lines. The production path that consumes the result writes its lines to the question
+     * log and leaves the decision log unchanged; <em>later</em> appends nothing to either.
+     *
+     * @since 0.1
+     */
+    public sealed interface RevisionOutcome permits Later, QuorumRevision {
+
+        /** @return the state the answer enters */
+        String stateId();
+
+        /** @return the question-log lines the outcome writes; empty when it changes no record */
+        List<QuestionRecord> lines();
+    }
+
+    /**
      * A quorum's decision answered <em>none fits</em>: the new revision the quorum votes on, as the lines the question
      * log appends.
      *
@@ -92,7 +111,8 @@ public class NoneFitsAndLater {
      * @param lines    the revised lines of the open parts, the decision on the first part's line only
      * @since 0.1
      */
-    public record QuorumRevision(String stateId, int revision, List<QuestionRecord> lines) {
+    public record QuorumRevision(String stateId, int revision, List<QuestionRecord> lines)
+            implements RevisionOutcome {
 
         /**
          * @throws NullPointerException     if the state id or the lines are {@code null}
@@ -119,7 +139,8 @@ public class NoneFitsAndLater {
      * @param lines        the lines written, empty because <em>later</em> changes no record
      * @since 0.1
      */
-    public record Later(String stateId, boolean decisionOpen, List<QuestionRecord> lines) {
+    public record Later(String stateId, boolean decisionOpen, List<QuestionRecord> lines)
+            implements RevisionOutcome {
 
         /**
          * @throws NullPointerException if the state id or the lines are {@code null}
@@ -230,5 +251,37 @@ public class NoneFitsAndLater {
      */
     public static Later later() {
         return new Later(ANNOUNCE_STATE, true, List.of());
+    }
+
+    /**
+     * The production path that consumes a whole-decision outcome against the scope's logs: a quorum's <em>none
+     * fits</em> appends its revised lines to the question log, and <em>later</em>, which carries no line, appends
+     * nothing to either the question log or the decision log. The caller's transaction is committed by the caller.
+     *
+     * @param transaction the open transaction of the scope
+     * @param questionLog the question log of the scope
+     * @param decisionLog the decision log of the scope, left unchanged by both outcomes
+     * @param outcome     the outcome to consume
+     * @param at          when the outcome is consumed
+     * @return the number of question-log lines appended; 0 for <em>later</em>
+     * @throws NullPointerException  if a component is {@code null}
+     * @throws IllegalStateException if the question log refuses the lines
+     */
+    public static int record(ScopeTransaction transaction, QuestionLog questionLog, DecisionLog decisionLog,
+            RevisionOutcome outcome, Instant at) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(questionLog, "questionLog");
+        Objects.requireNonNull(decisionLog, "decisionLog");
+        Objects.requireNonNull(outcome, "outcome");
+        Objects.requireNonNull(at, "at");
+        var lines = outcome.lines();
+        if (lines.isEmpty()) {
+            return 0;
+        }
+        var refusal = questionLog.revise(transaction, lines);
+        if (refusal.isPresent()) {
+            throw new IllegalStateException("The question log refuses the revision: " + refusal.get().code());
+        }
+        return lines.size();
     }
 }
