@@ -85,6 +85,18 @@ public final class MachineConfigurationStore {
         public Snapshot {
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
         }
+
+        /**
+         * Reports each finding to the operator in one line: its code, file, JSON pointer and reason.
+         *
+         * @return one message per finding, in the read's order
+         */
+        public List<String> findingMessages() {
+            return findings.stream()
+                    .map(finding -> "%s: %s%s: %s".formatted(finding.code().wireName(), finding.file(),
+                            finding.pointer() == null ? "" : "#" + finding.pointer(), finding.reason()))
+                    .toList();
+        }
     }
 
     /**

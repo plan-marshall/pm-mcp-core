@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -134,6 +135,62 @@ class SshAgentResolverTest {
                         "a FIDO key with a reachable agent needs no cause"),
                 () -> assertTrue(SshAgentResolver.fidoWithoutAgent("ssh-ed25519", missing).isEmpty(),
                         "a non-FIDO key needs no agent cause"));
+    }
+
+    @Test
+    @DisplayName("a quoted IdentityAgent path with spaces resolves and a relative path is refused")
+    void quotedPathWithSpacesAndRelativePath() throws Exception {
+        var spacedDirectory = Files.createDirectories(temp.resolve("run dir"));
+        var spacedSocket = spacedDirectory.resolve("agent sock.sock");
+        Files.writeString(spacedSocket, "socket");
+        var quoted = identity("\"" + spacedSocket + "\"");
+        var relative = identity("./agent.sock");
+
+        assertAll("the quoted form resolves and the relative path is refused",
+                () -> assertEquals(spacedSocket.toAbsolutePath().normalize(), quoted.socket(),
+                        "the quoted path with spaces resolves"),
+                () -> assertNull(relative.socket(), "a relative IdentityAgent path resolves no socket"),
+                () -> assertTrue(relative.missingCause().contains("not absolute"),
+                        "the relative path names its cause"));
+    }
+
+    @Test
+    @DisplayName("the enrolment producer seam records the quoted IdentityAgent socket and guards a FIDO key")
+    void enrolmentProducerSeamRecordsSocket() throws Exception {
+        var spacedDirectory = Files.createDirectories(temp.resolve("run dir"));
+        var spacedSocket = spacedDirectory.resolve("agent sock.sock");
+        Files.writeString(spacedSocket, "socket");
+        var sshG = "host example.test\nidentityagent \"" + spacedSocket + "\"\n";
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
+        SshAgentEnrolment.SshGJob producing = _ -> Optional.of(sshG);
+        SshAgentEnrolment.SshGJob withholding = _ -> Optional.of("host example.test\nidentityagent none\n");
+
+        var produced = SshAgentEnrolment.record(enrolment, "example.test", producing, home);
+        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com", withholding,
+                new TreeMap<>(), home);
+
+        assertAll("the producer seam records the socket and the FIDO guard names the cause",
+                () -> assertEquals(spacedSocket.toAbsolutePath().normalize().toString(),
+                        produced.sshAgentSocket(), "the quoted socket is recorded in the enrolment"),
+                () -> assertTrue(fidoCause.isPresent(), "a FIDO key without a reachable agent names a cause"),
+                () -> assertTrue(fidoCause.orElseThrow().contains("no agent"),
+                        "the FIDO cause names the missing agent"));
+    }
+
+    @Test
+    @DisplayName("a socket removed after resolution is reported missing and a FIDO key fails the verification")
+    void removedSocketReportedMissing() throws Exception {
+        var present = identity("SSH_AUTH_SOCK");
+        Files.delete(defaultAgent);
+        var removed = identity("SSH_AUTH_SOCK");
+
+        assertAll("a removed socket is never treated as present",
+                () -> assertTrue(present.reachable(), "the socket is reachable before it is removed"),
+                () -> assertFalse(removed.reachable(), "the removed socket is not reachable"),
+                () -> assertTrue(removed.missingCause().contains("missing"), "the cause says it is missing"),
+                () -> assertTrue(SshAgentResolver.fidoWithoutAgent("sk-ssh-ed25519@openssh.com", removed).isPresent(),
+                        "a FIDO verification fails with the removed socket"));
     }
 
     @Test
