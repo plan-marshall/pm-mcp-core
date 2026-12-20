@@ -239,8 +239,9 @@ class PlanTimelineTest {
                 () -> assertEquals(all, collected, "the pages are complete and in order"),
                 () -> assertEquals(all.size(), collected.stream().map(PlanTimeline.Entry::seq).distinct().count(),
                         "every sequence appears once"),
-                () -> assertTrue(timeline.page(all.size(), 3).complete(), "a cursor at the end is complete"),
-                () -> assertTrue(timeline.page(all.size(), 3).entries().isEmpty(), "the end page is empty"),
+                () -> assertTrue(timeline.page(all.getLast().seq(), 3).complete(), "a cursor at the end is complete"),
+                () -> assertTrue(timeline.page(all.getLast().seq(), 3).entries().isEmpty(),
+                        "the end page is empty"),
                 () -> assertNull(timeline.page(0, 3).entries().getFirst().transactionId(),
                         "a source without a transaction id carries none"));
     }
@@ -339,6 +340,101 @@ class PlanTimelineTest {
                 steps(), holds());
 
         assertEquals(first.entries(), second.entries(), "reloading the history yields the same list");
+    }
+
+    @Test
+    @DisplayName("late rows and closing jobs keep the stable cursor value of held entries")
+    void lateChangesKeepCursorStable() {
+        var history = List.of(
+                line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1)),
+                line(2, Event.LEFT, "init.ready", "deep", T0.plusSeconds(3)));
+        var runningJob = endedJob().toBuilder().status(JobRecord.Status.RUNNING).fate(null).endedAt(null)
+                .outcomeRow(null).build();
+        var openAttempt = new Attempt(1, GENERATION, GENERATION, DIGEST, T0.plusSeconds(20), null, null, null,
+                false);
+        var base = PlanTimeline.of(outline(), history, List.of(runningJob), List.of(taskWithAttempt(openAttempt)),
+                List.of(waitRow()), steps(), holds());
+        var held = base.entries().subList(0, 5);
+        var baseSeq = seqByIdentity(base.entries());
+
+        var lateWait = WaitRow.builder().phase(MetricsRow.Phase.PHASE_5_EXECUTE).waitReason(WaitReason.BUILD)
+                .deliberate(false).durationMs(500L).startedAt(T0.plusSeconds(2)).build();
+        var withLateWait = PlanTimeline.of(outline(), history, List.of(runningJob),
+                List.of(taskWithAttempt(openAttempt)), List.of(lateWait, waitRow()), steps(), holds());
+        var withEndedJob = PlanTimeline.of(outline(), history, List.of(endedJob()),
+                List.of(taskWithAttempt(openAttempt)), List.of(waitRow()), steps(), holds());
+        var closedAttempt = new Attempt(1, GENERATION, GENERATION, DIGEST, T0.plusSeconds(20), null,
+                T0.plusSeconds(25), AttemptEnd.CLOSED, false);
+        var withClosedAttempt = PlanTimeline.of(outline(), history, List.of(runningJob),
+                List.of(taskWithAttempt(closedAttempt)), List.of(waitRow()), steps(), holds());
+
+        assertAll(
+                () -> assertHeldSeqsKept(baseSeq, withLateWait),
+                () -> assertHeldSeqsKept(baseSeq, withEndedJob),
+                () -> assertHeldSeqsKept(baseSeq, withClosedAttempt),
+                () -> assertAllEntriesWalkedOnce(withLateWait),
+                () -> assertAllEntriesWalkedOnce(withEndedJob),
+                () -> assertAllEntriesWalkedOnce(withClosedAttempt),
+                () -> assertTrue(held.stream().allMatch(entry -> withLateWait.entries().contains(entry)),
+                        "the held entries keep their cursor values after a late wait row"),
+                () -> assertTrue(withEndedJob.entries().size() == base.entries().size(),
+                        "a job that ended stays one timeline entry"));
+    }
+
+    private static QueueTaskRecord taskWithAttempt(Attempt attempt) {
+        return QueueTaskRecord.builder()
+                .queueTaskId("qt-0000000000000001")
+                .kind(Kind.WORK)
+                .role("writer")
+                .taskClass(TaskClass.WRITER)
+                .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, PLAN_ID))
+                .entity("envelope-1")
+                .stateId("execute.task")
+                .formDowngraded(false)
+                .status(Status.CLOSED)
+                .attempts(List.of(attempt))
+                .signals(List.of())
+                .consultations(List.of())
+                .outcome(Outcome.SUBMITTED)
+                .createdAt(T0.plusSeconds(15))
+                .closedAt(T0.plusSeconds(26))
+                .build();
+    }
+
+    private static String identity(PlanTimeline.Entry entry) {
+        return entry.kind() + "|" + entry.nodeId() + "|" + entry.jobId() + "|" + entry.queueTaskId() + "|"
+                + entry.detail() + "|" + entry.reason() + "|" + entry.stepId() + "|" + entry.at();
+    }
+
+    private static Map<String, Long> seqByIdentity(List<PlanTimeline.Entry> entries) {
+        var map = new java.util.LinkedHashMap<String, Long>();
+        entries.forEach(entry -> map.put(identity(entry), entry.seq()));
+        return map;
+    }
+
+    private static void assertHeldSeqsKept(Map<String, Long> baseSeq, PlanTimeline after) {
+        var afterSeq = seqByIdentity(after.entries());
+        for (var entry : baseSeq.entrySet()) {
+            if (!entry.getKey().startsWith("job|") && !entry.getKey().startsWith("queue_attempt|")) {
+                assertEquals(entry.getValue(), afterSeq.get(entry.getKey()),
+                        "an unchanged entry keeps its cursor value after a late change");
+            }
+        }
+    }
+
+    private static void assertAllEntriesWalkedOnce(PlanTimeline timeline) {
+        var collected = new ArrayList<PlanTimeline.Entry>();
+        long cursor = 0;
+        PlanTimeline.Page page;
+        do {
+            page = timeline.page(cursor, 3);
+            collected.addAll(page.entries());
+            cursor = page.nextCursor();
+        } while (!page.complete());
+        assertEquals(timeline.entries(), collected, "the walk from zero lists every entry once in order");
+        assertEquals(timeline.entries().size(),
+                collected.stream().map(PlanTimeline.Entry::seq).distinct().count(),
+                "every entry carries a distinct stable sequence");
     }
 
     private static List<String> listing(Path base) throws IOException {
