@@ -2804,7 +2804,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @return the file in the system temporary directory that receives the speech program's stderr
      */
     public Path speechStderrFile(JobId jobId) {
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         return SpeechLogs.stderrFile(confinementComposer.systemTemp(), jobId);
     }
 }
