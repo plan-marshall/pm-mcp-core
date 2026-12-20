@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted (amended 2026-12-20)
 
 == Date
 
@@ -13,10 +13,12 @@ Accepted
 
 The needs-operator list shows the open decisions across all scopes of a project, each with since when it waits (Model
 Work Specification, Delivery to the Operator; Runtime & Interaction Model Specification, What Needs the Operator). The
-question log holds every line of every scope; the decision log is a separate store this plan does not write. The
-specification fixes three facts the listing has to interpret: a decision is open until its first question is closed; a
-decision is delivered only when `delivered_at` is recorded; and enumerations of live plans list only the directories
-whose workflow state exists (Store Schemas Specification, Pending Entry).
+question log holds every line of every scope, and the decision log of each scope holds the `question.adjudicate` records
+with the votes of the quorum. The specification fixes three facts the listing has to interpret: a decision is open
+until its first question is closed; a decision is delivered only when `delivered_at` is recorded; and enumerations of
+live plans list only the directories whose workflow state exists (Store Schemas Specification, Pending Entry). An
+escalated decision is delivered with the votes and dissent as each option's support, which the runtime derives without
+a new support or vote type.
 
 == Decision
 
@@ -24,29 +26,33 @@ whose workflow state exists (Store Schemas Specification, Pending Entry).
 was delivered — a decision asked but never delivered is not listed, because no client showed it. It lists the plans,
 the epics, the pending entries and the workspace scope; a plan is listed only while its `mcp/status.json` exists. What a
 decision blocks is derived per scope from `ScopeActivity`, never stored. The support per option is derived by
-`DecisionStructure` from the votes it is given; the listing passes none, because the decision log that holds them is
-written by the second half of the package (`PLAN-V2-295`). A scope whose log cannot be read, or holds a line refused when
-read, contributes none of its decisions rather than failing the list.
+`DecisionStructure` from the votes of the scope's decision log: for each question the last `question.adjudicate` record
+whose subject is the question and whose decider is a quorum contributes its `DecisionVote`s, and `DecisionSupport.derive`
+reads them (`PLAN-CL-37`). A scope whose question log cannot be read, or holds a line refused when read, contributes
+none of its decisions; a scope whose decision log is absent, unreadable, refused or torn contributes no votes for its
+decisions rather than failing the list.
 
 == Alternatives Considered
 
-Listing every decision the log holds, delivered or not, was rejected: the list is what needs the operator, and a
+Listing every decision the log holds, delivered or not was rejected: the list is what needs the operator, and a
 decision no client showed is not waiting on anyone. Failing the whole listing on one unreadable scope was rejected: the
-operator would lose the other scopes' decisions to one damaged store. Reading the decision log here to fill the support
-was rejected: the log is not written by this plan, and deriving it from a store that does not exist yet would be a
-guess.
+operator would lose the other scopes' decisions to one damaged store. Passing no votes once the decision log holds them
+was rejected: an escalated decision is delivered with the support per option, and a second vote or support type would
+duplicate the shipped `DecisionVote` and `DecisionSupport`.
 
 == Consequences
 
 A delivered decision disappears from the list when its first question is answered, withdrawn or cancelled; the decision
 unit closes a dependent part an answer did not take as withdrawn with the reason `dependency_not_taken` in the same
-transaction (`DecisionAnswerEndpoint.withdrawnNotTaken`), so the decision closes whole. The listing shows no support until
-the decision log exists, and shows it without a change to this read path once the votes are passed in. A plan whose
-state is absent is no live plan and is skipped, so a directory a manual copy left behind never appears.
+transaction (`DecisionAnswerEndpoint.withdrawnNotTaken`), so the decision closes whole. The listing shows the support per
+option from the votes logged in the decision log; a decision without a quorum record shows no support, and a scope whose
+decision log is unreadable contributes none. A plan whose state is absent is no live plan and is skipped, so a
+directory a manual copy left behind never appears.
 
 == Source
 
-Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`);
+Pull request of `PLAN-V2-23-decision-engine` (work package `doc/plans/decision-engine.adoc`), amended by `PLAN-CL-37`;
 `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Delivery to the Operator;
+`doc/specification/model-work/10-decision-quorum.adoc` § Record, Delivery & Audit;
 `doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` § Question Record;
 `doc/specification/store-schemas/01-format-and-session-log.adoc` § Pending Entry.

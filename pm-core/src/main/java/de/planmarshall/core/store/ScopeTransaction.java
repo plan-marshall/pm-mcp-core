@@ -54,7 +54,8 @@ import de.planmarshall.core.store.TransactionJournal.Target;
  * each replaced or appended store, and without the entry of each deleted store.</li>
  * <li><em>Close</em>: the audit records the transaction owes ({@link #owe(AuditEvent)}) are handed to the audit sink,
  * then the journal is deleted and its directory forced to disk. A refused record keeps the journal for the recovery,
- * which hands it over again.</li>
+ * which hands it over again. After this step the actions registered through {@link #afterCommit(Runnable)} run; they
+ * belong to no transaction and a rollback runs none.</li>
  * </ol>
  * Every step is a check-then-act on files that only the holder of the scope lock writes, so the transaction is opened
  * and committed only by a transaction that holds the key of the scope. Nothing removes a staged file or the journal
@@ -118,6 +119,7 @@ public final class ScopeTransaction {
     private final TransactionId transactionId;
     private final Map<Path, PendingTarget> targets = new LinkedHashMap<>();
     private final List<AuditEvent> owedEvents = new ArrayList<>();
+    private final List<Runnable> afterCommitActions = new ArrayList<>();
     private final Set<String> decisionAllocations = new LinkedHashSet<>();
     private boolean committed;
 
@@ -308,6 +310,22 @@ public final class ScopeTransaction {
     }
 
     /**
+     * Registers an action to run after the transaction committed: the targets are applied, their digests are written,
+     * the owed audit records are handed over and the journal is closed. Nothing of the action belongs to the
+     * transaction, so a rolled-back transaction runs it not, and its failure cannot undo the commit. The close sites
+     * that announce a committed change through an outside port (for example the {@code decision.closed_elsewhere}
+     * report of an answer) register that call here rather than before the commit.
+     *
+     * @param action the action
+     * @throws NullPointerException  if the action is {@code null}
+     * @throws IllegalStateException if the transaction was committed
+     */
+    public void afterCommit(Runnable action) {
+        requireOpen();
+        afterCommitActions.add(Objects.requireNonNull(action, "action"));
+    }
+
+    /**
      * @param transaction a transaction that holds the key of the scope
      * @param scope       the scope whose stores are written
      * @param auditSink   where the record of a JSONL tail repair is handed over
@@ -437,6 +455,9 @@ public final class ScopeTransaction {
             hook.after(Step.DIGESTS, 0);
             if (OwedAuditEvents.deliver(journal.owedEvents(), auditSink, scope.journalFile()).isEmpty()) {
                 close(scope);
+            }
+            for (var action : afterCommitActions) {
+                action.run();
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Transaction %s of the scope %s cannot be written"

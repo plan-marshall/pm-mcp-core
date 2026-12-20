@@ -10,10 +10,12 @@
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-12[PM-WF-12], link:{docs}/Requirements.adoc#PM-WF-18[PM-WF-18], link:{docs}/Requirements.adoc#PM-WF-20[PM-WF-20]_
 
 Package `de.planmarshall.workflow.decision` of `pm-workflow` holds the engine logic behind the states of the unit
-`decision`: the interpretation of the operator's own words and its clarification bound, the read-back and the
-confirmation, _none fits_ and _later_, and the answer to a waiver request. The logic is pinned to the state ids of the
-state catalogue (link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`]); the unit text
-`decision.pmwf`, the role artifact `interpret`, the routes and the clients are the assembly's and `pm-mcp-clients`'.
+`decision` — the interpretation of the operator's own words and its clarification bound, the read-back and the
+confirmation, _none fits_ and _later_, and the answer to a waiver request — and the engine logic of the adjudication
+unit `adjudicate.decisions`: the declaration availability check, the check and vote task plan, the blind vote facts and
+vote link, the decision rule and the adjudication record. The logic is pinned to the state ids of the state catalogue
+(link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`], link:{spec}/state-catalogue/13-question-adjudication.adoc[State Catalogue § Unit `adjudicate.decisions`]); the unit text
+`decision.pmwf`, the vote roles, the routes and the clients are the assembly's and `pm-mcp-clients`'.
 
 The specification is link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`] and
 link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work § Answers in the Operator's Own
@@ -71,6 +73,39 @@ an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated 
 which returns to the budget check, and false for `waived` (ends waived) and `declined` (ends exhausted). An own-words
 answer, a chat and an answer to an answered request are refused. A waiver request is never a decision, so its outcome
 produces no decision-log line and exposes no method that would.
+`QuorumAvailability`:: The per-declaration check of a quorum read at check time: `check(decisionKind, declaration,
+roles, qualifications, guard, site)` answers `Ask`, `Available(roles)` or `Refused(refusal)` with `quorum_invalid`,
+`quorum_not_diverse`, `role_unavailable` or `role_unqualified`; `inspect` exposes the validation, availability and
+qualification stages apart so the caller places calibration between them. A harness that is not eligible or unknown
+is `role_unavailable`, not `quorum_invalid`; every refusal names the declaration.
+`AdjudicationUnit`:: The unit's check, vote plans, end and vote wait. `check(CheckInput)` reads the declaration of every
+question's decision kind, applies `QuorumAvailability` and the `CalibrationGate` in the check order (`kind_ask`,
+`quorum_invalid`, `calibration_failed`, `live_corrections`, `role_unavailable`, `role_unqualified`, `below_score`), and
+returns `Eligible` with one `VoteTaskPlan` (`vote-<question_set>-<role>`) per listed role other than the asking role
+over the questions that list it, or `Ineligible` with the first reason and its declaration. `voteWaitSeconds(unit)` reads
+the unit's `vote_wait_seconds` against the compiled bounds 60 to 1800; `voteWait` counts the deadline from the set's
+creation; `end(wait, tasks, now)` answers `WAITING`, `COLLECTED` on the last task or `EXPIRED` at the deadline with the
+open tasks as missing votes. A new revision after _none fits_ gets its own plan at that revision.
+`BlindVoteInput`:: The blind facts of a vote task: `facts(parts, stateFacts)` composes `questions` with each question's
+`question_id`, `question_text`, `decision_kind`, `answer_type` and options (`branch_key`, `label`, `description`,
+`consequences`) sorted by `branch_key`, beside the asking state's facts; `Facts.serialised()` is the whole canonical
+TOON document, carrying no recommendation, confidence, score or other role's vote.
+`VoteTask`:: One vote task entity: `task(questionSet, revision, role, parts, stateFacts)` fixes the entity key, the
+blind facts and the parts. `Task.offeredLinks()` is exactly one `Link("submit:vote", "submit")` and no `ask` or
+`consult`. `submit(task, submission, alreadyVoted)` validates one item per question (`invalid_link_args` for an unknown
+or missing question, an unknown option, a confidence outside 0 to 100, a value outside the part's schema or a malformed
+rationale; `already_voted` for a second vote); `choice(part, item)` turns an item into the rule's choice.
+`QuorumRule`:: The decision rule. `decide(questions, askingRole)` reads the asking role's recommendation where the
+declaration lists it, takes the other listed roles' ballots, and answers `Decided` when every question has one agreed
+choice (option, set or value) at or above its score, or `Escalated` with `role_unavailable`, `disagreement` or
+`below_score` in that order; a missing vote never counts as agreement and a mixed set escalates whole. `Ballot.toDecisionVote`
+turns a ballot into the store's `DecisionVote`.
+`AdjudicationRecord`:: The record of a set's adjudication: `record(transaction, scope, request, clock)` stages one
+`question.adjudicate` decision-log record per question through `DecisionLog`, the `adjudicated` lines through
+`QuestionLog`, the `quorum` amendment through `AmendmentAppender` when the answer changes the plan's intent, the
+`answered_differently` and `reverted` corrections, and the `channel: quorum` answered lines of a decided set, all in the
+caller's transaction; a check escalation without votes is a `server_rule` `adjudicate.check` record, one with votes a
+`quorum` record.
 
 == How to Use It
 
@@ -83,8 +118,13 @@ the interpreting task, before the read-back. The assembly resolves a decision's 
 stores through `Scope.questionLog()` and `Scope.decisionLog()`, derives its block with `Scope.blocks(...)`, offers or
 disables its chat with `Scope.chat(...)`, and asks `Scope.changesPlanIntent(asked)` before recording an intent
 amendment. `NoneFitsAndLater.later()` and `NoneFitsAndLater.workerContinues(...)` answer the
-whole-decision links; `WaiverRequestAnswer` is the override wait's answer rule. No class here reads a clock, a store or
-a model request; the caller supplies the instants, the ids and the facts digest.
+whole-decision links, and `NoneFitsAndLater.record(transaction, questionLog, decisionLog, outcome, at)` is the
+production path that consumes a whole-decision outcome: a quorum's _none fits_ appends its revised lines and _later_
+appends nothing to either log; `WaiverRequestAnswer` is the override wait's answer rule. The assembly's adjudication
+states call `AdjudicationUnit.check`, create the vote tasks from `AdjudicationUnit.Eligible.tasks()` through the task
+entity, render `BlindVoteInput` and `VoteTask`, apply `QuorumRule.decide` to the collected ballots and record with
+`AdjudicationRecord.record`. No class here reads a clock, a store or a model request; the caller supplies the instants,
+the ids and the facts digest.
 
 == Invariants and Failure Modes
 
@@ -100,9 +140,23 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 * The read-back records nothing before the operator acts; `edit` records nothing and `back` leaves the answer
   unrecorded.
 * A single reversible part is recorded without `decision.confirm`; a second part or a non-reversible decision needs it.
-* _Later_ changes no record; _none fits_ is offered only by its two conditions and a quorum revision is a new revision,
-  never a vote.
+* _Later_ changes no record, and the record path consuming it appends neither a question line nor a decision line;
+  _none fits_ is offered only by its two conditions and a quorum revision is a new revision, never a vote.
 * A waiver request is no decision and writes no decision-log line; own words and chat are refused.
+* The declaration check reads availability and qualification fresh at the check, names the refusal's declaration, and
+  treats a harness that is not eligible or unknown as `role_unavailable`; the model identity refuses two listed roles of
+  one model as `quorum_not_diverse`.
+* The adjudication check creates no task until every question passes, orders the refusals as the specification does,
+  reads the vote wait from the unit's declaration within its bounds, counts the deadline from the set's creation, and
+  leaves the old revision's votes out of a re-adjudication after _none fits_.
+* Vote facts carry only the blind fields: options are sorted by `branch_key`, the recorded order stays the question's
+  own, and neither the recommendation, a confidence, the score nor another role's vote is in the serialised facts.
+* The decision rule counts the asking role's recommendation only where the declaration lists it; a missing vote never
+  counts as agreement; a mixed set escalates whole with one reason, in the order `role_unavailable`, `disagreement`,
+  `below_score`.
+* The adjudication record, its corrections, the `quorum` amendment and the answered lines are one transaction through
+  the existing writers; a rollback leaves none, an escalation without votes is a `server_rule` `adjudicate.check`
+  record, and every question's votes are its own.
 
 == Tests
 
@@ -117,8 +171,26 @@ a model request; the caller supplies the instants, the ids and the facts digest.
 * `DecisionConfirmationTest` — the confirmation rule for every part count and reversibility, the composed parts, the
   empty-parts refusal and the confirm/back outcomes.
 * `NoneFitsAndLaterTest` — the two offer conditions and their refusal where the acts are produced, the `none_fits` fact
-  and `ask` link within the question bound (both axes), the new revision written through `QuestionLog`, and `later`
-  leaving the record on disk unchanged.
+  and `ask` link within the question bound (both axes), the new revision written through `QuestionLog`, what `later()`
+  returns, and the record path consuming `later` leaving both logs unchanged beside the matched control of a quorum
+  _none fits_ that revises the question log.
+* `QuorumAvailabilityTest` — the passing control and `ask` declaration, every refusal naming its declaration,
+  `harness_not_eligible` and `harness_unknown` as `role_unavailable`, the refusal order, and the model-identity table
+  of `PM-WATCH-DISP-67` with its matched controls.
+* `AdjudicationUnitTest` — one vote task per listed role covering its questions, the asking role excluded and the
+  single-asker empty plan, the new revision after _none fits_, every check refusal and the declared order, the
+  vote-wait bounds read from the unit, and the end on the last vote and on the bound with a missing vote.
+* `BlindVoteInputTest` — a recommended option listed first reaching the voter sorted while the recorded envelope keeps
+  its order, the whole serialised facts carrying no withheld value, a value part, and malformed facts refused.
+* `VoteTaskTest` — the entity key and the one `submit:vote` link with no `ask` or `consult`, accepted option, set and
+  value items, and each refused vote (unknown question or option, missing or duplicate item, confidence outside the
+  bound, second vote) with its reason.
+* `QuorumRuleTest` — a fixture per escalation reason, the reason order when two hold, a missing vote under unanimous
+  agreement, the score at and below its edge, the asking role's recommendation counted only where listed, the same set
+  or value, and a mixed set escalated whole.
+* `AdjudicationRecordTest` — one record per question with its own votes and measurements in one transaction, the
+  rollback leaving none, the `adjudicated` and answered lines, the `quorum` amendment, both corrections, the check
+  escalation as `server_rule`, and the escalated set written whole.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
   a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
   `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
@@ -133,12 +205,23 @@ a model request; the caller supplies the instants, the ids and the facts digest.
   wiring are the assembly's.
 * link:../adr/workflow-decision/003-the-setup-and-the-entry-share-the-plan-path.adoc[ADR 003]: the setup and the entry
   share the plan path through `DecisionScopes`.
+* link:../adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR 004]: quorum availability is
+  read per declaration at check time.
+* link:../adr/workflow-decision/005-the-adjudication-runs-on-the-engine-with-a-declared-vote-wait.adoc[ADR 005]: the
+  adjudication runs on the engine with a declared vote wait.
+* link:../adr/workflow-decision/006-blind-vote-facts-sort-options-and-one-vote-link.adoc[ADR 006]: blind vote facts sort
+  options and offer one vote link.
+* link:../adr/workflow-decision/007-the-adjudication-record-and-corrections-are-one-transaction.adoc[ADR 007]: the
+  adjudication record and its corrections are one transaction.
 
 == Specification
 
 * link:{spec}/state-catalogue/16-decision.adoc[State Catalogue § Unit `decision`]
+* link:{spec}/state-catalogue/13-question-adjudication.adoc[State Catalogue § Unit `adjudicate.decisions`]
 * link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work § Answers in the Operator's Own
   Words]
 * link:{spec}/model-work/06-envelopes-questions-deadlines.adoc#decision-structure[Model Work § The Decision Structure]
+* link:{spec}/model-work/10-decision-quorum.adoc[Model Work § Recommendation Score & Decisions: Ask or Quorum]
 * link:{spec}/store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas § Waiver
   Request Record]
+* link:{spec}/store-schemas/18-decision-records.adoc#decision-record[Store Schemas § Decision-Log Record]

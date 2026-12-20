@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -1042,6 +1043,51 @@ class ScopeTransactionTest {
                                 "the deleted store is a target"),
                         () -> assertTrue(write.targetContent(REFERENCES).isEmpty(),
                                 "a delete target stages no content"));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("after-commit actions")
+    class AfterCommitActions {
+
+        @Test
+        @DisplayName("run after the commit and never for a transaction that does not commit")
+        void runOnlyAfterCommit() {
+            var committed = new AtomicBoolean();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = openUnder(transaction);
+                write.replace(STATUS, bytes(newStatus));
+                write.afterCommit(() -> committed.set(true));
+                assertFalse(committed.get(), "the action waits for the commit");
+                write.commit();
+            }
+            var rolledBack = new AtomicBoolean();
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = openUnder(transaction);
+                write.replace(STATUS, bytes(newStatus));
+                write.afterCommit(() -> rolledBack.set(true));
+            }
+
+            assertAll("The action follows the commit only",
+                    () -> assertTrue(committed.get(), "the committed action runs after the commit"),
+                    () -> assertFalse(rolledBack.get(), "a rolled-back action never runs"));
+        }
+
+        @Test
+        @DisplayName("refuse a null action and an action registered after the commit")
+        void refuseInvalidRegistration() {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = openUnder(transaction);
+                write.replace(STATUS, bytes(newStatus));
+                assertThrows(NullPointerException.class, () -> write.afterCommit(null),
+                        "a null action is refused");
+                write.commit();
+                assertThrows(IllegalStateException.class, () -> write.afterCommit(() -> {
+                }), "a committed transaction refuses an action");
             }
         }
     }

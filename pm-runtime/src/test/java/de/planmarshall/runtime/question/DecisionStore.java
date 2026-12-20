@@ -26,7 +26,15 @@ import java.util.Map;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.DecisionRecord.Decider;
+import de.planmarshall.core.store.DecisionRecord.Evidence;
+import de.planmarshall.core.store.DecisionRecord.Subject;
+import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -200,6 +208,42 @@ final class DecisionStore {
                 throw new IllegalStateException("the fixture append should be accepted: " + refusal.get());
             }
             write.commit();
+        }
+    }
+
+    /**
+     * Appends one {@code question.adjudicate} decision-log record of a question, allocating its identifier in the
+     * transaction.
+     *
+     * @param locks      the lock manager of the test
+     * @param scope      the scope whose decision log is appended
+     * @param questionId the question the record subject names
+     * @param votes      the votes of the quorum decision
+     * @param reason     the reason of the record
+     * @return the record appended
+     */
+    static DecisionRecord appendAdjudication(FileLockManager locks, JournalScope scope, String questionId,
+            List<DecisionVote> votes, String reason) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+            }, CLOCK);
+            var log = new DecisionLog(scope);
+            var decisionId = log.allocateDecisionId(write);
+            var record = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+                    .decisionPoint("question.adjudicate").stateId("adjudicate.escalated")
+                    .subject(new Subject(SubjectKind.QUESTION, questionId))
+                    .decisionKind(DecisionRecord.DecisionKind.APPROACH)
+                    .decider(Decider.builder().kind(DeciderKind.QUORUM).votes(votes).build())
+                    .evidence(new Evidence(null, List.of())).options(null).confidence(null)
+                    .measurements(List.of()).choice(null).reason(reason).rationale(null).headSha(null).follows(null)
+                    .at(AT).build();
+            var refusal = log.append(write, record);
+            if (refusal.isPresent()) {
+                throw new IllegalStateException("the adjudication fixture should be accepted: " + refusal.get());
+            }
+            write.commit();
+            return record;
         }
     }
 

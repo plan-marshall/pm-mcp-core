@@ -121,9 +121,11 @@ showed it, and a decision whose log holds a line refused when read is not announ
 
 What a decision blocks is derived per scope from `ScopeActivity`: the runtime answers whether that scope has other
 runnable work, whether the asking task waits, and the value a server-raised class declares. The support per option is
-derived from the votes; this listing passes none yet, because the decision log that holds them is written by the second
-half of the package (`PLAN-V2-295`), and `DecisionStructure` takes them as soon as it is. `OpenDecision` carries the
-`DecisionStructure` of `core.store`, the scope type and `since`.
+derived from the votes of the scope's decision log: for each question the last `question.adjudicate` record whose
+subject is the question and whose decider is a quorum contributes its `DecisionVote`s to `DecisionStructure` and
+`DecisionSupport.derive` reads them. A scope whose decision log is absent, unreadable, refused or torn contributes no
+support rather than failing the listing. `OpenDecision` carries the `DecisionStructure` of `core.store`, the scope type
+and `since`.
 
 The listing takes no lock and writes nothing; a scope whose log cannot be read contributes nothing rather than failing
 the whole list, so the operator still sees the other scopes' decisions. A scope contributes none of its decisions while
@@ -136,7 +138,9 @@ link:../adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plan
 _Requirements:_ link:{req}/08-security.adoc#PM-SEC-3[PM-SEC-3]
 
 `DecisionAnswerEndpoint(base, projectId, clock)` is the one scope-qualified answer endpoint both clients answer through
-(link:../adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR 005]).
+(link:../adr/runtime-question/005-one-answer-endpoint-validates-and-records-under-the-scope-lock.adoc[ADR 005]); the
+four-argument constructor takes an optional `ReportSink` for the closing report of an accepted answer
+(link:../adr/runtime-question/008-the-closing-report-runs-after-the-committing-transaction.adoc[ADR 008]).
 `resolve(scopeId)` answers the `QuestionScope` — the workspace, a plan, an epic, or a pending entry of the workspace
 store; empty when the id names no scope or names a plan and an epic.
 
@@ -151,9 +155,14 @@ where one exists), appends a `corrected` line of cause `answered_differently` ag
 answer picks another option, and appends one intent amendment of source `operator` through `AmendmentAppender` when a
 plan answer in phases 3 to 6 or a task answer changes the plan's intent; the answered lines name the allocated
 identifier and the amendment. A quorum answer names each part's own adjudication record from its `adjudicated` line
-and writes no `question.answer` line and no amendment. A rolled-back transaction leaves none of these; the caller
-commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a refused decision-log
-line) is decided before anything is staged.
+and writes no `question.answer` line and no amendment. On an accepted answer with a `ReportSink`, the endpoint registers
+one `decision.closed_elsewhere` report per answered question on the caller's transaction through
+`ScopeTransaction.afterCommit`; the report runs after the transaction committed, carries the closing channel and the
+question and scope ids, and no report is registered for a refused answer. A rolled-back transaction leaves none of
+these; the caller commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a
+refused decision-log line) is decided before anything is staged. The production callers of `QuestionLog.withdraw` and
+`QuestionLog.cancel` that would report a withdrawn or cancelled closing are owed outside with the plan that builds
+them.
 
 [horizontal]
 `AnswerRequest`:: The decision (`scopeId`, the first question id, the revision answered), the answer per question id
@@ -209,7 +218,8 @@ link:{test}/QuestionFixtures.java[`QuestionFixtures`]:: the shared record builde
 line endings; a CRLF fixture is re-baselined through the scope transaction so its digest sidecar matches the rewritten
 bytes.
 link:{test}/DecisionAnswerEndpointTest.java[`DecisionAnswerEndpointTest`]:: one accepted answer with a line per part and
-the recorded channel; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
+the recorded channel; the `decision.closed_elsewhere` report per closing after the commit, with its channel, and none
+for a refused answer; the `conflict` with the current revision; the second answer as `already_answered`; an unknown
 option, a value outside the schema, own words where they are not allowed and an interpretation of an unoffered option as
 `invalid_answer`; a part whose dependency is unanswered or names another option as `dependency_unanswered`; none fits
 offered on the asking role's word and on the runtime's declaration; a quorum answer naming its adjudication record; a
@@ -227,7 +237,8 @@ identifiers, the plan's decision counter continues after the highest copied iden
 deleted.
 link:{test}/OpenDecisionsTest.java[`OpenDecisionsTest`]:: the plans, the epic, the entry and the workspace listed, the
 earliest first; an undelivered and a closed decision not listed; what a decision blocks derived from the scope's work
-and from a declared value.
+and from a declared value; and the support per option derived from the votes logged in the decision log, with roles,
+models, confidence band and dissent.
 link:{test}/DecisionStore.java[`DecisionStore`]:: the envelopes, the asked and delivered lines and the append of the
 decision fixtures.
 

@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.AmendmentAppender;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionLog;
@@ -48,6 +49,8 @@ import de.planmarshall.core.store.QuestionRecord.Answer;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.store.QuestionRefusal;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -97,6 +100,7 @@ public final class DecisionAnswerEndpoint {
     private final Path base;
     private final String projectId;
     private final Clock clock;
+    private final @Nullable ReportSink reportSink;
 
     /**
      * @param base      the base directory of the runtime
@@ -105,9 +109,22 @@ public final class DecisionAnswerEndpoint {
      * @throws NullPointerException if a component is {@code null}
      */
     public DecisionAnswerEndpoint(Path base, String projectId, Clock clock) {
+        this(base, projectId, clock, null);
+    }
+
+    /**
+     * @param base       the base directory of the runtime
+     * @param projectId  the project whose decisions are answered
+     * @param clock      the clock of the answered lines' time
+     * @param reportSink where the {@code decision.closed_elsewhere} report of a committed answer is handed over;
+     *                   {@code null} where this endpoint writes none
+     * @throws NullPointerException if a required component is {@code null}
+     */
+    public DecisionAnswerEndpoint(Path base, String projectId, Clock clock, @Nullable ReportSink reportSink) {
         this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.reportSink = reportSink;
     }
 
     /**
@@ -209,7 +226,8 @@ public final class DecisionAnswerEndpoint {
                 }
                 decisionIds.put(questionId, adjudicated.get());
             }
-            return appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, null);
+            return reportClosed(scope, transaction,
+                    appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, null));
         }
         String decisionId;
         String amendmentId = null;
@@ -277,7 +295,46 @@ public final class DecisionAnswerEndpoint {
         }
         var decisionIds = new LinkedHashMap<String, String>();
         answers.keySet().forEach(questionId -> decisionIds.put(questionId, decisionId));
-        return appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, amendmentId);
+        return reportClosed(scope, transaction,
+                appendAccepted(transaction, log, request, answers, trailingLines, decisionIds, amendmentId));
+    }
+
+    /**
+     * Registers the {@code decision.closed_elsewhere} reports of an accepted answer on the caller's transaction: they
+     * run after the closing transaction committed, one per answered question with the channel that closed it. A
+     * refused answer registers nothing. The report's texts are rendered by the catalogues of the assembly from the
+     * subject and body arguments {@code question_id}, {@code scope_id}, {@code scope_type} and {@code channel}.
+     */
+    private AnswerOutcome reportClosed(QuestionScope scope, ScopeTransaction transaction, AnswerOutcome outcome) {
+        var sink = reportSink;
+        if (sink == null || !(outcome instanceof AnswerOutcome.Accepted accepted)) {
+            return outcome;
+        }
+        var closing = accepted.lines().stream().filter(line -> line.event() == QuestionEvent.ANSWERED).toList();
+        if (closing.isEmpty()) {
+            return outcome;
+        }
+        var from = reportFrom(scope);
+        var scopeId = scope.scopeId() == null ? projectId : scope.scopeId();
+        var scopeType = scope.scope().type().wireName();
+        transaction.afterCommit(() -> {
+            for (var line : closing) {
+                var channel = Objects.requireNonNull(line.channel(), "channel").wireName();
+                sink.report(ReportKind.DECISION_CLOSED_ELSEWHERE, from,
+                        Map.of("question_id", line.questionId(), "scope_id", scopeId),
+                        Map.of("question_id", line.questionId(), "channel", channel, "scope_type", scopeType),
+                        null);
+            }
+        });
+        return outcome;
+    }
+
+    private ReportFrom reportFrom(QuestionScope scope) {
+        return switch (scope.scope().type()) {
+            case PLAN -> ReportFrom.plan(projectId, Objects.requireNonNull(scope.scopeId(), "scopeId"));
+            case EPIC -> ReportFrom.epic(projectId, Objects.requireNonNull(scope.scopeId(), "scopeId"));
+            case WORKSPACE, MACHINE, LESSONS -> ReportFrom.project(projectId);
+        };
     }
 
     private AnswerOutcome appendAccepted(ScopeTransaction transaction, QuestionLog log, AnswerRequest request,

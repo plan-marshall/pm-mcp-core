@@ -652,6 +652,14 @@ commits, the second is refused, the first content stays).
 
 [#_pending_entry_record]
 [#_audit_log]
+== After-Commit Actions of a Scope Transaction
+`ScopeTransaction.afterCommit(Runnable)` holds an action for the end of the commit: it runs once after the targets are
+applied, the digests are written, the owed audit records are handed over and the journal is closed. Nothing of the
+action belongs to the transaction, so a transaction that is not committed runs no action, and its failure cannot undo
+the commit. A null action is refused, and an action registered after the commit is refused. The runtime answer endpoint
+registers its `decision.closed_elsewhere` report here so the report is handed over after the closing transaction
+committed (ADR `runtime-question/008`); `ScopeTransactionTest` covers both the committed and the rolled-back case.
+
 == The Audit Log
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6], link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_
 
