@@ -29,8 +29,9 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 /**
  * The recurrence of an {@code arch-constraint} lesson and its quiet-window retirement (Store Schemas § Lesson Record,
  * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code rule} matches an active {@code arch-constraint} lesson
- * reinforces it — increments {@code recurrence_count} and refreshes {@code last_seen} — instead of allocating a new
- * lesson; every other add is created through {@link LessonSubmission}.
+ * reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and keeps {@code derived_from_untrusted}
+ * true when the add carries an untrusted fact — instead of allocating a new lesson; every other add is created through
+ * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts.
  * <p>
  * The quiet-window retirement is the operator's sweep act, never the automatic sweep: {@link #quietCandidates} lists
  * the active {@code arch-constraint} lessons whose {@code last_seen} lies before the window with their evidence, and

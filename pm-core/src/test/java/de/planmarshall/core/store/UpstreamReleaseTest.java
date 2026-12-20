@@ -197,12 +197,14 @@ class UpstreamReleaseTest {
         @DisplayName("renders the issue body identically at any release instant")
         void renderIsIndependentOfReleaseTime() {
             var lesson = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
+            var earlyDestination = destination();
+            var lateDestination = new Promotion(earlyDestination.kind(), earlyDestination.ref() + "-late", NOW);
 
             var early = assertInstanceOf(Released.class,
-                    release(id(lesson), destination(), NOW.plusSeconds(60)),
+                    release(id(lesson), earlyDestination, NOW.plusSeconds(60)),
                     "the early release renders the body");
             var late = assertInstanceOf(Released.class,
-                    release(id(lesson), destination(), NOW.plusSeconds(86400)),
+                    release(id(lesson), lateDestination, NOW.plusSeconds(86400)),
                     "the late release renders the body");
 
             assertEquals(early.issueBody(), late.issueBody(),

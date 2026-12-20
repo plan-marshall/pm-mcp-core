@@ -1383,7 +1383,8 @@ without a target or a file on a violation. It derives the audience with `LessonA
 shippedComponents)` from the catalogue the runtime gives it (no file of the repository is read; the comparison is exact
 and case-sensitive, so a project-prefixed component, an unprefixed one and a case-variant of a shipped identifier are
 `local`), stamps the runtime's release version, records the plan and the references of the `CreatingTransition` as the
-sources (`plan` first, then the resolved references, never a caller path) and sets `derived_from_untrusted` from the
+sources (`plan` first, then the resolved references as identifiers only — a store path of a file is never a submit
+reference and a path-like reference is refused — never a caller path) and sets `derived_from_untrusted` from the
 writing task's untrusted text or a plan that read third-party content. No submitted member chooses a store, a route,
 the tool version or the audience; the validations and the derivation are one place (ADR `core-store/133`).
 
@@ -1396,9 +1397,11 @@ in `promotions[]` is reported `already_promoted`. Duplicate detection keys on (`
 Unicode NFC, lower case, whitespace collapse and strip; the `no_duplicate` verdict carries the compared population
 (count and ids), and a duplicate refuses the release without a promotion (ADR `core-store/134`).
 
-**The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` reinforces the active
-`arch-constraint` lesson whose normalised rule matches the submission (increments `recurrence_count`, refreshes
-`last_seen`, allocates no id and changes no body) and otherwise creates the lesson through `LessonSubmission`.
+**The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` validates the submission
+before it acts, and reinforces the active `arch-constraint` lesson whose normalised rule matches the submission
+(increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
+`derived_from_untrusted` true when the add carries an untrusted fact); otherwise it creates the lesson through
+`LessonSubmission`.
 `quietCandidates(store, quietDays, today)` lists the active `arch-constraint` lessons resolved `found` with a verified
 digest whose `last_seen` lies before `today - quietDays` with their evidence, and `applyQuietRetirement` retires that
 evidence with the verdict `obsolete`; a lesson at the boundary date is inside the window and survives, a claimed lesson
