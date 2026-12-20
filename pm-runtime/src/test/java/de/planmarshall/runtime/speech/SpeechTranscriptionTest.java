@@ -128,7 +128,7 @@ class SpeechTranscriptionTest {
         var result = transcription().transcribe(model(), recording);
 
         var text = assertInstanceOf(SpeechTranscription.Text.class, result,
-                "the local model returns its text: " + result);
+                "the local model returns its text");
         var store = JobRecordStore.ofMachine(fixture.base);
         var jobRecord = store.records().getFirst();
         var log = Files.readString(store.logPath(jobRecord.jobId()));

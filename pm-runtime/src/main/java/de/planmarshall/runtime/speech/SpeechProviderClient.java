@@ -114,6 +114,24 @@ public final class SpeechProviderClient {
                     .formatted(providerId, baseUrl, modelId, credential == null ? "none" : "redacted",
                             wav.length, duration);
         }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof ProviderCall call)) {
+                return false;
+            }
+            return Objects.equals(providerId, call.providerId) && Objects.equals(baseUrl, call.baseUrl)
+                    && Objects.equals(modelId, call.modelId) && Objects.equals(credential, call.credential)
+                    && java.util.Arrays.equals(wav, call.wav) && Objects.equals(duration, call.duration);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(providerId, baseUrl, modelId, credential, java.util.Arrays.hashCode(wav), duration);
+        }
     }
 
     /** The outcome of a provider call. */

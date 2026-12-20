@@ -204,7 +204,7 @@ class SpeechProviderClientTest {
                         "the userinfo URL is transcription_failed"),
                 () -> assertEquals("transcription_failed", refusedMalformed.reasonCode(),
                         "the malformed URL is transcription_failed"),
-                () -> assertEquals(0, server.getRequestCount(), "no request was sent"));
+                () -> assertEquals(0, server.getRequestCount(), "no request reached the mock server"));
     }
 
     @Test
@@ -241,7 +241,7 @@ class SpeechProviderClientTest {
     @DisplayName("the timeouts follow the specification: 10 s connect and one 60 s total bound")
     void timeoutConstants() {
         assertAll("the provider's timeouts follow the specification",
-                () -> assertEquals(10, SpeechProviderClient.CONNECT_TIMEOUT_SECONDS, "connect is 10 s"),
+                () -> assertEquals(10, SpeechProviderClient.CONNECT_TIMEOUT_SECONDS, "the connect timeout is 10 s"),
                 () -> assertEquals(60, SpeechProviderClient.READ_TIMEOUT_SECONDS, "the total bound is 60 s"));
     }
 

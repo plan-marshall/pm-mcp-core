@@ -88,11 +88,11 @@ class TranscribeConfigurationTest {
 
         assertAll(
                 () -> assertEquals(List.of("local"), machine.allowedMethods(List.of()),
-                        "only the checked local model is allowed without another consent"),
+                        "only the checked local model needs no extra consent"),
                 () -> assertEquals(List.of("browser", "local"), machine.allowedMethods(List.of(local, browser)),
-                        "each consent allows its method and the local model stays in use"),
+                        "each consent allows its method and local stays"),
                 () -> assertEquals(List.of("browser", "local"), machine.allowedMethods(List.of(browser)),
-                        "a withdrawn scan_speech_model leaves a checked local model in use"),
+                        "withdrawn scan consent leaves checked local model"),
                 () -> assertEquals(List.of("browser"), withoutModel.allowedMethods(List.of(browser)),
                         "local requires a recorded local model"));
     }

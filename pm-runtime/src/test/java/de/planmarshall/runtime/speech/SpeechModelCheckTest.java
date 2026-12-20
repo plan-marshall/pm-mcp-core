@@ -76,8 +76,8 @@ class SpeechModelCheckTest {
                 () -> assertEquals("RIFF", new String(sample, 0, 4, java.nio.charset.StandardCharsets.US_ASCII),
                         "the header starts with RIFF"),
                 () -> assertEquals("WAVE", new String(sample, 8, 4, java.nio.charset.StandardCharsets.US_ASCII),
-                        "the format is WAVE"),
-                () -> assertEquals(1, buffer.getShort(22), "the sample is mono"),
+                        "the WAV format marker is WAVE"),
+                () -> assertEquals(1, buffer.getShort(22), "the WAV sample is mono channel"),
                 () -> assertEquals(16_000, buffer.getInt(24), "the sample rate is 16 kHz"),
                 () -> assertEquals(16, buffer.getShort(34), "the bits per sample are 16"),
                 () -> assertTrue(sample.length > 44, "the sample carries frames after the header"));

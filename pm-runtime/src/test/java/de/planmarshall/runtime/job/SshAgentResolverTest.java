@@ -163,12 +163,9 @@ class SshAgentResolverTest {
         var sshG = "host example.test\nidentityagent \"" + spacedSocket + "\"\n";
         var project = Files.createDirectories(temp.resolve("project"));
         var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
-        SshAgentEnrolment.SshGJob producing = _ -> Optional.of(sshG);
-        SshAgentEnrolment.SshGJob withholding = _ -> Optional.of("host example.test\nidentityagent none\n");
-
-        var produced = SshAgentEnrolment.record(enrolment, "example.test", producing, home);
-        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com", withholding,
-                new TreeMap<>(), home);
+        var produced = SshAgentEnrolment.record(enrolment, "example.test", _ -> Optional.of(sshG), home);
+        var fidoCause = SshAgentEnrolment.fidoFailure("example.test", "sk-ssh-ed25519@openssh.com",
+                _ -> Optional.of("host example.test\nidentityagent none\n"), new TreeMap<>(), home);
 
         assertAll("the producer seam records the socket and the FIDO guard names the cause",
                 () -> assertEquals(spacedSocket.toAbsolutePath().normalize().toString(),
