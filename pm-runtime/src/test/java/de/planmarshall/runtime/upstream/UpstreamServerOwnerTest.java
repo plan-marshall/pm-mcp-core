@@ -90,6 +90,6 @@ class UpstreamServerOwnerTest {
         assertAll("Owner equality",
                 () -> assertEquals(one, two, "equal worktrees make equal owners"),
                 () -> assertNotEquals(one, worker, "different types make different owners"),
-                () -> assertNotEquals(one, null, "an owner is never equal to null"));
+                () -> assertNotEquals(null, one, "an owner is never equal to null"));
     }
 }
