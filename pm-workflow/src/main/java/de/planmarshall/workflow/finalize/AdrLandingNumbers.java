@@ -1,0 +1,390 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.finalize;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The ADR number confirmation at landing (Phase Workflows § ADR Number at Landing): a free number is kept, an ADR
+ * updated rather than added keeps its number, and a taken number gets the next number free on the base and among the
+ * plan's other new ADRs.
+ * <p>
+ * The confirmation is pure: the new ADRs, the base's numbers, the plan's changed files and their text enter as values.
+ * A renumbered ADR's file is renamed, its title is rewritten and every reference to it in the plan's changed files is
+ * rewritten; a number in prose that names no ADR path is listed as an unresolved reference and never blocks. The git
+ * commit and push of the renaming are owed to {@code plan-marshall-mcp}; here the value is computed.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class AdrLandingNumbers {
+
+    private static final Pattern ADR_FILE_NAME = Pattern.compile("^(\\d{3})-([a-z0-9][a-z0-9-]*)\\.adoc$");
+    private static final Pattern ADR_MENTION = Pattern.compile("\\bADR([ -]?)(\\d{1,3})\\b");
+    private static final Pattern ADR_TITLE = Pattern.compile("^= ADR (\\d+): (.*)$");
+    private static final int MAX_NUMBER = 999;
+
+    /**
+     * A number taken in an ADR directory on the base branch.
+     *
+     * @param directory  the repository-relative ADR directory
+     * @param number     the number taken there
+     * @param baseCommit the base commit that holds the number
+     */
+    public record BaseNumber(String directory, int number, String baseCommit) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the directory or commit is blank or the number is out of range
+         */
+        public BaseNumber {
+            Objects.requireNonNull(directory, "directory");
+            Objects.requireNonNull(baseCommit, "baseCommit");
+            if (directory.isBlank() || baseCommit.isBlank()) {
+                throw new IllegalArgumentException("a base number names its directory and base commit");
+            }
+            requireNumber(number);
+        }
+    }
+
+    /**
+     * A new ADR the plan added, with its provisional number.
+     *
+     * @param path   the repository-relative file path {@code <dir>/NNN-<slug>.adoc}
+     * @param number the provisional number, matching the file name
+     */
+    public record NewAdr(String path, int number) {
+
+        /**
+         * @throws NullPointerException     if the path is {@code null}
+         * @throws IllegalArgumentException if the path is not an ADR file of that number
+         */
+        public NewAdr {
+            Objects.requireNonNull(path, "path");
+            requireNumber(number);
+            var fileName = fileName(path);
+            var matcher = ADR_FILE_NAME.matcher(fileName);
+            if (!matcher.matches() || Integer.parseInt(matcher.group(1)) != number) {
+                throw new IllegalArgumentException(
+                        "a new ADR names its number in NNN-slug.adoc form: " + path);
+            }
+            directory(path);
+        }
+    }
+
+    /**
+     * One changed file of the plan, with the ADR number it holds when it is an ADR file.
+     *
+     * @param path      the repository-relative changed path
+     * @param adrNumber the number of an ADR file that the plan updated rather than added; {@code null} otherwise
+     * @param text      the file's text
+     */
+    public record PlanFile(String path, @Nullable Integer adrNumber, String text) {
+
+        /**
+         * @throws NullPointerException     if the path or text is {@code null}
+         * @throws IllegalArgumentException if the path is blank or the ADR number is out of range
+         */
+        public PlanFile {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(text, "text");
+            if (path.isBlank()) {
+                throw new IllegalArgumentException("a changed file names its path");
+            }
+            if (adrNumber != null) {
+                requireNumber(adrNumber);
+            }
+        }
+    }
+
+    /**
+     * One renumbered ADR.
+     *
+     * @param pathBefore   the path before the renumbering
+     * @param pathAfter    the path after the renumbering
+     * @param numberBefore the provisional number before
+     * @param numberAfter  the number after
+     * @param baseCommit   the base commit that held the taken number; {@code null} when the clash was only among the
+     *                     plan's new ADRs
+     */
+    public record Renumbered(String pathBefore, String pathAfter, int numberBefore, int numberAfter,
+    @Nullable String baseCommit) {
+
+        /**
+         * @throws NullPointerException if a required component is {@code null}
+         */
+        public Renumbered {
+            Objects.requireNonNull(pathBefore, "pathBefore");
+            Objects.requireNonNull(pathAfter, "pathAfter");
+        }
+    }
+
+    /**
+     * One changed file with its rewritten text.
+     *
+     * @param pathBefore the path before any renumbering
+     * @param pathAfter  the path after any renumbering
+     * @param text       the rewritten text
+     */
+    public record RewrittenFile(String pathBefore, String pathAfter, String text) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public RewrittenFile {
+            Objects.requireNonNull(pathBefore, "pathBefore");
+            Objects.requireNonNull(pathAfter, "pathAfter");
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
+     * A number in prose that names no ADR path and could not be rewritten.
+     *
+     * @param file   the changed file
+     * @param line   the one-based line number of the reference
+     * @param number the old ADR number in the prose
+     * @param text   the line text
+     */
+    public record UnresolvedReference(String file, int line, int number, String text) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public UnresolvedReference {
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
+     * The result of the number confirmation.
+     *
+     * @param adrRenumbered        every renumbered ADR
+     * @param rewrittenFiles       every changed file with its rewritten text and path
+     * @param unresolvedReferences the prose references to a renumbered number that name no ADR path
+     */
+    public record Confirmation(List<Renumbered> adrRenumbered, List<RewrittenFile> rewrittenFiles,
+    List<UnresolvedReference> unresolvedReferences) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Confirmation {
+            adrRenumbered = List.copyOf(Objects.requireNonNull(adrRenumbered, "adrRenumbered"));
+            rewrittenFiles = List.copyOf(Objects.requireNonNull(rewrittenFiles, "rewrittenFiles"));
+            unresolvedReferences = List.copyOf(Objects.requireNonNull(unresolvedReferences, "unresolvedReferences"));
+        }
+    }
+
+    /**
+     * Confirms every new ADR number against the base and among the plan's new ADRs, and rewrites titles and
+     * references over the plan's changed files.
+     *
+     * @param newAdrs     the new ADRs the plan added
+     * @param baseNumbers the numbers held in each ADR directory on the base
+     * @param planNumbers the plan's changed files, carrying the ADR number of an updated ADR
+     * @return the renumberings, rewritten files and unresolved references
+     */
+    public static Confirmation confirm(List<NewAdr> newAdrs, List<BaseNumber> baseNumbers, List<PlanFile> planNumbers) {
+        Objects.requireNonNull(newAdrs, "newAdrs");
+        Objects.requireNonNull(baseNumbers, "baseNumbers");
+        Objects.requireNonNull(planNumbers, "planNumbers");
+        var baseByDirectory = new LinkedHashMap<String, Map<Integer, String>>();
+        for (var base : baseNumbers) {
+            baseByDirectory.computeIfAbsent(base.directory(), key -> new LinkedHashMap<>())
+                    .put(base.number(), base.baseCommit());
+        }
+        var usedByDirectory = new LinkedHashMap<String, Set<Integer>>();
+        for (var entry : baseByDirectory.entrySet()) {
+            usedByDirectory.put(entry.getKey(), new TreeSet<>(entry.getValue().keySet()));
+        }
+        var newPaths = new LinkedHashSet<String>();
+        for (var adr : newAdrs) {
+            newPaths.add(adr.path());
+        }
+        for (var file : planNumbers) {
+            if (file.adrNumber() != null && !newPaths.contains(file.path())) {
+                usedByDirectory.computeIfAbsent(directory(file.path()), key -> new TreeSet<>())
+                        .add(file.adrNumber());
+            }
+        }
+        var renumbered = new ArrayList<Renumbered>();
+        var orderedNew = new ArrayList<>(newAdrs);
+        orderedNew.sort(Comparator.comparing(NewAdr::path));
+        for (var adr : orderedNew) {
+            var dir = directory(adr.path());
+            var baseHeld = baseByDirectory.getOrDefault(dir, Map.of());
+            var used = usedByDirectory.computeIfAbsent(dir, key -> new TreeSet<>());
+            var number = adr.number();
+            if (used.contains(number)) {
+                var next = number + 1;
+                while (next <= MAX_NUMBER && used.contains(next)) {
+                    next++;
+                }
+                if (next > MAX_NUMBER) {
+                    throw new IllegalArgumentException("no free ADR number above " + number + " in " + dir);
+                }
+                var oldFile = fileName(adr.path());
+                var slug = oldFile.substring(4);
+                var newPath = dir + "/" + "%03d".formatted(next) + "-" + slug;
+                var renumbering = new Renumbered(adr.path(), newPath, number, next, baseHeld.get(number));
+                renumbered.add(renumbering);
+                used.add(next);
+            } else {
+                used.add(number);
+            }
+        }
+        var byPath = new LinkedHashMap<String, Renumbered>();
+        for (var renumbering : renumbered) {
+            byPath.put(renumbering.pathBefore(), renumbering);
+        }
+        var rewrittenFiles = new ArrayList<RewrittenFile>();
+        var unresolved = new ArrayList<UnresolvedReference>();
+        for (var file : planNumbers) {
+            var pathAfter = file.path();
+            var isRenumberedAdr = byPath.containsKey(file.path());
+            if (isRenumberedAdr) {
+                pathAfter = byPath.get(file.path()).pathAfter();
+            }
+            var rewrittenText = rewriteText(file.path(), file.text(), renumbered, isRenumberedAdr, unresolved);
+            rewrittenFiles.add(new RewrittenFile(file.path(), pathAfter, rewrittenText));
+        }
+        return new Confirmation(renumbered, rewrittenFiles, unresolved);
+    }
+
+    private static String rewriteText(String path, String text, List<Renumbered> renumbered, boolean renumberedAdr,
+            List<UnresolvedReference> unresolved) {
+        if (renumbered.isEmpty()) {
+            return text;
+        }
+        var lines = text.split("\n", -1);
+        var out = new StringBuilder();
+        for (var index = 0; index < lines.length; index++) {
+            if (index > 0) {
+                out.append('\n');
+            }
+            var line = lines[index];
+            if (renumberedAdr && index == 0) {
+                var title = ADR_TITLE.matcher(line);
+                if (title.matches()) {
+                    out.append(rewriteTitle(path, line, renumbered, unresolved));
+                    continue;
+                }
+            }
+            out.append(rewriteLine(path, index + 1, line, renumbered, unresolved));
+        }
+        return out.toString();
+    }
+
+    private static String rewriteTitle(String path, String line, List<Renumbered> renumbered,
+            List<UnresolvedReference> unresolved) {
+        var title = ADR_TITLE.matcher(line);
+        title.matches();
+        var oldNumber = Integer.parseInt(title.group(1));
+        Integer newNumber = null;
+        for (var r : renumbered) {
+            if (r.numberBefore() == oldNumber && r.pathBefore().equals(path)) {
+                newNumber = r.numberAfter();
+                break;
+            }
+        }
+        if (newNumber == null) {
+            for (var r : renumbered) {
+                if (r.numberBefore() == oldNumber) {
+                    newNumber = r.numberAfter();
+                    break;
+                }
+            }
+        }
+        if (newNumber == null) {
+            return line;
+        }
+        return "= ADR " + "%03d".formatted(newNumber) + ": " + title.group(2);
+    }
+
+    private static String rewriteLine(String path, int lineNumber, String original, List<Renumbered> renumbered,
+            List<UnresolvedReference> unresolved) {
+        var rewritten = original;
+        var onLine = new LinkedHashSet<Renumbered>();
+        for (var r : renumbered) {
+            var oldName = fileName(r.pathBefore());
+            var newName = fileName(r.pathAfter());
+            if (rewritten.contains(oldName) || rewritten.contains(newName)) {
+                onLine.add(r);
+            }
+            if (rewritten.contains(oldName)) {
+                rewritten = rewritten.replace(oldName, newName);
+            }
+        }
+        var matcher = ADR_MENTION.matcher(rewritten);
+        var replaced = new StringBuffer();
+        while (matcher.find()) {
+            var digits = matcher.group(2);
+            var number = Integer.parseInt(digits);
+            Integer newNumber = null;
+            for (var r : onLine) {
+                if (r.numberBefore() == number) {
+                    newNumber = r.numberAfter();
+                    break;
+                }
+            }
+            if (newNumber != null) {
+                var replacement = "ADR" + matcher.group(1) + formatNumberLike(digits, newNumber);
+                matcher.appendReplacement(replaced, Matcher.quoteReplacement(replacement));
+            } else {
+                var renumberedAnywhere = renumbered.stream().anyMatch(r -> r.numberBefore() == number);
+                if (renumberedAnywhere) {
+                    unresolved.add(new UnresolvedReference(path, lineNumber, number, original));
+                }
+                matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(replaced);
+        return replaced.toString();
+    }
+
+    private static String formatNumberLike(String oldDigits, int newNumber) {
+        return oldDigits.length() == 3 || oldDigits.startsWith("0")
+                ? "%03d".formatted(newNumber)
+                : String.valueOf(newNumber);
+    }
+
+    private static String directory(String path) {
+        var slash = path.lastIndexOf('/');
+        if (slash <= 0 || slash == path.length() - 1) {
+            throw new IllegalArgumentException("an ADR path lies in a directory: " + path);
+        }
+        return path.substring(0, slash);
+    }
+
+    private static String fileName(String path) {
+        var slash = path.lastIndexOf('/');
+        return slash < 0 ? path : path.substring(slash + 1);
+    }
+
+    private static void requireNumber(int number) {
+        if (number < 1 || number > MAX_NUMBER) {
+            throw new IllegalArgumentException("an ADR number lies in 1 to " + MAX_NUMBER + ": " + number);
+        }
+    }
+}
