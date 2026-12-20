@@ -90,6 +90,36 @@ public final class UpstreamServerInstance {
         }
     }
 
+    /**
+     * The started process, its termination protocol and its optional egress proxy.
+     *
+     * @param process     the started process
+     * @param termination the termination protocol of the process group
+     * @param egress      the egress proxy, closed when the instance ends; {@code null} for none
+     */
+    record ProcessBinding(Process process, TerminationProtocol termination, @Nullable WorkerEgressProxy egress) {
+
+        ProcessBinding {
+            Objects.requireNonNull(process, "process");
+            Objects.requireNonNull(termination, "termination");
+        }
+    }
+
+    /**
+     * The idle-timer settings of one instance.
+     *
+     * @param clock       the clock of the idle timer
+     * @param idleTimeout the idle timeout of a {@code shared} instance; {@code null} for a {@code per_worker} instance
+     * @param timers      the timers of the idle timer
+     */
+    record IdleSettings(InstantSource clock, @Nullable Duration idleTimeout, WorkerTimers timers) {
+
+        IdleSettings {
+            Objects.requireNonNull(clock, "clock");
+            Objects.requireNonNull(timers, "timers");
+        }
+    }
+
     private final String id;
     private final TemplateRef templateRef;
     private final UpstreamServerOwner owner;
@@ -107,39 +137,33 @@ public final class UpstreamServerInstance {
     private final OutputStream stdin;
 
     /**
-     * @param id             the instance id
-     * @param templateRef    the template reference the instance was started from
-     * @param owner          the single owner of the instance
-     * @param process        the started process
-     * @param termination    the termination protocol of the process group
-     * @param clock          the clock of the idle timer
-     * @param idleTimeout    the idle timeout of a {@code shared} instance; {@code null} for a {@code per_worker}
-     *                       instance
-     * @param timers         the timers of the idle timer
-     * @param egress         the egress proxy of the instance, closed when the instance ends; {@code null} for none
-     * @param onActiveEnded  the registry callback that removes the instance from its active map
+     * @param id              the instance id
+     * @param templateRef     the template reference the instance was started from
+     * @param owner           the single owner of the instance
+     * @param processBinding  the started process, its termination protocol and its egress proxy
+     * @param idle            the idle-timer settings; a {@code null} timeout for a {@code per_worker} instance
+     * @param onActiveEnded   the registry callback that removes the instance from its active map
      * @param onProcessExited the registry callback that removes the exited process from its tracked map
-     * @throws NullPointerException         if a required argument is {@code null}
-     * @throws IllegalArgumentException     if the id is blank or the idle timeout is not positive
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if the id is blank
      */
-    UpstreamServerInstance(String id, TemplateRef templateRef, UpstreamServerOwner owner, Process process,
-            TerminationProtocol termination, InstantSource clock, @Nullable Duration idleTimeout, WorkerTimers timers,
-            @Nullable WorkerEgressProxy egress, Runnable onActiveEnded, Runnable onProcessExited) {
+    UpstreamServerInstance(String id, TemplateRef templateRef, UpstreamServerOwner owner, ProcessBinding processBinding,
+            IdleSettings idle, Runnable onActiveEnded, Runnable onProcessExited) {
         this.id = Objects.requireNonNull(id, "id");
         if (id.isBlank()) {
             throw new IllegalArgumentException("An instance id is not blank");
         }
         this.templateRef = Objects.requireNonNull(templateRef, "templateRef");
         this.owner = Objects.requireNonNull(owner, "owner");
-        this.process = Objects.requireNonNull(process, "process");
-        this.termination = Objects.requireNonNull(termination, "termination");
-        Objects.requireNonNull(clock, "clock");
-        Objects.requireNonNull(timers, "timers");
-        this.egress = egress;
+        Objects.requireNonNull(processBinding, "processBinding");
+        Objects.requireNonNull(idle, "idle");
+        this.process = processBinding.process();
+        this.termination = processBinding.termination();
+        this.egress = processBinding.egress();
         this.onActiveEnded = Objects.requireNonNull(onActiveEnded, "onActiveEnded");
         this.onProcessExited = Objects.requireNonNull(onProcessExited, "onProcessExited");
-        this.idleTimer = idleTimeout == null ? null
-                : new UpstreamIdleTimer(clock, timers, idleTimeout, this::onIdleExpired);
+        this.idleTimer = idle.idleTimeout() == null ? null
+                : new UpstreamIdleTimer(idle.clock(), idle.timers(), idle.idleTimeout(), this::onIdleExpired);
         this.stdout = new TouchingInput(process.getInputStream());
         this.stdin = new TouchingOutput(process.getOutputStream());
     }
@@ -210,7 +234,7 @@ public final class UpstreamServerInstance {
     /** Starts watching the process exit, once. */
     void startWatching() {
         if (watching.compareAndSet(false, true)) {
-            process.onExit().whenComplete((process, failure) -> processExited());
+            process.onExit().whenComplete((_, _) -> processExited());
         }
     }
 
@@ -246,7 +270,7 @@ public final class UpstreamServerInstance {
         process.destroyForcibly();
         try {
             process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
         closeStreams();

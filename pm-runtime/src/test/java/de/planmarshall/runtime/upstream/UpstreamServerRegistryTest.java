@@ -85,7 +85,7 @@ class UpstreamServerRegistryTest {
             return new ProcessGroupSignals.Delivered();
         }).anyTimes();
         replay(signals);
-        pool.termination = new TerminationProtocol(signals, pool.clock, duration -> pool.clock.advance(duration));
+        pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
         return seen;
     }
 
@@ -159,9 +159,10 @@ class UpstreamServerRegistryTest {
         var process = new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         var id = UpstreamServerInstance.newId();
-        var instance = new UpstreamServerInstance(id, spec.reference(), owner, process, pool.termination,
-                pool.clock, null, pool.clock, null, () -> pool.registry.activeEnded(id),
-                () -> pool.registry.processExited(id));
+        var instance = new UpstreamServerInstance(id, spec.reference(), owner,
+                new UpstreamServerInstance.ProcessBinding(process, pool.termination, null),
+                new UpstreamServerInstance.IdleSettings(pool.clock, null, pool.clock),
+                () -> pool.registry.activeEnded(id), () -> pool.registry.processExited(id));
         pool.started.add(instance);
 
         pool.registry.register(instance, reservation);

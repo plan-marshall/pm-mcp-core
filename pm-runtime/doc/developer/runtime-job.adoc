@@ -722,8 +722,9 @@ environment and egress types through narrow seams rather than a second implement
   and the egress proxy rows from scratch and filters them to the template record's `env` allowlist only; a variable
   outside the allowlist is absent in the child.
 * `WorkerEgressProxy.startForBuild(String, List<String>, Consumer<String>, AuditSink, boolean, Consumer<String>,
-  Resolver, TunnelConnector)` is the public seam of the pool process's egress proxy over the record's `egress_hosts`;
-  the production launcher passes no seams and the test passes a controlled resolver and connector.
+  Connections)` is the public seam of the pool process's egress proxy over the record's `egress_hosts`, with the public
+  `Connections(Resolver, TunnelConnector)` seams; the production launcher uses the overload without them and the test
+  passes a controlled resolver and connector.
 * `TerminationProtocol`'s constructor with the injected clock and pause and its `Pause` interface are public, so the
   upstream pool ends a process group with the same protocol and drives its grace period on a fixture clock in tests.
 

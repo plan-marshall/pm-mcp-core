@@ -91,7 +91,7 @@ class UpstreamIdleTimerTest {
             return new ProcessGroupSignals.Delivered();
         }).anyTimes();
         replay(signals);
-        pool.termination = new TerminationProtocol(signals, pool.clock, duration -> pool.clock.advance(duration));
+        pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
         return seen;
     }
 
@@ -122,8 +122,7 @@ class UpstreamIdleTimerTest {
     void timerExpiresAtDeadlineAndTouchResetsIt() {
         var clock = new VirtualClock(Instant.ofEpochSecond(1_000_000L));
         var expired = new AtomicInteger();
-        var timer = new UpstreamIdleTimer(clock, clock, UpstreamIdleTimer.IDLE_TIMEOUT,
-                () -> expired.incrementAndGet());
+        var timer = new UpstreamIdleTimer(clock, clock, UpstreamIdleTimer.IDLE_TIMEOUT, expired::incrementAndGet);
 
         timer.start();
         clock.advance(Duration.ofSeconds(500));
@@ -229,7 +228,7 @@ class UpstreamIdleTimerTest {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
         replay(signals);
-        pool.termination = new TerminationProtocol(signals, pool.clock, duration -> pool.clock.advance(duration));
+        pool.termination = new TerminationProtocol(signals, pool.clock, pool.clock::advance);
 
         var instance = pool.start(catalogue, spec, owner);
         instance.stdin().close();

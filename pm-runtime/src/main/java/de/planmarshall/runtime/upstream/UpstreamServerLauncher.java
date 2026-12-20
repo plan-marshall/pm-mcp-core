@@ -92,6 +92,9 @@ public final class UpstreamServerLauncher {
      * @param catalogueSource the source of the effective server-template catalogue
      * @throws NullPointerException if an argument is {@code null}
      */
+    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
+    // explicit collaborators as in HoldActs.
+    @SuppressWarnings("java:S107")
     public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource) {
@@ -114,6 +117,9 @@ public final class UpstreamServerLauncher {
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if only one of resolver and connector is given
      */
+    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams; the seams stay
+    // explicit collaborators as in HoldActs.
+    @SuppressWarnings("java:S107")
     public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource,
@@ -192,9 +198,10 @@ public final class UpstreamServerLauncher {
                     confinement.forUpstreamServer(project)));
             spawned = launched.process();
             var idleTimeout = template.state() == ServerTemplate.State.SHARED ? UpstreamIdleTimer.IDLE_TIMEOUT : null;
-            var instance = new UpstreamServerInstance(instanceId, reference, owner, spawned, termination, clock,
-                    idleTimeout, timers, proxy, () -> registry.activeEnded(instanceId),
-                    () -> registry.processExited(instanceId));
+            var instance = new UpstreamServerInstance(instanceId, reference, owner,
+                    new UpstreamServerInstance.ProcessBinding(spawned, termination, proxy),
+                    new UpstreamServerInstance.IdleSettings(clock, idleTimeout, timers),
+                    () -> registry.activeEnded(instanceId), () -> registry.processExited(instanceId));
             registry.register(instance, reservation);
             registered = true;
             LOGGER.info(INFO.UPSTREAM_SERVER_STARTED, reference.text(), instanceId, launched.pid());
@@ -216,7 +223,7 @@ public final class UpstreamServerLauncher {
         if (resolver != null && connector != null) {
             return WorkerEgressProxy.startForBuild(instanceId, egressHosts, _ -> {
             }, audit, false, _ -> {
-            }, resolver, connector);
+            }, new WorkerEgressProxy.Connections(resolver, connector));
         }
         return WorkerEgressProxy.startForBuild(instanceId, egressHosts, _ -> {
         }, audit, false, _ -> {

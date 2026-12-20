@@ -99,6 +99,9 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** The name of the job parameter in a null check. */
     private static final String ARG_JOB_ID = "jobId";
 
+    /** The enrolment key of a write path. */
+    private static final String WRITE_PATHS = "write_paths";
+
     /** The runtime socket, on the socket list of every worker and of no other job. */
     public static final String RUNTIME_SOCKET = "run/runtime.sock";
 
@@ -232,8 +235,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         write.add(projectRoot);
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
-            requireOutside(candidate, base, "write_paths");
-            requireOutside(candidate, planMarshall, "write_paths");
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
             write.add(candidate);
         }
         write.add(systemTemp);
@@ -277,8 +280,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
-            requireOutside(candidate, base, "write_paths");
-            requireOutside(candidate, planMarshall, "write_paths");
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
             writePaths.add(candidate);
         }
         var write = new ArrayList<Path>();

@@ -216,16 +216,16 @@ final class UpstreamFixture {
         packageMembers.put("kind", JsonNode.string("executable"));
         packageMembers.put("name", JsonNode.string(RuntimeGenerators.shortWords().next()));
         packageMembers.put("sha256", JsonNode.string(digest()));
-        var record = new LinkedHashMap<String, JsonNode>();
-        record.put("template_id", JsonNode.string(spec.id()));
-        record.put("version", JsonNode.string(spec.version()));
-        record.put("package", JsonNode.object(packageMembers));
-        record.put("argv", array(spec.argv()));
-        record.put("env", array(spec.env()));
-        record.put("egress_hosts", array(spec.egressHosts()));
-        record.put("state", JsonNode.string(spec.state().wireName()));
-        record.put("tools_by_role_class", JsonNode.object(new LinkedHashMap<>()));
-        var release = new ServerTemplateCatalogue.Release(List.of(JsonNode.object(record)), Set.of());
+        var recordMembers = new LinkedHashMap<String, JsonNode>();
+        recordMembers.put("template_id", JsonNode.string(spec.id()));
+        recordMembers.put("version", JsonNode.string(spec.version()));
+        recordMembers.put("package", JsonNode.object(packageMembers));
+        recordMembers.put("argv", array(spec.argv()));
+        recordMembers.put("env", array(spec.env()));
+        recordMembers.put("egress_hosts", array(spec.egressHosts()));
+        recordMembers.put("state", JsonNode.string(spec.state().wireName()));
+        recordMembers.put("tools_by_role_class", JsonNode.object(new LinkedHashMap<>()));
+        var release = new ServerTemplateCatalogue.Release(List.of(JsonNode.object(recordMembers)), Set.of());
         return ServerTemplateCatalogue.loadFrom(base, null, release, null, null, CatalogueAudit.NONE);
     }
 

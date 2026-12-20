@@ -11,7 +11,6 @@ package de.planmarshall.runtime.upstream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,6 +90,6 @@ class UpstreamServerOwnerTest {
         assertAll("Owner equality",
                 () -> assertEquals(one, two, "equal worktrees make equal owners"),
                 () -> assertNotEquals(one, worker, "different types make different owners"),
-                () -> assertFalse(one.equals(null), "an owner is never equal to null"));
+                () -> assertNotEquals(one, null, "an owner is never equal to null"));
     }
 }

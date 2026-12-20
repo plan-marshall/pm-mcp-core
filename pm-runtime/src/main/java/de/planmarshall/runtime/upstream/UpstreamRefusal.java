@@ -56,7 +56,8 @@ public final class UpstreamRefusal extends RuntimeException {
     }
 
     private final Reason reason;
-    private final TemplateRef template;
+    private final String templateId;
+    private final String version;
 
     /**
      * @param reason   why the launch is refused
@@ -66,13 +67,20 @@ public final class UpstreamRefusal extends RuntimeException {
      * @throws IllegalArgumentException if the detail is empty
      */
     public UpstreamRefusal(Reason reason, TemplateRef template, String detail) {
-        super("%s: upstream server template '%s' refused: %s".formatted(Objects.requireNonNull(reason, "reason").code(),
-                Objects.requireNonNull(template, "template").text(), Objects.requireNonNull(detail, "detail")));
-        if (detail.isEmpty()) {
+        super(message(reason, template, detail));
+        this.reason = reason;
+        this.templateId = template.templateId();
+        this.version = template.version();
+    }
+
+    private static String message(Reason reason, TemplateRef template, String detail) {
+        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(template, "template");
+        var text = Objects.requireNonNull(detail, "detail");
+        if (text.isEmpty()) {
             throw new IllegalArgumentException("A refusal detail is not empty");
         }
-        this.reason = reason;
-        this.template = template;
+        return "%s: upstream server template '%s' refused: %s".formatted(reason.code(), template.text(), text);
     }
 
     /**
@@ -118,6 +126,6 @@ public final class UpstreamRefusal extends RuntimeException {
 
     /** @return the refused template reference */
     public TemplateRef template() {
-        return template;
+        return new TemplateRef(templateId, version);
     }
 }

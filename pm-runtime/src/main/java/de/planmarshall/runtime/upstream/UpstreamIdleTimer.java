@@ -100,7 +100,6 @@ public final class UpstreamIdleTimer {
     }
 
     private void expired() {
-        boolean expire;
         synchronized (this) {
             if (!active || deadline == null) {
                 return;
@@ -112,10 +111,7 @@ public final class UpstreamIdleTimer {
             }
             active = false;
             pending = null;
-            expire = true;
         }
-        if (expire) {
-            onExpired.run();
-        }
+        onExpired.run();
     }
 }

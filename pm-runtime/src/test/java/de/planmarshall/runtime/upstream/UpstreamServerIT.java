@@ -52,6 +52,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecordStore;
@@ -64,7 +65,7 @@ import de.planmarshall.runtime.worker.DecoyServers;
  * only its {@code egress_hosts} through the egress proxy, opens no listening TCP socket, writes no job record and takes
  * no slot, and ends with its owner (worker, worktree, idle timeout, drain and stop, or its stdin closing after a
  * runtime crash). The matched controls are a template the catalogue does not hold, refused before spawn, and a remote
- * upstream server address, which starts no pool process.
+ * upstream server addressed over HTTP without a pool process.
  * <p>
  * Contract literals that stay: the fixture server and launcher paths and options, the JSON-RPC method and response
  * members, the environment variable names, the loopback proxy response lines, the HTTP and JSON-RPC protocol strings,
@@ -131,7 +132,7 @@ class UpstreamServerIT {
         expectedLaunch.addAll(spec.argv());
 
         assertAll("The integration launch",
-                () -> assertEquals("2.0", initialize.member("jsonrpc").flatMap(node -> node.text()).orElseThrow(),
+                () -> assertEquals("2.0", initialize.member("jsonrpc").flatMap(JsonNode::text).orElseThrow(),
                         "the child answers JSON-RPC over stdio"),
                 () -> assertEquals("--stdio --telemetry=off", arguments, "the record's argv reaches the child"),
                 () -> assertFalse(environment.containsKey("PATH"), "a variable outside the allowlist is absent"),

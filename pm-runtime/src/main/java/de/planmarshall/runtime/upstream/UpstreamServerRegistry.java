@@ -52,6 +52,9 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     /** The name of the pool as a drain participant. */
     public static final String PARTICIPANT_NAME = "upstream-servers";
 
+    /** The name of the owner parameter in a null check. */
+    private static final String ARG_OWNER = "owner";
+
     private static final long WAIT_SLICE_MILLIS = 50;
 
     private final InstantSource clock;
@@ -80,7 +83,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      * @return the live active instance of that owner and template reference, when one is registered and not ended
      */
     public synchronized Optional<UpstreamServerInstance> findActive(UpstreamServerOwner owner, TemplateRef reference) {
-        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(owner, ARG_OWNER);
         Objects.requireNonNull(reference, "reference");
         var id = activeByKey.get(new Key(owner, reference));
         if (id == null) {
@@ -99,7 +102,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      * @return how many live instances this call ended
      */
     public int ownerEnded(UpstreamServerOwner owner) {
-        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(owner, ARG_OWNER);
         List<UpstreamServerInstance> toEnd;
         synchronized (this) {
             for (var reservation : reservations) {
@@ -151,7 +154,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      * @throws IllegalStateException if the registry stopped admitting starts
      */
     synchronized Reservation reserve(UpstreamServerOwner owner, TemplateRef reference) {
-        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(owner, ARG_OWNER);
         Objects.requireNonNull(reference, "reference");
         if (!admitting) {
             throw new IllegalStateException("The upstream server registry does not admit starts during the drain");

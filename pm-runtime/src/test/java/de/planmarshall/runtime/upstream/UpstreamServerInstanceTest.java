@@ -35,6 +35,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
 
@@ -138,16 +139,15 @@ class UpstreamServerInstanceTest {
         var ping = UpstreamFixture.request(instance, "fixture/ping");
 
         assertAll("The stream members",
-                () -> assertEquals("2.0", initialize.member("jsonrpc").flatMap(node -> node.text()).orElseThrow(),
+                () -> assertEquals("2.0", initialize.member("jsonrpc").flatMap(JsonNode::text).orElseThrow(),
                         "the response is JSON-RPC 2.0"),
                 () -> assertEquals("upstream-fixture",
                         initialize.member("result").flatMap(result -> result.member("serverInfo"))
-                                .flatMap(info -> info.member("name"))
-                                .flatMap(node -> node.text()).orElseThrow(),
+                                .flatMap(info -> info.member("name")).flatMap(JsonNode::text).orElseThrow(),
                         "the child answers the initialize request"),
                 () -> assertEquals(Boolean.TRUE,
                         ping.member("result").flatMap(result -> result.member("pong"))
-                                .flatMap(node -> node.booleanValue()).orElseThrow(),
+                                .flatMap(JsonNode::booleanValue).orElseThrow(),
                         "a second call travels over the streams"));
         pool.registry.workerEnded(owner.id());
         UpstreamFixture.awaitProcessExit(instance);
