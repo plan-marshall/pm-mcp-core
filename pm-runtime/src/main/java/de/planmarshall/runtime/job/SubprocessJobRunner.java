@@ -1154,6 +1154,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 wrapperArgs.add(wrapper.toString());
                 var recording = request.stdin();
                 wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
+                wrapperArgs.add(speechStderrFile(first.jobId()).toString());
                 wrapperArgs.add(executable.path().toString());
                 wrapperArgs.addAll(request.arguments());
                 return Launch.builder()
@@ -1169,7 +1170,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         // cui-rewrite:disable InvalidExceptionUsageRecipe
         catch (RuntimeException | Error failure) {
             // the caller never received the job id on a failed start, so the staged recording and log are removed here
-            SpeechLogs.scrub(base, store, first.jobId());
+            SpeechLogs.scrub(base, store, first.jobId(), speechStderrFile(first.jobId()));
             throw failure;
         }
     }
@@ -1185,9 +1186,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var script = """
                 #!/bin/sh
                 recording="$1"
-                shift
-                if [ -n "$recording" ]; then exec "$@" -f "$recording" 2>stderr.log; fi
-                exec "$@" 2>stderr.log
+                stderrFile="$2"
+                shift 2
+                if [ -n "$recording" ]; then exec "$@" -f "$recording" 2>"$stderrFile"; fi
+                exec "$@" 2>"$stderrFile"
                 """;
         try {
             Files.writeString(wrapper, script);
@@ -2795,5 +2797,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             cancelDoorClosed = true;
             return cause.isDone() ? Optional.of(cause.join()) : Optional.empty();
         }
+    }
+
+    /**
+     * @param jobId a speech job
+     * @return the file in the system temporary directory that receives the speech program's stderr
+     */
+    public Path speechStderrFile(JobId jobId) {
+        Objects.requireNonNull(jobId, "jobId");
+        return SpeechLogs.stderrFile(confinementComposer.systemTemp(), jobId);
     }
 }

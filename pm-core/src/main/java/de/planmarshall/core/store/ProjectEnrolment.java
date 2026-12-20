@@ -208,8 +208,9 @@ SortedMap<String, String> buildEnvironment,
         }
         writePaths = nonEmptyStrings(writePaths, "write_paths");
         egressHosts = List.copyOf(Objects.requireNonNull(egressHosts, "egress_hosts"));
-        if (egressHosts.size() > 64) {
-            throw new IllegalArgumentException("At most 64 egress_hosts are admitted: " + egressHosts.size());
+        if (egressHosts.size() > JobRecord.MAX_EGRESS_HOSTS) {
+            throw new IllegalArgumentException("At most " + JobRecord.MAX_EGRESS_HOSTS + " egress_hosts are admitted: "
+                    + egressHosts.size());
         }
         for (var host : egressHosts) {
             requireEgressHost(host);

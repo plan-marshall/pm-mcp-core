@@ -64,6 +64,9 @@ class SpeechLogsTest {
         Files.writeString(log, launch + "\n" + output);
         var stderr = SpeechLogs.stderrLog(log);
         Files.writeString(stderr, "the stderr");
+        var temp = Path.of(System.getProperty("java.io.tmpdir"));
+        var tempStderr = SpeechLogs.stderrFile(temp, jobId);
+        Files.writeString(tempStderr, "the stderr");
         var jobPrivate = base.toRealPath().resolve("run").resolve("jobs").resolve(jobId.value()).resolve("cwd");
         Files.createDirectories(jobPrivate);
         Files.writeString(jobPrivate.resolve(SpeechLogs.RECORDING), "wav");
@@ -76,6 +79,7 @@ class SpeechLogsTest {
                 () -> assertEquals(output, read, "the output after the first line is returned"),
                 () -> assertEquals(launch + "\n", Files.readString(log), "only the launch report line stays"),
                 () -> assertFalse(Files.exists(stderr), "the stderr sidecar is removed"),
+                () -> assertFalse(Files.exists(tempStderr), "the temporary stderr file is removed"),
                 () -> assertFalse(Files.exists(jobPrivate.resolve(SpeechLogs.RECORDING)), "the recording is removed"),
                 () -> assertFalse(Files.exists(jobPrivate.resolve(SpeechLogs.WRAPPER)), "the wrapper is removed"),
                 () -> assertFalse(Files.exists(jobPrivate.resolve("stderr.log")), "the stderr file is removed"));
@@ -136,6 +140,8 @@ class SpeechLogsTest {
         Files.writeString(buildLog, "launch\nbuild output");
         var stderr = SpeechLogs.stderrLog(speechLog);
         Files.writeString(stderr, "err");
+        var tempStderr = SpeechLogs.stderrFile(Path.of(System.getProperty("java.io.tmpdir")), speech);
+        Files.writeString(tempStderr, "err");
 
         SpeechLogs.sweep(base);
 
@@ -143,6 +149,7 @@ class SpeechLogsTest {
                 () -> assertEquals("launch\n", Files.readString(speechLog), "the speech log keeps its launch report"),
                 () -> assertEquals(0L, Files.size(newlineLessLog), "a newline-less speech log is emptied"),
                 () -> assertEquals("launch\nbuild output", Files.readString(buildLog), "a build log is untouched"),
-                () -> assertFalse(Files.exists(stderr), "the speech stderr sidecar is removed"));
+                () -> assertFalse(Files.exists(stderr), "the speech stderr sidecar is removed"),
+                () -> assertFalse(Files.exists(tempStderr), "the temporary stderr file is removed"));
     }
 }

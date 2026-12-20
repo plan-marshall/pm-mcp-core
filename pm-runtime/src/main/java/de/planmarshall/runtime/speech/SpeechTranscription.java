@@ -167,7 +167,7 @@ public final class SpeechTranscription {
                 settled = runner.awaitSettled(jobId, Duration.ofSeconds(5)).orElse(null);
             }
         } finally {
-            output = SpeechLogs.scrub(base, store, jobId);
+            output = SpeechLogs.scrub(base, store, jobId, runner.speechStderrFile(jobId));
         }
         if (settled == null) {
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the speech job did not settle");

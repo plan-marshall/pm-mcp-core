@@ -43,7 +43,19 @@ public class SpeechLogs {
     /** The suffix of the separate stderr file of a speech job's log. */
     public static final String STDERR_SUFFIX = ".stderr";
 
+    /** The prefix of the stderr file a speech job writes in the system temporary directory. */
+    public static final String STDERR_FILE_PREFIX = "pm-mcp-speech-";
+
     private static final int READ_BUFFER_BYTES = 8192;
+
+    /**
+     * @param systemTemp the system temporary directory the speech job may write
+     * @param jobId      the speech job
+     * @return the file in the system temporary directory that receives the program's stderr
+     */
+    public static Path stderrFile(Path systemTemp, JobId jobId) {
+        return systemTemp.resolve(STDERR_FILE_PREFIX + jobId.value() + STDERR_SUFFIX);
+    }
 
     /**
      * Reads the output of a speech job's log and removes it from the log, leaving only the first line (the launch
@@ -56,6 +68,20 @@ public class SpeechLogs {
      * @return the output after the first line, as UTF-8 text; empty when the log cannot be read or has no output
      */
     public static String scrub(Path base, JobRecordStore store, JobId jobId) {
+        return scrub(base, store, jobId, Path.of(System.getProperty("java.io.tmpdir")));
+    }
+
+    /**
+     * Reads the output of a speech job's log, removes it from the log and removes the staged files including the
+     * stderr file in the given system temporary directory.
+     *
+     * @param base       the base directory of the runtime
+     * @param store      the machine job store of the speech job
+     * @param jobId      the speech job
+     * @param systemTemp the system temporary directory the speech job may write
+     * @return the output after the first line, as UTF-8 text; empty when the log cannot be read or has no output
+     */
+    public static String scrub(Path base, JobRecordStore store, JobId jobId, Path systemTemp) {
         var log = store.logPath(jobId);
         String output;
         try {
@@ -63,7 +89,7 @@ public class SpeechLogs {
         } catch (IOException _) {
             output = "";
         }
-        cleanup(base, jobId, log);
+        cleanup(base, jobId, log, systemTemp);
         return output;
     }
 
@@ -76,6 +102,7 @@ public class SpeechLogs {
      */
     public static void sweep(Path base) {
         var store = JobRecordStore.ofMachine(base);
+        var systemTemp = Path.of(System.getProperty("java.io.tmpdir"));
         for (var jobId : store.jobIds()) {
             if (jobId.kind() == JobId.Kind.SPEECH) {
                 var log = store.logPath(jobId);
@@ -84,7 +111,7 @@ public class SpeechLogs {
                 } catch (IOException _) {
                     // a log that cannot be truncated is left for the recovery's residue sweep
                 }
-                cleanup(base, jobId, log);
+                cleanup(base, jobId, log, systemTemp);
             }
         }
     }
@@ -151,7 +178,8 @@ public class SpeechLogs {
         return -1;
     }
 
-    private static void cleanup(Path base, JobId jobId, Path log) {
+    private static void cleanup(Path base, JobId jobId, Path log, Path systemTemp) {
+        deleteQuietly(stderrFile(systemTemp, jobId));
         deleteQuietly(stderrLog(log));
         Path realBase;
         try {

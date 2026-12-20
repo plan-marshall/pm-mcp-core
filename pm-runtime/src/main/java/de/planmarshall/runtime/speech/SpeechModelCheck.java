@@ -168,7 +168,7 @@ public class SpeechModelCheck {
      * @param detail     why it failed; {@code null} on success
      * @since 0.1
      */
-    public record Sample(boolean succeeded, long tookMillis, String detail) {
+    public record Sample(boolean succeeded, long tookMillis, @Nullable String detail) {
 
         /** @throws NullPointerException when the detail is {@code null} on a failed sample */
         public Sample {
@@ -346,7 +346,7 @@ public class SpeechModelCheck {
         try {
             measured = measure(runner, jobId, budget, started);
         } finally {
-            output = SpeechLogs.scrub(base, store, jobId);
+            output = SpeechLogs.scrub(base, store, jobId, runner.speechStderrFile(jobId));
         }
         if (measured.succeeded() && output.isBlank()) {
             return new Sample(false, measured.tookMillis(), "the speech check produced no text");
@@ -358,7 +358,9 @@ public class SpeechModelCheck {
         var awaited = runner.awaitSettled(jobId, budget.plus(Duration.ofSeconds(30)));
         if (awaited.isEmpty()) {
             runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            return new Sample(false, elapsedMillis(started), "the speech check did not settle");
+            var ended = runner.awaitSettled(jobId, Duration.ofSeconds(5)).orElse(null);
+            return new Sample(false, ended == null ? elapsedMillis(started) : wallMillis(ended, started),
+                    "the speech check did not settle");
         }
         var settled = awaited.get();
         if (settled.fate() != Fate.SUCCEEDED) {
