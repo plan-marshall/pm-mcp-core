@@ -1,0 +1,139 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.service.NeedsOperatorSource.Entry;
+import de.planmarshall.core.service.NeedsOperatorSource.Kind;
+import de.planmarshall.core.store.QuestionChannel;
+import de.planmarshall.core.store.QuestionEvent;
+import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.WaiverRequest;
+import de.planmarshall.core.store.WaiverRequestOutcome;
+
+/**
+ * The plan's {@code needs_operator} source: open questions, open waiver requests, operator waits and setup questions
+ * contribute one item each; answered or closed ones contribute nothing.
+ */
+@DisplayName("Plan needs operator source")
+class PlanNeedsOperatorTest {
+
+    private static final Instant AT = Instant.parse("2026-10-29T08:00:00Z");
+    private static final String SCOPE = "/api/v1/plans/plan-fixture";
+
+    private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
+        return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
+                .questionClass(questionClass).origin(QuestionRecord.Origin.SERVER).sourceEntity("state")
+                .questionSet(questionId).revision(1)
+                .decision(new QuestionRecord.Decision("Title", "Header", "", List.of(),
+                        QuestionRecord.Reversibility.REVERSIBLE))
+                .envelope("{}").at(AT).build();
+    }
+
+    private static QuestionRecord answered(String questionId) {
+        return QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId(questionId).revision(1)
+                .decisionId("D-0001")
+                .answer(new QuestionRecord.Answer(QuestionRecord.AnswerKind.CHOSEN, List.of("yes"), null, null, null,
+                        null, false, null))
+                .channel(QuestionChannel.CLI).at(AT).build();
+    }
+
+    private static WaiverRequest waiver(String requestId, WaiverRequestOutcome outcome) {
+        return WaiverRequest.builder().requestId(requestId).gate("gate").rationale("rationale")
+                .requestedAt(AT).outcome(outcome).build();
+    }
+
+    private static PlanNeedsOperator.Records records(List<QuestionRecord> plan, List<WaiverRequest> waivers,
+            List<QuestionRecord> workspace) {
+        PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
+        expect(records.scopePath()).andReturn(SCOPE).anyTimes();
+        expect(records.planQuestions()).andReturn(plan).once();
+        expect(records.waiverRequests()).andReturn(waivers).once();
+        expect(records.workspaceQuestions()).andReturn(workspace).once();
+        replay(records);
+        return records;
+    }
+
+    @Test
+    @DisplayName("open decision, waiver request, operator wait and setup each yield one item")
+    void openItemsYieldOneItemEach() {
+        var records = records(
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
+                        asked("Q-002", QuestionRecord.QuestionClass.ASK)),
+                List.of(waiver("WR-0001", null)),
+                List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
+        var source = new PlanNeedsOperator("plan-fixture", records);
+
+        var entries = source.contributions();
+
+        assertAll(
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT, Kind.SETUP),
+                        entries.stream().map(Entry::kind).toList(), "the four kinds are in closed order"),
+                () -> assertEquals(List.of(1L, 1L, 1L, 1L), entries.stream().map(Entry::count).toList(),
+                        "each open item contributes one item"),
+                () -> assertEquals(SCOPE + "/decisions/Q-001", entries.get(0).address(),
+                        "the decision address names the first open question"),
+                () -> assertEquals(SCOPE + "/waiver-requests/WR-0001", entries.get(1).address(),
+                        "the waiver address names the first pending request"),
+                () -> assertEquals(SCOPE + "/operator-waits/Q-002", entries.get(2).address(),
+                        "the operator wait address names the open ask question"),
+                () -> assertEquals(SCOPE + "/setup/Q-003", entries.get(3).address(),
+                        "the setup address names the open setup question"));
+        verify(records);
+    }
+
+    @Test
+    @DisplayName("answered questions and closed waiver requests contribute nothing")
+    void closedItemsAreAbsent() {
+        var records = records(
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), answered("Q-001")),
+                List.of(waiver("WR-0001", WaiverRequestOutcome.DECLINED)),
+                List.of());
+        var source = new PlanNeedsOperator("plan-fixture", records);
+
+        var entries = source.contributions();
+
+        assertTrue(entries.isEmpty(), "closed questions and answered requests contribute nothing");
+        verify(records);
+    }
+
+    @Test
+    @DisplayName("two open decisions yield one entry with count two")
+    void twoOpenDecisionsCountTwo() {
+        var records = records(
+                List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK),
+                        asked("Q-002", QuestionRecord.QuestionClass.REVIEW)),
+                List.of(), List.of());
+        var source = new PlanNeedsOperator("plan-fixture", records);
+
+        var entries = source.contributions();
+
+        assertAll(
+                () -> assertEquals(1, entries.size(), "two open decisions form one kind entry"),
+                () -> assertEquals(Kind.DECISION, entries.getFirst().kind(), "the entry is the decision kind"),
+                () -> assertEquals(2L, entries.getFirst().count(), "the entry counts both open decisions"),
+                () -> assertEquals(SCOPE + "/decisions/Q-001", entries.getFirst().address(),
+                        "the address names the first of the two decisions"));
+        verify(records);
+    }
+}

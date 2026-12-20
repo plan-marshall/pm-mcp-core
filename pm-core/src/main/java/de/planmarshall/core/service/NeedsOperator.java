@@ -1,0 +1,196 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.service;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The composer of the {@code needs_operator} summary (Runtime &amp; Interaction Model § What Needs the Operator, at a
+ * Glance): given the {@link NeedsOperatorSource sources} of a scope, it merges their contributions into one summary in
+ * the closed order of {@link NeedsOperatorSource.Kind}. The summary is derived on read and never stored.
+ * <p>
+ * A source that cannot read its store throws; the composer keeps the contributions of the other sources and marks the
+ * summary {@code available=false} — a count the store cannot give is {@code unavailable}, never {@code 0}.
+ * <p>
+ * A change of the summary is announced once per change as {@link #CHANGED_EVENT} through
+ * {@link #announceChange(ScopeType, String, Summary, Summary, Consumer)}.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class NeedsOperator {
+
+    /** The event name of a {@code needs_operator} summary that changed. */
+    public static final String CHANGED_EVENT = "needs_operator.changed";
+
+    /**
+     * The scope of a summary: a plan or an epic in its own right, or the aggregate of a project or the machine.
+     *
+     * @since 0.1
+     */
+    public enum ScopeType {
+        /** One plan. */
+        PLAN("plan"),
+        /** One epic with its plans. */
+        EPIC("epic"),
+        /** One project with its plans, epics and workspace. */
+        PROJECT("project"),
+        /** The machine. */
+        MACHINE("machine");
+
+        private final String wireName;
+
+        ScopeType(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the name of the scope in the event */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * The merged summary of one scope: the kinds that need the operator, in the closed order of
+     * {@link NeedsOperatorSource.Kind}, each with its count and the address of the first item. A kind with no item is
+     * absent. {@code available} is {@code false} when at least one source could not be read; a failed read never
+     * appears as a {@code 0}.
+     *
+     * @param entries   the entries with at least one item, in the closed order
+     * @param available whether every source answered
+     * @since 0.1
+     */
+    public record Summary(List<NeedsOperatorSource.Entry> entries, boolean available) {
+
+        /** Copies the entries. */
+        public Summary {
+            entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+            for (var entry : entries) {
+                Objects.requireNonNull(entry, "entries[]");
+            }
+        }
+
+        /** @return whether nothing needs the operator */
+        public boolean empty() {
+            return entries.isEmpty();
+        }
+
+        /** @return the number of items across every kind */
+        public long total() {
+            long total = 0;
+            for (var entry : entries) {
+                total += entry.count();
+            }
+            return total;
+        }
+    }
+
+    /**
+     * A changed summary of one scope, as the {@link #CHANGED_EVENT} announces it.
+     *
+     * @param scope   the type of the scope
+     * @param scopeId the id of the scope
+     * @param summary the new summary
+     * @since 0.1
+     */
+    public record Changed(ScopeType scope, String scopeId, Summary summary) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Changed {
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(scopeId, "scopeId");
+            Objects.requireNonNull(summary, "summary");
+        }
+    }
+
+    /**
+     * @param sources the sources of the scope
+     * @return the merged summary in the closed order of the kinds
+     * @throws NullPointerException if the collection or a source is {@code null}
+     */
+    public static Summary summarize(Collection<? extends NeedsOperatorSource> sources) {
+        Objects.requireNonNull(sources, "sources");
+        var merged = new EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry>(
+                NeedsOperatorSource.Kind.class);
+        var available = true;
+        for (var source : sources) {
+            Objects.requireNonNull(source, "sources[]");
+            List<NeedsOperatorSource.Entry> contributions;
+            try {
+                contributions = source.contributions();
+            }
+            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            catch (RuntimeException e) {
+                available = false;
+                continue;
+            }
+            if (contributions == null) {
+                available = false;
+                continue;
+            }
+            for (var entry : contributions) {
+                Objects.requireNonNull(entry, "contribution");
+                merged.merge(entry.kind(), entry,
+                        (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
+                                first.count() + next.count(), first.address()));
+            }
+        }
+        var entries = new ArrayList<NeedsOperatorSource.Entry>();
+        for (var kind : NeedsOperatorSource.Kind.values()) {
+            var entry = merged.get(kind);
+            if (entry != null) {
+                entries.add(entry);
+            }
+        }
+        return new Summary(entries, available);
+    }
+
+    /**
+     * @param scope   the type of the scope
+     * @param sources the sources of the scope
+     * @return the merged summary in the closed order of the kinds
+     * @throws NullPointerException if a component is {@code null}
+     */
+    public static Summary summarize(ScopeType scope, Collection<? extends NeedsOperatorSource> sources) {
+        Objects.requireNonNull(scope, "scope");
+        return summarize(sources);
+    }
+
+    /**
+     * Announces the current summary when it differs from the previous one, as exactly one event.
+     *
+     * @param scope    the type of the scope
+     * @param scopeId  the id of the scope
+     * @param previous the summary read before; {@code null} when none was read
+     * @param current  the summary read now
+     * @param sink     receives the one event when the summary changed
+     * @return whether an event was announced
+     * @throws NullPointerException if a required value is {@code null}
+     */
+    public static boolean announceChange(ScopeType scope, String scopeId, @Nullable Summary previous, Summary current,
+            Consumer<Changed> sink) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scopeId, "scopeId");
+        Objects.requireNonNull(current, "current");
+        Objects.requireNonNull(sink, "sink");
+        if (current.equals(previous)) {
+            return false;
+        }
+        sink.accept(new Changed(scope, scopeId, current));
+        return true;
+    }
+}
