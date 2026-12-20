@@ -37,6 +37,9 @@ public final class RoleCatalog {
     /** The shipped role that scores a rubric item of the role grading. */
     public static final String JUDGE = "judge";
 
+    /** The role that proposes the labels of a kit item at its intake, exempt from qualification. */
+    public static final String KIT_LABELLER = "kit-labeller";
+
     private static final Pattern VERSION = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\..*)?$");
 
     private final RoleSets sets;

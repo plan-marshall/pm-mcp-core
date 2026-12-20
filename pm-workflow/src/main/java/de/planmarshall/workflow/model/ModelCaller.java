@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
  * with {@code class_mismatch}.</li>
  * <li><em>Qualify</em> looks up a valid qualification record for the role's qualification digest; without one the task
  * closes with {@code role_unqualified}, and a warm artifact that qualifies only fresh runs fresh with
- * {@code form_downgraded}. A task of the {@code judge} or the {@code steward} skips this step.</li>
+ * {@code form_downgraded}. A task of the {@code judge}, the {@code steward} or the {@code kit-labeller} skips this
+ * step.</li>
  * <li><em>Available</em> closes the task with {@code role_unavailable} while the start-failure guard of the role on its
  * harness holds.</li>
  * <li><em>Queue</em> queues the task for the role at the role's current configuration digest.</li>
@@ -117,8 +118,13 @@ public final class ModelCaller {
         return RoleCatalog.STEWARD.equals(role) ? steward : roles;
     }
 
-    private static boolean skipsQualification(String role) {
-        return RoleCatalog.JUDGE.equals(role) || RoleCatalog.STEWARD.equals(role);
+    /**
+     * @param role a role name
+     * @return {@code true} if the role's tasks skip the *Qualify* step
+     */
+    static boolean skipsQualification(String role) {
+        return RoleCatalog.JUDGE.equals(role) || RoleCatalog.STEWARD.equals(role)
+                || RoleCatalog.KIT_LABELLER.equals(role);
     }
 
     private ModelCallResult close(ModelJob job, String reason, @Nullable RoleValidationReason validationReason,

@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.core.role.RoleCatalog;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
@@ -246,6 +247,99 @@ class ModelCallerTest {
                     () -> assertEquals(model, fixtures.enqueued().getFirst().model(),
                             "the steward runs on the machine model"));
         }
+
+        // Contract role name: the specification names the labeller role kit-labeller.
+        @Test
+        @DisplayName("a kit-labeller task is queued without a qualification record")
+        void kitLabellerIsQueued() {
+            var fixtures = new Fixtures(Map.of("kit-labeller",
+                    ModelFixtures.role("kit-labeller", RoleClass.ZERO_TOOL, RoleForm.FRESH)));
+
+            var result = fixtures.caller.call(job("zero_tool", "kit-labeller", false));
+
+            assertAll(
+                    () -> assertInstanceOf(ModelCallResult.Queued.class, result, "the labeller task is queued"),
+                    () -> assertTrue(fixtures.looked().isEmpty(), "Qualify must be skipped"));
+        }
+
+        @Test
+        @DisplayName("skipsQualification is false for the screener role")
+        void skipsQualificationIsFalseForScreener() {
+            assertFalse(ModelCaller.skipsQualification("screener"),
+                    "the screener role must still be qualified");
+        }
+
+        @Test
+        @DisplayName("skipsQualification is false for a custom role")
+        void skipsQualificationIsFalseForACustomRole() {
+            assertFalse(ModelCaller.skipsQualification(customRole()),
+                    "a custom role must still be qualified");
+        }
+
+        @Test
+        @DisplayName("skipsQualification is true for the named exempt roles")
+        void skipsQualificationIsTrueForExemptRoles() {
+            assertAll(
+                    () -> assertTrue(ModelCaller.skipsQualification(RoleCatalog.JUDGE),
+                            "the judge role skips qualification"),
+                    () -> assertTrue(ModelCaller.skipsQualification(RoleCatalog.STEWARD),
+                            "the steward role skips qualification"),
+                    () -> assertTrue(ModelCaller.skipsQualification(RoleCatalog.KIT_LABELLER),
+                            "the kit-labeller role skips qualification"));
+        }
+
+        // Contract role name in the matched control: the screener is none of the exempt roles.
+        @Test
+        @DisplayName("a screener task is still qualified")
+        void screenerIsQualified() {
+            var fixtures = new Fixtures(Map.of("screener",
+                    ModelFixtures.role("screener", RoleClass.ZERO_TOOL, RoleForm.FRESH)));
+
+            var result = (ModelCallResult.Closed) fixtures.caller.call(job("zero_tool", "screener", false));
+
+            assertAll(
+                    () -> assertEquals("role_unqualified", result.reason(),
+                            "the unqualified screener closes"),
+                    () -> assertEquals(List.of("screener"), fixtures.looked(),
+                            "the screener is still looked up"));
+        }
+
+        @Test
+        @DisplayName("a custom role is still qualified")
+        void customRoleIsQualified() {
+            var role = customRole();
+            var fixtures = new Fixtures(Map.of(role,
+                    ModelFixtures.role(role, RoleClass.WRITER, RoleForm.FRESH)));
+
+            var result = (ModelCallResult.Closed) fixtures.caller.call(job("task", role, false));
+
+            assertAll(
+                    () -> assertEquals("role_unqualified", result.reason(),
+                            "the unqualified custom role closes"),
+                    () -> assertEquals(List.of(role), fixtures.looked(),
+                            "the custom role is still looked up"));
+        }
+
+        @Test
+        @DisplayName("a kit-labeller task is resolved by the plan resolver, not the steward one")
+        void kitLabellerUsesThePlanResolver() {
+            var fixture = ModelFixtures.role("kit-labeller", RoleClass.ZERO_TOOL, RoleForm.FRESH);
+            var otherHarness = WorkflowGenerators.identifiers(5, 12).next();
+            var otherModel = WorkflowGenerators.identifiers(5, 12).next();
+            var stewardSide = ModelFixtures.roleIn("kit-labeller", RoleClass.ZERO_TOOL, RoleForm.FRESH,
+                    otherHarness, otherModel);
+            var fixtures = new Fixtures(ModelFixtures.resolver(Map.of("kit-labeller", fixture)),
+                    ModelFixtures.resolver(Map.of("kit-labeller", stewardSide)));
+            fixtures.qualifies("kit-labeller", RoleForm.FRESH);
+
+            fixtures.caller.call(job("zero_tool", "kit-labeller", false));
+
+            assertAll(
+                    () -> assertEquals(ModelFixtures.HARNESS, fixtures.enqueued().getFirst().harness(),
+                            "the labeller keeps the plan resolver's harness"),
+                    () -> assertEquals(ModelFixtures.MODEL, fixtures.enqueued().getFirst().model(),
+                            "the labeller keeps the plan resolver's model"));
+        }
     }
 
     @Nested
@@ -336,6 +430,14 @@ class ModelCallerTest {
 
     private static String planId() {
         return "plan-" + WorkflowGenerators.identifiers(3, 12).next();
+    }
+
+    private static String customRole() {
+        String role;
+        do {
+            role = "custom-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        } while (JUDGE.equals(role) || STEWARD.equals(role) || "kit-labeller".equals(role));
+        return role;
     }
 
     /** One caller with its EasyMock task queue. */

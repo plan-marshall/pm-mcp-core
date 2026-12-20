@@ -93,6 +93,19 @@ class RoleTopicsTest {
                         "a read only role adds the generic topic"));
     }
 
+    // Contract role name: the specification names the labeller role kit-labeller.
+    @Test
+    @DisplayName("a kit-labeller zero_tool role with own items keeps only the own topic")
+    void kitLabellerOwnTopicUnchanged() {
+        var topic = "t" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var items = List.of(item(topic + "/own", "kit-labeller", ImportedItem.ReviewStatus.CONFIRMED));
+
+        var topics = RoleTopics.of("kit-labeller", RoleClass.ZERO_TOOL, items);
+
+        assertEquals(Set.of(Topic.OWN), topics.topics(),
+                "the labeller role still grades on its own items");
+    }
+
     @Test
     @DisplayName("the topic items keep the corpus order and each item once")
     void topicItems() {
