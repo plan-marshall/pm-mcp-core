@@ -184,12 +184,13 @@ public final class UpstreamServerLauncher {
                     .formatted(template.state().wireName(), expectedOwner.wireName(), owner.type().wireName()));
         }
         var claim = registry.claim(owner, reference, ownerEndsAtStart);
-        if (claim instanceof UpstreamServerRegistry.Claim.Active active) {
-            active.instance().touch();
-            return active.instance();
+        if (claim instanceof UpstreamServerRegistry.Claim.Active(UpstreamServerInstance instance)) {
+            instance.touch();
+            return instance;
         }
-        if (claim instanceof UpstreamServerRegistry.Claim.Follower follower) {
-            var instance = await(follower.started());
+        if (claim instanceof UpstreamServerRegistry.Claim.Follower(
+                CompletableFuture<UpstreamServerInstance> started)) {
+            var instance = await(started);
             instance.touch();
             return instance;
         }

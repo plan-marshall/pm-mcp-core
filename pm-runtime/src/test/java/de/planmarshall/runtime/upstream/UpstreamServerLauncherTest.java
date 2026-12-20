@@ -123,9 +123,10 @@ class UpstreamServerLauncherTest {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var catalogue = UpstreamFixture.catalogue(pool.base, held);
         var launcher = pool.launcher(catalogue);
+        var pin = UpstreamFixture.pin(catalogue);
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> launcher.start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
+                () -> launcher.start(unknown, pin, pool.enrolment, owner),
                 "the unknown template must be refused before spawn");
 
         assertAll("The template_unknown refusal",
@@ -146,9 +147,10 @@ class UpstreamServerLauncherTest {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var catalogue = UpstreamFixture.catalogue(pool.base, held);
         var launcher = pool.launcher(catalogue);
+        var pin = UpstreamFixture.pin(catalogue);
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> launcher.start(outdated, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
+                () -> launcher.start(outdated, pin, pool.enrolment, owner),
                 "an outdated template must be refused before spawn");
 
         assertAll("The update_available refusal",
@@ -186,9 +188,10 @@ class UpstreamServerLauncherTest {
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
         var launcher = pool.launcher(catalogue);
         var recordedPin = distinctPin(UpstreamFixture.pin(catalogue));
+        var reference = spec.reference();
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> launcher.start(spec.reference(), recordedPin, pool.enrolment, owner),
+                () -> launcher.start(reference, recordedPin, pool.enrolment, owner),
                 "a pin mismatch must be refused before spawn");
 
         assertAll("The update_available pin refusal",

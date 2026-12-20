@@ -351,9 +351,9 @@ class UpstreamServerIT {
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var catalogue = UpstreamFixture.catalogue(pool.base, held);
         var launcher = pool.launcher(catalogue);
+        var pin = UpstreamFixture.pin(catalogue);
 
-        var refusal = assertThrows(UpstreamRefusal.class,
-                () -> launcher.start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment, owner),
+        var refusal = assertThrows(UpstreamRefusal.class, () -> launcher.start(unknown, pin, pool.enrolment, owner),
                 "the unknown template must be refused before spawn");
 
         assertAll("The unknown-template matched control",
