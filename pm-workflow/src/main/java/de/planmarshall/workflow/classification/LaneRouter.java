@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.workflow.classification.LaneRoute.Lane;
 import de.planmarshall.workflow.classification.LaneRoute.Signal;
 import de.planmarshall.workflow.classification.LaneRoute.SignalName;
@@ -77,46 +78,6 @@ public final class LaneRouter {
     public static final String NOT_CONCRETE = "not_concrete";
 
     /**
-     * The kinds of source a plan can have (Store Schemas § Workflow State Store, {@code origin.sources}).
-     *
-     * @since 0.1
-     */
-    public enum SourceKind {
-
-        /** A description. */
-        DESCRIPTION("description"),
-
-        /** Documents. */
-        DOCUMENTS("documents"),
-
-        /** An issue. */
-        ISSUE("issue"),
-
-        /** A lesson. */
-        LESSON("lesson"),
-
-        /** An epic row. */
-        EPIC_ROW("epic_row"),
-
-        /** Local changes; the plan is not routed. */
-        LOCAL_CHANGES("local_changes"),
-
-        /** A pull request; the plan is not routed. */
-        PR("pr");
-
-        private final String wireName;
-
-        SourceKind(String wireName) {
-            this.wireName = wireName;
-        }
-
-        /** @return the name of the source kind in the source manifest */
-        public String wireName() {
-            return wireName;
-        }
-    }
-
-    /**
      * The effective {@code compatibility} of the project's configuration (Phase Workflows § Six Quality Dimensions).
      *
      * @since 0.1
@@ -158,7 +119,7 @@ public final class LaneRouter {
      * @since 0.1
      */
     @Builder
-    public record Input(List<SourceKind> sources, @Nullable String recipeKey, List<String> texts,
+    public record Input(List<Kind> sources, @Nullable String recipeKey, List<String> texts,
     Compatibility compatibility, Lane minimumLane) {
 
         /**
@@ -185,13 +146,13 @@ public final class LaneRouter {
      */
     public static Optional<LaneRoute> route(Input input) {
         Objects.requireNonNull(input, "input");
-        if (input.sources().contains(SourceKind.LOCAL_CHANGES) || input.sources().contains(SourceKind.PR)) {
+        if (input.sources().contains(Kind.LOCAL_CHANGES) || input.sources().contains(Kind.PR)) {
             return Optional.empty();
         }
         var scanned = scanned(input.texts());
         var concrete = PATH_REFERENCE.matcher(scanned).find() || FENCED_CODE.matcher(scanned).find();
-        var preSpecified = input.recipeKey() != null || input.sources().contains(SourceKind.LESSON)
-                || input.sources().contains(SourceKind.EPIC_ROW);
+        var preSpecified = input.recipeKey() != null || input.sources().contains(Kind.LESSON)
+                || input.sources().contains(Kind.EPIC_ROW);
         var source = new Signal(SignalName.S1_SOURCE, preSpecified ? PRE_SPECIFIED : NOT_PRE_SPECIFIED,
                 !preSpecified && !concrete);
         var compatibility = new Signal(SignalName.S4_COMPATIBILITY, input.compatibility().wireName(),

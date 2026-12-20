@@ -39,12 +39,12 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.workflow.classification.LaneRoute.Lane;
 import de.planmarshall.workflow.classification.LaneRoute.Signal;
 import de.planmarshall.workflow.classification.LaneRoute.SignalName;
 import de.planmarshall.workflow.classification.LaneRouter.Compatibility;
 import de.planmarshall.workflow.classification.LaneRouter.Input;
-import de.planmarshall.workflow.classification.LaneRouter.SourceKind;
 
 @EnableGeneratorController
 @DisplayName("The initial planning-lane router")
@@ -55,7 +55,7 @@ class LaneRouterTest {
     // Boundary literal: the specification's scan bound of 2,000 characters per line.
     private static final int MAX_LINE = 2_000;
 
-    private static Input input(SourceKind source, String text, Compatibility compatibility, Lane minimumLane) {
+    private static Input input(Kind source, String text, Compatibility compatibility, Lane minimumLane) {
         return Input.builder().sources(List.of(source)).recipeKey(null).texts(List.of(text))
                 .compatibility(compatibility).minimumLane(minimumLane).build();
     }
@@ -76,7 +76,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("S1 source fires when no source is pre-specified and the request is not concrete")
         void s1SourceFires() {
-            var route = LaneRouter.route(input(SourceKind.DESCRIPTION, freeText(), Compatibility.SMART_AND_ASK,
+            var route = LaneRouter.route(input(Kind.DESCRIPTION, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
             var s1 = signal(route, SignalName.S1_SOURCE);
@@ -89,7 +89,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("S1 source does not fire when a lesson is pre-specified")
         void s1SourceDoesNotFireForLesson() {
-            var route = LaneRouter.route(input(SourceKind.LESSON, freeText(), Compatibility.SMART_AND_ASK,
+            var route = LaneRouter.route(input(Kind.LESSON, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
             var s1 = signal(route, SignalName.S1_SOURCE);
@@ -101,7 +101,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("S1 source does not fire when an epic row is pre-specified")
         void s1SourceDoesNotFireForEpicRow() {
-            var route = LaneRouter.route(input(SourceKind.EPIC_ROW, freeText(), Compatibility.SMART_AND_ASK,
+            var route = LaneRouter.route(input(Kind.EPIC_ROW, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
             var s1 = signal(route, SignalName.S1_SOURCE);
@@ -130,7 +130,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("S1 source does not fire when the request is concrete")
         void s1SourceDoesNotFireForConcrete() {
-            var route = LaneRouter.route(input(SourceKind.DESCRIPTION, "Change " + PATH_REFERENCE,
+            var route = LaneRouter.route(input(Kind.DESCRIPTION, PATH_REFERENCE,
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
 
             assertAll(
@@ -143,7 +143,7 @@ class LaneRouterTest {
         @EnumSource(Compatibility.class)
         @DisplayName("S4 compatibility fires only when the effective compatibility is breaking")
         void s4Compatibility(Compatibility compatibility) {
-            var route = LaneRouter.route(input(SourceKind.DESCRIPTION, "Change " + PATH_REFERENCE, compatibility,
+            var route = LaneRouter.route(input(Kind.DESCRIPTION, PATH_REFERENCE, compatibility,
                     Lane.LIGHT)).orElseThrow();
 
             var s4 = signal(route, SignalName.S4_COMPATIBILITY);
@@ -158,7 +158,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("S5 concreteness fires when the request carries no path and no fence")
         void s5ConcretenessFires() {
-            var route = LaneRouter.route(input(SourceKind.LESSON, freeText(), Compatibility.SMART_AND_ASK,
+            var route = LaneRouter.route(input(Kind.LESSON, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
             var s5 = signal(route, SignalName.S5_CONCRETENESS);
@@ -171,10 +171,10 @@ class LaneRouterTest {
         @Test
         @DisplayName("S5 concreteness does not fire for a path reference or a fenced code block")
         void s5ConcretenessDoesNotFire() {
-            var withPath = LaneRouter.route(input(SourceKind.DESCRIPTION, "Change " + PATH_REFERENCE,
+            var withPath = LaneRouter.route(input(Kind.DESCRIPTION, PATH_REFERENCE,
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
             // Contract literal: a fenced code block is the specification's other concrete-request form.
-            var withFence = LaneRouter.route(input(SourceKind.DESCRIPTION, "```\nchange the code\n```",
+            var withFence = LaneRouter.route(input(Kind.DESCRIPTION, "```\nchange the code\n```",
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
 
             assertAll(
@@ -191,7 +191,7 @@ class LaneRouterTest {
         void headingDoesNotShortenTheReadText() {
             var document = "# " + Generators.letterStrings(3, 12).next() + "\n\n## "
                     + Generators.letterStrings(3, 12).next() + "\n\nSee " + PATH_REFERENCE + "\n";
-            var input = Input.builder().sources(List.of(SourceKind.DOCUMENTS)).recipeKey(null)
+            var input = Input.builder().sources(List.of(Kind.DOCUMENTS)).recipeKey(null)
                     .texts(List.of(freeText(), document)).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.LIGHT).build();
 
@@ -209,8 +209,8 @@ class LaneRouterTest {
         @Test
         @DisplayName("The team minimum lane deep wins over a light route and the signals stay recorded")
         void deepMinimumWinsOverLightRoute() {
-            var input = Input.builder().sources(List.of(SourceKind.DESCRIPTION)).recipeKey(null)
-                    .texts(List.of("Change " + PATH_REFERENCE)).compatibility(Compatibility.SMART_AND_ASK)
+            var input = Input.builder().sources(List.of(Kind.DESCRIPTION)).recipeKey(null)
+                    .texts(List.of(PATH_REFERENCE)).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.DEEP).build();
 
             var route = LaneRouter.route(input).orElseThrow();
@@ -233,9 +233,9 @@ class LaneRouterTest {
             // Boundary literal: 2,000 characters is the specification's line bound and PATH_REFERENCE is its token.
             var accepted = PATH_REFERENCE + " " + "a".repeat(MAX_LINE - PATH_REFERENCE.length() - 1);
             var skipped = accepted + "a";
-            var readRoute = LaneRouter.route(input(SourceKind.DESCRIPTION, accepted, Compatibility.SMART_AND_ASK,
+            var readRoute = LaneRouter.route(input(Kind.DESCRIPTION, accepted, Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
-            var skippedRoute = LaneRouter.route(input(SourceKind.DESCRIPTION, skipped, Compatibility.SMART_AND_ASK,
+            var skippedRoute = LaneRouter.route(input(Kind.DESCRIPTION, skipped, Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
             assertAll(
@@ -253,9 +253,9 @@ class LaneRouterTest {
             // Boundary literals: 50,000 characters is the specification's scan bound and 2,000 its line bound.
             var line = "a".repeat(MAX_LINE);
             var filler = String.join("\n", Collections.nCopies(25, line));
-            var beyond = LaneRouter.route(input(SourceKind.DESCRIPTION, filler + "\n" + PATH_REFERENCE,
+            var beyond = LaneRouter.route(input(Kind.DESCRIPTION, filler + "\n" + PATH_REFERENCE,
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
-            var before = LaneRouter.route(input(SourceKind.DESCRIPTION, PATH_REFERENCE + "\n" + filler,
+            var before = LaneRouter.route(input(Kind.DESCRIPTION, PATH_REFERENCE + "\n" + filler,
                     Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
 
             assertAll(
@@ -274,11 +274,11 @@ class LaneRouterTest {
         @ValueSource(strings = {"LOCAL_CHANGES", "PR"})
         @DisplayName("A local_changes or pr plan is not routed and records nothing")
         void localChangesAndPrAreNotRouted(String kind) {
-            var source = SourceKind.valueOf(kind);
+            var source = Kind.valueOf(kind);
             AuditSink audit = createMock(AuditSink.class);
             replay(audit);
 
-            var route = LaneRouter.route(input(source, "Change " + PATH_REFERENCE, Compatibility.SMART_AND_ASK,
+            var route = LaneRouter.route(input(source, PATH_REFERENCE, Compatibility.SMART_AND_ASK,
                     Lane.LIGHT), audit);
 
             assertAll(
@@ -294,7 +294,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("The record carries every signal with its value and fired flag, the minimum lane and the lane")
         void recordCarriesEverySignal() {
-            var input = input(SourceKind.DESCRIPTION, "Change " + PATH_REFERENCE, Compatibility.BREAKING, Lane.DEEP);
+            var input = input(Kind.DESCRIPTION, PATH_REFERENCE, Compatibility.BREAKING, Lane.DEEP);
             AuditSink audit = createMock(AuditSink.class);
             var expected = LaneRouter.route(input).orElseThrow();
             audit.append(expected.auditEvent());
@@ -384,7 +384,7 @@ class LaneRouterTest {
             var withoutCompatibility = Input.builder().sources(List.of()).texts(List.of()).minimumLane(Lane.LIGHT);
             var withoutMinimumLane = Input.builder().sources(List.of()).texts(List.of())
                     .compatibility(Compatibility.SMART_AND_ASK);
-            var nullSource = Input.builder().sources(Arrays.asList((SourceKind) null)).texts(List.of())
+            var nullSource = Input.builder().sources(Arrays.asList((Kind) null)).texts(List.of())
                     .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
             var nullText = Input.builder().sources(List.of()).texts(Arrays.asList((String) null))
                     .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);

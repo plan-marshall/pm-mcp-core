@@ -33,6 +33,12 @@ import de.planmarshall.core.store.DecisionPart;
  * continues with {@code low_confidence_manual_review}, keeping those questions as
  * {@code facts.builder_open_questions}.
  * <p>
+ * A Q-Gate remediation pass of {@code refine.analyze} never opens a clarification round (Phase Workflows §
+ * Single-Batch Clarification &amp; Relaunch Ceiling, item 6): its questions and a below-threshold score are recorded
+ * as {@code low_confidence_manual_review}, with the questions kept as {@code facts.builder_open_questions}. The
+ * remediation adapter in {@code plan-marshall-mcp} owns that distinction and must not route a remediation pass
+ * through the first-pass branch of {@link #route}; this helper takes no pass-kind input.
+ * <p>
  * The scores are the six quality dimensions of the specification with their fixed weights: {@code correctness} 20 %,
  * {@code completeness} 20 %, {@code consistency} 20 %, {@code non_duplication} 10 %, {@code ambiguity} 20 % and
  * {@code module_mapping} 10 %; the confidence is the floored weighted sum.

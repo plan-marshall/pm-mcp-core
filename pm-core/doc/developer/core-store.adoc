@@ -177,12 +177,14 @@ the codec did not carry and is now typed in its schema position, after `outline_
 `policy_counters`.
 `WorkflowStatusSchemaParityTest` therefore excludes no member and fails on any schema member the codec does not carry.
 
-`outline_review_revisions` is the count of `revise` answers of the outline review of a light plan: `outline.route-review`
-charges it once per answer through `LoopBackBudget.outlineReviewRevision` (default budget 3, the default of the
-`fix` budget of `qgate-findings`, hard cap 5, never reset) and a spent budget takes the fallback `returned` (Phase
-Workflows § Outline Review; Timeouts § Outline Review Revisions). It is a plan scope's member, 0 on the other scopes, and
-the count survives a restart through the status document; `WorkflowStatusCodecTest` round-trips it and
-`OutlineReviewRevisionsTest` pins its accounting.
+`outline_review_revisions` is the count of `revise` answers of the outline review of a light plan.
+`LoopBackBudget.outlineReviewRevision` computes the charged status (default budget 3, the default of the `fix` budget of
+`qgate-findings`, hard cap 5, never reset) or an exhaustion with the fallback `returned`; it neither persists the status
+nor routes the transition. The `outline.route-review` handler must charge every light-plan `revise` through
+`LoopBackBudget.outlineReviewRevision`, persist a granted charge's status in the routing transaction and take `returned`
+on exhaustion; that unit text and its wiring are owed to `plan-marshall-mcp` and are not built here. It is a plan
+scope's member, 0 on the other scopes, and the count survives a restart through the status document;
+`WorkflowStatusCodecTest` round-trips it and `OutlineReviewRevisionsTest` pins its accounting.
 
 === The CI-Wait Record
 
@@ -3952,7 +3954,8 @@ names #427 replaced: `decisions` and the decider `model` are refused, not read
 `IntentAcceptance` checks what needs the plan: an `operator` or `quorum` decision cites a part of an answered question
 record of this plan through the matching channel, a `fact` decision names an evidence path that exists (or a `pm://`
 URI), and every claim an epic seeds appears among the `source_claims`. It also derives the refine score's evidence class
-on read from the clarification round's answers (<<_the_evidence_class_of_the_refine_score>>). `EpicIntent` derives those claims from the plan row's own
+from the clarification round's answers the caller hands in (<<_the_evidence_class_of_the_refine_score>>). `EpicIntent`
+derives those claims from the plan row's own
 `done_when` and the epic's non-goals. It also checks what needs the entry point: a record submitted through
 `submit:refine` carries at least one non-goal (server check 7, non-goals on the deep lane), refused otherwise with a
 detail naming `non_goals`; the light envelope's `submit:outline` and a re-planning accept a record without one. The
@@ -3968,13 +3971,17 @@ the non-goals, like the constraints and the assumptions, get their heading only 
 _Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows § Six
 Quality Dimensions], Evidence Class; ADR core-store/132._
 
-The evidence class of a refine score is derived on read from the plan's own records and is never stored: no status
-member and no schema change carry it. `IntentAcceptance.evidenceClass(planId, roundAnswers)` answers
-`EvidenceClass.OPERATOR_ANSWERED` when the plan's clarification round holds at least one answer the operator gave in
-channel `web` or `cli`, and `EvidenceClass.SELF_ASSESSMENT` otherwise; an answer of the `quorum` channel never counts,
-and an answer of another plan is ignored. `IntentAcceptance.evidenceClassFact` renders it as the `evidence_class` entry
-of the refine task's facts. The input of the submission plays no part: an all-`100` score derives nothing by itself,
-and `RefineSubmission` refuses a payload that names an `evidence_class` with `invalid_link_args`.
+The evidence class of a refine score is derived at read time from the plan's own records and is never stored: no status
+member and no schema change carry it. `IntentAcceptance.evidenceClass(planId, roundAnswers)` takes the plan's identifier
+and the answers the caller selected from this plan's clarification round; it answers
+`EvidenceClass.OPERATOR_ANSWERED` when at least one answer has channel `web` or `cli`, and
+`EvidenceClass.SELF_ASSESSMENT` otherwise; an answer of the `quorum` channel never counts, and an answer of another plan
+is ignored. The helper reads no store: selecting this plan's clarification-round answers and adding the derived entry to
+the refine task's facts are the caller's work. `IntentAcceptance.evidenceClassFact` renders the class as the
+`evidence_class` entry of the facts map; adding that entry to the refine task's facts is owed to `plan-marshall-mcp`
+(the `refine` unit text and its route) and is not built here. The input of the submission plays no part: an all-`100`
+score derives nothing by itself, and `RefineSubmission` refuses a payload that names an `evidence_class` with
+`invalid_link_args`.
 
 Tested by `RefineSubmissionTest` (all six dimensions at `100` with an unanswered round, a `web` or `cli` answer, a
 quorum answer, another plan's answer, the class read twice with no store written, the facts entry, and the refused

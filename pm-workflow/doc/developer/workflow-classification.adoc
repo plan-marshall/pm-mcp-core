@@ -97,9 +97,9 @@ Planning Lanes]; ADR `workflow-plan/037`._
 
 `LaneRouter` routes a plan to `light` or `deep` without a model and without discovery. It lives in `pm-workflow`'s
 classification package and reads no store and no architecture resource: `LaneRouter.Input` hands every value in — the
-plan's source kinds, the recipe key of a recipe's plan, the request text pieces, the effective `compatibility` and the
-team's minimum lane. A plan whose source is `local_changes` or `pr` has its lane from its source and is not routed
-(`Optional.empty()`).
+plan's source kinds (`SourceManifest.Kind`), the recipe key of a recipe's plan, the request text pieces, the effective
+`compatibility` and the team's minimum lane. A plan whose source is `local_changes` or `pr` has its lane from its
+source and is not routed (`Optional.empty()`).
 
 `LaneRoute` is the result and the content of the `lane_route` record of `audit.jsonl`: `LaneRoute.Signal` carries each
 signal's name, value and whether it fired; the record also holds the minimum lane and the decided lane.

@@ -33,9 +33,9 @@ import de.planmarshall.core.store.IntentRecord.Decision;
  * The facts of the check carry the intent record only: no member of {@code request.md}'s original input or
  * clarifications and no earlier submission reaches the task ({@link #facts}). The operator questions the check
  * returns follow the check's routing: while the refine relaunch is unused the first four in submission order open the
- * plan's clarification round ({@link Routing.AwaitingAnswers}); the operator questions beyond those four, and every
+ * plan's clarification round ({@link AwaitingAnswers}); the operator questions beyond those four, and every
  * operator question once the relaunch is spent, are kept as {@code facts.builder_open_questions} and the check
- * continues ({@link Routing.Continue}).
+ * continues ({@link Continue}).
  *
  * @since 0.1
  */

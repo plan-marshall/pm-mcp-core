@@ -879,8 +879,9 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classifi
 
 Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc[The Change Classification Developer Guide]
 
-Implementation (the evidence class of the refine score, derived on read from the plan's clarification-round records and
-never stored or taken from the submission):
+Implementation (the evidence class of the refine score, derived at read time from the plan's clarification-round
+answers the caller hands in and never stored or taken from the submission; the refine wiring is owed to
+`plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/IntentAcceptance.java[IntentAcceptance],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/RefineSubmission.java[RefineSubmission]
 
