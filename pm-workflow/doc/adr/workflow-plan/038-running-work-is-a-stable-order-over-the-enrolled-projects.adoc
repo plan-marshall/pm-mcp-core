@@ -1,0 +1,51 @@
+= ADR 038: Running Work Is a Stable Order Over the Enrolled Projects' Own Stores
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The overview lists the projects that have running work, with their running plans, running epics and in-flight short
+landings (Runtime Model `01-processes-and-transport.adoc` § The Overview Resource and Its Events). The order is stable:
+what needs the operator first, then the newest started by `created_at`; projects by the start of their oldest active
+work. A project with nothing running is absent. The in-flight short landings belong to the workspace scope and are
+read through the `core.spi` port shared with the short-landing implementation; the state survives a restart.
+
+== Decision
+
+* `RunningWork` derives the list on read from the enrolled projects' facts; `ProjectDetail` derives one project's active
+  plans, active epics, onboarding state and summary. Nothing is stored.
+* A plan in a terminal phase is not running; an epic without a terminal reason is running; a project with no running
+  plan, epic or landing is absent.
+* The stable order sorts items that need the operator first and then by `created_at` newest first; projects by the
+  start of their oldest active work.
+* `InFlightLandingStatePort` in `core.spi` exposes the in-flight short landings of the three kinds (`git.land-removal`,
+  `git.land-unit`, `git.land-setup`), each with project, kind, state and the open pull request. PLAN-CL-82 implements
+  the port; `RunningWork` reads it.
+
+== Alternatives Considered
+
+1. *A short-landing record of their own in `pm-workflow`.* Rejected: the source is the workspace scope's short-landing
+   instances; a second record would diverge and not survive a restart the same way.
+2. *Reading every project's store.* Rejected: only the enrolled projects are read (`EnrolmentStore.projectIds()`),
+   never another project's store through an unenrolled path.
+
+== Consequences
+
+* A project whose only running work is a short landing is present.
+* Activity moves no row; an item moves when it starts or ends or starts or stops needing the operator.
+* The routes and the transport are the assembly's.
+
+== Source
+
+* Spec of PLAN-CL-24 deliverable 2
+* Runtime Model `01-processes-and-transport.adoc` § The Overview Resource and Its Events
+* `pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java`,
+  `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProjectDetail.java`,
+  `pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java`
