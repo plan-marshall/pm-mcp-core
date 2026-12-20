@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -1139,14 +1140,54 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job.isEmpty()) {
             return new JobRunner.StartResult.Started(first.jobId());
         }
-        return run(job.get(), log -> Launch.builder()
-                .workingDirectory(createDirectories(jobPrivateCwd(first.jobId())))
-                .argv(argv)
-                .environment(speechEnvironment.of(executable.path(), first.jobId()))
-                .stdin(request.stdin())
-                .log(log)
-                .confinement(confinementComposer.forSpeech(first.jobId()))
-                .build());
+        return run(job.get(), log -> {
+            var jobPrivate = createDirectories(jobPrivateCwd(first.jobId()));
+            var wrapper = speechWrapper(jobPrivate);
+            var wrapperArgs = new ArrayList<String>();
+            wrapperArgs.add(wrapper.toString());
+            var recording = request.stdin();
+            wrapperArgs.add(recording == null ? "" : writeRecording(jobPrivate, recording).toString());
+            wrapperArgs.add(executable.path().toString());
+            wrapperArgs.addAll(request.arguments());
+            return Launch.builder()
+                    .workingDirectory(jobPrivate)
+                    .argv(wrapperArgs)
+                    .environment(speechEnvironment.of(executable.path(), first.jobId()))
+                    .stdin(null)
+                    .log(log)
+                    .confinement(confinementComposer.forSpeech(first.jobId()))
+                    .build();
+        });
+    }
+
+    /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */
+    private static Path speechWrapper(Path jobPrivate) {
+        var wrapper = jobPrivate.resolve("speech-wrapper.sh");
+        var script = "#!/bin/sh\n"
+                + "recording=\"$1\"\n"
+                + "shift\n"
+                + "if [ -n \"$recording\" ]; then exec \"$@\" -f \"$recording\" 2>stderr.log; fi\n"
+                + "exec \"$@\" 2>stderr.log\n";
+        try {
+            Files.writeString(wrapper, script);
+            Files.setPosixFilePermissions(wrapper, PosixFilePermissions.fromString("rwx------"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot write the speech wrapper " + wrapper, e);
+        }
+        return wrapper;
+    }
+
+    /** Writes the recording byte for byte to a private file of the speech job. */
+    private static Path writeRecording(Path jobPrivate, byte[] recording) {
+        var file = jobPrivate.resolve("recording.wav");
+        try {
+            Files.write(file, recording, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                    StandardOpenOption.WRITE);
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot write the recording of the speech job " + file, e);
+        }
+        return file;
     }
 
     /**
@@ -1520,7 +1561,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             }
         }
         return PmExecLauncher.Launch.builder().workingDirectory(verified.workingDirectory()).argv(argv)
-                .environment(env).stdin(request.stdin()).log(log)
+                .environment(env)
+                .stdin(request.stdin() == null ? null : request.stdin().getBytes(StandardCharsets.UTF_8)).log(log)
                 .confinement(confinementComposer.forJob(verified.enrolment(), jobId, List.of(), null, null, hooks))
                 .build();
     }

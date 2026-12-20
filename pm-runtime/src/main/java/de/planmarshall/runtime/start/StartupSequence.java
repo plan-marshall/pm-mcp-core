@@ -22,6 +22,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.speech.SpeechTranscription;
 
 /**
  * Steps 1 to 5 of the runtime's startup sequence, run before the HTTP server binds the socket
@@ -137,6 +138,7 @@ AuditSink auditSink) {
                 lock.close();
                 return new Outcome.Refused(violation.get());
             }
+            SpeechTranscription.sweepLogs(paths.base());
             var verification = boundedVerification();
             new RuntimeTokenFile(paths.runtimeToken()).writeFresh(random);
             return new Outcome.Ready(lock, verification);

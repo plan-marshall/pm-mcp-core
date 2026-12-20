@@ -55,7 +55,8 @@ import de.planmarshall.runtime.job.TerminationProtocol;
 @DisplayName("Speech transcription")
 class SpeechTranscriptionTest {
 
-    private static final byte[] ECHO = "#!/bin/sh\ncat\n".getBytes(UTF_8);
+    private static final byte[] ECHO = "#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then cat \"$2\"; exit 0; fi; shift; done\n"
+            .getBytes(UTF_8);
     private static final byte[] FAILING = "#!/bin/sh\necho 'model error: missing file' >&2\nexit 1\n".getBytes(UTF_8);
 
     private JobEnrolmentFixture fixture;
@@ -124,9 +125,10 @@ class SpeechTranscriptionTest {
         var recording = new SpeechTranscription.Recording("operator dictated words".getBytes(UTF_8),
                 Duration.ofSeconds(3));
 
-        var result = transcription().transcribeLocal(model(), recording);
+        var result = transcription().transcribe(model(), recording);
 
-        var text = assertInstanceOf(SpeechTranscription.Text.class, result, "the local model returns its text");
+        var text = assertInstanceOf(SpeechTranscription.Text.class, result,
+                "the local model returns its text: " + result);
         var store = JobRecordStore.ofMachine(fixture.base);
         var jobRecord = store.records().getFirst();
         var log = Files.readString(store.logPath(jobRecord.jobId()));
@@ -164,17 +166,117 @@ class SpeechTranscriptionTest {
         install(FAILING);
         var recording = new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1));
 
-        var result = transcription().transcribeLocal(model(), recording);
+        var result = transcription().transcribe(model(), recording);
 
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the failing model is refused");
         var store = JobRecordStore.ofMachine(fixture.base);
         var log = Files.readString(store.logPath(store.records().getFirst().jobId()));
-        assertAll("the failure carries its reason",
+        assertAll("the failure carries its closed reason and never the output",
                 () -> assertEquals("transcription_failed", refused.reasonCode(),
                         "the refusal is transcription_failed"),
-                () -> assertTrue(refused.detail().contains("model error: missing file"),
-                        "the reason names the model's own error"),
+                () -> assertFalse(refused.detail().contains("model error: missing file"),
+                        "the reason never carries the program's output"),
                 () -> assertFalse(log.contains("model error: missing file"), "the log keeps no error text"));
+    }
+
+    @Test
+    @DisplayName("the local method is refused with a named reason code until the launcher can refuse connections")
+    void localMethodRefusedWithNamedCode() {
+        var result = transcription().transcribeLocal(model(),
+                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)));
+
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the local method is refused");
+        assertAll("the local method is refused with its named reason code",
+                () -> assertEquals(SpeechTranscription.LOCAL_TRANSCRIPTION_UNAVAILABLE, refused.reasonCode(),
+                        "the refusal names the unavailable local method"));
+    }
+
+    @Test
+    @DisplayName("the recording reaches the program byte for byte, including bytes above 0x7F")
+    void binaryRecordingByteForByte() throws Exception {
+        var expected = fixture.base.resolve("recording-expected.bin");
+        var bytes = new byte[] {0x52, 0x49, 0x46, 0x46, 0x00, (byte) 0x80, (byte) 0xFF, 0x01, (byte) 0xC3};
+        Files.write(expected, bytes);
+        install(("#! /bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then "
+                + "cmp \"$2\" \"" + expected + "\" && echo ok && exit 0; exit 2; fi; shift; done\n")
+                .getBytes(UTF_8));
+
+        var result = transcription().transcribe(model(),
+                new SpeechTranscription.Recording(bytes, Duration.ofSeconds(1)));
+
+        var text = assertInstanceOf(SpeechTranscription.Text.class, result, "the binary recording is transcribed");
+        assertEquals("ok", text.text(), "the program received every byte unchanged");
+    }
+
+    @Test
+    @DisplayName("stderr never becomes the transcript and an exit-zero silent run is no success")
+    void stderrNeverTranscriptAndSilentRunFails() throws Exception {
+        install("#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then pass=\"$2\"; fi; shift; done\n"
+                .getBytes(UTF_8));
+        var noisy = fixture.base.resolve("noisy.sh");
+        Files.writeString(noisy, "#!/bin/sh\necho noise >&2\necho text\n");
+        Files.setPosixFilePermissions(noisy, PosixFilePermissions.fromString("rwx------"));
+        Files.write(program, Files.readAllBytes(noisy));
+        var withStderr = assertInstanceOf(SpeechTranscription.Text.class,
+                transcription().transcribe(model(),
+                        new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1))),
+                "the stdout text is the transcript");
+        assertEquals("text", withStderr.text(), "stderr is not part of the transcript");
+
+        Files.writeString(program, "#!/bin/sh\nexit 0\n");
+        Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwx------"));
+        var silent = transcription().transcribe(model(),
+                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)));
+        var refused = assertInstanceOf(SpeechTranscription.Refused.class, silent,
+                "exit zero with empty stdout is not a success");
+        assertAll("a silent exit-zero run is refused with a closed reason code",
+                () -> assertEquals("transcription_failed", refused.reasonCode(),
+                        "the silent run is transcription_failed"),
+                () -> assertFalse(refused.detail().contains("noise"), "the reason never carries program output"));
+    }
+
+    @Test
+    @DisplayName("the transcript leaves the log even when the log is not UTF-8 and holds no newline")
+    void scrubHandlesBytesAndNoNewline() throws Exception {
+        install(ECHO);
+        var store = JobRecordStore.ofMachine(fixture.base);
+        var result = transcription().transcribe(model(),
+                new SpeechTranscription.Recording("binary \u0080\u00ff text".getBytes(UTF_8), Duration.ofSeconds(1)));
+        assertInstanceOf(SpeechTranscription.Text.class, result, "the transcribed text is returned");
+        var jobId = store.records().getFirst().jobId();
+        var logBytes = Files.readAllBytes(store.logPath(jobId));
+        assertFalse(new String(logBytes, UTF_8).contains("binary"), "the transcript is scrubbed from the log");
+        var noNewline = fixture.base.resolve("no-newline.log");
+        Files.write(noNewline, new byte[] {(byte) 0xFF, (byte) 0xFE, 0x00});
+        Files.write(store.logPath(jobId), new byte[] {(byte) 0xFF, (byte) 0xFE, 0x00});
+        var after = de.planmarshall.runtime.speech.SpeechLogs.scrub(fixture.base, store, jobId);
+        assertAll("a non-UTF-8 log with no newline is scrubbed to nothing",
+                () -> assertEquals("", after, "no output is read from the binary log"),
+                () -> assertEquals(0, Files.size(store.logPath(jobId)), "the binary content is removed"));
+    }
+
+    @Test
+    @DisplayName("the startup sweep scrubs a transcript a crashed runtime left")
+    void startupSweepRemovesCrashedTranscript() throws Exception {
+        install(ECHO);
+        transcription().transcribe(model(),
+                new SpeechTranscription.Recording("crash transcript".getBytes(UTF_8), Duration.ofSeconds(1)));
+        var store = JobRecordStore.ofMachine(fixture.base);
+        var jobId = store.records().getFirst().jobId();
+        var launchReport = Files.readAllBytes(store.logPath(jobId));
+        Files.write(store.logPath(jobId), concat(launchReport, "\nleft transcript".getBytes(UTF_8)));
+
+        SpeechTranscription.sweepLogs(fixture.base);
+
+        assertFalse(Files.readString(store.logPath(jobId)).contains("left transcript"),
+                "the startup sweep removes a leftover transcript");
+    }
+
+    private static byte[] concat(byte[] first, byte[] second) {
+        var result = new byte[first.length + second.length];
+        System.arraycopy(first, 0, result, 0, first.length);
+        System.arraycopy(second, 0, result, first.length, second.length);
+        return result;
     }
 
     @Test

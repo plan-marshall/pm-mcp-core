@@ -9,9 +9,6 @@
  */
 package de.planmarshall.runtime.speech;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -32,10 +29,21 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
  * through {@code pm-exec} in the machine scope under the fixed budget, the recording reaches it on its standard input
  * as 16 kHz mono WAV and its text is read from standard output and kept nowhere. The job record holds the outcome and
  * the duration, never the audio or the text; the job log keeps no text after the transcription is read.
+ * <p>
+ * Operator decision of 2026-12-19 (handle-open, answer "2"): the local speech method does not run before the launcher
+ * can refuse an outbound connection, so {@link #transcribeLocal} refuses with
+ * {@value #LOCAL_TRANSCRIPTION_UNAVAILABLE} until that launcher option exists.
  *
  * @since 0.1
  */
 public final class SpeechTranscription {
+
+    /** The named reason code of the local method while the launcher cannot refuse an outbound connection. */
+    public static final String LOCAL_TRANSCRIPTION_UNAVAILABLE = "local_transcription_unavailable";
+
+    /** The detail of that refusal. */
+    public static final String LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL =
+            "the local speech method is unavailable until the launcher can refuse an outbound connection";
 
     /** How long past the transcription timeout the settlement of the speech job is awaited. */
     private static final Duration SETTLE_MARGIN = Duration.ofSeconds(30);
@@ -100,8 +108,9 @@ public final class SpeechTranscription {
     /**
      * The transcription was refused or failed, with its reason.
      *
-     * @param reasonCode the reason code, {@code invalid_arguments} or {@code transcription_failed}
-     * @param detail     the reason in prose
+     * @param reasonCode the reason code, {@code invalid_arguments}, {@code local_transcription_unavailable} or
+     *                   {@code transcription_failed}
+     * @param detail     the reason in prose, never the recording or the program's output
      * @since 0.1
      */
     public record Refused(String reasonCode, String detail) implements Result {
@@ -114,7 +123,8 @@ public final class SpeechTranscription {
     }
 
     /**
-     * Transcribes a recording by the local model recorded by the check.
+     * Transcribes a recording by the local model recorded by the check. The local method is refused with
+     * {@value #LOCAL_TRANSCRIPTION_UNAVAILABLE} until the launcher can refuse an outbound connection.
      *
      * @param model     the check's result, its path, digest and real-time factor
      * @param recording the recording, within 120 seconds and 8 MB
@@ -123,66 +133,72 @@ public final class SpeechTranscription {
     public Result transcribeLocal(SpeechModelCheck.Result model, Recording recording) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(recording, "recording");
+        if (localMethodUnavailable()) {
+            return new Refused(LOCAL_TRANSCRIPTION_UNAVAILABLE, LOCAL_TRANSCRIPTION_UNAVAILABLE_DETAIL);
+        }
+        return transcribe(model, recording);
+    }
+
+    /**
+     * The transcription body, for the tests of the speech job path while the public method refuses the local method.
+     *
+     * @param model     the check's result
+     * @param recording the recording
+     * @return the text, or why the transcription or the recording was refused
+     */
+    Result transcribe(SpeechModelCheck.Result model, Recording recording) {
         var violation = TranscriptionBounds.violation(recording.duration(), recording.wav().length);
         if (violation.isPresent()) {
             return new Refused(violation.get().reasonCode(), violation.get().detail());
         }
-        var start = new SpeechStart(new DigestedFile(model.path(), model.sha256()), List.of(),
-                new String(recording.wav(), StandardCharsets.UTF_8));
+        var start = new SpeechStart(new DigestedFile(model.path(), model.sha256()), List.of(), recording.wav());
         var started = runner.startSpeech(start);
         if (started instanceof JobRunner.StartResult.Refused(var reason)) {
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the local model was refused: " + reason);
         }
         var jobId = ((JobRunner.StartResult.Started) started).jobId();
-        var settled = runner.awaitSettled(jobId, TranscriptionBounds.TIMEOUT.plus(SETTLE_MARGIN));
-        if (settled.isEmpty()) {
-            runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
-            runner.awaitSettled(jobId, Duration.ofSeconds(5));
-            takeAndScrubLog(jobId);
-            return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED,
-                    "the speech job %s did not settle".formatted(jobId.value()));
+        var store = JobRecordStore.ofMachine(base);
+        JobRecord settled = null;
+        String output;
+        try {
+            var awaited = runner.awaitSettled(jobId, TranscriptionBounds.TIMEOUT.plus(SETTLE_MARGIN));
+            if (awaited.isPresent()) {
+                settled = awaited.get();
+            } else {
+                runner.cancel(jobId, JobRunner.CancelCause.ENGINE_CANCEL);
+                settled = runner.awaitSettled(jobId, Duration.ofSeconds(5)).orElse(null);
+            }
+        } finally {
+            output = SpeechLogs.scrub(base, store, jobId);
         }
-        var output = takeAndScrubLog(jobId);
-        if (settled.get().fate() == Fate.SUCCEEDED) {
+        if (settled == null) {
+            return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the speech job did not settle");
+        }
+        return outcome(settled, output);
+    }
+
+    private Result outcome(JobRecord settled, String output) {
+        if (settled.fate() == Fate.SUCCEEDED) {
             var text = output.strip();
             if (text.isEmpty()) {
                 return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the local model returned no text");
             }
             return new Text(text);
         }
-        return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, failureReason(settled.get(), output));
+        return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, failureReason(settled));
     }
 
-    /**
-     * Reads the job log's output and scrubs it from the log: the launch report's first line stays, the text or the
-     * program's error is kept nowhere.
-     */
-    private String takeAndScrubLog(JobId jobId) {
-        var log = JobRecordStore.ofMachine(base).logPath(jobId);
-        try {
-            var content = Files.readString(log);
-            var end = content.indexOf('\n');
-            if (end < 0) {
-                Files.writeString(log, content);
-                return "";
-            }
-            var output = content.substring(end + 1);
-            Files.writeString(log, content.substring(0, end + 1));
-            return output;
-        } catch (IOException _) {
-            return "";
-        }
+    private static boolean localMethodUnavailable() {
+        return true;
     }
 
-    private static String failureReason(JobRecord job, String output) {
-        var trimmed = output.strip();
-        if (!trimmed.isEmpty()) {
-            return "the local model failed: " + trimmed;
-        }
-        if (job.refusalReason() != null) {
-            return "the local model was refused: " + job.refusalReason();
-        }
+    private static String failureReason(JobRecord job) {
         return "the local model ended %s (exit %s)".formatted(job.fate(),
                 job.exitCode() == null ? "none" : job.exitCode());
+    }
+
+    /** Removes anything a crashed runtime left in the speech logs at startup. */
+    public static void sweepLogs(Path base) {
+        SpeechLogs.sweep(base);
     }
 }

@@ -56,7 +56,7 @@ class SpeechJobTest {
             #!/bin/sh
             case "$1" in
               sleep) exec @SLEEP@ 120 ;;
-              echo) cat; exit 0 ;;
+              echo) shift; while [ "$#" -gt 0 ]; do if [ "$1" = "-f" ]; then cat "$2"; exit 0; fi; shift; done; exit 0 ;;
             esac
             exit 0
             """;
@@ -168,7 +168,8 @@ class SpeechJobTest {
     @Test
     @DisplayName("a speech job's stdin reaches the program and its stdout is the text")
     void standardInputAndOutput() {
-        var jobId = started(new SpeechStart(digested(), List.of("echo"), "hello transcription"));
+        var jobId = started(new SpeechStart(digested(), List.of("echo"),
+                "hello transcription".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 
         var settled = settled(jobId);
         var log = JobRecordStore.ofMachine(fixture.base).logPath(jobId);

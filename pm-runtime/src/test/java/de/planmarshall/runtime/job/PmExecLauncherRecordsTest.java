@@ -37,7 +37,7 @@ class PmExecLauncherRecordsTest {
         var argv = List.of(Path.of("/usr/bin", Generators.letterStrings(1, 20).next()).toString());
         var environment = Map.of(Generators.letterStrings(1, 10).next().toUpperCase(Locale.ROOT),
                 Generators.letterStrings(1, 20).next());
-        var stdin = Generators.letterStrings(1, 20).next();
+        var stdin = Generators.letterStrings(1, 20).next().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         var log = Path.of("/tmp", Generators.letterStrings(1, 20).next() + ".log");
         var confinement = JobConfinement.none();
 
@@ -51,7 +51,13 @@ class PmExecLauncherRecordsTest {
                 .confinement(confinement)
                 .build();
 
-        assertEquals(constructed, built, "the builder builds the same launch value");
+        org.junit.jupiter.api.Assertions.assertArrayEquals(constructed.stdin(), built.stdin(),
+                "the builder builds the same stdin bytes");
+        assertEquals(constructed.workingDirectory(), built.workingDirectory(), "the builder builds the directory");
+        assertEquals(constructed.argv(), built.argv(), "the builder builds the argument vector");
+        assertEquals(constructed.environment(), built.environment(), "the builder builds the environment");
+        assertEquals(constructed.log(), built.log(), "the builder builds the log path");
+        assertEquals(constructed.confinement(), built.confinement(), "the builder builds the confinement");
     }
 
     @Test
