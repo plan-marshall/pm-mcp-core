@@ -212,9 +212,10 @@ class RecipeRegistryTest {
         try {
             assumeTrue(traversalDenied(restrictedBase), "filesystem permissions deny traversal");
             var inaccessibleBase = restrictedBase.resolve("child");
+            var noCompiled = List.<CompiledRecipe>of();
+            var absentProject = temp.resolve("project-absent");
             var inspectionFailure = assertThrows(IllegalArgumentException.class,
-                    () -> RecipeRegistry.of(List.<CompiledRecipe>of(), inaccessibleBase,
-                            temp.resolve("project-absent")),
+                    () -> RecipeRegistry.of(noCompiled, inaccessibleBase, absentProject),
                     "a root that cannot be inspected is refused");
             assertTrue(inspectionFailure.getMessage().contains("restricted-base"),
                     "the inspection refusal names the root");
