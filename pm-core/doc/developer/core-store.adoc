@@ -1397,12 +1397,16 @@ duplicates, appends the `promotions[]` entry, makes no provider call and leaves 
 in `promotions[]` is reported `already_promoted`. Duplicate detection keys on (`component`, normalised `rule`) for
 `arch-constraint` lessons and (`component`, normalised `title`) for every other category, with the normalisation
 Unicode NFC, lower case, whitespace collapse and strip; the `no_duplicate` verdict carries the compared population
-(count and ids), and a duplicate refuses the release without a promotion (ADR `core-store/134`).
+(count and ids), and a duplicate refuses the release without a promotion and names the other lesson (ADR
+`core-store/134`). With two duplicate lessons live, releasing either is refused `duplicate` with the other named;
+retiring either lesson leaves the other releasable, so a duplicate pair is never unreleasable for both (ADR
+`core-store/136`).
 
 **The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` validates the submission
-before it acts, and reinforces the active `arch-constraint` lesson whose normalised rule matches the submission
-(increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
-`derived_from_untrusted` true when the add carries an untrusted fact); it recovers a stopped journal and reads the
+before it acts, and reinforces an `active` or `upstream_pending` `arch-constraint` lesson whose normalised rule matches
+the submission (increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
+`derived_from_untrusted` true when the add carries an untrusted fact); a `retired` lesson is never reinforced and the
+add creates a new lesson (ADR `core-store/136`); it recovers a stopped journal and reads the
 transaction's staged targets before the committed listing, so two matching adds in one transaction reinforce the first
 staged lesson and a committed record whose path is a staged target is skipped — a lesson staged retired is not read
 again as active; otherwise it creates the lesson through `LessonSubmission`. The references of a reinforcing add are
@@ -1455,6 +1459,38 @@ pull request was observed merged, and refuses a claim of another plan. A transit
 (link:../adr/core-store/065-the-vocabulary-of-the-unavailable-states.adoc[ADR core-store/065]) — and a repeated end
 reports the retirement without writing.
 
+**The maintenance submits.** `LessonMaintenance` carries the submits only the operator-started `lessons.review` task
+issues (Store Schemas § Lesson Record, Lesson Maintenance; ADR `core-store/137`). Each takes the caller's transaction
+of the lesson scope, validates every target lesson through the locked read and stages nothing on a refusal: a lesson
+that is not `found`, is `retired` or is claimed refuses with its `LessonResolution.Refusal` and the claiming plan where
+one holds it. `merge(ids, into)` appends the merged lessons to `merged_from[]` of `into`, steps its revision with a
+body whose sources include the merged lessons as `lesson` sources, applies the untrusted rules and retires each merged
+lesson in the same transaction with verdict `merged` and `into`; `supersede(lessonId, successor)` retires with verdict
+`superseded` and `into` the successor; `retire(lessonId, verdict)` retires with a verdict of the closed set other than
+`merged` and `superseded`, requiring the clause and input of `completely_covered`. `runRouting` is the corpus routing
+campaign: one `Disposition` (`routed`, `reclassified`, `retired`) per lesson keyed on the duplicate key, a no-op on
+unchanged input and, where the action population differs from the derived one, the added and removed ids reported
+without adopting them.
+
+**The operator's acts.** `LessonOperatorActs` carries the acts the store cannot decide alone (Store Schemas § Lesson
+Record; ADR `core-store/138`). `acceptEdit` accepts an out-of-band edit of a lesson whose file differs from its sidecar
+entry: it returns the `EditPreview` with the path and the recorded and current size and SHA-256, re-baselines that
+lesson's entry through `ScopeIntegrity.rebaseline`, records the `lesson_rebaselined` audit event and the `PM_CORE-2`
+log record, and refuses a lesson whose file matches its entry. `retireUnreadable` retires a `present_unreadable` lesson
+by an explicit act, replacing the unparseable front matter by a minimal valid one (`lesson_id` from the file name,
+`title` and `component` `unknown`, `retired.lesson_state` `present_unreadable`, the original bytes kept verbatim as
+the body marked `derived_from_untrusted`), logs `PM_CORE-3` and refuses a lesson that is not unreadable.
+`releaseStaleClaim` releases the stale claim of a repaired lesson through `LessonStore.release` only once the lesson
+resolves `found`, refusing it before, and logs `PM_CORE-4` on success.
+
+**The stalled-lessons population.** `StalledLessons.population(store)` reads the lessons with a stale claim for the
+`lesson-cleanup` recipe (Store Schemas § Lesson Record, Claim; ADR `core-store/139`): a `present_unreadable` lesson
+with a sidecar entry (the claiming plan unknown, the raw file carried), a claimed `found` or `empty_shell` lesson
+whose claiming plan has ended with that plan, and a lesson whose file presence differs from its listing
+(`deleted_out_of_band` or `untracked`, reported by its own state and never as `absent`). A healthy claim of a live plan
+and an unclaimed lesson are not listed. Every result carries the `StoreResolution` discriminator (`RESOLVED`,
+`ROOT_ABSENT` or `ROOT_UNREADABLE`) so an empty list says whether the store was resolved and scanned.
+
 === Invariants per crash window
 
 Every write is one `ScopeTransaction` commit in five steps. A write stopped at any of them leaves exactly what a killed
@@ -1481,10 +1517,10 @@ process leaves, and `JournalRecovery` brings the store to one of the two stable 
 |===
 |Symptom |Cause |What to do
 |`found` with `DIGEST_UNVERIFIED` |the lock-free read saw a difference from the sidecar, or a journal of the scope is in flight |decide under the lock; the locked read answers `store_tampered` or `verified`
-|`store_tampered` |the file was edited outside a transaction |the operator's `accept-edit` re-baselines it; no store verb touches it
+|`store_tampered` |the file was edited outside a transaction |the operator's `LessonOperatorActs.acceptEdit` re-baselines it; no store verb touches it
 |`deleted_out_of_band` |the file is gone but its sidecar entry remains |the lesson is not `absent`, and nothing retries it
 |`untracked` |a file exists without a sidecar entry |no transaction wrote it; the store does not act on it
-|`present_unreadable` |the front matter is missing or invalid |the lesson is listed with its path and is never a false absence
+|`present_unreadable` |the front matter is missing or invalid |the lesson is listed with its path and is never a false absence; only the operator's `retireUnreadable` act retires it
 |`IllegalStateException` on a commit |a `create` target exists already, or the transaction has no target |a create over an existing id is refused; a transition that changes nothing adds no target and must not be committed
 |===
 
@@ -1493,7 +1529,9 @@ Tested by `LessonStoreTest` (allocation, creation, the transition table of creat
 `LessonRevisionTest`, `LessonRetirementTest`, `LessonClaimTest` and `LessonStoreCrashTest` (the five steps of every write,
 two concurrent claims, a claim racing a retirement, the repeated release and end, the staged namespace), and the
 creating transition, the audience, the release and the recurrence by `LessonSubmissionTest`, `LessonAudiencesTest`,
-`UpstreamReleaseTest` and `ArchConstraintRecurrenceTest`.
+`UpstreamReleaseTest` and `ArchConstraintRecurrenceTest`; the maintenance submits and the routing campaign by
+`LessonMaintenanceTest`; the operator's acts by `LessonOperatorActsTest`; and the stalled-lessons population by
+`StalledLessonsTest`.
 
 [#_operator_and_question_stores]
 == Operator and Question Stores, the Project Store and the Project Resolution

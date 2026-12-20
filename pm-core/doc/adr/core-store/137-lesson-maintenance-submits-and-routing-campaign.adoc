@@ -1,0 +1,63 @@
+= ADR 137: The Lesson Maintenance Submits Validate Every Lesson Before Staging, and the Routing Campaign Is Keyed on the Duplicate Key
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The lesson store's `LessonStore` carries single-lesson transitions (`revise`, `retire`, `claim`, `release`,
+`endClaimApplied`). The `lessons.review` task of the operator-started recipe submits merge, supersede and retire
+judgments over several lessons (`submit merge (ids, into)`, `submit supersede (id, by)`, `submit retire (id, verdict)`,
+Store Schemas § Lesson Record, Lesson Maintenance). A merge touches the absorbing lesson and every merged lesson in
+one transaction; a claimed or non-found lesson must refuse the whole request and change nothing. The corpus routing
+campaign over an existing lesson corpus records one disposition per lesson keyed on the duplicate key, is a no-op on
+unchanged input and reports the population delta without adopting it.
+
+== Decision
+
+`LessonMaintenance` carries the three submits and the campaign:
+
+* Each submit takes the caller's open transaction of the lesson scope (under the lesson store lock) and validates the
+  request first: merge refuses an empty or repeated id list, `into` among the ids, a blank body, empty sources or a
+  source of kind `lesson` naming no lesson id; supersede refuses the lesson itself as successor; retire refuses
+  `merged` and `superseded`, which own their `into` submit. Every target lesson is resolved through the locked read;
+  a lesson that is not `found`, is `retired` or is claimed refuses with its `LessonResolution.Refusal` and the
+  claiming plan where one holds it, and nothing is staged. Only after every lesson is available does the merge stage
+  the revised absorbing lesson — appending `merged_from[]`, stepping the revision, adding the merged lessons as
+  `lesson` sources and applying the untrusted rules — and retire each merged lesson with verdict `merged` and `into`
+  the absorbing lesson in the same transaction. Refusals are values, never exceptions.
+* The routing campaign (`runRouting`) keys every `RoutingTarget` and `RoutingRecord` on the lesson's `DuplicateKey`
+  (component, whether the lesson is an `arch-constraint`, and the normalised rule or title). Where the action
+  population differs from the derived population it reports the added and removed ids and returns the previous
+  records unchanged; otherwise it returns the records for the derived keys, and an unchanged input yields a no-op
+  (`noOp()`, no newly recorded entries).
+
+== Alternatives Considered
+
+* Stage targets lesson by lesson and rely on transaction rollback on a refusal: dropped; the store's transitions return
+  refusal values, and a partial staging before a refusal would make "changes nothing" depend on whether the caller
+  committed.
+* Key the routing campaign on the lesson id: dropped; re-running unchanged input would re-route a lesson whose
+  duplicate key was already dispositioned, and the campaign's idempotency is the duplicate key of the upstream
+  release.
+* Put merge in `LessonStore.revise`: dropped; a merge changes multiple lessons and records `merged_from[]` and the
+  verdict `merged`, which a single-lesson revision does not own.
+
+== Consequences
+
+* `LessonMaintenance.Merged` reports the revised lesson and the retired merged lessons; `LessonResolution.Outcome`
+  carries the supersede and retire outcomes with the store's refusal vocabulary.
+* A refusal leaves no target staged and every lesson file unchanged; the duplicate key is the one definition shared
+  with `UpstreamRelease`.
+* The operator verb and the recipe unit remain owed outside; the store logic is framework-free.
+
+== Source
+
+PLAN-CL-68 deliverable 1; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
+Schemas § Lesson Record] (Lesson Maintenance; Upstream Release, Duplicates); `LessonMaintenanceTest`.

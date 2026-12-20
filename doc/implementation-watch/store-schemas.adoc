@@ -499,25 +499,6 @@ Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 D6b.
 
 == Lesson Record (project lesson store)
 
-[#PM-WATCH-STORE-14]
-=== PM-WATCH-STORE-14: Every listed lesson is addressable
-
-Anchor:: link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record] (One Resolver, Four States)
-Hazard:: A lesson enumerated by `list` was unaddressable by `get` (`unresolvable`) and could never be retired;
-headerless files were listed by file presence while `get` returned not found; a recorded failure destroyed a
-lesson and returned not found, and a retry then acted on a false absence.
-Guard:: Resolver tests: every listed lesson resolves by the exact id it is listed under; a record without parseable
-front matter is listed with its path and resolves `present_unreadable`, never `absent`, and can be retired with a
-reason (the operator retirement writes a minimal valid front matter and keeps the original bytes as the body);
-removing a `present_unreadable` lesson yields a distinct outcome, not `absent`, with no retry; a property test
-checks that no code path turns `absent` into a retry.
-Fixture:: `2026-09-22-12-001` (no parseable metadata header); 6 of 194 headerless files: `2026-09-08-22-004`,
-`-005`, `-006`, `-007`, `2026-09-13-06-001`, `-002`; nine archived process lessons with YAML-frontmatter headers
-could be listed but not addressed by their listed id (as resolver test fixtures, all nine must list and resolve by that id).
-Source:: plan-marshall defects lessons-routing lesson sweeps (unreadable-header lessons), PLAN-LR-06 D1; post-run-quality
-PLAN-PRQ-05 (6 of 194 headerless); instrumentation-substrate PLAN-09 § Claim Labels, Verify-first clause;
-process-compliance PLAN-08 § Claim Labels claim 1.
-
 [#PM-WATCH-STORE-15]
 === PM-WATCH-STORE-15: Routing sweeps never re-route promoted lessons
 
@@ -526,25 +507,13 @@ Hazard:: A sweep routed content back to the epic that had already promoted it (b
 had dispositioned a lesson.
 Guard:: Sweep test (a routing sweep and the `lesson-cleanup` harvester) over lessons whose `promotions[]` holds a
 matching destination yields `already_promoted` for each and zero new routes.
+Reason:: Kept: the campaign `LessonMaintenance.runRouting` records dispositions only; the promotion destination
+matching is `UpstreamRelease`'s `already_promoted` (covered by `UpstreamReleaseTest.alreadyPromoted` and
+`alreadyPromotedKeepsPromotions`), and the recipe harvester that routes new lessons is owed outside.
 Fixture:: the 2026-09-22 sweep routed 7 of truthful-signals' own 2026-09-21 promotions back
 (`2026-09-21-10-002`, `-003`, `-005`, `-006`, `-007`, `-009`, `-011`) and 4 more to 3 other epics.
 Source:: plan-marshall defect lessons-routing § Open Defects (sweep re-routes promoted lessons), inbox messages
 truthful-signals-002 and post-run-quality lessons-routing-001.
-
-[#PM-WATCH-STORE-16]
-=== PM-WATCH-STORE-16: The lesson dedup key is neither too coarse nor too fine
-
-Anchor:: link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record],
-link:../specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_direct_in_band_text_submissions_pm_wf_2_pm_wf_6[Phase Workflows § Direct In-Band Text Submissions] (lesson creation)
-Hazard:: Deduplication by component alone merged two different defects; one defect was filed four times under
-different spellings of its component.
-Guard:: Duplicate detection keys on (`component`, normalized `rule`) for `arch-constraint` lessons and on
-(`component`, normalized `title`) for every other category, never on the component alone; a `no_duplicate` verdict
-carries the compared population; tests keep the two distinct defects apart.
-Fixture:: `plan-marshall:build-maven` twice with different defects (cui-jsf `2026-06-16-09-001` surefire zero-match;
-nifi `2026-07-16-21-002` change-ledger worktree no-op); one defect filed as `…:workflow-integration-git`, empty,
-and `…:baseline-reconcile`.
-Source:: plan-marshall lessons-routing PLAN-LR-03 D2; truthful-signals (quality-aspect) PLAN-211 D8.
 
 [#PM-WATCH-STORE-20]
 === PM-WATCH-STORE-20: Lesson supersede and prune semantics survive the port
@@ -561,21 +530,6 @@ buckets; a lesson whose `retired` block is missing is never purged.
 Fixture:: buckets `removed`, `already_removed`, `skipped_no_tombstone` (the last refuses; in `PM-MCP` terms: no
 recorded retirement, so nothing is purged).
 Source:: plan-marshall orchestrator-refactor PLAN-03 Claims.
-
-[#PM-WATCH-STORE-34]
-=== PM-WATCH-STORE-34: A local lesson never routes upstream, in a consumer-shaped repository too
-
-Anchor:: link:../specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record] (Audience Classification, Upstream Release),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-2[PM-ARCH-2]
-Hazard:: The `plan-marshall` ownership guard misfiled a consumer's own prefixed component as foreign, and a local
-lesson filed upstream would leak client code into a public tracker.
-Guard:: The audience classification test runs in a fixture repository without any bundle directory:
-`api-sheriff:maven-build` → `local`, a built-in step id → `upstream`, `integration-tests` → `local`. Negative
-control: a `local` lesson is never offered the release action (refused `audience_mismatch`), paired with a positive
-`upstream` case that renders the issue body and transmits nothing without the operator's confirmation.
-Fixture:: `api-sheriff:maven-build` (local) vs the compiled finalize-step id `default:ci-verify` (upstream); #1050
-(`a7a657b00`).
-Source:: plan-marshall lessons-routing PLAN-LR-02 D4, PLAN-LR-03 D4.
 
 == Machine Lease Stores (`merge-queue.json`, `review-bot-windows.json`, `build-slots.json`, `model-slots.json`)
 
@@ -809,8 +763,8 @@ Guard:: Scenario over a plan whose findings store holds one `github_pr` comment 
 writes a lesson with `derived_from_untrusted: true`; a body revision by the lesson review that reads no untrusted text
 keeps it `true`; choosing it at a start passes level 1 and the screener, and with a screener verdict `suspicious` the
 start waits in `source-lesson.flagged`. Matched controls: a lesson of a plan whose facts held no untrusted text is
-`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true`
-(link:../plans/lesson-lifecycle.adoc[`lesson-lifecycle`]).
+`false` and stored without screening. A merge of a flagged and an unflagged lesson keeps `true` (the `lesson-lifecycle`
+package).
 Source:: Article analysis `context-collapse` of plan-marshall-documentation (Copilot memory written from a summarized
 web page and reused in every later session).
 

@@ -2965,6 +2965,29 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/LessonStoreUntrustedCit
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/079-the-lesson-store-refuses-a-blank-body-escapes-del-and-trusts-what-it-reads.adoc[ADR core-store/079]
 
+Implementation (the second half of the lesson lifecycle, as far as `pm-core` and `pm-runtime` carry it and not yet
+wired into the runtime `pm-mcpd`: the maintenance submits `merge`, `supersede` and `retire` and the corpus routing
+campaign through `LessonMaintenance`; the operator's acts `acceptEdit`, `retireUnreadable` and `releaseStaleClaim`
+through `LessonOperatorActs`; the `stalled_lessons` population through `StalledLessons`; and the periodic sweep's
+`RetiredLessonBodiesSweep` removing a retired lesson's body after the retention window with its audit and log record;
+the operator verbs, the recipe `lesson-cleanup` and its review task unit and the sweep's `--apply` wiring remain owed
+outside): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonMaintenance.java[LessonMaintenance],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonOperatorActs.java[LessonOperatorActs],
+link:../pm-core/src/main/java/de/planmarshall/core/store/StalledLessons.java[StalledLessons],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RetiredLessonBodiesSweep.java[RetiredLessonBodiesSweep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonMaintenanceTest.java[LessonMaintenanceTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonOperatorActsTest.java[LessonOperatorActsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/StalledLessonsTest.java[StalledLessonsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RetiredLessonBodiesSweepTest.java[RetiredLessonBodiesSweepTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
+link:../pm-core/doc/adr/core-store/137-lesson-maintenance-submits-and-routing-campaign.adoc[ADR core-store/137],
+link:../pm-core/doc/adr/core-store/138-the-operator-acts-on-a-lesson-rebaseline-retire-unreadable-release-stale.adoc[ADR core-store/138],
+link:../pm-core/doc/adr/core-store/139-the-stalled-lessons-population-is-claims-split-by-state-and-plan-end.adoc[ADR core-store/139],
+link:../pm-runtime/doc/adr/runtime-start/035-the-retired-lesson-bodies-step-selects-by-the-recorded-retirement.adoc[ADR runtime-start/035]
+
 Implementation (the creating transition `submit:lesson`, the audience classification, the upstream release and the
 `arch-constraint` recurrence, as far as `pm-core` carries them and not yet wired into the runtime `pm-mcpd`:
 `LessonSubmission` validates the submitted members, derives the audience with `LessonAudiences` from the catalogue the
@@ -2973,9 +2996,10 @@ caller gives, stamps the release version, records the plan and the resolved refe
 through the package-private `LessonStore.create` in the id-allocation transaction, returning every refusal as a value
 without a write; `UpstreamRelease` renders the issue body from the stored record only, refuses a `local` lesson
 `audience_mismatch`, reports a matching destination `already_promoted`, detects duplicates by component and normalised
-rule or title with the compared population, appends the promotion entry and makes no provider call; `ArchConstraintRecurrence`
-reinforces the active lesson of a matching rule and lists and retires the quiet-window candidates `obsolete`, leaving a
-claimed one alone with its state; the units `finalize.lessons-author` and `lessons.pmwf`, the link wiring, the operator
+rule or title with the compared population, appends the promotion entry and makes no provider call (a duplicate pair
+stays releasable by retiring either lesson, ADR `core-store/136`); `ArchConstraintRecurrence`
+reinforces the active or `upstream_pending` lesson of a matching rule and lists and retires the quiet-window candidates
+`obsolete`, leaving a claimed one alone with its state; the units `finalize.lessons-author` and `lessons.pmwf`, the link wiring, the operator
 verbs, the compiled-in catalogue, the client surface and the runtime filing remain owed outside): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonSubmission.java[LessonSubmission],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LessonAudiences.java[LessonAudiences],
 link:../pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java[UpstreamRelease],
@@ -2989,7 +3013,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenc
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
 link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
-link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
+link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134],
+link:../pm-core/doc/adr/core-store/136-upstream-pending-recurrence-and-duplicate-release.adoc[ADR core-store/136]
 
 == link:../../plan-marshall-documentation/doc/requirements/03-skills.adoc[Skills]
 
@@ -4053,6 +4078,19 @@ Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetch
 === PM-SEC-1: Two-Boundary Security Model & Untrusted Content Containment
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
+
+Implementation (the unreadable-lesson retirement's share: the operator's explicit retirement of a `present_unreadable`
+lesson keeps its original bytes verbatim as the body and marks the minimal valid front matter
+`derived_from_untrusted` true, so the unreadable content is never presented as trusted; the maintenance merge applies
+the same citation rules to the merged lessons): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonOperatorActs.java[LessonOperatorActs],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonMaintenance.java[LessonMaintenance]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonOperatorActsTest.java[LessonOperatorActsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonMaintenanceTest.java[LessonMaintenanceTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-core/doc/adr/core-store/138-the-operator-acts-on-a-lesson-rebaseline-retire-unreadable-release-stale.adoc[ADR core-store/138],
+link:../pm-core/doc/adr/core-store/137-lesson-maintenance-submits-and-routing-campaign.adoc[ADR core-store/137]
 
 Implementation (the activity journal's share of the containment: every text and target is redacted at the journal's
 write boundary, and the activity is served as plain entries that no model reads as instructions): link:../pm-core/src/main/java/de/planmarshall/core/queue/SecretRedactor.java[SecretRedactor],
@@ -5889,6 +5927,23 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_build_output_parsing[Job Runt
 === PM-IMPL-7: Data Store Invariants, Footprint Reconciliation & Lock Ordering
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
+
+Implementation (the lesson store's share: `LessonOperatorActs.acceptEdit` re-baselines a tampered lesson's sidecar
+entry through `ScopeIntegrity.rebaseline` with the `lesson_rebaselined` audit record; the maintenance submits and the
+operator acts stage nothing on a refusal and act under the lesson store lock; the periodic sweep's
+`RetiredLessonBodiesSweep` removes a retired lesson's body in its own journaled transaction with one audit record,
+keeping the front matter and the digest entry consistent): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonOperatorActs.java[LessonOperatorActs],
+link:../pm-core/src/main/java/de/planmarshall/core/store/LessonMaintenance.java[LessonMaintenance],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RetiredLessonBodiesSweep.java[RetiredLessonBodiesSweep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonOperatorActsTest.java[LessonOperatorActsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/LessonMaintenanceTest.java[LessonMaintenanceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/RetiredLessonBodiesSweepTest.java[RetiredLessonBodiesSweepTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_residue_sweeps_and_the_sweep_run[Runtime Start Developer Guide § The Residue Sweeps and the Sweep Run],
+link:../pm-core/doc/adr/core-store/138-the-operator-acts-on-a-lesson-rebaseline-retire-unreadable-release-stale.adoc[ADR core-store/138],
+link:../pm-runtime/doc/adr/runtime-start/035-the-retired-lesson-bodies-step-selects-by-the-recorded-retirement.adoc[ADR runtime-start/035]
 
 Implementation (the lock order with its assertion, the lock manager, the sibling lock files and the atomic write, the lock-free snapshot read that reports a digest mismatch as unverified, the common lease record with its store, the stale lease sweep, the shared format refusal, the JSONL append with its tail repair, the per-scope transaction journal with its replace, append and delete targets and its roll-forward recovery, the digest sidecar with its verification under the lock and its re-baseline, in which a store a transaction deleted is consistent, the ordered write across scopes with its reconciler seam, the enrolment store under the per-project enrolment lock of the machine store level, and the re-baseline of an enrolment that rewrites its sidecar record and reports the recorded against the current size and SHA-256; the `integrity_breach` condition, `accept-edit`, the concrete cross-scope flows, the footprint reconciliation, the
 remaining lease stores with their own documents (the review-bot rate windows are built below), the task leases, and

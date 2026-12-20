@@ -386,9 +386,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 14
 
-|link:lesson-lifecycle.adoc[`lesson-lifecycle`]
+|`lesson-lifecycle`
 |The lesson store's remainder after PLAN-CL-67: the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
-|`open`
+|`done`
 |nothing
 |Milestones 5 and 10
 
