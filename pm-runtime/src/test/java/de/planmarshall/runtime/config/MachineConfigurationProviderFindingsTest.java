@@ -83,34 +83,31 @@ class MachineConfigurationProviderFindingsTest {
     }
 
     @Test
-    @DisplayName("a write of another member keeps every skipped provider key, and the read reports the findings")
-    void unrelatedWriteKeepsSkippedKeys() throws Exception {
-        var escaped = ghost + "/a~b";
-        Files.writeString(file, document("{\"" + ghost + "\":{\"available\":true},"
-                + "\"" + escaped + "\":{\"available\":false}}"));
+    @DisplayName("documents-mode and transcribe writes keep switched-off, removed, retired and tampered provider keys byte for byte")
+    void unrelatedWritesKeepProviderKeysByteForByte() throws Exception {
+        var rawProviders = ("{\"git\":{\"available\":false},\"%s\":{\"available\":true},"
+                + "\"%s\":{\"available\":false},\"%s\":{\"available\":\"tampered\",\"nested\":[1,2]}}")
+                .formatted(ghost, ghost + "-retired", ghost + "/tampered~key");
+        Files.writeString(file, document(rawProviders));
 
         var snapshot = store.read();
+        var before = Files.readString(file);
+        var beforeProviders = before.substring(before.indexOf("\"providers\":"));
         store.writeDocumentsMode(DocumentsMode.MOVE, snapshot.revision());
-        var rewritten = Files.readString(file);
-        var after = store.read();
-        store.writeTranscribe(TranscribeConfiguration.off(), after.revision());
+        var afterMode = Files.readString(file);
+        store.writeTranscribe(TranscribeConfiguration.off(), snapshot.revision() + 1);
         var afterTranscribe = Files.readString(file);
-        var escapedPointer = "/providers/" + escaped.replace("~", "~0").replace("/", "~1");
+        var escapedPointer = "/providers/" + (ghost + "/tampered~key").replace("~", "~0").replace("/", "~1");
 
-        assertAll("an unrelated write keeps every provider key it skipped on read",
-                () -> assertEquals(2, snapshot.findings().size(), "the read reports both skipped keys"),
-                () -> assertEquals(escapedPointer, snapshot.findings().get(1).pointer(),
+        assertAll("an unrelated write keeps every provider key byte for byte",
+                () -> assertEquals(3, snapshot.findings().size(), "the read reports the three skipped keys"),
+                () -> assertEquals(escapedPointer, snapshot.findings().getLast().pointer(),
                         "the pointer escapes the raw key"),
-                () -> assertEquals(2, snapshot.findingMessages().size(), "the findings reader reports each finding"),
-                () -> assertTrue(snapshot.findingMessages().getFirst().contains(ghost),
-                        "the finding message names the key"),
-                () -> assertTrue(MachineConfigurationCodec.read(file, rewritten.getBytes(UTF_8)).findings().stream()
-                                .anyMatch(finding -> escapedPointer.equals(finding.pointer())),
-                        "documents mode keeps the escaped key"),
-                () -> assertTrue(MachineConfigurationCodec.read(file, afterTranscribe.getBytes(UTF_8)).findings()
-                                .stream().anyMatch(finding -> escapedPointer.equals(finding.pointer())),
-                        "transcribe write keeps the escaped key"),
-                () -> assertEquals(2, after.findings().size(), "the rewritten document still reports the keys"));
+                () -> assertEquals(beforeProviders, afterMode.substring(afterMode.indexOf("\"providers\":")),
+                        "the documents-mode write keeps the providers bytes"),
+                () -> assertEquals(beforeProviders, afterTranscribe.substring(afterTranscribe.indexOf("\"providers\":")),
+                        "the transcribe write keeps the providers bytes"),
+                () -> assertEquals(3, snapshot.findingMessages().size(), "the findings reader reports each finding"));
     }
 
     @Test

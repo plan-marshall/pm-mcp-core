@@ -58,7 +58,7 @@ public class SshAgentEnrolment {
             return enrolment;
         }
         var resolution = SshAgentResolver.fromSshG(output.get(), enrolment.buildEnvironment(), home, host);
-        if (resolution.socket() == null) {
+        if (!resolution.reachable()) {
             return enrolment;
         }
         return enrolment.toBuilder().sshAgentSocket(resolution.socket().toString()).build();

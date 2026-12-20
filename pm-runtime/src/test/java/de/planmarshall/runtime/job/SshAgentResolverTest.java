@@ -212,6 +212,38 @@ class SshAgentResolverTest {
     }
 
     @Test
+    @DisplayName("the real ssh -G output fixture is parsed for the IdentityAgent value and the socket")
+    void realSshGOutputFixture() throws Exception {
+        var sshG = new String(SshAgentResolverTest.class.getResourceAsStream("/ssh-g-example-test.txt")
+                .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        environment.put("MY_AGENT", defaultAgent.toString());
+
+        var resolution = SshAgentResolver.fromSshG(sshG, environment, home, "example.test");
+
+        assertAll("a real ssh -G output fixture resolves the agent socket",
+                () -> assertEquals("$MY_AGENT", SshAgentResolver.identityAgent(sshG),
+                        "the fixture names the environment reference"),
+                () -> assertEquals(defaultAgent, resolution.socket(), "the fixture resolves to the socket"),
+                () -> assertTrue(resolution.reachable(), "the fixture socket is reachable"));
+    }
+
+    @Test
+    @DisplayName("a socket the resolution reports missing is never recorded in the enrolment")
+    void missingSocketNeverRecorded() throws Exception {
+        var missing = temp.resolve("missing-agent.sock");
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
+        SshAgentEnrolment.SshGJob reporting = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(reporting.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent " + missing + "\n"));
+        replay(reporting);
+
+        var recorded = SshAgentEnrolment.recordSocket(enrolment, "example.test", reporting, home);
+
+        assertEquals(enrolment, recorded, "a missing socket is never recorded in the enrolment");
+    }
+
+    @Test
     @DisplayName("a socket removed after resolution is reported missing and a FIDO key fails the verification")
     void removedSocketReportedMissing() throws Exception {
         var present = identity("SSH_AUTH_SOCK");

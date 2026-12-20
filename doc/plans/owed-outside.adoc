@@ -1117,6 +1117,48 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The production caller of `SpeechModelCheck.probe`
+|PLAN-CL-98 deliverable 2(d)
+|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe(runner, base, program, digest, budget, consent)`; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SpeechTranscription.transcribe`
+|PLAN-CL-98 deliverable 2(d)
+|The local transcription route/caller that reads the local method and consent gate decision and calls `SpeechTranscription.transcribe(model, recording, consent)`; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SpeechProviderClient.call`
+|PLAN-CL-98 deliverable 2(d)
+|The provider transcription route/caller that reads the remembered `transcribe_provider` consents and calls `SpeechProviderClient.call(providerCall, remembered)`; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `TranscribeMethods.chosen` through `MachineConfigurationStore.projectMethods` and `writeTranscribe`
+|PLAN-CL-98 deliverable 2(d)
+|The project transcription configuration write that reads the machine transcribe value, calls `MachineConfigurationStore.projectMethods(snapshot, chosen)`, writes it with `MachineConfigurationStore.writeTranscribe`, and refuses a method the machine does not allow; no production code in this repository calls `projectMethods` or `writeTranscribe`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SshAgentEnrolment`
+|PLAN-CL-98 deliverable 2(d)
+|The onboarding assembly that runs the `ssh -G <host>` job as a job at project enrolment and calls `SshAgentEnrolment.recordSocket` and `SshAgentEnrolment.fidoFailure`; no production code in this repository calls either.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production reader of `Snapshot.findingMessages()`
+|PLAN-CL-98 deliverable 2(d)
+|A production caller that reports the machine configuration's skipped provider findings through `MachineConfigurationStore.Snapshot.findingMessages()`; only tests read the messages today.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `BuildEgress.failureEnvelope()`
+|PLAN-CL-98 deliverable 2(d)
+|The failed-build job path that carries `BuildEgress.failureEnvelope()` into the job's failed output; no production code in this repository calls it, and the landing statement is corrected in the landing report.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The SSH signing verification command's failure cause
 |PLAN-CL-74 deliverable 5 (package `transcribe`)
 |A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
