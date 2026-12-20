@@ -40,6 +40,32 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/Outb
 
 Documentation: link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide], link:../doc/adr/023-the-outbound-call-guard-lives-in-pm-runtime.adoc[ADR 023]
 
+Implementation (PLAN-KIT-03's share of the closed list of outbound calls: the kit's fetches are destination classes
+joined to the guard's allow-list by name and none is a new exemption. `ArchiveFetcher` downloads an archive at its pin
+over HTTPS through `cui-http`'s client with TLS 1.2+ and HTTPS-only redirects, validates the URL through the
+`de.cuioss.http.security` pipelines, hashes into a temporary file in the intake directory and moves it into place only
+on a matching SHA-256, refuses `digest_mismatch`, `too_large`, `timed_out`, `redirect_refused` and `unreachable`
+leaving nothing behind, and sends only a `GET` with the compiled client name and no body; `ReleaseLookup` makes the one
+read-only request for a newer release of an archive or release-asset source, reporting a newer release or none with the
+age of the recorded pin and failing `unreachable` or `malformed_response`, never no newer release; `KitCallersArchTest`
+shows that only the kit package references the two fetchers and `KitFetchIT` is the integration guard against a
+recording fixture archive server. The git fetch of a pin and the recording fixture git host belong to the providers
+epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java[ArchiveFetcher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[ArchiveFetchRefusal],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ArchiveFetcherTest.java[ArchiveFetcherTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitCallersArchTest.java[KitCallersArchTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitFetchIT.java[KitFetchIT],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the kit
+destination entries and the exemption-map test)
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide],
+link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30]
+
 [#PM-ARCH-4]
 === PM-ARCH-4: Stateless Requests & Explicit Scope Addressing
 
@@ -2858,6 +2884,34 @@ Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_rules_13_an
 link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
 link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003]
 
+[#PM-SKILL-6]
+=== PM-SKILL-6: Kits of Skills and MCP Servers
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+
+Implementation (PLAN-KIT-03's share: the kit's archive fetch, release lookup and origin credential rule on the closed
+outbound list, and the pure absolute-address scan with its verdict function for level 2 of the intake. `SourceCredential`
+takes the operator's credential entries and the recorded `SecretStore`, matches the origin by scheme, host and effective
+port and reads the secret on every call without adding a new store; the fetchers carry it only to the source's own
+origin and send none across a cross-origin redirect. `AbsoluteAddressScan` returns per-file spans of every scheme
+followed by `://` with offset, length, matched text and reason `absolute_url` in prose, inline code, a fenced block of
+any language and a supporting file, and `IntakeVerdict` flags a `clean` verdict with a span suspicious, computing the
+flag from the cleaned text on every call and returning the flag spans beside the screener's spans. The scan has no
+production caller until the intake driver exists; the intake driver, the `kit add`, `kit update` and `kit check` acts
+and their screens, the registry stores and the route of `kit-intake.screen` sending a `clean` verdict with a flag span
+to `kit-intake.suspicious` are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, and the git fetch of a pin to
+the providers epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java[AbsoluteAddressScan],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/IntakeVerdict.java[IntakeVerdict]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/SourceCredentialTest.java[SourceCredentialTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/AbsoluteAddressScanTest.java[AbsoluteAddressScanTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/IntakeVerdictTest.java[IntakeVerdictTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -3801,6 +3855,20 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc[Cache Repos
 link:../pm-runtime/doc/developer/runtime-credentials.adoc#_provider_verification[Credential Stores Developer Guide § Provider Verification],
 link:../pm-runtime/doc/adr/runtime-credentials/011-a-providers-answer-is-redacted-before-a-check-line-carries-it.adoc[ADR runtime-credentials/011],
 link:../pm-core/doc/adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR core-queue/008]
+
+Implementation (PLAN-KIT-03's share: the origin rule of the kit's fetches. `SourceCredential` reads the credential entry
+of the source's origin from the existing recorded `secret store` and adds no new store; a request to a host with an entry
+carries that entry's credential, one to a host without one carries none, no request carries the credential of another
+origin, and a cross-origin redirect drops the `Authorization` header at the hop; the secret is never logged, put in an
+exception message or carried in a refusal type):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java[ArchiveFetcher],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/SourceCredentialTest.java[SourceCredentialTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide]
 
 == link:../../plan-marshall-documentation/doc/requirements/08-security.adoc[Security]
 

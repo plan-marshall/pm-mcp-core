@@ -73,6 +73,16 @@ and one with it in a supporting file each enter `kit-intake.suspicious` with a s
 address's offsets in the cleaned file, never `kit-intake.label`; the same skills with a cached `clean` verdict do the
 same. Matched controls: each twin without the address, and with a relative link to its own supporting file, enters
 `kit-intake.label`.
+Remaining:: Implemented on 2026-12-20: the pure `AbsoluteAddressScan` (spans of every scheme followed by `://` with
+offset, length, matched text and reason `absolute_url` in prose, inline code, a fenced block of any language and a
+supporting file; a text scan because `IngestionValidator`'s `commonmark` parser without the autolink extension leaves a
+bare address plain text and checks only `Link` nodes) and `IntakeVerdict` (a `clean` verdict with at least one span is
+`suspicious`, computed from the cleaned text on every call and never from a cached verdict, with the flag spans beside
+the screener's spans and never merged into them) are in `pm-runtime` package `runtime.kit` with `AbsoluteAddressScanTest`
+and `IntakeVerdictTest` (PLAN-KIT-03). The scan has no production caller until the intake driver exists (closure M2);
+the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake
+scenario tests and the `kit-item` corpus items are unit text and content of `plan-marshall-mcp`, owed outside with item
+18 (R24) and recorded in `doc/plans/owed-outside.adoc`.
 Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
 
 [#PM-WATCH-TOOL-30]

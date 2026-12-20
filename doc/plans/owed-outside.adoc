@@ -47,6 +47,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
+|The kit's intake driver, acts and registry stores in the assembly
+|PLAN-KIT-03 (Standing Constraints; ADR `runtime-guard/001`)
+|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens, and the registry stores the fetched item is recorded in; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`)
+|none
+
+|The kit's absolute-address flag route and intake units (item 18)
+|PLAN-KIT-03 deliverable 5 (R24; `PM-WATCH-TOOL-31`)
+|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no production caller.
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).
@@ -1635,6 +1647,12 @@ Items whose recipient repository has no package for them. The operator names the
 |The periodic sweep's filesystem residue removes the daemon store directories, the job-private directories and the disposable temporary files of `.marshall/local/temp/`; the cache kinds the specification names (`01-startup-recovery-drain.adoc` § Periodic Sweep, `13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps: "temporary files and caches") are not built and no staged plan owns them. `FilesystemResidueSweep.java`, `SweepStep.FILESYSTEM_RESIDUE`, ADR `runtime-start/027`, the `runtime.start` developer guide and `doc/plans/cleanup.adoc` name this row.
 |this repository (`pm-runtime`, `runtime.start`), `unowned` until the operator or orchestrator names the plan that carries them
 |`cleanup`
+
+|The kit's git fetch of a pin and its destination class
+|PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
+|The git fetch of an item's source at its pin by a bounded operation of kind `git`, its destination class on the closed outbound list, the lookup of a commit of a git source on `kit check`, and the recording fixture git host half of the `PM-WATCH-TOOL-30` Guard; the archive half (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `KitFetchIT`) is in this repository's `pm-runtime` package `runtime.kit`.
+|`pm-mcp-core-providers` (the providers epic; no package of this index)
+|none
 |===
 
 == Not in this register
