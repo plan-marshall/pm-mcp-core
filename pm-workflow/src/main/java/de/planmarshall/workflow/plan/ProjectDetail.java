@@ -48,13 +48,15 @@ List<RunningWork.PlanEntry> plans, List<RunningWork.EpicEntry> epics, NeedsOpera
      *
      * @param facts           the facts read for the project
      * @param onboardingState the onboarding state, or {@code n/a} where none is recorded
+     * @param port            the in-flight landing state port
      * @return the detail
      * @throws NullPointerException if a component is {@code null}
      */
-    public static ProjectDetail of(RunningWork.ProjectFacts facts, String onboardingState) {
+    public static ProjectDetail of(RunningWork.ProjectFacts facts, String onboardingState,
+            de.planmarshall.core.spi.InFlightLandingStatePort port) {
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(onboardingState, "onboardingState");
-        var work = RunningWork.list(List.of(facts));
+        var work = RunningWork.list(List.of(facts), port);
         if (work.isEmpty()) {
             return new ProjectDetail(facts.projectId(), facts.displayName(), onboardingState, List.of(), List.of(),
                     facts.needsOperator());

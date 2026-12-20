@@ -9,9 +9,14 @@
  */
 package de.planmarshall.workflow.plan;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -23,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
+import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.WorkflowStatus;
 
@@ -65,27 +71,37 @@ class RunningWorkTest {
     }
 
     private static RunningWork.ProjectFacts project(String projectId, List<RunningWork.PlanFacts> plans,
-            List<RunningWork.EpicFacts> epics, List<InFlightLanding> landings, NeedsOperator.Summary summary) {
+            List<RunningWork.EpicFacts> epics, NeedsOperator.Summary summary) {
         return RunningWork.ProjectFacts.builder()
                 .projectId(projectId)
                 .displayName("Project " + projectId)
                 .plans(plans)
                 .epics(epics)
-                .landings(landings)
                 .needsOperator(summary)
                 .build();
+    }
+
+    private static InFlightLandingStatePort port(List<InFlightLanding> landings) {
+        InFlightLandingStatePort port = createMock(InFlightLandingStatePort.class);
+        expect(port.inFlight()).andReturn(landings).anyTimes();
+        replay(port);
+        return port;
     }
 
     @Test
     @DisplayName("two enrolled projects with running work are listed in stable order with their plans and epics")
     void twoProjectsListedInStableOrder() {
         var older = project("project-a", List.of(plan("plan-a1", "phase-5-execute", T0, EMPTY)),
-                List.of(epic("epic-a", T0)), List.of(), EMPTY);
+                List.of(epic("epic-a", T0)), EMPTY);
         var newerWaiting = project("project-b", List.of(plan("plan-b1", "phase-5-execute", T0.plusSeconds(60), WAITING)),
-                List.of(), List.of(), WAITING);
+                List.of(), WAITING);
+        InFlightLandingStatePort port = createMock(InFlightLandingStatePort.class);
+        expect(port.inFlight()).andReturn(List.of());
+        replay(port);
 
-        var listed = RunningWork.list(List.of(newerWaiting, older));
+        var listed = RunningWork.list(List.of(newerWaiting, older), port);
 
+        verify(port);
         assertAll(
                 () -> assertEquals(List.of("project-b", "project-a"),
                         listed.stream().map(RunningWork.ProjectEntry::projectId).toList(),
@@ -97,7 +113,7 @@ class RunningWorkTest {
                         listed.get(1).runningEpics().stream().map(RunningWork.EpicEntry::epicId).toList(),
                         "the second project carries its running epic"),
                 () -> assertEquals(List.of("project-b", "project-a"),
-                        RunningWork.list(List.of(newerWaiting, older)).stream()
+                        RunningWork.list(List.of(newerWaiting, older), port(List.of())).stream()
                                 .map(RunningWork.ProjectEntry::projectId).toList(),
                         "the order is the same on every read"));
     }
@@ -112,41 +128,73 @@ class RunningWorkTest {
                         .pullRequest(12).startedAt(T0.plusSeconds(5)).build(),
                 InFlightLanding.builder().projectId("project-a").kind("git.land-setup").state("git.land-setup.push")
                         .startedAt(T0.plusSeconds(10)).build());
-        var onlyLanding = project("project-a", List.of(), List.of(), landings, EMPTY);
+        var onlyLanding = project("project-a", List.of(), List.of(), EMPTY);
 
-        var listed = RunningWork.list(List.of(onlyLanding));
+        var listed = RunningWork.list(List.of(onlyLanding), port(landings));
 
         assertAll(
                 () -> assertEquals(1, listed.size(), "the project with only a landing is present"),
                 () -> assertEquals(3, listed.getFirst().inFlightLandings().size(),
                         "all three landing kinds are listed in flight"),
+                () -> assertEquals("git.land-setup", listed.getFirst().inFlightLandings().getFirst().kind(),
+                        "the landings are ordered by start instant, newest first"),
                 () -> assertEquals(12, listed.getFirst().inFlightLandings().stream()
                         .filter(landing -> landing.kind().equals("git.land-unit")).findFirst().orElseThrow()
                         .pullRequest(), "the landing keeps its open pull request number"));
     }
 
     @Test
-    @DisplayName("a workspace-only needs operator item keeps its project in the overview")
-    void workspaceOnlyNeedsOperatorKeepsProject() {
-        var workspaceOnly = project("project-workspace", List.of(), List.of(), List.of(), WAITING);
+    @DisplayName("a project with only a workspace needs-operator item is absent from the list")
+    void workspaceOnlyNeedsOperatorProjectIsAbsent() {
+        var workspaceOnly = project("project-workspace", List.of(), List.of(), WAITING);
 
-        var listed = RunningWork.list(List.of(workspaceOnly));
+        var listed = RunningWork.list(List.of(workspaceOnly), port(List.of()));
 
-        assertAll(
-                () -> assertEquals(1, listed.size(), "the project with a workspace item is present"),
-                () -> assertEquals(WAITING, listed.getFirst().needsOperator(),
-                        "the overview carries the workspace needs operator summary"),
-                () -> assertTrue(listed.getFirst().runningPlans().isEmpty(),
-                        "the project has no running plan in the overview"));
+        assertTrue(listed.isEmpty(),
+                "a workspace-level needs-operator entry is carried by the machine scope, not the project");
+    }
+
+    @Test
+    @DisplayName("a port failure is a named refusal")
+    void portFailureIsNamedRefusal() {
+        InFlightLandingStatePort port = createMock(InFlightLandingStatePort.class);
+        expect(port.inFlight()).andThrow(new IllegalStateException("port unavailable"));
+        replay(port);
+        var facts = project("project-a", List.of(), List.of(), EMPTY);
+
+        var refused = assertThrows(RunningWork.PortRefused.class,
+                () -> RunningWork.list(List.of(facts), port), "the port failure is a refusal");
+
+        assertAll("a port failure is a named refusal",
+                () -> assertEquals(RunningWork.PORT_UNREADABLE, refused.reasonCode(),
+                        "the refusal names the unreadable in-flight port"),
+                () -> assertTrue(refused.getCause() instanceof IllegalStateException,
+                        "the port failure is the cause"));
+    }
+
+    @Test
+    @DisplayName("an in-flight landing kind outside the closed set is refused")
+    void unknownLandingKindIsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> InFlightLanding.builder().projectId("project-a")
+                .kind("git.land-unknown").state("git.land-unknown.state").startedAt(T0).build(),
+                "a landing kind outside KINDS is refused");
+    }
+
+    @Test
+    @DisplayName("a plan fact with a null activity is refused, never defaulted to running")
+    void nullActivityIsRefused() {
+        assertThrows(NullPointerException.class, () -> RunningWork.PlanFacts.builder().planId("plan-a")
+                .title("Plan a").phase("phase-5-execute").state("execute.task").activity(null)
+                .needsOperator(EMPTY).tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0).build(),
+                "a null plan activity is refused");
     }
 
     @Test
     @DisplayName("a project whose plan ended disappears and its ended entry is not listed")
     void endedPlanDisappears() {
-        var ended = project("project-a", List.of(plan("plan-a1", "completed", T0, EMPTY)), List.of(), List.of(),
-                EMPTY);
+        var ended = project("project-a", List.of(plan("plan-a1", "completed", T0, EMPTY)), List.of(), EMPTY);
 
-        var listed = RunningWork.list(List.of(ended));
+        var listed = RunningWork.list(List.of(ended), port(List.of()));
 
         assertTrue(listed.isEmpty(), "a project whose only plan ended is absent");
     }
@@ -157,9 +205,9 @@ class RunningWorkTest {
         var facts = project("project-a",
                 List.of(plan("plan-later", "phase-5-execute", T0.plusSeconds(30), EMPTY),
                         plan("plan-waiting", "phase-5-execute", T0, WAITING)),
-                List.of(), List.of(), WAITING);
+                List.of(), WAITING);
 
-        var plans = RunningWork.list(List.of(facts)).getFirst().runningPlans();
+        var plans = RunningWork.list(List.of(facts), port(List.of())).getFirst().runningPlans();
 
         assertAll(
                 () -> assertEquals("plan-waiting", plans.getFirst().planId(),
@@ -174,9 +222,9 @@ class RunningWorkTest {
     @DisplayName("the project detail lists its plans, epics, onboarding state and needs operator")
     void projectDetailCarriesTheProjectView() {
         var facts = project("project-a", List.of(plan("plan-a1", "phase-5-execute", T0, WAITING)),
-                List.of(epic("epic-a", T0)), List.of(), WAITING);
+                List.of(epic("epic-a", T0)), WAITING);
 
-        var detail = ProjectDetail.of(facts, "project.completed");
+        var detail = ProjectDetail.of(facts, "project.completed", port(List.of()));
 
         assertAll(
                 () -> assertEquals("project-a", detail.projectId(), "the detail names the project"),

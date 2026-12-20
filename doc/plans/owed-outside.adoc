@@ -1315,6 +1315,36 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`process-and-overview`
 
+|The assembly reading the stores into `RunningWork.ProjectFacts` and `RunningWork.PlanFacts`
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 2)
+|The assembly reads the enrolled projects' stores into `RunningWork.ProjectFacts` and `RunningWork.PlanFacts` (including the non-null activity) and calls `RunningWork.list(facts, port)`; no production code in this repository reads the stores into these facts.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The implementer of `InFlightLandingStatePort`
+|PLAN-CL-98 deliverable 7(e) (the spec of PLAN-CL-24 deliverable 2 names the plan)
+|`PLAN-CL-82` (`short-landings-and-create-scope-sequence`) is the plan named for the implementer of `core.spi.InFlightLandingStatePort` over the workspace scope's short-landing instances; until it lands no production implementation of the port exists.
+|`PLAN-CL-82` (staged in this epic)
+|none
+
+|The `EndedWork.endedEpics` header lookup
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 2)
+|The assembly passes the `Function<String, Optional<Instant>>` header lookup that reads an epic header's `archived_at` into `EndedWork.endedEpics(base, projectId, archivedAt)`; no production code supplies it in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The publication of `needs_operator.changed` into a `ScopeEventStream`
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 3)
+|The assembly publishes `needs_operator.changed` into a `ScopeEventStream` (the injected event-name set of the overview row above); no production publisher exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The `retireVanished` sweep and the overdue detector's wiring
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 5)
+|The assembly wires `OverdueWaitDetector` and its `retireVanished` sweep at a runtime start and on the schedule the specification states; no production caller wires the detector or the sweep in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The wiring of the cleanup due check and engine
 |PLAN-CL-24 deliverable 8 (PLAN-CL-31 landing L2 major)
 |Register `CleanupCheck` as a sweep step and as a `NeedsOperatorSource`, and call `CleanupEngine.run` after a delete decision and again at the start; no production caller of either exists in this repository.

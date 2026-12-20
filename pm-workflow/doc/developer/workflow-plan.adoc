@@ -906,13 +906,17 @@ is the overview's own).
 
 == Running Work and Project Detail (`RunningWork`, `ProjectDetail`)
 
-`RunningWork.list` derives the projects with running work from the facts read for each enrolled project: running plans
-(not in a terminal phase, with phase, state, activity, `needs_operator`, tokens, `created_at`, `phase_entered_at`),
-running epics, and the project's in-flight short landings of the three kinds (`git.land-removal`, `git.land-unit`,
-`git.land-setup`) read through `InFlightLandingStatePort` of `core.spi`. A project with nothing running and no
-`needs_operator` item is absent. The
-order puts what needs the operator first, then newest `created_at` first; `ProjectDetail.of` carries a project's active
-plans, active epics, onboarding state and summary (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038]).
+`RunningWork.list(facts, port)` derives the projects with running work from the facts read for each enrolled project:
+running plans (not in a terminal phase, with phase, state, a non-null activity, `needs_operator`, tokens, `created_at`,
+`phase_entered_at`), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
+`git.land-unit`, `git.land-setup`) read through the `InFlightLandingStatePort` of `core.spi`; a port read failure is
+the named refusal `in_flight_landing_unreadable`, and a landing kind outside `KINDS` is refused. A project whose plans,
+epics and landings are all absent is absent even when a workspace `needs_operator` entry exists: that entry is carried
+by the machine scope, not by the project. The order puts what needs the operator first, then newest `created_at` first;
+projects put what needs the operator first, then `oldestActiveAt` descending (newest oldest-active-work start first)
+with the project id as tie-break; landings are ordered by `startedAt` descending. `ProjectDetail.of` carries a
+project's active plans, active epics, onboarding state and summary
+(link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038]).
 
 == Ended Work (`EndedWork`)
 
