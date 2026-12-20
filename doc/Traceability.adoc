@@ -513,6 +513,67 @@ link:../pm-workflow/doc/adr/workflow-primitive/001-start-decisions-are-pure-fact
 
 == link:../../plan-marshall-documentation/doc/requirements/02-workflow.adoc[Workflow]
 
+Implementation (the plan's process as a tree with its node states, path and context, the events of the process and
+their closed names, the plan's timeline by cursor, the counters with their caps and the running job and open CI wait
+against their budget, and the wait-slice writer seam recording the typed `wait` rows; routes and `pm-api` types are the
+assembly's):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java[PlanProcessTree],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessNode.java[ProcessNode],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessContext.java[ProcessContext],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java[ProcessEvents],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java[PlanTimeline],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java[PlanCounters],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/JobProgress.java[JobProgress],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/StepFirings.java[StepFirings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessLayout.java[PlanProcessLayout],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WaitSlices.java[WaitSlices]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessTreeTest.java[PlanProcessTreeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ProcessEventsTest.java[ProcessEventsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java[PlanTimelineTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest.java[PlanCountersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WaitSlicesTest.java[WaitSlicesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessStatesUnitLevelTest.java[PlanProcessStatesUnitLevelTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessLayoutTest.java[PlanProcessLayoutTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
+link:../pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR workflow-plan/036],
+link:../pm-core/doc/adr/core-store/108-the-wait-row-is-typed-and-the-pause-slices-derive-it.adoc[ADR core-store/108],
+link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-feed-is-interval-gated.adoc[ADR runtime-metrics/002]
+
+Implementation (the operator's resources of the overview: the `needs_operator` summary composed from store-owner
+sources with the plan and hold producers, the running work of the enrolled projects and the project detail, the scope
+event stream with its envelope, injected catalogue and bounded resume buffer, and ended work read from the archive and
+the epic status; the routes, transport and client types are owed outside):
+link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java[NeedsOperator],
+link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldNeedsOperator.java[HoldNeedsOperator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java[PlanNeedsOperator],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java[InFlightLandingStatePort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java[RunningWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProjectDetail.java[ProjectDetail],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEventStream.java[ScopeEventStream],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEvent.java[ScopeEvent],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/EndedWork.java[EndedWork]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorTest.java[NeedsOperatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldNeedsOperatorTest.java[HoldNeedsOperatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java[PlanNeedsOperatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/EndedWorkTest.java[EndedWorkTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/web/ScopeEventStreamTest.java[ScopeEventStreamTest]
+
+Documentation: link:../pm-core/doc/developer/core-service.adoc[Service Interfaces Developer Guide],
+link:../pm-workflow/doc/developer/workflow-plan.adoc[Plan Instance Developer Guide],
+link:../pm-runtime/doc/developer/runtime-web.adoc[Runtime Web Developer Guide],
+link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-from-store-owner-sources.adoc[ADR core-service/002],
+link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
+link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
+link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
+link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002]
+
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
 
