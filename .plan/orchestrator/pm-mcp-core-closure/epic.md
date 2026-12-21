@@ -104,46 +104,47 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   - **Standing rules s1** are derived from r9 of the predecessor: R01, R05, R16 and R22 amended, R09 and R17 retired, R23 and R24 added.
 
 - **Generic catch rule (operator 2026-12-16, answering the open question of the PLAN-CL-04 and PLAN-CL-27 landings, ADR 035 class (c) against `CLAUDE.md`)**: the rule "never catch or throw generic `Exception`/`RuntimeException`/`Throwable` in production code; a last-resort handler that a specification names carries a `@SuppressWarnings`" is redundant and leaves `CLAUDE.md`. Placed in **PLAN-CL-52 deliverable 5**: the bullet is removed, and each of the 18 class (c) sites of ADR 035 is judged necessary or lazy by reading (lazy ones are narrowed, tests first); the five class (b) `MethodHandle` sites are confirmed only. The landings' "about thirteen" were the sites whose citations did not hold; the audit covers all 18, so they are included. The interpretation (the whole bullet goes, not only its last-resort clause) is mine, about 75% sure; the deliverable's wording states it. **Landed 2026-12-17 (#1038, `2f18acb70`)**: the bullet is gone from `CLAUDE.md` (a two-line removal, mirrored in `.opencode`); the audit narrowed the two `AuditSink.append` sites, one of which the landing analysis judged a regression (PLAN-CL-96 deliverable 1).
+- 2026-12-21 — **Handle-open (threshold 70).** One read-only leaf re-checked every Open Defects and Watches entry against the carrier plans' landing records and the merged code. Closed on a positive account (re-read by the orchestrator for the ArchConstraintRecurrence and ResumabilityStage claims): PLAN-CL-06, -70, -20, -14, -03, -31 and -67; PLAN-CL-93, -94 and -52 closed with an owed-outside residue; 14 more entries re-marked to their true remaining carrier (PLAN-CL-81 to CL-85 D4, PLAN-CL-58 to CL-41 D6, PLAN-CL-24 to CL-99 D1, PLAN-CL-64 and -63 to CL-66 D3, PLAN-CL-26 and -74 owed outside). Nine questions at or below the threshold go to the operator one per turn in plain text: the PLAN-CL-68 match key (rule alone, or component and rule; the code, ADR 134 and `store-schemas/10` say rule alone, spec D5 says component and rule; recommended: amend the spec, 65), `store_tampered` scope (55), the `pm-workflow` networknt test dependency (60), the consequence-class behaviour test (60), the raw-text hash keys of `AddedLinesStep` (60), the call-site history schema and the Done-when pin sweep, the PLAN-CL-89 mixed refusal (55), the providers leads (50), the unbuilt CL-98 D4 clauses (65).
 
 ## Open Defects
 
 
 - **Pointer list, "None owned here yet"** (history.md:352-356): PLAN-CL-70 (job-root link, hollow hold) retired 2026-12-14, closed by #899, residue in PLAN-CL-92 and -72; PLAN-CL-73 (job record egress, proxy caller) closed 2026-12-18, #1061, residue in PLAN-CL-95 D7-D8, identity marks D6-D8 moved to PLAN-CL-97; PLAN-CL-53 (ProtectedPaths no caller) closed 2026-12-17, #1036, its residue (path equal to a protected directory, no lexical normalisation, bounded facts, ADR overclaim) carried by PLAN-CL-47 D6.
-  [keep: open_item — a pointer list: each carried defect sits in the plan named on its line]
+  [keep: open_item — only PLAN-CL-53 residue remains, carried by PLAN-CL-47 D6; the PLAN-CL-70 residue is fixed and the PLAN-CL-73 residue is PLAN-CL-98 and the CL-98 entry below (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-93 landing** (2026-12-16): four majors, M4 (`MachineConfigurationCodec.providers()` makes the whole `machine-config.json` unreadable for a key naming no effective record), M2 (`PM-WATCH-EXT-45`/`-47` deleted without their guards built; `ConfigHash` digest and `EffectiveConfiguration.catalogues` have no caller), M3 (`ProviderCatalogue.checkIntegrations` has no caller), M1 (home of the integrations check unsettled). Placed: M2 in PLAN-CL-54 D6; M4 in PLAN-CL-74 D6 (landed defective: an unrelated machine write deletes a skipped provider key, carried by PLAN-CL-95 D4); M1/M3 in PLAN-CL-74 D7 (landed #1032) with wiring owed to plan-marshall-mcp. (history.md:357-358)
-  [keep: open_item]
+  [keep: owed_outside — M4, M2 and M1/M3 are fixed or settled in the merged code (`MachineConfigurationCodec.java:719-733` copies the raw providers span; `PM-WATCH-EXT-45`/`-47` restored; checked 2026-12-21 handle-open); owed to plan-marshall-mcp: the callers of the `ConfigHash` digest, `EffectiveConfiguration.catalogues` and `ProviderCatalogue.checkIntegrations`]
 - **PLAN-CL-15 landing** (2026-12-12): `ProjectRecovery.OPTIONAL_STEPS` lets the plan-archive step be left out, so crash-cut plans stay un-archived until the assembly passes `PlanArchiveRecoveryStep`; a chosen trade (R16 point 2). (history.md:359-360)
   [keep: owed_outside — owed to plan-marshall-mcp]
 - PLAN-CL-07 landing minors: closed (both majors fixed by PLAN-CL-89, #901; relocation pointer to history.md). (history.md:361-362)
   > ↪ Archived to history.md § "Open Defects" — the subject is settled: both majors fixed by PLAN-CL-89, #901; relocation pointer to history.md
 - **Chat-contract gaps from the `ui-improvements` epic** (2026-12-12): three answers (follow-up entry, setup-run chat subject, draft/review wire address) decided 2026-12-14 as R07 decisions of PLAN-CL-76 and answered in the specifications 2026-12-15; built by PLAN-CL-76 D5(c) and D2(c) and PLAN-CL-59 D2(b) (landed #1053); reply to the sender still owed. (history.md:363-370)
   [keep: open_item — closes when PLAN-CL-76 D2(c) and D5(c) land]
-- **PLAN-CL-06 landing** (2026-12-13): `MessageLog` folds a duplicate message id into one; `EpicLedgerIds` raw-text fallback makes `number()` throw on a nested `message_id`. Carried by the staged fix plan PLAN-CL-91. (history.md:371-376)
-  [keep: open_item — carried by PLAN-CL-91 until it lands]
+- PLAN-CL-06 landing: closed (ADR `core-store/101` reads the decoded record id and the fold refuses a duplicate `message_id`, PLAN-CL-91 D1/D2; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: ADR `core-store/101` reads the decoded record id and the fold refuses a duplicate `message_id`, PLAN-CL-91 D1/D2; checked 2026-12-21 handle-open
 - **PLAN-CL-81 landing** (2026-12-13): four majors: `LandingStore.find`/`contains` fail-open on a corrupt line (PLAN-CL-91 D3); `MailboxDelivery.originRefusal` skips the epic-ownership gate (PLAN-CL-91 D4); ADR `core-store/101` calls `PM-WATCH-STORE-32` deleted (PLAN-CL-91 D1); closed envelope omits `size_before_fix`/`size_at_landing` (PLAN-CL-85 D4). ZWJ stays refused (PLAN-CL-92 D5). (history.md:377-383)
-  [keep: open_item — carried by PLAN-CL-91 and PLAN-CL-85 until they land]
-- **PLAN-CL-70 landing** (2026-12-13): three majors: stale-refusal form fails a correct harness (`ResumabilityStage.java:169`); two resume tests cannot fail; stale `ResumabilityEvaluation` Javadoc and register row. Carried by PLAN-CL-92 D1-D3 (one decision at outline) and PLAN-CL-72 D6 (landed #1015). (history.md:384-389)
-  [keep: open_item — carried by PLAN-CL-92 until it lands]
+  [keep: open_item — three of four majors fixed in the merged code (`LandingStore.java:85-140`, `MailboxDelivery.java:298-326`, ADR 101); only the closed envelope without `size_before_fix`/`size_at_landing` remains, PLAN-CL-85 D4; ZWJ stays refused (re-marked 2026-12-21 handle-open)]
+- PLAN-CL-70 landing: closed (`ResumabilityStage.java:285-312` measures the stale form as `continued()`; tests and Javadoc repaired by PLAN-CL-92 D1-D3 and PLAN-CL-72 D6; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: `ResumabilityStage.java:285-312` measures the stale form as `continued()`; tests and Javadoc repaired by PLAN-CL-92 D1-D3 and PLAN-CL-72 D6; checked 2026-12-21 handle-open
 - **PLAN-CL-89 landing** (2026-12-13): one minor: a mixed refusal answers `surface_overlap` with both kinds in one list (`EpicStagingCheck.java:97-103`); may become a deliverable of PLAN-CL-08 or -10. (history.md:390-391)
   [keep: open_item — the contract is read by PLAN-CL-08, -10 and -11]
 - PLAN-CL-90 landing minors: closed (delivered by PLAN-CL-94 D3, #1018; relocation pointer). (history.md:392-393)
   > ↪ Archived to history.md § "Open Defects" — the subject is settled: delivered by PLAN-CL-94 D3, #1018; relocation pointer
-- **PLAN-CL-20 landing** (2026-12-14): three majors, placed in PLAN-CL-31 D6 (the durable owed-report claim is false for the one source) and D7 (a `created_at` assertion that cannot fail). (history.md:394-395)
-  [keep: open_item — carried by PLAN-CL-31 D6/D7 until it lands]
-- **PLAN-CL-14 landing** (2026-12-14): five majors; PLAN-CL-17 D6/D7 (landed #1008) and PLAN-CL-16 D5 (`now` pause discards worker-end refusal, cancels a merge-sync job, matches waiting states by prefix). (history.md:396-397)
-  [keep: open_item — PLAN-CL-16 D5 until it lands]
-- **PLAN-CL-03 landing** (2026-12-14): one major (alternating boolean placeholder hides a dropped odd-position setter), placed in PLAN-CL-92 D4. (history.md:398-399)
-  [keep: open_item — carried by PLAN-CL-92 D4 until it lands]
+- PLAN-CL-20 landing: closed (`HoldReleasedReportTest.java:117-143` asserts subject, body and `created_at`; owed-report claim restated by PLAN-CL-31 D6; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: `HoldReleasedReportTest.java:117-143` asserts subject, body and `created_at`; owed-report claim restated by PLAN-CL-31 D6; checked 2026-12-21 handle-open
+- PLAN-CL-14 landing: closed (`PlanActivityActs.java:189-216` maps `EndResult.Refused`; `MergeSection.java:37-38` has an explicit state set; `StoredScopeIntegrityHold.java:75-84` fails closed; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: `PlanActivityActs.java:189-216` maps `EndResult.Refused`; `MergeSection.java:37-38` has an explicit state set; `StoredScopeIntegrityHold.java:75-84` fails closed; checked 2026-12-21 handle-open
+- PLAN-CL-03 landing: closed (`GeneratedBuilderContractTest` runs a second pass with every boolean set true, so a dropped setter is caught, PLAN-CL-92 D4; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: `GeneratedBuilderContractTest` runs a second pass with every boolean set true, so a dropped setter is caught, PLAN-CL-92 D4; checked 2026-12-21 handle-open
 - **PLAN-CL-26 landing** (2026-12-13): two majors: the runtime wait recorder has no production caller, `restoreGauges` has no durable source. Carried by PLAN-CL-23 D6 (one design decision at outline). (history.md:400-404)
-  [keep: open_item — carried by PLAN-CL-23 D6 until it lands]
+  [keep: owed_outside — `WaitSlices` is the sole wait-row writer but no main code constructs it, sets `Ports.waits` or calls `MetricsRecorder.restore()`: assembly wiring owed to plan-marshall-mcp; the "fails at `820d9a5c`" Done-when pin awaits the operator (re-marked 2026-12-21 handle-open)]
 - PLAN-CL-01 landing register major: closed (repaired by PLAN-CL-72 D5, #1015; relocation pointer). (history.md:405-406)
   > ↪ Archived to history.md § "Open Defects" — the subject is settled: repaired by PLAN-CL-72 D5, #1015; relocation pointer
 - **PLAN-CL-11, -17, -72 landings** (2026-12-17): seven majors: review commit stale-item guard and write order (PLAN-CL-79 D6); PLAN-CL-72 delivered answers process-local (PLAN-CL-46 D6) and relay token in argv (PLAN-CL-79 D7); PLAN-CL-17 accept-edit majors landed in PLAN-CL-19 D5 (#1039). Unplaced: `store_tampered` raised only by startup recovery (`13-leases-integrity-testing.adoc:42`), awaiting the operator. (history.md:408-413)
-  [keep: open_item]
+  [keep: open_item — carriers: PLAN-CL-79 D6/D7 (review commit guard, relay token out of argv) and PLAN-CL-48 D4 (answer survives restart); the PLAN-CL-17 accept-edit majors are fixed; `store_tampered` raised only by recovery and per-act verification awaits the operator (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-94 landing** (2026-12-17): no major; ADR 035 line numbers now agree except `JobSettlement.java:229` (catch at `:256`), carried by PLAN-CL-96 D1(d); `PlanSettingsChange.Validation.lane` nullable (assembly's, owed). (history.md:415-416)
-  [keep: open_item]
+  [keep: owed_outside — ADR 035 now cites `JobSettlement.java:274`, the catch (checked 2026-12-21 handle-open); `PlanSettingsChange.Validation.lane` nullable stays owed to the assembly]
 - **PLAN-CL-74 landing** (2026-12-17): four blockers and seven majors (library with no entry point, unusable local speech path, `deliverables_done=3` of 7). Carried by PLAN-CL-95; the `transcribe` row of `doc/plans/README.adoc` reads `done` until then. (history.md:417-419)
-  [keep: open_item]
+  [keep: owed_outside — PLAN-CL-98 built the in-repo remainder; owed: a production caller of the speech engine, the real `pm-exec`/`whisper.cpp` run, the launcher network option (pm-mcp-clients) and `POST /api/v1/transcriptions` (plan-marshall-mcp) (re-marked 2026-12-21 handle-open)]
 - PLAN-CL-18 landing: closed (leftovers built by PLAN-CL-19 D6, #1039; writer of the CI-wait record is PLAN-CL-55 D5; relocation pointer). (history.md:421-422)
   > ↪ Archived to history.md § "Open Defects" — the subject is settled: leftovers built by PLAN-CL-19 D6, #1039; writer of the CI-wait record is PLAN-CL-55 D5; relocation pointer
 - **PLAN-CL-53 landing** (2026-12-17): one major (a path equal to a protected directory is not matched, `ProtectedPaths.java:217-228`) plus minors and two refuted claims; placed in PLAN-CL-47 D6. (history.md:424-425)
@@ -151,7 +152,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **PLAN-CL-02 landing** (2026-12-17): no major; residue (stale register row, drift pin, untested surrogate guard, ADR 025 count) placed in PLAN-CL-95 D6; `SurfaceBound.derive` caller owed to plan-marshall-mcp. (history.md:427-428)
   [keep: open_item]
 - **PLAN-CL-52 landing** (2026-12-17): four majors (narrowed `AuditSink.append` catches lose `git_metadata_changed`; `FindingCodec` writes `finding_type: null`; `MutationStep` 4096-char cap; ADR 035 `:229` row); mutation wiring built and registered nowhere. Placed in PLAN-CL-96 (one owed decision: restore the broad catch). (history.md:430-431)
-  [keep: open_item]
+  [keep: owed_outside — `FindingCodec.java:171-173` writes `finding_type` only when set and the broad catch is restored (PLAN-CL-96 D1/D3; checked 2026-12-21 handle-open); the `MutationStep` wiring is registered nowhere and is owed to the assembly]
 - **PLAN-CL-57 landing** (2026-12-18): D6 consequence class is a label, D4 is two unused constants, duplicate ADR `workflow-finalize/006`, step edges in `AddedLinesStep`. Placed in PLAN-CL-96 D5. (history.md:433-434)
   [keep: open_item — sanity wiring owed outside]
 - **PLAN-CL-19 landing** (2026-12-18): weak tests (`untouchedHoldCallsNoPort`, `acceptEditDeletedStoreRefuses`), port failure answered `store_unreadable`, stale detail-type text. Placed in PLAN-CL-24 D5. (history.md:436-437)
@@ -159,7 +160,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **PLAN-CL-59 landing** (2026-12-18): D6 pin cannot catch a rebaselined digest, thin D1 test, no register row for three port adapters, `ForgeUrl` drops `:443`. Placed in PLAN-CL-13 D6; the `QualificationSettingsCodec` layout question was later decided (codec reads and writes `qualification` at the root, history.md:299). (history.md:439-440)
   [keep: open_item — carried by PLAN-CL-13 D6]
 - **PLAN-CL-58 landing** (2026-12-18): `SecurityCalibration.effectiveEvidenceLevel` filter hole (`:274`), fail-open blame (`SecurityGuardRemoved`), held-row miscount. Placed in PLAN-CL-96 D6; caller, adapter and `finalize.pmwf` declaration owed outside. (history.md:442-443)
-  [keep: open_item]
+  [keep: open_item — only the evidence binding remains (`SecurityCalibration.java:274`), PLAN-CL-41 D6; the filter hole, fail-open blame and held-row miscount landed in PLAN-CL-96 D6; caller, adapter and `finalize.pmwf` declaration owed outside (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-73 landing** (2026-12-18): majors: read-set flip with empty deny list, `BuildEgress.failureEnvelope()` without caller or register row, untested supervisor close paths, R13 unreadable records. Carried by PLAN-CL-95 D7/D8; identity marks in PLAN-CL-97. (history.md:445-446)
   [keep: open_item — wiring and `--listed-read` handling owed outside]
 - **PLAN-CL-32 landing** (2026-12-18): one major (ADR `core-store/126`/`127` exist twice) and minors; carried by PLAN-CL-43 D6/D7. (history.md:448-449)
@@ -171,7 +172,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **PLAN-CL-33 landing** (2026-12-19): minors only (late option bound check, tests that cannot fail, `ReadBack.act(CONFIRM)` drops a condition); carried by PLAN-CL-34 D4. (history.md:457-458)
   [keep: open_item — assembly wiring owed outside]
 - **PLAN-CL-97 landing** (2026-12-19): three majors (archived-pair reuse and uniqueness borne by nothing, `restoreArchived` a second spelling, no production caller); carried by PLAN-CL-13 D8 (constructor removal also PLAN-CL-95 D5(e)). (history.md:460-461)
-  [keep: open_item — wiring owed outside]
+  [keep: open_item — carried by PLAN-CL-13 D8; the second `ProjectEnrolment` constructor is gone (PLAN-CL-98 D3); wiring owed outside (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-84 landing** (2026-12-19): three majors and one unmet clause (ledger-write guard rests on caller convention; same-head landing enforced at record level only); carried by PLAN-CL-82 D6. (history.md:463-464)
   [keep: open_item — wiring owed outside]
 - **PLAN-CL-54 landing** (2026-12-19): one major (`skip_basis` record not written from a decision; two parallel `SkipBasis` types) plus two unbuilt D2 clauses; carried by PLAN-CL-55 D6. (history.md:466-467)
@@ -182,22 +183,22 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   [keep: open_item]
 - **PLAN-CL-23 landing** (2026-12-19, #1101): unstable timeline cursor and missing Traceability (placed as PLAN-CL-24 D6/D7); `work.waits` not live (assembly wiring owed); call-site conflation and the `820d9a5c` Done-when pin await the operator. (history.md:473-474)
   [keep: open_item]
-- **PLAN-CL-31 landing** (2026-12-20, #1102): reopened postponed cleanup job never retired and no owed-outside row for the wiring; placed as PLAN-CL-24 D8. (history.md:475-476)
-  [keep: open_item]
+- PLAN-CL-31 landing: closed (ADR `runtime-start/034` and the reopen rule of PLAN-CL-24 D8 shipped; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: ADR `runtime-start/034` and the reopen rule of PLAN-CL-24 D8 shipped; checked 2026-12-21 handle-open
 - **PLAN-CL-34 landing** (2026-12-20, #1106): `answered_differently` has no production trigger and the `later()` test cannot fail; placed as PLAN-CL-37 D6. (history.md:477-478)
   [keep: open_item]
 - **PLAN-CL-42 landing** (2026-12-20, #1112): `PM-WATCH-PHASE-68` deleted without a test; `LaneRouter` and four siblings have no caller or register row; placed as PLAN-CL-82 D7. (history.md:479-480)
   [keep: open_item]
 - **PLAN-CL-63 landing** (2026-12-20, #1110): minors for PLAN-CL-64 (self-referential directory check, name canonicalisation, no `place` size bound). (history.md:481-482)
-  [keep: open_item — wait for PLAN-CL-64]
+  [keep: open_item — PLAN-CL-64 shipped without taking these; the size bound is PLAN-CL-66 D3; the self-referential directory check (`UnitNames.java:205-214`) and name canonicalisation wait for the next plan on the unit-name code (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-24 landing** (2026-12-20, #1118): seven majors (hash-tie timeline sequence, offset cursor, `RunningWork` ignores `InFlightLandingStatePort`, `NeedsOperator.summarize` ignores scope, `ScopeEventStream` not thread-safe, unregistered wiring); placed as PLAN-CL-98 D6-D8. (history.md:483-484)
-  [keep: open_item — minors wait for the next plan on the overview code]
+  [keep: open_item — the hash-tie sequence is fixed (PLAN-CL-98 D6); the remaining majors are PLAN-CL-99 D1; minors wait for the next plan on the overview code (re-marked 2026-12-21 handle-open)]
 - **PLAN-CL-95 landing** (2026-12-20, #1117): merged with `deliverables_done=0` of 8; majors (stderr file never removed, no total deadline, second `ProjectEnrolment` constructor). Placed as PLAN-CL-98 D1-D5; real `whisper.cpp` run owed outside. (history.md:485-486)
   [keep: open_item]
 - **PLAN-CL-64 landing** (2026-12-20, #1121): `UnitValidation.validate` has no byte check while loaders refuse a file above `MAX_UNIT_FILE_BYTES`; PLAN-CL-66 D3. (history.md:487-488)
-  [keep: open_item — minors wait for the next designer plan]
-- **PLAN-CL-67 landing** (2026-12-20, #1120): `ArchConstraintRecurrence.matches` accepts `ACTIVE` only so an `upstream_pending` lesson never recurs; PLAN-CL-68 D5. (history.md:489-490)
-  [keep: open_item — minors wait for the lesson-wiring plan]
+  [keep: open_item — the unit-file size cap is PLAN-CL-66 D3; two minors unplaced (catalogue digest ignores bodies; the hand-written-doubles baseline gains `DesignerFixtures#MessageOutcome#1`) (re-marked 2026-12-21 handle-open)]
+- PLAN-CL-67 landing: closed (`ArchConstraintRecurrence.java:251-255` matches `ACTIVE` or `UPSTREAM_PENDING` by normalised rule, PLAN-CL-68 D5; the match key itself is the operator question under PLAN-CL-68; checked 2026-12-21 handle-open). (history.md § Open Defects, generation 2)
+  > ↪ Archived to history.md § "Open Defects" — the subject is settled: `ArchConstraintRecurrence.java:251-255` matches `ACTIVE` or `UPSTREAM_PENDING` by normalised rule, PLAN-CL-68 D5; the match key itself is the operator question under PLAN-CL-68; checked 2026-12-21 handle-open
 - **PLAN-CL-46 landing** (2026-12-20, #1125): two majors (`TaskProtocol` fallback deletes the durable delivered-answer sidecar; `EnvelopeEntity.offTrack` reports before commit); PLAN-CL-48 D4/D5 (waits on PLAN-CL-47). (history.md:491-492)
   [keep: open_item]
 - **PLAN-CL-37 landing** (2026-12-21, #1129): two majors (`AdjudicationRecord.planQuestion` false `answered_differently` corrections; `NoneFitsAndLater.recordOutcome` no caller); PLAN-CL-38 D5. (history.md:493-494)
@@ -214,11 +215,11 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** (`DecoyPlacement.java:256`): operator deferral of 2026-12-10 stands, re-checked 2026-12-13. (history.md:503-504)
   [keep: open_item — until the operator reopens it]
 - **Operator decisions owed before emit:** none owed at present (Micrometer seam, PLAN-CL-36 codec form, PLAN-V2-297 items answered). (history.md:505-508)
-  [keep: open_item — each asked when its plan is outlined]
+  [keep: open_item — open operator forks of 2026-12-21 handle-open: the CL-68 match key, `store_tampered` scope, the `pm-workflow` networknt test dependency, the consequence-class test, the raw-text hash keys, the call-site history schema and Done-when pin sweep, the PLAN-CL-89 mixed refusal, the providers leads, the unbuilt CL-98 D4 clauses; each is put to the operator one per turn]
 - **Carried from the predecessor** (2026-12-11): ADR 011 ignores `java:S4449` (R35), re-check when a plan touches Sonar exclusions; R37 retired as absorbed (relocated); `/tmp` inode exhaustion and the Claude Code assumption (R65); recurring `unknown` landing keys `total_tokens`/`plugin_version`, 33 landings counted 2026-12-19, a plan-marshall defect; compiled-defaults table homed in PLAN-CL-86 (operator reviews at its outline); PLAN-V2-260 symlink lead, keep watching. (history.md:510-518)
-  [keep: open_item — owned here from 2026-12-11]
+  [keep: open_item — owned here from 2026-12-11; the compiled-defaults table now lives in PLAN-CL-13 D6/D7 (PLAN-CL-86 shipped) (re-marked 2026-12-21 handle-open)]
 - **From the first closure wave** (2026-12-12): `title` scope rule open (re-check at PLAN-CL-09/-13/-24 outlines); PLAN-CL-45 package gaps (settle at PLAN-CL-44 and -46 outlines); test-strength minors of PLAN-CL-05/-22; driven crash tests skip as root; declared surfaces under-state fixture rewrites after `WorkflowStatus` changes (CL-41, -42, -54, -43, -83 read the merged tree first). (history.md:519-525)
-  [keep: open_item — carried by several live plans (CL-09, -13, -24, -32, -40, -44, -46)]
+  [keep: open_item — carried by the live plans PLAN-CL-13 and PLAN-CL-44; PLAN-CL-09, -24, -32, -40 and -46 shipped (re-marked 2026-12-21 handle-open)]
 - PLAN-V2-52 operator questions: closed (answered in the grilling pass, G13/G14 and PM-WATCH-CLIENT-1/-2; relocation pointer). (history.md:526-527)
   > ↪ Archived to history.md § "Watches" — the subject is settled: answered in the grilling pass, G13/G14 and PM-WATCH-CLIENT-1/-2; relocation pointer
 
