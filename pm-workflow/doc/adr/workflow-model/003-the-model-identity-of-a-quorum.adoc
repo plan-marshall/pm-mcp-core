@@ -44,7 +44,7 @@ non-`read_only` one as `quorum_invalid`, and refuses the first pair of one decla
   limits and still be one model; the identity is the weights, not the configuration.
 * *Build it in `decision-quorum-and-calibration`.* Rejected as a sequencing choice: that package is not emitted, and the
   composition of this plan's Done When needs the check. The package reuses `ModelIdentity` instead of building a second
-  comparison, and this plan does not delete `PM-WATCH-DISP-67`, which that package's Done When lists.
+  comparison, and this plan did not delete `PM-WATCH-DISP-67`, which that package's Done When listed.
 
 == Consequences
 
