@@ -332,15 +332,17 @@ public class EvidenceGathering {
     }
 
     private static String ciKind(CheckResults.CheckResult check) {
+        var kind = check.kind();
         if (check.status() == Status.FAILURE) {
-            return check.kind() == null ? "unknown" : check.kind();
+            return kind == null ? "unknown" : kind;
         }
         return check.status() == Status.TIMED_OUT ? "timed_out" : NO_VERDICT_INFRA;
     }
 
     private static String ciMessage(CheckResults.CheckResult check) {
-        if (check.message() != null) {
-            return check.message();
+        var message = check.message();
+        if (message != null) {
+            return message;
         }
         if (check.status() == Status.FAILURE) {
             return "CI check '%s' failed".formatted(check.name());

@@ -40,6 +40,10 @@ import org.jspecify.annotations.Nullable;
 @UtilityClass
 public class RemediationOffer {
 
+    private static final String COUNT_TAG = "counters";
+
+    private static final String BOUND_ACTIONS_TAG = "boundActions";
+
     /**
      * Where an effective ceiling comes from (Workflow DSL Specification § Call Sites &amp; Default Budgets).
      *
@@ -151,7 +155,7 @@ public class RemediationOffer {
             Objects.requireNonNull(point, "point");
             Objects.requireNonNull(unitId, "unitId");
             Objects.requireNonNull(callSite, "callSite");
-            counters = Map.copyOf(Objects.requireNonNull(counters, "counters"));
+            counters = Map.copyOf(Objects.requireNonNull(counters, COUNT_TAG));
             facts = Map.copyOf(Objects.requireNonNull(facts, "facts"));
             if (confidence != null && (confidence < 0 || confidence > 100)) {
                 throw new IllegalArgumentException("confidence must be 0 to 100: " + confidence);
@@ -190,8 +194,8 @@ public class RemediationOffer {
 
         /** @throws NullPointerException if a collection is {@code null} */
         public DecisionRequest {
-            boundActions = Set.copyOf(Objects.requireNonNull(boundActions, "boundActions"));
-            counters = Map.copyOf(Objects.requireNonNull(counters, "counters"));
+            boundActions = Set.copyOf(Objects.requireNonNull(boundActions, BOUND_ACTIONS_TAG));
+            counters = Map.copyOf(Objects.requireNonNull(counters, COUNT_TAG));
         }
     }
 
@@ -220,8 +224,8 @@ public class RemediationOffer {
      */
     public static Outcome offer(Set<RemediationAction> boundActions, Map<RemediationAction, Counter> counters,
             boolean inWorktree, boolean gateWaivable, boolean waiverPendingOrDeclined) {
-        Objects.requireNonNull(boundActions, "boundActions");
-        Objects.requireNonNull(counters, "counters");
+        Objects.requireNonNull(boundActions, BOUND_ACTIONS_TAG);
+        Objects.requireNonNull(counters, COUNT_TAG);
         var offered = new LinkedHashSet<RemediationAction>();
         for (var action : RemediationAction.values()) {
             if (isOfferable(action, boundActions, counters, inWorktree)) {
@@ -324,7 +328,7 @@ public class RemediationOffer {
      */
     public static Conservative conservative(String unitId, String callSite, Set<RemediationAction> boundActions,
             @Nullable Counter retryCounter, boolean retryAlreadyTaken, @Nullable String taskReason, DecisionLog log) {
-        Objects.requireNonNull(boundActions, "boundActions");
+        Objects.requireNonNull(boundActions, BOUND_ACTIONS_TAG);
         var takeRetry = !retryAlreadyTaken && boundActions.contains(RemediationAction.RETRY)
                 && retryCounter != null && retryCounter.hasBudgetLeft();
         var counters = new LinkedHashMap<String, Counter>();
