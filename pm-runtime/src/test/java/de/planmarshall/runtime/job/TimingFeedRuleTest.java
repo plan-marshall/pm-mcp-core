@@ -311,7 +311,8 @@ class TimingFeedRuleTest {
         var digest = RuntimeGenerators.sha256Digests().next();
         return WorkerState.builder().role("implementer").configurationDigest(digest)
                 .roleClass(WorkerState.RoleClass.WRITER).form(WorkerState.Form.FRESH).harness("claude")
-                .harnessVersion("1.5.0").model("claude-sonnet-4")
+                .harnessVersion("1.5.0").profileSource(WorkerState.ProfileSource.RELEASE)
+                .profileDigest("sha256:" + digest).model("claude-sonnet-4")
                 .generationId(new JobId(RuntimeGenerators.jobIds(JobId.Kind.LLM).next()))
                 .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null)).promptDigest(digest)
                 .jobTokenSha256(digest).connectedAt(START).state(WorkerState.State.EXECUTING).stateAt(START)

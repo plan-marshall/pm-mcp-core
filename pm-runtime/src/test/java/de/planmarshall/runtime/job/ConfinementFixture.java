@@ -45,7 +45,8 @@ final class ConfinementFixture {
         var generated = CoreGenerators.projectEnrolments().next();
         return new ProjectEnrolment(generated.projectId(), root.toAbsolutePath().normalize().toString(),
                 generated.enrolledAt(), false, engine, null, List.of(), tools, Build.defaults(), Map.of(),
-                new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), writePaths, new TreeMap<>(variables));
+                new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), writePaths, List.of(), null, List.of(),
+                new TreeMap<>(variables), null, null);
     }
 
     /**

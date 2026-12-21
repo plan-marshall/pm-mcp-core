@@ -695,7 +695,7 @@ class EnrolmentCodecTest {
                     generated.pilot(), generated.containerEngine(), generated.releasedAt(), generated.wrappers(),
                     generated.hostTools(), generated.build(), generated.providers(), generated.projectScripts(),
                     generated.languageServers(), new TreeMap<>(Map.of(key, 1L)), generated.writePaths(),
-                    generated.buildEnvironment());
+                    List.of(), null, List.of(), generated.buildEnvironment(), null, null);
         }
     }
 

@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.runtime.job.JobConfinementComposer;
 
 /**
  * The transcript scrub of a speech job (Model Work Specification § Speech Transcription (`transcribe`)): the job log
@@ -68,7 +69,7 @@ public class SpeechLogs {
      * @return the output after the first line, as UTF-8 text; empty when the log cannot be read or has no output
      */
     public static String scrub(Path base, JobRecordStore store, JobId jobId) {
-        return scrub(base, store, jobId, Path.of(System.getProperty("java.io.tmpdir")));
+        return scrub(base, store, jobId, JobConfinementComposer.standard(base).systemTemp());
     }
 
     /**
@@ -101,8 +102,19 @@ public class SpeechLogs {
      * @param base the base directory of the runtime
      */
     public static void sweep(Path base) {
+        sweep(base, JobConfinementComposer.standard(base).systemTemp());
+    }
+
+    /**
+     * The startup sweep of speech logs in the given system temporary directory: every speech job of the machine store
+     * has its log scrubbed to its launch report and its private files removed, so a transcript a crashed runtime left
+     * never survives a start. The sweep never reads a job record and never materialises the transcript it removes.
+     *
+     * @param base       the base directory of the runtime
+     * @param systemTemp the system temporary directory the speech jobs write their stderr file to
+     */
+    public static void sweep(Path base, Path systemTemp) {
         var store = JobRecordStore.ofMachine(base);
-        var systemTemp = Path.of(System.getProperty("java.io.tmpdir"));
         for (var jobId : store.jobIds()) {
             if (jobId.kind() == JobId.Kind.SPEECH) {
                 var log = store.logPath(jobId);
@@ -118,7 +130,7 @@ public class SpeechLogs {
 
     /**
      * @param log the job log
-     * @return the sidecar file that receives the stderr of a speech job
+     * @return the file beside the job log that the startup sweep checks for a leftover stderr record
      */
     public static Path stderrLog(Path log) {
         return log.resolveSibling(log.getFileName() + STDERR_SUFFIX);

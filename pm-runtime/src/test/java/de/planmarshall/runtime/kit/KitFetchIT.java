@@ -197,7 +197,8 @@ class KitFetchIT {
             var projectId = RuntimeGenerators.projectIds().next();
             var enrolment = new ProjectEnrolment(projectId, generated.projectRoot(), generated.enrolledAt(), false,
                     null, null, List.of(), List.of(), ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(),
-                    new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+                    new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(), new TreeMap<>(), null,
+                    null);
             var enrolled = wiring.enrolments.enrol(enrolment, false);
             assertEquals(projectId, enrolled.projectId(), "The onboarding enrolment is written unmodified");
         } finally {

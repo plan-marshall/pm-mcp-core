@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
+import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
@@ -142,15 +143,16 @@ public final class SpeechTranscription {
      *
      * @param model     the check's result
      * @param recording the recording
+     * @param consent   the decision the caller read from the consent gate for the local speech start
      * @return the text, or why the transcription or the recording was refused
      */
-    Result transcribe(SpeechModelCheck.Result model, Recording recording) {
+    Result transcribe(SpeechModelCheck.Result model, Recording recording, ConsentGate.Decision consent) {
         var violation = TranscriptionBounds.violation(recording.duration(), recording.wav().length);
         if (violation.isPresent()) {
             return new Refused(violation.get().reasonCode(), violation.get().detail());
         }
         var start = new SpeechStart(new DigestedFile(model.path(), model.sha256()), List.of(), recording.wav());
-        var started = runner.startSpeech(start, true);
+        var started = runner.startSpeech(start, consent);
         if (started instanceof JobRunner.StartResult.Refused(var reason)) {
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the local model was refused: " + reason);
         }
@@ -167,7 +169,7 @@ public final class SpeechTranscription {
                 settled = runner.awaitSettled(jobId, Duration.ofSeconds(5)).orElse(null);
             }
         } finally {
-            output = SpeechLogs.scrub(base, store, jobId, runner.speechStderrFile(jobId));
+            output = SpeechLogs.scrub(base, store, jobId, runner.systemTemp());
         }
         if (settled == null) {
             return new Refused(TranscriptionBounds.TRANSCRIPTION_FAILED, "the speech job did not settle");

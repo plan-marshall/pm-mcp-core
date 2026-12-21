@@ -33,6 +33,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -78,7 +79,7 @@ public class SpeechModelCheck {
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
 
     /** The result of the search on the login {@code PATH}. */
-    public sealed interface Lookup permits Found, NotFound {
+    public sealed interface Lookup permits Found, NotFound, Refused {
     }
 
     /**
@@ -97,6 +98,20 @@ public class SpeechModelCheck {
 
     /** The program was not found on the login {@code PATH}. */
     public record NotFound() implements Lookup {
+    }
+
+    /**
+     * The program was found as a symbolic link and refused, never accepted as the program.
+     *
+     * @param reason why the found entry is refused
+     * @since 0.1
+     */
+    public record Refused(String reason) implements Lookup {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public Refused {
+            Objects.requireNonNull(reason, "reason");
+        }
     }
 
     /**
@@ -197,7 +212,7 @@ public class SpeechModelCheck {
      *
      * @param loginPath the login {@code PATH}, directories separated by the path separator; {@code null} when none is
      *                  captured
-     * @return the found program or {@link NotFound}
+     * @return the found program, {@link NotFound}, or {@link Refused} for a symbolic link
      */
     public static Lookup findOn(@Nullable String loginPath) {
         if (loginPath == null || loginPath.isEmpty()) {
@@ -208,19 +223,27 @@ public class SpeechModelCheck {
                 continue;
             }
             var candidate = Path.of(directory).resolve(PROGRAM).toAbsolutePath().normalize();
-            if (isRegularExecutable(candidate)) {
-                return new Found(candidate);
+            var lookup = inspect(candidate);
+            if (lookup.isPresent()) {
+                return lookup.get();
             }
         }
         return new NotFound();
     }
 
-    private static boolean isRegularExecutable(Path candidate) {
+    private static Optional<Lookup> inspect(Path candidate) {
         try {
             var attributes = Files.readAttributes(candidate, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            return attributes.isRegularFile() && Files.isExecutable(candidate);
+            if (attributes.isSymbolicLink()) {
+                return Optional.of(new Refused(
+                        "the speech program is a symbolic link and is not followed: " + candidate));
+            }
+            if (attributes.isRegularFile() && Files.isExecutable(candidate)) {
+                return Optional.of(new Found(candidate));
+            }
+            return Optional.empty();
         } catch (IOException _) {
-            return false;
+            return Optional.empty();
         }
     }
 
@@ -291,14 +314,17 @@ public class SpeechModelCheck {
      * @param program the absolute path of the program
      * @param sha256  the SHA-256 digest of the program
      * @param budget  the time budget of the check, positive
+     * @param consent the decision the caller read from the consent gate for the speech start
      * @return the measured result or why the check failed
      */
-    public static Outcome probe(SubprocessJobRunner runner, Path base, Path program, String sha256, Duration budget) {
+    public static Outcome probe(SubprocessJobRunner runner, Path base, Path program, String sha256, Duration budget,
+            ConsentGate.Decision consent) {
         Objects.requireNonNull(runner, "runner");
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(budget, "budget");
-        return probe((path, digest, sample) -> runSample(runner, base, path, digest, sample, budget), program, sha256,
-                budget);
+        Objects.requireNonNull(consent, "consent");
+        return probe((path, digest, sample) -> runSample(runner, base, path, digest, sample, budget, consent),
+                program, sha256, budget);
     }
 
     /**
@@ -333,10 +359,10 @@ public class SpeechModelCheck {
     }
 
     private static Sample runSample(SubprocessJobRunner runner, Path base, Path program, String sha256, byte[] sample,
-            Duration budget) {
+            Duration budget, ConsentGate.Decision consent) {
         var store = JobRecordStore.ofMachine(base);
         var started = System.nanoTime();
-        var result = runner.startSpeech(new SpeechStart(new DigestedFile(program, sha256), List.of(), sample), true);
+        var result = runner.startSpeech(new SpeechStart(new DigestedFile(program, sha256), List.of(), sample), consent);
         if (result instanceof JobRunner.StartResult.Refused(var reason)) {
             return new Sample(false, 0L, "the speech job was refused: " + reason);
         }
@@ -346,7 +372,7 @@ public class SpeechModelCheck {
         try {
             measured = measure(runner, jobId, budget, started);
         } finally {
-            output = SpeechLogs.scrub(base, store, jobId, runner.speechStderrFile(jobId));
+            output = SpeechLogs.scrub(base, store, jobId, runner.systemTemp());
         }
         if (measured.succeeded() && output.isBlank()) {
             return new Sample(false, measured.tookMillis(), "the speech check produced no text");

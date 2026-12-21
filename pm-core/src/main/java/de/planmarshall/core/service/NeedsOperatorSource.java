@@ -35,6 +35,11 @@ public interface NeedsOperatorSource {
     List<Entry> contributions();
 
     /**
+     * @return the kinds this source owns, so a failed read names only the counts it left undetermined
+     */
+    List<Kind> ownedKinds();
+
+    /**
      * The closed list of the kinds of what needs the operator, in the specification's order (Runtime &amp;
      * Interaction Model § What Needs the Operator, at a Glance).
      *

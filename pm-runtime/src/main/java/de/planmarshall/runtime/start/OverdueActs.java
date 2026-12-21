@@ -66,9 +66,9 @@ public final class OverdueActs {
 
     /**
      * Runs one act of an overdue hold. A performed act answers {@link HoldActs.Outcome.Released}, the shared act
-     * surface's marker to re-read the hold as it then stands; a refusal names its reason. A port failure
-     * ({@link java.io.UncheckedIOException}) propagates to the act surface ({@link HoldActs}), which answers
-     * {@code store_unreadable} and audits the failed act; the route of the wait is unchanged.
+     * surface's marker to re-read the hold as it then stands; a refusal names its reason. A port failure is caught
+     * here and answered with its own reason, {@code observation_failed} or {@code cancel_failed}, carrying the detail;
+     * the route of the wait is unchanged.
      *
      * @param request   the act
      * @param presented the hold the operator acts on
@@ -90,15 +90,20 @@ public final class OverdueActs {
     }
 
     private HoldActs.Outcome observeNow(HoldActs.ActRequest request, Hold presented) {
-        var result = observation.observeNow(WaitObservation.Request.builder()
-                .scopeType(presented.scopeType().wireName())
-                .scopeId(presented.scopeId())
-                .holdId(presented.holdId())
-                .waitId(waitId(presented))
-                .reason(request.reason())
-                .channel(request.channel())
-                .deviceId(request.deviceId())
-                .build());
+        WaitObservation.Result result;
+        try {
+            result = observation.observeNow(WaitObservation.Request.builder()
+                    .scopeType(presented.scopeType().wireName())
+                    .scopeId(presented.scopeId())
+                    .holdId(presented.holdId())
+                    .waitId(waitId(presented))
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build());
+        } catch (java.io.UncheckedIOException failure) {
+            return new HoldActs.Outcome.Refused("observation_failed", detailOf(failure));
+        }
         return switch (result) {
             case WaitObservation.Observed _ -> new HoldActs.Outcome.Released();
             case WaitObservation.Refused(var cause) -> new HoldActs.Outcome.Refused("observation_refused",
@@ -110,15 +115,20 @@ public final class OverdueActs {
         if (!request.confirmed()) {
             return new HoldActs.Outcome.Refused("unconfirmed", "cancel_run is confirmed first");
         }
-        var result = cancel.cancelRuns(RunCancelPort.Request.builder()
-                .scopeType(presented.scopeType().wireName())
-                .scopeId(presented.scopeId())
-                .holdId(presented.holdId())
-                .waitId(waitId(presented))
-                .reason(request.reason())
-                .channel(request.channel())
-                .deviceId(request.deviceId())
-                .build());
+        RunCancelPort.Result result;
+        try {
+            result = cancel.cancelRuns(RunCancelPort.Request.builder()
+                    .scopeType(presented.scopeType().wireName())
+                    .scopeId(presented.scopeId())
+                    .holdId(presented.holdId())
+                    .waitId(waitId(presented))
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build());
+        } catch (java.io.UncheckedIOException failure) {
+            return new HoldActs.Outcome.Refused("cancel_failed", detailOf(failure));
+        }
         return switch (result) {
             case RunCancelPort.Cancelled _ -> new HoldActs.Outcome.Released();
             case RunCancelPort.Refused(var cause) -> new HoldActs.Outcome.Refused("cancel_refused",
@@ -128,5 +138,10 @@ public final class OverdueActs {
 
     private static String waitId(Hold presented) {
         return presented.awaited() == null ? presented.state() : presented.awaited().id();
+    }
+
+    private static String detailOf(RuntimeException failure) {
+        var message = failure.getMessage();
+        return message == null ? failure.getClass().getSimpleName() : message;
     }
 }

@@ -64,8 +64,8 @@ class SpeechLogsTest {
         Files.writeString(log, launch + "\n" + output);
         var stderr = SpeechLogs.stderrLog(log);
         Files.writeString(stderr, "the stderr");
-        var temp = Path.of(System.getProperty("java.io.tmpdir"));
-        var tempStderr = SpeechLogs.stderrFile(temp, jobId);
+        var systemTemp = Files.createDirectories(base.resolve("system-temp"));
+        var tempStderr = SpeechLogs.stderrFile(systemTemp, jobId);
         Files.writeString(tempStderr, "the stderr");
         var jobPrivate = base.toRealPath().resolve("run").resolve("jobs").resolve(jobId.value()).resolve("cwd");
         Files.createDirectories(jobPrivate);
@@ -73,7 +73,7 @@ class SpeechLogsTest {
         Files.writeString(jobPrivate.resolve(SpeechLogs.WRAPPER), "script");
         Files.writeString(jobPrivate.resolve("stderr.log"), "err");
 
-        var read = SpeechLogs.scrub(base, store, jobId);
+        var read = SpeechLogs.scrub(base, store, jobId, systemTemp);
 
         assertAll("the scrub returns the output and keeps only the launch report",
                 () -> assertEquals(output, read, "the output after the first line is returned"),
@@ -140,10 +140,11 @@ class SpeechLogsTest {
         Files.writeString(buildLog, "launch\nbuild output");
         var stderr = SpeechLogs.stderrLog(speechLog);
         Files.writeString(stderr, "err");
-        var tempStderr = SpeechLogs.stderrFile(Path.of(System.getProperty("java.io.tmpdir")), speech);
+        var systemTemp = Files.createDirectories(base.resolve("system-temp"));
+        var tempStderr = SpeechLogs.stderrFile(systemTemp, speech);
         Files.writeString(tempStderr, "err");
 
-        SpeechLogs.sweep(base);
+        SpeechLogs.sweep(base, systemTemp);
 
         assertAll("the sweep scrubs only speech logs and parses no record",
                 () -> assertEquals("launch\n", Files.readString(speechLog), "the speech log keeps its launch report"),

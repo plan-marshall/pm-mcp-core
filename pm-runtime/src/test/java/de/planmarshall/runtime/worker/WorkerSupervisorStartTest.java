@@ -486,6 +486,26 @@ class WorkerSupervisorStartTest {
         assertThrows(IOException.class, () -> connect(port), "the terminal generation stops its proxy");
     }
 
+    @Test
+    @DisplayName("a refused start closes the egress proxy it had started and releases its slot")
+    void refusedStartClosesProxyAndReleasesSlot() throws Exception {
+        fixture = new SupervisorTestFixture(base, true);
+        fixture.refuseStart = true;
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+
+        var outcome = supervisor.start(List.of(fixture.freshRequest(role))).getFirst();
+        var proxyUrl = fixture.starts.getFirst().egressProxy();
+        var port = URI.create(proxyUrl).getPort();
+
+        assertAll("a refused start closes its proxy and releases the slot",
+                () -> assertInstanceOf(StartOutcome.Declined.class, outcome, "the start is declined"),
+                () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED,
+                        ((StartOutcome.Declined) outcome).reason(), "the refusal is launch_refused"),
+                () -> assertThrows(IOException.class, () -> connect(port), "the proxy is closed on refusal"),
+                () -> assertEquals(1, fixture.released.size(), "the model slot is released"));
+    }
+
     private static void connect(int port) throws IOException {
         try (var socket = new Socket("127.0.0.1", port)) {
             assertTrue(socket.isConnected(), "the closed proxy refuses the connection");

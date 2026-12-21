@@ -35,8 +35,8 @@ import de.planmarshall.core.store.ProjectEnrolment;
  * A project with {@code build_network: open} starts no proxy; the build tool is pointed at the machine's outbound proxy
  * where one is set and at none otherwise. A refused destination is handed to the audit sink by the proxy and is named
  * by {@link #failureEnvelope()} together with the enrolment field {@code egress_hosts} that admits it. In record mode
- * the proxy admits every reachable destination and reports every distinct admitted {@code host:port} through the
- * caller's consumer.
+ * the proxy admits reachable destinations, reports each of at most {@value #MAX_DESTINATIONS} distinct admitted
+ * {@code host:port} values through the caller's consumer, and refuses and audits a further distinct destination.
  *
  * @since 0.1
  */
