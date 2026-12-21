@@ -99,29 +99,29 @@ Three deliverables, one commit per concern, tests first (R10). Each re-reads its
 At HEAD `d9f4aa11` (origin/main; its one change since `820d9a5c` is the epic header record, #847).
 
 - OBSERVED (`origin/main` `5e1cef34`): `ProjectEnrolment` (`pm-core` `core.store`) carries `releasedAt` and the codec the member `released_at`; enrolling again clears it — `Enrolments.asEnrolled` sets `releasedAt(null)`, `pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java:482-485` (`Enrolments` is `pm-runtime`, not `pm-core`; its test is `pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java`); `LifecycleGate.decide` refuses `lifecycle_closed` when `isReleased()` and has no state for a release in progress — `pm-core/src/main/java/de/planmarshall/core/store/LifecycleGate.java:80-85`.
-  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: no release act exists: no `release_landing_pending`, no operator audit record of a release and no `EndCause` for it; `EndCause` holds `TASK_DONE`, `RECYCLE`, `DRAIN`, `PAUSE_AT_ONCE`, `LOST`, `OFF_TRACK`, `PLAN_ENDED` and `START_FAILURE` (`PLAN_ENDED` is new, `EndCause.java:42`, it maps `WITHDRAWN`) — `pm-runtime/src/main/java/de/planmarshall/runtime/worker/EndCause.java:30-51` (re-grounded 2026-12-18 at `a69fa7afc`, cleanup).
-  - verdict: contradicted | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read by the re-grounding leaf at 2c640a065 after the PLAN-CL-33/-54/-84/-97 merges; the claim bullet corrected in place
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: the release landing wait is a compiled 600-second bound; the stale setting name `release.landing_wait_seconds` is not a project value — `doc/specification/timeouts/01-job-budgets-and-waits.adoc` § Release Landing Wait; `EffectiveConfigKeys.java`.
-  - verdict: corroborated | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: `LiveWork.Kind` holds `PLAN`, `EPIC` and `JOB`, and `LiveWork.of(projectId)` lists a project's live work; `AuditEvent` and `QueueTaskRecord.WITHDRAWN` exist — `pm-core/src/main/java/de/planmarshall/core/service/LiveWork.java`, `pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java:320`.
-  - verdict: corroborated | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: `EpicHeader.TerminalReason` holds `completed` and `cancelled` only; the released epic is marked in the machine store and never in the ledger header, which the specification forbids to touch — `EpicHeader.java:230`; `epic.schema.json` (`terminal_reason`).
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: `LessonStore.release(transaction, lessonId, planId)` exists — `pm-core/src/main/java/de/planmarshall/core/store/LessonStore.java:506`.
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - HYPOTHESIS: the machine-store scope has a terminal marker that can carry the reason `released` for an epic (a plan's end writes `outcome`, never a terminal reason; B-14), which `PLAN-CL-07`'s ended-act guard reads — confirm/refute at the scope store of `pm-core` and `PLAN-CL-07`'s landed code (verify-at-outline).
-  - verdict: contradicted | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: re-read at the head 6ea9abe1f by the re-grounding leaf; claim bullet corrected in place
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - Settled (pass 4, B-11): a running short landing is observed through `PLAN-CL-82` deliverable 2's in-flight landing-state port (`core.spi`, I15); `LiveWork` is not used for it and no port of this plan's own is declared.
-  - verdict: unverifiable | checked_at: 6ea9abe1f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: not decidable by reading at 6ea9abe1f (the leaf's report)
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED (`origin/main` `5e1cef34`): the onboarding and setup runs are `pm-workflow` code (`pm-workflow/src/main/java/de/planmarshall/workflow/onboarding/OnboardRun.java`, `pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectOnboardingStart.java`), out of `pm-runtime`'s reach except through a port (B-15).
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - OBSERVED: `EndCause` maps `PAUSE_AT_ONCE` and `OFF_TRACK` to `WorkerState.EndReason.WITHDRAWN`, so a new cause can take the existing `withdrawn` without a schema change — `EndCause.java:39, 45`.
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - HYPOTHESIS: the start-entry opening of `PLAN-CL-59` and `ShortLanding` of `PLAN-CL-82` call no `LifecycleGate` when they land, and `PLAN-CL-59`'s re-check of `start.create-scope` reads it — confirm/refute against their landed code (verify-at-outline); a call already present is reported and not duplicated, and a re-check that does not read the gate is reported (B-12).
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 - Verify-first clause: the plan end of `PLAN-CL-15`/`PLAN-CL-16` and `PLAN-CL-09`'s epic end are read at the head before the deliverables are scoped; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: 2c640a065 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read by the re-grounding leaf at 2c640a065 (read-only); unchanged by the four merges
+  - verdict: corroborated | checked_at: 498a7fee2 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: re-read at the head 498a7fee2 by the re-grounding leaf
 
 ## Expected Surface
 
