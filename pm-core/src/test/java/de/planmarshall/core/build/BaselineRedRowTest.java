@@ -74,6 +74,7 @@ class BaselineRedRowTest {
                 .mergeBase(mergeBase).baseCommit(baseCommit).proofSource(proofSource).recordedAt(recordedAt).build();
     }
 
+    /** Contract fixture path: the diagnostic's source file is a fixed literal, not test data. */
     private static Diagnostic diagnostic(String file, String message) {
         return new Diagnostic(file, null, null, message, Category.COMPILATION_ERROR, Severity.ERROR, null);
     }

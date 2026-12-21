@@ -289,8 +289,8 @@ class LspAndProjectScriptResolversTest {
                     () -> assertTrue(result.notes().stream().allMatch(note -> !note.contains("\n")
                                     && !note.startsWith("merge: ")),
                             "Every note is one line and no merge-note prefix"),
-                    () -> assertTrue(!result.diagnosticMessage().contains("\n")
-                            && !result.diagnosticMessage().startsWith("merge: "),
+                    () -> assertFalse(result.diagnosticMessage().contains("\n")
+                            || result.diagnosticMessage().startsWith("merge: "),
                             "The diagnostic message is one line and no merge-note prefix"));
         }
 

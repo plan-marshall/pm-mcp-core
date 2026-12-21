@@ -179,6 +179,7 @@ class ChangeLedgerRowStepTest {
                 .failedTests(List.of()).build();
     }
 
+    /** Contract fixture: the diagnostic's source path is a fixed literal, not test data. */
     private static Diagnostic diagnostic() {
         return new Diagnostic("src/App.java", 10, null, "cannot find symbol", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
@@ -438,7 +439,7 @@ class ChangeLedgerRowStepTest {
         var input = inputBuilder(passingBuild()).footprintModules(List.of(module))
                 .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml"),
                         discoveredModule(module.modulePath(), buildSystem, "descriptor")))
-                .ignoredPaths(List.of(ignoredBuildOutput)).build();
+                .ignoredPaths(List.of(ignoredBuildOutput, "docs/build/local.cfg")).build();
 
         var outcome = settle(step(input), Fate.TIMED_OUT);
 
@@ -446,7 +447,9 @@ class ChangeLedgerRowStepTest {
         assertAll("module build output dropped",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertFalse(facts.contains(ignoredBuildOutput),
-                        "module build output is not recorded as side state"));
+                        "module build output is not recorded as side state"),
+                () -> assertTrue(facts.contains("docs/build/local.cfg"),
+                        "a non-module build directory is recorded as side state for " + family));
     }
 
     @Test

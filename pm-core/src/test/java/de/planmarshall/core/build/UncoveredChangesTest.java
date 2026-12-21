@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -188,7 +189,34 @@ class UncoveredChangesTest {
     }
 
     @Test
-    @DisplayName("docs/README.md beside README.md stays ambiguous and not derived")
+    @DisplayName("pin test: the uncovered-changes join stays linear on a generated large input")
+    void largeJoinIsLinear() {
+        var lines = new TreeSet<Integer>();
+        for (int index = 1; index <= 5_000; index++) {
+            lines.add(index);
+        }
+        var reported = new java.util.TreeMap<String, CoverageLineRecords.FileLines>();
+        var changed = new java.util.TreeMap<String, Set<Integer>>();
+        for (int index = 0; index < 2_000; index++) {
+            var path = "mod" + index + "/src/main/java/App" + index + ".java";
+            reported.put(path, new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(1)),
+                    new TreeSet<>(Set.of(1, 2, 3))));
+            changed.put(path, Set.of(1, 2, 3));
+        }
+        var records = new CoverageLineRecords(reported);
+        var changedSet = ChangedLineSet.of(changed);
+
+        var joined = assertTimeoutPreemptively(java.time.Duration.ofSeconds(2),
+                () -> UncoveredChanges.join(records, changedSet, false),
+                "the join is linear in the changed paths");
+
+        assertAll("large join",
+                () -> assertEquals(Status.DERIVED, joined.status(), "the large join derives its ranges"),
+                () -> assertEquals(2_000, joined.files().size(), "every changed source file is joined"));
+    }
+
+    @Test
+    @DisplayName("pin test: docs/README.md beside README.md stays ambiguous and not derived")
     void readmeAndDocsReadmeStayAmbiguous() {
         var records = new CoverageLineRecords(Map.of("README.md",
                 new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(1)), new TreeSet<>(List.of(4)))));

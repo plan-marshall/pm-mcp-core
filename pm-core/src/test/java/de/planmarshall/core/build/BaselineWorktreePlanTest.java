@@ -56,6 +56,7 @@ class BaselineWorktreePlanTest {
         return "ar-" + Generators.integers(1, 999).next();
     }
 
+    /** Contract: the baseline worktree path layout is the literal under test. */
     private static String path(String planId, String mergeBase) {
         return ".marshall/local/worktrees/baseline-" + planId + "-" + mergeBase.substring(0, 12);
     }
@@ -231,9 +232,10 @@ class BaselineWorktreePlanTest {
         }
 
         @Test
-        @DisplayName("a tree belongs to its exact plan id and never to a prefix plan id")
+        @DisplayName("contract plan ids: a tree belongs to its exact plan id and never to a prefix plan id")
         void treeBelongsToExactPlanId() {
             var mergeBase = commit();
+            // Contract: "ab" is a prefix of "ab-cd"; the plan ids are the literal under test.
             var ownPath = path("ab", mergeBase);
             var longerPath = path("ab-cd", mergeBase);
 

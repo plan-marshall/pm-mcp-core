@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 /**
  * The pure diagnostic-path relativising helper: recorded Maven and Gradle compile-error logs from two worktrees of one
  * repository give one fingerprint and one baseline match, while a different relative path stays different and a path
- * outside the root or merely containing it as a substring is kept absolute.
+ * outside the root or merely containing it as a substring is kept absolute. The worktree roots and fixture paths
+ * ({@code /work/plan}, {@code /worktree/one}) are the contract literal under test, not test data.
  */
 @DisplayName("Diagnostic paths")
 class DiagnosticPathsTest {

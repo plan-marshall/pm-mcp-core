@@ -308,7 +308,6 @@ List<FileRanges> files) {
     private record Joined(List<String> fileNotReported, List<String> noLineData, List<FileRanges> derivedFiles) {
     }
 
-    @Builder
     private record JoinIndex(Map<String, FileLines> reported, Set<String> ambiguous,
     Map<String, Long> changedSuffixCounts, Map<String, Long> unreportedSuffixCounts) {
     }
