@@ -94,7 +94,8 @@ class ShippedLabelsCheckTest {
                 Map.entry("docs-testing.json", Set.of(ShippedLabelsCheck.RULE_DOCS_TESTING_ACTIVITY)),
                 Map.entry("wrong-tech.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM,
                         ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)),
-                Map.entry("no-rule.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE)));
+                Map.entry("no-rule.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE,
+                        ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)));
 
         assertAll(
                 () -> assertFalse(byDescriptor.containsKey("clean.json"),
@@ -291,7 +292,7 @@ class ShippedLabelsCheckTest {
                   "display_name": "Gate without detection rule",
                   "provides_file_globs": ["**/*.gate"],
                   "skills_by_profile": {
-                    "core": {"defaults": ["skill://pm/domain/gate/base"], "optionals": []}
+                    "core": {"defaults": ["skill://pm/domain/gate/gate-base"], "optionals": []}
                   },
                   "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality",
                     "security", "documentation"],
@@ -299,7 +300,7 @@ class ShippedLabelsCheckTest {
                   "kit": {
                     "ecosystem": "java",
                     "technology": {"name": "shared-tech", "parent": "java", "concerns": []},
-                    "skills": {"base": {"provides": "practice:gate-base"}}
+                    "skills": {"gate-base": {"provides": "practice:gate-base"}}
                   }
                 }
                 """);
@@ -310,14 +311,14 @@ class ShippedLabelsCheckTest {
                   "display_name": "User of the shared technology",
                   "provides_file_globs": ["**/*.user"],
                   "skills_by_profile": {
-                    "core": {"defaults": ["skill://pm/domain/user/base"], "optionals": []}
+                    "core": {"defaults": ["skill://pm/domain/user/user-base"], "optionals": []}
                   },
                   "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality",
                     "security", "documentation"],
                   "applicability_rules": [],
                   "kit": {
                     "ecosystem": "java",
-                    "skills": {"base": {"technology": "shared-tech", "provides": "practice:user-base"}}
+                    "skills": {"user-base": {"technology": "shared-tech", "provides": "practice:user-base"}}
                   }
                 }
                 """);
