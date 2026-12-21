@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: Full cleanup 2026-12-21 done: 14 staged plans PLAN-KIT-06 to KIT-19 in WS-04 to WS-07, nothing running, nothing emitted, nothing left to decompose; all 8 open questions decided (epic.md Decisions). Next: /plan-orchestrator next slug=pm-mcp-core-kit. Admitted by dependencies: KIT-06 (emit first; KIT-08, 09, 11, 12, 13, 19 build on it), then KIT-07, 10, 14. KIT-16 waits outside on PLAN-CL-87 and CL-38 (task record, envelope), KIT-17 on CL-38; KIT-18 runs alone, starts with a gate run, closes without a commit if clean, and the gate admits it only after CL-38, CL-41, CL-87 and CL-99 have landed. Ledger commits from 904924a5d onward are not landed (say land).
+**Resume anchor**: PLAN-KIT-06 (kit-labels-and-match-engine) is EMITTED, awaiting the operator's launch confirmation: /plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-06-kit-labels-and-match-engine.md . Say 'KIT-06 is running' to record it. Overlap with PLAN-CL-87 on doc/Traceability.adoc and doc/plans/README.adoc was accepted. After KIT-06 ships: analyze, land, then next admits KIT-07, 10, 14 and (after KIT-06) KIT-08, 09, 19. KIT-16 waits on CL-87 and CL-38, KIT-17 on CL-38, KIT-18 runs alone after CL-38, 41, 87 and 99 have landed. All 8 open questions are decided.
 **Phase**: orchestrating
 **Archived**: 5 rows in queue/archive/, 5 files in plans/archive/ and 3 charters in workstreams/archive/
 **Queue** (staged, in order):

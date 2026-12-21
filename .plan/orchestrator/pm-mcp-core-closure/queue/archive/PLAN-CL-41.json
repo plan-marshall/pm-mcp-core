@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-41",
+  "slug": "remediation-units",
+  "workstream": "WS-07",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-41-remediation-units",
+  "pr": "1139",
+  "landing": "landings/PLAN-CL-41.md",
+  "seq": 41
+}
