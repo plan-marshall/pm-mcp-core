@@ -25,7 +25,12 @@
  * {@link de.planmarshall.workflow.plan.HeaderViolation} as a value and never throws, and the canonical JSON form of the
  * header (keys sorted, no insignificant whitespace, UTF-8), so the digest of an unchanged header is reproducible;</li>
  * <li>the composition rules and their evaluator, the composer that verifies every version before it is kept, and the
- * store of the versions and the composition log.</li>
+ * store of the versions and the composition log;</li>
+ * <li>the pure Phase 4 task logic:
+ * {@link de.planmarshall.workflow.plan.TaskDescriptionSubmission} (the method-axis task order and the description
+ * submission with its cost sizing), {@link de.planmarshall.workflow.plan.TaskRevision} (the targeted task revision,
+ * revalidation and loop-back budget) and {@link de.planmarshall.workflow.plan.PlanQGateVerdict} (the mechanical
+ * task-bundle checks and the Q-Gate verdict).</li>
  * </ul>
  * The facts, the configuration and the waivers a composition reads arrive as values: nothing in this package reads a
  * store of the plan to compose an instance.

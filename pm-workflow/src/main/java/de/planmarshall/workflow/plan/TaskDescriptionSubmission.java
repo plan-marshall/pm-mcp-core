@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
+import lombok.Builder;
 
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.CostSize;
@@ -69,6 +70,7 @@ public final class TaskDescriptionSubmission {
      * @param dependsOn   the task's dependencies, as submitted
      * @since 0.1
      */
+    @Builder
     public record Submission(String taskId, String description, List<PlanTaskRecord.Step> steps,
             List<String> targetFiles, List<String> dependsOn) {
 
@@ -103,6 +105,7 @@ public final class TaskDescriptionSubmission {
      * @param pruned       the other method variant, pruned with {@code plan_default}
      * @since 0.1
      */
+    @Builder
     public record TaskOrder(String boundVariant, List<PlanTaskRecord> tasks, List<String> order,
             List<PrunedElement> pruned) {
 

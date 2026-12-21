@@ -15,7 +15,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
@@ -31,9 +30,9 @@ import de.planmarshall.core.store.PlanTaskCodec;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Disposition;
 import de.planmarshall.core.store.PlanTaskRecord.DispositionBy;
-import de.planmarshall.core.store.TaskGraphValidator;
-import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.PlanTaskWriter;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.TaskGraphValidator;
 
 /**
  * The pure task derivation of Phase 4 ({@code plan.derive-tasks}, Phase Workflows § Deterministic Task Derivation,
@@ -222,7 +221,7 @@ public class TaskDerivation {
                 var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
                         ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
                         : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
-                                "resolved skills"));
+                        "resolved skills"));
                 var plannedTask = new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
                         allCommands, criteria, skillsForTask, paths);
                 planned.add(plannedTask);
@@ -250,7 +249,7 @@ public class TaskDerivation {
                         if (tail == null) {
                             return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
                                     + ": deliverable %d depends on %d, which has no derived task"
-                                            .formatted(plannedTask.deliverable().number(), prerequisite));
+                                    .formatted(plannedTask.deliverable().number(), prerequisite));
                         }
                         dependsOn.add(tail);
                     }
@@ -381,7 +380,7 @@ public class TaskDerivation {
                 var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
                         ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
                         : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
-                                "resolved skills"));
+                        "resolved skills"));
                 deliverablePlanned.add(new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
                         allCommands, criteria, skillsForTask, paths));
             }
@@ -400,7 +399,7 @@ public class TaskDerivation {
                             if (tail == null) {
                                 return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
                                         + ": deliverable %d depends on %d, which has no task"
-                                                .formatted(deliverable.number(), prerequisite));
+                                        .formatted(deliverable.number(), prerequisite));
                             }
                             dependsOn.add(tail);
                         }
@@ -530,7 +529,53 @@ public class TaskDerivation {
                 .build();
     }
 
-    private record Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile,
-            List<String> commands, List<String> criteria, List<String> skills, List<String> paths) {
+    private static final class Planned {
+
+        private final String id;
+        private final Deliverable deliverable;
+        private final OutlineRecord.Profile profile;
+        private final List<String> commands;
+        private final List<String> criteria;
+        private final List<String> skills;
+        private final List<String> paths;
+
+        private Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile, List<String> commands,
+                List<String> criteria, List<String> skills, List<String> paths) {
+            this.id = id;
+            this.deliverable = deliverable;
+            this.profile = profile;
+            this.commands = commands;
+            this.criteria = criteria;
+            this.skills = skills;
+            this.paths = paths;
+        }
+
+        private String id() {
+            return id;
+        }
+
+        private Deliverable deliverable() {
+            return deliverable;
+        }
+
+        private OutlineRecord.Profile profile() {
+            return profile;
+        }
+
+        private List<String> commands() {
+            return commands;
+        }
+
+        private List<String> criteria() {
+            return criteria;
+        }
+
+        private List<String> skills() {
+            return skills;
+        }
+
+        private List<String> paths() {
+            return paths;
+        }
     }
 }

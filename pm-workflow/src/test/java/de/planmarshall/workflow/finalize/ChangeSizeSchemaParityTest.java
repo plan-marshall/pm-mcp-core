@@ -99,7 +99,7 @@ class ChangeSizeSchemaParityTest {
             var updated = ChangeSize.unmeasured().applyTo(state);
 
             assertAll("The unmeasured state",
-                    () -> assertNull(updated.head(), "the head is null"),
+                    () -> assertNull(updated.head(), "the head is null while unmeasured"),
                     () -> assertNull(updated.filesTotal(), "the file count is null"),
                     () -> assertNull(updated.insertionsTotal(), "the insertions are null"),
                     () -> assertNull(updated.deletionsTotal(), "the deletions are null"));

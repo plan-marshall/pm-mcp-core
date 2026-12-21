@@ -21,13 +21,14 @@
  * <ul>
  * <li>{@link de.planmarshall.core.spi.validation.ConventionalCommitValidator} for a commit message,</li>
  * <li>{@link de.planmarshall.core.spi.validation.AsciiDocValidator} for AsciiDoc text,</li>
- * <li>{@link de.planmarshall.core.spi.validation.OutlineValidator} for a solution outline.</li>
+ * <li>{@link de.planmarshall.core.spi.validation.OutlineValidator} for a solution outline, and</li>
+ * <li>{@link de.planmarshall.core.spi.validation.TaskDerivation} for the Phase 4 task derivation.</li>
  * </ul>
  * <p>
- * What a text alone does not decide is not checked here. For an outline that is whether its tasks can be derived,
- * whether their dependencies form a graph without a cycle, and whether each deliverable carries the profiles its
- * files require; these checks need the task model and the build extensions of a project and belong to
- * {@code pm-workflow}.
+ * The derivation and {@link de.planmarshall.core.spi.validation.OutlineValidator}'s dry-run are in this package: the
+ * derivation checks the derived graph through {@link de.planmarshall.core.store.TaskGraphValidator} and asks the
+ * {@link de.planmarshall.core.spi.VerificationDerivation} port for the verification commands. Whether a deliverable
+ * declares the profiles its files require is checked by the domain build extensions, not here.
  */
 @NullMarked
 package de.planmarshall.core.spi.validation;

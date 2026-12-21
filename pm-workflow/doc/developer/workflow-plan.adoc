@@ -935,3 +935,25 @@ attempt `offered_at`, wait `started_at`, hold or condition opening instant for o
 closing entries, firing instant), source and discriminator, and resumes a page after the entry carrying the cursor
 sequence; a late wait row or a closing job keeps the cursor value of every entry a client already holds, and no tie
 cap rejects admitted records (link:../adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR 040]).
+
+[#_the_phase_4_task_logic]
+== The Phase 4 Task Logic (Method Axis, Describe, Revise and Q-Gate)
+
+The pure logic of the Phase 4 states lives beside `PlanInstanceComposer` and reads no store. `TaskDescriptionSubmission.orderTasks(tasks,
+boundMethodVariant)` records each deliverable's `implementation` and `module_testing` order for the bound method variant
+and prunes the other variant with `plan_default`. `TaskDescriptionSubmission.describe(tasks, order, submissions, table)`
+accepts the `description`, `steps`, `target_files` and `depends_on` of every task only in the recorded order and only
+for the tasks the derivation created, re-checks the dependency graph through `TaskGraphValidator`, stamps `cost_size`,
+`predicted_cost_tokens` and `predicted_cost_basis` from `TaskCostEstimator` and answers the outcome `described`. The
+seam of the second `derive-verification` over the declared paths plus `target_files` and of the envelope packing is the
+named, empty step `TaskDescriptionSubmission.verifyAndPack` (owed to `PLAN-CL-44` Deliverable 3); the composition of
+the instance version of event `plan` is not built here because the existing composer takes no task list.
+
+`TaskRevision.revise(tasks, revision, taskFindings, table)` offers `revise:TASK-NNN` only for a task carrying a
+blocking finding whose resolution is `pending`, applies the description validation of `describe` and never adds or
+deletes a task; `revalidate(taskChanged)` refuses `fix_unchanged` while no task changed, and
+`loopBackOutline(reason, consumed, budget)` bounds the reason to 1 to 2000 characters and refuses over the loop-back
+budget. `PlanQGateVerdict.evaluate(tasks, findings)` runs the mechanical verification-command coverage check and the
+dependency-graph check and decides `clean` or `blocking` from persisted blocking pending findings and the mechanical
+findings; a mechanical finding is returned as a value and its filing is named `not_filed` until `PLAN-CL-51`'s seam
+lands. Tests: `TaskDescriptionSubmissionTest`, `TaskRevisionTest` and `PlanQGateVerdictTest`.

@@ -87,7 +87,7 @@ class FootprintReconciliationTest {
                         "The realized-only path is reported against declared"),
                 () -> assertEquals(declaredVsDerived.firstOnly().size(),
                         declaredVsDerived.secondOnly().size(),
-                        "Equal-sized disjoint sets are reported as fully disagreeing, not matching"));
+                        "Equal-sized disjoint sets are fully disagreeing"));
     }
 
     @Test
@@ -210,7 +210,7 @@ class FootprintReconciliationTest {
                 () -> assertEquals(new IndeterminateComparison("unresolved", "pending"), result.declaredVsDerived(),
                         "The declared versus derived comparison names state and cause"),
                 () -> assertEquals(new IndeterminateComparison("unresolved", "pending"), result.declaredVsRealized(),
-                        "The declared versus realized comparison names state and cause"),
+                        "Declared versus realized names state and cause"),
                 () -> assertEquals(new IndeterminateComparison("unresolved", "pending"), result.derivedVsRealized(),
                         "The derived versus realized comparison names state and cause"),
                 () -> assertEquals("unresolved", coverage.state(), "The coverage names the state"),

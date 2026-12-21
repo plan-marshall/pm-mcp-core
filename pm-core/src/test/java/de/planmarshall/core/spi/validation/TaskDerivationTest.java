@@ -19,23 +19,22 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
-
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.domain.SkillLoadingAxis;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.VerificationDerivation;
@@ -45,7 +44,6 @@ import de.planmarshall.core.spi.validation.TaskDerivation.Failed;
 import de.planmarshall.core.spi.validation.TaskDerivation.MethodVariant;
 import de.planmarshall.core.spi.validation.TaskDerivation.PreconditionUnmet;
 import de.planmarshall.core.spi.validation.TaskDerivation.SkillResolution;
-import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
@@ -58,8 +56,8 @@ import de.planmarshall.core.store.OutlineRecord.ExecutionMode;
 import de.planmarshall.core.store.OutlineRecord.FileIntent;
 import de.planmarshall.core.store.OutlineRecord.Profile;
 import de.planmarshall.core.store.OutlineRecord.Verification;
-import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskCodec;
+import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Status;
 import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.RecordingLockManager;
@@ -84,14 +82,23 @@ class TaskDerivationTest {
     private JournalScope scope;
     private Clock clock;
 
-    private final SkillResolution skills = (domain, profile) -> List.of(
-            "skill://pm/core/SKILL.md", "skill://" + domain + "/" + profile.wireName() + "/SKILL.md");
+    private SkillResolution skills;
+
+    private static SkillResolution skillsMock() {
+        SkillResolution mock = createMock(SkillResolution.class);
+        expect(mock.resolve(EasyMock.anyString(), EasyMock.<Profile>anyObject()))
+                .andReturn(List.of("skill://pm/core/SKILL.md", "skill://java-core/implementation/SKILL.md"))
+                .anyTimes();
+        replay(mock);
+        return mock;
+    }
 
     @BeforeEach
     void setUp() throws IOException {
         ValidationFixtures.reseed();
         locks = new RecordingLockManager();
         audit = createNiceMock(AuditSink.class);
+        skills = skillsMock();
         clock = Clock.fixed(Instant.parse("2026-12-21T10:00:00Z"), ZoneOffset.UTC);
         scope = JournalScope.plan(base, "project-" + CoreGenerators.lowerCaseWords(2, 10).next(),
                 "plan-" + CoreGenerators.lowerCaseWords(2, 10).next());
@@ -132,7 +139,7 @@ class TaskDerivationTest {
 
     private static VerificationDerivation port(String... commands) {
         VerificationDerivation mock = createMock(VerificationDerivation.class);
-        expect(mock.derive(org.easymock.EasyMock.anyObject())).andReturn(new Derived(List.of(commands)))
+        expect(mock.derive(EasyMock.anyObject())).andReturn(new Derived(List.of(commands)))
                 .anyTimes();
         replay(mock);
         return mock;
@@ -172,17 +179,17 @@ class TaskDerivationTest {
                                     PlanTaskRecord.Profile.IMPLEMENTATION, PlanTaskRecord.Profile.VERIFICATION,
                                     PlanTaskRecord.Profile.IMPLEMENTATION),
                             first.stream().map(PlanTaskRecord::profile).toList(),
-                            "test-first orders module testing before implementation and verification last"),
+                            "test-first orders testing before implementation"),
                     () -> assertEquals("TASK-001", task(first, "TASK-001").taskId(),
                             "The first task has the first id"),
                     () -> assertEquals(List.of(), task(first, "TASK-001").dependsOn(),
-                            "The head task of a deliverable without prerequisite has no dependency"),
+                            "The head task without a prerequisite has no dependency"),
                     () -> assertEquals(List.of("TASK-001"), task(first, "TASK-002").dependsOn(),
                             "The second task depends on its predecessor"),
                     () -> assertEquals(List.of("TASK-002"), task(first, "TASK-003").dependsOn(),
                             "The verification task follows its predecessor"),
                     () -> assertEquals(List.of("TASK-003"), task(first, "TASK-004").dependsOn(),
-                            "The dependent deliverable's head depends on the prerequisite's tail"),
+                            "The head depends on the prerequisite's tail"),
                     () -> assertEquals(List.of(PlanTaskRecord.Profile.IMPLEMENTATION,
                                     PlanTaskRecord.Profile.MODULE_TESTING, PlanTaskRecord.Profile.VERIFICATION,
                                     PlanTaskRecord.Profile.IMPLEMENTATION),
@@ -214,7 +221,7 @@ class TaskDerivationTest {
                             "The step description copies the gloss"),
                     () -> assertEquals(List.of("mvn -pl pm-core test", "mvn verify"),
                             implementation.verification().commands(),
-                            "The derived command comes first and the declared one follows verbatim"),
+                            "The derived command precedes the declared one"),
                     () -> assertEquals(List.of("mvn -pl pm-core test", "mvn verify"),
                             verification.verification().commands(),
                             "The verification task carries both commands too"),

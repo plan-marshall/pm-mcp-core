@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -61,6 +62,7 @@ public final class PlanQGateVerdict {
      * @param blocking whether the finding blocks the gate
      * @since 0.1
      */
+    @Builder
     public record MechanicalFinding(String ruleId, @Nullable String taskId, String detail, boolean blocking) {
 
         /**

@@ -145,28 +145,8 @@ is also a claim (Premise Verdicts): the request mandated `-Dsurefire.failIfNoSpe
 `-pl api-sheriff -am`, where no module in that reactor would trigger it.
 Source:: plan-marshall lesson 2026-09-24-12-004; plan-marshall defect truthful-signals PLAN-TRUTH-151 D5.
 
-[#PM-WATCH-PHASE-7]
-=== PM-WATCH-PHASE-7: Order exists only as a `depends` edge
-
-Anchor:: link:../specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_deterministic_task_derivation_dag_cycle_detection[Phase Workflows § Deterministic Task Derivation & DAG Cycle Detection]
-Hazard:: The approach prose said "D1 is the gate" while D2 declared `depends=none`; tasks ran in the wrong order.
-Guard:: The outline vocabulary skill states that order exists only as `depends:`; the derivation check is tested
-with this fixture.
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D3).
-
-[#PM-WATCH-PHASE-8]
-=== PM-WATCH-PHASE-8: A documentation-only deliverable keeps its verification command
-
-Anchor:: link:../specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_deterministic_task_derivation_dag_cycle_detection[Phase Workflows § Deterministic Task Derivation & DAG Cycle Detection]
-Hazard:: Documentation-only deliverables declared a path-scoped quality command, but the derived tasks received the
-criteria only and fell back to an architecture-resolved command.
-Guard:: A derive-tasks test with a documentation-only deliverable carrying a path-scoped command asserts the task
-keeps it.
-Fixture:: ledger-decomposition D1/D2 (`documentation_only`) declared `plugin-doctor quality-gate --paths …`; TASK-1/2
-got criteria only; "falling back to architecture resolve".
-Source:: plan-marshall lesson 2026-09-24-09-006.
-
-[#PM-WATCH-PHASE-58]
+[#PM-WATCH-PHASE-16]
+=== PM-WATCH-PHASE-16: The verification command reaches what the criterion names
 === PM-WATCH-PHASE-58: Q-Gate findings never outlive the phase they were filed against
 
 Anchor:: link:../specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_planning_transition_guards_real_world_invariants[Phase Workflows § Planning Transition Guards & Real-World Invariants] (Blocking Findings Guard),
@@ -481,6 +461,9 @@ Guard:: Task verification derivation checks that a criterion naming a profile or
 verification command (profile present, test selected); CI asserts that the named test classes are collected by
 the verification command (surefire/failsafe includes).
 Fixture:: criterion naming the `jfr` lane and `ImageMetadataJfrIT`, verified by `verify -Ppre-commit`.
+Reason:: Kept: no check of a criterion against the command's profile or test selection is built here; the
+derivation forwards the port's commands and the declared command verbatim (`TaskDerivationTest`), while reaching what
+a criterion names belongs to the build-map adapter owned by `plan-marshall-mcp`.
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-151 item -002, PLAN-TRUTH-153 (C-016 and C-018).
 
 [#PM-WATCH-PHASE-17]
@@ -595,6 +578,9 @@ Fixture:: refusals at 05:58Z and 06:13Z, "local base 'main' sits behind 'origin/
 correct refusal fired on a pipeline-created state (base currency not fetched and fast-forwarded before the surfacer
 ran): API-Sheriff PLAN-28, PR #341.
 Source:: plan-marshall lesson 2026-09-24-12-006; plan-marshall defect truthful-signals PLAN-TRUTH-173.
+Reason:: Kept: the capture records `base_commits_behind` and resolves `base_ref` from the merge base
+(`FootprintCaptureTest`), but the self-review surfacer scenario and the `sync-baseline` fast-forward belong to the
+assembly and runtime, not this plan.
 
 [#PM-WATCH-PHASE-64]
 === PM-WATCH-PHASE-64: Footprint-scoped finalize steps run on a reconciled footprint
@@ -610,6 +596,10 @@ Fixture:: PR #1477: 10 undeclared files vs scope-creep threshold 5, all from fin
 undeclared half silently discharged another plan's staged deliverable; PR #1530: 26 realized vs 8 declared files, 18
 from ruff churn (quality-gate auto-fix churn is attributed separately from the feature footprint).
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-145, (quality-aspect) PLAN-220 D2.
+Reason:: Kept: `FootprintReconciliation` and `FootprintResolver` are built and tested
+(`FootprintReconciliationTest`, `FootprintResolverTest`), but no engine hook exists at Phase 6 entry or at
+`finalize.settle-commit` to re-capture before the footprint-scoped steps; the trigger is owed to
+`plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-20]
 === PM-WATCH-PHASE-20: The simplify pass honours recorded decisions and adopts no unmeasured criteria

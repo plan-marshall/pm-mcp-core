@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,14 +24,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.function.Function;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
 import de.planmarshall.core.store.ReferencesRecord.RealizedState;
@@ -149,7 +147,7 @@ class ReferencesStoreTest {
                 () -> assertInstanceOf(ReferencesStore.Written.class, replan,
                         "replan.apply may re-derive the declared files"),
                 () -> assertInstanceOf(ReferencesStore.Written.class, regate,
-                        "The re-gate after a loop-back may re-derive the declared files"),
+                        "The re-gate after a loop-back may re-derive"),
                 () -> assertEquals(List.of("c.java"), store.snapshot().orElseThrow().declaredFiles(),
                         "The re-derived declared files are stored"));
     }

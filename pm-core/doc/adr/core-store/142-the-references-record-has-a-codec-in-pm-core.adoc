@@ -1,0 +1,62 @@
+= ADR 142: The References Record Has a Codec in pm-core
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the "no codec" sentence of ADR `workflow-finalize/005`.
+
+== Date
+
+2026-12-21
+
+== Context
+
+`references.schema.json` carries the plan's declared, derived and realized footprint, its unplanned changes and the
+state of its realized capture (Store Schemas § Three-Way File Footprint Reconciliation). No Java read or wrote it:
+`UnreadSchemaFilesTest` listed the schema as codec-less, and ADR `workflow-finalize/005` rejected a codec in this
+repository because "the capture belongs to the assembly". The footprint record is a plan store held in `pm-core`
+`core.store` like the plan-task record; its declared files are derived from the outline and must be refused a change
+after `outline.gate` passed.
+
+== Decision
+
+`core.store.ReferencesRecord` is the typed record of the whole schema and `core.store.ReferencesCodec` its one strict
+codec through `StrictJson`, writing every schema member in schema order and refusing an unknown member, a head on a
+state other than `measured`, and a size that is not whole or contradicts the state. The record carries the declared
+files, the three disjoint derived keys, the unplanned changes with provenance, the realized files and renames, the
+realized state (`measured`, `unresolved` with cause `pending`, or `not_captured`) and the optional captured changes.
+`ReferencesRecord.deriveFootprint(OutlineRecord)` derives the declared and the three disjoint derived keys from an
+outline; `ReferencesRecord.initial(captured, commitsAheadChangedPaths)` is the initial `not_captured` record and
+derives `declared_files` for a `local_changes` plan from its captured changes while writing `captured_changes` null
+for every other plan.
+
+`ReferencesStore` writes the record as a target of the plan's `ScopeTransaction`. `write` refuses a change of
+`declared_files` after `outline.gate` passed; `rederiveDeclaredFiles` is the one sanctioned re-derivation entry for the
+two callers `replan.apply` and the re-gate after a loop-back, and `persistCapture` replaces only the realized fields.
+In `pm-workflow`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` updates the typed state instead of a member map.
+`references.schema.json` moves to the codec-backed set of `UnreadSchemaFilesTest`.
+
+== Alternatives Considered
+
+1. **Leave the schema codec-less and the capture in the assembly.** *Rejected*: the footprint resolver, `PLAN-CL-44`,
+   `PLAN-CL-47`, `PLAN-CL-49` and `PLAN-CL-50` read the set, and the declared files' immutability needs a store with the
+   re-derive entry.
+2. **Keep the `ChangeSize` member-map writer beside the codec.** *Rejected*: two writers of `realized_state` would
+   admit shapes the schema refuses; `ChangeSize` stays the numstat parser and writes the typed state.
+3. **Let any write change `declared_files` before the gate flag.** *Rejected*: the store's write names the gate state and
+   every write after the gate is refused except the re-derive entry, which is the rule the specification states.
+
+== Consequences
+
+* `ReferencesSchemaParityTest` pins the codec member by member to the schema, `ReferencesCodecTest` covers the round
+  trips, the factory and the derivations, and `ReferencesStoreTest` the refusal and the re-derive entry.
+* `ChangeSizeTest` and `ChangeSizeSchemaParityTest` cover the typed realized-state update; ADR `workflow-finalize/005`
+  is superseded.
+* The plan-task record and the references record share `core.store` and the strict reading substrate.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#three-way-footprint[Three-Way File Footprint Reconciliation]
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#_references_footprint_store_schema_references_json[References & Footprint Store Schema]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverable 4
+  and Operator decisions M3, I6 and E-2

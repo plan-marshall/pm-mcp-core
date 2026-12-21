@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -62,6 +63,7 @@ public final class FootprintResolver {
      * @param reason          why the source answered this value
      * @since 0.1
      */
+    @Builder
     public record Resolution(Source source, List<String> realizedFiles, List<RealizedRename> realizedRenames,
             RealizedState realizedState, String reason) {
 

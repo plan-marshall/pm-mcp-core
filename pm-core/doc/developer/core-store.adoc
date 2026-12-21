@@ -4888,3 +4888,52 @@ stay runnable.
 Tests: `PlanTaskRecordTest` round-trips the record against the schema, covers every transition and its refusals, the
 dependency order and the transitive dependents of an infeasible task. Design decision:
 link:../adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135].
+
+[#_the_plan_task_graph_check_and_guarded_writer]
+== The Plan-Task Graph Check and Guarded Writer
+
+`TaskGraphValidator.validate(List<PlanTaskRecord>)` is the pure Phase 4 graph check (Phase Workflows § Deterministic
+Task Derivation, item 2) and returns a value, never an exception: `Accepted(List<PlanTaskRecord> order)` in Kahn's
+order with ties broken by `task_id`, or `Refused(detail, tasks, message)` with the detail
+`task_dependency_unresolved` for a dependency on a task the plan does not hold or on a task in status `removed` or
+`infeasible`, and `task_dependency_cycle` for every cycle including a self-dependency (a cycle is named by its
+depth-first path `TASK-A -> ... -> TASK-A`). `OutlineRecord` already refuses a duplicate, unknown or self deliverable
+dependency, and `task-record.schema.json` keeps `depends_on` unique.
+
+`PlanTaskWriter.writeBatch(transaction, existing, created)` and `amend(transaction, existing, amended)` run the check
+over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` replace
+target through the plan's `ScopeTransaction`; a refusal stages nothing, so no task file is written. The codec
+`PlanTaskCodec` remains the one strict reader and writer of the record. The derivation's batch and additive
+loop-back derivation call these entries. `TaskGraphValidatorTest` covers the Kahn order with its tie rule, a two-task,
+three-task and self cycle, an unresolved dependency, the removed and infeasible dependency refusals with the matched
+control of a completed dependency, the held deliverable refusals of `OutlineRecord`, and the writer's refused and
+accepted amendment and batch. The refusal shape and the self-dependency reading are recorded in
+link:../adr/core-store/141-the-task-graph-check-refuses-as-a-value.adoc[ADR core-store/141].
+
+[#_the_references_record_codec_and_store]
+== The References Record, Codec and Store
+
+`ReferencesRecord` is the plan's `references.json` (Store Schemas § Three-Way File Footprint Reconciliation) and its
+typed members: `declared_files`, `derived_files` with its three disjoint keys (`expected_modifications`,
+`conditional_modifications`, `read_only_references`), `unplanned_changes` with their provenance, `realized_files`,
+`realized_renames`, `realized_state` (`measured`, `unresolved` with cause `pending`, or `not_captured`; head and the
+four size members whole or absent, the head null unless measured) and the optional `captured_changes`.
+`ReferencesCodec` reads and writes every member strictly through `StrictJson` in the schema's member order; the codec
+is the read-side refusal of a size that is not whole or contradicts the state. `UnreadSchemaFilesTest` lists
+`references.schema.json` among the codec-backed schemas.
+
+`ReferencesRecord.deriveFootprint(OutlineRecord)` derives the declared files and the three disjoint derived keys from
+an outline record's affected files, a `(write-conditional)` path in its own key. `ReferencesRecord.initial(captured,
+commitsAheadChangedPaths)` writes the initial `not_captured` record; for a plan from `local_changes` it copies
+`captured_changes` and derives `declared_files` from its paths and the commits ahead, and for every other plan it
+writes `captured_changes` null. `ReferencesStore` (a plan-scope store) writes through the scope's transaction:
+`write` creates the initial record and refuses a change of `declared_files` after `outline.gate` passed,
+`rederiveDeclaredFiles` is the one sanctioned re-derivation entry for `replan.apply` and the re-gate after a loop-back
+to the outline, and `persistCapture` replaces the realized fields while keeping the declared, derived and unplanned
+members. In `pm-workflow` `finalize`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` writes the change size into
+the typed realized state, keeping the capture's state, cause, base reference, commits behind and capture instant.
+
+Tests: `ReferencesCodecTest`, `ReferencesSchemaParityTest`, `ReferencesStoreTest` in `pm-core`, and `ChangeSizeTest`
+and `ChangeSizeSchemaParityTest` in `pm-workflow`. The codec in `pm-core` is the decision of
+link:../adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142], which supersedes the
+"no codec" sentence of link:../../../pm-workflow/doc/adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR workflow-finalize/005].

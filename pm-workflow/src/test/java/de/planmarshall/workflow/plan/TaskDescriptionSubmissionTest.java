@@ -88,7 +88,7 @@ class TaskDescriptionSubmissionTest {
 
             assertAll("The test-first order",
                     () -> assertEquals(List.of("TASK-002", "TASK-001", "TASK-003"), order.order(),
-                            "Module testing precedes implementation and verification is last"),
+                            "Testing precedes implementation, verification last"),
                     () -> assertEquals(1, order.pruned().size(), "The other variant is pruned once"),
                     () -> assertEquals("plan.order-tasks/" + DeclarationBounds.METHOD_TESTS_AFTER,
                             order.pruned().getFirst().id(), "The pruned variant is named"),
@@ -103,7 +103,7 @@ class TaskDescriptionSubmissionTest {
 
             assertAll("The tests-after order",
                     () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003"), order.order(),
-                            "Implementation precedes module testing and verification is last"),
+                            "Implementation precedes testing, verification last"),
                     () -> assertEquals("plan.order-tasks/" + DeclarationBounds.METHOD_TEST_FIRST,
                             order.pruned().getFirst().id(), "The test-first variant is pruned"));
         }

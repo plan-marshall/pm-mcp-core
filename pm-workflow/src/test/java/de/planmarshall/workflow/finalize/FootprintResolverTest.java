@@ -107,7 +107,7 @@ class FootprintResolverTest {
 
         assertAll("The unresolved resolution",
                 () -> assertEquals(FootprintResolver.Source.UNRESOLVED, resolution.source(),
-                        "No tier answered"),
+                        "No tier answered the resolution"),
                 () -> assertFalse(resolution.measured(), "An unresolved footprint is never measured"),
                 () -> assertEquals(State.UNRESOLVED, resolution.realizedState().state(),
                         "The state is unresolved"),

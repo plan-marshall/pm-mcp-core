@@ -13,16 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
@@ -100,7 +99,7 @@ class ReferencesSchemaParityTest {
         var required = SchemaParity.requiredByCodec(ReferencesCodec.write(fullRecord()), ReferencesCodec::read);
 
         assertEquals(Set.copyOf(SchemaParity.required(schema())), required,
-                "The codec refuses the absence of the schema's required members");
+                "The codec refuses every missing required member");
     }
 
     @Test

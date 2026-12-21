@@ -16,29 +16,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
-import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
-import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
-import de.planmarshall.core.store.ReferencesRecord.Cause;
-import de.planmarshall.core.store.ReferencesRecord.Derived;
-import de.planmarshall.core.store.ReferencesRecord.OutlineFootprint;
-import de.planmarshall.core.store.ReferencesRecord.Phase;
-import de.planmarshall.core.store.ReferencesRecord.Provenance;
-import de.planmarshall.core.store.ReferencesRecord.RealizedRename;
-import de.planmarshall.core.store.ReferencesRecord.RealizedState;
-import de.planmarshall.core.store.ReferencesRecord.State;
-import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.store.OutlineRecord.AffectedFile;
 import de.planmarshall.core.store.OutlineRecord.ChangeType;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
@@ -46,6 +35,15 @@ import de.planmarshall.core.store.OutlineRecord.ExecutionMode;
 import de.planmarshall.core.store.OutlineRecord.FileIntent;
 import de.planmarshall.core.store.OutlineRecord.Profile;
 import de.planmarshall.core.store.OutlineRecord.Verification;
+import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
+import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
+import de.planmarshall.core.store.ReferencesRecord.Derived;
+import de.planmarshall.core.store.ReferencesRecord.Phase;
+import de.planmarshall.core.store.ReferencesRecord.Provenance;
+import de.planmarshall.core.store.ReferencesRecord.RealizedRename;
+import de.planmarshall.core.store.ReferencesRecord.RealizedState;
+import de.planmarshall.core.store.ReferencesRecord.State;
+import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 
 /**
  * The {@code references.json} record and its strict codec ({@link ReferencesRecord}, {@link ReferencesCodec}): the
@@ -200,7 +198,7 @@ class ReferencesCodecTest {
 
         assertAll("The factory",
                 () -> assertEquals(List.of(first, second), local.declaredFiles(),
-                        "The declared files are the union of the captured paths and the commits ahead"),
+                        "Declared files unite captured paths and commits ahead"),
                 () -> assertEquals(captured, local.capturedChanges(),
                         "The local_changes plan copies its captured changes"),
                 () -> assertTrue(other.declaredFiles().isEmpty(),
@@ -241,9 +239,9 @@ class ReferencesCodecTest {
                 () -> assertEquals(List.of(readOnly), footprint.derivedFiles().readOnlyReferences(),
                         "The read-only path is its own key"),
                 () -> assertEquals(List.of(write, conditional, deleted), footprint.declaredFiles(),
-                        "The declared files are the expected and conditional modifications"),
-                () -> assertFalse(new java.util.HashSet<>(footprint.derivedFiles().expectedModifications())
-                                .contains(conditional),
-                        "The conditional path is disjoint from the expected modifications"));
+                        "Declared files are expected and conditional paths"),
+                () -> assertFalse(new HashSet<>(footprint.derivedFiles().expectedModifications())
+                        .contains(conditional),
+                        "The conditional path is disjoint from expected"));
     }
 }

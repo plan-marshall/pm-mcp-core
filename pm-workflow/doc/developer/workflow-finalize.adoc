@@ -407,3 +407,36 @@ The git commit and push of the renaming and the landing record's `adr_renumbered
 `plan-marshall-mcp`; `AdrLandingNumbersTest` covers the free number, the updated ADR, a clash with its references, two
 new ADRs clashing with the base and with each other, the reserved free number, qualified titles and mentions, each
 label's own link target, the unresolved prose reference and locale-neutral number formatting.
+
+[#_the_realized_footprint_capture_resolver_and_reconciliation]
+== The Realized Footprint Capture, Resolver and Reconciliation
+
+`ChangeSize` remains the pure numstat parser and size value; its `applyTo(ReferencesRecord.RealizedState)` writes the
+four size members into the typed realized state and keeps the capture's state, cause, base reference, commits behind
+and capture instant (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR
+workflow-finalize/016], which supersedes ADR 005's member-map writer and "no codec" sentence with
+link:../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]).
+
+`FootprintCapture.capture(WorktreeGitRead, baseBranch, head, capturedAt)` reads the plan's own worktree through the
+`pm-core` `WorktreeGitRead` port and builds the measured capture: `realized_files` is the union of the name-status
+diff and the porcelain status, a rename or copy contributes both paths and a pair in `realized_renames`, the size is
+parsed by `ChangeSize.fromNumstat`, and `base_ref` and `base_commits_behind` are recorded. A failed git read is a
+`Failed` outcome and never a measured state; `unresolvedPending()` is the `unresolved` state with cause `pending` for
+a worktree not yet materialised. `FootprintResolver.resolve(liveWorktree, persisted, ...)` is the one resolver every
+reader goes through: a fresh capture from the live worktree, else the persisted capture of the references record, else
+`unresolved` with cause `pending` (link:../adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR
+workflow-finalize/017]).
+
+`FootprintReconciliation.reconcile(references, changeLedger, deliverables)` is the pure three-way reconciliation: the
+symmetric difference in both directions pairwise across declared, derived-expected and realized files; untouched
+expected modifications as `modify_shortfall`; the coverage with both populations and `not_derivable` for an empty
+expected population; the scope-creep allow set `declared_files ∪ expected_modifications ∪ conditional_modifications`
+with a path outside it unplanned and never blocking; change-ledger paths with `change_origin: quality_gate_autofix`
+reported apart; per-deliverable results beside the plan-level figures; and `indeterminate` naming state and cause for
+every comparison unless `realized_state.state == measured`.
+
+The engine re-capture at Phase 6 entry, after every `finalize.settle-commit`, before `branch-cleanup` removes the
+worktree, and after the rebase of `sync-baseline` or `branch-cleanup` has no engine hook at the head and is owed to
+`plan-marshall-mcp`; the callable capture, the resolver and the reconciliation are built and tested by
+`FootprintCaptureTest`, `FootprintResolverTest` and `FootprintReconciliationTest`. The one git-job adapter behind the
+port is owed to `plan-marshall-mcp` as well.
