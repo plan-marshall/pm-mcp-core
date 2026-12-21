@@ -28,7 +28,7 @@ corpus topics are in `pm-corpus`.
 |------|--------|-------|
 | PLAN-KIT-16-kit-task-delivery-and-plan-kit | staged | `tools[]` producer, plan kit, adopt; waits outside on PLAN-CL-38 (closure) |
 | PLAN-KIT-17-kit-model-work-leftovers | staged | `kit-item` topic rule, machine qualification checks; waits outside on PLAN-CL-38 |
-| PLAN-KIT-19-kit-item-corpus-items | staged | placement contested: the 2026-12-16 decision put the corpus items in `plan-marshall-mcp`, the roadmap and `CLAUDE.md` put `pm-corpus` here; confirm before the emit |
+| PLAN-KIT-19-kit-item-corpus-items | staged | placement decided 2026-12-21: `pm-corpus` here (the 2026-12-16 decision is superseded); corrects the owed-outside row |
 
 ## Sequencing and Surface Notes
 

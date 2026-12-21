@@ -3,10 +3,8 @@
 epic: pm-mcp-core-kit
 workstream: WS-06
 
-> Weak plan: its placement is contested and the operator confirms it before the emit. The decision of 2026-12-16 put the
-> corpus items of the kit with `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); the roadmap and `CLAUDE.md` put them in
-> `pm-corpus` here. Recommended: here (confidence 70). If the operator answers `plan-marshall-mcp`, the plan is retired and the
-> row stays only as the record; it is licensed to split back at outline.
+> Placement decided by the operator 2026-12-21 (proposal 1, confidence 70): the `kit-item` corpus items live in `pm-corpus` HERE, as the roadmap and
+> `CLAUDE.md` say; the row of `doc/plans/owed-outside.adoc` that handed them to `plan-marshall-mcp` (lines 50-54 at `2e4b02acc`) is corrected by this plan.
 
 ## Objective
 
@@ -26,7 +24,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
    - Done when: failing at `2e4b02acc`: each reference label is a member of the vocabulary and the items validate.
    - Skills: none
    - Persona: implementer
-4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (aligned with the PLAN-KIT-17 decision).
+4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the row of `doc/plans/owed-outside.adoc` that hands the `kit-item` items to `plan-marshall-mcp` is corrected to say they are here (the public rows stay owed to `pm-mcp-verification`, the role artifact and prompt to the assembly); the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (aligned with the PLAN-KIT-17 decision).
    - Done when: failing at `2e4b02acc`: an item with a live address in a shipped-item fixture fails the guard.
    - Skills: pm-dev-java:junit-core, pm-documents:ref-asciidoc
    - Persona: module-tester
@@ -35,7 +33,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
 
 - Workflow rules: tests first; R10; R11 (the module README; one ADR for the placement decision, next free ADR number at outline); no dependency or POM change without asking; assertion messages 20-60 characters; items carry the corpus canary and `provenance`, status `draft`.
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
-- Owed outside: public data set rows as pins (`plan-marshall/pm-mcp-verification`); the role artifact `roles/kit-labeller.json` and the prompt text (`plan-marshall-mcp`). If the operator confirms the items belong to `plan-marshall-mcp`, this plan is declined and the owed-outside row stays.
+- Owed outside: public data set rows as pins (`plan-marshall/pm-mcp-verification`); the role artifact `roles/kit-labeller.json` and the prompt text (`plan-marshall-mcp`).
 
 ## Claim Labels
 
