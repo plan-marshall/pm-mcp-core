@@ -418,6 +418,58 @@ class AdjudicationRecordTest {
         }
 
         @Test
+        @DisplayName("a revisit is compared once per set for the first part only")
+        void revisitComparesFirstPartOnly() {
+            var journal = seedTwoQuestionRevisit("record-revisit-set");
+
+            var result = adjudicateTwo(journal, "alpha", "beta");
+            var decisions = new DecisionLog(journal).read().records();
+
+            assertAll("A revisit compares only the first part",
+                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertTrue(decisions.stream().noneMatch(line -> line.event() == DecisionRecord.Event.CORRECTED),
+                            "no answered_differently correction is added"),
+                    () -> assertEquals(2, decisions.stream()
+                            .filter(line -> line.event() == DecisionRecord.Event.DECIDED
+                                    && "question.adjudicate".equals(line.decisionPoint()))
+                            .count(), "the set records two decided lines"));
+        }
+
+        @Test
+        @DisplayName("a set whose first question is decided differently adds exactly one correction")
+        void firstQuestionDifferentAddsOneCorrection() {
+            var journal = seedTwoQuestionRevisit("record-revisit-first");
+
+            var result = adjudicateTwo(journal, "beta", "alpha");
+            var corrections = new DecisionLog(journal).read().records().stream()
+                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
+
+            assertAll("The first differing question adds one correction",
+                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertEquals(1, corrections.size(), "exactly one correction is appended"),
+                    () -> assertEquals("D-0001", corrections.getFirst().decisionId(),
+                            "the correction names the revisited decision"),
+                    () -> assertEquals(Cause.ANSWERED_DIFFERENTLY, corrections.getFirst().cause(),
+                            "the cause is answered_differently"),
+                    () -> assertEquals("beta", corrections.getFirst().choice(),
+                            "the correction carries the first part's choice"));
+        }
+
+        @Test
+        @DisplayName("a set where both questions differ adds exactly one correction")
+        void bothQuestionsDifferentAddOneCorrection() {
+            var journal = seedTwoQuestionRevisit("record-revisit-both");
+
+            var result = adjudicateTwo(journal, "beta", "beta");
+            var corrections = new DecisionLog(journal).read().records().stream()
+                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
+
+            assertAll("Both differing questions add one correction",
+                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertEquals(1, corrections.size(), "exactly one correction is appended"));
+        }
+
+        @Test
         @DisplayName("a later adjudication of the same question taking another choice appends a reverted correction")
         void revertedCorrection() {
             var journal = scopeWithAsked("record-reverted",
@@ -450,6 +502,37 @@ class AdjudicationRecordTest {
                             "the correction names the earlier decision"),
                     () -> assertEquals("beta", correction.orElseThrow().choice(),
                             "the correction carries the new choice"));
+        }
+
+        private JournalScope seedTwoQuestionRevisit(String planId) {
+            var journal = scopeWithAsked(planId,
+                    asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION,
+                            QuorumFixtures.decisionWithRevisits("D-0001"), "phase-4-plan"),
+                    asked(QuorumFixtures.SECOND_QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
+            seedStandingDecision(journal, "D-0001", "question.answer", "alpha");
+            return journal;
+        }
+
+        private AdjudicationRecord.Result adjudicateTwo(JournalScope journal, String firstChoice, String secondChoice) {
+            var first = QuorumFixtures.onePart(QuorumFixtures.QUESTION, firstChoice);
+            var second = QuorumFixtures.onePart(QuorumFixtures.SECOND_QUESTION, secondChoice);
+            var outcome = decided(vote(QuorumFixtures.QUESTION, first, firstChoice, 95, 96),
+                    vote(QuorumFixtures.SECOND_QUESTION, second, secondChoice, 95, 96));
+            var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)
+                    .declarations(List.of(
+                            applied(QuorumFixtures.QUESTION, first, QuorumFixtures.quorum(ROLES, 90)),
+                            applied(QuorumFixtures.SECOND_QUESTION, second, QuorumFixtures.quorum(ROLES, 90))))
+                    .outcome(outcome).factsDigest("a".repeat(64)).evidenceUris(List.of()).build();
+            try (var lock = LockDoubles.holdingEverything()) {
+                lock.acquire(journal.lockKey());
+                var transaction = ScopeTransaction.open(lock, journal, event -> {
+                }, CLOCK);
+                var result = AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK);
+                if (result.recorded()) {
+                    transaction.commit();
+                }
+                return result;
+            }
         }
 
         private AdjudicationRecord.Result adjudicateRevisited(JournalScope journal, String choice) {

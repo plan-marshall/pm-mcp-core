@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -290,9 +291,11 @@ public class AdjudicationRecord {
                     "the revisited decision '%s' is not held by the decision log".formatted(revisits));
         }
         var plans = new ArrayList<QuestionPlan>(request.declarations().size());
-        for (var declaration : request.declarations()) {
+        for (var index = 0; index < request.declarations().size(); index++) {
+            var declaration = request.declarations().get(index);
+            // The revisited decision answered the first part: the revisit is compared once per set, for that part.
             plans.add(planQuestion(declaration, outcomeQuestions.get(declaration.questionId()), decided, existing,
-                    questionRecords, revisits));
+                    questionRecords, index == 0 ? revisits : null));
         }
         return new Plans(List.copyOf(plans), null);
     }
@@ -390,6 +393,7 @@ public class AdjudicationRecord {
         var reason = decidedOutcome ? QuorumRule.AGREEMENT : ((QuorumRule.Escalated) request.outcome()).reason();
         var decisionRecords = new ArrayList<DecisionRecord>(plans.size());
         var corrections = new ArrayList<DecisionRecord>();
+        var seenCorrections = new HashSet<String>();
         var adjudicatedLines = new ArrayList<QuestionRecord>(plans.size());
         var answeredLines = new ArrayList<QuestionRecord>(plans.size());
         var allDecisions = new ArrayList<DecisionRecord>();
@@ -404,7 +408,12 @@ public class AdjudicationRecord {
                 var decisionId = decisionIds.get(id);
                 var decider = decider(plan.result().ballots());
                 decisionRecords.add(decisionRecord(request, plan, decisionId, decider, reason, decided, now));
-                corrections.addAll(corrections(plan, decisionId, decider, now));
+                for (var correction : corrections(plan, decisionId, decider, now)) {
+                    // At most one correction per corrected decision and cause in one adjudication.
+                    if (seenCorrections.add(correction.decisionId() + "|" + correction.cause().wireName())) {
+                        corrections.add(correction);
+                    }
+                }
                 adjudicatedLines.add(QuestionRecord.builder().event(QuestionEvent.ADJUDICATED).questionId(id)
                         .revision(request.revision()).decisionId(decisionId).at(now).build());
                 if (decided) {

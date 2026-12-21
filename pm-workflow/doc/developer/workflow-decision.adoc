@@ -65,7 +65,8 @@ enforced where the acts are produced: `workerContinues` refuses `roleCanAskAnew 
 no declared quorum and a quorum that already voted again. `workerContinues` builds the `none_fits` answer fact the
 continuing task carries in `facts.answers`, with `askOfferedAgain` answering whether the question bound still offers
 the `ask` link; `quorumRevision` prepares the new revision's revised lines for the open parts, the decision on the first
-part's line only; `later` returns to `decision.announce`, leaves the decision open and writes no line.
+part's line only; `later` returns to `decision.announce`, leaves the decision open and writes no line. Its tests assert
+the decision-log half on a real decision log written by `AdjudicationRecord.write` (ADR 011).
 `WaiverRequestAnswer`:: A waiver request is answered only by `waive` or `decline`, both operator overrides with no
 preselection, no interpretation and no chat; `offeredLinks()` answers that closed set. `answer(request, attempt)` takes
 an `Attempt` (`Waive`, `Decline`, `OwnWords` or `Chat`) and answers the updated `WaiverRequest` (outcome `waived` or
@@ -109,7 +110,10 @@ name a single option.
 `QuestionLog`, the `quorum` amendment through `AmendmentAppender` when the answer changes the plan's intent, the
 `answered_differently` and `reverted` corrections, and the `channel: quorum` answered lines of a decided set, all in the
 caller's transaction; a check escalation without votes is a `server_rule` `adjudicate.check` record, one with votes a
-`quorum` record.
+`quorum` record. A revisit is judged once per decision set for the part the revisited decision answered (the first
+part): the first asked line's `revisits` is compared only with the first question's agreed choice, the other questions
+carry no revisit comparison of their own, and a correction is appended at most once per revisited decision and cause
+(ADR 011).
 `QuorumCalibrationRun`:: The calibration run of a quorum declaration (ADR 009): `calibrate` reads the corpus through
 `CalibrationCorpus`, filters the items tagged `decision-kind:<kind>` with a `draft` or `confirmed` review status and a
 closed answer, offers each item to every listed role as one vote task in the role's form through `CalibrationHarness`,
@@ -211,7 +215,9 @@ the ids and the facts digest.
 * `NoneFitsAndLaterTest` — the two offer conditions and their refusal where the acts are produced, the `none_fits` fact
   and `ask` link within the question bound (both axes), the new revision written through `QuestionLog`, what `later()`
   returns, and the record path consuming `later` leaving both logs unchanged beside the matched control of a quorum
-  _none fits_ that revises the question log.
+  _none fits_ that revises the question log; the decision-log half asserts on a real decision log written through
+  `AdjudicationRecord.write`, the empty transaction asserts its expected `IllegalStateException` instead of swallowing
+  it, and the matched control commits (ADR 011).
 * `QuorumAvailabilityTest` — the passing control and `ask` declaration, every refusal naming its declaration,
   `harness_not_eligible` and `harness_unknown` as `role_unavailable`, the refusal order, and the model-identity table
   of `PM-WATCH-DISP-67` with its matched controls.
@@ -230,7 +236,8 @@ the ids and the facts digest.
 * `AdjudicationRecordTest` — one record per question with its own votes and measurements in one transaction, the
   rollback leaving none, the `adjudicated` and answered lines, the `quorum` amendment, both corrections, the duplicate
   request refusal, the advisory second revision, the check escalation as `server_rule`, and the escalated set written
-  whole.
+  whole; the two-question revisiting set compares only the first part and adds exactly one correction whether the first
+  or both questions differ (ADR 011).
 * `QuorumCalibrationRunTest` — the measurements of a fixture corpus with known answers (items graded, automatic share,
   false automatic share, constant baseline, votes, summed tokens and time), one record per declaration, a missing vote
   counted as undecided, a warm role's corpus order, the unknown-kind, empty-corpus and `external_fact` refusals, and
@@ -274,6 +281,9 @@ the ids and the facts digest.
   calibration run and its validity sit beside the quorum rule, with the ports in `core.role.qualification`.
 * link:../adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR 010]: the live correction window is
   compiled; the logs come through `DecisionLogs` and fold per scope, and `CalibrationCheck` composes the gate.
+* link:../adr/workflow-decision/011-the-revisit-is-judged-once-per-decision-set.adoc[ADR 011]: a revisit is judged once
+  per decision set for the first part, corrections are at most one per revisited decision and cause, and the
+  none-fits-and-later decision-log assertion is on the real log written through `AdjudicationRecord.write`.
 
 == Specification
 
