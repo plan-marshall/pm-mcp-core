@@ -1,0 +1,62 @@
+# PLAN-KIT-15: Upstream pool: teardown, idle clock, spawn lock, test strength
+
+epic: pm-mcp-core-kit
+workstream: WS-07
+
+## Objective
+
+Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths, the idle timer's thread and clock, the spawn under the registry monitor, and tests that cannot tell the launcher from the fixture.
+
+## Deliverables
+
+1. Teardown completeness: the refused-signal path closes streams and the egress proxy; `forceKill` honours the `leaderMayLive` guard; `endIdle` and `close()` continue after the first exception and report all; a failed launch ends the whole process group, not only the `pm-exec` leader.
+   - Done when: failing at `2e4b02acc`: one test per path, each with its matched control.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
+   - Persona: implementer
+2. Idle clock: expiry runs `end()` (up to five seconds) off the supervisor's timer thread, and the idle clock counts a call in flight so a call over the idle timeout (900 s) is not ended mid-flight. Decide and record whether concurrent callers of one `shared` handle are serialised by the relay.
+   - Done when: failing at `2e4b02acc`: a long call across the timeout survives; expiry does not block a second timer action.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
+   - Persona: implementer
+3. The spawn runs outside the registry monitor (the reservation already marks it).
+   - Done when: failing at `2e4b02acc`: a slow spawn does not block `findActive` of another owner.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
+   - Persona: implementer
+4. Test strength: the own-group, no-socket and descriptor tests run against a fixture that does not call `setsid()` itself, so they prove the launcher; the "no new key" test names the closed key set.
+   - Done when: each test fails when the launcher's own behaviour is removed.
+   - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:junit-integration
+   - Persona: module-tester
+
+## Standing Constraints
+
+- Workflow rules: tests first; R10; R13; R11 (`runtime-upstream` guide and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Owed outside: none new.
+
+## Claim Labels
+
+- OBSERVED: `forceKill`, the `leaderMayLive` read and the lifecycle monitor — `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java:262-266,310`; the idle timer takes `WorkerTimers` — `UpstreamIdleTimer.java:41,57,99`.
+- HYPOTHESIS: each defect listed in deliverables 1-3 and the fixture's own `setsid()` (deliverable 4) — carried from the PLAN-KIT-02 landing analysis; confirm each with a failing test first (verify-at-outline); a refuted one is dropped and recorded.
+- HYPOTHESIS: the idle clock is touched on write, flush and completed read only — `UpstreamServerInstance.java` (verify-at-outline).
+
+## Expected Surface
+
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java`, `UpstreamIdleTimer.java`, `UpstreamServerRegistry.java`, `UpstreamServerLauncher.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/`
+- OBSERVED: `pm-runtime/doc/developer/runtime-upstream.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/job-runtime.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-KIT-14
+- Overlaps with: PLAN-KIT-14 (`UpstreamServerRegistry`, upstream tests)
+- Adjacent to: `WorkerTimers` is read only.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-15-upstream-lifecycle-hardening.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message, and reports its outcome through its PR and its inbox message.
