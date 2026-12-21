@@ -191,6 +191,8 @@ class ReferencesSchemaParityTest {
             assertAll("The nested object " + name,
                     () -> assertEquals(Set.copyOf(SchemaParity.required(nested(name))), required,
                             "The nested required members match the codec"),
+                    () -> assertEquals(Boolean.FALSE, nested(name).get("additionalProperties"),
+                            "The nested schema refuses unknown members"),
                     () -> assertThrows(StoreRefusal.class,
                             () -> ReferencesCodec.read(FILE, SchemaParity.text(unknown).getBytes(UTF_8)),
                             "An undeclared nested member is refused"));

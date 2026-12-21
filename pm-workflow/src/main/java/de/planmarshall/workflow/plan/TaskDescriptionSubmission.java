@@ -38,9 +38,10 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * {@link #orderTasks(List, String)} records the order of every deliverable's implementing and testing tasks in the
  * bound method variant and prunes the other variant with {@code plan_default}. {@link #describe} accepts the task
  * descriptions ({@code description}, {@code steps}, {@code target_files}, {@code depends_on}) only in the recorded
- * order and only for the tasks the derivation created, re-checks the graph through {@link TaskGraphValidator}, stamps
- * the cost size, the predicted tokens and their basis from {@link TaskCostEstimator} into the task record and answers
- * the outcome {@code described}.
+ * order and only for the tasks the derivation created, requires every derivation dependency (the method-order
+ * predecessor and cross-deliverable prerequisite) to be kept while admitting additional dependencies, re-checks the
+ * graph through {@link TaskGraphValidator}, stamps the cost size, the predicted tokens and their basis from
+ * {@link TaskCostEstimator} into the task record and answers the outcome {@code described}.
  * <p>
  * The seam where {@code PLAN-CL-44} Deliverable 3 adds the second {@code derive-verification} over the declared paths
  * plus the {@code target_files} and the envelope packing is the named step {@link #verifyAndPack(List)}; it is empty
@@ -267,7 +268,7 @@ public final class TaskDescriptionSubmission {
         derivedTasks.forEach(task -> byId.put(task.taskId(), task));
         var described = new ArrayList<PlanTaskRecord>();
         for (var submission : submissions) {
-            var orderFailure = checkMethodOrder(byId, submission);
+            var orderFailure = checkRequiredDependencies(byId, submission);
             if (orderFailure.isPresent()) {
                 return orderFailure.get();
             }
@@ -318,14 +319,16 @@ public final class TaskDescriptionSubmission {
         return Optional.empty();
     }
 
-    private static Optional<Result> checkMethodOrder(Map<String, PlanTaskRecord> byId, Submission submission) {
+    private static Optional<Result> checkRequiredDependencies(Map<String, PlanTaskRecord> byId,
+            Submission submission) {
         var task = byId.get(submission.taskId());
         for (var dependency : task.dependsOn()) {
-            var required = byId.get(dependency);
-            if (required != null && required.deliverableId().equals(task.deliverableId())
-                    && !submission.dependsOn().contains(dependency)) {
+            if (!submission.dependsOn().contains(dependency)) {
+                var required = byId.get(dependency);
+                var label = required != null && required.deliverableId().equals(task.deliverableId())
+                        ? "method-order predecessor" : "derivation prerequisite";
                 return Optional.of(new Refused(INVALID_LINK_ARGS,
-                        "task '%s' omits its method-order predecessor '%s'".formatted(task.taskId(), dependency)));
+                        "task '%s' omits its %s '%s'".formatted(task.taskId(), label, dependency)));
             }
         }
         return Optional.empty();

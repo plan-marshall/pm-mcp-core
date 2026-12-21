@@ -248,6 +248,31 @@ class TaskDescriptionSubmissionTest {
         }
 
         @Test
+        @DisplayName("refuses a submission that omits a cross-deliverable derivation prerequisite")
+        void refusesOmittedDerivationPrerequisite() {
+            var tasks = List.of(
+                    task("TASK-001", "D1", Profile.IMPLEMENTATION, List.of()),
+                    task("TASK-002", "D2", Profile.IMPLEMENTATION, List.of("TASK-001")));
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TESTS_AFTER);
+            var omitted = List.of(submission("TASK-001", List.of()), submission("TASK-002", List.of()));
+            var kept = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")));
+
+            var refusedResult = TaskDescriptionSubmission.describe(tasks, order, omitted, table);
+            var acceptedResult = TaskDescriptionSubmission.describe(tasks, order, kept, table);
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, refusedResult,
+                    "A submission dropping the prerequisite is refused");
+            assertAll("The derivation prerequisite",
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, refused.detail(),
+                            "The refusal is invalid_link_args"),
+                    () -> assertTrue(refused.message().contains("derivation prerequisite"),
+                            "The refusal names the derivation prerequisite"),
+                    () -> assertInstanceOf(TaskDescriptionSubmission.Described.class, acceptedResult,
+                            "A submission keeping the prerequisite is accepted"));
+        }
+
+        @Test
         @DisplayName("accepts a submission that keeps the graph acyclic")
         void acceptsAcyclicControl() {
             var tasks = derived();

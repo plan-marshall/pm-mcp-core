@@ -329,9 +329,12 @@ public class TaskDerivation {
 
     /**
      * The additive derivation after a {@code loop_back_outline}: the revised outline keeps the existing tasks, adds
-     * only the tasks of profiles not yet present, and sets the non-completed tasks of a deliverable the outline dropped
-     * to {@code removed} with {@code disposition.by: outline_gate}; a completed or infeasible task keeps its status
-     * and evidence. Everything is staged in the caller's transaction; a refused graph stages nothing.
+     * only the tasks of profiles not yet present, rebuilds each retained deliverable's nonterminal chain in the bound
+     * method order, adds the revised prerequisite tails to the first nonterminal task (including a new task after
+     * completed history), retires superseded prerequisite edges of the previous head, and sets the non-completed tasks
+     * of a deliverable the outline dropped to {@code removed} with {@code disposition.by: outline_gate}; a completed or
+     * infeasible task keeps its status and evidence. Everything is staged in the caller's transaction; a refused graph
+     * stages nothing.
      *
      * @param transaction  the open transaction of the plan scope
      * @param existing     the plan's existing tasks
@@ -356,39 +359,41 @@ public class TaskDerivation {
         var context = new DerivationContext(variant, skills, verification);
         var planning = new Planning(nextTaskNumber(existing));
         var state = classifyExisting(existing, revised, now);
-        var tails = initialTails(state.byDeliverable());
-        var oldTails = new LinkedHashMap<>(tails);
+        var oldTailIds = existingTailIds(existing, variant);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
-            var failure = planMissingProfiles(deliverable, context, state.byDeliverable(), tails,
+            var failure = planMissingProfiles(deliverable, context, state.byDeliverable(),
                     createdByDeliverable, planning);
             if (failure.isPresent()) {
                 return failure.get();
             }
         }
-        var outlineByNumber = new LinkedHashMap<Integer, Deliverable>();
+        var loop = new LoopContext(variant, oldTailIds);
+        var sequences = new LinkedHashMap<Integer, List<ChainItem>>();
         for (var deliverable : revised.deliverables()) {
-            outlineByNumber.put(deliverable.number(), deliverable);
+            var sequence = revisedSequence(deliverable,
+                    state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of()),
+                    createdByDeliverable.getOrDefault(deliverable.number(), List.of()), variant);
+            sequences.put(deliverable.number(), sequence);
+            if (!sequence.isEmpty()) {
+                loop.putTail(deliverable.number(), sequence.getLast().id());
+            }
         }
-        var amendedById = new LinkedHashMap<String, PlanTaskRecord>();
-        for (var entry : state.byDeliverable().entrySet()) {
-            var failure = amendDeliverable(entry.getKey(), entry.getValue(), outlineByNumber, oldTails, tails,
-                    amendedById);
+        for (var deliverable : revised.deliverables()) {
+            var existingTasks = state.byDeliverable().getOrDefault("D" + deliverable.number(), List.of());
+            var failure = new DeliverableUpdate(deliverable, existingTasks, loop)
+                    .apply(sequences.get(deliverable.number()));
             if (failure.isPresent()) {
                 return failure.get();
             }
         }
-        var created = new ArrayList<PlanTaskRecord>();
-        var creationFailure = createTasks(revised, state.byDeliverable(), createdByDeliverable, tails, created);
-        if (creationFailure.isPresent()) {
-            return creationFailure.get();
-        }
-        var finalTasks = mergeTasks(state.kept(), amendedById, created);
+        var finalTasks = mergeTasks(state.kept(), loop.amendedById, loop.created);
         var graph = TaskGraphValidator.validate(finalTasks);
         if (graph instanceof TaskGraphValidator.Refused(_, _, var message)) {
             return new Failed(message);
         }
-        var stagingFailure = stageLoopBack(transaction, state.removedTasks(), amendedById, finalTasks, created);
+        var stagingFailure = stageLoopBack(transaction, state.removedTasks(), loop.amendedById, finalTasks,
+                loop.created);
         if (stagingFailure.isPresent()) {
             return stagingFailure.get();
         }
@@ -436,16 +441,8 @@ public class TaskDerivation {
         }
     }
 
-    private static Map<Integer, String> initialTails(Map<String, List<PlanTaskRecord>> byDeliverable) {
-        var tails = new LinkedHashMap<Integer, String>();
-        for (var entry : byDeliverable.entrySet()) {
-            tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
-        }
-        return tails;
-    }
-
     private static Optional<Result> planMissingProfiles(Deliverable deliverable, DerivationContext context,
-            Map<String, List<PlanTaskRecord>> existingByDeliverable, Map<Integer, String> tails,
+            Map<String, List<PlanTaskRecord>> existingByDeliverable,
             Map<Integer, List<Planned>> createdByDeliverable, Planning planning) {
         var present = presentProfiles(
                 existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of()));
@@ -464,7 +461,6 @@ public class TaskDerivation {
         }
         if (!deliverablePlanned.isEmpty()) {
             createdByDeliverable.put(deliverable.number(), deliverablePlanned);
-            tails.put(deliverable.number(), deliverablePlanned.getLast().id());
         }
         return Optional.empty();
     }
@@ -477,102 +473,113 @@ public class TaskDerivation {
         return present;
     }
 
-    private static Optional<Result> amendDeliverable(String deliverableId, List<PlanTaskRecord> tasks,
-            Map<Integer, Deliverable> outlineByNumber, Map<Integer, String> oldTails,
-            Map<Integer, String> tails, Map<String, PlanTaskRecord> amendedById) {
-        var deliverableNumber = parseDeliverable(deliverableId);
-        var deliverable = outlineByNumber.get(deliverableNumber);
-        if (deliverable == null) {
-            return Optional.empty();
-        }
-        var gateTask = tasks.stream().filter(task -> !task.status().terminal()).findFirst().orElse(null);
-        for (var task : tasks) {
-            if (task.status().terminal()) {
-                continue;
-            }
-            var dependsOn = new ArrayList<>(task.dependsOn());
-            rewritePrerequisiteTails(dependsOn, deliverable, oldTails, tails);
-            if (task == gateTask) {
-                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverableNumber, tails);
-                if (failure.isPresent()) {
-                    return failure;
-                }
-            }
-            if (!dependsOn.equals(task.dependsOn())) {
-                amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
+    private static LinkedHashSet<String> existingTailIds(List<PlanTaskRecord> existing, MethodVariant variant) {
+        var byDeliverable = new LinkedHashMap<Integer, List<PlanTaskRecord>>();
+        for (var task : existing) {
+            if (task.status() != PlanTaskRecord.Status.REMOVED) {
+                byDeliverable.computeIfAbsent(parseDeliverable(task.deliverableId()), _ -> new ArrayList<>())
+                        .add(task);
             }
         }
-        return Optional.empty();
+        var tails = new LinkedHashSet<String>();
+        for (var tasks : byDeliverable.values()) {
+            var sequence = oldSequence(tasks, variant);
+            if (!sequence.isEmpty()) {
+                tails.add(sequence.getLast().taskId());
+            }
+        }
+        return tails;
     }
 
-    private static void rewritePrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
-            Map<Integer, String> oldTails, Map<Integer, String> tails) {
-        for (var prerequisite : deliverable.depends()) {
-            var oldTail = oldTails.get(prerequisite);
-            var newTail = tails.get(prerequisite);
-            if (oldTail == null || newTail == null || oldTail.equals(newTail)) {
-                continue;
-            }
-            var index = dependsOn.indexOf(oldTail);
-            if (index >= 0) {
-                if (dependsOn.contains(newTail)) {
-                    dependsOn.remove(index);
+    private static List<PlanTaskRecord> oldSequence(List<PlanTaskRecord> tasks, MethodVariant variant) {
+        var byProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
+        var profiles = new ArrayList<OutlineRecord.Profile>();
+        var others = new ArrayList<PlanTaskRecord>();
+        for (var task : tasks) {
+            var profile = profileOf(task.profile());
+            if (profile.isPresent()) {
+                if (byProfile.putIfAbsent(profile.get(), task) == null) {
+                    profiles.add(profile.get());
                 } else {
-                    dependsOn.set(index, newTail);
+                    others.add(task);
+                }
+            } else {
+                others.add(task);
+            }
+        }
+        var sequence = new ArrayList<PlanTaskRecord>();
+        for (var profile : orderedProfiles(profiles, variant)) {
+            sequence.add(byProfile.get(profile));
+        }
+        sequence.addAll(others);
+        return sequence;
+    }
+
+    private static Map<String, String> oldNonterminalPredecessors(List<PlanTaskRecord> oldSequence) {
+        var predecessors = new LinkedHashMap<String, String>();
+        @Nullable PlanTaskRecord previous = null;
+        for (var task : oldSequence) {
+            if (!task.status().terminal()) {
+                if (previous != null) {
+                    predecessors.put(task.taskId(), previous.taskId());
+                }
+                previous = task;
+            }
+        }
+        return predecessors;
+    }
+
+    private static List<ChainItem> revisedSequence(Deliverable deliverable, List<PlanTaskRecord> existingTasks,
+            List<Planned> plannedTasks, MethodVariant variant) {
+        var existingByProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
+        for (var task : existingTasks) {
+            profileOf(task.profile()).ifPresent(profile -> existingByProfile.putIfAbsent(profile, task));
+        }
+        var plannedByProfile = new LinkedHashMap<OutlineRecord.Profile, Planned>();
+        for (var planned : plannedTasks) {
+            plannedByProfile.put(planned.profile(), planned);
+        }
+        var sequence = new ArrayList<ChainItem>();
+        var included = new LinkedHashSet<String>();
+        for (var profile : orderedProfiles(deliverable.profiles(), variant)) {
+            var existing = existingByProfile.get(profile);
+            if (existing != null) {
+                sequence.add(new ExistingItem(existing));
+                included.add(existing.taskId());
+            } else {
+                var planned = plannedByProfile.get(profile);
+                if (planned != null) {
+                    sequence.add(new PlannedItem(planned));
+                    included.add(planned.id());
                 }
             }
         }
+        for (var task : existingTasks) {
+            if (included.add(task.taskId())) {
+                sequence.add(new ExistingItem(task));
+            }
+        }
+        for (var planned : plannedTasks) {
+            if (included.add(planned.id())) {
+                sequence.add(new PlannedItem(planned));
+            }
+        }
+        return sequence;
     }
 
     private static Optional<Result> appendPrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
-            int deliverableNumber, Map<Integer, String> tails) {
+            int deliverableNumber, LoopContext loop) {
         for (var prerequisite : deliverable.depends()) {
-            var newTail = tails.get(prerequisite);
-            if (newTail == null) {
+            var tail = loop.tail(prerequisite);
+            if (tail.isEmpty()) {
                 return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
                         + ": deliverable %d depends on %d, which has no task"
                         .formatted(deliverableNumber, prerequisite)));
             }
+            var newTail = tail.get();
             if (!dependsOn.contains(newTail)) {
                 dependsOn.add(newTail);
             }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<Result> createTasks(OutlineRecord revised,
-            Map<String, List<PlanTaskRecord>> existingByDeliverable,
-            Map<Integer, List<Planned>> createdByDeliverable, Map<Integer, String> tails,
-            List<PlanTaskRecord> created) {
-        for (var deliverable : revised.deliverables()) {
-            var deliverablePlanned = createdByDeliverable.get(deliverable.number());
-            if (deliverablePlanned != null) {
-                var failure = appendCreatedTasks(deliverable, deliverablePlanned,
-                        existingByDeliverable.get("D" + deliverable.number()), tails, created);
-                if (failure.isPresent()) {
-                    return failure;
-                }
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<Result> appendCreatedTasks(Deliverable deliverable, List<Planned> plannedTasks,
-            @Nullable List<PlanTaskRecord> existingTasks, Map<Integer, String> tails,
-            List<PlanTaskRecord> created) {
-        var previousId = lastTaskOf(existingTasks).orElse(null);
-        for (var plannedTask : plannedTasks) {
-            var dependsOn = new ArrayList<String>();
-            if (previousId != null) {
-                dependsOn.add(previousId);
-            } else {
-                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverable.number(), tails);
-                if (failure.isPresent()) {
-                    return failure;
-                }
-            }
-            created.add(toRecord(plannedTask, dependsOn));
-            previousId = plannedTask.id();
         }
         return Optional.empty();
     }
@@ -656,10 +663,6 @@ public class TaskDerivation {
                 .verification(task.verification())
                 .steps(task.steps())
                 .build();
-    }
-
-    private static Optional<String> lastTaskOf(@Nullable List<PlanTaskRecord> tasks) {
-        return tasks == null || tasks.isEmpty() ? Optional.empty() : Optional.of(tasks.getLast().taskId());
     }
 
     private static int parseDeliverable(String deliverableId) {
@@ -754,6 +757,164 @@ public class TaskDerivation {
                         .status(PlanTaskRecord.StepStatus.PENDING)
                         .build()))
                 .build();
+    }
+
+    private sealed interface ChainItem permits ExistingItem, PlannedItem {
+
+        String id();
+
+        boolean terminal();
+    }
+
+    private record ExistingItem(PlanTaskRecord task) implements ChainItem {
+
+        @Override
+        public String id() {
+            return task.taskId();
+        }
+
+        @Override
+        public boolean terminal() {
+            return task.status().terminal();
+        }
+    }
+
+    private record PlannedItem(Planned planned) implements ChainItem {
+
+        @Override
+        public String id() {
+            return planned.id();
+        }
+
+        @Override
+        public boolean terminal() {
+            return false;
+        }
+    }
+
+    private static final class LoopContext {
+
+        private final MethodVariant variant;
+        private final LinkedHashSet<String> oldTailIds;
+        private final Map<Integer, String> tails = new LinkedHashMap<>();
+        private final Map<String, PlanTaskRecord> amendedById = new LinkedHashMap<>();
+        private final List<PlanTaskRecord> created = new ArrayList<>();
+
+        private LoopContext(MethodVariant variant, LinkedHashSet<String> oldTailIds) {
+            this.variant = variant;
+            this.oldTailIds = oldTailIds;
+        }
+
+        private void putTail(int deliverableNumber, String taskId) {
+            tails.put(deliverableNumber, taskId);
+        }
+
+        private Optional<String> tail(int deliverableNumber) {
+            return Optional.ofNullable(tails.get(deliverableNumber));
+        }
+
+        private void amend(PlanTaskRecord task, List<String> dependsOn) {
+            amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
+        }
+
+        private void add(PlanTaskRecord task) {
+            created.add(task);
+        }
+    }
+
+    private static final class DeliverableUpdate {
+
+        private final Deliverable deliverable;
+        private final LoopContext loop;
+        @Nullable
+        private final String oldHeadId;
+        private final Map<String, String> oldNonterminalPredecessors;
+        @Nullable
+        private ChainItem previousFull;
+        @Nullable
+        private ChainItem previousNonterminal;
+        private int firstNonterminal = -1;
+
+        private DeliverableUpdate(Deliverable deliverable, List<PlanTaskRecord> existingTasks, LoopContext loop) {
+            this.deliverable = deliverable;
+            this.loop = loop;
+            var oldSequence = oldSequence(existingTasks, loop.variant);
+            this.oldHeadId = oldSequence.isEmpty() ? null : oldSequence.getFirst().taskId();
+            this.oldNonterminalPredecessors = oldNonterminalPredecessors(oldSequence);
+        }
+
+        private Optional<Result> apply(List<ChainItem> sequence) {
+            for (var index = 0; index < sequence.size(); index++) {
+                if (!sequence.get(index).terminal()) {
+                    firstNonterminal = index;
+                    break;
+                }
+            }
+            for (var index = 0; index < sequence.size(); index++) {
+                var item = sequence.get(index);
+                var failure = process(item, index == firstNonterminal);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+                previousFull = item;
+                if (!item.terminal()) {
+                    previousNonterminal = item;
+                }
+            }
+            return Optional.empty();
+        }
+
+        private Optional<Result> process(ChainItem item, boolean firstNonterminalTask) {
+            return switch (item) {
+                case ExistingItem(var task) -> task.status().terminal()
+                        ? Optional.empty()
+                        : amend(task, firstNonterminalTask);
+                case PlannedItem(var planned) -> create(planned, firstNonterminalTask);
+            };
+        }
+
+        private Optional<Result> amend(PlanTaskRecord task, boolean firstNonterminalTask) {
+            var dependsOn = new ArrayList<>(task.dependsOn());
+            var oldPredecessor = oldNonterminalPredecessors.get(task.taskId());
+            var newPredecessor = previousNonterminal == null ? null : previousNonterminal.id();
+            if (oldPredecessor != null && !oldPredecessor.equals(newPredecessor)) {
+                dependsOn.remove(oldPredecessor);
+            }
+            if (task.taskId().equals(oldHeadId)) {
+                dependsOn.removeAll(loop.oldTailIds);
+            }
+            if (newPredecessor != null && !dependsOn.contains(newPredecessor)) {
+                dependsOn.add(newPredecessor);
+            }
+            if (firstNonterminalTask) {
+                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverable.number(), loop);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+            }
+            if (!dependsOn.equals(task.dependsOn())) {
+                loop.amend(task, dependsOn);
+            }
+            return Optional.empty();
+        }
+
+        private Optional<Result> create(Planned planned, boolean firstNonterminalTask) {
+            var dependsOn = new ArrayList<String>();
+            if (previousFull != null && previousFull.terminal()) {
+                dependsOn.add(previousFull.id());
+            }
+            if (previousNonterminal != null && !dependsOn.contains(previousNonterminal.id())) {
+                dependsOn.add(previousNonterminal.id());
+            }
+            if (firstNonterminalTask) {
+                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverable.number(), loop);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+            }
+            loop.add(toRecord(planned, dependsOn));
+            return Optional.empty();
+        }
     }
 
     @Builder

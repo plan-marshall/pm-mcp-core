@@ -339,7 +339,7 @@ class TaskDerivationTest {
         }
 
         @Test
-        @DisplayName("writes the batch at the entry and adds only the new task after a loop-back")
+        @DisplayName("writes the batch at the entry and refreshes the method order after a loop-back")
         void additiveDerivationAfterLoopBack() {
             var firstOutline = outline(deliverable(1, "The gloss of the revised deliverable", List.of(),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of()));
@@ -366,14 +366,111 @@ class TaskDerivationTest {
             }
 
             var files = List.of(PlanTaskWriter.storePath("TASK-001"), PlanTaskWriter.storePath("TASK-002"));
+            var implementation = PlanTaskCodec.read(scope.resolve(files.getFirst()), bytes(files.getFirst()));
+            var moduleTesting = PlanTaskCodec.read(scope.resolve(files.get(1)), bytes(files.get(1)));
             assertAll("The additive derivation",
                     () -> assertTrue(Files.exists(scope.resolve(files.getFirst())),
                             "The existing task file stays"),
                     () -> assertTrue(Files.exists(scope.resolve(files.get(1))),
                             "The new task file is written"),
-                    () -> assertEquals(List.of("TASK-001"),
-                            PlanTaskCodec.read(scope.resolve(files.get(1)), bytes(files.get(1))).dependsOn(),
-                            "The new task follows the existing task"));
+                    () -> assertEquals(PlanTaskRecord.Profile.MODULE_TESTING, moduleTesting.profile(),
+                            "The new task is the module-testing profile"),
+                    () -> assertEquals(List.of(), moduleTesting.dependsOn(),
+                            "The testing task heads the test-first order"),
+                    () -> assertEquals(List.of("TASK-002"), implementation.dependsOn(),
+                            "The retained implementation follows the new testing task"));
+        }
+
+        @Test
+        @DisplayName("adds revised prerequisite tails to a new task after completed history")
+        void newTaskAfterCompletedHistoryCarriesPrerequisite() {
+            var one = deliverable(1, "The gloss of the prerequisite deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the completed deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var completed = task(initial, "TASK-002").start().complete();
+            var existing = List.of(task(initial, "TASK-001"), completed);
+            var revised = outline(one, deliverable(2, "The gloss of the completed deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/B.java"), List.of()));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
+                                skills, port(), clock.instant()),
+                        "The new verification task after history is applied").tasks();
+                write.commit();
+            }
+
+            var verification = task(applied, "TASK-003");
+            assertAll("The new verification task",
+                    () -> assertEquals(List.of("TASK-002", "TASK-001"), verification.dependsOn(),
+                            "The new task keeps predecessor and prerequisite"),
+                    () -> assertEquals(PlanTaskRecord.Status.COMPLETED, task(applied, "TASK-002").status(),
+                            "The completed task keeps its status"));
+        }
+
+        @Test
+        @DisplayName("refuses a new task whose completed history and revised prerequisite is infeasible")
+        void newTaskWithInfeasiblePrerequisiteIsRefused() {
+            var one = deliverable(1, "The gloss of the infeasible prerequisite", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the completed deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var infeasible = task(initial, "TASK-001").start().infeasible(PlanTaskRecord.Disposition.builder()
+                    .by(PlanTaskRecord.DispositionBy.WORKER).reason("the build map is missing")
+                    .evidence("the failing log").recordedAt(clock.instant()).build());
+            var completed = task(initial, "TASK-002").start().complete();
+            var existing = List.of(infeasible, completed);
+            var revised = outline(one, deliverable(2, "The gloss of the completed deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/B.java"), List.of()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
+                        skills, port(), clock.instant());
+
+                var failed = assertInstanceOf(TaskDerivation.Failed.class, outcome,
+                        "The new task cannot depend on an infeasible prerequisite");
+                assertTrue(failed.reason().contains("task_dependency_unresolved")
+                        && failed.reason().contains("infeasible"),
+                        "The refusal names the unresolved infeasible prerequisite");
+            }
+            assertFalse(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-003"))),
+                    "A refused loop-back writes no new task");
+        }
+
+        @Test
+        @DisplayName("retires a superseded prerequisite edge when its deliverable is dropped")
+        void droppedPrerequisiteRetiresStaleEdge() {
+            var one = deliverable(1, "The gloss of the dropped prerequisite", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dependent deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var revised = outline(deliverable(2, "The gloss of the dependent deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of()));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TEST_FIRST,
+                                skills, port(), clock.instant()),
+                        "The dropped prerequisite should not refuse the revision").tasks();
+                write.commit();
+            }
+
+            assertAll("The retired prerequisite edge",
+                    () -> assertEquals(Status.REMOVED, task(applied, "TASK-001").status(),
+                            "The dropped prerequisite task is removed"),
+                    () -> assertEquals(List.of(), task(applied, "TASK-002").dependsOn(),
+                            "The retained dependent retires the superseded edge"));
         }
 
         @Test
@@ -639,13 +736,15 @@ class TaskDerivationTest {
                                 skills, port()), "The initial tasks are applied").tasks();
                 write.commit();
             }
-            var revisedTwo = deliverable(2, "The gloss of the revised deliverable", List.of(),
+            var revisedOne = deliverable(1, "The gloss of the kept deliverable", List.of(2),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var revisedTwo = deliverable(2, "The gloss of the revised deliverable", List.of(1),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
             TaskDerivation.Result outcome;
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
-                outcome = TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedTwo),
+                outcome = TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, revisedTwo),
                         MethodVariant.TEST_FIRST, skills, port(), clock.instant());
                 commitUnlessEmpty(write);
             }
@@ -653,8 +752,8 @@ class TaskDerivationTest {
             var failed = assertInstanceOf(TaskDerivation.Failed.class, outcome,
                     "The loop-back graph is refused");
             assertAll("The refused loop-back",
-                    () -> assertTrue(failed.reason().contains("task_dependency_unresolved"),
-                            "The failure names the unresolved dependency"),
+                    () -> assertTrue(failed.reason().contains("task_dependency_cycle"),
+                            "The failure names the cross-deliverable cycle"),
                     () -> assertEquals(initial.get(0), PlanTaskCodec.read(
                                     scope.resolve(PlanTaskWriter.storePath("TASK-001")),
                                     bytes(PlanTaskWriter.storePath("TASK-001"))),

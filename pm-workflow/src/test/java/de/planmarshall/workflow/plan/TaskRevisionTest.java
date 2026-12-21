@@ -50,11 +50,15 @@ import de.planmarshall.workflow.envelope.SizeTokenTable;
 class TaskRevisionTest {
 
     private static PlanTaskRecord task(String id, String deliverable, List<String> dependsOn) {
+        return task(id, deliverable, Profile.IMPLEMENTATION, dependsOn);
+    }
+
+    private static PlanTaskRecord task(String id, String deliverable, Profile profile, List<String> dependsOn) {
         return PlanTaskRecord.builder()
                 .taskId(id)
                 .deliverableId(deliverable)
                 .title(Generators.letterStrings(4, 20).next())
-                .profile(Profile.IMPLEMENTATION)
+                .profile(profile)
                 .status(Status.PENDING)
                 .dependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
@@ -155,6 +159,28 @@ class TaskRevisionTest {
                             "The refusal is invalid_link_args"),
                     () -> assertTrue(refused.message().contains("method-order predecessor"),
                             "The refusal names the missing predecessor"));
+        }
+
+        @Test
+        @DisplayName("removes an optional dependency while preserving the required derivation predecessor")
+        void removesOptionalDependency() {
+            var chain = List.of(
+                    task("TASK-001", "D1", Profile.MODULE_TESTING, List.of()),
+                    task("TASK-002", "D1", Profile.IMPLEMENTATION, List.of("TASK-001")),
+                    task("TASK-003", "D1", Profile.VERIFICATION, List.of("TASK-001", "TASK-002")));
+            var revision = new TaskRevision.Revision("TASK-003", "The revised verification task",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
+
+            var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var done = assertInstanceOf(TaskRevision.Done.class, result,
+                    "A revision dropping only the optional dependency is accepted");
+            var revised = done.tasks().stream().filter(task -> "TASK-003".equals(task.taskId()))
+                    .findFirst().orElseThrow();
+            assertEquals(List.of("TASK-002"), revised.dependsOn(),
+                    "The required predecessor stays, optional removed");
         }
 
         @Test

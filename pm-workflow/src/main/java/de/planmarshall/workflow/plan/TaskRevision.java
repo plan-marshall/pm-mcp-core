@@ -10,8 +10,10 @@
 package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 
@@ -30,7 +32,8 @@ import de.planmarshall.workflow.envelope.SizeTokenTable;
  * <p>
  * {@code revise:TASK-NNN} is offered only for a task that carries a blocking finding (a finding of the findings store
  * whose resolution is {@code pending}); the revision carries the same free parameters and the same validation as
- * {@link TaskDescriptionSubmission#describe}, and it changes only the named task, never adding or deleting a task.
+ * {@link TaskDescriptionSubmission#describe}, keeps the required derivation predecessor and prerequisite while letting
+ * optional dependencies be removed, and it changes only the named task, never adding or deleting a task.
  * {@code revalidate} is refused with {@value #FIX_UNCHANGED} while no task changed since the last verdict.
  * {@code loop_back_outline} carries a {@code reason} of 1 to 2000 characters and is guarded by the loop-back budget
  * read as a value.
@@ -191,15 +194,14 @@ public final class TaskRevision {
             return new Refused(INVALID_LINK_ARGS,
                     "the revision of task '%s' repeats a dependency".formatted(revision.taskId()));
         }
-        for (var dependency : target.dependsOn()) {
-            for (var candidate : tasks) {
-                if (candidate.taskId().equals(dependency)
-                        && candidate.deliverableId().equals(target.deliverableId())
-                        && !revision.dependsOn().contains(dependency)) {
-                    return new Refused(INVALID_LINK_ARGS,
-                            "the revision of task '%s' omits its method-order predecessor '%s'"
-                                    .formatted(target.taskId(), dependency));
-                }
+        for (var dependency : requiredDependencies(tasks, target)) {
+            if (!revision.dependsOn().contains(dependency)) {
+                var required = taskById(tasks, dependency);
+                var label = required != null && required.deliverableId().equals(target.deliverableId())
+                        ? "method-order predecessor" : "derivation prerequisite";
+                return new Refused(INVALID_LINK_ARGS,
+                        "the revision of task '%s' omits its %s '%s'"
+                                .formatted(target.taskId(), label, dependency));
             }
         }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
@@ -212,6 +214,48 @@ public final class TaskRevision {
             return new Refused(refused.detail(), refused.message());
         }
         return new Done("revised", updated);
+    }
+
+    private static List<String> requiredDependencies(List<PlanTaskRecord> tasks, PlanTaskRecord target) {
+        var sameDeliverable = tasks.stream()
+                .filter(task -> task.deliverableId().equals(target.deliverableId())).toList();
+        var targetIndex = indexOfTask(sameDeliverable, target.taskId());
+        var required = new ArrayList<String>();
+        if (targetIndex > 0) {
+            required.add(sameDeliverable.get(targetIndex - 1).taskId());
+        }
+        if (targetIndex == 0) {
+            var tails = deliverableTails(tasks);
+            for (var dependency : target.dependsOn()) {
+                var requiredTask = taskById(tasks, dependency);
+                if (requiredTask != null && !requiredTask.deliverableId().equals(target.deliverableId())
+                        && dependency.equals(tails.get(requiredTask.deliverableId()))) {
+                    required.add(dependency);
+                }
+            }
+        }
+        return required;
+    }
+
+    private static int indexOfTask(List<PlanTaskRecord> tasks, String taskId) {
+        for (var index = 0; index < tasks.size(); index++) {
+            if (tasks.get(index).taskId().equals(taskId)) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    private static Map<String, String> deliverableTails(List<PlanTaskRecord> tasks) {
+        var tails = new LinkedHashMap<String, String>();
+        for (var task : tasks) {
+            tails.put(task.deliverableId(), task.taskId());
+        }
+        return tails;
+    }
+
+    private static PlanTaskRecord taskById(List<PlanTaskRecord> tasks, String taskId) {
+        return tasks.stream().filter(task -> task.taskId().equals(taskId)).findFirst().orElse(null);
     }
 
     /**
