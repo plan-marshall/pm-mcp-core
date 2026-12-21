@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -284,6 +285,23 @@ class LanguageServerProposalTest {
 
         assertInstanceOf(LanguageServerProposal.Disabled.class, proposal,
                 "A disabled record is answered as disabled, not install-it");
+    }
+
+    @Test
+    @DisplayName("a disabled record in the catalogue is still answered as disabled")
+    void disabledCatalogueRecordIsDisabledNotMissing() {
+        var disabled = """
+                {"language_id":"java","executable":"jdtls","args":[],
+                 "install_hint":"Install jdtls on PATH.","file_globs":["**/*.java"],"enabled":false}
+                """;
+        var catalogue = "{\"format_version\":1,\"records\":[" + disabled + "]}";
+        var records = LanguageServerRecords.parse(catalogue.getBytes(StandardCharsets.UTF_8),
+                "language-servers.json");
+
+        var proposals = LanguageServerProposal.propose(records, Set.of("java"), List.of());
+
+        assertInstanceOf(LanguageServerProposal.Disabled.class, proposals.getFirst(),
+                "The catalogue overload distinguishes disabled from missing");
     }
 
     @Test

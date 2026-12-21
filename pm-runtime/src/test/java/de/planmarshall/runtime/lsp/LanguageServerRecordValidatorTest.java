@@ -414,6 +414,26 @@ class LanguageServerRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("a disabled record is omitted by ids, records and find, catching a removed enabled filter")
+        void disabledRecordIsOmittedFromAccessors() {
+            var disabled = fixture()
+                    .replace("\"language_id\": \"java\"", "\"language_id\": \"cobol\"")
+                    .replace("\"enabled\": true", "\"enabled\": false");
+            var catalogue = "{\"format_version\": 1, \"records\": [" + fixture() + "," + disabled + "]}";
+
+            var records = LanguageServerRecords.parse(catalogue.getBytes(UTF_8), "language-servers.json");
+
+            assertAll(
+                    () -> assertEquals(Set.of("java"), records.ids(),
+                            "The ids omit the disabled record"),
+                    () -> assertEquals(List.of("java"),
+                            records.records().stream().map(LanguageServerRecord::languageId).toList(),
+                            "The records omit the disabled record"),
+                    () -> assertFalse(records.find("cobol").isPresent(),
+                            "The disabled record is not found by id"));
+        }
+
+        @Test
         @DisplayName("the schema is a file of the module's own resources")
         void schemaIsTheModulesOwnFile() {
             var resource = LanguageServerRecordValidatorTest.class.getClassLoader().getResource(SCHEMA);

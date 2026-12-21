@@ -247,7 +247,23 @@ public class DomainDescriptorValidator {
      */
     public static DomainDescriptor validate(JsonNode document, String fileName,
             DomainDescriptorRegistries registries) {
-        return new Checker(fileName, registries).check(document);
+        return new Checker(fileName, registries, true).check(document);
+    }
+
+    /**
+     * Validates a descriptor for the shipped-labels check, keeping a descriptor whose applicability rules are empty
+     * while it is a technology descriptor: the caller reports the technology's missing detection rule itself and keeps
+     * the descriptor in its later checks.
+     *
+     * @param document   the descriptor tree
+     * @param fileName   the descriptor file, as a refusal names it
+     * @param registries the id sets the descriptor resolves against
+     * @return the validated descriptor
+     * @throws DomainDescriptorRefusal if the document breaks another rule of the schema
+     */
+    static DomainDescriptor validateKeepingDetectionRuleGap(JsonNode document, String fileName,
+            DomainDescriptorRegistries registries) {
+        return new Checker(fileName, registries, false).check(document);
     }
 
     /** The checks of one descriptor document; it carries the file name a refusal names and the registries. */
@@ -255,10 +271,12 @@ public class DomainDescriptorValidator {
 
         private final String document;
         private final DomainDescriptorRegistries registries;
+        private final boolean enforceDetectionRule;
 
-        private Checker(String document, DomainDescriptorRegistries registries) {
+        private Checker(String document, DomainDescriptorRegistries registries, boolean enforceDetectionRule) {
             this.document = document;
             this.registries = Objects.requireNonNull(registries, "registries");
+            this.enforceDetectionRule = enforceDetectionRule;
         }
 
         private DomainDescriptor check(JsonNode root) {
@@ -291,7 +309,7 @@ public class DomainDescriptorValidator {
             var kit = kit(root);
             checkOptionalSkillTechnologies(skillsByProfile, applicabilityRules, kit);
             checkTechnologyDetectionRule(kit, applicabilityRules);
-            checkKitSkillsListed(skillsByProfile, applicabilityRules, techniquePreconditions, kit);
+            checkKitSkillsListed(domainId, skillsByProfile, applicabilityRules, techniquePreconditions, kit);
             return DomainDescriptor.builder()
                     .formatVersion(FORMAT_VERSION)
                     .domainId(domainId)
@@ -478,7 +496,7 @@ public class DomainDescriptorValidator {
 
         /** A descriptor that is a technology carries its detection rule in its applicability rules. */
         private void checkTechnologyDetectionRule(@Nullable KitDeclaration kit, List<ApplicabilityRule> rules) {
-            if (kit == null || kit.technology() == null || !rules.isEmpty()) {
+            if (!enforceDetectionRule || kit == null || kit.technology() == null || !rules.isEmpty()) {
                 return;
             }
             throw DomainDescriptorRefusal.invalid(document, pointer("", NAME_APPLICABILITY_RULES),
@@ -487,40 +505,32 @@ public class DomainDescriptorValidator {
                             .formatted(kit.technology().name()));
         }
 
-        /** Every {@code kit.skills} record names a skill the descriptor lists. */
-        private void checkKitSkillsListed(Map<String, ProfileSkills> skillsByProfile, List<ApplicabilityRule> rules,
-                List<TechniquePrecondition> preconditions, @Nullable KitDeclaration kit) {
+        /** Every {@code kit.skills} record names a skill the descriptor lists in its own domain. */
+        private void checkKitSkillsListed(String domainId, Map<String, ProfileSkills> skillsByProfile,
+                List<ApplicabilityRule> rules, List<TechniquePrecondition> preconditions,
+                @Nullable KitDeclaration kit) {
             if (kit == null || kit.skills().isEmpty()) {
                 return;
             }
             var listed = new LinkedHashSet<String>();
             for (var profileSkills : skillsByProfile.values()) {
-                addShortNames(listed, profileSkills.defaults());
-                addShortNames(listed, profileSkills.optionals());
+                listed.addAll(profileSkills.defaults());
+                listed.addAll(profileSkills.optionals());
             }
             for (var rule : rules) {
-                addShortNames(listed, rule.promoteOptionalSkillsToDefault());
+                listed.addAll(rule.promoteOptionalSkillsToDefault());
             }
             for (var precondition : preconditions) {
-                listed.add(shortName(precondition.skill()));
+                listed.add(precondition.skill());
             }
+            var prefix = "skill://pm/domain/" + domainId + "/";
             for (var name : kit.skills().keySet()) {
-                if (!listed.contains(name)) {
+                if (!listed.contains(prefix + name)) {
                     throw DomainDescriptorRefusal.invalid(document, pointer(pointer("", NAME_KIT), NAME_SKILLS)
                             + "/" + name, DomainDescriptorRefusal.Reason.ORPHAN_KIT_SKILL,
                             "the kit.skills record '%s' names no skill the descriptor lists".formatted(name));
                 }
             }
-        }
-
-        private static void addShortNames(Set<String> names, Iterable<String> skills) {
-            for (var skill : skills) {
-                names.add(shortName(skill));
-            }
-        }
-
-        private static String shortName(String skill) {
-            return skill.substring(skill.lastIndexOf('/') + 1);
         }
 
         private @Nullable String triageSkill(JsonNode root) {

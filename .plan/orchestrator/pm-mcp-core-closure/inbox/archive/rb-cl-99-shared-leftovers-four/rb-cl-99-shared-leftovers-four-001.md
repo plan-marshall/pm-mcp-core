@@ -4,6 +4,8 @@ sender_id=rb-cl-99-shared-leftovers-four
 epic=pm-mcp-core-closure
 kind=landing
 created=2026-12-21T14:30:11Z
+revision=1
+amended=2026-12-21T16:08:37Z
 
 ```landing-facts
 schema=landing-facts/1
@@ -73,7 +75,7 @@ Per-head test runs (pushed heads): `3d4db9c9d` module-tests green 9971 (`.../pm-
 
 ## 5. Reviewers
 
-- **coderabbit** (required, `quota_limited: true`, `review_complete_after_handling: true`): triggered `@coderabbitai review` at 09:29-local on `a0a625b34`; review skipped because 308 files > 100-file limit; after reverting the 292-file rewrite, re-triggered 09:51:45 on `3effa112b` and 09:53:10 on `ff2404206` → rate-limit refusal at `2026-12-21T09:53:19Z` ("Review limit reached ... next included review available in 53 minutes"); waited 3500s (90-min rule satisfied before next trigger at `2026-12-21T11:24:34Z`) → refusal at `11:24:34Z` ("... 40 minutes"); waited 4900s; re-triggered at `2026-12-21T12:55:56Z` → refusal at `12:55:56Z` ("... 13 minutes"); waited 4920s; posted escalated trigger `@coderabbitai full review` at `2026-12-21T14:27:54Z` → refusal at `14:27:54Z` ("... 47 minutes"). Four refusals, no qualifying review exists on record, so the standing review authorization does not apply; next trigger is not before `2026-12-21T15:57:54Z` (90 min after the fourth refusal). Review state on the current head: **refused (quota)**; no head reviewed.
+- **coderabbit** (required, `quota_limited: true`, `review_complete_after_handling: true`): triggered `@coderabbitai review` at 09:29-local on `a0a625b34`; review skipped because 308 files > 100-file limit; after reverting the 292-file rewrite, re-triggered 09:51:45 on `3effa112b` and 09:53:10 on `ff2404206` → rate-limit refusal at `2026-12-21T09:53:19Z` ("Review limit reached ... next included review available in 53 minutes"); waited 3500s (90-min rule satisfied before next trigger at `2026-12-21T11:24:34Z`) → refusal at `11:24:34Z` ("... 40 minutes"); waited 4900s; re-triggered at `2026-12-21T12:55:56Z` → refusal at `12:55:56Z` ("... 13 minutes"); waited 4920s; posted escalated trigger `@coderabbitai full review` at `2026-12-21T14:27:54Z` → refusal at `14:27:54Z` ("... 47 minutes"); operator asked retry; waited 2560s; re-triggered `@coderabbitai review` at `2026-12-21T15:59:13Z` → refusal at `15:59:13Z` ("... 16 minutes"). Five refusals, no qualifying review exists on record, so the standing review authorization does not apply; next trigger is not before `2026-12-21T17:29:13Z` (90 min after the fifth refusal). Review state on the current head: **refused (quota)**; no head reviewed.
 - **sourcery** (optional, `quota_limited: true`, `review_complete_after_handling: false`): triggered 09:29/09:51/09:53; refused ("too large" at 308 files, then "You've used all 10,000 of your free open source reviewed lines for this month", next allowance 2027-01-01). Optional, does not gate merge; no qualifying review.
 
 ## 6. Operator questions
@@ -100,4 +102,4 @@ None asked in this run (no question-tool call). No free-text operator message wa
 
 ## 9. Residue
 
-PR #1138 is open at `ff2404206` and not merged: the required CodeRabbit review is refused on quota four times and no qualifying review exists; re-trigger not before `2026-12-21T15:57:54Z`; Sourcery (optional) is out of monthly free lines until 2027-01-01. The worktree `.plan/local/worktrees/cl-99-shared-leftovers-four` remains on disk for the PR; base worktree `cl-99-shared-leftovers-four-base` was removed cleanly (`cleanup_owed=false`). Residual observations not fixed: paused plan suppresses the shared workspace setup contribution too (literal spec reading, documented in ADR 041); paused handling is reachable through `storedRecords` only; full local `verify -Ppre-commit` cannot be green on this host because of pre-existing `AsciidocLinkCheckerTest`/`BuildGuardsIT` environment failures in untouched `pm-core`. No merge was attempted.
+PR #1138 is open at `ff2404206` and not merged: the required CodeRabbit review is refused on quota five times and no qualifying review exists; re-trigger not before `2026-12-21T17:29:13Z`; Sourcery (optional) is out of monthly free lines until 2027-01-01. The worktree `.plan/local/worktrees/cl-99-shared-leftovers-four` remains on disk for the PR; base worktree `cl-99-shared-leftovers-four-base` was removed cleanly (`cleanup_owed=false`). Residual observations not fixed: paused plan suppresses the shared workspace setup contribution too (literal spec reading, documented in ADR 041); paused handling is reachable through `storedRecords` only; full local `verify -Ppre-commit` cannot be green on this host because of pre-existing `AsciidocLinkCheckerTest`/`BuildGuardsIT` environment failures in untouched `pm-core`. No merge was attempted.

@@ -24,15 +24,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.service.NeedsOperator.ScopeType;
@@ -40,6 +44,7 @@ import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.QuestionChannel;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
@@ -65,6 +70,14 @@ class PlanNeedsOperatorTest {
 
     private static String newPlanId() {
         return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static String newQuestionId(Set<String> used) {
+        String id;
+        do {
+            id = "Q-" + Generators.integers(100, 999_999).next();
+        } while (!used.add(id));
+        return id;
     }
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
@@ -139,14 +152,7 @@ class PlanNeedsOperatorTest {
         writeLines(planScope.resolve("questions.jsonl"), List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK)));
         writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
                 List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
-        var statusFile = planScope.resolve("mcp/status.json");
-        Files.createDirectories(statusFile.getParent());
-        Files.write(statusFile, WorkflowStatusCodec.write(WorkflowStatus.builder()
-                .scopeType(JournalScopeType.PLAN).scopeId(planId).phase("phase-5-execute").state("execute.task")
-                .callStack(List.of()).policyCounters(Map.of())
-                .waiverRequests(List.of(waiver("WR-0001", null)))
-                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
-                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build()));
+        writeStatus(planScope, planId, List.of(waiver("WR-0001", null)), null);
 
         var records = PlanNeedsOperator.storeRecords(planScope, workspaceScope);
         var entries = new PlanNeedsOperator(planId, records).contributions();
@@ -200,6 +206,127 @@ class PlanNeedsOperatorTest {
         var records = PlanNeedsOperator.storeRecords(planScope, workspaceScope);
 
         assertThrows(UncheckedIOException.class, records::planQuestions, "a refused line fails the read");
+    }
+
+    @Test
+    @DisplayName("two plans with one own setup each and one shared workspace setup count as three")
+    void twoPlansWithOwnAndSharedSetupReportThree(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var questionIds = new LinkedHashSet<String>();
+        var firstPlanId = newPlanId();
+        var secondPlanId = newPlanId();
+        while (secondPlanId.equals(firstPlanId)) {
+            secondPlanId = newPlanId();
+        }
+        var firstOwnId = newQuestionId(questionIds);
+        var secondOwnId = newQuestionId(questionIds);
+        var workspaceId = newQuestionId(questionIds);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked(workspaceId, QuestionRecord.QuestionClass.SETUP)));
+        writeLines(JournalScope.plan(base, projectId, firstPlanId).resolve("questions.jsonl"),
+                List.of(asked(firstOwnId, QuestionRecord.QuestionClass.SETUP)));
+        writeLines(JournalScope.plan(base, projectId, secondPlanId).resolve("questions.jsonl"),
+                List.of(asked(secondOwnId, QuestionRecord.QuestionClass.SETUP)));
+        var first = new PlanNeedsOperator(firstPlanId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, firstPlanId), workspaceScope));
+        var second = new PlanNeedsOperator(secondPlanId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, secondPlanId), workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(first, second));
+
+        assertAll("each plan reports its own setup and the workspace setup once",
+                () -> assertEquals(List.of(1L, 1L), first.contributions().stream().map(Entry::count).toList(),
+                        "the source reports its own and the workspace setup"),
+                () -> assertEquals(List.of("/api/v1/plans/" + firstPlanId + "/setup/" + firstOwnId,
+                                WORKSPACE + "/setup/" + workspaceId),
+                        first.contributions().stream().map(Entry::address).toList(),
+                        "the setups keep their own and the workspace address"),
+                () -> assertEquals(3L, summary.entries().getFirst().count(),
+                        "the project counts the shared workspace setup once"));
+    }
+
+    @Test
+    @DisplayName("one plan with one own setup and the shared workspace setup counts as two")
+    void onePlanWithOwnAndSharedSetupReportsTwo(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var questionIds = new LinkedHashSet<String>();
+        var planId = newPlanId();
+        var ownId = newQuestionId(questionIds);
+        var workspaceId = newQuestionId(questionIds);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked(workspaceId, QuestionRecord.QuestionClass.SETUP)));
+        writeLines(JournalScope.plan(base, projectId, planId).resolve("questions.jsonl"),
+                List.of(asked(ownId, QuestionRecord.QuestionClass.SETUP)));
+        var source = new PlanNeedsOperator(planId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, planId), workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(source));
+
+        assertAll("one plan counts its own setup and the workspace setup",
+                () -> assertEquals(2L, summary.entries().getFirst().count(),
+                        "the plan counts its own setup and the workspace setup"),
+                () -> assertEquals(Kind.SETUP, summary.entries().getFirst().kind(),
+                        "the entry is the setup kind"));
+    }
+
+    @Test
+    @DisplayName("a project with only the workspace setup counts as one")
+    void workspaceSetupOnlyReportsOne(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var questionId = newQuestionId(new LinkedHashSet<>());
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked(questionId, QuestionRecord.QuestionClass.SETUP)));
+        var planId = newPlanId();
+        var first = new PlanNeedsOperator(planId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, planId), workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(first));
+
+        assertAll("only the workspace setup is counted once",
+                () -> assertEquals(1L, summary.entries().getFirst().count(),
+                        "the workspace setup is counted once"),
+                () -> assertEquals(WORKSPACE + "/setup/" + questionId, summary.entries().getFirst().address(),
+                        "the entry addresses the workspace setup"));
+    }
+
+    @Test
+    @DisplayName("a paused plan contributes no item while a running plan contributes its open decision")
+    void pausedPlanContributesNothing(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var planId = newPlanId();
+        var questionId = newQuestionId(new LinkedHashSet<>());
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(planScope.resolve("questions.jsonl"),
+                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK)));
+        writeStatus(planScope, planId, List.of(), PlanPauseRecord.builder().point(PlanPauseRecord.NOW)
+                .requestedAt(AT).reachedAt(AT).channel(PlanPauseRecord.CLI).build());
+        var paused = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+
+        var pausedEntries = paused.contributions();
+
+        writeStatus(planScope, planId, List.of(), null);
+        var running = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+        var runningEntries = running.contributions();
+
+        assertAll("only the running plan contributes its open decision",
+                () -> assertTrue(pausedEntries.isEmpty(), "a paused plan contributes no needs-operator item"),
+                () -> assertEquals(List.of(Kind.DECISION), runningEntries.stream().map(Entry::kind).toList(),
+                        "the running control contributes its open decision"));
+    }
+
+    private static void writeStatus(JournalScope planScope, String planId, List<WaiverRequest> waivers,
+            @Nullable PlanPauseRecord pause) throws IOException {
+        var statusFile = planScope.resolve("mcp/status.json");
+        Files.createDirectories(statusFile.getParent());
+        Files.write(statusFile, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).phase("phase-5-execute").state("execute.task")
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(waivers).pause(pause)
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build()));
     }
 
     private static void writeLines(Path file, List<QuestionRecord> records) throws IOException {

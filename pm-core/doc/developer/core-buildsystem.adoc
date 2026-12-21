@@ -99,7 +99,8 @@ per-project binding of a `project-script` log parser and the level merge are not
 == Testing
 
 * `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, the stable
-  template key order, the canonical verbs tied to `EffectiveConfigKeys`, and a refusing fixture per rule (unknown
+  template key order, the canonical verbs tied to the specification's canonical build verb table read by path, and a
+  refusing fixture per rule (unknown
   member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate globs in one
   record and across records, a glob with a path separator, a canonical template carrying a forbidden free flag with a
   non-forbidden matched control, unknown role and build class, duplicate or malformed wrapper, unknown canonical
@@ -115,4 +116,6 @@ per-project binding of a `project-script` log parser and the level merge are not
 * `BuildLogParsersTest` — the registry ids tied to `BuildSystemRecords.COMPILED_LOG_PARSERS`, each parser's
   test-count summary recognition, and the named refusal of an unknown id.
 * `ModuleDiscoveryCatalogueTest` — an operator record `{id: mvnd, discovery: maven, glob: pom.xml}` files its module
-  under `mvnd`, not under the compiled parser id `maven`.
+  under `mvnd`, not under the compiled parser id `maven`; a disabled record contributes no descriptor and no module;
+  a uv-workspace member's declared pytest test root excludes a nested `pyproject.toml` fixture, with a Gradle launcher
+  record id and two enabled records of one discovery family (pins and test-first cases named in the spec).

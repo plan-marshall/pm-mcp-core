@@ -95,7 +95,7 @@ public class BuildSystemRecordValidator {
     static final Set<String> CANONICAL_VERBS = EffectiveConfigKeys.buildVerbs();
 
     /** The reserved file-tree system ids, which are no build-system record ids. */
-    static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
+    public static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
 
     /** The forbidden short free flags of a canonical template, matched as prefixes. */
     public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");

@@ -22,7 +22,7 @@ The register of everything this repository owes to, or waits for from, another r
 |`done`
 |nothing
 |Milestone 6
-|link:catalogue-records.adoc[`catalogue-records`]
+|`catalogue-records`
 |The domain, build-system and language-server records, their closed schemas, validators, registries and shipped files,
 and the labels check over the shipped descriptors; owed outside to `plan-marshall-mcp`
 |`done`
@@ -117,7 +117,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 
 |link:process-and-overview.adoc[`process-and-overview`]
-|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources — built in this repository by PLAN-CL-23 and PLAN-CL-24; the package stays `open` with the remainder named there and in link:owed-outside.adoc[`owed-outside`]: the routes, transport, event catalogue types and machine-wide `needs-operator` list (`plan-marshall-mcp` / `pm-mcp-clients`), the `credential` and `bundle_drift` producers and the cleanup due-check and engine wiring (`plan-marshall-mcp`), the client renderings (`pm-mcp-clients`) and the `roadmap.adoc:706` correction (`plan-marshall-documentation`)
+|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources — built in this repository by PLAN-CL-23 and PLAN-CL-24; PLAN-CL-99 corrected the workspace setup count once per project, the paused-plan contribution and the reset sequence; the package stays `open` with the remainder named there and in link:owed-outside.adoc[`owed-outside`]: the routes, transport, event catalogue types and machine-wide `needs-operator` list (`plan-marshall-mcp` / `pm-mcp-clients`), the `credential` and `bundle_drift` producers and the cleanup due-check and engine wiring (`plan-marshall-mcp`), the client renderings (`pm-mcp-clients`) and the `roadmap.adoc:706` correction (`plan-marshall-documentation`)
 |`open`
 |`phase-sub-workflows` (the plan's history)
 |Milestones 7 and 10; the client work of `pm-mcp-clients`

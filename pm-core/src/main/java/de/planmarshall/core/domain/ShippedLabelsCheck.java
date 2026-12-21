@@ -148,8 +148,14 @@ public class ShippedLabelsCheck {
         var descriptors = new LinkedHashMap<String, DomainDescriptor>();
         for (var entry : trees.entrySet()) {
             try {
-                descriptors.put(entry.getKey(), DomainDescriptorValidator.validate(entry.getValue(), entry.getKey(),
-                        registries));
+                var descriptor = DomainDescriptorValidator.validateKeepingDetectionRuleGap(entry.getValue(),
+                        entry.getKey(), registries);
+                descriptors.put(entry.getKey(), descriptor);
+                var kit = descriptor.kit();
+                if (kit != null && kit.technology() != null && descriptor.applicabilityRules().isEmpty()) {
+                    violations.add(new Violation(entry.getKey(), RULE_TECHNOLOGY_DETECTION_RULE,
+                            "the technology '%s' has no applicability rule".formatted(kit.technology().name())));
+                }
             } catch (DomainDescriptorRefusal refusal) {
                 violations.add(new Violation(entry.getKey(), ruleOf(refusal), refusal.detail()));
             }

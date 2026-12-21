@@ -41,4 +41,5 @@ passes `MACHINE` to `RecordDefaultTemplates`. The `DefaultTemplates` port signat
 == Source
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(a).
-* Specification: `doc/specification/job-runtime/03-confinement-and-environment.adoc`, canonical build verb templates.
+* Specification: `doc/specification/job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs`, canonical
+  build verb templates.
