@@ -30,7 +30,10 @@ import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -649,6 +652,66 @@ class PathConfinementTest {
                     () -> assertEquals(denied.normalize(), Objects.requireNonNull(detailed.refusedAt(),
                                     "The outcome carries a refused path").normalize(),
                             "The refused path is the outside probed path"));
+        }
+
+        @Test
+        @DisplayName("classifies a deeply nested refused path in logarithmic probes via the seam")
+        void longTargetClassificationUsesLogarithmicProbes() throws Exception {
+            var existing = Files.createDirectories(root.resolve("existing"));
+            var shortCount = 16;
+            var longCount = 20_000;
+
+            var shortProbes = countClassifyProbes(existing, shortCount);
+            var longProbes = countClassifyProbes(existing, longCount);
+            var longLogBound = 2 * (32 - Integer.numberOfLeadingZeros(longCount + root.getNameCount() + 2));
+
+            assertAll("The logarithmic classification probe counts (short " + shortProbes + ", long " + longProbes + ")",
+                    () -> assertTrue(shortProbes > 0, "The short control exercises the classification probe"),
+                    () -> assertTrue(longProbes <= longLogBound,
+                            "The long target finishes within O(log N) probes"),
+                    () -> assertTrue(longProbes < longCount / 100,
+                            "A linear per-ancestor walk exceeds the probe bound"));
+        }
+
+        private int countClassifyProbes(Path existing, int depth) {
+            var relative = "existing/" + "a/".repeat(depth) + "leaf";
+            var fullTarget = root.resolve(relative).normalize();
+            var initialFailureThrown = new AtomicBoolean();
+            var classifyProbes = new AtomicInteger();
+            PathConfinement.ProbeAccess probe = EasyMock.createMock(PathConfinement.ProbeAccess.class);
+            try {
+                EasyMock.expect(probe.readAttributes(EasyMock.anyObject(Path.class))).andAnswer(() -> {
+                    Path path = EasyMock.getCurrentArgument(0);
+                    var normalized = path.normalize();
+                    if (!initialFailureThrown.get() && normalized.equals(fullTarget)) {
+                        initialFailureThrown.set(true);
+                        throw new AccessDeniedException(path.toString());
+                    }
+                    if (initialFailureThrown.get()) {
+                        classifyProbes.incrementAndGet();
+                    }
+                    if (normalized.startsWith(existing) && normalized.getNameCount() > existing.getNameCount()) {
+                        throw new AccessDeniedException(path.toString());
+                    }
+                    return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                }).anyTimes();
+            } catch (IOException e) {
+                throw new IllegalStateException("recording probe mock failed", e);
+            }
+            EasyMock.replay(probe);
+
+            var detailed = PathConfinement.confineDetailed(roots, relative, probe);
+            EasyMock.verify(probe);
+
+            var classification = Objects.requireNonNull(detailed.classification(),
+                    "The refused path carries a roots classification");
+            assertAll("The refused path classification at depth " + depth,
+                    () -> assertRejected(Reason.PROBE_DENIED, detailed.outcome()),
+                    () -> assertEquals(existing.toRealPath(), classification.canonicalAncestor(),
+                            "The deepest resolvable ancestor is the existing dir"),
+                    () -> assertTrue(classification.insideRoots(),
+                            "The existing directory lies inside the workspace roots"));
+            return classifyProbes.get();
         }
     }
 
