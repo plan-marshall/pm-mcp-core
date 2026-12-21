@@ -87,7 +87,8 @@ bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the conservative fallback
   (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.
 `RemediationChoice`:: The validation of a model's remediation choice, naming the field of a refusal and the
-  `fix_unchanged` and `retry_not_applicable` codes.
+  `fix_unchanged` and `retry_not_applicable` codes. The accepted choice then calls `RemediationOffer.appendChoose` to
+  append its `remediation.choose` decision-log record.
 `RemediationCallSites`:: The call-state table, the default retry and fix budgets, the effective ceiling with its source
   capped at the hard limit 5, the wait-region order (`RemediationCallSites.WAIT_REGION_ORDER`) and the exhausted exit
   per call state.
