@@ -254,7 +254,7 @@ public class BarrierEvaluator {
             }
             var review = reviewState();
             if (review.earlyOutcome() != null) {
-                return review.earlyOutcome();
+                return Objects.requireNonNull(review.earlyOutcome());
             }
             var ci = ciOutcome();
             if (ci != null) {
@@ -283,7 +283,7 @@ public class BarrierEvaluator {
                     input.headSha(), input.currency(), input.branchPushedAt());
             return switch (participation) {
                 case ParticipationSatisfied(var state) -> new ReviewEvaluation(null, state);
-                case ParticipationUnestablished ignored -> unestablishedReview();
+                case ParticipationUnestablished() -> unestablishedReview();
                 case ParticipationMissing(var missingBots) -> missingReview(missingBots);
             };
         }
@@ -437,6 +437,11 @@ public class BarrierEvaluator {
             return false;
         }
 
+        private boolean matchesGitPathspecGlob(String path, String glob) {
+            var text = glob.indexOf('/') < 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
+            return compileOperatorGlob(glob).matcher(text).matches();
+        }
+
         private void addConsumption(@Nullable WaiverConsumptionRecord consumption) {
             if (consumption != null) {
                 consumptions.add(consumption);
@@ -445,11 +450,6 @@ public class BarrierEvaluator {
     }
 
     private record ReviewEvaluation(@Nullable BarrierOutcome earlyOutcome, @Nullable ReviewState state) {
-    }
-
-    private static boolean matchesGitPathspecGlob(String path, String glob) {
-        var text = glob.indexOf('/') < 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
-        return compileOperatorGlob(glob).matcher(text).matches();
     }
 
     private static Pattern compileOperatorGlob(String glob) {
