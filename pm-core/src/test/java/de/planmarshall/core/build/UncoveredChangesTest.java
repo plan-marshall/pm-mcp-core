@@ -19,9 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -195,8 +197,8 @@ class UncoveredChangesTest {
         for (int index = 1; index <= 5_000; index++) {
             lines.add(index);
         }
-        var reported = new java.util.TreeMap<String, CoverageLineRecords.FileLines>();
-        var changed = new java.util.TreeMap<String, Set<Integer>>();
+        var reported = new TreeMap<String, CoverageLineRecords.FileLines>();
+        var changed = new TreeMap<String, Set<Integer>>();
         for (int index = 0; index < 2_000; index++) {
             var path = "mod" + index + "/src/main/java/App" + index + ".java";
             reported.put(path, new CoverageLineRecords.FileLines(new TreeSet<>(Set.of(1)),
@@ -206,7 +208,7 @@ class UncoveredChangesTest {
         var records = new CoverageLineRecords(reported);
         var changedSet = ChangedLineSet.of(changed);
 
-        var joined = assertTimeoutPreemptively(java.time.Duration.ofSeconds(2),
+        var joined = assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> UncoveredChanges.join(records, changedSet, false),
                 "the join is linear in the changed paths");
 

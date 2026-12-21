@@ -156,7 +156,7 @@ class BaselineWorktreePlanTest {
                             "the tree at the requested path is the one removed"),
                     () -> assertEquals(Action.REPLACE, malformed.action(), "malformed base is replaced"),
                     () -> assertEquals(requested, malformed.removePath(),
-                            "a malformed merge base never throws while choosing the removal path"));
+                            "a malformed merge base never throws on removal"));
         }
 
         @Test
@@ -183,7 +183,8 @@ class BaselineWorktreePlanTest {
         @DisplayName("a run verdict cannot be both accepted and dirtying the base")
         void runVerdictRejectsAcceptedAndDirtying() {
             var exception = assertThrows(IllegalArgumentException.class,
-                    () -> new RunVerdict(true, true, "contradictory"));
+                    () -> new RunVerdict(true, true, "contradictory"),
+                    "a contradictory verdict is refused");
 
             assertTrue(exception.getMessage().contains("accepted"), "the refusal names the contradictory state");
         }

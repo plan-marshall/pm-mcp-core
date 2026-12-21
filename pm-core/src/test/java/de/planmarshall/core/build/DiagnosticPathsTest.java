@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -24,8 +25,6 @@ import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * The pure diagnostic-path relativising helper: recorded Maven and Gradle compile-error logs from two worktrees of one
@@ -364,7 +363,7 @@ class DiagnosticPathsTest {
     @DisplayName("a pathological quoted message scans linearly and completes within the bound")
     void pathologicalQuotedMessageScansLinearly() {
         var root = Path.of("/work/plan");
-        var message = "\"" + ("/work/plan/a ").repeat(100_000);
+        var message = "\"" + "/work/plan/a ".repeat(100_000);
         var diagnostic = new Diagnostic(null, null, null, message,
                 Category.COMPILATION_ERROR, Severity.ERROR, null);
 
