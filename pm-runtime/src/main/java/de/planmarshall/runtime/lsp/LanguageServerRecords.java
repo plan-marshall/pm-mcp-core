@@ -11,9 +11,9 @@ package de.planmarshall.runtime.lsp;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -106,19 +106,25 @@ public final class LanguageServerRecords {
 
     /**
      * @param id the language id
-     * @return the record of that id; empty when the catalogue holds none
+     * @return the enabled record of that id; empty when the catalogue holds none
      */
     public Optional<LanguageServerRecord> find(String id) {
-        return Optional.ofNullable(records.get(id));
+        return Optional.ofNullable(records.get(id)).filter(LanguageServerRecord::enabled);
     }
 
-    /** @return the records, in the catalogue's order */
+    /** @return the enabled records, in the catalogue's order */
     public List<LanguageServerRecord> records() {
-        return List.copyOf(new ArrayList<>(records.values()));
+        return records.values().stream().filter(LanguageServerRecord::enabled).toList();
     }
 
-    /** @return the language ids, in the catalogue's order */
+    /** @return the enabled language ids, in the catalogue's order */
     public Set<String> ids() {
-        return records.keySet();
+        var ids = new LinkedHashSet<String>();
+        for (var record : records.values()) {
+            if (record.enabled()) {
+                ids.add(record.languageId());
+            }
+        }
+        return Collections.unmodifiableSet(ids);
     }
 }

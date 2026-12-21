@@ -97,6 +97,28 @@ class ModuleDiscoveryCatalogueTest {
     }
 
     @Test
+    @DisplayName("a disabled record contributes no descriptor and no module")
+    void disabledRecordContributesNoDescriptorOrModule(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pom.xml", """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>app</artifactId>
+                  <version>0.1.0</version>
+                  <packaging>jar</packaging>
+                </project>
+                """);
+        var disabled = SchemaResource.text("buildsystem/build-system.json")
+                .replace("\"enabled\": true", "\"enabled\": false");
+        var records = records(disabled);
+
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of, records);
+
+        assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "The enrolled root is discovered");
+        assertTrue(((DiscoveryOutcome.Discovered) outcome).snapshot().modules().isEmpty(),
+                "A disabled record attributes no module");
+    }
+
+    @Test
     @DisplayName("a uv-workspace member's declared test root excludes a nested pyproject fixture")
     void uvWorkspaceMemberTestRootExcludesNestedPyprojectFixture(@TempDir Path root) throws Exception {
         DiscoveryFixtures.file(root, "pyproject.toml", """
