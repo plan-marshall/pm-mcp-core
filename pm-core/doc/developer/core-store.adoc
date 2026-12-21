@@ -1461,35 +1461,38 @@ reports the retirement without writing.
 
 **The maintenance submits.** `LessonMaintenance` carries the submits only the operator-started `lessons.review` task
 issues (Store Schemas § Lesson Record, Lesson Maintenance; ADR `core-store/137`). Each takes the caller's transaction
-of the lesson scope, validates every target lesson through the locked read and stages nothing on a refusal: a lesson
-that is not `found`, is `retired` or is claimed refuses with its `LessonResolution.Refusal` and the claiming plan where
-one holds it. `merge(ids, into)` appends the merged lessons to `merged_from[]` of `into`, steps its revision with a
-body whose sources include the merged lessons as `lesson` sources, applies the untrusted rules and retires each merged
-lesson in the same transaction with verdict `merged` and `into`; `supersede(lessonId, successor)` retires with verdict
-`superseded` and `into` the successor; `retire(lessonId, verdict)` retires with a verdict of the closed set other than
-`merged` and `superseded`, requiring the clause and input of `completely_covered`. `runRouting` is the corpus routing
-campaign: one `Disposition` (`routed`, `reclassified`, `retired`) per lesson keyed on the duplicate key, a no-op on
-unchanged input and, where the action population differs from the derived one, the added and removed ids reported
-without adopting them.
+of the lesson scope, validates every named target lesson through the locked read and stages nothing on a refusal: a
+lesson that is not `found`, is `retired` or is claimed refuses with its `LessonResolution.Refusal` and the claiming
+plan where one holds it. `merge(ids, into)` appends the merged lessons to `merged_from[]` of `into`, steps its revision
+with a body whose sources include the merged lessons as `lesson` sources, applies the untrusted rules and retires each
+merged lesson in the same transaction with verdict `merged` and `into`; `supersede(lessonId, successor)` validates both
+the departing lesson and its successor and retires with verdict `superseded` and `into` the successor;
+`retire(lessonId, verdict)` retires with a verdict of the closed set other than `merged` and `superseded`, requiring
+the clause and input of `completely_covered`. `runRouting` is the corpus routing campaign: one `Disposition` (`routed`,
+`reclassified`, `retired`) per lesson identified by its duplicate key and lesson id so duplicate-key lessons stay
+distinct, a no-op on unchanged input, the newly recorded and dropped records reported, and, where the action
+population differs from the derived one by lesson id, the added and removed ids reported without adopting them.
 
 **The operator's acts.** `LessonOperatorActs` carries the acts the store cannot decide alone (Store Schemas § Lesson
 Record; ADR `core-store/138`). `acceptEdit` accepts an out-of-band edit of a lesson whose file differs from its sidecar
-entry: it returns the `EditPreview` with the path and the recorded and current size and SHA-256, re-baselines that
-lesson's entry through `ScopeIntegrity.rebaseline`, records the `lesson_rebaselined` audit event and the `PM_CORE-2`
-log record, and refuses a lesson whose file matches its entry. `retireUnreadable` retires a `present_unreadable` lesson
-by an explicit act, replacing the unparseable front matter by a minimal valid one (`lesson_id` from the file name,
-`title` and `component` `unknown`, `retired.lesson_state` `present_unreadable`, the original bytes kept verbatim as
-the body marked `derived_from_untrusted`), logs `PM_CORE-3` and refuses a lesson that is not unreadable.
-`releaseStaleClaim` releases the stale claim of a repaired lesson through `LessonStore.release` only once the lesson
-resolves `found`, refusing it before, and logs `PM_CORE-4` on success.
+entry after checking the confirmed current digest: it returns the `EditPreview` with the path and the recorded and
+current size and SHA-256, re-baselines that lesson's entry through `ScopeIntegrity.rebaseline` with the audit digest of
+the staged snapshot, records the `lesson_rebaselined` audit event and the `PM_CORE-2` log record, and refuses a lesson
+whose file matches its entry or changed since the preview. `retireUnreadable` retires a `present_unreadable` lesson by
+an explicit act, replacing the unparseable front matter by a minimal valid one (`lesson_id` from the file name, `title`
+and `component` `unknown`, `retired.lesson_state` `present_unreadable`, the original bytes kept verbatim as the body
+marked `derived_from_untrusted`), logs `PM_CORE-3`, refuses a lesson that is not unreadable, and refuses non-UTF-8
+bytes because a body is UTF-8. `releaseStaleClaim` releases the stale claim of a repaired lesson through
+`LessonStore.release` only once the lesson resolves `found`, refusing it before, and logs `PM_CORE-4` on success.
 
 **The stalled-lessons population.** `StalledLessons.population(store)` reads the lessons with a stale claim for the
 `lesson-cleanup` recipe (Store Schemas § Lesson Record, Claim; ADR `core-store/139`): a `present_unreadable` lesson
 with a sidecar entry (the claiming plan unknown, the raw file carried), a claimed `found` or `empty_shell` lesson
 whose claiming plan has ended with that plan, and a lesson whose file presence differs from its listing
-(`deleted_out_of_band` or `untracked`, reported by its own state and never as `absent`). A healthy claim of a live plan
-and an unclaimed lesson are not listed. Every result carries the `StoreResolution` discriminator (`RESOLVED`,
-`ROOT_ABSENT` or `ROOT_UNREADABLE`) so an empty list says whether the store was resolved and scanned.
+(`deleted_out_of_band` or `untracked`, reported by its own state and never as `absent`). A healthy claim of a live
+plan, a claim whose plan status cannot be read (unknown is not ended) and an unclaimed lesson are not listed. Every
+result carries the `StoreResolution` discriminator (`RESOLVED`, `ROOT_ABSENT` or `ROOT_UNREADABLE`) so an empty list
+says whether the store was resolved and scanned.
 
 === Invariants per crash window
 

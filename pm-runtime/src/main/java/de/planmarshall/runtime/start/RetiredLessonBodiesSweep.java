@@ -11,6 +11,8 @@ package de.planmarshall.runtime.start;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,10 +21,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonCodec;
@@ -51,10 +56,14 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
  * <p>
  * The step follows PLAN-CL-29's evidence and list-apply contract (ADR runtime-start/028): {@link #list} and
  * {@link #run} share one selection function, the listing names each removal with the evidence of its recorded
- * retirement, and the run removes exactly what the listing named over the same evidence. Each removal is its own
+ * retirement, and the run removes exactly what the listing named over the same evidence. Before discovering candidates
+ * {@link #run} recovers the journal of the lesson scope under the lesson store lock, so an earlier audit delivery left
+ * for retry neither hides every lesson as unverified nor leaves the owed record undelivered; a journal that cannot be
+ * closed or rolled forward fails the step instead of reporting an empty pass. Each removal is its own
  * journaled transaction under the lesson store lock with one {@code technical_residue_removed} audit record and one
  * {@code PM_RUNTIME-44} log message; the front matter and the file stay in place and the sidecar entry covers the
- * rewritten file.
+ * rewritten file. A removal whose audit record is still owed in the journal fails the step after naming the lesson
+ * removed, and a fault during a commit names that lesson as in flight with its state indeterminate.
  *
  * @since 0.1
  */
@@ -137,22 +146,45 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
         var scope = JournalScope.lessons(base, projectId);
         var store = new LessonStore(scope);
         var cutoff = cutoff(at);
-        var swept = new ArrayList<String>();
-        var skipped = new ArrayList<String>();
+        var progress = new Progress();
         try {
+            recover(scope);
             for (var candidate : candidates(store, cutoff)) {
-                sweepCandidate(store, scope, candidate, cutoff, at, swept, skipped);
+                sweepCandidate(store, scope, candidate, cutoff, at, progress);
             }
-        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException | IllegalStateException e) {
-            return new RecoveryStep.Outcome.Failed("retired lesson bodies not swept: "
-                    + e.getClass().getSimpleName() + ": " + e.getMessage() + "; removed before the fault: "
-                    + swept);
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException | IllegalStateException
+                | InternalFaultException e) {
+            return new RecoveryStep.Outcome.Failed(failure(e, progress));
         }
-        return new RecoveryStep.Outcome.Done(report(swept, skipped));
+        return new RecoveryStep.Outcome.Done(report(progress.swept, progress.skipped));
+    }
+
+    private void recover(JournalScope scope) {
+        try (var lock = lockManager.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            if (JournalRecovery.recover(lock, scope, auditSink) instanceof JournalRecovery.InvariantViolation violation) {
+                throw new IllegalStateException("the journal of the lesson store could not be rolled forward: "
+                        + violation.stores());
+            }
+            if (Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException(
+                        "the journal of the lesson store is left for retry, owed audit records were not delivered");
+            }
+        }
+    }
+
+    private static String failure(RuntimeException fault, Progress progress) {
+        var report = new StringBuilder("retired lesson bodies not swept: ")
+                .append(fault.getClass().getSimpleName()).append(": ").append(fault.getMessage())
+                .append("; removed before the fault: ").append(progress.swept);
+        if (progress.inFlight != null) {
+            report.append("; in flight, state indeterminate: lesson ").append(progress.inFlight);
+        }
+        return report.toString();
     }
 
     private void sweepCandidate(LessonStore store, JournalScope scope, Candidate candidate, Instant cutoff, Instant at,
-            List<String> swept, List<String> skipped) {
+            Progress progress) {
         var lessonId = LessonId.parse(candidate.id()).orElseThrow();
         try (var lock = lockManager.openTransaction()) {
             lock.acquire(scope.lockKey());
@@ -160,7 +192,7 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
             var locked = store.get(transaction, lessonId);
             var selected = select(locked, cutoff);
             if (selected.isEmpty() || !evidence(selected.get()).equals(candidate.evidence())) {
-                skipped.add(candidate.id() + " (kept: evidence changed)");
+                progress.skipped.add(candidate.id() + " (kept: evidence changed)");
                 return;
             }
             var current = (LessonResolution.Found) locked;
@@ -169,9 +201,15 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
                     LessonCodec.encode(new Lesson(frontMatter, "")));
             transaction.owe(AuditEvent.technicalResidueRemoved(RETIRED_LESSON_BODY, candidate.id(),
                     candidate.evidence(), at, transaction.recordId().value()));
+            progress.inFlight = candidate.id();
             transaction.commit();
+            progress.inFlight = null;
             LOGGER.info(INFO.RETIRED_LESSON_BODY_REMOVED, candidate.id(), candidate.evidence());
-            swept.add("lesson " + candidate.id());
+            progress.swept.add("lesson " + candidate.id());
+            if (Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IllegalStateException("the audit record of lesson " + candidate.id()
+                        + " is owed in a journal left for retry");
+            }
         }
     }
 
@@ -220,5 +258,13 @@ public final class RetiredLessonBodiesSweep implements SweepStep, ResidueLister 
 
     /** One selected retired lesson with the evidence of its recorded retirement. */
     private record Selected(LessonId lessonId, Instant retiredAt, Verdict verdict) {
+    }
+
+    /** What a run had removed, skipped and was committing when a fault stopped it. */
+    private static final class Progress {
+
+        private final List<String> swept = new ArrayList<>();
+        private final List<String> skipped = new ArrayList<>();
+        private @Nullable String inFlight;
     }
 }

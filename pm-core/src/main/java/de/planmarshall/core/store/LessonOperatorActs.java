@@ -159,18 +159,22 @@ public class LessonOperatorActs {
     }
 
     /**
-     * Accepts an out-of-band edit of a lesson: shows the path and the recorded and current size and SHA-256,
-     * re-baselines that lesson's entry through {@link ScopeIntegrity#rebaseline} and records the action in the audit
-     * log. A lesson whose file matches its entry, or whose state is no tampered file with a current digest, is
-     * refused and nothing is written.
+     * Accepts an out-of-band edit of a lesson: checks that the file still has the current size and SHA-256 the
+     * operator confirmed, re-baselines that lesson's entry through {@link ScopeIntegrity#rebaseline} with the
+     * {@code lesson_rebaselined} audit record describing the staged bytes, and records the action in the audit log. A
+     * lesson whose file matches its entry, whose state is no tampered file with a current digest, or whose file changed
+     * since the confirmed digest, is refused and nothing is written.
      *
-     * @param transaction the open transaction of the lesson store, which holds the lesson store lock
-     * @param store       the lesson store
-     * @param lessonId    the lesson whose edit is accepted
+     * @param transaction      the open transaction of the lesson store, which holds the lesson store lock
+     * @param store            the lesson store
+     * @param lessonId         the lesson whose edit is accepted
+     * @param confirmedCurrent the current digest the operator confirmed, as the preview showed it; {@code null} when
+     *                         the preview showed no file
      * @return the accepted preview and the resolution after the re-baseline, or the refusal
      * @throws IllegalArgumentException if the transaction belongs to another scope
      */
-    public static Outcome acceptEdit(ScopeTransaction transaction, LessonStore store, LessonId lessonId) {
+    public static Outcome acceptEdit(ScopeTransaction transaction, LessonStore store, LessonId lessonId,
+            @Nullable StoreDigest confirmedCurrent) {
         Objects.requireNonNull(store, "store");
         store.requireOwnScope(transaction);
         Objects.requireNonNull(lessonId, LessonResolution.LESSON_ID);
@@ -179,11 +183,18 @@ public class LessonOperatorActs {
             return new Refused(lessonId, resolution.state(),
                     "the lesson file matches its sidecar entry or has no recorded digest", null);
         }
+        if (!tampered.current().equals(confirmedCurrent)) {
+            return new Refused(lessonId, resolution.state(), "the lesson file changed since the preview", null);
+        }
         var preview = new EditPreview(lessonId, tampered.path(), tampered.recorded(), tampered.current());
-        var verifications = ScopeIntegrity.rebaseline(transaction.lockTransaction(), store.scope(),
-                LessonStore.storePath(lessonId), transaction.auditSink(),
-                write -> AuditEvent.lessonRebaselined(lessonId.value(), store.store(lessonId).toString(),
-                        tampered.recorded(), tampered.current(), write.recordId().value()));
+        var rebaselined = ScopeIntegrity.rebaseline(transaction.lockTransaction(), store.scope(),
+                LessonStore.storePath(lessonId), transaction.auditSink(), confirmedCurrent,
+                (write, current) -> AuditEvent.lessonRebaselined(lessonId.value(), store.store(lessonId).toString(),
+                        tampered.recorded(), current, write.recordId().value()));
+        if (rebaselined.isEmpty()) {
+            return new Refused(lessonId, resolution.state(), "the lesson file changed before the re-baseline", null);
+        }
+        var verifications = rebaselined.get();
         if (verifications.stream().anyMatch(JournalRecovery.InvariantViolation.class::isInstance)) {
             return new Refused(lessonId, resolution.state(), "the journal of the lesson store could not be rolled forward",
                     null);

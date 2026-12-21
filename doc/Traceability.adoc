@@ -4080,9 +4080,9 @@ Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetch
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 
 Implementation (the unreadable-lesson retirement's share: the operator's explicit retirement of a `present_unreadable`
-lesson keeps its original bytes verbatim as the body and marks the minimal valid front matter
-`derived_from_untrusted` true, so the unreadable content is never presented as trusted; the maintenance merge applies
-the same citation rules to the merged lessons): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonOperatorActs.java[LessonOperatorActs],
+lesson keeps its original UTF-8 bytes verbatim as the body, refuses bytes that are not UTF-8, and marks the minimal
+valid front matter `derived_from_untrusted` true, so the unreadable content is never presented as trusted; the
+maintenance merge applies the same citation rules to the merged lessons): link:../pm-core/src/main/java/de/planmarshall/core/store/LessonOperatorActs.java[LessonOperatorActs],
 link:../pm-core/src/main/java/de/planmarshall/core/store/LessonMaintenance.java[LessonMaintenance]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/LessonOperatorActsTest.java[LessonOperatorActsTest],

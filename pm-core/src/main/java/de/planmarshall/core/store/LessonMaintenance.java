@@ -13,10 +13,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import lombok.Builder;
@@ -197,22 +199,26 @@ public class LessonMaintenance {
 
     /**
      * The outcome of one routing run: the records it holds, the records it newly wrote (empty on a no-op or on a
-     * population difference), and the delta of the population between derivation and action, without adopting it.
+     * population difference), the previously recorded records it no longer holds, and the delta of the population
+     * between derivation and action, without adopting it.
      *
-     * @param recorded      the records the run holds, sorted by the duplicate key
-     * @param newlyRecorded the records this run adds or changes; empty on a no-op or a population difference
-     * @param added         the ids the action population has and the derived population lacks
-     * @param removed       the ids the derived population has and the action population lacks
+     * @param recorded       the records the run holds, sorted by the duplicate key and then the lesson id
+     * @param newlyRecorded  the records this run adds or changes; empty on a no-op or a population difference
+     * @param droppedRecords the previously recorded records this run no longer holds; empty on a no-op or a
+     *                       population difference
+     * @param added          the ids the action population has and the derived population lacks
+     * @param removed        the ids the derived population has and the action population lacks
      * @since 0.1
      */
     @Builder
-    public record RoutingRun(List<RoutingRecord> recorded, List<RoutingRecord> newlyRecorded, List<LessonId> added,
-    List<LessonId> removed) {
+    public record RoutingRun(List<RoutingRecord> recorded, List<RoutingRecord> newlyRecorded,
+    List<RoutingRecord> droppedRecords, List<LessonId> added, List<LessonId> removed) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public RoutingRun {
             recorded = List.copyOf(Objects.requireNonNull(recorded, "recorded"));
             newlyRecorded = List.copyOf(Objects.requireNonNull(newlyRecorded, "newlyRecorded"));
+            droppedRecords = List.copyOf(Objects.requireNonNull(droppedRecords, "droppedRecords"));
             added = List.copyOf(Objects.requireNonNull(added, "added"));
             removed = List.copyOf(Objects.requireNonNull(removed, "removed"));
         }
@@ -224,7 +230,7 @@ public class LessonMaintenance {
 
         /** @return whether the run changed nothing */
         public boolean noOp() {
-            return newlyRecorded.isEmpty() && !populationDiffers();
+            return newlyRecorded.isEmpty() && droppedRecords.isEmpty() && !populationDiffers();
         }
     }
 
@@ -341,6 +347,15 @@ public class LessonMaintenance {
         if (lessonId.equals(successor)) {
             throw new IllegalArgumentException("A lesson cannot supersede itself: " + lessonId);
         }
+        var checkedLesson = availability(store, transaction, lessonId);
+        if (checkedLesson.refusal() != null) {
+            return new LessonResolution.Unavailable(lessonId, checkedLesson.refusal(), checkedLesson.claimingPlan());
+        }
+        var checkedSuccessor = availability(store, transaction, successor);
+        if (checkedSuccessor.refusal() != null) {
+            return new LessonResolution.Unavailable(successor, checkedSuccessor.refusal(),
+                    checkedSuccessor.claimingPlan());
+        }
         var retirement = LessonFrontMatter.Retired.builder()
                 .at(now)
                 .by(by)
@@ -432,49 +447,48 @@ public class LessonMaintenance {
         Objects.requireNonNull(derived, "derived");
         Objects.requireNonNull(recorded, "recorded");
         Objects.requireNonNull(action, "action");
-        var derivedByKey = byKey(derived, "derived");
-        var actionByKey = byKey(action, "action");
-        var delta = populationDelta(derivedByKey, actionByKey);
+        var derivedByIdentity = byIdentity(derived, "derived");
+        byIdentity(action, "action");
+        var delta = populationDelta(derived, action);
         if (delta.differs()) {
-            return new RoutingRun(recorded, List.of(), delta.added(), delta.removed());
+            return new RoutingRun(recorded, List.of(), List.of(), delta.added(), delta.removed());
         }
-        var existing = new LinkedHashMap<DuplicateKey, RoutingRecord>();
-        for (var stored : recorded) {
-            existing.put(stored.key(), stored);
-        }
-        SortedMap<DuplicateKey, RoutingRecord> output = new TreeMap<>();
+        var existing = recordedByIdentity(recorded);
+        SortedMap<RoutingIdentity, RoutingRecord> output = new TreeMap<>(IDENTITY_ORDER);
         var newly = new ArrayList<RoutingRecord>();
-        for (var target : derivedByKey.values()) {
+        for (var entry : derivedByIdentity.entrySet()) {
+            var target = entry.getValue();
             var wanted = new RoutingRecord(target.key(), target.lessonId(), target.disposition());
-            var current = existing.get(target.key());
-            output.put(target.key(), wanted);
+            var current = existing.get(entry.getKey());
+            output.put(entry.getKey(), wanted);
             if (!wanted.equals(current)) {
                 newly.add(wanted);
             }
         }
-        var unchanged = output.size() == recorded.size()
-                && recorded.stream().allMatch(stored -> stored.equals(output.get(stored.key())));
-        return new RoutingRun(List.copyOf(output.values()), unchanged ? List.of() : List.copyOf(newly), List.of(),
-                List.of());
+        var dropped = existing.entrySet().stream()
+                .filter(entry -> !output.containsKey(entry.getKey()))
+                .sorted(Map.Entry.comparingByKey(IDENTITY_ORDER))
+                .map(Map.Entry::getValue)
+                .toList();
+        return new RoutingRun(List.copyOf(output.values()), List.copyOf(newly), dropped, List.of(), List.of());
     }
 
-    private static PopulationDelta populationDelta(Map<DuplicateKey, RoutingTarget> derivedByKey,
-            Map<DuplicateKey, RoutingTarget> actionByKey) {
-        var added = new ArrayList<LessonId>();
-        var removed = new ArrayList<LessonId>();
-        for (var entry : actionByKey.entrySet()) {
-            var before = derivedByKey.get(entry.getKey());
-            if (before == null || !before.lessonId().equals(entry.getValue().lessonId())) {
-                added.add(entry.getValue().lessonId());
-            }
-        }
-        for (var entry : derivedByKey.entrySet()) {
-            var after = actionByKey.get(entry.getKey());
-            if (after == null || !after.lessonId().equals(entry.getValue().lessonId())) {
-                removed.add(entry.getValue().lessonId());
-            }
-        }
+    private static PopulationDelta populationDelta(List<RoutingTarget> derived, List<RoutingTarget> action) {
+        var derivedIds = idsOf(derived);
+        var actionIds = idsOf(action);
+        var added = action.stream().map(RoutingTarget::lessonId)
+                .filter(id -> !derivedIds.contains(id)).toList();
+        var removed = derived.stream().map(RoutingTarget::lessonId)
+                .filter(id -> !actionIds.contains(id)).toList();
         return new PopulationDelta(List.copyOf(added), List.copyOf(removed));
+    }
+
+    private static Set<LessonId> idsOf(List<RoutingTarget> targets) {
+        var ids = new HashSet<LessonId>();
+        for (var target : targets) {
+            ids.add(target.lessonId());
+        }
+        return ids;
     }
 
     private static void validateMergeRequest(List<LessonId> ids, LessonId into, String body, List<Source> evidence) {
@@ -496,14 +510,31 @@ public class LessonMaintenance {
         LessonStore.requireLessonReferences(evidence);
     }
 
-    private static Map<DuplicateKey, RoutingTarget> byKey(List<RoutingTarget> targets, String side) {
-        var map = new LinkedHashMap<DuplicateKey, RoutingTarget>();
+    private static Map<RoutingIdentity, RoutingTarget> byIdentity(List<RoutingTarget> targets, String side) {
+        var map = new LinkedHashMap<RoutingIdentity, RoutingTarget>();
+        var lessons = new HashSet<LessonId>();
         for (var target : Objects.requireNonNull(targets, side)) {
             Objects.requireNonNull(target, side);
-            if (map.put(target.key(), target) != null) {
+            if (!lessons.add(target.lessonId())) {
                 throw new IllegalArgumentException(
-                        "The %s population names the duplicate key %s more than once".formatted(side, target.key()));
+                        "The %s population names the lesson %s more than once".formatted(side, target.lessonId()));
             }
+            map.put(new RoutingIdentity(target.key(), target.lessonId()), target);
+        }
+        return map;
+    }
+
+    private static Map<RoutingIdentity, RoutingRecord> recordedByIdentity(List<RoutingRecord> recorded) {
+        var map = new LinkedHashMap<RoutingIdentity, RoutingRecord>();
+        var lessons = new HashSet<LessonId>();
+        for (var stored : recorded) {
+            Objects.requireNonNull(stored, "recorded");
+            if (!lessons.add(stored.lessonId())) {
+                throw new IllegalArgumentException(
+                        "The recorded dispositions name the lesson %s more than once"
+                                .formatted(stored.lessonId()));
+            }
+            map.put(new RoutingIdentity(stored.key(), stored.lessonId()), stored);
         }
         return map;
     }
@@ -544,7 +575,14 @@ public class LessonMaintenance {
     @Nullable String claimingPlan) {
     }
 
-    /** The ids each population holds without the other, keyed on the duplicate key. */
+    private static final Comparator<RoutingIdentity> IDENTITY_ORDER =
+            Comparator.comparing(RoutingIdentity::key).thenComparing(identity -> identity.lessonId().value());
+
+    /** The identity of one recorded disposition: the lesson's duplicate key and its id, so duplicate keys stay distinct. */
+    private record RoutingIdentity(DuplicateKey key, LessonId lessonId) {
+    }
+
+    /** The ids each population holds without the other. */
     private record PopulationDelta(List<LessonId> added, List<LessonId> removed) {
 
         boolean differs() {

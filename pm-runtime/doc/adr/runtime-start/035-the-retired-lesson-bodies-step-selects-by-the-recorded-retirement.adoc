@@ -29,9 +29,14 @@ it must follow the list-apply contract of ADR runtime-start/028.
   body and the unchanged front matter), so the removed lesson resolves `empty_shell`, keeps its digest entry
   consistent through the journaled transaction, and is not selected again on a later pass.
 * `list` and `run` share one selection and report the evidence `retired at <at> (<verdict>)` under the listing kind
-  `retired_lesson_body`. The run re-judges every candidate under the lesson store lock over the same evidence; each
-  removal is its own transaction with one `technical_residue_removed` audit record and one `PM_RUNTIME-44` log record,
-  and a body removed once is reported as done (`retired lesson bodies: none`) on the next pass.
+  `retired_lesson_body`. Before discovering candidates `run` recovers the lesson journal under the lesson store lock,
+  so a journal left by an owed audit record is rolled forward and delivered instead of hiding every lesson as
+  unverified, and an unclosed or invariant journal fails the step rather than reporting an empty pass; `list` remains
+  read-only. The run re-judges every candidate under the lesson store lock over the same evidence; each removal is its
+  own transaction with one `technical_residue_removed` audit record and one `PM_RUNTIME-44` log record. A removal
+  whose audit record remains owed in the journal fails the step after naming the removed lesson, a commit fault names
+  the in-flight lesson as indeterminate, and a body removed once is reported as done (`retired lesson bodies: none`)
+  on the next pass.
 
 == Alternatives Considered
 
@@ -45,8 +50,9 @@ it must follow the list-apply contract of ADR runtime-start/028.
 == Consequences
 
 * `RetiredLessonBodiesSweepTest` pins the boundary both ways, the untouched active, claimed and unreadable lessons,
-  the body-less retired lesson's front matter and digest, the no-op second pass, the audit and log records, and the
-  list-apply equality; `SweepRunTest` and `PeriodicSweepTest` know the new step.
+  the body-less retired lesson's front matter and digest, the no-op second pass, the audit and log records, the
+  journal left by an owed audit record recovered before discovery, the partial-fault report and the list-apply
+  equality; `SweepRunTest` and `PeriodicSweepTest` know the new step.
 * The step shares the `SweepRetention` configuration record and the periodic sweep step list with the other steps.
 
 == Source

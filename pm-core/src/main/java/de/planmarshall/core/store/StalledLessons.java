@@ -9,10 +9,13 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -29,8 +32,9 @@ import org.jspecify.annotations.Nullable;
  * cannot tell from an unreadable file whether a plan holds the claim, and `LessonStore.claims()` reports those ids
  * separately — or a claim of a lesson that resolves {@link LessonResolution.State#FOUND} or
  * {@link LessonResolution.State#EMPTY_SHELL} whose claiming plan has ended (no status, a status of another scope, or a
- * terminal phase). A claimed lesson of a live plan is a healthy claim and is not listed; an unclaimed lesson is not
- * listed either. Each entry
+ * terminal phase). A claimed lesson of a live plan is a healthy claim and is not listed, and a plan status that cannot
+ * be read is unknown rather than ended and is not listed either; an unclaimed lesson is not
+ * listed. Each entry
  * carries the claiming plan where it can be read and the raw file of the lesson; a lesson whose file presence differs
  * from its listing is reported by its own state ({@code deleted_out_of_band} or {@code untracked}) and is never
  * omitted or read as absent.
@@ -125,12 +129,16 @@ public class StalledLessons {
     public static Population population(LessonStore store) {
         Objects.requireNonNull(store, "store");
         Path directory = store.directoryPath();
-        if (!Files.exists(directory)) {
+        try {
+            if (!Files.readAttributes(directory, BasicFileAttributes.class).isDirectory()) {
+                return new Population(List.of(), StoreResolution.ROOT_UNREADABLE,
+                        "the lesson store path is not a directory: " + directory);
+            }
+        } catch (NoSuchFileException absent) {
             return new Population(List.of(), StoreResolution.ROOT_ABSENT, null);
-        }
-        if (!Files.isDirectory(directory)) {
+        } catch (IOException | SecurityException unreadable) {
             return new Population(List.of(), StoreResolution.ROOT_UNREADABLE,
-                    "the lesson store path is not a directory: " + directory);
+                    "the lesson store path cannot be read: " + unreadable.getMessage());
         }
         var entries = new ArrayList<Entry>();
         try {
@@ -197,7 +205,7 @@ public class StalledLessons {
             return current.scopeType() != JournalScopeType.PLAN
                     || WorkflowStatus.TERMINAL_PHASES.contains(current.phase());
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException unreadable) {
-            return true;
+            return false;
         }
     }
 

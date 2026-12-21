@@ -28,8 +28,9 @@ absent.
   terminal phase of `WorkflowStatus.TERMINAL_PHASES`), or a lesson whose file presence differs from its sidecar
   listing — a sidecar record without a file (`deleted_out_of_band`, no raw file) or a file without a sidecar entry
   (`untracked`, the raw file carried) — reported by its own state.
-* A claimed lesson of a live plan is a healthy claim and is not listed; an unclaimed lesson is not listed; nothing is
-  reported as `absent`.
+* A claimed lesson of a live plan is a healthy claim and is not listed; a plan status that cannot be read is unknown
+  rather than ended and its claim is not listed either; an unclaimed lesson is not listed; nothing is reported as
+  `absent`.
 * The `StoreResolution` discriminator accompanies every population: `RESOLVED` when the lesson directory was read and
   scanned, `ROOT_ABSENT` when the directory does not exist, and `ROOT_UNREADABLE` when it exists and cannot be
   scanned; `storeScanned()` answers whether the scan happened. The note field carries the reason when unreadable.
@@ -38,6 +39,8 @@ absent.
 
 * List every `present_unreadable` lesson only and leave ended-plan claims out: dropped; a claim a plan left behind is a
   stale claim the recipe must decide, and the claimant is readable on a found lesson.
+* Treat an unreadable plan status as an ended plan: dropped; an unknown status would offer the operator authority
+  over a live plan's claim, so only an absent, other-scope or terminal status ends the plan.
 * Treat a missing file as `absent` and omit it: dropped; an unlisted deletion hides a lesson the store knows, and the
   specification forbids reading a sidecar-recorded absence as `absent`.
 * Return an empty list with no discriminator: dropped; an absent or unreadable store would be indistinguishable from a
@@ -46,8 +49,8 @@ absent.
 == Consequences
 
 * `StalledLessonsTest` pins the stale claim listing, the healthy and unclaimed exclusions, the ended-plan claim with
-  its plan, the `deleted_out_of_band` and `untracked` states, and the discriminator on an empty resolved and an absent
-  root.
+  its plan, the unreadable plan status kept out, the `deleted_out_of_band` and `untracked` states, and the
+  discriminator on an empty resolved and an absent and unreadable root.
 * The recipe `lesson-cleanup` and its review task remain owed outside; this population is their read model.
 
 == Source

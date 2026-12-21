@@ -1326,12 +1326,16 @@ the record file is deleted, so a failing audit sink leaves the record in place.
 (ADR `runtime-start/035`): a lesson resolved `found` with a verified digest, retired, unclaimed and with a non-blank
 body is selected exactly when its recorded `retired.at` lies before the run instant less
 `retention.retired_lesson_bodies_days`; an active, claimed or unreadable lesson, a lesson whose digest is unverified
-and a lesson at or inside the boundary is kept. The listing names each removal as `retired_lesson_body` with the
-evidence `retired at <at> (<verdict>)`; the run re-judges each candidate under the lesson store lock over the same
-evidence, removes only the body (a blank body, the front matter and the file staying, the digest entry consistent and
-the lesson resolving `empty_shell`), each removal in its own transaction with one `technical_residue_removed` audit
-record and one `PM_RUNTIME-44` log record. A body removed once is not listed or removed again and the next pass
-reports it as done.
+and a lesson at or inside the boundary is kept. Before discovering candidates the run recovers the lesson journal
+under the lesson store lock, so an earlier audit record left for retry is delivered and an unclosed or invariant
+journal fails the step rather than a misleading empty pass; the listing stays read-only. The listing names each
+removal as `retired_lesson_body` with the evidence `retired at <at> (<verdict>)`; the run re-judges each candidate
+under the lesson store lock over the same evidence, removes only the body (a blank body, the front matter and the
+file staying, the digest entry consistent and the lesson resolving `empty_shell`), each removal in its own
+transaction with one `technical_residue_removed` audit record and one `PM_RUNTIME-44` log record. A removal whose
+audit record stays owed in the journal fails the step after naming the lesson; a fault during a commit names that
+lesson as in flight with its state indeterminate. A body removed once is not listed or removed again and the next
+pass reports it as done.
 
 `FilesystemResidueSweep` implements `FILESYSTEM_RESIDUE` (daemon store directories of a write-set digest no longer the
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary

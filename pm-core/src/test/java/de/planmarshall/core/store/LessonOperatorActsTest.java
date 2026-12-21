@@ -169,7 +169,7 @@ class LessonOperatorActsTest {
                     () -> assertEquals(LessonResolution.State.STORE_TAMPERED, locked(LESSON_ID).state(),
                             "the lesson is listed as a breach"),
                     () -> assertTrue(store.unclaimed().isEmpty(), "a tampered lesson is no candidate"));
-            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID));
+            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID, current));
 
             var accepted = assertInstanceOf(Accepted.class, outcome, "the edit is accepted");
             assertAcceptedEdit(accepted, locked(LESSON_ID), editedBody, editedBytes, recorded, current);
@@ -226,12 +226,34 @@ class LessonOperatorActsTest {
         }
 
         @Test
+        @DisplayName("refuses an edit whose file changed since the confirmed digest")
+        void changedSincePreviewRefused() throws Exception {
+            var original = create(LESSON_ID);
+            var originalBytes = Files.readAllBytes(pathOf(LESSON_ID));
+            var editedBytes = LessonCodec.encode(new Lesson(original.frontMatter(), LessonFixtures.body()));
+            Files.write(pathOf(LESSON_ID), editedBytes);
+
+            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID,
+                    StoreDigest.of(originalBytes)));
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the changed edit is refused");
+            assertAll("the changed file refusal",
+                    () -> assertEquals(LessonResolution.State.STORE_TAMPERED, refused.state(),
+                            "the refusal carries the tampered state"),
+                    () -> assertArrayEquals(editedBytes, Files.readAllBytes(pathOf(LESSON_ID)),
+                            "the edited lesson file stays unchanged"),
+                    () -> assertEquals(StoreDigest.of(originalBytes),
+                            DigestSidecar.load(lessons.sidecarFile()).digest(LESSON_ID.fileName()).orElseThrow(),
+                            "the recorded digest is not re-baselined"));
+        }
+
+        @Test
         @DisplayName("refuses a lesson whose file is deleted out of band")
         void missingLessonRefused() throws Exception {
             create(LESSON_ID);
             Files.delete(pathOf(LESSON_ID));
 
-            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID));
+            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID, null));
 
             var refused = assertInstanceOf(Refused.class, outcome, "the missing lesson file is refused");
             assertAll("the missing file refusal",
@@ -247,7 +269,8 @@ class LessonOperatorActsTest {
             create(LESSON_ID);
             var before = Files.readAllBytes(pathOf(LESSON_ID));
 
-            var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID));
+            var outcome = withoutCommit(write ->
+                    LessonOperatorActs.acceptEdit(write, store, LESSON_ID, StoreDigest.of(before)));
 
             assertInstanceOf(Refused.class, outcome, "an unedited lesson is refused");
             assertAll("the refusal",

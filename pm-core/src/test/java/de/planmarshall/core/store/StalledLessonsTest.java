@@ -234,8 +234,8 @@ class StalledLessonsTest {
         }
 
         @Test
-        @DisplayName("treats an unreadable plan status as an ended plan")
-        void unreadablePlanStatusCountsAsEnded() throws Exception {
+        @DisplayName("does not treat an unreadable plan status as an ended plan")
+        void unreadablePlanStatusIsNotListed() throws Exception {
             create(HEALTHY_ID);
             run(write -> store.claim(write, HEALTHY_ID, endedPlan, NOW));
             var statusFile = JournalScope.plan(base, project, endedPlan).resolve("mcp/status.json");
@@ -245,9 +245,10 @@ class StalledLessonsTest {
             var population = StalledLessons.population(store);
 
             assertAll("the unreadable plan status",
-                    () -> assertEquals(1, population.entries().size(), "the claim of the ended plan is listed"),
-                    () -> assertEquals(endedPlan, population.entries().getFirst().claimingPlan(),
-                            "the claiming plan is named"));
+                    () -> assertTrue(population.entries().isEmpty(),
+                            "the claim of an unreadable plan status is not listed"),
+                    () -> assertEquals(StoreResolution.RESOLVED, population.storeResolution(),
+                            "the store scan itself stays resolved"));
         }
 
         @Test

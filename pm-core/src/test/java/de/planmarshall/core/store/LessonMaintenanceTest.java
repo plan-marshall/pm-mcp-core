@@ -327,6 +327,7 @@ class LessonMaintenanceTest {
         @DisplayName("supersede retires with the verdict superseded and into naming the successor")
         void supersede() {
             create(FIRST);
+            create(INTO);
             var reason = LessonFixtures.text();
 
             var outcome = inTransaction(write -> LessonMaintenance.supersede(write, store, FIRST, INTO,
@@ -339,6 +340,29 @@ class LessonMaintenanceTest {
                     () -> assertEquals(INTO, retired.into(), "the successor is named"),
                     () -> assertEquals(actor, retired.by(), "the actor is recorded"),
                     () -> assertEquals(reason, retired.reason(), "the reason is recorded"));
+        }
+
+        @Test
+        @DisplayName("refuses a successor that is absent and leaves the lesson active")
+        void supersedeRefusesMissingSuccessor() throws Exception {
+            create(FIRST);
+            var before = Files.readAllBytes(pathOf(FIRST));
+            var missing = new LessonId("2026-11-02-09-077");
+
+            var outcome = withoutCommit(write -> LessonMaintenance.supersede(write, store, FIRST, missing,
+                    LessonFixtures.text(), actor, NOW));
+
+            var unavailable = assertInstanceOf(Unavailable.class, outcome,
+                    "the missing successor refuses the supersession");
+            assertAll("the missing successor refusal",
+                    () -> assertEquals(missing, unavailable.lessonId(),
+                            "the refusal names the missing successor"),
+                    () -> assertEquals(LessonResolution.Refusal.ABSENT, unavailable.refusal(),
+                            "the refusal names the absent state"),
+                    () -> assertEquals(Status.ACTIVE, read(FIRST).frontMatter().status(),
+                            "the lesson stays active"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(pathOf(FIRST)),
+                            "the retiring lesson file stays unchanged"));
         }
 
         @Test
@@ -443,6 +467,50 @@ class LessonMaintenanceTest {
                     () -> assertTrue(secondRun.noOp(), "the re-run changes nothing"),
                     () -> assertTrue(secondRun.newlyRecorded().isEmpty(), "no disposition is written again"),
                     () -> assertEquals(firstRun.recorded(), secondRun.recorded(), "the records stay as they were"));
+        }
+
+        @Test
+        @DisplayName("keeps one disposition per lesson when two lessons share a duplicate key")
+        void duplicateKeysKeepOneDispositionPerLesson() {
+            create(INTO);
+            create(FIRST);
+            var key = LessonMaintenance.duplicateKey(read(INTO).frontMatter());
+            var derived = List.of(
+                    new RoutingTarget(INTO, key, Disposition.ROUTED),
+                    new RoutingTarget(FIRST, key, Disposition.RECLASSIFIED));
+
+            var firstRun = LessonMaintenance.runRouting(derived, List.of(), derived);
+            var secondRun = LessonMaintenance.runRouting(derived, firstRun.recorded(), derived);
+
+            assertAll("duplicate keys",
+                    () -> assertEquals(2, firstRun.recorded().size(), "both duplicate-key lessons are recorded"),
+                    () -> assertEquals(List.of(INTO, FIRST),
+                            firstRun.recorded().stream().map(RoutingRecord::lessonId).toList(),
+                            "the records are ordered by key then lesson id"),
+                    () -> assertEquals(2, firstRun.newlyRecorded().size(), "both dispositions are newly recorded"),
+                    () -> assertTrue(secondRun.noOp(), "the re-run on unchanged input is a no-op"));
+        }
+
+        @Test
+        @DisplayName("reports a dropped recorded disposition instead of treating it as a no-op")
+        void droppedRecordIsNotANoOp() {
+            create(INTO);
+            create(FIRST);
+            var derived = targets(Disposition.ROUTED, Disposition.RECLASSIFIED);
+            var recorded = LessonMaintenance.runRouting(derived, List.of(), derived).recorded();
+            var into = derived.getFirst();
+
+            var run = LessonMaintenance.runRouting(List.of(into), recorded, List.of(into));
+
+            assertAll("the dropped record",
+                    () -> assertFalse(run.noOp(), "dropping a recorded disposition is not a no-op"),
+                    () -> assertTrue(run.newlyRecorded().isEmpty(), "no disposition is newly recorded"),
+                    () -> assertEquals(1, run.droppedRecords().size(), "the dropped record is reported"),
+                    () -> assertEquals(FIRST, run.droppedRecords().getFirst().lessonId(),
+                            "the dropped record names its lesson"),
+                    () -> assertEquals(List.of(into.key()),
+                            run.recorded().stream().map(RoutingRecord::key).toList(),
+                            "the held records are only the derived ones"));
         }
 
         @Test

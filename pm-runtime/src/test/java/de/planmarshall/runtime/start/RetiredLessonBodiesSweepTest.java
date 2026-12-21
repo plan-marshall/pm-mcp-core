@@ -9,13 +9,16 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,6 +28,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -313,6 +317,7 @@ class RetiredLessonBodiesSweepTest {
                 .reason(Generators.letterStrings(5, 30).next()).coveringClause(null).coveringInput(null)
                 .lessonState(LessonState.FOUND).build();
         LockManager manager = createMock(LockManager.class);
+        expect(manager.openTransaction()).andAnswer(() -> locks.openTransaction());
         expect(manager.openTransaction()).andAnswer(() -> {
             Files.write(pathOf(retired),
                     LessonCodec.encode(new Lesson(lesson.frontMatter().toBuilder().retired(changed).build(),
@@ -337,6 +342,45 @@ class RetiredLessonBodiesSweepTest {
     }
 
     @Test
+    @DisplayName("recovers a journal left by an owed audit record before discovering candidates")
+    void journalLeftByAuditFailureIsRecovered() throws Exception {
+        var retired = createActive();
+        retire(retired, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
+        AuditSink refusing = createMock(AuditSink.class);
+        refusing.append(anyObject(AuditEvent.class));
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("audit refused")));
+        replay(refusing);
+        var failing = new RetiredLessonBodiesSweep(base, locks, refusing, clock,
+                new SweepRetention(90, 5, RETENTION_DAYS, 90));
+
+        var first = failing.run(projectId, now);
+
+        var failed = assertInstanceOf(RecoveryStep.Outcome.Failed.class, first,
+                "the owed audit record fails the step");
+        assertAll("the owed audit failure",
+                () -> assertTrue(failed.reason().contains("audit record of lesson " + retired.value()),
+                        "the failure names the owed audit record"),
+                () -> assertTrue(failed.reason().contains("removed before the fault: [lesson " + retired.value() + "]"),
+                        "the failure names the removed lesson"),
+                () -> assertTrue(Files.exists(lessons.journalFile()), "the journal stays for retry"));
+        Capture<AuditEvent> retryEvents = newCapture(CaptureType.ALL);
+        var retry = new RetiredLessonBodiesSweep(base, locks, AuditSinkDoubles.capturing(retryEvents), clock,
+                new SweepRetention(90, 5, RETENTION_DAYS, 90));
+
+        var second = retry.run(projectId, now);
+
+        var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, second,
+                "the retry recovers the journal and reports done");
+        assertAll("the recovered journal",
+                () -> assertFalse(Files.exists(lessons.journalFile()), "the recovered journal is removed"),
+                () -> assertEquals("retired lesson bodies: none", done.report(),
+                        "the retry finds no body left to remove"),
+                () -> assertTrue(retryEvents.getValues().stream()
+                        .anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())),
+                        "the owed audit record is delivered by the recovery"));
+    }
+
+    @Test
     @DisplayName("reports what was removed before a fault in the middle of the run")
     void partialRemovalFaultReportsWhatWasRemoved() {
         var first = createActive();
@@ -344,6 +388,7 @@ class RetiredLessonBodiesSweepTest {
         var second = createActive();
         retire(second, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
         LockManager manager = createMock(LockManager.class);
+        expect(manager.openTransaction()).andAnswer(() -> locks.openTransaction());
         expect(manager.openTransaction()).andAnswer(() -> locks.openTransaction());
         expect(manager.openTransaction()).andThrow(new IllegalStateException("lock unavailable"));
         replay(manager);
@@ -355,8 +400,10 @@ class RetiredLessonBodiesSweepTest {
         var failed = assertInstanceOf(RecoveryStep.Outcome.Failed.class, outcome,
                 "the lock fault fails the step");
         assertAll("the partial removal",
-                () -> assertTrue(failed.reason().contains("removed before the fault"),
-                        "the failure report names what was removed before the fault"),
+                () -> assertTrue(failed.reason().contains("removed before the fault: [lesson " + first.value() + "]"),
+                        "the failure report names the removed first lesson"),
+                () -> assertFalse(failed.reason().contains(second.value()),
+                        "the unstarted second lesson is not reported removed"),
                 () -> assertInstanceOf(LessonResolution.EmptyShell.class, store.get(first),
                         "the first lesson body is removed"),
                 () -> assertTrue(!found(second).lesson().body().isBlank(),

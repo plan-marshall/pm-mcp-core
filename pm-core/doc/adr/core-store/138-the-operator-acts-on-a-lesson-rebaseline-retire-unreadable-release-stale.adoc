@@ -23,10 +23,12 @@ the recipe review task) lives outside this repository.
 `LessonOperatorActs` carries the three acts as framework-free functions that return a value (`Accepted` or `Refused`)
 and make no state a bare exception; each writes through the caller's transaction of the lesson scope under its lock.
 
-* `acceptEdit` reads the lesson under the lock; only a `store_tampered` lesson with a current digest is accepted. It
+* `acceptEdit` reads the lesson under the lock; only a `store_tampered` lesson with a current digest equal to the
+  digest the operator confirmed is accepted, and a file that changed since the preview refuses without writing. It
   returns the `EditPreview` (path, recorded and current size and SHA-256) and re-baselines the lesson's sidecar entry
-  through `ScopeIntegrity.rebaseline`, then records the audit event `lesson_rebaselined` and the `PM_CORE-2` log
-  record. The breach ends only by this act.
+  through `ScopeIntegrity.rebaseline`, which stages one snapshot and hands its digest to the audit callback; the
+  `lesson_rebaselined` audit event and the `PM_CORE-2` log record therefore describe the bytes actually staged, and a
+  file that changed before that snapshot refuses without writing. The breach ends only by this act.
 * `retireUnreadable` acts only on a `present_unreadable` lesson and refuses every other state. It replaces the
   unparseable front matter by a minimal valid one: `lesson_id` from the file name, `title` and `component` `unknown`,
   `category` `bug`, a `pointer` remedy, provenance `operator_action`, audience `local`, `tool_version` `unknown`,
