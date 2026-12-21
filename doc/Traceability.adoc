@@ -4395,7 +4395,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvalu
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
 link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_pre_merge_review_barrier[Finalize Pipeline Developer Guide § The Pre-Merge Review Barrier],
-link:../pm-core/doc/adr/core-store/136-the-waiver-lookup-computes-the-consumption-line.adoc[ADR core-store/136]
+link:../pm-core/doc/adr/core-store/140-the-waiver-lookup-computes-the-consumption-line.adoc[ADR core-store/140]
 
 [#PM-SEC-4]
 === PM-SEC-4: Local Transport Isolation, Operator-Gated Network Exposure & Stream Hygiene

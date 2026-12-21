@@ -1,4 +1,4 @@
-= ADR core-store 136: The Waiver Lookup Computes the Consumption Line
+= ADR core-store 140: The Waiver Lookup Computes the Consumption Line
 :nofooter:
 
 == Status
