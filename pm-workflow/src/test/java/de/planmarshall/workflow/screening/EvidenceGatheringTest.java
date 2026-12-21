@@ -290,7 +290,7 @@ class EvidenceGatheringTest {
                 () -> assertEquals(Route.RESOLVED, EvidenceGathering.route(List.of(), baseShowsRed),
                         "no failure resolves to the resolved route"),
                 () -> assertFalse(EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, resultsWithSecret, null)
-                        .envelopes().getFirst().message().contains("secret-value"),
+                                .envelopes().getFirst().message().contains("secret-value"),
                         "gathered message secrets are redacted"));
 
         var gatheredWithBase = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseShowsRed);
