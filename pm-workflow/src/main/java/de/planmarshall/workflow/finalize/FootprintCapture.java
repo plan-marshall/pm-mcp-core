@@ -216,12 +216,13 @@ public final class FootprintCapture {
             throw new IllegalArgumentException("The porcelain status is not NUL-terminated");
         }
         var tokens = output.split("\0", -1);
-        for (var index = 0; index < tokens.length; index++) {
+        var index = 0;
+        while (index < tokens.length) {
             var token = tokens[index];
+            if (token.isEmpty() && index == tokens.length - 1) {
+                break;
+            }
             if (token.isEmpty()) {
-                if (index == tokens.length - 1) {
-                    continue;
-                }
                 throw new IllegalArgumentException("The porcelain status holds an empty entry");
             }
             if (token.length() < 4 || token.charAt(2) != ' ') {
@@ -236,24 +237,31 @@ public final class FootprintCapture {
                 throw new IllegalArgumentException("A porcelain v1 entry names no path: " + token);
             }
             if (code.indexOf('R') >= 0 || code.indexOf('C') >= 0) {
-                if (index + 1 >= tokens.length || tokens[index + 1].isEmpty()) {
-                    throw new IllegalArgumentException("A porcelain rename carries its source path: " + token);
-                }
-                entries.add(new StatusEntry(code, path, tokens[++index]));
+                index = addRenameEntry(entries, tokens, index, code, path);
             } else {
                 entries.add(new StatusEntry(code, path, null));
+                index++;
             }
         }
         return entries;
     }
 
+    private static int addRenameEntry(List<StatusEntry> entries, String[] tokens, int index, String code,
+            String path) {
+        if (index + 1 >= tokens.length || tokens[index + 1].isEmpty()) {
+            throw new IllegalArgumentException("A porcelain rename carries its source path: " + tokens[index]);
+        }
+        entries.add(new StatusEntry(code, path, tokens[index + 1]));
+        return index + 2;
+    }
+
     private static boolean validStatus(String code) {
-        if (code.equals("??") || code.equals("!!")) {
+        if ("??".equals(code) || "!!".equals(code)) {
             return true;
         }
         var statuses = " MTADRCU";
         return statuses.indexOf(code.charAt(0)) >= 0 && statuses.indexOf(code.charAt(1)) >= 0
-                && !code.equals("  ");
+                && !"  ".equals(code);
     }
 
     private record StatusEntry(String code, String path, @Nullable String originalPath) {

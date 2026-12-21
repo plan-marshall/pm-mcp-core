@@ -44,10 +44,11 @@ import de.planmarshall.workflow.finalize.FootprintReconciliation.NotDerivableCov
  * {@code not_derivable}, a changed read-only path as unplanned, the autofix paths apart, the per-deliverable results
  * and the indeterminate answer over a state other than measured.
  */
+@SuppressWarnings("java:S5778")
 @DisplayName("Footprint reconciliation")
 class FootprintReconciliationTest {
 
-    private static ReferencesRecord record(List<String> declared, List<String> expected, List<String> conditional,
+    private static ReferencesRecord references(List<String> declared, List<String> expected, List<String> conditional,
             List<String> readOnly, List<String> realized, RealizedState state) {
         return ReferencesRecord.builder()
                 .declaredFiles(declared)
@@ -68,7 +69,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports two equal-sized disjoint sets fully disagreeing in both directions")
     void equalSizedDisjointSetsDisagree() {
-        var references = record(List.of("declared.java"), List.of("expected.java"), List.of(), List.of(),
+        var references = references(List.of("declared.java"), List.of("expected.java"), List.of(), List.of(),
                 List.of("realized.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
@@ -100,7 +101,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("compares the union of the three derived keys with declared and realized files")
     void derivedSetCarriesAllThreeKeys() {
-        var references = record(List.of("a.java", "c.java"), List.of("a.java"), List.of("c.java"),
+        var references = references(List.of("a.java", "c.java"), List.of("a.java"), List.of("c.java"),
                 List.of("r.java"), List.of("a.java", "c.java", "r.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
@@ -123,7 +124,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports modify_shortfall and the coverage populations")
     void modifyShortfallAndCoveragePopulations() {
-        var references = record(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
+        var references = references(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
                 List.of("a.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
@@ -142,7 +143,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports coverage not_derivable when expected_modifications is empty")
     void coverageNotDerivableWhenExpectedIsEmpty() {
-        var references = record(List.of(), List.of(), List.of(), List.of(), List.of("a.java"), measured());
+        var references = references(List.of(), List.of(), List.of(), List.of(), List.of("a.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
@@ -156,7 +157,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports a changed read-only path as unplanned")
     void readOnlyPathChangedIsUnplanned() {
-        var references = record(List.of(), List.of(), List.of(), List.of("read-only.java"),
+        var references = references(List.of(), List.of(), List.of(), List.of("read-only.java"),
                 List.of("read-only.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
@@ -171,7 +172,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports quality_gate_autofix ledger paths apart from unplanned changes")
     void autofixPathsReportedApart() {
-        var references = record(List.of(), List.of(), List.of(), List.of(),
+        var references = references(List.of(), List.of(), List.of(), List.of(),
                 List.of("auto.java", "other.java"), measured());
         var ledgerEntry = ChangeLedgerRecord.builder()
                 .kind(ChangeLedgerRecord.Kind.CHANGE)
@@ -198,7 +199,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("publishes per-deliverable results beside the plan-level figures")
     void perDeliverableResultsBesidePlanLevel() {
-        var references = record(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
+        var references = references(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
                 List.of("a.java"), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(),
@@ -224,7 +225,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports every comparison indeterminate over a state other than measured")
     void indeterminateOverANonMeasuredState() {
-        var references = record(List.of("declared.java"), List.of("expected.java"), List.of("conditional.java"),
+        var references = references(List.of("declared.java"), List.of("expected.java"), List.of("conditional.java"),
                 List.of("read-only.java"), List.of("realized.java"), RealizedState.unresolvedPending());
 
         var result = FootprintReconciliation.reconcile(references, List.of(),

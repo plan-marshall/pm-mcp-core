@@ -197,12 +197,22 @@ public class TaskGraphValidator {
                 dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
             }
         }
+        var ready = readyTasks(indegree);
+        return drainQueue(byId, indegree, dependents, ready);
+    }
+
+    private static PriorityQueue<String> readyTasks(Map<String, Integer> indegree) {
         var ready = new PriorityQueue<String>();
         indegree.forEach((id, degree) -> {
             if (degree == 0) {
                 ready.add(id);
             }
         });
+        return ready;
+    }
+
+    private static List<PlanTaskRecord> drainQueue(Map<String, PlanTaskRecord> byId,
+            Map<String, Integer> indegree, Map<String, List<String>> dependents, PriorityQueue<String> ready) {
         var ordered = new ArrayList<PlanTaskRecord>(byId.size());
         while (!ready.isEmpty()) {
             var id = ready.poll();

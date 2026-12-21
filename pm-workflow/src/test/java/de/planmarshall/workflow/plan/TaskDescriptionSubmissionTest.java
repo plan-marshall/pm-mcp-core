@@ -42,6 +42,7 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * cycle-closing submission.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("Task description submission and method order")
 class TaskDescriptionSubmissionTest {
 

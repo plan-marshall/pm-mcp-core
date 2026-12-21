@@ -108,14 +108,14 @@ public class ReferencesCodec {
     private static final String FIELD_COMMITS_AHEAD = "commits_ahead";
 
     /**
-     * @param record the references record
+     * @param references the references record
      * @return the record as one JSON object, UTF-8 encoded
      */
-    public static byte[] write(ReferencesRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(ReferencesRecord references) {
+        Objects.requireNonNull(references, "references");
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
-            write(generator, record);
+            write(generator, references);
         } catch (IOException e) {
             throw new IllegalStateException("The references record cannot be written", e);
         }
@@ -135,16 +135,16 @@ public class ReferencesCodec {
         return StrictJson.read(file, document, ReferencesRecord.FORMAT_VERSION, ReferencesCodec::readObject);
     }
 
-    private static void write(JsonGenerator generator, ReferencesRecord record) throws IOException {
+    private static void write(JsonGenerator generator, ReferencesRecord references) throws IOException {
         generator.writeStartObject();
         generator.writeNumberField(FIELD_FORMAT_VERSION, ReferencesRecord.FORMAT_VERSION);
-        writeStringArray(generator, FIELD_DECLARED_FILES, record.declaredFiles());
-        writeDerived(generator, record.derivedFiles());
-        writeUnplannedChanges(generator, record.unplannedChanges());
-        writeStringArray(generator, FIELD_REALIZED_FILES, record.realizedFiles());
-        writeRenames(generator, record.realizedRenames());
-        writeRealizedState(generator, record.realizedState());
-        writeCapturedChanges(generator, record.capturedChanges());
+        writeStringArray(generator, FIELD_DECLARED_FILES, references.declaredFiles());
+        writeDerived(generator, references.derivedFiles());
+        writeUnplannedChanges(generator, references.unplannedChanges());
+        writeStringArray(generator, FIELD_REALIZED_FILES, references.realizedFiles());
+        writeRenames(generator, references.realizedRenames());
+        writeRealizedState(generator, references.realizedState());
+        writeCapturedChanges(generator, references.capturedChanges());
         generator.writeEndObject();
     }
 

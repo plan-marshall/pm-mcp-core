@@ -7,6 +7,7 @@ de.planmarshall.core.domain.DomainDescriptor=archGate has no placeholder and nul
 de.planmarshall.core.profile.LoadedProfile=document has no placeholder and null is accepted
 de.planmarshall.core.role.qualification.GradingPlan=previous has no placeholder and null is accepted
 de.planmarshall.core.role.RoleArtifact=recycling has no placeholder and null is accepted
+de.planmarshall.core.spi.validation.TaskDerivation$Planned=deliverable has no placeholder and null is accepted
 de.planmarshall.core.store.DecisionStructure$PartStructure=recommendation has no placeholder and null is accepted
 de.planmarshall.core.store.IntentAcceptance$Context=epic has no placeholder and null is accepted
 de.planmarshall.core.store.LessonFrontMatter$Retired=into has no placeholder and null is accepted

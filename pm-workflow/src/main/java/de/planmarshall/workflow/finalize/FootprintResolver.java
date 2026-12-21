@@ -109,13 +109,13 @@ public final class FootprintResolver {
                         "live worktree present without a head; no fresh capture taken");
             }
             var outcome = FootprintCapture.capture(liveWorktree, baseBranch, head, capturedAt);
-            if (outcome instanceof FootprintCapture.Captured captured) {
-                return new Resolution(Source.LIVE_WORKTREE, captured.capture().realizedFiles(),
-                        captured.capture().realizedRenames(), captured.capture().realizedState(),
-                        "fresh capture from the live worktree");
-            }
-            return new Resolution(Source.UNRESOLVED, List.of(), List.of(), RealizedState.unresolvedPending(),
-                    "live capture failed: " + ((FootprintCapture.Failed) outcome).reason());
+            return switch (outcome) {
+                case FootprintCapture.Captured(FootprintCapture.Capture(var realizedFiles, var realizedRenames,
+                        var realizedState)) -> new Resolution(Source.LIVE_WORKTREE, realizedFiles,
+                        realizedRenames, realizedState, "fresh capture from the live worktree");
+                case FootprintCapture.Failed(var reason) -> new Resolution(Source.UNRESOLVED, List.of(), List.of(),
+                        RealizedState.unresolvedPending(), "live capture failed: " + reason);
+            };
         }
         if (persisted != null) {
             var state = persisted.realizedState();

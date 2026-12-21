@@ -43,6 +43,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
  * control.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("Plan Q-Gate verdict")
 class PlanQGateVerdictTest {
 

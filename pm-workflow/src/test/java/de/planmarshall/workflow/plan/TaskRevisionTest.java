@@ -45,6 +45,7 @@ import de.planmarshall.workflow.envelope.SizeTokenTable;
  * revalidation and the loop-back budget.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("Task revision")
 class TaskRevisionTest {
 

@@ -15,8 +15,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -197,38 +199,59 @@ public class TaskDerivation {
         Objects.requireNonNull(variant, "variant");
         Objects.requireNonNull(skills, "skills");
         Objects.requireNonNull(verification, "verification");
-        var planned = new ArrayList<Planned>();
-        var byDeliverable = new LinkedHashMap<Integer, List<Planned>>();
-        var nextNumber = 1;
+        var planning = new Planning(1);
         for (var deliverable : outline.deliverables()) {
-            var profiles = orderedProfiles(deliverable.profiles(), variant);
-            var paths = declaredPaths(deliverable);
-            var deliverablePlanned = new ArrayList<Planned>();
-            for (var profile : profiles) {
-                var derived = verification.derive(paths);
-                if (derived instanceof Refused refused) {
-                    return new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refused.reason());
-                }
-                var commands = ((Derived) derived).commands();
-                if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
-                    return new Failed("%s: %s declares a verification command but derive-verification returned none"
-                            .formatted("verification_commands_missing", deliverable.number()));
-                }
-                var allCommands = new ArrayList<>(commands);
-                deliverable.verification().forEach(command -> allCommands.add(command.command()));
-                var criteria = deliverable.verification().stream()
-                        .map(OutlineRecord.Verification::criterion).toList();
-                var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
-                        ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
-                        : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
-                        "resolved skills"));
-                var plannedTask = new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
-                        allCommands, criteria, skillsForTask, paths);
-                planned.add(plannedTask);
-                deliverablePlanned.add(plannedTask);
+            var failure = planDeliverable(deliverable, variant, skills, verification, planning);
+            if (failure.isPresent()) {
+                return failure.get();
             }
-            byDeliverable.put(deliverable.number(), deliverablePlanned);
         }
+        return linkAndValidate(planning.byDeliverable);
+    }
+
+    private static Optional<Result> planDeliverable(Deliverable deliverable, MethodVariant variant,
+            SkillResolution skills, VerificationDerivation verification, Planning planning) {
+        var profiles = orderedProfiles(deliverable.profiles(), variant);
+        var paths = declaredPaths(deliverable);
+        var deliverablePlanned = new ArrayList<Planned>();
+        for (var profile : profiles) {
+            var plan = planTask(deliverable, profile, paths, skills, verification, planning.nextId());
+            if (plan instanceof TaskFailed(Result result)) {
+                return Optional.of(result);
+            }
+            if (plan instanceof TaskPlanned(Planned task)) {
+                deliverablePlanned.add(task);
+            }
+        }
+        planning.byDeliverable.put(deliverable.number(), deliverablePlanned);
+        return Optional.empty();
+    }
+
+    private static TaskPlan planTask(Deliverable deliverable, OutlineRecord.Profile profile, List<String> paths,
+            SkillResolution skills, VerificationDerivation verification, String taskId) {
+        var derived = verification.derive(paths);
+        if (derived instanceof Refused(String refusalReason)) {
+            return new TaskFailed(new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refusalReason));
+        }
+        var commands = ((Derived) derived).commands();
+        if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
+            return new TaskFailed(new Failed(
+                    "%s: %s declares a verification command but derive-verification returned none"
+                            .formatted("verification_commands_missing", deliverable.number())));
+        }
+        var allCommands = new ArrayList<>(commands);
+        deliverable.verification().forEach(command -> allCommands.add(command.command()));
+        var criteria = deliverable.verification().stream()
+                .map(OutlineRecord.Verification::criterion).toList();
+        var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
+                ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
+                : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
+                "resolved skills"));
+        return new TaskPlanned(new Planned(taskId, deliverable, profile, List.copyOf(allCommands), criteria,
+                skillsForTask, paths));
+    }
+
+    private static Result linkAndValidate(Map<Integer, List<Planned>> byDeliverable) {
         var tails = new LinkedHashMap<Integer, String>();
         for (var entry : byDeliverable.entrySet()) {
             if (!entry.getValue().isEmpty()) {
@@ -237,31 +260,39 @@ public class TaskDerivation {
         }
         var tasks = new ArrayList<PlanTaskRecord>();
         for (var entry : byDeliverable.entrySet()) {
-            var plannedTasks = entry.getValue();
-            for (var index = 0; index < plannedTasks.size(); index++) {
-                var plannedTask = plannedTasks.get(index);
-                var dependsOn = new ArrayList<String>();
-                if (index > 0) {
-                    dependsOn.add(plannedTasks.get(index - 1).id());
-                } else {
-                    for (var prerequisite : plannedTask.deliverable().depends()) {
-                        var tail = tails.get(prerequisite);
-                        if (tail == null) {
-                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
-                                    + ": deliverable %d depends on %d, which has no derived task"
-                                    .formatted(plannedTask.deliverable().number(), prerequisite));
-                        }
-                        dependsOn.add(tail);
-                    }
-                }
-                tasks.add(toRecord(plannedTask, dependsOn));
+            var failure = appendLinkedTasks(entry.getValue(), tails, tasks);
+            if (failure.isPresent()) {
+                return failure.get();
             }
         }
         var graph = TaskGraphValidator.validate(tasks);
-        if (graph instanceof TaskGraphValidator.Refused refused) {
-            return new Failed(refused.message());
+        if (graph instanceof TaskGraphValidator.Refused(_, _, String message)) {
+            return new Failed(message);
         }
         return new Applied(tasks);
+    }
+
+    private static Optional<Result> appendLinkedTasks(List<Planned> plannedTasks, Map<Integer, String> tails,
+            List<PlanTaskRecord> tasks) {
+        for (var index = 0; index < plannedTasks.size(); index++) {
+            var plannedTask = plannedTasks.get(index);
+            var dependsOn = new ArrayList<String>();
+            if (index > 0) {
+                dependsOn.add(plannedTasks.get(index - 1).id());
+            } else {
+                for (var prerequisite : plannedTask.deliverable().depends()) {
+                    var tail = tails.get(prerequisite);
+                    if (tail == null) {
+                        return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                                + ": deliverable %d depends on %d, which has no derived task"
+                                .formatted(plannedTask.deliverable().number(), prerequisite)));
+                    }
+                    dependsOn.add(tail);
+                }
+            }
+            tasks.add(toRecord(plannedTask, dependsOn));
+        }
+        return Optional.empty();
     }
 
     /**
@@ -321,75 +352,16 @@ public class TaskDerivation {
         if (existing.isEmpty()) {
             return deriveAtEntry(transaction, existing, revised, variant, skills, verification);
         }
-        var existingByDeliverable = new LinkedHashMap<String, List<PlanTaskRecord>>();
-        var removedTasks = new ArrayList<PlanTaskRecord>();
-        var nextNumber = 1;
-        for (var task : existing) {
-            var number = Integer.parseInt(task.taskId().substring("TASK-".length()));
-            nextNumber = Math.max(nextNumber, number + 1);
-        }
-        var outlineNumbers = new LinkedHashSet<Integer>();
-        for (var deliverable : revised.deliverables()) {
-            outlineNumbers.add(deliverable.number());
-        }
-        var kept = new ArrayList<PlanTaskRecord>();
-        for (var task : existing) {
-            if (!outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
-                if (task.status() == PlanTaskRecord.Status.COMPLETED
-                        || task.status() == PlanTaskRecord.Status.INFEASIBLE
-                        || task.status() == PlanTaskRecord.Status.REMOVED) {
-                    kept.add(task);
-                } else {
-                    var removed = removedByOutlineGate(task, now);
-                    kept.add(removed);
-                    removedTasks.add(removed);
-                }
-            } else {
-                kept.add(task);
-                if (task.status() != PlanTaskRecord.Status.REMOVED) {
-                    existingByDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
-                }
-            }
-        }
-        var tails = new LinkedHashMap<Integer, String>();
-        for (var entry : existingByDeliverable.entrySet()) {
-            tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
-        }
+        var planning = new Planning(nextTaskNumber(existing));
+        var state = classifyExisting(existing, revised, now);
+        var tails = initialTails(state.byDeliverable());
         var oldTails = new LinkedHashMap<>(tails);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
-            var presentProfiles = new LinkedHashSet<OutlineRecord.Profile>();
-            for (var task : existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of())) {
-                profileOf(task.profile()).ifPresent(presentProfiles::add);
-            }
-            var missing = orderedProfiles(deliverable.profiles(), variant).stream()
-                    .filter(profile -> !presentProfiles.contains(profile)).toList();
-            var paths = declaredPaths(deliverable);
-            var deliverablePlanned = new ArrayList<Planned>();
-            for (var profile : missing) {
-                var derived = verification.derive(paths);
-                if (derived instanceof Refused refused) {
-                    return new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refused.reason());
-                }
-                var commands = ((Derived) derived).commands();
-                if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
-                    return new Failed("%s: %s declares a verification command but derive-verification returned none"
-                            .formatted("verification_commands_missing", deliverable.number()));
-                }
-                var allCommands = new ArrayList<>(commands);
-                deliverable.verification().forEach(command -> allCommands.add(command.command()));
-                var criteria = deliverable.verification().stream()
-                        .map(OutlineRecord.Verification::criterion).toList();
-                var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
-                        ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
-                        : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
-                        "resolved skills"));
-                deliverablePlanned.add(new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
-                        allCommands, criteria, skillsForTask, paths));
-            }
-            if (!deliverablePlanned.isEmpty()) {
-                createdByDeliverable.put(deliverable.number(), deliverablePlanned);
-                tails.put(deliverable.number(), deliverablePlanned.getLast().id());
+            var failure = planMissingProfiles(deliverable, variant, skills, verification,
+                    state.byDeliverable(), tails, createdByDeliverable, planning);
+            if (failure.isPresent()) {
+                return failure.get();
             }
         }
         var outlineByNumber = new LinkedHashMap<Integer, Deliverable>();
@@ -397,104 +369,268 @@ public class TaskDerivation {
             outlineByNumber.put(deliverable.number(), deliverable);
         }
         var amendedById = new LinkedHashMap<String, PlanTaskRecord>();
-        for (var entry : existingByDeliverable.entrySet()) {
-            var deliverableNumber = parseDeliverable(entry.getKey());
-            var deliverable = outlineByNumber.get(deliverableNumber);
-            if (deliverable == null) {
-                continue;
-            }
-            var gateTask = entry.getValue().stream().filter(task -> !task.status().terminal()).findFirst()
-                    .orElse(null);
-            for (var task : entry.getValue()) {
-                if (task.status().terminal()) {
-                    continue;
-                }
-                var dependsOn = new ArrayList<>(task.dependsOn());
-                var changed = false;
-                for (var prerequisite : deliverable.depends()) {
-                    var oldTail = oldTails.get(prerequisite);
-                    var newTail = tails.get(prerequisite);
-                    if (oldTail == null || newTail == null || oldTail.equals(newTail)) {
-                        continue;
-                    }
-                    var index = dependsOn.indexOf(oldTail);
-                    if (index >= 0) {
-                        if (dependsOn.contains(newTail)) {
-                            dependsOn.remove(index);
-                        } else {
-                            dependsOn.set(index, newTail);
-                        }
-                        changed = true;
-                    }
-                }
-                if (task == gateTask) {
-                    for (var prerequisite : deliverable.depends()) {
-                        var newTail = tails.get(prerequisite);
-                        if (newTail == null) {
-                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
-                                    + ": deliverable %d depends on %d, which has no task"
-                                    .formatted(deliverableNumber, prerequisite));
-                        }
-                        if (!dependsOn.contains(newTail)) {
-                            dependsOn.add(newTail);
-                            changed = true;
-                        }
-                    }
-                }
-                if (changed) {
-                    amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
-                }
+        for (var entry : state.byDeliverable().entrySet()) {
+            var failure = amendDeliverable(entry.getKey(), entry.getValue(), outlineByNumber, oldTails, tails,
+                    amendedById);
+            if (failure.isPresent()) {
+                return failure.get();
             }
         }
         var created = new ArrayList<PlanTaskRecord>();
+        var creationFailure = createTasks(revised, state.byDeliverable(), createdByDeliverable, tails, created);
+        if (creationFailure.isPresent()) {
+            return creationFailure.get();
+        }
+        var finalTasks = mergeTasks(state.kept(), amendedById, created);
+        var graph = TaskGraphValidator.validate(finalTasks);
+        if (graph instanceof TaskGraphValidator.Refused(_, _, var message)) {
+            return new Failed(message);
+        }
+        var stagingFailure = stageLoopBack(transaction, state.removedTasks(), amendedById, finalTasks, created);
+        if (stagingFailure.isPresent()) {
+            return stagingFailure.get();
+        }
+        return new Applied(finalTasks);
+    }
+
+    private static int nextTaskNumber(List<PlanTaskRecord> existing) {
+        var nextNumber = 1;
+        for (var task : existing) {
+            var number = Integer.parseInt(task.taskId().substring("TASK-".length()));
+            nextNumber = Math.max(nextNumber, number + 1);
+        }
+        return nextNumber;
+    }
+
+    private static ExistingState classifyExisting(List<PlanTaskRecord> existing, OutlineRecord revised, Instant now) {
+        var outlineNumbers = new LinkedHashSet<Integer>();
         for (var deliverable : revised.deliverables()) {
-            var deliverablePlanned = createdByDeliverable.get(deliverable.number());
-            if (deliverablePlanned == null) {
-                continue;
-            }
-            var previousId = lastTaskOf(existingByDeliverable.get("D" + deliverable.number())).orElse(null);
-            for (var plannedTask : deliverablePlanned) {
-                var dependsOn = new ArrayList<String>();
-                if (previousId != null) {
-                    dependsOn.add(previousId);
-                } else {
-                    for (var prerequisite : deliverable.depends()) {
-                        var tail = tails.get(prerequisite);
-                        if (tail == null) {
-                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
-                                    + ": deliverable %d depends on %d, which has no task"
-                                    .formatted(deliverable.number(), prerequisite));
-                        }
-                        dependsOn.add(tail);
-                    }
+            outlineNumbers.add(deliverable.number());
+        }
+        var kept = new ArrayList<PlanTaskRecord>();
+        var removed = new ArrayList<PlanTaskRecord>();
+        var byDeliverable = new LinkedHashMap<String, List<PlanTaskRecord>>();
+        for (var task : existing) {
+            if (outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
+                kept.add(task);
+                if (task.status() != PlanTaskRecord.Status.REMOVED) {
+                    byDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
                 }
-                created.add(toRecord(plannedTask, dependsOn));
-                previousId = plannedTask.id();
+            } else {
+                keepDroppedTask(task, now, kept, removed);
             }
         }
+        return new ExistingState(kept, removed, byDeliverable);
+    }
+
+    private static void keepDroppedTask(PlanTaskRecord task, Instant now, List<PlanTaskRecord> kept,
+            List<PlanTaskRecord> removed) {
+        if (task.status().terminal()) {
+            kept.add(task);
+        } else {
+            var removedTask = removedByOutlineGate(task, now);
+            kept.add(removedTask);
+            removed.add(removedTask);
+        }
+    }
+
+    private static Map<Integer, String> initialTails(Map<String, List<PlanTaskRecord>> byDeliverable) {
+        var tails = new LinkedHashMap<Integer, String>();
+        for (var entry : byDeliverable.entrySet()) {
+            tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
+        }
+        return tails;
+    }
+
+    private static Optional<Result> planMissingProfiles(Deliverable deliverable, MethodVariant variant,
+            SkillResolution skills, VerificationDerivation verification,
+            Map<String, List<PlanTaskRecord>> existingByDeliverable, Map<Integer, String> tails,
+            Map<Integer, List<Planned>> createdByDeliverable, Planning planning) {
+        var present = presentProfiles(
+                existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of()));
+        var missing = orderedProfiles(deliverable.profiles(), variant).stream()
+                .filter(profile -> !present.contains(profile)).toList();
+        var paths = declaredPaths(deliverable);
+        var deliverablePlanned = new ArrayList<Planned>();
+        for (var profile : missing) {
+            var plan = planTask(deliverable, profile, paths, skills, verification, planning.nextId());
+            if (plan instanceof TaskFailed(var result)) {
+                return Optional.of(result);
+            }
+            if (plan instanceof TaskPlanned(var task)) {
+                deliverablePlanned.add(task);
+            }
+        }
+        if (!deliverablePlanned.isEmpty()) {
+            createdByDeliverable.put(deliverable.number(), deliverablePlanned);
+            tails.put(deliverable.number(), deliverablePlanned.getLast().id());
+        }
+        return Optional.empty();
+    }
+
+    private static LinkedHashSet<OutlineRecord.Profile> presentProfiles(List<PlanTaskRecord> tasks) {
+        var present = new LinkedHashSet<OutlineRecord.Profile>();
+        for (var task : tasks) {
+            profileOf(task.profile()).ifPresent(present::add);
+        }
+        return present;
+    }
+
+    private static Optional<Result> amendDeliverable(String deliverableId, List<PlanTaskRecord> tasks,
+            Map<Integer, Deliverable> outlineByNumber, Map<Integer, String> oldTails,
+            Map<Integer, String> tails, Map<String, PlanTaskRecord> amendedById) {
+        var deliverableNumber = parseDeliverable(deliverableId);
+        var deliverable = outlineByNumber.get(deliverableNumber);
+        if (deliverable == null) {
+            return Optional.empty();
+        }
+        var gateTask = tasks.stream().filter(task -> !task.status().terminal()).findFirst().orElse(null);
+        for (var task : tasks) {
+            if (task.status().terminal()) {
+                continue;
+            }
+            var dependsOn = new ArrayList<>(task.dependsOn());
+            rewritePrerequisiteTails(dependsOn, deliverable, oldTails, tails);
+            if (task == gateTask) {
+                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverableNumber, tails);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+            }
+            if (!dependsOn.equals(task.dependsOn())) {
+                amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static void rewritePrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
+            Map<Integer, String> oldTails, Map<Integer, String> tails) {
+        for (var prerequisite : deliverable.depends()) {
+            var oldTail = oldTails.get(prerequisite);
+            var newTail = tails.get(prerequisite);
+            if (oldTail == null || newTail == null || oldTail.equals(newTail)) {
+                continue;
+            }
+            var index = dependsOn.indexOf(oldTail);
+            if (index >= 0) {
+                if (dependsOn.contains(newTail)) {
+                    dependsOn.remove(index);
+                } else {
+                    dependsOn.set(index, newTail);
+                }
+            }
+        }
+    }
+
+    private static Optional<Result> appendPrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
+            int deliverableNumber, Map<Integer, String> tails) {
+        for (var prerequisite : deliverable.depends()) {
+            var newTail = tails.get(prerequisite);
+            if (newTail == null) {
+                return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                        + ": deliverable %d depends on %d, which has no task"
+                        .formatted(deliverableNumber, prerequisite)));
+            }
+            if (!dependsOn.contains(newTail)) {
+                dependsOn.add(newTail);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Result> createTasks(OutlineRecord revised,
+            Map<String, List<PlanTaskRecord>> existingByDeliverable,
+            Map<Integer, List<Planned>> createdByDeliverable, Map<Integer, String> tails,
+            List<PlanTaskRecord> created) {
+        for (var deliverable : revised.deliverables()) {
+            var deliverablePlanned = createdByDeliverable.get(deliverable.number());
+            if (deliverablePlanned != null) {
+                var failure = appendCreatedTasks(deliverable, deliverablePlanned,
+                        existingByDeliverable.get("D" + deliverable.number()), tails, created);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Result> appendCreatedTasks(Deliverable deliverable, List<Planned> plannedTasks,
+            @Nullable List<PlanTaskRecord> existingTasks, Map<Integer, String> tails,
+            List<PlanTaskRecord> created) {
+        var previousId = lastTaskOf(existingTasks).orElse(null);
+        for (var plannedTask : plannedTasks) {
+            var dependsOn = new ArrayList<String>();
+            if (previousId != null) {
+                dependsOn.add(previousId);
+            } else {
+                var failure = appendPrerequisiteTails(dependsOn, deliverable, deliverable.number(), tails);
+                if (failure.isPresent()) {
+                    return failure;
+                }
+            }
+            created.add(toRecord(plannedTask, dependsOn));
+            previousId = plannedTask.id();
+        }
+        return Optional.empty();
+    }
+
+    private static List<PlanTaskRecord> mergeTasks(List<PlanTaskRecord> kept,
+            Map<String, PlanTaskRecord> amendedById, List<PlanTaskRecord> created) {
         var finalTasks = new ArrayList<PlanTaskRecord>();
         for (var task : kept) {
             finalTasks.add(amendedById.getOrDefault(task.taskId(), task));
         }
         finalTasks.addAll(created);
-        var graph = TaskGraphValidator.validate(finalTasks);
-        if (graph instanceof TaskGraphValidator.Refused refused) {
-            return new Failed(refused.message());
-        }
+        return finalTasks;
+    }
+
+    private static Optional<Result> stageLoopBack(ScopeTransaction transaction, List<PlanTaskRecord> removedTasks,
+            Map<String, PlanTaskRecord> amendedById, List<PlanTaskRecord> finalTasks,
+            List<PlanTaskRecord> created) {
         for (var removed : removedTasks) {
             transaction.replace(PlanTaskWriter.storePath(removed.taskId()), PlanTaskCodec.write(removed));
         }
         for (var amended : amendedById.values()) {
             transaction.replace(PlanTaskWriter.storePath(amended.taskId()), PlanTaskCodec.write(amended));
         }
-        if (!created.isEmpty()) {
-            var withoutCreated = finalTasks.stream().filter(task -> !created.contains(task)).toList();
-            var written = PlanTaskWriter.writeBatch(transaction, withoutCreated, created);
-            if (written instanceof TaskGraphValidator.Refused refused) {
-                return new Failed(refused.message());
-            }
+        if (created.isEmpty()) {
+            return Optional.empty();
         }
-        return new Applied(finalTasks);
+        var withoutCreated = finalTasks.stream().filter(task -> !created.contains(task)).toList();
+        var written = PlanTaskWriter.writeBatch(transaction, withoutCreated, created);
+        if (written instanceof TaskGraphValidator.Refused(_, _, var message)) {
+            return Optional.of(new Failed(message));
+        }
+        return Optional.empty();
+    }
+
+    private record ExistingState(List<PlanTaskRecord> kept, List<PlanTaskRecord> removedTasks,
+    Map<String, List<PlanTaskRecord>> byDeliverable) {
+    }
+
+    private sealed interface TaskPlan permits TaskPlanned, TaskFailed {
+    }
+
+    private record TaskPlanned(Planned task) implements TaskPlan {
+    }
+
+    private record TaskFailed(Result result) implements TaskPlan {
+    }
+
+    private static final class Planning {
+
+        private int nextNumber;
+        private final Map<Integer, List<Planned>> byDeliverable = new LinkedHashMap<>();
+
+        private Planning(int nextNumber) {
+            this.nextNumber = nextNumber;
+        }
+
+        private String nextId() {
+            return "TASK-%03d".formatted(nextNumber++);
+        }
     }
 
     private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn) {
@@ -617,53 +753,8 @@ public class TaskDerivation {
                 .build();
     }
 
-    private static final class Planned {
-
-        private final String id;
-        private final Deliverable deliverable;
-        private final OutlineRecord.Profile profile;
-        private final List<String> commands;
-        private final List<String> criteria;
-        private final List<String> skills;
-        private final List<String> paths;
-
-        private Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile, List<String> commands,
-                List<String> criteria, List<String> skills, List<String> paths) {
-            this.id = id;
-            this.deliverable = deliverable;
-            this.profile = profile;
-            this.commands = commands;
-            this.criteria = criteria;
-            this.skills = skills;
-            this.paths = paths;
-        }
-
-        private String id() {
-            return id;
-        }
-
-        private Deliverable deliverable() {
-            return deliverable;
-        }
-
-        private OutlineRecord.Profile profile() {
-            return profile;
-        }
-
-        private List<String> commands() {
-            return commands;
-        }
-
-        private List<String> criteria() {
-            return criteria;
-        }
-
-        private List<String> skills() {
-            return skills;
-        }
-
-        private List<String> paths() {
-            return paths;
-        }
+    @Builder
+    private record Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile,
+    List<String> commands, List<String> criteria, List<String> skills, List<String> paths) {
     }
 }

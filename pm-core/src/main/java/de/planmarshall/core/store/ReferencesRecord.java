@@ -70,8 +70,7 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
 
     private static <T> List<T> copy(List<T> values, String name) {
         Objects.requireNonNull(values, name);
-        var copy = List.copyOf(values.stream().map(value -> Objects.requireNonNull(value, name)).toList());
-        return copy;
+        return List.copyOf(values.stream().map(value -> Objects.requireNonNull(value, name)).toList());
     }
 
     /**
@@ -185,7 +184,7 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
     public record UnplannedChange(String path, Provenance provenance, @Nullable String taskId,
     @Nullable Integer loopBackIteration, Phase phase, Instant recordedAt) {
 
-        private static final Pattern TASK_ID = Pattern.compile("^TASK-[0-9]{3,}$");
+        private static final Pattern TASK_ID = Pattern.compile("^TASK-\\d{3,}$");
 
         /**
          * @throws NullPointerException     if a required value is {@code null}
@@ -254,6 +253,14 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
          */
         public RealizedState {
             Objects.requireNonNull(state, "state");
+            validateBaseAndHead(state, baseRef, baseCommitsBehind, head);
+            var present = sizePresence(head, filesTotal, insertionsTotal, deletionsTotal);
+            validateSize(state, present, filesTotal, insertionsTotal, deletionsTotal);
+            validateCause(state, cause);
+        }
+
+        private static void validateBaseAndHead(State state, @Nullable String baseRef,
+                @Nullable Integer baseCommitsBehind, @Nullable String head) {
             if (baseRef != null && !FULL_SHA.matcher(baseRef).matches()) {
                 throw new IllegalArgumentException("The base_ref is no full commit name: " + baseRef);
             }
@@ -267,8 +274,16 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
             if (head != null && state != State.MEASURED) {
                 throw new IllegalArgumentException("The head is null unless the state is measured");
             }
-            var present = (head == null ? 0 : 1) + (filesTotal == null ? 0 : 1)
+        }
+
+        private static int sizePresence(@Nullable String head, @Nullable Integer filesTotal,
+                @Nullable Integer insertionsTotal, @Nullable Integer deletionsTotal) {
+            return (head == null ? 0 : 1) + (filesTotal == null ? 0 : 1)
                     + (insertionsTotal == null ? 0 : 1) + (deletionsTotal == null ? 0 : 1);
+        }
+
+        private static void validateSize(State state, int present, @Nullable Integer filesTotal,
+                @Nullable Integer insertionsTotal, @Nullable Integer deletionsTotal) {
             if (present != 0 && present != 4) {
                 throw new IllegalArgumentException("A size is whole or absent");
             }
@@ -278,6 +293,9 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
             if (negative(filesTotal) || negative(insertionsTotal) || negative(deletionsTotal)) {
                 throw new IllegalArgumentException("A size total must not be negative");
             }
+        }
+
+        private static void validateCause(State state, @Nullable Cause cause) {
             if ((state == State.UNRESOLVED) != (cause != null)) {
                 throw new IllegalArgumentException(
                         "The cause pending is set exactly in the unresolved state");

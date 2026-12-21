@@ -40,6 +40,7 @@ import de.planmarshall.core.store.ReferencesRecord.State;
  * {@link WorktreeGitRead}: a rename contributing both paths and its pair, the union of the diff and the status,
  * the unresolved/pending capture without a worktree, and a failed git read that is never measured.
  */
+@SuppressWarnings("java:S5778")
 @DisplayName("Footprint capture")
 class FootprintCaptureTest {
 
@@ -47,7 +48,7 @@ class FootprintCaptureTest {
     private static final String BASE_REF = "b".repeat(40);
     private static final Instant AT = Instant.parse("2026-12-21T10:15:30Z");
 
-    private static WorktreeGitRead port(String diffStatus, List<DiffEntry> diff, String porcelain, String numstat,
+    private static WorktreeGitRead port(List<DiffEntry> diff, String porcelain, String numstat,
             Result<String> mergeBase) {
         WorktreeGitRead git = createMock(WorktreeGitRead.class);
         expect(git.mergeBase("main")).andReturn(mergeBase);
@@ -64,7 +65,7 @@ class FootprintCaptureTest {
     @Test
     @DisplayName("a rename contributes both paths and the rename pair")
     void renameContributesBothPathsAndPair() {
-        var git = port("", List.of(new DiffEntry('R', "new.java", "old.java")), "", "1\t0\tnew.java\n",
+        var git = port(List.of(new DiffEntry('R', "new.java", "old.java")), "", "1\t0\tnew.java\n",
                 Result.of(BASE_REF));
 
         var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
@@ -90,7 +91,7 @@ class FootprintCaptureTest {
     @DisplayName("realized_files is the union of the diff and the status")
     void unionOfDiffAndStatus() {
         var status = " M b.java\0?? c.java\0R  new.java\0old.java\0";
-        var git = port("", List.of(new DiffEntry('A', "a.java", null), new DiffEntry('M', "b.java", null)),
+        var git = port(List.of(new DiffEntry('A', "a.java", null), new DiffEntry('M', "b.java", null)),
                 status, "1\t0\ta.java\n", Result.of(BASE_REF));
 
         var capture = assertInstanceOf(FootprintCapture.Captured.class,
@@ -119,7 +120,7 @@ class FootprintCaptureTest {
     @Test
     @DisplayName("a failed git read is never measured")
     void failedGitReadIsNeverMeasured() {
-        var git = port("", List.of(), "", "", Result.failed("git executable missing"));
+        var git = port(List.of(), "", "", Result.failed("git executable missing"));
 
         var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
 
@@ -183,7 +184,7 @@ class FootprintCaptureTest {
     @ValueSource(strings = {"bad", "ZZ file\0", " M file", "?? \0"})
     @DisplayName("a malformed porcelain status read is a failed capture")
     void malformedPorcelainIsFailed(String porcelain) {
-        var git = port("", List.of(), porcelain, "", Result.of(BASE_REF));
+        var git = port(List.of(), porcelain, "", Result.of(BASE_REF));
 
         var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
 
@@ -208,7 +209,7 @@ class FootprintCaptureTest {
     @Test
     @DisplayName("a malformed numstat read and an invalid head are failed captures")
     void malformedNumstatAndHeadAreFailed() {
-        var numstat = FootprintCapture.capture(port("", List.of(), "", "not a numstat line", Result.of(BASE_REF)),
+        var numstat = FootprintCapture.capture(port(List.of(), "", "not a numstat line", Result.of(BASE_REF)),
                 "main", HEAD, AT);
         WorktreeGitRead git = createMock(WorktreeGitRead.class);
         replay(git);
@@ -216,7 +217,7 @@ class FootprintCaptureTest {
 
         var baseNumstat = "2147483647\t0\tx\n2147483647\t0\tx\n";
         var overflow = FootprintCapture.capture(
-                port("", List.of(), "", baseNumstat, Result.of(BASE_REF)), "main", HEAD, AT);
+                port(List.of(), "", baseNumstat, Result.of(BASE_REF)), "main", HEAD, AT);
         assertAll("The malformed inputs",
                 () -> assertInstanceOf(FootprintCapture.Failed.class, numstat,
                         "Malformed numstat is a failure"),

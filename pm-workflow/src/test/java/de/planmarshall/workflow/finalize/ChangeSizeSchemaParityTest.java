@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,7 @@ import de.planmarshall.core.store.ReferencesRecord.State;
  * measured size fills the typed state with matching types, and every unmeasured state writes null to all four.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("ChangeSize and the references schema")
 class ChangeSizeSchemaParityTest {
 

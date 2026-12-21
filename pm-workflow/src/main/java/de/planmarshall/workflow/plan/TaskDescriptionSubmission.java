@@ -10,7 +10,7 @@
 package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,6 +19,7 @@ import java.util.Objects;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.CostSize;
@@ -55,6 +56,8 @@ public final class TaskDescriptionSubmission {
 
     /** The detail of a refused submission whose link arguments or task order do not fit. */
     public static final String INVALID_LINK_ARGS = "invalid_link_args";
+
+    private static final String TASKS = "tasks";
 
     /**
      * One submitted task description of the {@code plan.describe-tasks} task.
@@ -110,7 +113,7 @@ public final class TaskDescriptionSubmission {
          */
         public TaskOrder {
             Objects.requireNonNull(boundVariant, "boundVariant");
-            tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+            tasks = List.copyOf(Objects.requireNonNull(tasks, TASKS));
             order = List.copyOf(Objects.requireNonNull(order, "order"));
             pruned = List.copyOf(Objects.requireNonNull(pruned, "pruned"));
         }
@@ -133,7 +136,7 @@ public final class TaskDescriptionSubmission {
          * @throws NullPointerException if a value is {@code null}
          */
         public Described {
-            tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+            tasks = List.copyOf(Objects.requireNonNull(tasks, TASKS));
             Objects.requireNonNull(outcome, "outcome");
         }
     }
@@ -194,31 +197,15 @@ public final class TaskDescriptionSubmission {
     }
 
     private static List<PlanTaskRecord> orderDeliverable(List<PlanTaskRecord> tasks, boolean testingFirst) {
-        var byProfile = new HashMap<PlanTaskRecord.Profile, PlanTaskRecord>();
+        var byProfile = new EnumMap<PlanTaskRecord.Profile, PlanTaskRecord>(PlanTaskRecord.Profile.class);
         for (var task : tasks) {
             byProfile.putIfAbsent(task.profile(), task);
         }
-        var ordered = new ArrayList<PlanTaskRecord>();
         var implementation = byProfile.get(PlanTaskRecord.Profile.IMPLEMENTATION);
         var moduleTesting = byProfile.get(PlanTaskRecord.Profile.MODULE_TESTING);
-        if (implementation != null || moduleTesting != null) {
-            if (testingFirst) {
-                if (moduleTesting != null) {
-                    ordered.add(moduleTesting);
-                }
-                if (implementation != null) {
-                    ordered.add(implementation);
-                }
-            } else {
-                if (implementation != null) {
-                    ordered.add(implementation);
-                }
-                if (moduleTesting != null) {
-                    ordered.add(moduleTesting);
-                }
-            }
-        }
         var verification = byProfile.get(PlanTaskRecord.Profile.VERIFICATION);
+        var ordered = new ArrayList<PlanTaskRecord>();
+        ordered.addAll(testingOrder(implementation, moduleTesting, testingFirst));
         for (var task : tasks) {
             if (task != implementation && task != moduleTesting && task != verification) {
                 ordered.add(task);
@@ -228,6 +215,25 @@ public final class TaskDescriptionSubmission {
             ordered.add(verification);
         }
         return ordered;
+    }
+
+    private static List<PlanTaskRecord> testingOrder(@Nullable PlanTaskRecord implementation,
+            @Nullable PlanTaskRecord moduleTesting, boolean testingFirst) {
+        var ordered = new ArrayList<PlanTaskRecord>();
+        if (testingFirst) {
+            addIfPresent(ordered, moduleTesting);
+            addIfPresent(ordered, implementation);
+        } else {
+            addIfPresent(ordered, implementation);
+            addIfPresent(ordered, moduleTesting);
+        }
+        return ordered;
+    }
+
+    private static void addIfPresent(List<PlanTaskRecord> ordered, @Nullable PlanTaskRecord task) {
+        if (task != null) {
+            ordered.add(task);
+        }
     }
 
     /**
@@ -342,6 +348,6 @@ public final class TaskDescriptionSubmission {
      * @return the tasks, unchanged until the seam lands
      */
     static List<PlanTaskRecord> verifyAndPack(List<PlanTaskRecord> tasks) {
-        return List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+        return List.copyOf(Objects.requireNonNull(tasks, TASKS));
     }
 }

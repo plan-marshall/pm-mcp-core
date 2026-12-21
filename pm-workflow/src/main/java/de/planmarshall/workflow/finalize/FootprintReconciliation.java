@@ -41,6 +41,8 @@ import de.planmarshall.core.store.ReferencesRecord.State;
 @UtilityClass
 public final class FootprintReconciliation {
 
+    private static final String STATE = "state";
+
     /**
      * The expected files one deliverable contributes, for its per-deliverable result.
      *
@@ -84,7 +86,7 @@ public final class FootprintReconciliation {
          * @throws NullPointerException if the state is {@code null}
          */
         public Indeterminate {
-            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(state, STATE);
         }
     }
 
@@ -123,7 +125,7 @@ public final class FootprintReconciliation {
          * @throws NullPointerException if the state is {@code null}
          */
         public IndeterminateComparison {
-            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(state, STATE);
         }
     }
 
@@ -174,7 +176,7 @@ public final class FootprintReconciliation {
          * @throws NullPointerException if the state is {@code null}
          */
         public IndeterminateCoverage {
-            Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(state, STATE);
         }
     }
 
@@ -319,8 +321,8 @@ public final class FootprintReconciliation {
                 .build();
     }
 
-    private static Comparison compare(Set<String> first, Set<String> second) {
-        return new MeasuredComparison(difference(first, second), difference(second, first));
+    private static Comparison compare(Set<String> left, Set<String> right) {
+        return new MeasuredComparison(difference(left, right), difference(right, left));
     }
 
     private static Coverage coverage(Set<String> expected, Set<String> realized) {
@@ -336,9 +338,9 @@ public final class FootprintReconciliation {
         return new MeasuredCoverage(expected.size(), present, (double) present / expected.size());
     }
 
-    private static Set<String> difference(Set<String> first, Set<String> second) {
-        var difference = new LinkedHashSet<>(first);
-        difference.removeAll(second);
+    private static Set<String> difference(Set<String> included, Set<String> excluded) {
+        var difference = new LinkedHashSet<>(included);
+        difference.removeAll(excluded);
         return difference;
     }
 

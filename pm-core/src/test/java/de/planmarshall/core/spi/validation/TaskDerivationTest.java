@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -72,6 +71,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * refused graph and the dropped deliverable, and the derivation dry-run in {@link OutlineValidator}.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("Task derivation and dry-run")
 class TaskDerivationTest {
 
@@ -105,10 +105,6 @@ class TaskDerivationTest {
                 "plan-" + CoreGenerators.lowerCaseWords(2, 10).next());
         Files.createDirectories(scope.journalFile().getParent());
         Files.createDirectories(scope.resolve(PlanTaskWriter.TASKS_DIRECTORY));
-    }
-
-    private static String gloss(int number) {
-        return "Changes the deliverable " + number + " " + Generators.letterStrings(5, 15).next();
     }
 
     private static Deliverable deliverable(int number, String gloss, List<Integer> depends,
@@ -581,8 +577,8 @@ class TaskDerivationTest {
                     () -> assertEquals(List.of("TASK-003"), dependent.dependsOn(),
                             "The retained dependent follows the new tail"),
                     () -> assertEquals(dependent, PlanTaskCodec.read(
-                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
-                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                                    scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                                    bytes(PlanTaskWriter.storePath("TASK-002"))),
                             "The amended dependent is persisted"));
         }
 
@@ -622,8 +618,8 @@ class TaskDerivationTest {
                     () -> assertEquals(List.of("TASK-001"), dependent.dependsOn(),
                             "The retained dependent now follows its prerequisite tail"),
                     () -> assertEquals(dependent, PlanTaskCodec.read(
-                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
-                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                                    scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                                    bytes(PlanTaskWriter.storePath("TASK-002"))),
                             "The amended dependent is persisted"));
         }
 

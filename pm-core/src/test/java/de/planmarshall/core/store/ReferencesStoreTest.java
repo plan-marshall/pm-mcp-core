@@ -41,6 +41,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * callers, and the realized capture that leaves the declared and derived members unchanged.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("References store")
 class ReferencesStoreTest {
 
@@ -56,7 +57,6 @@ class ReferencesStoreTest {
     void setUp() throws IOException {
         locks = new RecordingLockManager();
         clock = Clock.fixed(Instant.parse("2026-12-21T10:15:30Z"), ZoneOffset.UTC);
-        AuditSink audit = createNiceMock(AuditSink.class);
         scope = JournalScope.plan(base, "project-" + CoreGenerators.lowerCaseWords(2, 10).next(),
                 "plan-" + CoreGenerators.lowerCaseWords(2, 10).next());
         Files.createDirectories(scope.journalFile().getParent());
@@ -79,7 +79,7 @@ class ReferencesStoreTest {
         return createNiceMock(AuditSink.class);
     }
 
-    private ReferencesRecord record(List<String> declared) {
+    private ReferencesRecord references(List<String> declared) {
         return ReferencesRecord.builder()
                 .declaredFiles(declared)
                 .derivedFiles(Derived.empty())
@@ -92,10 +92,10 @@ class ReferencesStoreTest {
     }
 
     private ReferencesRecord seed(List<String> declared) {
-        var written = inTransaction(write -> store.write(write, record(declared),
+        var written = inTransaction(write -> store.write(write, references(declared),
                 ReferencesStore.GateState.BEFORE_OUTLINE_GATE));
         return assertInstanceOf(ReferencesStore.Written.class, written, "The seed write should be accepted")
-                .record();
+                .references();
     }
 
     @Test
@@ -113,10 +113,10 @@ class ReferencesStoreTest {
     void refusesDeclaredChangeAfterGate() {
         seed(List.of("a.java"));
 
-        var refused = inTransaction(write -> store.write(write, record(List.of("a.java", "b.java")),
+        var refused = inTransaction(write -> store.write(write, references(List.of("a.java", "b.java")),
                 ReferencesStore.GateState.AFTER_OUTLINE_GATE));
         var accepted = inTransaction(write -> store.write(write,
-                guideWith(record(List.of("a.java")), List.of("realized.java")),
+                guideWith(references(List.of("a.java")), List.of("realized.java")),
                 ReferencesStore.GateState.AFTER_OUTLINE_GATE));
 
         assertAll("The declared-file refusal",
@@ -129,8 +129,8 @@ class ReferencesStoreTest {
                         "A write keeping declared files is accepted"));
     }
 
-    private static ReferencesRecord guideWith(ReferencesRecord record, List<String> realizedFiles) {
-        return record.withRealized(realizedFiles, List.of(), record.realizedState());
+    private static ReferencesRecord guideWith(ReferencesRecord references, List<String> realizedFiles) {
+        return references.withRealized(realizedFiles, List.of(), references.realizedState());
     }
 
     @Test
@@ -138,9 +138,9 @@ class ReferencesStoreTest {
     void acceptsBothRederiveCallers() {
         seed(List.of("a.java"));
 
-        var replan = inTransaction(write -> store.rederiveDeclaredFiles(write, record(List.of("a.java", "b.java")),
+        var replan = inTransaction(write -> store.rederiveDeclaredFiles(write, references(List.of("a.java", "b.java")),
                 ReferencesStore.RederiveOrigin.REPLAN_APPLY));
-        var regate = inTransaction(write -> store.rederiveDeclaredFiles(write, record(List.of("c.java")),
+        var regate = inTransaction(write -> store.rederiveDeclaredFiles(write, references(List.of("c.java")),
                 ReferencesStore.RederiveOrigin.REGATE_AFTER_LOOP_BACK));
 
         assertAll("The re-derive entry",

@@ -64,16 +64,16 @@ public final class ReferencesStore {
     /**
      * The accepted write.
      *
-     * @param record the record as written
+     * @param references the record as written
      * @since 0.1
      */
-    public record Written(ReferencesRecord record) implements WriteResult {
+    public record Written(ReferencesRecord references) implements WriteResult {
 
         /**
          * @throws NullPointerException if the record is {@code null}
          */
         public Written {
-            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(references, "references");
         }
     }
 

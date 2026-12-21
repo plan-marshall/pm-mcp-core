@@ -160,6 +160,18 @@ public final class OutlineValidator implements ContentValidator {
         Objects.requireNonNull(outline, "outline");
         Objects.requireNonNull(intent, "intent");
         var violations = new ArrayList<ContentViolation>();
+        var covered = satisfiesViolations(outline, intent, violations);
+        addCoverageViolations(intent, covered, violations);
+        for (var deliverable : outline.deliverables()) {
+            violations.addAll(downstreamGuards(outline, intent, deliverable));
+            violations.addAll(readOnlyScope(deliverable));
+        }
+        validateDerivation(outline, violations);
+        return List.copyOf(violations);
+    }
+
+    private static HashSet<String> satisfiesViolations(OutlineRecord outline, IntentRecord intent,
+            List<ContentViolation> violations) {
         var covered = new HashSet<String>();
         for (var deliverable : outline.deliverables()) {
             if (deliverable.satisfies().isEmpty()) {
@@ -176,32 +188,36 @@ public final class OutlineValidator implements ContentValidator {
                 covered.add(entry);
             }
         }
+        return covered;
+    }
+
+    private static void addCoverageViolations(IntentRecord intent, HashSet<String> covered,
+            List<ContentViolation> violations) {
         for (var criterion : intent.criteria()) {
             if (!covered.contains(criterion.id())) {
                 violations.add(new ContentViolation(RULE_SATISFIES_UNCOVERED, 0,
                         "the criterion '%s' is named by no deliverable".formatted(criterion.id())));
             }
         }
-        for (var deliverable : outline.deliverables()) {
-            violations.addAll(downstreamGuards(outline, intent, deliverable));
-            violations.addAll(readOnlyScope(deliverable));
+    }
+
+    private void validateDerivation(OutlineRecord outline, List<ContentViolation> violations) {
+        if (methodVariant == null || skillResolution == null || verificationDerivation == null) {
+            return;
         }
-        if (methodVariant != null && skillResolution != null && verificationDerivation != null) {
-            var derivation = TaskDerivation.derive(outline, methodVariant, skillResolution, verificationDerivation);
-            switch (derivation) {
-                case TaskDerivation.Applied _ -> {
-                    // the outline is derivable
-                }
-                case TaskDerivation.Failed failed -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
-                        "the outline cannot be derived: " + failed.reason()));
-                case TaskDerivation.PreconditionUnmet unmet -> violations.add(new ContentViolation(
-                        RULE_TASK_DERIVATION, 0, "the outline cannot be derived: precondition_unmet aspect=%s reason=%s"
-                        .formatted(unmet.aspect(), unmet.reason())));
-                case TaskDerivation.Unchanged _ -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
-                        "the outline dry-run writes nothing and is never unchanged"));
+        var derivation = TaskDerivation.derive(outline, methodVariant, skillResolution, verificationDerivation);
+        switch (derivation) {
+            case TaskDerivation.Applied _ -> {
+                // the outline is derivable
             }
+            case TaskDerivation.Failed(var reason) -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
+                    "the outline cannot be derived: " + reason));
+            case TaskDerivation.PreconditionUnmet(var aspect, var reason) -> violations.add(new ContentViolation(
+                    RULE_TASK_DERIVATION, 0, "the outline cannot be derived: precondition_unmet aspect=%s reason=%s"
+                    .formatted(aspect, reason)));
+            case TaskDerivation.Unchanged _ -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
+                    "the outline dry-run writes nothing and is never unchanged"));
         }
-        return List.copyOf(violations);
     }
 
     /**

@@ -46,6 +46,7 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
  * git; only this test runs the {@code git} job whose output a caller would hand over.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("ChangeSize")
 class ChangeSizeTest {
 

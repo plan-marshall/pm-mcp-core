@@ -49,6 +49,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * already holds, and an amendment through the writer that is refused without writing anything.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("Task graph validator and writer")
 class TaskGraphValidatorTest {
 

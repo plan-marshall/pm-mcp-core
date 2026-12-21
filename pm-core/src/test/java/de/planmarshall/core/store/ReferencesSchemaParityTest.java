@@ -45,6 +45,7 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * nested objects' member orders.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("References schema parity")
 class ReferencesSchemaParityTest {
 
@@ -135,7 +136,6 @@ class ReferencesSchemaParityTest {
     void enumsMatchSchema() {
         var document = SchemaParity.document(ReferencesCodec.write(fullRecord()));
         var realized = SchemaParity.object(document.get("realized_state"));
-        var unplanned = SchemaParity.object(SchemaParity.array(document.get("unplanned_changes")).getFirst());
         var realizedProperties = SchemaParity.object(
                 SchemaParity.member(schema(), "realized_state").get("properties"));
         var unplannedProperties = SchemaParity.object(

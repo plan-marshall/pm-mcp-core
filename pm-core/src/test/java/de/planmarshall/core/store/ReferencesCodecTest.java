@@ -52,6 +52,7 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * derivation of declared and derived files from an outline.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("References record and codec")
 class ReferencesCodecTest {
 
@@ -106,8 +107,8 @@ class ReferencesCodecTest {
                 .build();
     }
 
-    private static void assertPassesSchema(ReferencesRecord record) {
-        var document = ReferencesCodec.write(record);
+    private static void assertPassesSchema(ReferencesRecord references) {
+        var document = ReferencesCodec.write(references);
         var violations = SchemaValidation.validate(
                 SchemaValidation.compile(SchemaResource.text(SCHEMA)),
                 new String(document, StandardCharsets.UTF_8));
@@ -117,25 +118,25 @@ class ReferencesCodecTest {
     @Test
     @DisplayName("round-trips the full record and passes the schema")
     void fullRecordRoundTrip() {
-        var record = fullRecord();
+        var references = fullRecord();
 
-        var document = ReferencesCodec.write(record);
+        var document = ReferencesCodec.write(references);
 
         assertAll("The full record",
-                () -> assertEquals(record, ReferencesCodec.read(FILE, document),
+                () -> assertEquals(references, ReferencesCodec.read(FILE, document),
                         "The full record round-trips through the codec"),
-                () -> assertPassesSchema(record));
+                () -> assertPassesSchema(references));
     }
 
     @Test
     @DisplayName("round-trips the minimal record with the required members")
     void minimalRecordRoundTrip() {
-        var record = minimalRecord();
+        var references = minimalRecord();
 
         assertAll("The minimal record",
-                () -> assertEquals(record, ReferencesCodec.read(FILE, ReferencesCodec.write(record)),
+                () -> assertEquals(references, ReferencesCodec.read(FILE, ReferencesCodec.write(references)),
                         "The minimal record round-trips"),
-                () -> assertPassesSchema(record));
+                () -> assertPassesSchema(references));
     }
 
     @Test
@@ -144,17 +145,17 @@ class ReferencesCodecTest {
         var change = UnplannedChange.builder()
                 .path(path()).provenance(Provenance.FINALIZE).taskId(null).loopBackIteration(null)
                 .phase(Phase.PHASE_6_FINALIZE).recordedAt(AT).build();
-        var record = ReferencesRecord.builder()
+        var references = ReferencesRecord.builder()
                 .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of(change))
                 .realizedFiles(List.of()).realizedRenames(List.of())
                 .realizedState(RealizedState.notCaptured()).capturedChanges(null).build();
 
-        var document = ReferencesCodec.write(record);
+        var document = ReferencesCodec.write(references);
 
         assertAll("The nullable unplanned members",
-                () -> assertEquals(record, ReferencesCodec.read(FILE, document),
+                () -> assertEquals(references, ReferencesCodec.read(FILE, document),
                         "The null task id and loop-back iteration round-trip"),
-                () -> assertPassesSchema(record));
+                () -> assertPassesSchema(references));
     }
 
     @Test
@@ -270,15 +271,15 @@ class ReferencesCodecTest {
     @Test
     @DisplayName("writes the initial not_captured record")
     void initialRecordIsNotCaptured() {
-        var record = ReferencesRecord.initial(null, List.of());
+        var references = ReferencesRecord.initial(null, List.of());
 
         assertAll("The initial record",
-                () -> assertEquals(State.NOT_CAPTURED, record.realizedState().state(),
+                () -> assertEquals(State.NOT_CAPTURED, references.realizedState().state(),
                         "The initial state is not_captured"),
-                () -> assertNull(record.realizedState().cause(), "The state carries no cause"),
-                () -> assertTrue(record.declaredFiles().isEmpty(), "The declared files are empty"),
-                () -> assertNull(record.capturedChanges(), "No captured changes are carried"),
-                () -> assertPassesSchema(record));
+                () -> assertNull(references.realizedState().cause(), "The state carries no cause"),
+                () -> assertTrue(references.declaredFiles().isEmpty(), "The declared files are empty"),
+                () -> assertNull(references.capturedChanges(), "No captured changes are carried"),
+                () -> assertPassesSchema(references));
     }
 
     @Test

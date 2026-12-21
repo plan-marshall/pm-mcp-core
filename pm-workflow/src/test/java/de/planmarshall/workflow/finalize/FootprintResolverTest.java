@@ -38,6 +38,7 @@ import de.planmarshall.core.store.ReferencesRecord.State;
  * of the references record when the worktree is gone, and {@code unresolved} with cause {@code pending} when neither
  * exists; a failed live capture is never measured.
  */
+@SuppressWarnings("java:S5778")
 @DisplayName("Footprint resolver")
 class FootprintResolverTest {
 
