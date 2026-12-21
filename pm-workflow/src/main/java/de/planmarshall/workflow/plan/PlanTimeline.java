@@ -248,8 +248,7 @@ public final class PlanTimeline {
     private static long seqOf(String identity, Map<Long, String> used) {
         for (var salt = 0; ; salt++) {
             var seq = digestSeq(salt == 0 ? identity : identity + "#" + salt);
-            if (seq != 0 && !used.containsKey(seq)) {
-                used.put(seq, identity);
+            if (seq != 0 && used.putIfAbsent(seq, identity) == null) {
                 return seq;
             }
         }

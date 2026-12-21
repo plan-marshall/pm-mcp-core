@@ -360,7 +360,7 @@ class BuildEgressTest {
                 entered.countDown();
                 try {
                     release.await(5, TimeUnit.SECONDS);
-                } catch (InterruptedException failure) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }
