@@ -359,6 +359,10 @@ List<Step> steps) {
         }
         dependsOn = dependencies(dependsOn);
         derivationDependsOn = dependencies(derivationDependsOn);
+        if (!dependsOn.containsAll(derivationDependsOn)) {
+            throw new IllegalArgumentException(
+                    "Every derivation dependency must be one of the task's dependencies");
+        }
         boolean terminalWithDisposition = status == Status.INFEASIBLE || status == Status.REMOVED;
         if (terminalWithDisposition != (disposition != null)) {
             throw new IllegalArgumentException(

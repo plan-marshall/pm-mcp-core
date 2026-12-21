@@ -90,7 +90,7 @@ class PlanTaskRecordTest {
 
     private static PlanTaskRecord fullRecord() {
         return base("TASK-001", "D1", Status.PENDING)
-                .dependsOn(List.of())
+                .dependsOn(List.of("TASK-002"))
                 .derivationDependsOn(List.of("TASK-002"))
                 .disposition(null)
                 .costSize(CostSize.M)
@@ -195,6 +195,18 @@ class PlanTaskRecordTest {
                 assertTrue(violations.isEmpty(),
                         "The " + status.wireName() + " record passes its schema");
             }
+        }
+
+        @Test
+        @DisplayName("refuses a derivation dependency that is not an effective dependency")
+        void refusesDerivationDependencyOutsideDependsOn() {
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> base("TASK-001", "D1", Status.PENDING).dependsOn(List.of())
+                            .derivationDependsOn(List.of("TASK-002")).build(),
+                    "A derivation dependency must be an effective dependency");
+
+            assertTrue(refusal.getMessage().contains("derivation dependency"),
+                    "The refusal names the derivation dependency");
         }
 
         @Test

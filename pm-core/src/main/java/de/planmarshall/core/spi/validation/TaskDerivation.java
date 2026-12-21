@@ -477,36 +477,64 @@ public class TaskDerivation {
 
     private static List<ChainItem> revisedSequence(Deliverable deliverable, List<PlanTaskRecord> existingTasks,
             List<Planned> plannedTasks, MethodVariant variant) {
+        var profiles = mergedProfiles(deliverable, existingTasks);
+        var existingByProfile = existingByProfile(existingTasks);
+        var plannedByProfile = plannedByProfile(plannedTasks);
+        var sequence = new ArrayList<ChainItem>();
+        var included = new LinkedHashSet<String>();
+        for (var profile : orderedProfiles(profiles, variant)) {
+            addProfileItem(sequence, included, profile, existingByProfile, plannedByProfile);
+        }
+        appendRemaining(sequence, included, existingTasks, plannedTasks);
+        return sequence;
+    }
+
+    private static List<OutlineRecord.Profile> mergedProfiles(Deliverable deliverable,
+            List<PlanTaskRecord> existingTasks) {
         var profiles = new ArrayList<>(deliverable.profiles());
-        var existingByProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
         for (var task : existingTasks) {
             var profile = profileOf(task.profile());
-            if (profile.isPresent()) {
-                if (!profiles.contains(profile.get())) {
-                    profiles.add(profile.get());
-                }
-                existingByProfile.putIfAbsent(profile.get(), task);
+            if (profile.isPresent() && !profiles.contains(profile.get())) {
+                profiles.add(profile.get());
             }
         }
+        return profiles;
+    }
+
+    private static Map<OutlineRecord.Profile, PlanTaskRecord> existingByProfile(List<PlanTaskRecord> existingTasks) {
+        var existingByProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
+        for (var task : existingTasks) {
+            profileOf(task.profile()).ifPresent(profile -> existingByProfile.putIfAbsent(profile, task));
+        }
+        return existingByProfile;
+    }
+
+    private static Map<OutlineRecord.Profile, Planned> plannedByProfile(List<Planned> plannedTasks) {
         var plannedByProfile = new LinkedHashMap<OutlineRecord.Profile, Planned>();
         for (var planned : plannedTasks) {
             plannedByProfile.put(planned.profile(), planned);
         }
-        var sequence = new ArrayList<ChainItem>();
-        var included = new LinkedHashSet<String>();
-        for (var profile : orderedProfiles(profiles, variant)) {
-            var existing = existingByProfile.get(profile);
-            if (existing != null) {
-                sequence.add(new ExistingItem(existing));
-                included.add(existing.taskId());
-            } else {
-                var planned = plannedByProfile.get(profile);
-                if (planned != null) {
-                    sequence.add(new PlannedItem(planned));
-                    included.add(planned.id());
-                }
-            }
+        return plannedByProfile;
+    }
+
+    private static void addProfileItem(List<ChainItem> sequence, LinkedHashSet<String> included,
+            OutlineRecord.Profile profile, Map<OutlineRecord.Profile, PlanTaskRecord> existingByProfile,
+            Map<OutlineRecord.Profile, Planned> plannedByProfile) {
+        var existing = existingByProfile.get(profile);
+        if (existing != null) {
+            sequence.add(new ExistingItem(existing));
+            included.add(existing.taskId());
+            return;
         }
+        var planned = plannedByProfile.get(profile);
+        if (planned != null) {
+            sequence.add(new PlannedItem(planned));
+            included.add(planned.id());
+        }
+    }
+
+    private static void appendRemaining(List<ChainItem> sequence, LinkedHashSet<String> included,
+            List<PlanTaskRecord> existingTasks, List<Planned> plannedTasks) {
         for (var task : existingTasks) {
             if (included.add(task.taskId())) {
                 sequence.add(new ExistingItem(task));
@@ -517,7 +545,6 @@ public class TaskDerivation {
                 sequence.add(new PlannedItem(planned));
             }
         }
-        return sequence;
     }
 
     private static List<PlanTaskRecord> mergeTasks(List<PlanTaskRecord> kept,
