@@ -272,7 +272,7 @@ class LiveCorrectionsTest {
 
     @Test
     @DisplayName("a plan counted in both plans and archive counts once")
-    void duplicatePlanAcrossLocationsCountsOnce() throws IOException {
+    void duplicatePlanAcrossLocationsCountsOnce() throws Exception {
         var project = base.resolve("projects/project-a");
         writeLog(project.resolve("plans/plan-shared/decision-log.jsonl"),
                 List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided")));
@@ -290,7 +290,7 @@ class LiveCorrectionsTest {
 
     @Test
     @DisplayName("a refused line or an unreadable log marks the project log incomplete")
-    void incompleteProjectLogMarked() throws IOException {
+    void incompleteProjectLogMarked() throws Exception {
         var project = base.resolve("projects/project-a");
         var refusedFile = project.resolve("plans/plan-refused/decision-log.jsonl");
         Files.createDirectories(refusedFile.getParent());

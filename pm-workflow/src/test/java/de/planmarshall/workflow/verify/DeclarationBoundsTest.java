@@ -213,7 +213,7 @@ class DeclarationBoundsTest {
 
             assertAll("The shipped decision table passes the compiled bounds",
                     () -> assertEquals(Set.copyOf(DecisionDeclaration.DECISION_KINDS), unit.decisions().keySet(),
-                            "the fixture declares exactly the authoritative decision kinds"),
+                            "the fixture declares exactly the kind set"),
                     () -> assertEquals(List.of(), DeclarationBounds.check(unit),
                             "the shipped declarations have no finding"),
                     () -> DecisionDeclaration.DECISION_KINDS.forEach(kind -> {

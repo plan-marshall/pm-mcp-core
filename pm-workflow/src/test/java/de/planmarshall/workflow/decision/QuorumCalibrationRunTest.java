@@ -391,7 +391,7 @@ class QuorumCalibrationRunTest {
                         "the recorded vote keeps the corpus choice"),
                 () -> assertEquals(0, BigDecimal.ZERO.compareTo(calibrationRecord.falseAutoShare()),
                         "the answer is not a false automatic decision"),
-                () -> assertEquals(1, calibrationRecord.itemsGraded(), "the item is graded"));
+                () -> assertEquals(1, calibrationRecord.itemsGraded(), "the item counts as graded"));
         verify(corpus);
         verify(harness);
     }

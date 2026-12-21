@@ -489,7 +489,7 @@ public class QuorumCalibrationRun {
     }
 
     private record SubmittedVote(Optional<CalibrationHarness.Submitted> submitted, Optional<TokenTotal> totalTokens,
-            Optional<Long> durationMs) {
+    Optional<Long> durationMs) {
     }
 
     private record CorpusChoice(String key, String choice) {

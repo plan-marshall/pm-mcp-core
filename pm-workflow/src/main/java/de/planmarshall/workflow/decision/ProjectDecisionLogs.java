@@ -22,7 +22,6 @@ import java.util.Set;
 import java.util.function.Function;
 
 import de.planmarshall.core.store.DecisionLog;
-import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
