@@ -1,0 +1,101 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import lombok.experimental.UtilityClass;
+
+/**
+ * The writer of the plan-task records {@code tasks/TASK-NNN.json} through the plan's transaction, guarded by
+ * {@link TaskGraphValidator} before any task file is written.
+ * <p>
+ * A batch creates the derived tasks and an amendment replaces one existing task; both check the complete graph of
+ * the plan's existing tasks and the written ones first, and a refused graph stages nothing. The codec
+ * {@link PlanTaskCodec} remains the one strict reader and writer of the record; this type stages its bytes as
+ * replace targets of the caller's {@link ScopeTransaction}.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class PlanTaskWriter {
+
+    /** The relative path of one task record below the plan's path base. */
+    public static final String TASKS_DIRECTORY = "tasks";
+
+    /**
+     * @param taskId the task id, {@code TASK-NNN}
+     * @return the store path of its record, relative to the plan's path base
+     */
+    public static String storePath(String taskId) {
+        return TASKS_DIRECTORY + "/" + Objects.requireNonNull(taskId, "taskId") + ".json";
+    }
+
+    /**
+     * Checks the complete graph and stages the created tasks when it is accepted.
+     *
+     * @param transaction the open transaction of the plan scope
+     * @param existing    the plan's existing tasks
+     * @param created     the tasks to create
+     * @return the graph check's result; on a refusal nothing is staged
+     * @throws NullPointerException     if an argument or a task is {@code null}
+     * @throws IllegalArgumentException if a task id occurs twice
+     */
+    public static TaskGraphValidator.Result writeBatch(ScopeTransaction transaction,
+            List<PlanTaskRecord> existing, List<PlanTaskRecord> created) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(existing, "existing");
+        Objects.requireNonNull(created, "created");
+        var combined = new ArrayList<>(existing);
+        combined.addAll(created);
+        var result = TaskGraphValidator.validate(combined);
+        if (result instanceof TaskGraphValidator.Accepted) {
+            for (var task : created) {
+                transaction.replace(storePath(task.taskId()), PlanTaskCodec.write(task));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Checks the complete graph with one existing task replaced and stages the amendment when it is accepted.
+     *
+     * @param transaction the open transaction of the plan scope
+     * @param existing    the plan's existing tasks
+     * @param amended     the amended record of one existing task
+     * @return the graph check's result; on a refusal nothing is staged
+     * @throws NullPointerException     if an argument or a task is {@code null}
+     * @throws IllegalArgumentException if the amended task is no task of the plan or a task id occurs twice
+     */
+    public static TaskGraphValidator.Result amend(ScopeTransaction transaction,
+            List<PlanTaskRecord> existing, PlanTaskRecord amended) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(existing, "existing");
+        Objects.requireNonNull(amended, "amended");
+        var combined = new LinkedHashMap<String, PlanTaskRecord>();
+        for (var task : existing) {
+            Objects.requireNonNull(task, "task");
+            if (combined.putIfAbsent(task.taskId(), task) != null) {
+                throw new IllegalArgumentException("The task id occurs twice: " + task.taskId());
+            }
+        }
+        if (!combined.containsKey(amended.taskId())) {
+            throw new IllegalArgumentException("The amended task is no task of the plan: " + amended.taskId());
+        }
+        combined.put(amended.taskId(), amended);
+        var result = TaskGraphValidator.validate(new ArrayList<>(combined.values()));
+        if (result instanceof TaskGraphValidator.Accepted) {
+            transaction.replace(storePath(amended.taskId()), PlanTaskCodec.write(amended));
+        }
+        return result;
+    }
+}
