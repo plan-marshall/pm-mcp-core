@@ -14,7 +14,7 @@ The specification sections named are the single statement of what each task buil
 
 . *Room for Chat before answering* in `decision.answer` and the decision-log record: § Delivery to the Operator, _Chat before answering_.
 
-Left out: the chat, its routing and its rules (link:chat.adoc[`chat`]); the quorum (link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]); the client side (`pm-mcp-clients` / `decision-contract`).
+Left out: the chat, its routing and its rules (link:chat.adoc[`chat`]); the quorum (`decision-quorum-and-calibration`); the client side (`pm-mcp-clients` / `decision-contract`).
 
 == Trace
 

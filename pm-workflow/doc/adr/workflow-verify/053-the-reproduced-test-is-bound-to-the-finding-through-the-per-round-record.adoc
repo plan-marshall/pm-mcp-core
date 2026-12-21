@@ -1,0 +1,45 @@
+= ADR 053: The Reproduced Test Is Bound to the Finding Through the Per-Round Record
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+`SecurityCalibration.effectiveEvidenceLevel` lifted a `test_reproduced` claim when the model-named
+`reproduced_test` was an exact string in the cited build job's `failedTests`. A model that can read the red job's
+failed-test list could copy an unrelated failing test's name and keep a blocker or critical severity
+(PLAN-CL-96 landing L3-1). The per-round record `WorkflowStatus.PolicyCounter.rounds` (PLAN-CL-41 deliverable 5) carries
+the findings a remediation round's fix task carried and its fix commit.
+
+== Decision
+
+`SecurityCalibration.calibrate` takes the policy counter's round records beside the plan's build jobs, and
+`effectiveEvidenceLevel` returns `test_reproduced` only when the cited job failed the named test AND a `RoundRecord`
+carries the finding's id and a non-null `fixCommit`. A model-named test that merely appears in the red job's failed
+tests, carried by no round record, records `reasoned` and the reasoned cap lowers its severity. The positive control
+binds the finding through a round record and keeps `test_reproduced`.
+
+== Alternatives Considered
+
+1. *Keep the job failed-test containment check alone.*
+_Rejected_: it is the L3-1 hole; a model can copy any failing test name from the red job.
+2. *Bind only to the finding's evidence ref.*
+_Rejected_: the ref already names the job, not the fix round that carried the finding.
+
+== Consequences
+
+A new finding carries no round record until a round's fix task carried it; its reproduced-test claim is reasoned; a
+finding carried by a landed round is bound to its fix commit through the same record that feed `PLAN-CL-85` and the
+security history.
+
+== Source
+
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#security-audit-calibration[Phase Workflows § Security Audit Calibration]
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
+* PLAN-CL-96 landing L3-1; PLAN-CL-41 deliverable 6.

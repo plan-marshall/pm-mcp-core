@@ -1,0 +1,93 @@
+---
+name: remediation.ci-failure
+description: A unit written for the invariant and remediation contract tests.
+type: subworkflow
+icon: remediation.ci
+entry: remediate
+exit: resolved
+exit: waived
+exit: exhausted
+exit: fix_requested
+input: retry_budget
+input_type: int[0..5]
+input: fix_budget
+input_type: int[0..5]
+input: actions
+input_type: list<enum[retry|fix|loop_back]>
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The CI-failure remediation unit with the full template, written for the invariant and remediation contract tests,
+# never copied from the product. It declares all four domain outcomes of the specification table.
+workflow remediation.ci-failure version 1 format 1
+scope subworkflow
+entry remediate -> remediation-ci.gather
+
+state remediation-ci.gather
+    composite_job test.gather
+        findings -> remediation-ci.budget-check
+        clean -> remediation-ci.resolved
+        all_waived -> remediation-ci.waived
+
+state remediation-ci.budget-check
+    auto remediation.check-budgets
+        budget_left -> remediation-ci.decide
+        exhausted_wait -> remediation-ci.exhausted
+        exhausted -> remediation-ci.exhausted
+
+state remediation-ci.decide
+    auto remediation.offer-actions
+        choice -> remediation-ci.choose
+        none -> remediation-ci.exhausted
+
+state remediation-ci.choose
+    job llm remediation-decision role decider
+        retry -> remediation-ci.rerun
+        fix -> remediation-ci.apply-fix
+        loop_back -> remediation-ci.fix-requested
+        request_waiver -> remediation-ci.waiver-wait
+        infeasible -> remediation-ci.conservative
+        lost -> remediation-ci.conservative
+
+state remediation-ci.conservative
+    auto test.conservative
+        retry -> remediation-ci.rerun
+        give_up -> remediation-ci.exhausted
+
+state remediation-ci.rerun
+    job test.build
+        succeeded -> remediation-ci.await-ci
+        failed -> remediation-ci.gather
+        cancelled -> remediation-ci.gather
+
+state remediation-ci.apply-fix
+    job llm change role fixer
+        approved -> remediation-ci.commit-fix
+        lost -> remediation-ci.conservative
+
+state remediation-ci.commit-fix
+    call git.commit_and_push(message_mode = interactive, push_mode = push)
+        done -> remediation-ci.budget-check
+        stepped_out -> remediation-ci.budget-check
+
+state remediation-ci.await-ci
+    composite_job test.gather
+        clean -> remediation-ci.resolved
+        findings -> remediation-ci.gather
+        all_waived -> remediation-ci.resolved
+
+state remediation-ci.waiver-wait
+    composite_job test.waiver-wait
+        waived -> remediation-ci.waived
+        raised -> remediation-ci.budget-check
+        declined -> remediation-ci.exhausted
+        cancelled -> remediation-ci.exhausted
+
+state remediation-ci.resolved terminal resolved success
+
+state remediation-ci.waived terminal waived success
+
+state remediation-ci.exhausted terminal exhausted failure
+
+state remediation-ci.fix-requested terminal fix_requested unsettled

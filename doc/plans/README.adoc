@@ -117,7 +117,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 
 |link:process-and-overview.adoc[`process-and-overview`]
-|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources — built in this repository by PLAN-CL-23 and PLAN-CL-24; the package stays `open` with the remainder named there and in link:owed-outside.adoc[`owed-outside`]: the routes, transport, event catalogue types and machine-wide `needs-operator` list (`plan-marshall-mcp` / `pm-mcp-clients`), the `credential` and `bundle_drift` producers and the cleanup due-check and engine wiring (`plan-marshall-mcp`), the client renderings (`pm-mcp-clients`) and the `roadmap.adoc:706` correction (`plan-marshall-documentation`)
+|The plan's process, what needs the operator, running work and the overview, the events per scope, the plan's timeline, and ended work as resources — built in this repository by PLAN-CL-23 and PLAN-CL-24; PLAN-CL-99 corrected the workspace setup count once per project, the paused-plan contribution and the reset sequence; the package stays `open` with the remainder named there and in link:owed-outside.adoc[`owed-outside`]: the routes, transport, event catalogue types and machine-wide `needs-operator` list (`plan-marshall-mcp` / `pm-mcp-clients`), the `credential` and `bundle_drift` producers and the cleanup due-check and engine wiring (`plan-marshall-mcp`), the client renderings (`pm-mcp-clients`) and the `roadmap.adoc:706` correction (`plan-marshall-documentation`)
 |`open`
 |`phase-sub-workflows` (the plan's history)
 |Milestones 7 and 10; the client work of `pm-mcp-clients`
@@ -308,14 +308,14 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |
 |Milestone 6
 
-|link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]
+|`decision-quorum-and-calibration`
 |The decision declarations and the adjudication unit `adjudicate.decisions` with the shipped quorum roles, the decision rule and its record, and the quorum calibration with its records and shipped calibration (without shadow votes, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-38[L-38])
-|`open`
-|`decision-engine`
+|`done`
+|nothing
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam. Tasks 1 to 4 and the per-round record are built by PLAN-CL-41; task 5 (the compiled invariants) was already present; task 6's seam was built in part by PLAN-CL-51, its adapters and wiring remain owed to `plan-marshall-mcp`
 |`open`
 |`decision-engine`; `phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 8 and 10

@@ -36,7 +36,7 @@ state phases.ask
         stepped_out -> finalize.hand-back
 
 state finalize.remediate
-    call remediation.qgate-findings(retry_budget = 1, fix_budget = 3, waiver_wait_seconds = 0, actions = [retry, fix, loop_back])
+    call remediation.qgate-findings(retry_budget = 1, fix_budget = 3, actions = [retry, fix, loop_back])
         resolved -> finalize.merge-gate
         waived -> finalize.merge-gate
         exhausted -> finalize.hand-back

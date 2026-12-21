@@ -1,0 +1,69 @@
+= ADR 041: The Workspace Setup Is Counted Once and a Paused Plan Adds No Item
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+`NeedsOperator` composes the `NeedsOperatorSource` contributions of a scope into the closed 14-kind summary (Runtime
+Model `01-processes-and-transport.adoc` § What Needs the Operator, at a Glance), and `PlanNeedsOperator` answers the
+plan's open questions, waiver requests and setup questions. `NeedsOperator.mergeContributions` merges counts per kind
+and address with `Math::max`, so entries that share an address are counted once and entries with different addresses
+are summed.
+
+At the head before PLAN-CL-99, `PlanNeedsOperator.contributions` classified the plan's own setup questions and the
+workspace scope's setup questions into one list per kind and emitted `Entry(SETUP, addresses.size(),
+addresses.getFirst())`. Two plans with one own setup each and one shared workspace setup therefore reported two
+entries under different own setup addresses, and the merge summed them to 4 where the truth is 3. A plan with no own
+setup reported the workspace setup under the workspace address, which is why the existing test covered only that
+case. PlanNeedsOperator also had no paused handling: a plan whose stored status yields the activity `PAUSED` was not
+distinguished from a running plan, and the test that stood for "a paused plan adds no item" built a `PlanFacts` with
+an empty summary and called no production code.
+
+== Decision
+
+* `PlanNeedsOperator.contributions` reports the plan's own open setups as one `setup` entry with the count of its own
+  setups and the address of its own first setup, and the workspace setups as a separate `setup` entry with the count
+  of the workspace setups and the address of the workspace's first setup. The composer keeps its same-address dedupe
+  (`Math::max` per kind and address), so a shared workspace setup is counted once however many plans a project has.
+* A plan whose stored status derives the activity `PAUSED` contributes no item: `PlanNeedsOperator.storeRecords`
+  reads the plan's status and `contributions` returns an empty list for a paused plan. A running plan with the same
+  records contributes its open items.
+* `workflow-plan.adoc` and `core-service.adoc` state the counting rule, the paused rule and the composer's
+  `unavailableKinds`, `ownedKinds()` and scope filter.
+
+== Alternatives Considered
+
+1. *Report workspace setups only from a workspace-level source.* Rejected: no workspace-level `NeedsOperatorSource`
+   exists in this repository; the plan source owns the workspace setup read, and the assembly's workspace source is
+   owed outside.
+2. *Merge setup counts by kind in the composer without distinct addresses.* Rejected: the composer cannot tell a
+   plan's own setup from the shared workspace setup without the address; separate addresses let the existing
+   same-address dedupe keep its one rule.
+3. *Strike the paused-plan clause from the specification and the ADR.* Rejected: the orchestrator recommended building
+   it (about 60 %), the clause matches the specification's statement that a paused plan is no kind and shows by its
+   activity, and the production source now carries the rule.
+
+== Consequences
+
+* A project with one open workspace setup and two plans with one own setup each reports a setup count of 3; the same
+  project with one plan reports 2, and a project with only the workspace setup reports 1.
+* A paused plan's `PlanNeedsOperator` contributions are empty until the plan is started again; its open questions
+  remain open records and are answerable.
+* A further source that reports workspace setups under the workspace address keeps the same dedupe without a change
+  to the composer.
+
+== Source
+
+* Spec of PLAN-CL-99 deliverable 1(b) and 1(c)
+* Runtime Model `01-processes-and-transport.adoc` § What Needs the Operator, at a Glance
+* Runtime Lifecycle Specification `02-plan-pause-and-stalled-plans.adoc` § Pausing and Starting a Plan
+* `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java`,
+  `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java`,
+  `pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java`

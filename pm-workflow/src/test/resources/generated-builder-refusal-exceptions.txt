@@ -62,6 +62,7 @@ de.planmarshall.workflow.decision.AdjudicationUnit$VoteTaskPlan=validated
 de.planmarshall.workflow.decision.QuorumRule$Ballot=validated
 de.planmarshall.workflow.decision.QuorumRule$QuestionVote=null
 de.planmarshall.workflow.decision.VoteTask$Task=validated
+de.planmarshall.workflow.decision.LiveCorrections$Result=validated
 de.planmarshall.workflow.envelope.EnvelopeEntity=validated
 de.planmarshall.workflow.envelope.EnvelopeEntity$Result=validated
 de.planmarshall.workflow.envelope.EnvelopeReturn$EnvelopeEnd=validated

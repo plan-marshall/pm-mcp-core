@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-38",
+  "slug": "quorum-roles-calibration-and-corrections",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-38-quorum-roles-calibration-and-corrections",
+  "pr": "1141",
+  "landing": "landings/PLAN-CL-38.md",
+  "seq": 38
+}

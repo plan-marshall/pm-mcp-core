@@ -58,7 +58,7 @@ state execute.verify-sweep
         cancelled -> execute.hand-back-exit
 
 state execute.remediate
-    call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, waiver_wait_seconds = 3600, actions = [retry, fix, loop_back])
+    call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, actions = [retry, fix, loop_back])
         resolved -> execute.verify-sweep
         waived -> execute.exit-barrier
         exhausted -> execute.replan

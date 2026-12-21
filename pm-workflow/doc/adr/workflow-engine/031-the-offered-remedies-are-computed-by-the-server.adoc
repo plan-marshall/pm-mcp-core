@@ -1,0 +1,49 @@
+= ADR 031: The Offered Remedies Are Computed by the Server
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The remediation unit template leaves to runtime whether a decision task is created: `decide` (`auto
+remediation.offer-actions`) offers the remedies the call binds whose budgets are left, and the unit template has no
+branch that hard-wires who decides. A call that binds a single remedy (a `land` plan's `actions=[retry]`, a
+merge-conflict call that binds only `fix`) must take that remedy without a model task; a call that offers several
+(`remediation.qgate-findings` with `fix` and `request_waiver`) must enter `choose`.
+
+== Decision
+
+`RemediationOffer.offer` computes the offered set from the call's bound actions, the counters against their effective
+ceilings, whether a `loop_back` runs in the worktree and whether the gate is waivable with a bound remedy beside
+`request_waiver`. `RemediationOffer.decide` takes the one offered remedy without a task or opens the decision task when
+several are offered, and appends a `remediation.decide` decision record. `RemediationOffer.conservative` takes the bound
+`retry` once per unit instance while its budget is left and otherwise ends `exhausted`, never routing to the operator.
+`RemediationChoice.validate` validates the model's choice: a `retry` reason from the closed enumeration (and not
+repeated over the same fingerprints), a `fix` summary of 1 to 500 characters, a `loop_back` summary and a
+`request_waiver` rationale of 1 to 2000 characters, and `fix_unchanged` for an unchanged artifact.
+
+== Alternatives Considered
+
+1. *A model task for every decision.*
+_Rejected_: a plan would spend a model turn taking the only remedy a call binds, and a `land` plan could not take its
+own retry without a task.
+2. *Unit text branches on the remedy count.*
+_Rejected_: the offered set depends only on the bindings and budgets left, never on the unit's text (`INV-REM-7`).
+
+== Consequences
+
+Every unit of the action-set template takes the same runtime path; a unit copy binding a second remedy gets the
+decision task without an edit; the offered set stays a value of `workflow.engine` the assembly's primitives and the
+tests share.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template]
+* link:../../../../doc/specification/state-catalogue/08-remediation-units.adoc#remediation-decide[State Catalogue § Deciding the Remedy]
+* `doc/plans/remediation-units.adoc` task 3; PLAN-CL-41 deliverable 3.

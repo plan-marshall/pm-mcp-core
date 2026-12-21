@@ -1076,12 +1076,31 @@ class WorkflowStatusCodecTest {
         }
 
         @Test
+        @DisplayName("a policy counter with round records round-trips through the codec")
+        void policyCounterRoundsRoundTrip() {
+            var commit = "0123456789abcdef0123456789abcdef01234567";
+            var counter = WorkflowStatus.PolicyCounter.builder().retryUsed(1).fixUsed(2)
+                    .rounds(List.of(new WorkflowStatus.RoundRecord(1, List.of("F-1", "F-2"), commit),
+                            new WorkflowStatus.RoundRecord(2, List.of(), null)))
+                    .build();
+            var status = read(DOCUMENT).withPolicyCounters(Map.of("review-findings", counter));
+
+            var reread = read(written(status));
+
+            assertAll("the round records round-trip",
+                    () -> assertEquals(counter.rounds(), reread.policyCounters().get("review-findings").rounds(),
+                            "the round records survive the round trip"),
+                    () -> assertEquals(written(status), written(reread),
+                            "the status is written again the same"));
+        }
+
+        @Test
         @DisplayName("a status with counters for each of the six classes round-trips")
         void sixClassesRoundTrip() {
             var counters = new LinkedHashMap<String, WorkflowStatus.PolicyCounter>();
             SIX_CLASSES.stream().sorted().forEach(policyClass -> counters.put(policyClass,
                     new WorkflowStatus.PolicyCounter(Generators.integers(0, 20).next(),
-                            Generators.integers(0, 20).next(), null, null)));
+                            Generators.integers(0, 20).next(), null, null, List.of())));
             var status = read(DOCUMENT).withPolicyCounters(counters);
 
             var reread = read(written(status));

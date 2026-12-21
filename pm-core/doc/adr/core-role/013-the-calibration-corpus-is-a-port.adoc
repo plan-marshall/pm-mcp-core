@@ -1,0 +1,63 @@
+= ADR 013: The calibration reads its corpus and vote tasks through ports
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21
+
+== Context
+
+The quorum calibration (Model Work § Quorum Calibration) measures a quorum declaration on the corpus items tagged
+`decision-kind:<kind>` with a counted review status and a closed answer. It needs two inputs the engine must not build
+itself: the corpus snapshot with its revision, whose export and classification are owed to `plan-marshall-mcp` and are
+not present in this repository, and the vote task of a listed role in the role's form, whose launch contract is the
+runtime's. ADR `core-role/004` declined a worker runtime inside the grading package and declared two ports instead;
+`core.role.qualification` holds the record and its rules, while `pm-core` may not depend on `pm-workflow`, which owns
+the decision rule the calibration applies.
+
+== Decision
+
+The calibration reads both inputs through ports in `core.role.qualification`:
+
+* `CalibrationCorpus.read()` answers one `Corpus` snapshot holding the corpus revision and every item in corpus order;
+  the run filters the snapshot to the items tagged `decision-kind:<kind>` with `review.status` `draft` or `confirmed`,
+  a closed grading method and choices.
+* `CalibrationHarness.answer(Offered)` offers one item to one listed role in the role's `fresh` or `warm` form and
+  answers the submitted vote (choice, confidence, rationale, token split and duration), a closing reason, or empty; its
+  `close()` ends the workers the run still holds. A harness that returns a choice the item does not offer counts as
+  without a vote.
+
+The ports live in `pm-core` (`de.planmarshall.core.role.qualification`) beside `DecisionCalibrationRecord`,
+`DecisionCalibrationRecordCodec`, `DecisionCalibrationStore` and `DecisionCalibrationReader`; the engine that applies
+`QuorumRule` lives in `pm-workflow` (`de.planmarshall.workflow.decision`), as ADR `workflow-decision/009` records. The
+assembly supplies both ports and the model slots; no worker runtime of this repository is involved.
+
+== Alternatives Considered
+
+* *Read the corpus files in `pm-core`.* Refused: the corpus export that tags the items is `plan-marshall-mcp`'s and does
+  not exist here; a reader in this repository would own a foreign format and the port is the documented seam of the
+  owning plan.
+* *Reuse `GradingHarness` for the votes.* Refused: a vote carries a choice, a confidence and a rationale in one
+  `vote-answer` item, while the grading port's answer is a bare text; encoding the vote into that string would invent
+  a payload format with no single contract and would mix the grading's scoring with the quorum rule.
+* *Wire the calibration to the worker runtime.* Refused by ADR `core-role/004`: the engine must stay testable with
+  ports and the launch contract is the adapter's.
+
+== Consequences
+
+* `plan-marshall-mcp` owes the `CalibrationCorpus` and `CalibrationHarness` implementations, the corpus export that
+  tags the items and the setup run's consent prompt.
+* `QuorumCalibrationRun` stays a pure engine testable with EasyMock ports and a test clock; it writes the record
+  through the existing `DecisionCalibrationStore`.
+* A warm role's items are offered in corpus order on one harness, so the adapter can keep one worker per role for the
+  run and close it once.
+
+== Source
+
+Specification `doc/specification/model-work/10-decision-quorum.adoc` § Quorum Calibration; ADRs `core-role/004`,
+`core-role/007` and `core-role/011`; `PLAN-CL-38` deliverable 2 and `L-39`/`L-38` (the deferred judgment and shadow
+votes are not built).

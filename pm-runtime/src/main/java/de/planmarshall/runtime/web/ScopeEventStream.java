@@ -27,9 +27,13 @@ import org.jspecify.annotations.Nullable;
  * Event names are opaque here: the stream checks each against the set the assembly injects, the union its producers
  * compose, and refuses a name outside it. An event is never stored beyond the bounded buffer, and an id is held only
  * while its event is in the buffer and the same runtime produced it. A resume whose id is no longer held, or that
- * names a previous runtime, answers one {@code reset} event; a closed stream carries its reason and appends its
- * {@value #STREAM_CLOSED} event. Publish, resume and close are synchronized, so concurrent publishers and resumers
- * see one serialised sequence per stream.
+ * names a previous runtime, answers one {@code reset} event; a reset does not consume a published sequence number and
+ * carries the last published sequence (0 before the first event), so events published around a resume stay
+ * consecutive. The latest reset id resumes at the position it carried, or resets again when an event published after
+ * it is no longer held. A closed stream carries its reason, appends its {@value #STREAM_CLOSED} event to the buffer
+ * and refuses a further publish with an {@link IllegalStateException}.
+ * Publish, resume and close are synchronized, so concurrent publishers and resumers see one serialised sequence per
+ * stream.
  *
  * @since 0.1
  */
@@ -48,7 +52,7 @@ public final class ScopeEventStream {
     private final Set<String> catalogue;
     private final ArrayDeque<ScopeEvent> buffer = new ArrayDeque<>(BUFFER_CAPACITY);
     private long lastSeq;
-    private long lastResetSeq;
+    private long lastResetSeq = -1;
     private @Nullable String closedReason;
 
     /**
@@ -182,7 +186,7 @@ public final class ScopeEventStream {
     }
 
     private ScopeEvent resetEvent() {
-        lastResetSeq = ++lastSeq;
+        lastResetSeq = lastSeq;
         return new ScopeEvent(RESET, new ScopeEvent.Scope("stream", runtimeId, null), lastResetSeq, Instant.now(),
                 Map.of());
     }
@@ -194,7 +198,7 @@ public final class ScopeEventStream {
         }
         try {
             var seq = Long.parseLong(id.substring(separator + 1));
-            return seq < 1 ? Optional.empty() : Optional.of(new Parsed(id.substring(0, separator), seq));
+            return seq < 0 ? Optional.empty() : Optional.of(new Parsed(id.substring(0, separator), seq));
         } catch (NumberFormatException _) {
             return Optional.empty();
         }
