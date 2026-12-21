@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -91,6 +93,11 @@ class ArchitectureQueriesGraphTest {
 
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             List<ResolverExecutionResult> results) {
+        return queries(root, modules, results, EdgeDerivationAxis::all);
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            List<ResolverExecutionResult> results, Supplier<List<EdgeDerivationAxis>> resolverSource) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var derivation = new DerivationMerge().merge(ids, withDefaultResolvers(results));
         var roots = new LinkedHashMap<String, String>();
@@ -106,11 +113,11 @@ class ArchitectureQueriesGraphTest {
                 .domainCatalog(DomainCatalog.of(List.of()))
                 .snapshotValue(new JsonValue.JsonObject(Map.of()))
                 .enrolment(() -> true)
-                .build());
+                .build(), resolverSource);
     }
 
     @Test
-    @DisplayName("answers a query over many modules without constructing resolvers again")
+    @DisplayName("answers a query over many modules while fetching the resolver list once")
     void answersManyModuleQueryWithTheBuiltResolverList(@TempDir Path root) {
         var modules = new ArrayList<DiscoveredModuleFacts>();
         for (var index = 0; index < 12; index++) {
@@ -119,17 +126,49 @@ class ArchitectureQueriesGraphTest {
         var results = List.of(ResolverExecutionResult.ran("maven",
                 List.of(new RawEdge(modules.get(1).moduleId(), modules.get(0).moduleId(), null))));
         var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
-        constructions.addAll(EdgeDerivationAxis.all());
+        var fetches = new AtomicInteger();
+        Supplier<List<EdgeDerivationAxis>> counting = () -> {
+            fetches.incrementAndGet();
+            var resolvers = EdgeDerivationAxis.all();
+            constructions.addAll(resolvers);
+            return resolvers;
+        };
 
-        var result = queries(root, modules, results).graph();
+        var result = queries(root, modules, results, counting).graph();
 
-        constructions.addAll(EdgeDerivationAxis.all());
-        var observed = constructions.size();
-        assertAll("A many-module query builds no resolver again",
+        assertAll("A many-module query fetches the resolver list once",
                 () -> assertInstanceOf(QueryResult.Answered.class, result,
                         "The many-module graph query answers"),
-                () -> assertEquals(EdgeDerivationAxis.all().size(), observed,
+                () -> assertEquals(1, fetches.get(),
+                        "The graph query fetches the resolver list once"),
+                () -> assertEquals(EdgeDerivationAxis.all().size(), constructions.size(),
                         "No resolver is constructed again by the query"));
+    }
+
+    @Test
+    @DisplayName("consults the supplied resolver list instead of building its own resolvers")
+    void consultsSuppliedResolverList(@TempDir Path root) {
+        var core = moduleId();
+        var app = moduleId();
+        var modules = List.of(module(core), module(app));
+        var results = List.of(
+                ResolverExecutionResult.ran("maven", List.of(new RawEdge(app, core, null))),
+                ResolverExecutionResult.builder()
+                        .resolverId("project-script")
+                        .status(ResolverStatus.ERROR)
+                        .nonRunReason(NonRunReason.NONE)
+                        .diagnosticMessage(Generators.letterStrings(10, 20).next())
+                        .edges(List.of())
+                        .notes(List.of())
+                        .build());
+        var onlyMaven = EdgeDerivationAxis.all().stream()
+                .filter(resolver -> "maven".equals(resolver.resolverId()))
+                .toList();
+
+        var result = queries(root, modules, results, () -> onlyMaven).graph();
+
+        assertInstanceOf(QueryResult.Answered.class, result,
+                "Only the supplied resolvers are consulted by graph()");
     }
 
     @SuppressWarnings("unchecked") // JUnit keeps the payload generic after the runtime sealed-class check
