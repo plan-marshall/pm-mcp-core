@@ -497,12 +497,12 @@ class TaskDerivationTest {
                     () -> assertTrue(failed.reason().contains("task_dependency_unresolved"),
                             "The failure names the unresolved dependency"),
                     () -> assertEquals(initial.get(0), PlanTaskCodec.read(
-                            scope.resolve(PlanTaskWriter.storePath("TASK-001")),
-                            bytes(PlanTaskWriter.storePath("TASK-001"))),
+                                    scope.resolve(PlanTaskWriter.storePath("TASK-001")),
+                                    bytes(PlanTaskWriter.storePath("TASK-001"))),
                             "The dropped task file stays unchanged"),
                     () -> assertEquals(initial.get(1), PlanTaskCodec.read(
-                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
-                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                                    scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                                    bytes(PlanTaskWriter.storePath("TASK-002"))),
                             "The dependent task file stays unchanged"));
         }
 
