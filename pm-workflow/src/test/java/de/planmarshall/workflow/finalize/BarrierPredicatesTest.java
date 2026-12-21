@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -427,7 +428,8 @@ class BarrierPredicatesTest {
 
             Map<Resolution, Integer> counts = result.resolutionCounts();
             assertAll("Resolution figures",
-                    () -> assertEquals(6, counts.size(), "every resolution is present"),
+                    () -> assertEquals(EnumSet.allOf(Resolution.class), counts.keySet(),
+                            "every resolution is present"),
                     () -> assertEquals(1, counts.get(Resolution.FIXED), "one fixed finding is counted"),
                     () -> assertEquals(1, counts.get(Resolution.ACCEPTED), "one accepted finding is counted"),
                     () -> assertEquals(1, counts.get(Resolution.PENDING), "one pending finding is counted"),
@@ -629,8 +631,12 @@ class BarrierPredicatesTest {
             var staleBot = botKind() + "x";
             var author = login("a");
             var head = head();
-            var current = participation(currentBot, State.PARTICIPATED, head, author, null);
-            var stale = participation(staleBot, State.PARTICIPATED, head(), author, null);
+            var prNumber = Generators.integers(1, 9_999).next();
+            var round = Generators.integers(1, 9).next();
+            var current = participation(currentBot, State.PARTICIPATED, head, author, null).toBuilder()
+                    .prNumber(prNumber).round(round).build();
+            var stale = participation(staleBot, State.PARTICIPATED, head(), author, null).toBuilder()
+                    .prNumber(prNumber).round(round).build();
             var required = new RequiredRoster(List.of(
                     new RequiredBot(currentBot, author, ReviewedShaCarrier.STRUCTURED),
                     new RequiredBot(staleBot, author, ReviewedShaCarrier.STRUCTURED)), RosterProvenance.ANSWERED);
@@ -646,6 +652,48 @@ class BarrierPredicatesTest {
                             "the missing bot is the stale one"),
                     () -> assertEquals("stale_evidence", missing.missing().getFirst().reason(),
                             "the reason names the stale evidence"));
+        }
+
+        @Test
+        @DisplayName("a later round's refusal supersedes an earlier round's participation")
+        void laterRoundSupersedesEarlierRound() {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var prNumber = Generators.integers(1, 9_999).next();
+            var earlierRound = Generators.integers(1, 8).next();
+            var earlier = participation(bot, State.PARTICIPATED, head, author, null).toBuilder()
+                    .prNumber(prNumber).round(earlierRound).build();
+            var later = participation(bot, State.REFUSED, head, author, null).toBuilder()
+                    .prNumber(prNumber).round(earlierRound + 1).build();
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(earlier, later), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+
+            var missing = assertInstanceOf(ParticipationMissing.class, outcome,
+                    "the later round's refusal supersedes");
+            assertEquals("state:refused", missing.missing().getFirst().reason(),
+                    "the reason names the current round's refusal");
+        }
+
+        @Test
+        @DisplayName("records of more than one pull request are refused")
+        void mixedPullRequestsRefused() {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var first = participation(bot, State.PARTICIPATED, head, author, null);
+            var other = Generators.integers(1, 9_999).next();
+            var prNumber = other == first.prNumber() ? other + 1 : other;
+            var second = participation(bot, State.PARTICIPATED, head, author, null).toBuilder()
+                    .prNumber(prNumber).build();
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> BarrierPredicates.botParticipation(required, List.of(first, second), head,
+                            ReviewCurrency.AFTER_LAST_PUSH, null),
+                    "mixed pull-request records are refused");
         }
 
         @Test

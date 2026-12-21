@@ -1262,9 +1262,10 @@ Fixture:: #1371 merged with no review object covering the merge commit; #1367 cl
 internal clean passes; external reviewers found +31.3% after internal clean passes.
 Source:: plan-marshall defects review-apparatus PLAN-PR-026 (a matched pair), PLAN-PR-030 § Claim Labels (+31.3%).
 **Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers `review_state: unreviewed_by_waiver` with the waiver id and
-the uncovered commit, and `reviewed` beside it; `WaiverLookupTest` covers the consumption record. The re-review wait
-derivation from the bot's window is built by `ReviewBotWindows` (`PLAN-CL-51`) and its state wiring is owed to
-`plan-marshall-mcp`.
+the uncovered commit, and `reviewed` beside it; `WaiverLookupTest` covers the consumption record. The reset-instant
+derivation from the bot's open window, registered interval or compiled floor is built by `ReviewBotWindows`
+(`PLAN-CL-51`); the re-review completion allowance and timeout remain owed to `plan-marshall-mcp`, together with the
+state wiring.
 
 [#PM-WATCH-PHASE-70]
 === PM-WATCH-PHASE-70: A waiver covers only the failures it was consumed for

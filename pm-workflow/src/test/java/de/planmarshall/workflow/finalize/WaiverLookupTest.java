@@ -75,6 +75,14 @@ class WaiverLookupTest {
         return "F-" + Generators.integers(1, 99_999).next();
     }
 
+    private static String otherFindingId(String other) {
+        var candidate = findingId();
+        while (candidate.equals(other)) {
+            candidate = findingId();
+        }
+        return candidate;
+    }
+
     private static WaiverRecord met(String waiverId, String gate) {
         return WaiverRecord.builder().event(Event.WAIVED).waiverId(waiverId).gate(gate).mode(Mode.MET)
                 .reason(CoreGenerators.lowerCaseWords(3, 10).next()).reasonClass(ReasonClass.UNKNOWN)
@@ -334,7 +342,7 @@ class WaiverLookupTest {
             var at = instant();
             var head = head();
             var first = findingId();
-            var later = findingId();
+            var later = otherFindingId(first);
             var gate = "findings:github_pr";
             var lookup = lookup(List.of(met(id, gate)), at);
 

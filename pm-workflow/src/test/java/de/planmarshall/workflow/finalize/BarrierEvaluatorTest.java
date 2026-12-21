@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -80,6 +81,14 @@ class BarrierEvaluatorTest {
         return Generators.strings("0123456789abcdef", 40, 40).next();
     }
 
+    private static String worktreeSha() {
+        return Generators.strings("0123456789abcdef", 64, 64).next();
+    }
+
+    private static int prNumber() {
+        return Generators.integers(1, 9_999).next();
+    }
+
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
     }
@@ -102,6 +111,14 @@ class BarrierEvaluatorTest {
 
     private static String fingerprint() {
         return "fp-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    }
+
+    private static String fingerprintOtherThan(String other) {
+        var candidate = fingerprint();
+        while (candidate.equals(other)) {
+            candidate = fingerprint();
+        }
+        return candidate;
     }
 
     private static WaiverRecord met(String id, String gate) {
@@ -127,7 +144,9 @@ class BarrierEvaluatorTest {
                 .waiverLines(List.of())
                 .required(new RequiredRoster(List.of(), RosterProvenance.ANSWERED))
                 .participationRecords(List.of())
+                .prNumber(prNumber())
                 .headSha(head())
+                .worktreeSha(worktreeSha())
                 .currency(ReviewCurrency.AFTER_LAST_PUSH)
                 .branchPushedAt(null)
                 .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of()))
@@ -142,11 +161,11 @@ class BarrierEvaluatorTest {
                 .lastEvaluatedAt(null);
     }
 
-    private static ReviewParticipationRecord participation(String bot, String author, String head) {
+    private static ReviewParticipationRecord participation(String bot, String author, String head, int prNumber) {
         return ReviewParticipationRecord.builder()
                 .formatVersion(ReviewParticipationRecord.FORMAT_VERSION)
-                .prNumber(Generators.integers(1, 9_999).next())
-                .round(Generators.integers(1, 9).next())
+                .prNumber(prNumber)
+                .round(1)
                 .botKind(bot)
                 .state(State.PARTICIPATED)
                 .rosterClass(RosterClass.REQUIRED)
@@ -208,6 +227,22 @@ class BarrierEvaluatorTest {
                             "the matched path is listed"),
                     () -> assertEquals(Optional.of("operator_path"), outcome.gapCause(),
                             "the gap cause names the operator path"));
+        }
+
+        @Test
+        @DisplayName("a double-star operator glob matches direct and nested children")
+        void operatorPathDoubleStarMatchesBothDepths() {
+            var direct = "src/Writer.java";
+            var nested = "src/sub/Writer.java";
+            var other = "src/sub/Reader.java";
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .operatorPaths(List.of("src/**/Writer.java"))
+                    .realizedFootprint(RealizedFootprint.resolved(List.of(direct, nested, other))).build());
+
+            assertAll("Operator double star",
+                    () -> assertEquals(Kind.PASS_HAND_BACK, outcome.kind(), "the barrier should hand back"),
+                    () -> assertEquals(List.of(direct, nested), outcome.operatorPathsMatched(),
+                            "both the direct and the nested child match"));
         }
 
         @Test
@@ -374,16 +409,40 @@ class BarrierEvaluatorTest {
             var bot = botKind();
             var author = login();
             var head = head();
+            var pr = prNumber();
             var outcome = BarrierEvaluator.evaluate(input()
+                    .prNumber(pr)
                     .headSha(head)
                     .required(new RequiredRoster(List.of(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED)),
                             RosterProvenance.ANSWERED))
-                    .participationRecords(List.of(participation(bot, author, head))).build());
+                    .participationRecords(List.of(participation(bot, author, head, pr))).build());
 
             assertAll("Reviewed roster",
                     () -> assertEquals(Kind.PASS, outcome.kind(), "the barrier should pass"),
                     () -> assertEquals(ReviewState.Kind.REVIEWED, outcome.reviewState().kind(),
                             "the satisfied roster is reviewed"));
+        }
+
+        @Test
+        @DisplayName("a qualifying record of another pull request satisfies no required bot")
+        void otherPullRequestRecordIgnored() {
+            var bot = botKind();
+            var author = login();
+            var head = head();
+            var pr = prNumber();
+            var otherPr = pr + 1;
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .prNumber(pr)
+                    .headSha(head)
+                    .required(new RequiredRoster(List.of(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED)),
+                            RosterProvenance.ANSWERED))
+                    .participationRecords(List.of(participation(bot, author, head, otherPr))).build());
+
+            assertAll("Other pull request",
+                    () -> assertEquals(Kind.EVIDENCE_MISSING, outcome.kind(),
+                            "the other pull request's record does not satisfy Predicate 2"),
+                    () -> assertEquals(bot, outcome.missingBots().getFirst().botKind(),
+                            "the required bot is missing"));
         }
     }
 
@@ -413,8 +472,9 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var first = fingerprint();
-            var second = fingerprint();
+            var second = fingerprintOtherThan(first);
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(first, second)).build();
             BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
@@ -422,14 +482,33 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(first)),
-                            new BaselineRow(check, head, Set.of(second)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(first)),
+                            new BaselineRow(check, worktree, Set.of(second)))).build());
 
             assertEquals(Kind.BASELINE_CLEARED, outcome.kind(),
                     "the union of baseline rows covers the red check");
             verify(source);
+        }
+
+        @Test
+        @DisplayName("a baseline row bound to the head commit rather than the worktree digest does not cover")
+        void baselineRowBoundToCommitShaDoesNotCover() {
+            var check = checkName();
+            var head = head();
+            var worktree = worktreeSha();
+            var fingerprint = fingerprint();
+            var red = CheckRun.builder().name(check).required(true).green(false)
+                    .failureFingerprints(Set.of(fingerprint)).build();
+
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head).worktreeSha(worktree)
+                    .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
+                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+
+            assertEquals(Kind.CI_FAILED, outcome.kind(),
+                    "a baseline row bound to the commit SHA does not cover");
         }
 
         @Test
@@ -471,6 +550,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -479,9 +559,9 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint))))
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint))))
                     .headContainsBaseHead(false).build());
 
             assertAll("Baseline cleared",
@@ -502,6 +582,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -511,11 +592,11 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
                     .waiverLines(List.of(met(id, "findings:github_pr")))
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
             assertAll("Baseline red consumption",
                     () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
@@ -535,6 +616,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -543,11 +625,11 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
                     .waiverLines(List.of(met(id, "findings:github_pr")))
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
             assertAll("Baseline cleared consumption",
                     () -> assertEquals(Kind.BASELINE_CLEARED, outcome.kind(),
@@ -565,6 +647,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -574,9 +657,9 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
             assertAll("Baseline red required",
                     () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
@@ -595,6 +678,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -603,9 +687,9 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
             assertAll("Absent base result",
                     () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
@@ -620,6 +704,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
+            var worktree = worktreeSha();
             var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
@@ -628,9 +713,9 @@ class BarrierEvaluatorTest {
             replay(source);
 
             var outcome = BarrierEvaluator.evaluate(input()
-                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint))))
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint))))
                     .headContainsBaseHead(true).build());
 
             assertAll("Base head contained",
@@ -645,16 +730,17 @@ class BarrierEvaluatorTest {
             var coveredName = checkName();
             var uncoveredName = checkName() + "x";
             var head = head();
+            var worktree = worktreeSha();
             var coveredFingerprint = fingerprint();
-            var uncoveredFingerprint = fingerprint();
+            var uncoveredFingerprint = fingerprintOtherThan(coveredFingerprint);
             var covered = CheckRun.builder().name(coveredName).required(true).green(false)
                     .failureFingerprints(Set.of(coveredFingerprint)).build();
             var uncovered = CheckRun.builder().name(uncoveredName).required(true).green(false)
                     .failureFingerprints(Set.of(uncoveredFingerprint)).build();
 
-            var outcome = BarrierEvaluator.evaluate(input().headSha(head)
+            var outcome = BarrierEvaluator.evaluate(input().headSha(head).worktreeSha(worktree)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(covered, uncovered)))
-                    .baselineRows(List.of(new BaselineRow(coveredName, head, Set.of(coveredFingerprint)))).build());
+                    .baselineRows(List.of(new BaselineRow(coveredName, worktree, Set.of(coveredFingerprint)))).build());
 
             assertAll("Second red check",
                     () -> assertEquals(Kind.CI_FAILED, outcome.kind(), "the uncovered red check fails"),
@@ -669,14 +755,15 @@ class BarrierEvaluatorTest {
         void uncoveredFingerprintFails() {
             var check = checkName();
             var head = head();
+            var worktree = worktreeSha();
             var fingerprintA = fingerprint();
-            var fingerprintB = fingerprint();
+            var fingerprintB = fingerprintOtherThan(fingerprintA);
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprintA, fingerprintB)).build();
 
-            var outcome = BarrierEvaluator.evaluate(input().headSha(head)
+            var outcome = BarrierEvaluator.evaluate(input().headSha(head).worktreeSha(worktree)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprintA)))).build());
+                    .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprintA)))).build());
 
             assertAll("Uncovered fingerprint",
                     () -> assertEquals(Kind.CI_FAILED, outcome.kind(), "an uncovered fingerprint fails"),
@@ -721,7 +808,7 @@ class BarrierEvaluatorTest {
                             "the reason names the store failure"),
                     () -> assertEquals(Optional.of(RetryCounters.RetryRule.MERGE_BARRIER_INDETERMINATE),
                             outcome.retryCounter(), "the indeterminate outcome is counted"),
-                    () -> assertEquals(6, outcome.resolutionCounts().size(),
+                    () -> assertEquals(EnumSet.allOf(Resolution.class), outcome.resolutionCounts().keySet(),
                             "the findings figures are carried on indeterminate"));
         }
 
@@ -743,7 +830,7 @@ class BarrierEvaluatorTest {
                             "the earlier findings waiver consumption is kept"),
                     () -> assertEquals(1, outcome.consumptions().getFirst().covered().size(),
                             "the consumption names the waived finding"),
-                    () -> assertEquals(6, outcome.resolutionCounts().size(),
+                    () -> assertEquals(EnumSet.allOf(Resolution.class), outcome.resolutionCounts().keySet(),
                             "the resolution figures are carried through"));
         }
 

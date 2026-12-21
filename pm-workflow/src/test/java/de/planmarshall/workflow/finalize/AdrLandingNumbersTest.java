@@ -109,14 +109,15 @@ class AdrLandingNumbersTest {
     @DisplayName("a clash is renumbered and its title and references are rewritten")
     void clashRenumberedWithReferences() {
         var dir = directory();
+        var dirName = dir.substring(dir.lastIndexOf('/') + 1);
         var slug = slug();
         var path = dir + "/005-" + slug + ".adoc";
         var docPath = "pm-core/doc/developer/guide.adoc";
         var name = "005-" + slug + ".adoc";
         var newName = "006-" + slug + ".adoc";
         var base = baseCommit();
-        var doc = "See link:../adr/" + name + "[ADR 005] and ADR-005.";
-        var expectedDoc = "See link:../adr/" + newName + "[ADR 006] and ADR-006.";
+        var doc = "See link:../adr/" + dirName + "/" + name + "[ADR 005] and ADR-005.";
+        var expectedDoc = "See link:../adr/" + dirName + "/" + newName + "[ADR 006] and ADR-006.";
 
         var confirmation = AdrLandingNumbers.confirm(
                 List.of(new NewAdr(path, 5)),
@@ -228,13 +229,14 @@ class AdrLandingNumbersTest {
     @DisplayName("a CRLF file keeps its line endings through the reference rewrite")
     void crlfFileKeepsLineEndings() {
         var dir = directory();
+        var dirName = dir.substring(dir.lastIndexOf('/') + 1);
         var slug = slug();
         var path = dir + "/005-" + slug + ".adoc";
         var docPath = "pm-core/doc/developer/guide.adoc";
         var name = "005-" + slug + ".adoc";
         var newName = "006-" + slug + ".adoc";
         var base = baseCommit();
-        var text = "Line one\r\nSee link:../adr/" + name + "[ADR 005].\r\n";
+        var text = "Line one\r\nSee link:../adr/" + dirName + "/" + name + "[ADR 005].\r\n";
 
         var confirmation = AdrLandingNumbers.confirm(
                 List.of(new NewAdr(path, 5)),
@@ -245,7 +247,7 @@ class AdrLandingNumbersTest {
         assertAll("CRLF twin",
                 () -> assertEquals("= ADR 006: The decision\r\n", rewritten(confirmation, path).text(),
                         "the CRLF title keeps its line ending"),
-                () -> assertEquals("Line one\r\nSee link:../adr/" + newName + "[ADR 006].\r\n",
+                () -> assertEquals("Line one\r\nSee link:../adr/" + dirName + "/" + newName + "[ADR 006].\r\n",
                         rewritten(confirmation, docPath).text(),
                         "the CRLF reference keeps its line ending"));
     }
@@ -315,6 +317,182 @@ class AdrLandingNumbersTest {
                         "the ambiguous numeric reference is unresolved"),
                 () -> assertEquals(5, confirmation.unresolvedReferences().getFirst().number(),
                         "the unresolved reference names the shared number"));
+    }
+
+    @Test
+    @DisplayName("a qualified title and mention keep their qualifier through a renumbering")
+    void qualifiedTitleAndMentionRewritten() {
+        var dir = "pm-workflow/doc/adr/workflow-finalize";
+        var qualifier = "workflow-finalize";
+        var slug = slug();
+        var path = dir + "/015-" + slug + ".adoc";
+        var docPath = "pm-workflow/doc/developer/workflow-finalize.adoc";
+        var doc = "See link:../adr/" + qualifier + "/015-" + slug + ".adoc[ADR " + qualifier + " 015].";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(path, 15)),
+                List.of(new BaseNumber(dir, 15, baseCommit())),
+                List.of(new PlanFile(path, null, "= ADR " + qualifier + " 015: The decision"),
+                        new PlanFile(docPath, null, doc)));
+
+        assertAll("Qualified ADR",
+                () -> assertEquals("= ADR " + qualifier + " 016: The decision",
+                        rewritten(confirmation, path).text(),
+                        "the qualified title keeps its qualifier"),
+                () -> assertEquals(dir + "/016-" + slug + ".adoc", rewritten(confirmation, path).pathAfter(),
+                        "the file is renamed with the new number"),
+                () -> assertEquals("See link:../adr/" + qualifier + "/016-" + slug + ".adoc[ADR " + qualifier
+                        + " 016].", rewritten(confirmation, docPath).text(),
+                        "the qualified mention keeps its qualifier"),
+                () -> assertTrue(confirmation.unresolvedReferences().isEmpty(),
+                        "the qualified mention is resolved through its link"));
+    }
+
+    @Test
+    @DisplayName("another new ADR's free number is reserved before a clash is renumbered")
+    void otherNewAdrNumberReserved() {
+        var dir = directory();
+        var slugA = slug();
+        var slugB = slugA + "x";
+        var pathA = dir + "/005-" + slugA + ".adoc";
+        var pathB = dir + "/006-" + slugB + ".adoc";
+        var base = baseCommit();
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5), new NewAdr(pathB, 6)),
+                List.of(new BaseNumber(dir, 5, base)),
+                List.of(new PlanFile(pathA, null, "= ADR 005: First"),
+                        new PlanFile(pathB, null, "= ADR 006: Second")));
+
+        assertAll("Reserved new number",
+                () -> assertEquals(1, confirmation.adrRenumbered().size(),
+                        "only the conflicting new ADR is renumbered"),
+                () -> assertEquals(pathA, confirmation.adrRenumbered().getFirst().pathBefore(),
+                        "the conflicting ADR is the one renumbered"),
+                () -> assertEquals(7, confirmation.adrRenumbered().getFirst().numberAfter(),
+                        "the conflicting ADR skips the other new ADR's number"),
+                () -> assertEquals(pathB, rewritten(confirmation, pathB).pathAfter(),
+                        "the free new ADR keeps its path"),
+                () -> assertEquals("= ADR 006: Second", rewritten(confirmation, pathB).text(),
+                        "the free new ADR keeps its title"));
+    }
+
+    @Test
+    @DisplayName("each ADR label is rewritten from its own link target")
+    void labelFollowsItsOwnLink() {
+        var parent = "pm-core/doc/adr/";
+        var dirNameA = "a-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirNameB = "b-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirA = parent + dirNameA;
+        var dirB = parent + dirNameB;
+        var slugNew = slug();
+        var pathA = dirA + "/005-" + slugNew + ".adoc";
+        var nameA = "005-" + slugNew + ".adoc";
+        var newNameA = "006-" + slugNew + ".adoc";
+        var nameB = "005-existing.adoc";
+        var docPath = "pm-core/doc/developer/guide.adoc";
+        var doc = "link:../adr/" + dirNameA + "/" + nameA + "[ADR 005] and link:../adr/" + dirNameB + "/"
+                + nameB + "[ADR 005].";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5)),
+                List.of(new BaseNumber(dirA, 5, baseCommit())),
+                List.of(new PlanFile(pathA, null, "= ADR 005: New"),
+                        new PlanFile(docPath, null, doc)));
+
+        assertEquals("link:../adr/" + dirNameA + "/" + newNameA + "[ADR 006] and link:../adr/" + dirNameB
+                + "/" + nameB + "[ADR 005].", rewritten(confirmation, docPath).text(),
+                "each label follows its own link target");
+    }
+
+    @Test
+    @DisplayName("a reference to another directory's unchanged ADR is left alone")
+    void referenceToUnchangedDirectoryLeftAlone() {
+        var parent = "pm-core/doc/adr/";
+        var dirNameA = "a-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirNameB = "b-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirA = parent + dirNameA;
+        var dirB = parent + dirNameB;
+        var slug = slug();
+        var pathA = dirA + "/005-" + slug + ".adoc";
+        var pathB = dirB + "/005-" + slug + ".adoc";
+        var oldName = "005-" + slug + ".adoc";
+        var newNameA = "006-" + slug + ".adoc";
+        var docPath = "pm-core/doc/developer/guide.adoc";
+        var doc = "See link:../adr/" + dirNameA + "/" + oldName + "[ADR 005] and link:../adr/" + dirNameB
+                + "/" + oldName + "[ADR 005].";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5)),
+                List.of(new BaseNumber(dirA, 5, baseCommit())),
+                List.of(new PlanFile(pathA, null, "= ADR 005: New"),
+                        new PlanFile(pathB, 5, "= ADR 005: Updated"),
+                        new PlanFile(docPath, null, doc)));
+
+        assertAll("Unchanged directory",
+                () -> assertEquals("See link:../adr/" + dirNameA + "/" + newNameA + "[ADR 006] and link:../adr/"
+                        + dirNameB + "/" + oldName + "[ADR 005].", rewritten(confirmation, docPath).text(),
+                        "the unchanged directory link is not rewritten"),
+                () -> assertTrue(confirmation.unresolvedReferences().isEmpty(),
+                        "the unchanged reference is not unresolved"));
+    }
+
+    @Test
+    @DisplayName("a numeric adr_id beside a slug adr_id applies the ambiguity check on its own")
+    void numericAdrIdBesideSlugAdrIdAmbiguous() {
+        var dirA = directory();
+        var dirB = directory();
+        var slug = slug();
+        var pathA = dirA + "/005-" + slug + ".adoc";
+        var updatedPath = dirB + "/005-existing.adoc";
+        var intentPath = "pm-core/.marshall/plans/a-plan/intent.json";
+        var intent = "{\"adr_id\":\"005-" + slug + "\",\"relation\":\"follows\",\"adr_id\":\"005\"}";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5)),
+                List.of(new BaseNumber(dirA, 5, baseCommit())),
+                List.of(new PlanFile(pathA, null, "= ADR 005: New"),
+                        new PlanFile(updatedPath, 5, "= ADR 005: Updated"),
+                        new PlanFile(intentPath, null, intent)));
+
+        assertAll("Same-line numeric ambiguity",
+                () -> assertEquals("{\"adr_id\":\"006-" + slug + "\",\"relation\":\"follows\",\"adr_id\":\"005\"}",
+                        rewritten(confirmation, intentPath).text(),
+                        "the slug is rewritten while the ambiguous numeric id stays"),
+                () -> assertEquals(1, confirmation.unresolvedReferences().size(),
+                        "the ambiguous numeric id is listed as unresolved"));
+    }
+
+    @Test
+    @DisplayName("ADR numbers keep ASCII digits under a non-Latin default locale")
+    void adrNumbersUseRootLocale() {
+        var previous = Locale.getDefault();
+        var dir = directory();
+        var dirName = dir.substring(dir.lastIndexOf('/') + 1);
+        var slug = slug();
+        var path = dir + "/005-" + slug + ".adoc";
+        var docPath = "pm-core/doc/developer/guide.adoc";
+        var doc = "See link:../adr/" + dirName + "/005-" + slug + ".adoc[ADR 005].";
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+
+            var confirmation = AdrLandingNumbers.confirm(
+                    List.of(new NewAdr(path, 5)),
+                    List.of(new BaseNumber(dir, 5, baseCommit())),
+                    List.of(new PlanFile(path, null, "= ADR 005: The decision"),
+                            new PlanFile(docPath, null, doc)));
+
+            assertAll("Root locale",
+                    () -> assertEquals(dir + "/006-" + slug + ".adoc", rewritten(confirmation, path).pathAfter(),
+                            "the renamed path keeps ASCII digits"),
+                    () -> assertEquals("= ADR 006: The decision", rewritten(confirmation, path).text(),
+                            "the title keeps ASCII digits"),
+                    () -> assertEquals("See link:../adr/" + dirName + "/006-" + slug + ".adoc[ADR 006].",
+                            rewritten(confirmation, docPath).text(),
+                            "the reference keeps ASCII digits"));
+        } finally {
+            Locale.setDefault(previous);
+        }
     }
 
     @Test

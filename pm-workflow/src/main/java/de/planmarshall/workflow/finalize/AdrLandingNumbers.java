@@ -10,11 +10,13 @@
 package de.planmarshall.workflow.finalize;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -45,9 +47,10 @@ import org.jspecify.annotations.Nullable;
 public class AdrLandingNumbers {
 
     private static final Pattern ADR_FILE_NAME = Pattern.compile("^(\\d{3})-([a-z0-9][a-z0-9-]*)\\.adoc$");
-    private static final Pattern ADR_MENTION = Pattern.compile("\\bADR([ -]?)(\\d{1,3})\\b");
-    private static final Pattern ADR_TITLE = Pattern.compile("^= ADR (\\d+): (.*)$");
+    private static final Pattern ADR_MENTION = Pattern.compile("\\bADR(?:(\\s+)([a-z][a-z0-9-]*))?([ -]?)(\\d{1,3})\\b");
+    private static final Pattern ADR_TITLE = Pattern.compile("^= ADR (?:([a-z][a-z0-9-]*) )?(\\d+): (.*)$");
     private static final Pattern ADR_ID_NUMBER = Pattern.compile("\"adr_id\"(\\s*):(\\s*)\"(\\d{1,3})\"");
+    private static final Pattern LINK_MACRO = Pattern.compile("(?:link|xref):([^\\s\\[\\]]+)\\[([^\\]]*)\\]");
     private static final int MAX_NUMBER = 999;
 
     /**
@@ -227,6 +230,10 @@ public class AdrLandingNumbers {
         for (var entry : baseByDirectory.entrySet()) {
             usedByDirectory.put(entry.getKey(), new TreeSet<>(entry.getValue().keySet()));
         }
+        var reservedNewByDirectory = new LinkedHashMap<String, Set<Integer>>();
+        for (var adr : newAdrs) {
+            reservedNewByDirectory.computeIfAbsent(directory(adr.path()), key -> new TreeSet<>()).add(adr.number());
+        }
         var newPaths = new LinkedHashSet<String>();
         for (var adr : newAdrs) {
             newPaths.add(adr.path());
@@ -246,10 +253,11 @@ public class AdrLandingNumbers {
             var dir = directory(adr.path());
             var baseHeld = baseByDirectory.getOrDefault(dir, Map.of());
             var used = usedByDirectory.computeIfAbsent(dir, key -> new TreeSet<>());
+            var reservedNew = reservedNewByDirectory.getOrDefault(dir, Set.of());
             var number = adr.number();
             if (used.contains(number)) {
                 var next = number + 1;
-                while (next <= MAX_NUMBER && used.contains(next)) {
+                while (next <= MAX_NUMBER && (used.contains(next) || reservedNew.contains(next))) {
                     next++;
                 }
                 if (next > MAX_NUMBER) {
@@ -257,7 +265,7 @@ public class AdrLandingNumbers {
                 }
                 var oldFile = fileName(adr.path());
                 var slug = oldFile.substring(4);
-                var newPath = dir + "/" + "%03d".formatted(next) + "-" + slug;
+                var newPath = dir + "/" + formatNumber(next) + "-" + slug;
                 var renumbering = new Renumbered(adr.path(), newPath, number, next, baseHeld.get(number));
                 renumbered.add(renumbering);
                 used.add(next);
@@ -315,17 +323,19 @@ public class AdrLandingNumbers {
         var content = carriageReturn ? line.substring(0, line.length() - 1) : line;
         var title = ADR_TITLE.matcher(content);
         title.matches();
-        var oldNumber = Integer.parseInt(title.group(1));
+        var qualifier = title.group(1);
+        var oldNumber = Integer.parseInt(title.group(2));
         Integer newNumber = null;
         for (var r : renumbered) {
-            if (r.numberBefore() == oldNumber && r.pathBefore().equals(path)) {
+            if (r.pathBefore().equals(path)) {
                 newNumber = r.numberAfter();
                 break;
             }
         }
         if (newNumber == null) {
             for (var r : renumbered) {
-                if (r.numberBefore() == oldNumber) {
+                if (r.numberBefore() == oldNumber && (qualifier == null
+                        || qualifier.equals(directoryQualifier(r)))) {
                     newNumber = r.numberAfter();
                     break;
                 }
@@ -334,47 +344,64 @@ public class AdrLandingNumbers {
         if (newNumber == null) {
             return line;
         }
-        return "= ADR " + "%03d".formatted(newNumber) + ": " + title.group(2) + (carriageReturn ? "\r" : "");
+        var qualified = qualifier == null ? "" : qualifier + " ";
+        return "= ADR " + qualified + formatNumber(newNumber) + ": " + title.group(3)
+                + (carriageReturn ? "\r" : "");
     }
 
     private static String rewriteLine(String path, int lineNumber, String original, List<Renumbered> renumbered,
             List<UnresolvedReference> unresolved, Set<Integer> updatedNumbers) {
         var onLine = new LinkedHashSet<Renumbered>();
         var rewritten = replaceReferences(path, lineNumber, original, renumbered, unresolved, onLine);
-        rewritten = rewriteAdrIdNumbers(path, lineNumber, original, rewritten, onLine, renumbered, unresolved,
+        rewritten = rewriteAdrIdNumbers(path, lineNumber, original, rewritten, renumbered, unresolved,
                 updatedNumbers);
+        var links = linkSpans(rewritten);
         var matcher = ADR_MENTION.matcher(rewritten);
         var replaced = new StringBuffer();
         while (matcher.find()) {
-            var digits = matcher.group(2);
+            var digits = matcher.group(4);
             var number = Integer.parseInt(digits);
-            var candidates = onLine.stream().filter(r -> r.numberBefore() == number).toList();
+            var qualifier = matcher.group(2);
             Integer newNumber = null;
-            if (candidates.size() == 1) {
-                newNumber = candidates.getFirst().numberAfter();
-            } else if (candidates.size() > 1) {
-                var prefix = rewritten.substring(0, matcher.start());
-                Renumbered nearest = null;
-                var nearestIndex = -1;
-                for (var candidate : candidates) {
-                    var index = prefix.lastIndexOf(stemOf(candidate.pathAfter()));
-                    if (index > nearestIndex) {
-                        nearest = candidate;
-                        nearestIndex = index;
+            var link = linkContaining(links, matcher.start(), matcher.end());
+            if (link != null) {
+                var linked = renumberingForTarget(link.target(), renumbered);
+                if (linked.isPresent() && linked.get().numberBefore() == number) {
+                    newNumber = linked.get().numberAfter();
+                }
+            } else {
+                var candidates = onLine.stream().filter(r -> r.numberBefore() == number)
+                        .filter(r -> qualifier == null || qualifier.equals(directoryQualifier(r))).toList();
+                if (candidates.size() == 1) {
+                    newNumber = candidates.getFirst().numberAfter();
+                } else if (candidates.size() > 1) {
+                    var prefix = rewritten.substring(0, matcher.start());
+                    Renumbered nearest = null;
+                    var nearestIndex = -1;
+                    for (var candidate : candidates) {
+                        var index = prefix.lastIndexOf(stemOf(candidate.pathAfter()));
+                        if (index > nearestIndex) {
+                            nearest = candidate;
+                            nearestIndex = index;
+                        }
+                    }
+                    if (nearest != null && nearestIndex >= 0) {
+                        newNumber = nearest.numberAfter();
                     }
                 }
-                if (nearest != null && nearestIndex >= 0) {
-                    newNumber = nearest.numberAfter();
+                if (newNumber == null) {
+                    var renumberedAnywhere = renumbered.stream().anyMatch(r -> r.numberBefore() == number
+                            && (qualifier == null || qualifier.equals(directoryQualifier(r))));
+                    if (renumberedAnywhere) {
+                        addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
+                    }
                 }
             }
             if (newNumber != null) {
-                var replacement = "ADR" + matcher.group(1) + formatNumberLike(digits, newNumber);
+                var qualified = qualifier == null ? "" : matcher.group(1) + qualifier;
+                var replacement = "ADR" + qualified + matcher.group(3) + formatNumberLike(digits, newNumber);
                 matcher.appendReplacement(replaced, Matcher.quoteReplacement(replacement));
             } else {
-                var renumberedAnywhere = renumbered.stream().anyMatch(r -> r.numberBefore() == number);
-                if (renumberedAnywhere) {
-                    addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
-                }
                 matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
             }
         }
@@ -396,10 +423,13 @@ public class AdrLandingNumbers {
         while (matcher.find()) {
             var oldStem = matcher.group();
             var candidates = renumbered.stream().filter(r -> stem(r).equals(oldStem)).toList();
-            var chosen = selectRenumbering(original.substring(0, matcher.start()), candidates);
+            var prefix = original.substring(0, matcher.start());
+            var chosen = selectRenumbering(prefix, candidates);
             if (chosen.isEmpty()) {
-                addUnresolved(unresolved,
-                        new UnresolvedReference(path, lineNumber, candidates.getFirst().numberBefore(), original));
+                if (isAmbiguousReference(prefix, candidates)) {
+                    addUnresolved(unresolved, new UnresolvedReference(path, lineNumber,
+                            candidates.getFirst().numberBefore(), original));
+                }
                 matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
             } else {
                 onLine.add(chosen.get());
@@ -411,34 +441,105 @@ public class AdrLandingNumbers {
     }
 
     private static Optional<Renumbered> selectRenumbering(String prefix, List<Renumbered> candidates) {
-        if (candidates.size() == 1) {
-            return Optional.of(candidates.getFirst());
-        }
         var trailing = trailingPathSegments(prefix);
         if (trailing.isEmpty()) {
-            return Optional.empty();
+            return candidates.size() == 1 ? Optional.of(candidates.getFirst()) : Optional.empty();
         }
         Renumbered chosen = null;
-        var chosenLength = 0;
         for (var candidate : candidates) {
-            var directorySegments = directory(candidate.pathBefore()).split("/");
-            if (directorySegments.length < trailing.size()) {
-                continue;
-            }
-            var matches = true;
-            for (var index = 0; index < trailing.size(); index++) {
-                if (!directorySegments[directorySegments.length - trailing.size() + index]
-                        .equals(trailing.get(index))) {
-                    matches = false;
-                    break;
+            if (directoryMatchesTrailing(candidate, trailing)) {
+                if (chosen != null) {
+                    return Optional.empty();
                 }
-            }
-            if (matches && trailing.size() > chosenLength) {
                 chosen = candidate;
-                chosenLength = trailing.size();
             }
         }
         return Optional.ofNullable(chosen);
+    }
+
+    private static boolean isAmbiguousReference(String prefix, List<Renumbered> candidates) {
+        var trailing = trailingPathSegments(prefix);
+        if (trailing.isEmpty()) {
+            return candidates.size() > 1;
+        }
+        return candidates.stream().filter(candidate -> directoryMatchesTrailing(candidate, trailing)).count() > 1;
+    }
+
+    private static boolean directoryMatchesTrailing(Renumbered candidate, List<String> trailing) {
+        var directorySegments = pathSegments(directory(candidate.pathBefore()));
+        if (directorySegments.size() < trailing.size()) {
+            return false;
+        }
+        var offset = directorySegments.size() - trailing.size();
+        for (var index = 0; index < trailing.size(); index++) {
+            if (!directorySegments.get(offset + index).equals(trailing.get(index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<LinkSpan> linkSpans(String text) {
+        var links = new ArrayList<LinkSpan>();
+        var matcher = LINK_MACRO.matcher(text);
+        while (matcher.find()) {
+            links.add(new LinkSpan(matcher.start(2), matcher.end(2), matcher.group(1)));
+        }
+        return links;
+    }
+
+    private static @Nullable LinkSpan linkContaining(List<LinkSpan> links, int start, int end) {
+        for (var link : links) {
+            if (start >= link.labelStart() && end <= link.labelEnd()) {
+                return link;
+            }
+        }
+        return null;
+    }
+
+    private static Optional<Renumbered> renumberingForTarget(String target, List<Renumbered> renumbered) {
+        var pathPart = target;
+        var fragment = pathPart.indexOf('#');
+        if (fragment >= 0) {
+            pathPart = pathPart.substring(0, fragment);
+        }
+        var targetSegments = pathSegments(pathPart);
+        if (targetSegments.isEmpty()) {
+            return Optional.empty();
+        }
+        Renumbered match = null;
+        for (var renumbering : renumbered) {
+            if (matchesSuffix(targetSegments, pathSegments(renumbering.pathAfter()))) {
+                if (match != null) {
+                    return Optional.empty();
+                }
+                match = renumbering;
+            }
+        }
+        return Optional.ofNullable(match);
+    }
+
+    private static boolean matchesSuffix(List<String> needle, List<String> haystack) {
+        if (needle.isEmpty() || needle.size() > haystack.size()) {
+            return false;
+        }
+        var offset = haystack.size() - needle.size();
+        for (var index = 0; index < needle.size(); index++) {
+            if (!needle.get(index).equals(haystack.get(offset + index))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<String> pathSegments(String path) {
+        return Arrays.stream(path.split("/")).filter(segment -> !segment.isEmpty() && !".".equals(segment)
+                && !"..".equals(segment)).toList();
+    }
+
+    private static String directoryQualifier(Renumbered renumbering) {
+        var segments = pathSegments(directory(renumbering.pathBefore()));
+        return segments.isEmpty() ? "" : segments.getLast();
     }
 
     private static List<String> trailingPathSegments(String prefix) {
@@ -462,27 +563,18 @@ public class AdrLandingNumbers {
     }
 
     private static String rewriteAdrIdNumbers(String path, int lineNumber, String original, String rewritten,
-            Set<Renumbered> onLine, List<Renumbered> renumbered, List<UnresolvedReference> unresolved,
-            Set<Integer> updatedNumbers) {
+            List<Renumbered> renumbered, List<UnresolvedReference> unresolved, Set<Integer> updatedNumbers) {
         var matcher = ADR_ID_NUMBER.matcher(rewritten);
         var replaced = new StringBuffer();
         while (matcher.find()) {
             var digits = matcher.group(3);
             var number = Integer.parseInt(digits);
             Integer newNumber = null;
-            for (var r : onLine) {
-                if (r.numberBefore() == number) {
-                    newNumber = r.numberAfter();
-                    break;
-                }
-            }
-            if (newNumber == null) {
-                var candidates = renumbered.stream().filter(r -> r.numberBefore() == number).toList();
-                if (candidates.size() == 1 && !updatedNumbers.contains(number)) {
-                    newNumber = candidates.getFirst().numberAfter();
-                } else if (!candidates.isEmpty()) {
-                    addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
-                }
+            var candidates = renumbered.stream().filter(r -> r.numberBefore() == number).toList();
+            if (candidates.size() == 1 && !updatedNumbers.contains(number)) {
+                newNumber = candidates.getFirst().numberAfter();
+            } else if (!candidates.isEmpty()) {
+                addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
             }
             if (newNumber != null) {
                 var replacement = "\"adr_id\"" + matcher.group(1) + ":" + matcher.group(2) + "\""
@@ -494,6 +586,9 @@ public class AdrLandingNumbers {
         }
         matcher.appendTail(replaced);
         return replaced.toString();
+    }
+
+    private record LinkSpan(int labelStart, int labelEnd, String target) {
     }
 
     private static String stem(Renumbered renumbering) {
@@ -516,8 +611,12 @@ public class AdrLandingNumbers {
 
     private static String formatNumberLike(String oldDigits, int newNumber) {
         return oldDigits.length() == 3 || oldDigits.startsWith("0")
-                ? "%03d".formatted(newNumber)
+                ? formatNumber(newNumber)
                 : String.valueOf(newNumber);
+    }
+
+    private static String formatNumber(int number) {
+        return String.format(Locale.ROOT, "%03d", number);
     }
 
     private static String directory(String path) {

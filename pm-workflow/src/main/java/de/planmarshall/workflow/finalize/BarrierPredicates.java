@@ -508,14 +508,17 @@ public class BarrierPredicates {
     /**
      * Evaluates Predicate 2: every required bot has a participation record of state {@code participated} or
      * {@code participated_but_empty} whose {@code reviewer_login} equals the registered {@code author_login} and that
-     * passes the review currency test for the head. A SHA match without an author match never satisfies.
+     * passes the review currency test for the head. A SHA match without an author match never satisfies. The records
+     * are those of the evaluated pull request; records of more than one pull request are refused, and only records of
+     * the highest round in the set count, so a later round's refusal supersedes an earlier round's participation.
      *
      * @param required       the required-bot roster with its answer provenance
-     * @param records        the participation records of the plan
+     * @param records        the participation records of the evaluated pull request
      * @param head           the current {@code HEAD}
      * @param currency       the team's review-currency setting
      * @param branchPushedAt the instant of the branch's last push; {@code null} when none is recorded
      * @return the outcome, satisfied as {@code reviewed} or {@code vacuous}, or the missing bots
+     * @throws IllegalArgumentException if the records belong to more than one pull request
      */
     public static ParticipationOutcome botParticipation(RequiredRoster required,
             List<ReviewParticipationRecord> records, String head, ReviewCurrency currency,
@@ -546,15 +549,31 @@ public class BarrierPredicates {
 
     /**
      * Folds the participation lines to the current record of each {@code (pr_number, round, bot_kind)} key: the last
-     * readable line of the key supersedes the earlier lines.
+     * readable line of the key supersedes the earlier lines. Only the records of the highest round in the set remain;
+     * records of more than one pull request are refused.
      */
     private static List<ReviewParticipationRecord> currentRecords(List<ReviewParticipationRecord> records) {
         var byKey = new LinkedHashMap<String, ReviewParticipationRecord>();
+        var prNumber = -1;
+        var currentRound = 0;
         for (var record : records) {
             Objects.requireNonNull(record, "record");
+            if (prNumber < 0) {
+                prNumber = record.prNumber();
+            } else if (prNumber != record.prNumber()) {
+                throw new IllegalArgumentException(
+                        "participation records must belong to one pull request");
+            }
+            currentRound = Math.max(currentRound, record.round());
             byKey.put(record.prNumber() + ":" + record.round() + ":" + record.botKind(), record);
         }
-        return List.copyOf(byKey.values());
+        var current = new ArrayList<ReviewParticipationRecord>();
+        for (var record : byKey.values()) {
+            if (record.round() == currentRound) {
+                current.add(record);
+            }
+        }
+        return List.copyOf(current);
     }
 
     private static boolean hasQualifyingRecord(RequiredBot bot, List<ReviewParticipationRecord> records, String head,

@@ -58,6 +58,7 @@ public class BarrierEvaluator {
     public static final String STATE_ID = "finalize.merge-barrier";
 
     private static final Pattern COMMIT_SHA = Pattern.compile("^[0-9a-f]{40}$");
+    private static final Pattern WORKTREE_SHA = Pattern.compile("^[0-9a-f]{64}$");
 
     /** The completeness of a check read; a read without completeness never counts as green. */
     public enum CiCompleteness {
@@ -139,8 +140,12 @@ public class BarrierEvaluator {
      * @param findingsRead                     the findings store read
      * @param waiverLines                      the waiver log lines of the plan
      * @param required                         the required-bot roster with its provenance
-     * @param participationRecords             the participation records
+     * @param participationRecords             the participation records of the plan; the evaluator reads those of
+     *                                         {@code prNumber}
+     * @param prNumber                         the pull request being evaluated
      * @param headSha                          the current {@code HEAD}
+     * @param worktreeSha                      the working-tree digest of the tree at {@code headSha}, 64 lower-case
+     *                                         hex digits
      * @param currency                         the team's review-currency setting
      * @param branchPushedAt                   the instant of the branch's last push; {@code null} when none
      * @param ciRead                           the head's check read
@@ -156,21 +161,28 @@ public class BarrierEvaluator {
      */
     @Builder
     public record Input(FindingsRead findingsRead, List<WaiverRecord> waiverLines, RequiredRoster required,
-    List<ReviewParticipationRecord> participationRecords, String headSha, ReviewCurrency currency,
-    @Nullable Instant branchPushedAt, CiRead ciRead, List<BaselineRow> baselineRows, BaseResultSource baseResultSource,
-    String baseHead, boolean headContainsBaseHead, List<String> operatorPaths, RealizedFootprint realizedFootprint,
-    boolean askingVariantLeavesMergeToOperator, Instant evaluatedAt, @Nullable Instant lastEvaluatedAt) {
+    List<ReviewParticipationRecord> participationRecords, int prNumber, String headSha, String worktreeSha,
+    ReviewCurrency currency, @Nullable Instant branchPushedAt, CiRead ciRead, List<BaselineRow> baselineRows,
+    BaseResultSource baseResultSource, String baseHead, boolean headContainsBaseHead, List<String> operatorPaths,
+    RealizedFootprint realizedFootprint, boolean askingVariantLeavesMergeToOperator, Instant evaluatedAt,
+    @Nullable Instant lastEvaluatedAt) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if a commit is not a 40-digit SHA or an operator-path glob is blank
+         * @throws IllegalArgumentException if a commit is not a 40-digit SHA, the pull request number is below 1, the
+         *                                  working-tree digest is not a 64-digit SHA or an operator-path glob is blank
+         *                                  or malformed
          */
         public Input {
             Objects.requireNonNull(findingsRead, "findingsRead");
             waiverLines = List.copyOf(Objects.requireNonNull(waiverLines, "waiverLines"));
             Objects.requireNonNull(required, "required");
             participationRecords = List.copyOf(Objects.requireNonNull(participationRecords, "participationRecords"));
+            if (prNumber < 1) {
+                throw new IllegalArgumentException("prNumber must be at least 1: " + prNumber);
+            }
             Objects.requireNonNull(headSha, "headSha");
+            Objects.requireNonNull(worktreeSha, "worktreeSha");
             Objects.requireNonNull(currency, "currency");
             Objects.requireNonNull(ciRead, "ciRead");
             baselineRows = List.copyOf(Objects.requireNonNull(baselineRows, "baselineRows"));
@@ -180,11 +192,13 @@ public class BarrierEvaluator {
             Objects.requireNonNull(realizedFootprint, "realizedFootprint");
             Objects.requireNonNull(evaluatedAt, "evaluatedAt");
             requireSha(headSha, "headSha");
+            requireWorktreeSha(worktreeSha, "worktreeSha");
             requireSha(baseHead, "baseHead");
             for (var glob : operatorPaths) {
                 if (glob == null || glob.isBlank()) {
                     throw new IllegalArgumentException("an operator-path glob must not be blank");
                 }
+                compileOperatorGlob(glob);
             }
         }
     }
@@ -213,7 +227,9 @@ public class BarrierEvaluator {
             return BarrierOutcome.findingsUntriaged(findings.unhandled(), consumptions, resolutionCounts,
                     lateAccepts);
         }
-        var participation = BarrierPredicates.botParticipation(input.required(), input.participationRecords(),
+        var currentPrRecords = input.participationRecords().stream()
+                .filter(record -> record.prNumber() == input.prNumber()).toList();
+        var participation = BarrierPredicates.botParticipation(input.required(), currentPrRecords,
                 input.headSha(), input.currency(), input.branchPushedAt());
         ReviewState reviewState = null;
         if (participation instanceof ParticipationSatisfied satisfied) {
@@ -338,7 +354,7 @@ public class BarrierEvaluator {
         }
         var covered = new HashSet<String>();
         for (var row : input.baselineRows()) {
-            if (row.checkName().equals(check.name()) && row.worktreeSha().equals(input.headSha())) {
+            if (row.checkName().equals(check.name()) && row.worktreeSha().equals(input.worktreeSha())) {
                 covered.addAll(row.fingerprints());
             }
         }
@@ -353,7 +369,7 @@ public class BarrierEvaluator {
         var matched = new ArrayList<String>();
         for (var path : resolved.paths()) {
             for (var glob : input.operatorPaths()) {
-                if (VerdictCurrencyEvaluator.fnmatch(path, glob)) {
+                if (matchesGitPathspecGlob(path, glob)) {
                     if (!matched.contains(path)) {
                         matched.add(path);
                     }
@@ -364,9 +380,121 @@ public class BarrierEvaluator {
         return List.copyOf(matched);
     }
 
+    private static boolean matchesGitPathspecGlob(String path, String glob) {
+        var text = glob.indexOf('/') < 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
+        return compileOperatorGlob(glob).matcher(text).matches();
+    }
+
+    private static Pattern compileOperatorGlob(String glob) {
+        var regex = new StringBuilder();
+        var index = 0;
+        while (index < glob.length()) {
+            var character = glob.charAt(index);
+            switch (character) {
+                case '*' -> {
+                    var runStart = index;
+                    while (index < glob.length() && glob.charAt(index) == '*') {
+                        index++;
+                    }
+                    var runLength = index - runStart;
+                    var segmentStart = runStart == 0 || glob.charAt(runStart - 1) == '/';
+                    if (runLength >= 2 && segmentStart) {
+                        if (index == glob.length()) {
+                            regex.append(".*");
+                            continue;
+                        }
+                        if (glob.charAt(index) == '/') {
+                            regex.append("(?:[^/]+/)*");
+                            index++;
+                            continue;
+                        }
+                    }
+                    regex.append("[^/]*");
+                }
+                case '?' -> {
+                    regex.append("[^/]");
+                    index++;
+                }
+                case '\\' -> {
+                    if (index + 1 < glob.length()) {
+                        regex.append(Pattern.quote(String.valueOf(glob.charAt(index + 1))));
+                        index += 2;
+                    } else {
+                        regex.append("\\\\");
+                        index++;
+                    }
+                }
+                case '[' -> {
+                    var close = globBracketClose(glob, index);
+                    regex.append(translateGlobBracket(glob, index, close));
+                    index = close + 1;
+                }
+                default -> {
+                    regex.append(Pattern.quote(String.valueOf(character)));
+                    index++;
+                }
+            }
+        }
+        return Pattern.compile(regex.toString());
+    }
+
+    private static int globBracketClose(String glob, int index) {
+        var at = index + 1;
+        if (at < glob.length() && (glob.charAt(at) == '!' || glob.charAt(at) == '^')) {
+            at++;
+        }
+        if (at < glob.length() && glob.charAt(at) == ']') {
+            at++;
+        }
+        var close = glob.indexOf(']', at);
+        if (close < 0) {
+            throw new IllegalArgumentException("unclosed character class in operator-path glob: " + glob);
+        }
+        return close;
+    }
+
+    private static String translateGlobBracket(String glob, int start, int close) {
+        var out = new StringBuilder("(?!/)[");
+        var at = start + 1;
+        if (at < close && (glob.charAt(at) == '!' || glob.charAt(at) == '^')) {
+            out.append('^');
+            at++;
+        }
+        if (at < close && glob.charAt(at) == ']') {
+            out.append("\\]");
+            at++;
+        }
+        while (at < close) {
+            var character = glob.charAt(at);
+            if (character == '\\' && at + 1 < close) {
+                var escaped = glob.charAt(at + 1);
+                if (escaped == '\\' || escaped == ']' || escaped == '[' || escaped == '^' || escaped == '-') {
+                    out.append('\\').append(escaped);
+                } else {
+                    out.append(escaped);
+                }
+                at += 2;
+            } else if (character == '\\' || character == '[' || character == ']' || character == '^') {
+                out.append('\\').append(character);
+                at++;
+            } else {
+                out.append(character);
+                at++;
+            }
+        }
+        out.append(']');
+        return out.toString();
+    }
+
     private static void requireSha(String value, String name) {
         if (!COMMIT_SHA.matcher(value).matches()) {
             throw new IllegalArgumentException(name + " must be a 40-digit commit SHA: " + value);
+        }
+    }
+
+    private static void requireWorktreeSha(String value, String name) {
+        if (!WORKTREE_SHA.matcher(value).matches()) {
+            throw new IllegalArgumentException(name + " must be a 64-digit working-tree SHA: " + value);
         }
     }
 }

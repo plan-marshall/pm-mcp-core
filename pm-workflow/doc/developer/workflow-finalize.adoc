@@ -361,24 +361,28 @@ The two fail-closed predicates, the waiver lookup and the barrier evaluation are
   required bot needs a record of state `participated` or `participated_but_empty` whose `reviewer_login` equals the
   registered `author_login` and that passes the currency test: `exact_sha` requires `covered_commit_sha == head`;
   `after_last_push` (the default) accepts the head or, for a `reviewed_sha_carrier: none` bot, evidence created after
-  the last push. A SHA match without an author match never satisfies. An answered empty roster is `vacuous`, the
-  unanswered one is `unestablished`; a satisfied non-empty roster records `reviewed`.
+  the last push. A SHA match without an author match never satisfies. The records are those of the evaluated pull
+  request; records of more than one pull request are refused, and only the highest round in the set counts, so a later
+  round's refusal supersedes an earlier round's participation. An answered empty roster is `vacuous`, the unanswered
+  one is `unestablished`; a satisfied non-empty roster records `reviewed`.
 * `WaiverLookup` evaluates only the closed waivable merge-gate list (`review_evidence`, `review_evidence:<bot_kind>`,
   `findings:<class>`, `findings:<provider>`, `ci_check:<check_name>`, `analysis_gate:<provider>`), folds the waiver
   lines to each waiver's current state, admits only the named items of a current `met` waiver, and returns the
   `WaiverConsumptionRecord` (waiver id, gate, instant, state id, head, covered items) for the `waiver.lookup` writer.
   A gate off the list (a provider refusal, `findings:security_audit`) has no lookup; `review_evidence` marks a merge
   `unreviewed_by_waiver` with the waiver id and the uncovered commit.
-* `BarrierEvaluator.evaluate(input)` joins the predicates, the waivers and the CI baseline outcomes. The check read
-  carries its completeness; a read without completeness is never green and ends `indeterminate`. A red required check
-  is admitted by a `ci_check:<name>` waiver or, when `baseline_red` rows for the head's `worktree_sha` cover every
-  failure, read at the current base head through `PLAN-AR-11`'s `BaseResultSource`. Every failing check green there
-  ends `baseline_cleared` when the base head is not contained in the head, or `ci_failed` when it is; a still-red,
-  absent or unreadable result ends `baseline_red_required` with the gap cause `baseline_red` and the base commit. A
-  passing barrier whose realized footprint touches an operator path, or whose footprint is unresolvable while
-  operator paths are configured (`footprint_unmeasured`), or whose asking variant leaves the merge to the operator,
-  ends `pass_hand_back`. `indeterminate` and `baseline_cleared` count together against
-  `merge_barrier_indeterminate` (`BarrierOutcome.retryCounter()`).
+* `BarrierEvaluator.evaluate(input)` joins the predicates, the waivers and the CI baseline outcomes. The input names the
+  evaluated pull request, whose participation records alone enter Predicate 2, and the working-tree digest of the tree
+  at `HEAD`. The check read carries its completeness; a read without completeness is never green and ends
+  `indeterminate`. A red required check is admitted by a `ci_check:<name>` waiver or, when `baseline_red` rows bound to
+  the head's `worktree_sha` cover every failure, read at the current base head through `PLAN-AR-11`'s
+  `BaseResultSource`. Every failing check green there ends `baseline_cleared` when the base head is not contained in the
+  head, or `ci_failed` when it is; a still-red, absent or unreadable result ends `baseline_red_required` with the gap
+  cause `baseline_red` and the base commit. A passing barrier whose realized footprint touches an operator path matched
+  by git pathspec glob semantics, or whose footprint is unresolvable while operator paths are configured
+  (`footprint_unmeasured`), or whose asking variant leaves the merge to the operator, ends `pass_hand_back`.
+  `indeterminate` and `baseline_cleared` count together against `merge_barrier_indeterminate`
+  (`BarrierOutcome.retryCounter()`).
 
 `BarrierPredicatesTest`, `WaiverLookupTest` and `BarrierEvaluatorTest` cover one case per disposition and resolution,
 each record state, both currency modes with the carrier-less bot, the three review states, each gate, a revoked and a
@@ -393,10 +397,13 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `AdrLandingNumbers.confirm(newAdrs, baseNumbers, planNumbers)` confirms the ADR numbers a plan takes before the merge
 (Phase Workflows § ADR Number at Landing). The base's numbers per ADR directory, the plan's new ADRs and the plan's
 changed files enter as values. A free number is kept and an ADR updated rather than added keeps its number; a taken
-number gets the next free number above it that is neither on the base nor among the plan's other new ADRs. The
-renumbered ADR is renamed, its title rewritten and every reference in the plan's changed files rewritten, with an
-AsciiDoc link path and an `ADR NNN` / `ADR-NNN` mention handled; a number in prose that names no ADR path is listed in
-`unresolvedReferences` and never blocks. A clash only among the plan's new ADRs names no base commit. The git commit
-and push of the renaming and the landing record's `adr_renumbered[]` listing are owed to `plan-marshall-mcp`;
-`AdrLandingNumbersTest` covers the free number, the updated ADR, a clash with its references, two new ADRs clashing
-with the base and with each other, and the unresolved prose reference.
+number gets the next free number above it that is neither on the base nor among the plan's other new ADRs, whose
+provisional numbers are reserved first. The renumbered ADR is renamed, its title rewritten (including a qualified
+title such as `= ADR core-store 140: ...`) and every reference in the plan's changed files rewritten, with an AsciiDoc
+link path and an `ADR NNN`, `ADR-NNN` or qualified `ADR <qualifier> NNN` mention handled; each label follows its own
+link target and a path naming another directory's ADR is left alone. A number in prose that names no ADR path is
+listed in `unresolvedReferences` and never blocks, and a clash only among the plan's new ADRs names no base commit.
+The git commit and push of the renaming and the landing record's `adr_renumbered[]` listing are owed to
+`plan-marshall-mcp`; `AdrLandingNumbersTest` covers the free number, the updated ADR, a clash with its references, two
+new ADRs clashing with the base and with each other, the reserved free number, qualified titles and mentions, each
+label's own link target, the unresolved prose reference and locale-neutral number formatting.

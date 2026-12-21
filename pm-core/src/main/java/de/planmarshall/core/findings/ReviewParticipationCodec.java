@@ -221,7 +221,7 @@ public class ReviewParticipationCodec {
                 case FIELD_KIND -> kind = FindingCodec.wireValue(parser, field, Evidence.Kind::fromWireName);
                 case FIELD_OBJECT_ID -> objectId = FindingCodec.string(parser, field);
                 case FIELD_CREATED_AT -> createdAt = FindingCodec.instant(parser, field);
-                case FIELD_UPDATED_AT -> updatedAt = instantOrNull(parser, field);
+                case FIELD_UPDATED_AT -> updatedAt = instantOrNull(parser, field).orElse(null);
                 default -> throw FindingCodec.undeclared(field);
             }
         }
@@ -246,7 +246,7 @@ public class ReviewParticipationCodec {
                 case FIELD_MODE -> mode = FindingCodec.wireValue(parser, field, Refusal.Mode::fromWireName);
                 case FIELD_BODY -> body = FindingCodec.string(parser, field);
                 case FIELD_OBSERVED_AT -> observedAt = FindingCodec.instant(parser, field);
-                case FIELD_ETA -> eta = instantOrNull(parser, field);
+                case FIELD_ETA -> eta = instantOrNull(parser, field).orElse(null);
                 case FIELD_ETA_STATE -> etaState = FindingCodec.wireValue(parser, field,
                         Refusal.EtaState::fromWireName);
                 case FIELD_CAP -> cap = FindingCodec.nullableString(parser, field).orElse(null);
@@ -316,16 +316,16 @@ public class ReviewParticipationCodec {
         return Optional.of(FindingCodec.wireValue(parser, field, lookup));
     }
 
-    private static @Nullable Instant instantOrNull(JsonParser parser, String field) throws IOException {
+    private static Optional<Instant> instantOrNull(JsonParser parser, String field) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         var text = FindingCodec.string(parser, field);
         if (!DATE_TIME.matcher(text).matches()) {
             throw refused("'%s' is not in the schema's date-time shape: %s".formatted(field, text));
         }
         try {
-            return OffsetDateTime.parse(text).toInstant();
+            return Optional.of(OffsetDateTime.parse(text).toInstant());
         } catch (DateTimeException e) {
             throw refused("'%s' is not an instant: %s".formatted(field, text), e);
         }
