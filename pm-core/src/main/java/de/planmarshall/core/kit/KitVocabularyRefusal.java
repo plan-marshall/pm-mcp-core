@@ -10,10 +10,10 @@
 package de.planmarshall.core.kit;
 
 /**
- * The refusal of a kit vocabulary build: a label claimed on two axes, a technology declared in two ecosystems, a
- * parent outside the technology's ecosystem or a parent cycle, a technology without a detection rule, an alias that is
- * a second label or names an unknown target, an operator technology naming an unknown label, or an operator technology
- * shadowing a compiled one.
+ * The refusal of a kit vocabulary build: a label claimed on two axes, a technology declared in two ecosystems, a second
+ * differing definition of one technology name, a parent outside the technology's ecosystem or a parent cycle, a
+ * technology without a detection rule, an alias that is a second label or names an unknown target, an operator
+ * technology naming an unknown label, or an operator technology shadowing a compiled one.
  *
  * @since 0.1
  */
@@ -32,7 +32,8 @@ public final class KitVocabularyRefusal extends IllegalArgumentException {
         OPERATOR_TECHNOLOGY_SHADOWS_COMPILED("operator_technology_shadows_compiled"),
         UNKNOWN_LABEL("unknown_label"),
         ALIAS_TARGET_UNKNOWN("alias_target_unknown"),
-        PARENT_CYCLE("parent_cycle");
+        PARENT_CYCLE("parent_cycle"),
+        DUPLICATE_TECHNOLOGY_DEFINITION("duplicate_technology_definition");
 
         private final String wire;
 

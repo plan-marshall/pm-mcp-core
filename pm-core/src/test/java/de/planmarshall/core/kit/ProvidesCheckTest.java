@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,7 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("Kit provides check")
 class ProvidesCheckTest {
 
-    private static KitItem item(String id, String provides, String refines) {
+    private static KitItem item(String id, @Nullable String provides, @Nullable String refines) {
         return KitItem.builder().id(id)
                 .labels(ItemLabels.builder().ecosystem(KitVocabulary.GENERAL).technologies(Set.of())
                         .concerns(Set.of()).activities(Set.of()).build())
@@ -108,6 +109,57 @@ class ProvidesCheckTest {
                         "The conflict names the other holder"),
                 () -> assertEquals("second-item", conflicts.getFirst().other(),
                         "The conflict names the changed item"));
+    }
+
+    @Test
+    @DisplayName("a candidate that is itself a replacement key holds no provides at that level")
+    void replacementKeyCandidateIsAllowed() {
+        var candidate = item("asciidoc-standards", "standards:asciidoc", null);
+        var replacement = item("team-asciidoc", "standards:asciidoc", null);
+        var replacements = Map.of("asciidoc-standards", "team-asciidoc");
+
+        var verdict = ProvidesCheck.switchOn(List.of(replacement), candidate, replacements);
+
+        assertAll("the replaced candidate",
+                () -> assertTrue(verdict.allowed(), "A candidate replaced at the level is allowed"),
+                () -> assertTrue(ProvidesCheck.switchOn(List.of(replacement), candidate, Map.of()).conflictValue()
+                        .isPresent(), "The same candidate conflicts without the replacement"));
+    }
+
+    @Test
+    @DisplayName("a whole enabled set reports every pair of holders")
+    void wholeSetReportsEveryPair() {
+        var first = item("alpha-holder", "standards:shared", null);
+        var second = item("beta-holder", "standards:shared", null);
+        var third = item("gamma-holder", "standards:shared", null);
+
+        var conflicts = ProvidesCheck.check(List.of(first, second, third), Map.of());
+
+        assertAll("the complete pair conflicts",
+                () -> assertEquals(3, conflicts.size(), "Three holders produce three conflict pairs"),
+                () -> assertTrue(conflicts.stream().anyMatch(conflict -> "alpha-holder".equals(conflict.holder())
+                        && "beta-holder".equals(conflict.other())), "The first pair is reported"),
+                () -> assertTrue(conflicts.stream().anyMatch(conflict -> "alpha-holder".equals(conflict.holder())
+                        && "gamma-holder".equals(conflict.other())), "The second pair is reported"),
+                () -> assertTrue(conflicts.stream().anyMatch(conflict -> "beta-holder".equals(conflict.holder())
+                        && "gamma-holder".equals(conflict.other())), "The third pair is reported"));
+    }
+
+    @Test
+    @DisplayName("an old replacement does not suppress a holder after the jobs diverged")
+    void oldReplacementDoesNotSuppressADivergedHolder() {
+        var shipped = item("shipped-item", "standards:one", null);
+        var oldReplacement = item("old-replacement", "standards:two", null);
+        var other = item("other-item", "standards:one", null);
+
+        var conflicts = ProvidesCheck.check(List.of(shipped, oldReplacement, other),
+                Map.of("shipped-item", "old-replacement"));
+
+        assertAll("the diverged replacement",
+                () -> assertEquals(1, conflicts.size(), "The diverged mapping no longer suppresses the holder"),
+                () -> assertTrue(conflicts.stream().anyMatch(conflict -> "shipped-item".equals(conflict.holder())
+                        || "shipped-item".equals(conflict.other())),
+                        "The conflict names the no-longer-suppressed holder"));
     }
 
     @Test

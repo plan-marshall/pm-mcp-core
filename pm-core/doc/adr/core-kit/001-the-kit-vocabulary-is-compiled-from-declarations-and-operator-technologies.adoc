@@ -25,9 +25,10 @@ never be derived, an alias is never a second label, and an operator technology m
 `KitDeclaration`s of the descriptors, a detection rule (`ApplicabilityRule`) and file globs per compiled technology,
 the operator technologies and the aliases; `KitVocabulary.seed()` is the compiled seed over the six compiled
 ecosystems and builds through the same path. `withOperatorTechnologies` merges operator technologies and aliases into
-an existing vocabulary. A vocabulary build throws `KitVocabularyRefusal` with a closed `Reason` for each refused rule.
-`KitTechnology` carries the detection rule and file globs beside the name, ecosystem, parent and implied concerns;
-`canonical` resolves an alias one hop to a label of the vocabulary.
+an existing vocabulary. A vocabulary build throws `KitVocabularyRefusal` with a closed `Reason` for each refused rule,
+including a second differing definition of one technology name. `KitTechnology` carries the detection rule and file
+globs beside the name, ecosystem, parent and implied concerns; `canonical` resolves an alias one hop to a label of the
+vocabulary.
 
 == Alternatives considered
 
@@ -37,6 +38,8 @@ an existing vocabulary. A vocabulary build throws `KitVocabularyRefusal` with a 
   rejected, because the specification says an operator technology never shadows a compiled one.
 * Carrying the vocabulary in the machine store as the source of truth: rejected, because the compiled seed changes
   only with a release and the store holds only the operator's additions.
+* Keeping the first definition of a repeated technology name and dropping later ones: rejected, because the result
+  would depend on input order; a second differing definition is refused instead.
 
 == Consequences
 

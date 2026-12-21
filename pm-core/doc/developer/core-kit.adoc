@@ -36,12 +36,12 @@ in the predicate grammar of the domain descriptors) and their file globs, the fi
 `KitVocabulary.compiled(declarations, rules, globs, operatorTechnologies, aliases)` builds a vocabulary from the
 `KitDeclaration`s of the shipped descriptors, the detection rules and file globs of their technologies, the operator
 technologies and the aliases. `withOperatorTechnologies(operators, aliases)` merges operator technologies and aliases
-into an existing vocabulary, as the machine's vocabulary store does on read. A vocabulary build throws a typed
-`KitVocabularyRefusal` for each rule: a label claimed on two axes, a technology declared in two ecosystems, a parent
-outside its ecosystem (or a parent cycle), a technology without a detection rule, an alias that is already a label,
-an unknown alias target, an operator technology naming an unknown label, and an operator technology shadowing a
-compiled one. Aliases resolve one hop to a label of the vocabulary through `canonical`; they are never labels
-themselves.
+into an existing vocabulary; the machine's vocabulary store (PLAN-KIT-09, not built yet) will call it on read. A
+vocabulary build throws a typed `KitVocabularyRefusal` for each rule: a label claimed on two axes, a technology
+declared in two ecosystems or with two different definitions, a parent outside its ecosystem (or a parent cycle), a
+technology without a detection rule, an alias that is already a label, an unknown alias target, an operator technology
+naming an unknown label, and an operator technology shadowing a compiled one. Aliases resolve one hop to a label of
+the vocabulary through `canonical`; they are never labels themselves.
 
 `KitTechnology` carries the technology's name, ecosystem, parent (its ecosystem's name for a top-level technology, or a
 parent technology of the same ecosystem), implied concerns, detection rule and file globs. `KitVocabulary.parentOf`
@@ -57,8 +57,11 @@ when it is an item of `general` without another label.
 
 `TaskLabels.matches(ItemLabels)` evaluates every axis; `matchesOn(KitAxis, ItemLabels)` evaluates one axis. An item
 with no label on an axis passes that axis, an item of the ecosystem `general` passes the ecosystem axis for every task,
-and an unlabelled item matches no task. `KitItem` carries an item's id, labels, `provides` and `refines`.
-`ItemLabels.layer()` and `KitItem.layer()` classify an item into `KitLayer.GENERAL`, `ECOSYSTEM` or `TECHNOLOGY`.
+and an unlabelled item matches no task. The future import boundary that constructs an `ItemLabels` canonicalises
+aliases through `KitVocabulary.canonical` and validates each label on its axis before construction; the match compares
+the item's labels directly with the task's canonical labels. `KitItem` carries an item's id, labels, `provides` and
+`refines`. `ItemLabels.layer()` and `KitItem.layer()` classify an item into `KitLayer.GENERAL`, `ECOSYSTEM` or
+`TECHNOLOGY`.
 
 `KitOrder.order(items)` orders items general first, then ecosystem, then technology, with a refining item after the
 item whose `provides` its `refines` names. The order is deterministic by layer and item id; a duplicate id or a cycle
@@ -85,6 +88,8 @@ is a display form only.
 == Build and Test
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am"`
+* Fresh clone without the generated `.plan/execute-script.py` executor: `./mvnw test -pl pm-core -am` (the build
+  instructions are in the repository's root `README.md`).
 
 The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest` in
 `de.planmarshall.core.kit` and `ShippedLabelsCheckTest` in `de.planmarshall.core.domain`.

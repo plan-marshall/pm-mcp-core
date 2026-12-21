@@ -35,8 +35,13 @@ widened.
 
 == Consequences
 
-The assembly's next build fails if an existing shipped short name violates either rule and the skill is renamed; the
-real shipped descriptors and the fixture-project build test are owed outside to `plan-marshall-mcp`.
+`ShippedLabelsCheck.check` returns the violations and throws nothing; the assembly's build in `plan-marshall-mcp` fails
+only after the owed build test there calls `ShippedLabelsCheck.check` over the shipped descriptors and fails on a
+non-empty result. Until that test exists, the check reports violations without stopping a build; the assembly renames a
+violating skill once its build test enforces the result. On activation, the registry must reconcile an already
+registered extension skill whose plain name equals an incoming shipped skill's plain name; the `name_taken` intake
+refusal covers a new extension skill only (PLAN-KIT-09/11). The real shipped descriptors and the fixture-project build
+test are owed outside to `plan-marshall-mcp`.
 
 == Source
 

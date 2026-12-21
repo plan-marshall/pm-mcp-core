@@ -16,16 +16,19 @@ Within the enabled set of every level — the registry's active items, a project
 `provides` value is held by at most one item. Switching on an item whose `provides` another enabled item holds is
 refused with `provides_conflict`, naming the other, until the operator chooses one of them or marks the new item as
 replacing the other for that level, a shipped skill included. The check runs when an item is switched on and when a
-vocabulary or an item changes, never at run time. Items without `provides` and items with a `refines` never conflict.
+vocabulary or an item changes, never at run time. The check compares only `provides` values: items without `provides`
+are skipped, and a `refines` field never creates a holder or exempts an item's own `provides`.
 
 == Decision
 
 `ProvidesCheck.switchOn(enabled, candidate, replacements)` returns a `ProvidesVerdict`; a refused verdict carries
 `ProvidesConflict(provides, holder, other)` with the reason `provides_conflict` and a message naming the other
-holder. `ProvidesCheck.check(enabled, replacements)` re-checks a whole enabled set and returns every conflict in
+holder. `ProvidesCheck.check(enabled, replacements)` re-checks a whole enabled set and returns every conflict pair in
 item-id order. `replacements` maps a replaced item's id (a shipped item included) to the replacing item's id for one
-level; the replaced id holds no `provides` in that enabled set. Items without `provides` and the `refines` field of
-an item are ignored by the conflict check.
+level; the replaced id holds no `provides` in that enabled set only while the replacement is enabled and holds the
+same `provides`, so a mapping that has diverged suppresses nothing. Items without `provides` are skipped: the check
+compares only `provides` values, so a `refines` field neither creates a holder nor exempts an item's own `provides`
+from the conflict check.
 
 == Alternatives considered
 
@@ -38,8 +41,9 @@ an item are ignored by the conflict check.
 == Consequences
 
 The level operations and the intake confirmation of later plans call `ProvidesCheck`; a conflict always names the
-other holder, and a replacement is applied to one level only. The check is linear in the enabled set and deterministic
-in its item-id order.
+other holder, and a replacement is applied to one level only. The whole-set check orders the effective set in
+`O(n log n)` and reports every pair of holders of one `provides`, so the number of returned conflicts can be quadratic
+in the enabled set; the result is deterministic in item-id order.
 
 == Source
 

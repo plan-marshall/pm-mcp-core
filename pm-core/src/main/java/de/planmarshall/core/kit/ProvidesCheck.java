@@ -27,8 +27,10 @@ import lombok.experimental.UtilityClass;
  * Switching on an item whose {@code provides} another enabled item holds is refused with {@code provides_conflict}
  * naming the other holder, unless the new item replaces the holder for that level. A replacement is a map from the
  * replaced item's id (a shipped item included) to the replacing item's id; the replaced item no longer holds its
- * {@code provides} at that level. The check runs over the whole enabled set again whenever a vocabulary or an item
- * changes. Items without {@code provides} and an item's {@code refines} never enter a conflict.
+ * {@code provides} at that level while the replacing item holds the same {@code provides}. The check runs over the
+ * whole enabled set again whenever a vocabulary or an item changes. The check compares only the {@code provides}
+ * values; items without {@code provides} are skipped, and a {@code refines} field never creates a holder or an
+ * exemption from a conflict.
  *
  * @since 0.1
  */
@@ -49,14 +51,7 @@ public class ProvidesCheck {
     public static List<ProvidesConflict> check(Collection<KitItem> enabled, Map<String, String> replacements) {
         Objects.requireNonNull(enabled, "enabled");
         Objects.requireNonNull(replacements, "replacements");
-        var effective = new TreeMap<String, KitItem>();
-        for (var item : enabled) {
-            Objects.requireNonNull(item, "item");
-            if (!replacements.containsKey(item.id())) {
-                effective.putIfAbsent(item.id(), item);
-            }
-        }
-        return conflicts(effective.values());
+        return conflicts(effectiveItems(enabled, replacements).values());
     }
 
     /**
@@ -73,24 +68,43 @@ public class ProvidesCheck {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(replacements, "replacements");
         var provides = candidate.provides();
-        if (provides == null || provides.isBlank()) {
+        if (provides == null || provides.isBlank() || replacements.containsKey(candidate.id())) {
             return ProvidesVerdict.allow();
         }
         var holders = new TreeMap<String, KitItem>();
-        for (var item : enabled) {
-            Objects.requireNonNull(item, "item");
-            if (item.id().equals(candidate.id()) || replacements.containsKey(item.id())) {
+        for (var item : effectiveItems(enabled, replacements).values()) {
+            if (item.id().equals(candidate.id()) || !provides.equals(item.provides())) {
                 continue;
             }
-            if (provides.equals(item.provides())) {
-                holders.put(item.id(), item);
+            if (candidate.id().equals(replacements.get(item.id()))) {
+                continue;
             }
+            holders.put(item.id(), item);
         }
         if (holders.isEmpty()) {
             return ProvidesVerdict.allow();
         }
         var holder = holders.firstEntry().getKey();
         return ProvidesVerdict.refuse(new ProvidesConflict(provides, holder, candidate.id()));
+    }
+
+    private static Map<String, KitItem> effectiveItems(Collection<KitItem> enabled,
+            Map<String, String> replacements) {
+        var byId = new TreeMap<String, KitItem>();
+        for (var item : enabled) {
+            Objects.requireNonNull(item, "item");
+            byId.putIfAbsent(item.id(), item);
+        }
+        var effective = new TreeMap<>(byId);
+        for (var entry : replacements.entrySet()) {
+            var holder = byId.get(entry.getKey());
+            var replacement = byId.get(entry.getValue());
+            if (holder != null && replacement != null
+                    && Objects.equals(holder.provides(), replacement.provides())) {
+                effective.remove(entry.getKey());
+            }
+        }
+        return effective;
     }
 
     private static List<ProvidesConflict> conflicts(Collection<KitItem> items) {
@@ -106,8 +120,11 @@ public class ProvidesCheck {
         var result = new ArrayList<ProvidesConflict>();
         for (var entry : byProvides.entrySet()) {
             var members = entry.getValue();
-            for (var index = 1; index < members.size(); index++) {
-                result.add(new ProvidesConflict(entry.getKey(), members.getFirst().id(), members.get(index).id()));
+            for (var first = 0; first < members.size(); first++) {
+                for (var second = first + 1; second < members.size(); second++) {
+                    result.add(new ProvidesConflict(entry.getKey(), members.get(first).id(),
+                            members.get(second).id()));
+                }
             }
         }
         return Collections.unmodifiableList(result);

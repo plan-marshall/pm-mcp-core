@@ -13,10 +13,10 @@
  * <p>
  * The vocabulary ({@link de.planmarshall.core.kit.KitVocabulary}) is the compiled seed built from
  * {@link de.planmarshall.core.domain.KitDeclaration}s plus operator technologies and aliases; it refuses a label on two
- * axes, a technology of two ecosystems, a parent outside its ecosystem or a parent cycle, a technology without a
- * detection rule, an alias that is a second label or names an unknown target, an operator technology naming an unknown
- * label, and an operator technology shadowing a compiled one. The compiled seed carries the six compiled ecosystems,
- * their seed technologies with their detection rules, the five concerns and five activities.
+ * axes, a technology of two ecosystems or two different definitions, a parent outside its ecosystem or a parent cycle,
+ * a technology without a detection rule, an alias that is a second label or names an unknown target, an operator
+ * technology naming an unknown label, and an operator technology shadowing a compiled one. The compiled seed carries the
+ * six compiled ecosystems, their seed technologies with their detection rules, the five concerns and five activities.
  * <p>
  * {@link de.planmarshall.core.kit.TaskLabels} closes a task's labels by adding technology parents and the concerns its
  * technologies imply, and matches an item per axis: an item of the ecosystem {@code general} passes the ecosystem axis

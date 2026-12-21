@@ -21,6 +21,10 @@ import org.jspecify.annotations.Nullable;
  * The labels of a kit item (Kits § The Match Rule): at most one ecosystem, the technologies of it, its concerns and its
  * activities. An item that carries no label at all matches no task and is delivered only to the roles and states that
  * name it; an item of the ecosystem {@code general} without another label is universal.
+ * <p>
+ * The import boundary that constructs an {@code ItemLabels} from a recorded or proposed item canonicalises its aliases
+ * through {@link KitVocabulary#canonical(String)} and validates every label against its axis before construction;
+ * {@link TaskLabels#matchesOn(KitAxis, ItemLabels)} compares the labels directly against canonical task labels.
  *
  * @param ecosystem    the item's ecosystem label, or {@code null} where the item names none
  * @param technologies the item's technology labels

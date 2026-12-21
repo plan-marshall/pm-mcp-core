@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,7 +46,7 @@ class TaskLabelsTest {
 
     private static final KitVocabulary VOCABULARY = KitVocabulary.seed();
 
-    private static ItemLabels labels(String ecosystem, Set<String> technologies, Set<String> concerns,
+    private static ItemLabels labels(@Nullable String ecosystem, Set<String> technologies, Set<String> concerns,
             Set<String> activities) {
         return ItemLabels.builder().ecosystem(ecosystem).technologies(technologies).concerns(concerns)
                 .activities(activities).build();
@@ -80,8 +81,20 @@ class TaskLabelsTest {
     }
 
     private static void add(Map<String, KitItem> items, String id, ItemLabels labels, String provides,
-            String refines) {
+            @Nullable String refines) {
         items.put(id, KitItem.builder().id(id).labels(labels).provides(provides).refines(refines).build());
+    }
+
+    private static List<String> distinctIds(int count) {
+        var ids = new ArrayList<String>();
+        while (ids.size() < count) {
+            var candidate = "i" + CoreGenerators.lowerCaseWords(4, 10).next();
+            if (!ids.contains(candidate)) {
+                ids.add(candidate);
+            }
+        }
+        ids.sort(String::compareTo);
+        return ids;
     }
 
     private static KitTechnology randomTechnology(int round, int index, List<String> ecosystems,
@@ -217,21 +230,27 @@ class TaskLabelsTest {
     @Test
     @DisplayName("items order general, ecosystem, technology with a refiner after its target")
     void itemsOrderByLayerAndRefine() {
+        var ids = distinctIds(5);
+        var generalId = ids.get(4);
+        var ecosystemId = ids.get(0);
+        var refinerId = ids.get(1);
+        var targetId = ids.get(2);
+        var technologyId = ids.get(3);
         var items = List.of(
-                KitItem.builder().id("z-general")
+                KitItem.builder().id(generalId)
                         .labels(labels(KitVocabulary.GENERAL, Set.of(), Set.of(), Set.of())).build(),
-                KitItem.builder().id("a-ecosystem").labels(labels("java", Set.of(), Set.of(), Set.of())).build(),
-                KitItem.builder().id("b-technology")
+                KitItem.builder().id(ecosystemId).labels(labels("java", Set.of(), Set.of(), Set.of())).build(),
+                KitItem.builder().id(technologyId)
                         .labels(labels("java", Set.of("junit"), Set.of(), Set.of())).build(),
-                KitItem.builder().id("alpha-refiner").labels(labels("java", Set.of(), Set.of(), Set.of()))
+                KitItem.builder().id(refinerId).labels(labels("java", Set.of(), Set.of(), Set.of()))
                         .provides("standards:alpha").refines("standards:beta").build(),
-                KitItem.builder().id("beta-refined").labels(labels("java", Set.of(), Set.of(), Set.of()))
+                KitItem.builder().id(targetId).labels(labels("java", Set.of(), Set.of(), Set.of()))
                         .provides("standards:beta").build());
 
         var ordered = KitOrder.order(items).stream().map(KitItem::id).toList();
 
-        assertEquals(List.of("z-general", "a-ecosystem", "beta-refined", "alpha-refiner", "b-technology"),
-                ordered, "The items order by layer with a refiner after its target");
+        assertEquals(List.of(generalId, ecosystemId, targetId, refinerId, technologyId), ordered,
+                "The items order by layer with a refiner after its target");
     }
 
     @Test
@@ -256,7 +275,7 @@ class TaskLabelsTest {
                         randomSubset(allTechnologies), randomSubset(allConcerns), randomSubset(allActivities));
                 var itemEcosystem = Generators.integers(0, 2).next() == 0 ? null
                         : allEcosystems.get(Generators.integers(0, allEcosystems.size() - 1).next());
-                var item = KitItem.builder().id("item-" + itemRound)
+                var item = KitItem.builder().id("i" + itemRound + CoreGenerators.lowerCaseWords(4, 10).next())
                         .labels(ItemLabels.builder().ecosystem(itemEcosystem).technologies(randomSubset(allTechnologies))
                                 .concerns(randomSubset(allConcerns)).activities(randomSubset(allActivities)).build())
                         .build();

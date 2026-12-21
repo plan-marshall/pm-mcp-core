@@ -39,8 +39,8 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * provides}, an unknown {@code refines}, a technology outside its skill's ecosystem or not narrower than its
  * descriptor's technology, and a {@code docs} skill with a testing activity. It also enforces the plain-name rules: a
  * shipped skill's short name is its kit item id and matches the item id grammar, and one short name cannot be used by
- * two descriptors. The assembly's build test points it at the shipped
- * records; a non-empty report fails the build. The delivery of a skill where its technology is detected on a module or
+ * two descriptors. The assembly's build test in {@code plan-marshall-mcp} turns a non-empty report into a failed
+ * build. The delivery of a skill where its technology is detected on a module or
  * introduced by a deliverable is Phase 3's and the assembly's, never this check's.
  *
  * @since 0.1

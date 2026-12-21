@@ -1407,7 +1407,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The shipped descriptors' real labels, `provides` and short names, and the assembly's build test
 |PLAN-KIT-06 (Standing Constraints; deliverable 2; operator decision 2026-12-21)
-|The real labels, `provides` and plain short names of the shipped domain descriptors, and the assembly's build test with the fixture projects. The shipped-labels build check of `pm-core` now fails a shipped short name outside `^[a-z][a-z0-9-]{1,47}$` (`shipped_name_not_an_id`) and one short name used by two descriptors (`shipped_name_duplicate`), so the assembly's next build fails if an existing name violates and the skill is renamed.
+|The real labels, `provides` and plain short names of the shipped domain descriptors, and the assembly's build test with the fixture projects. `ShippedLabelsCheck.check` in `pm-core` reports a shipped short name outside `^[a-z][a-z0-9-]{1,47}$` (`shipped_name_not_an_id`) and one short name used by two descriptors (`shipped_name_duplicate`); it returns the violations and throws nothing, so the build fails only once the build test in `plan-marshall-mcp` calls the check over the shipped descriptors and fails on a non-empty result. The assembly renames the skill if an existing name violates.
 |`plan-marshall-mcp` (the shipped domain records and the assembly's build test)
 |none
 |===

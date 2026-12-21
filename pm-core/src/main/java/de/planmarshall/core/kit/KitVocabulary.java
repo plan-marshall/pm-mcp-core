@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import lombok.Builder;
 
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.ApplicabilityRule;
@@ -33,10 +34,10 @@ import de.planmarshall.core.domain.WhenPredicate;
  * The compiled seed carries the six compiled ecosystems ({@code KitDeclaration.ECOSYSTEMS}: {@code java}, {@code
  * javascript}, {@code python}, {@code docs}, {@code marshall-plugin}, {@code general}), their seed technologies with a
  * detection rule each, the five concerns and the five activities. A vocabulary build refuses a label claimed on two
- * axes, a technology declared in two ecosystems, a parent outside the technology's ecosystem or a parent cycle, a
- * technology without a detection rule, an alias that is a second label or names an unknown target, an operator
- * technology naming an unknown label, and an operator technology shadowing a compiled one. Aliases resolve one hop to
- * a label of the vocabulary and are never labels themselves.
+ * axes, a technology declared in two ecosystems or with two different definitions, a parent outside the technology's
+ * ecosystem or a parent cycle, a technology without a detection rule, an alias that is a second label or names an
+ * unknown target, an operator technology naming an unknown label, and an operator technology shadowing a compiled one.
+ * Aliases resolve one hop to a label of the vocabulary and are never labels themselves.
  *
  * @since 0.1
  */
@@ -142,11 +143,6 @@ public final class KitVocabulary {
         technology.concerns()
                 .forEach(concern -> addLabel(labels, KitAxis.CONCERN, concern, "declaration technology"));
         var previous = technologies.get(technology.name());
-        if (previous != null && !previous.ecosystem().equals(declaration.ecosystem())) {
-            throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_ECOSYSTEM_CONFLICT,
-                    "the technology '%s' belongs to ecosystem '%s' and '%s'".formatted(technology.name(),
-                            previous.ecosystem(), declaration.ecosystem()));
-        }
         var rule = detectionRules.get(technology.name());
         if (rule == null) {
             throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE,
@@ -154,9 +150,27 @@ public final class KitVocabulary {
                             technology.name(), declaration.ecosystem()));
         }
         var globs = fileGlobs.getOrDefault(technology.name(), List.of());
-        technologies.putIfAbsent(technology.name(), new KitTechnology(technology.name(), declaration.ecosystem(),
-                technology.parent(), technology.concerns(), rule, globs));
+        var defined = new KitTechnology(technology.name(), declaration.ecosystem(), technology.parent(),
+                technology.concerns(), rule, globs);
+        if (previous != null) {
+            if (!previous.ecosystem().equals(declaration.ecosystem())) {
+                throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_ECOSYSTEM_CONFLICT,
+                        "the technology '%s' belongs to ecosystem '%s' and '%s'".formatted(technology.name(),
+                                previous.ecosystem(), declaration.ecosystem()));
+            }
+            requireSameDefinition(previous, defined);
+            compiledNames.add(technology.name());
+            return;
+        }
+        technologies.put(technology.name(), defined);
         compiledNames.add(technology.name());
+    }
+
+    private static void requireSameDefinition(KitTechnology previous, KitTechnology defined) {
+        if (!previous.equals(defined)) {
+            throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.DUPLICATE_TECHNOLOGY_DEFINITION,
+                    "the technology '%s' has two different definitions".formatted(defined.name()));
+        }
     }
 
     private static void mergeOperators(Map<KitAxis, Set<String>> labels,
@@ -170,10 +184,14 @@ public final class KitVocabulary {
                         "the operator technology '%s' shadows the compiled technology".formatted(operator.name()));
             }
             var previous = technologies.get(operator.name());
-            if (previous != null && !previous.ecosystem().equals(operator.ecosystem())) {
-                throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_ECOSYSTEM_CONFLICT,
-                        "the technology '%s' belongs to ecosystem '%s' and '%s'".formatted(operator.name(),
-                                previous.ecosystem(), operator.ecosystem()));
+            if (previous != null) {
+                if (!previous.ecosystem().equals(operator.ecosystem())) {
+                    throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_ECOSYSTEM_CONFLICT,
+                            "the technology '%s' belongs to ecosystem '%s' and '%s'".formatted(operator.name(),
+                                    previous.ecosystem(), operator.ecosystem()));
+                }
+                requireSameDefinition(previous, operator);
+                continue;
             }
             requireLabel(labels, KitAxis.ECOSYSTEM, operator.ecosystem(), OPERATOR_SOURCE);
             addLabel(labels, KitAxis.TECHNOLOGY, operator.name(), OPERATOR_SOURCE);
@@ -184,7 +202,7 @@ public final class KitVocabulary {
                 throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE,
                         "the operator technology '%s' has no detection rule".formatted(operator.name()));
             }
-            technologies.putIfAbsent(operator.name(), operator);
+            technologies.put(operator.name(), operator);
         }
     }
 
@@ -446,48 +464,19 @@ public final class KitVocabulary {
         for (var ecosystem : KitDeclaration.ECOSYSTEMS.stream().sorted().toList()) {
             declarations.add(KitDeclaration.builder().ecosystem(ecosystem).skills(Map.of()).build());
         }
-        declarations.add(seedTechnology(JAVA, QUARKUS, JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, JUNIT, JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, LOMBOK, JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, JAVA_CUI, JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, SVELTE, JAVASCRIPT, Set.of("ui")));
-        declarations.add(seedTechnology(JAVASCRIPT, SVELTEKIT, SVELTE, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, REACT, JAVASCRIPT, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, JEST, JAVASCRIPT, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, CSS, JAVASCRIPT, Set.of("ui")));
-        declarations.add(seedTechnology(JAVASCRIPT, JAVASCRIPT_CUI, JAVASCRIPT, Set.of()));
-        declarations.add(seedTechnology(PYTHON, PYTEST, PYTHON, Set.of()));
-        declarations.add(seedTechnology(DOCS, ASCIIDOC, DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, MARKDOWN, DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, PLANTUML, DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, REQUIREMENTS, DOCS, Set.of()));
-        declarations.add(seedTechnology(GENERAL, OCI, GENERAL, Set.of("infrastructure")));
+        for (var seed : seedTechnologies()) {
+            declarations.add(KitDeclaration.builder().ecosystem(seed.ecosystem())
+                    .technology(new KitDeclaration.KitTechnology(seed.name(), seed.parent(), seed.concerns()))
+                    .skills(Map.of()).build());
+        }
         return List.copyOf(declarations);
-    }
-
-    private static KitDeclaration seedTechnology(String ecosystem, String name, String parent, Set<String> concerns) {
-        return KitDeclaration.builder().ecosystem(ecosystem)
-                .technology(new KitDeclaration.KitTechnology(name, parent, concerns)).skills(Map.of()).build();
     }
 
     private static Map<String, ApplicabilityRule> seedRules() {
         var rules = new LinkedHashMap<String, ApplicabilityRule>();
-        rules.put(QUARKUS, seedRule(QUARKUS, WhenPredicate.builder().dependencyContains(QUARKUS).build()));
-        rules.put(JUNIT, seedRule(JUNIT, WhenPredicate.builder().dependencyContains(JUNIT).build()));
-        rules.put(LOMBOK, seedRule(LOMBOK, WhenPredicate.builder().dependencyContains(LOMBOK).build()));
-        rules.put(JAVA_CUI, seedRule(JAVA_CUI, WhenPredicate.builder().dependencyContains(CUI).build()));
-        rules.put(SVELTE, seedRule(SVELTE, WhenPredicate.builder().dependencyContains(SVELTE).build()));
-        rules.put(SVELTEKIT, seedRule(SVELTEKIT, WhenPredicate.builder().dependencyContains(SVELTEKIT).build()));
-        rules.put(REACT, seedRule(REACT, WhenPredicate.builder().dependencyContains(REACT).build()));
-        rules.put(JEST, seedRule(JEST, WhenPredicate.builder().dependencyContains(JEST).build()));
-        rules.put(CSS, seedRule(CSS, WhenPredicate.builder().dependencyContains(CSS).build()));
-        rules.put(JAVASCRIPT_CUI,
-                seedRule(JAVASCRIPT_CUI, WhenPredicate.builder().dependencyContains(CUI).build()));
-        rules.put(PYTEST, seedRule(PYTEST, WhenPredicate.builder().dependencyContains(PYTEST).build()));
-        for (var docs : List.of(ASCIIDOC, MARKDOWN, PLANTUML, REQUIREMENTS)) {
-            rules.put(docs, seedRule(docs, WhenPredicate.builder().buildSystem("documentation").build()));
+        for (var seed : seedTechnologies()) {
+            rules.put(seed.name(), seedRule(seed.name(), seed.when()));
         }
-        rules.put(OCI, seedRule(OCI, WhenPredicate.builder().fileExists("Dockerfile").build()));
         return rules;
     }
 
@@ -499,11 +488,54 @@ public final class KitVocabulary {
 
     private static Map<String, List<String>> seedGlobs() {
         var globs = new LinkedHashMap<String, List<String>>();
-        globs.put(SVELTE, List.of("*.svelte"));
-        globs.put(CSS, List.of("*.css"));
-        globs.put(ASCIIDOC, List.of("*.adoc"));
-        globs.put(MARKDOWN, List.of("*.md"));
-        globs.put(PLANTUML, List.of("*.puml", "*.plantuml"));
+        for (var seed : seedTechnologies()) {
+            if (!seed.globs().isEmpty()) {
+                globs.put(seed.name(), seed.globs());
+            }
+        }
         return globs;
+    }
+
+    private static List<SeedTechnology> seedTechnologies() {
+        return List.of(
+                seed(JAVA, QUARKUS, JAVA, Set.of(), dependency(QUARKUS), List.of()),
+                seed(JAVA, JUNIT, JAVA, Set.of(), dependency(JUNIT), List.of()),
+                seed(JAVA, LOMBOK, JAVA, Set.of(), dependency(LOMBOK), List.of()),
+                seed(JAVA, JAVA_CUI, JAVA, Set.of(), dependency(CUI), List.of()),
+                seed(JAVASCRIPT, SVELTE, JAVASCRIPT, Set.of("ui"), dependency(SVELTE), List.of("*.svelte")),
+                seed(JAVASCRIPT, SVELTEKIT, SVELTE, Set.of(), dependency(SVELTEKIT), List.of()),
+                seed(JAVASCRIPT, REACT, JAVASCRIPT, Set.of(), dependency(REACT), List.of()),
+                seed(JAVASCRIPT, JEST, JAVASCRIPT, Set.of(), dependency(JEST), List.of()),
+                seed(JAVASCRIPT, CSS, JAVASCRIPT, Set.of("ui"), dependency(CSS), List.of("*.css")),
+                seed(JAVASCRIPT, JAVASCRIPT_CUI, JAVASCRIPT, Set.of(), dependency(CUI), List.of()),
+                seed(PYTHON, PYTEST, PYTHON, Set.of(), dependency(PYTEST), List.of()),
+                seed(DOCS, ASCIIDOC, DOCS, Set.of(), documentation(), List.of("*.adoc")),
+                seed(DOCS, MARKDOWN, DOCS, Set.of(), documentation(), List.of("*.md")),
+                seed(DOCS, PLANTUML, DOCS, Set.of(), documentation(), List.of("*.puml", "*.plantuml")),
+                seed(DOCS, REQUIREMENTS, DOCS, Set.of(), documentation(), List.of()),
+                seed(GENERAL, OCI, GENERAL, Set.of("infrastructure"), dockerfile(), List.of()));
+    }
+
+    private static SeedTechnology seed(String ecosystem, String name, String parent, Set<String> concerns,
+            WhenPredicate when, List<String> globs) {
+        return SeedTechnology.builder().ecosystem(ecosystem).name(name).parent(parent).concerns(concerns).when(when)
+                .globs(globs).build();
+    }
+
+    private static WhenPredicate dependency(String literal) {
+        return WhenPredicate.builder().dependencyContains(literal).build();
+    }
+
+    private static WhenPredicate documentation() {
+        return WhenPredicate.builder().buildSystem("documentation").build();
+    }
+
+    private static WhenPredicate dockerfile() {
+        return WhenPredicate.builder().fileExists("Dockerfile").build();
+    }
+
+    @Builder
+    private record SeedTechnology(String ecosystem, String name, String parent, Set<String> concerns,
+            WhenPredicate when, List<String> globs) {
     }
 }

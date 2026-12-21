@@ -102,8 +102,12 @@ Set<String> activities) {
         if (item.unlabelled()) {
             return false;
         }
-        return matchesOn(KitAxis.ECOSYSTEM, item) && matchesOn(KitAxis.TECHNOLOGY, item)
-                && matchesOn(KitAxis.CONCERN, item) && matchesOn(KitAxis.ACTIVITY, item);
+        for (var axis : KitAxis.values()) {
+            if (!matchesOn(axis, item)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
