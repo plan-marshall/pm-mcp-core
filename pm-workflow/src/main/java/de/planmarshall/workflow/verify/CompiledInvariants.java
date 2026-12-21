@@ -299,9 +299,10 @@ public final class CompiledInvariants {
     }
 
     /**
-     * The budget parameters of the remediation schema ({@link InvariantId#INV_REM_1}): {@code retry_budget},
-     * {@code fix_budget} and {@code waiver_wait_seconds}, the parameters whose binding at a call site
-     * {@link InvariantId#INV_REM_5} caps. This is the one definition of the set; a consumer outside the package, such
+     * The budget parameters of the remediation schema ({@link InvariantId#INV_REM_1}): {@code retry_budget} and
+     * {@code fix_budget}, the parameters whose binding at a call site {@link InvariantId#INV_REM_5} caps. The
+     * remediation template has no input {@code waiver_wait_seconds}: the operator wait has no time limit (INV-REM-3).
+     * This is the one definition of the set; a consumer outside the package, such
      * as the check of the composition rule file that refuses a rule binding a budget, reads it here rather than
      * repeating the names, so a budget parameter added to the schema is refused there without a second edit.
      *

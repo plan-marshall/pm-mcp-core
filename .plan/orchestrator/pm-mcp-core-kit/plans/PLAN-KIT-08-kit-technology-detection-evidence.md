@@ -1,0 +1,70 @@
+# PLAN-KIT-08: Technology detection, evidence and file attribution
+
+epic: pm-mcp-core-kit
+workstream: WS-04
+
+## Objective
+
+The module record carries no ecosystems or technologies, so KIT-05's default whitelist was cut. This plan runs the technologies' detection rules with the module discovery, records per detected technology the first predicate that held and what it matched, attributes each changed file to one technology, and exposes the typed "detected kit facts" of a project.
+
+## Deliverables
+
+1. Pure `TechnologyDetector`: per module, per technology of the vocabulary, the evidence (predicate kind: build system, packaging, dependency coordinate, module path glob or file existence; and what it matched) of the first predicate that held in the rule's order; no confidence derived.
+   - Done when: failing at `2e4b02acc`: a fixture per predicate kind yields its evidence, a rule whose predicates all fail yields none, and a technology without a rule is refused.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. The module record carries `ecosystems` and `technologies` with their evidence (`ModuleDiscoveryFact`, the snapshot schema in place under R13), and `DiscoveredModuleFacts` or a sibling carrier exposes them typed.
+   - Done when: failing at `2e4b02acc`: a written snapshot round-trips the fields; an older snapshot without them reads as none; the drift report's existing classifications are unchanged (holds at `2e4b02acc` for the existing `DriftReportTest` cases, OBSERVED only after the verify-first below).
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. File attribution: a changed file is attributed to at most one technology by globs, the more specific claim wins (a `SKILL.md` under `skills/` is `marshall-plugin`, not `markdown`), and the file's technology brings its ecosystem (`README.md` beside `pom.xml` makes `java` and `docs`).
+   - Done when: failing at `2e4b02acc`: the spec's three examples and a two-claim tie are fixtures.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. `DetectedKit` of a project: the union of the modules' ecosystems and technologies bounded by the machine's ecosystems, with a module of another ecosystem named separately (never dropped silently).
+   - Done when: failing at `2e4b02acc`: `general` always present, a module of an unlisted ecosystem is listed as unlisted, an empty project gives the empty value.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+## Standing Constraints
+
+- Workflow rules: tests first; R10; R13; R11 (developer guide of `core.discovery`/`core.kit` and one ADR per design decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Waits outside this epic: any running `PLAN-AR-*` plan of the architecture epic on `core/discovery` (read-only guess; confirm with the gate). Align the record shape with it first.
+- Owed outside: the detection rules of operator technologies are data of the machine store (PLAN-KIT-09); nothing here writes it.
+
+## Claim Labels
+
+- OBSERVED: `DiscoveredModuleFacts` carries module id, path, packaging, dependencies, buildSystems, test flag, files, coordinates, parent, componentRefs, descriptorHash, no ecosystems or technologies — `pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java:53-56`.
+- OBSERVED: no main code in pm-core, pm-workflow or pm-runtime outside `domain/` mentions a technology — grep of `technolog` over the three main trees.
+- OBSERVED: `ModuleDiscoveryFact.moduleValue` writes the module record — `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java:140-187`.
+- OBSERVED: spec fixes the evidence record and "first predicate that held" — `doc/specification/kits/03-labels-and-match.adoc:61`.
+- HYPOTHESIS: the snapshot schema is a resource of `pm-core` whose file name is found at outline (`ModuleDiscoverySnapshot.java`); the sibling-carrier versus extended-record choice is an ADR at outline.
+- HYPOTHESIS: the glob claim machinery of Axis D (`PathClaimSet`, `PathOwnershipClaim`) can attribute a file to one technology — confirm in `core/domain/PathClaimSet.java` (verify-at-outline).
+- Verify-first clause: before scoping, read the open `PLAN-AR-*` surfaces for `core/discovery` and record the alignment; a refutation re-scopes deliverable 2.
+
+## Expected Surface
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/domain/TechnologyDetector.java`, `pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java` (new)
+- HYPOTHESIS: the snapshot schema resource and `pm-core/src/test/java/de/planmarshall/core/discovery/`, `pm-core/src/test/java/de/planmarshall/core/domain/`
+- HYPOTHESIS: `pm-core/doc/developer/core-discovery.adoc`, `pm-core/doc/adr/core-discovery/` (ADR)
+- OBSERVED: `doc/Traceability.adoc`, `doc/implementation-watch/kits.adoc`, `doc/plans/owed-outside.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-KIT-06
+- Overlaps with: the architecture epic's plans on `core/discovery` (guess)
+- Adjacent to: `pm-core/src/main/java/de/planmarshall/core/domain/DomainDetector.java` (domain detection stays as is)
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-08-kit-technology-detection-evidence.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message, and reports its outcome through its PR and its inbox message.

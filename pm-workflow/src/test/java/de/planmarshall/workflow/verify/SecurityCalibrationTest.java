@@ -31,6 +31,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.verify.SecurityCalibration.Cap;
@@ -80,6 +81,19 @@ class SecurityCalibrationTest {
         return List.of(new PlanBuildJob(JOB_ID, List.of(FAILED_TEST)));
     }
 
+    /**
+     * Calls the production calibration with a round record that binds the finding to its fix commit when
+     * {@code bound} is true; an unbound call is the model copying a test name from the red job without a round record.
+     */
+    private static Finding calibrate(Finding finding, List<SecurityCalibration.Cap> caps,
+            List<PlanBuildJob> jobs, boolean bound) {
+        var rounds = bound
+                ? List.of(new WorkflowStatus.RoundRecord(1, List.of(finding.findingId()),
+                "0123456789abcdef0123456789abcdef01234567"))
+                : List.<WorkflowStatus.RoundRecord>of();
+        return SecurityCalibration.calibrate(finding, caps, jobs, rounds);
+    }
+
     @Nested
     @DisplayName("The evidence level")
     class EvidenceLevel {
@@ -91,12 +105,12 @@ class SecurityCalibrationTest {
                     Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
                     Severity.BLOCKER);
 
-            var withJob = SecurityCalibration.calibrate(reproduced, shippedCaps(), reproducingJob());
-            var withoutJob = SecurityCalibration.calibrate(reproduced, shippedCaps(), List.of());
-            var otherJob = SecurityCalibration.calibrate(reproduced, shippedCaps(),
-                    List.of(new PlanBuildJob("b-ffffffffffffffff", List.of(FAILED_TEST))));
-            var jobWithoutTests = SecurityCalibration.calibrate(reproduced, shippedCaps(),
-                    List.of(new PlanBuildJob(JOB_ID, List.of())));
+            var withJob = calibrate(reproduced, shippedCaps(), reproducingJob(), true);
+            var withoutJob = calibrate(reproduced, shippedCaps(), List.of(), true);
+            var otherJob = calibrate(reproduced, shippedCaps(),
+                    List.of(new PlanBuildJob("b-ffffffffffffffff", List.of(FAILED_TEST))), true);
+            var jobWithoutTests = calibrate(reproduced, shippedCaps(),
+                    List.of(new PlanBuildJob(JOB_ID, List.of())), true);
 
             assertAll(
                     () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
@@ -125,8 +139,8 @@ class SecurityCalibrationTest {
             var unrelatedRedJob = List.of(new PlanBuildJob(JOB_ID, List.of("src/OtherTest.java:shouldPass")));
             var matchingJob = reproducingJob();
 
-            var unrelated = SecurityCalibration.calibrate(reproduced, shippedCaps(), unrelatedRedJob);
-            var matched = SecurityCalibration.calibrate(reproduced, shippedCaps(), matchingJob);
+            var unrelated = calibrate(reproduced, shippedCaps(), unrelatedRedJob, true);
+            var matched = calibrate(reproduced, shippedCaps(), matchingJob, true);
 
             assertAll(
                     () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
@@ -150,13 +164,39 @@ class SecurityCalibrationTest {
                     Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
                     Severity.MINOR).toBuilder().evidence(null).build();
 
-            var calibrated = SecurityCalibration.calibrate(noEvidence, shippedCaps(), reproducingJob());
+            var calibrated = calibrate(noEvidence, shippedCaps(), reproducingJob(), true);
 
             assertAll(
                     () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
                             calibrated.security().evidenceLevel(), "missing evidence records reasoned"),
                     () -> assertEquals(Severity.MINOR, calibrated.severity(),
                             "a submission below every cap stays unchanged"));
+        }
+
+        @Test
+        @DisplayName("a model-named test in the red job is not bound without a round record")
+        void modelNamedTestUnboundWithoutRoundRecord() {
+            var reproduced = audit(security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
+                    Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.TEST_REPRODUCED, null),
+                    Severity.BLOCKER);
+            var redJob = List.of(new PlanBuildJob(JOB_ID, List.of(FAILED_TEST)));
+
+            var unbound = calibrate(reproduced, shippedCaps(), redJob, false);
+            var bound = calibrate(reproduced, shippedCaps(), redJob, true);
+
+            assertAll("the round-record binding",
+                    () -> assertEquals(Finding.Security.EvidenceLevel.REASONED,
+                            unbound.security().evidenceLevel(),
+                            "a red job test without a round record stays reasoned"),
+                    () -> assertEquals(Severity.MAJOR, unbound.severity(),
+                            "the reasoned cap lowers the unbound blocker"),
+                    () -> assertNull(unbound.security().reproducedTest(),
+                            "the unbound finding loses its reproduced test"),
+                    () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
+                            bound.security().evidenceLevel(),
+                            "the round record binds the carried finding and test"),
+                    () -> assertEquals(Severity.BLOCKER, bound.severity(),
+                            "the bound blocker stays uncapped"));
         }
     }
 
@@ -225,8 +265,8 @@ class SecurityCalibrationTest {
                             Severity.MINOR));
 
             assertAll(cases.stream().map(testCase -> () -> {
-                var calibrated = SecurityCalibration.calibrate(audit(testCase.security(), Severity.BLOCKER),
-                        shippedCaps(), reproducingJob());
+                var calibrated = calibrate(audit(testCase.security(), Severity.BLOCKER),
+                        shippedCaps(), reproducingJob(), true);
                 assertAll(testCase.rule(),
                         () -> assertEquals(testCase.expected(), calibrated.severity(),
                                 "the cap lowers the submitted severity"),
@@ -242,12 +282,12 @@ class SecurityCalibrationTest {
         void lowestOfSeveralCapsWins() {
             var facts = security(Finding.Security.AttackerPosition.TRUSTED_OPERATOR,
                     Finding.Security.PrivilegesRequired.HIGH, Finding.Security.EvidenceLevel.REASONED, null);
-            var calibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), shippedCaps(),
-                    reproducingJob());
+            var calibrated = calibrate(audit(facts, Severity.BLOCKER), shippedCaps(),
+                    reproducingJob(), true);
             var reversed = new ArrayList<>(shippedCaps());
             Collections.reverse(reversed);
-            var reversedCalibrated = SecurityCalibration.calibrate(audit(facts, Severity.BLOCKER), reversed,
-                    reproducingJob());
+            var reversedCalibrated = calibrate(audit(facts, Severity.BLOCKER), reversed,
+                    reproducingJob(), true);
 
             assertAll(
                     () -> assertEquals(Severity.MINOR, calibrated.severity(),
@@ -266,10 +306,10 @@ class SecurityCalibrationTest {
         void capNeverRaisesSeverity() {
             var facts = security(Finding.Security.AttackerPosition.REMOTE_UNAUTHENTICATED,
                     Finding.Security.PrivilegesRequired.NONE, Finding.Security.EvidenceLevel.REASONED, null);
-            var calibrated = SecurityCalibration.calibrate(audit(facts, Severity.MINOR), shippedCaps(),
-                    reproducingJob());
-            var equal = SecurityCalibration.calibrate(audit(facts, Severity.MAJOR), shippedCaps(),
-                    reproducingJob());
+            var calibrated = calibrate(audit(facts, Severity.MINOR), shippedCaps(),
+                    reproducingJob(), true);
+            var equal = calibrate(audit(facts, Severity.MAJOR), shippedCaps(),
+                    reproducingJob(), true);
 
             assertAll(
                     () -> assertEquals(Severity.MINOR, calibrated.severity(),
@@ -294,8 +334,8 @@ class SecurityCalibrationTest {
                     for (var privileges : Finding.Security.PrivilegesRequired.values()) {
                         for (var level : Finding.Security.EvidenceLevel.values()) {
                             var facts = security(position, privileges, level, null);
-                            var calibrated = SecurityCalibration.calibrate(audit(facts, submitted), caps,
-                                    reproducingJob());
+                            var calibrated = calibrate(audit(facts, submitted), caps,
+                                    reproducingJob(), true);
                             var expected = expectedFor(facts, submitted, caps);
 
                             assertAll("submitted=%s position=%s privileges=%s level=%s".formatted(submitted, position,
@@ -342,7 +382,7 @@ class SecurityCalibrationTest {
                     .raisedAtHead(null)
                     .build();
 
-            var calibrated = SecurityCalibration.calibrate(tool, shippedCaps(), reproducingJob());
+            var calibrated = SecurityCalibration.calibrate(tool, shippedCaps(), reproducingJob(), List.of());
 
             assertAll(
                     () -> assertSame(tool, calibrated, "a tool finding is returned unchanged"),

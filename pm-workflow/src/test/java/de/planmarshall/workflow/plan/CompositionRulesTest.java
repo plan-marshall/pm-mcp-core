@@ -453,9 +453,6 @@ class CompositionRulesTest {
                 refusal("a rule that binds the retry budget", rule("""
                         "then": {"bind": [{"call_site": "*", "argument": "retry_budget", "value": 9}]}"""),
                         Refusal.RAISES_BUDGET, "retry_budget"),
-                refusal("a rule that binds the waiver wait", rule("""
-                        "then": {"bind": [{"call_site": "*", "argument": "waiver_wait_seconds", "value": 9}]}"""),
-                        Refusal.RAISES_BUDGET, "waiver_wait_seconds"),
                 refusal("a rule that prunes a gate", rule("""
                         "then": {"prune": [{"element": "gate", "id": "ci_check:build", "reason": "posture"}]}"""),
                         Refusal.NAMES_GATE, "rule 'r'"),

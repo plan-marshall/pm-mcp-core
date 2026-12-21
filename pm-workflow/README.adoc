@@ -85,6 +85,7 @@ artifact.
 * link:doc/developer/workflow-report.adoc[Operator Reports and the Completion Report (`workflow.report`)]
 * link:doc/developer/workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
+* link:doc/developer/workflow-screening.adoc[Evidence Gathering and Screening (`workflow.screening`)] (decisions: link:doc/adr/workflow-screening/[`doc/adr/workflow-screening/`])
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
 * link:doc/developer/workflow-unit.adoc[Workflow Unit Loaders (`workflow.unit`)]

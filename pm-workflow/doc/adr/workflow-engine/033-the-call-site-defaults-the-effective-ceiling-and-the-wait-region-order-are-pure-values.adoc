@@ -1,0 +1,47 @@
+= ADR 033: The Call-Site Defaults, the Effective Ceiling and the Wait-Region Order Are Pure Values
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The remediation policy units are called from fixed call states; the specification fixes a default retry and fix budget
+per call state, an effective ceiling whose source is the template's call argument, a composition rule or a `raise`
+waiver id capped by the compiled hard limits (5 for retry and fix), the one-at-a-time wait-region order CI, analysis,
+review findings, and the exhausted unit's exit per call state. The assembly reads all of these when it composes and
+routes a plan; the library must expose them once rather than let the text and the tests each restate them.
+
+== Decision
+
+`RemediationCallSites` publishes the call-state table as `CallSite` values (call state, unit, default retry and fix
+budgets, bound actions, exhausted exit), resolves `EffectiveCeiling` from the template argument, a composition rule
+binding or a `RaiseWaiver` with `CeilingSource` (`call_argument`, `composition_rule`, `waiver`) capped at
+`HARD_LIMIT` 5, and provides `nextWaitRegionClass` over `WAIT_REGION_ORDER` (`ci-failure`, `analysis`,
+`review-findings`). The `land` lane's `actions=[retry]` and `fix_budget=0` bindings stay the shipped `land-lane`
+composition rule (`composition-rules.json`), not code in this class; the land call site's exhausted exit is
+`land.handed-back`.
+
+== Alternatives Considered
+
+1. *Read the budgets from the unit text only.*
+_Rejected_: the effective ceiling has three sources and a hard cap, and the wait-region order is a property of the
+finalize region, not of one unit.
+2. *Hard-code the land rule here.*
+_Rejected_: the rule is composition data of `PLAN-CL-40` (`land-lane`), and repeating it would give two authorities.
+
+== Consequences
+
+A change of a default budget or exit is a change of one table with its test; a `land` plan's exhaustion is read from
+the same call site and the shipped rule.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL § Call Sites & Default Budgets]
+* link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#remediation-budgets[Timeouts & Budgets § Remediation Budgets]
+* `doc/plans/remediation-units.adoc` task 4; PLAN-CL-41 deliverable 4.
