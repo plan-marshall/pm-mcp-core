@@ -10,7 +10,7 @@ Build the machine's kit stores in `pm-runtime`: the item record and `kit/registr
 ## Deliverables
 
 1. Item record, closed schema and codec for `kit/registry.json` (kinds `skill`, `server`; origin; source forms with pin; licence; digests; verdicts incl. `untrusted`; labels per axis; `provides`, `refines`, `use`; status `active`, `refused` with reason, `update_available` with new pin; server fields), validated on every read; a source without a pin refused `pin_missing`; the shipped items added from a port on every read, only a switch-off or replacement kept as an entry of origin `shipped`.
-   - Done when: failing at `2e4b02acc`: round trip, each refusal and the shipped overlay have fixtures; an undeclared member is refused.
+   - Done when: failing at `2e4b02acc`: round trip, each refusal and the shipped overlay have fixtures; an undeclared member is refused. The source record carries `release_url` (a URL or an explicit none), the member PLAN-KIT-11 deliverable 1 fills at add time (operator decision 2026-12-21); a source of kind archive or release-asset without either is refused.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. Registry store under `locks/kit.lock` with `revision` and the first-wins `conflict`: record on confirmation, status changes, shipped switch-off or replacement, removal refused `item_in_use` naming the projects and epics (users passed in by a port) and returning the server credential key `mcp-<server_id>` to delete.
