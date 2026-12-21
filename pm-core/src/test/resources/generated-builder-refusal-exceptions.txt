@@ -135,6 +135,7 @@ de.planmarshall.core.store.LessonResolution$PresentUnreadable=null
 de.planmarshall.core.store.LessonResolution$StoreTampered=null
 de.planmarshall.core.store.LessonStore$NewLesson=null
 de.planmarshall.core.store.LessonSubmission$Submission=null
+de.planmarshall.core.store.MergeMutex$Holder=null
 de.planmarshall.core.store.MessageEvent=validated
 de.planmarshall.core.store.MetricsRow=validated
 de.planmarshall.core.store.ModelSlotStore$Lease=null

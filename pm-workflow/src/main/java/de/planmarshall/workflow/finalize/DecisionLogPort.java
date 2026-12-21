@@ -32,6 +32,7 @@ public interface DecisionLogPort {
      * @param mainSha       the base head stamped as {@code main_sha}; {@code null} when not read
      * @since 0.1
      */
+    @lombok.Builder
     record BaseRetarget(String planId, String oldBaseBranch, String newBaseBranch, @Nullable String mainSha) {
 
         /**

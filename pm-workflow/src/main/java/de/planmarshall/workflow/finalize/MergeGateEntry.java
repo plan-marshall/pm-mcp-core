@@ -194,6 +194,7 @@ public class MergeGateEntry {
      * @param mainSha       the stamped {@code main_sha}; {@code null} when not read
      * @since 0.1
      */
+    @Builder
     public record Retarget(String planId, String oldBaseBranch, String newBaseBranch, @Nullable String mainSha) {
 
         /**
@@ -337,6 +338,7 @@ public class MergeGateEntry {
      * @param headBranchSha   the pull request's observed head commit; {@code null} when unavailable
      * @since 0.1
      */
+    @Builder
     public record Adoption(boolean retargeted, String oldBaseBranch, String baseBranch,
     @Nullable String mainSha, @Nullable String headSha) {
 

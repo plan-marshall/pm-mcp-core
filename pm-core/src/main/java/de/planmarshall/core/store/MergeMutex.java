@@ -235,6 +235,7 @@ public final class MergeMutex {
      * @param holderReleased          whether the holder slot was released by this call
      * @since 0.1
      */
+    @Builder
     public record Interruption(Fate fate, String recordedOutcome, int fifoPosition, boolean holderReleased) {
 
         /**

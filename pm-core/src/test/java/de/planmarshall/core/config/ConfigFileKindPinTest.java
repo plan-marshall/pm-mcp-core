@@ -287,6 +287,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/report-event.schema.json",
                 a("pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc",
                         "1925b84f408c3551793ddafda929d679d8bb56e5dd29a3a062d19075c65bd4af"));
+        pins.put("de/planmarshall/core/store/merge-queue.schema.json",
+                p("fea7958a928a89f433fbc647670b4c63b1ebad36b2fc8990a66f456c9259de86"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc",
                         "5913c40da5c72c8dc5f3215de52702340f381af3689fb294f572cd8e2e0f5300"));

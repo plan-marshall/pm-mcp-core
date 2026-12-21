@@ -104,7 +104,9 @@ public class CiWaitObservation {
      * @param stallDeadline  the instant the stall deadline is reached
      * @since 0.1
      */
-    public record MergeQueueWait(boolean timedOut, String targetState, Instant lastProgressAt, Instant stallDeadline) {
+    @lombok.Builder
+    public record MergeQueueWait(boolean timedOut, String targetState, Instant lastProgressAt,
+    Instant stallDeadline) {
 
         /**
          * @throws NullPointerException if a component is {@code null}

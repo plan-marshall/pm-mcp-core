@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -112,10 +113,10 @@ class StepRecordSchemaParityTest {
                 () -> assertEquals(taskPattern, Firing.QUEUE_TASK_ID.pattern(), "the task id pattern matches"),
                 () -> assertEquals(proposalPattern, Firing.Proposal.PROPOSAL_ID.pattern(),
                         "the proposal id pattern matches"),
-                () -> assertEquals(SchemaResource.object(PROPOSAL_PROPERTIES.get("change")).get("maxLength"),
-                        Firing.Proposal.MAX_CHANGE, "the proposal change bound matches"),
-                () -> assertEquals(SchemaResource.object(PROPOSAL_PROPERTIES.get("rationale")).get("maxLength"),
-                        Firing.Proposal.MAX_RATIONALE, "the proposal rationale bound matches"));
+                () -> assertEquals(
+                        Firing.Proposal.MAX_CHANGE, SchemaResource.object(PROPOSAL_PROPERTIES.get("change")).get("maxLength"), "the proposal change bound matches"),
+                () -> assertEquals(
+                        Firing.Proposal.MAX_RATIONALE, SchemaResource.object(PROPOSAL_PROPERTIES.get("rationale")).get("maxLength"), "the proposal rationale bound matches"));
     }
 
     private static void assertBidirectional(String name, Object[] values, List<String> production,
@@ -123,7 +124,7 @@ class StepRecordSchemaParityTest {
         var schema = nonNullEnum(property);
         assertAll(name + " parity",
                 () -> assertEquals(sorted(production), sorted(schema),
-                        "the production set and the schema enum are equal in both directions"));
+                        "production and schema sets equal in both directions"));
         assertEquals(values.length, new TreeSet<>(production).size(),
                 "the production enum has no duplicate wire names");
     }
@@ -133,7 +134,7 @@ class StepRecordSchemaParityTest {
         return values.stream().filter(value -> value != null).map(String::valueOf).toList();
     }
 
-    private static List<String> sorted(java.util.Collection<String> values) {
+    private static List<String> sorted(Collection<String> values) {
         return List.copyOf(new TreeSet<>(values));
     }
 }

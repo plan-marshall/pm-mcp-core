@@ -18,17 +18,19 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -252,7 +254,7 @@ class MergeMutexTest {
         store.request(REPO, owner("plan-a-" + identifier(2, 5)), NOW, LEASE);
         var document = SchemaResource.object(SchemaResource.parse(
                 new String(store.snapshot().repositories().isEmpty() ? new byte[0]
-                        : readStoreBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+                        : readStoreBytes(), StandardCharsets.UTF_8)));
         var schema = SchemaResource.load("de/planmarshall/core/store/merge-queue.schema.json");
         var schemaMembers = SchemaResource.object(schema.get("properties")).keySet().stream()
                 .map(String::valueOf).toList();
@@ -267,7 +269,7 @@ class MergeMutexTest {
         try {
             return Files.readAllBytes(storePath());
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -280,11 +282,12 @@ class MergeMutexTest {
     void codecRefusesUndeclaredMember() {
         var store = store(WaitSlicePort.noop());
         store.request(REPO, owner("plan-a-" + identifier(2, 5)), NOW, LEASE);
-        var document = new String(readStoreBytes(), java.nio.charset.StandardCharsets.UTF_8)
+        var document = new String(readStoreBytes(), StandardCharsets.UTF_8)
                 .replace("\"format_version\":1", "\"format_version\":1,\"extra\":true");
 
-        var refusal = org.junit.jupiter.api.Assertions.assertThrows(StoreRefusal.class,
-                () -> MergeQueueCodec.read(storePath(), document.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> MergeQueueCodec.read(storePath(), document.getBytes(StandardCharsets.UTF_8)),
+                "the undeclared member is refused");
         assertTrue(refusal.getMessage().contains("extra"), "the refusal names the undeclared member");
     }
 
@@ -294,7 +297,7 @@ class MergeMutexTest {
         var store = store(WaitSlicePort.noop());
         assertAll("empty snapshot",
                 () -> assertTrue(store.snapshot().repositories().isEmpty(), "no repository is queued yet"),
-                () -> assertNull(store.snapshot(REPO).holder(), "no holder is active"));
+                () -> assertNull(store.snapshot(REPO).holder(), "no holder is active yet"));
         assertFalse(Files.exists(storePath()), "a read writes nothing to the store");
     }
 }
