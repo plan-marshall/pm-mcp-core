@@ -18,12 +18,14 @@ import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.role.qualification.ConstantBaseline;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Cause;
 import de.planmarshall.workflow.verify.DeclarationBounds;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The live corrections of a calibrated quorum declaration (Model Work § Live Corrections; ADR

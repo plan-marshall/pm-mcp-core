@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,7 +47,6 @@ import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.CalibrationCorpus;
 import de.planmarshall.core.role.qualification.CalibrationHarness;
 import de.planmarshall.core.role.qualification.ClosingReason;
-import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
 import de.planmarshall.core.role.qualification.DecisionCalibrationStore;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
@@ -55,7 +55,6 @@ import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.decision.QuorumCalibrationRun.Calibrated;
 import de.planmarshall.workflow.decision.QuorumCalibrationRun.Declaration;
-import de.planmarshall.workflow.decision.QuorumCalibrationRun.Outcome;
 import de.planmarshall.workflow.decision.QuorumCalibrationRun.Refused;
 import de.planmarshall.workflow.testing.LockDoubles;
 
@@ -216,7 +215,7 @@ class QuorumCalibrationRunTest {
                 harness(answers, offered), store(), CLOCK);
 
         assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated");
-        var warm = offered.stream().filter(offer -> offer.role().equals("quorum-a")).toList();
+        var warm = offered.stream().filter(offer -> "quorum-a".equals(offer.role())).toList();
         assertAll("The warm role receives the items in corpus order",
                 () -> assertEquals(List.of("decision/item-1", "decision/item-2", "decision/item-3"),
                         warm.stream().map(offer -> offer.item().id()).toList(),

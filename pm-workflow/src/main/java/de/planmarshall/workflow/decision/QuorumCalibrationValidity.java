@@ -15,13 +15,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.QualificationCheck;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.verify.DeclarationBounds;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The validity of a decision calibration, read at every check (Model Work § Quorum Calibration; ADR

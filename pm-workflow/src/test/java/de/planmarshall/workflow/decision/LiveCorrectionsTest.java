@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -236,7 +237,7 @@ class LiveCorrectionsTest {
         var result = LiveCorrections.check(logs, digest, GRADED_AT, 5);
 
         assertAll("An archived plan's log counts",
-                () -> assertTrue(logs.logs().stream().anyMatch(log -> log.scope().equals("archive:plan-archived")),
+                () -> assertTrue(logs.logs().stream().anyMatch(log -> "archive:plan-archived".equals(log.scope())),
                         "the archived plan log is read"),
                 () -> assertEquals(10, result.windowSize(), "all ten decisions are in the window"),
                 () -> assertEquals(1, result.corrected(), "the archived plan's correction counts"),

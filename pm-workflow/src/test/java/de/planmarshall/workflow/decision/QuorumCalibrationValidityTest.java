@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -120,7 +122,7 @@ class QuorumCalibrationValidityTest {
                 () -> assertTrue(oldFound.isPresent(), "the old digest still has its record"),
                 () -> assertTrue(changedFound.isEmpty(), "the changed digest finds no record"),
                 () -> assertEquals(Reason.UNCALIBRATED, verdict.reason(), "the changed declaration is uncalibrated"));
-        org.easymock.EasyMock.verify(reader);
+        EasyMock.verify(reader);
     }
 
     @Test
