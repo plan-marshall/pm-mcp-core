@@ -351,7 +351,10 @@ public final class MergeMutex {
         write(context, new RepositoryQueue(refreshed, waiting));
         var index = indexOf(waiting, owner);
         if (index >= 0) {
-            waitSlices.close(sliceId(context.repositoryKey, waiting.get(index)), context.now);
+            var entry = waiting.get(index);
+            var id = sliceId(context.repositoryKey, entry);
+            waitSlices.open(id, WaitReason.MERGE_MUTEX, entry.enqueuedAt());
+            waitSlices.close(id, context.now);
         }
         return new Admission(AdmissionOutcome.GRANTED, refreshed, index + 1);
     }

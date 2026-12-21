@@ -273,6 +273,32 @@ class MergeMutexTest {
     }
 
     @Test
+    @DisplayName("an open failure after the grant write replays open and close on the retry")
+    void grantOpenFailureReplayedOnRetry() {
+        WaitSlicePort port = createMock(WaitSlicePort.class);
+        var first = owner("plan-a-" + identifier(2, 5));
+        var firstId = sliceId(REPO, first, NOW);
+        port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
+        expectLastCall().andThrow(new IllegalStateException("slice store unavailable"));
+        port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
+        expectLastCall();
+        port.close(eq(firstId), eq(NOW.plusSeconds(1)));
+        expectLastCall();
+        replay(port);
+        var store = store(port);
+
+        assertThrows(IllegalStateException.class, () -> store.request(REPO, first, NOW, LEASE),
+                "the failed open ends the first request");
+        var retried = store.request(REPO, first, NOW.plusSeconds(1), LEASE);
+
+        assertAll("replayed grant slice",
+                () -> assertEquals(AdmissionOutcome.GRANTED, retried.outcome(), "the retry takes the slot"),
+                () -> assertEquals(first.projectId(), retried.holder().owner().projectId(),
+                        "the holder is the same plan"));
+        verify(port);
+    }
+
+    @Test
     @DisplayName("interruption records the job outcome and keeps or drops the FIFO position")
     void interruptionRecordsOutcomeAndPosition() {
         var store = store(WaitSlicePort.noop());

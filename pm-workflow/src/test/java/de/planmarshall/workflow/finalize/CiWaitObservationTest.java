@@ -183,6 +183,23 @@ class CiWaitObservationTest {
     }
 
     @Test
+    @DisplayName("a Retry-After at or before the observation opens no slice and closes none")
+    void expiredDeferralOpensNoSlice() {
+        WaitSlicePort port = createMock(WaitSlicePort.class);
+        replay(port);
+        var opened = CiWaitObservation.open(T0, EXPECTED);
+
+        var expired = CiWaitObservation.observe(opened, T0.plusSeconds(60), false, T0.plusSeconds(30), "w", port);
+        var equal = CiWaitObservation.observe(expired, T0.plusSeconds(90), false, T0.plusSeconds(60), "w", port);
+        CiWaitObservation.closeDeferral("w", equal, T0.plusSeconds(120), port);
+
+        assertAll("expired deferral",
+                () -> assertTrue(expired.deferral().isPresent(), "the past deferral instant is kept"),
+                () -> assertTrue(equal.deferral().isPresent(), "the equal deferral instant is kept"));
+        verify(port);
+    }
+
+    @Test
     @DisplayName("a running merge-queue wait stays in its wait state and is not timed out")
     void mergeQueueWaitRunning() {
         var wait = new MergeQueueWait(false, CiWaitObservation.MERGE_QUEUE_WAIT_STATE, T0, T0.plusSeconds(60));

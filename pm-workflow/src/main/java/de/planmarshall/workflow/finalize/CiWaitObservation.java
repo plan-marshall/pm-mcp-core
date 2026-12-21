@@ -157,7 +157,7 @@ public class CiWaitObservation {
         Objects.requireNonNull(port, "port");
         var next = current.observe(observedAt, changed, statedRetryAfter);
         var priorDeferral = current.deferral();
-        if (priorDeferral.isPresent()) {
+        if (priorDeferral.isPresent() && priorDeferral.get().isAfter(current.observedAt())) {
             var endedAt = priorDeferral.get().isBefore(observedAt) ? priorDeferral.get() : observedAt;
             port.close(deferralSliceId(slicePrefix, current.observedAt()), endedAt);
         }
@@ -182,7 +182,7 @@ public class CiWaitObservation {
         Objects.requireNonNull(endedAt, "endedAt");
         Objects.requireNonNull(port, "port");
         var deferral = record.deferral();
-        if (deferral.isPresent()) {
+        if (deferral.isPresent() && deferral.get().isAfter(record.observedAt())) {
             var closeAt = deferral.get().isBefore(endedAt) ? deferral.get() : endedAt;
             port.close(deferralSliceId(slicePrefix, record.observedAt()), closeAt);
         }
