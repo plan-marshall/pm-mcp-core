@@ -72,11 +72,11 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ScopeIntegrity;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The retired-lesson-bodies step of the periodic sweep (Store Schemas § Lesson Record, Retirement; Store Schemas §
@@ -337,7 +337,7 @@ class RetiredLessonBodiesSweepTest {
                 () -> assertTrue(done.report().contains("kept: evidence changed"),
                         "the report names the changed evidence"),
                 () -> assertEquals(0, removalEvents().size(), "no removal audit record is written"),
-                () -> assertTrue(!found(retired).lesson().body().isBlank(),
+                () -> assertFalse(found(retired).lesson().body().isBlank(),
                         "the unchanged body is kept in the lesson"));
     }
 
@@ -376,7 +376,7 @@ class RetiredLessonBodiesSweepTest {
                 () -> assertEquals("retired lesson bodies: none", done.report(),
                         "the retry finds no body left to remove"),
                 () -> assertTrue(retryEvents.getValues().stream()
-                        .anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())),
+                                .anyMatch(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED.equals(event.event())),
                         "the owed audit record is delivered by the recovery"));
     }
 
@@ -406,7 +406,7 @@ class RetiredLessonBodiesSweepTest {
                         "the unstarted second lesson is not reported removed"),
                 () -> assertInstanceOf(LessonResolution.EmptyShell.class, store.get(first),
                         "the first lesson body is removed"),
-                () -> assertTrue(!found(second).lesson().body().isBlank(),
+                () -> assertFalse(found(second).lesson().body().isBlank(),
                         "the second lesson keeps its body"));
     }
 
@@ -445,7 +445,7 @@ class RetiredLessonBodiesSweepTest {
                         removed.stream().sorted().toList(), "the run removes exactly the listed lesson bodies"),
                 () -> assertTrue(ids(listed).containsAll(List.of(first.value(), second.value())),
                         "both older retired lessons are listed as candidates"),
-                () -> assertTrue(!ids(listed).contains(kept.value()), "the boundary retired lesson is not listed"),
+                () -> assertFalse(ids(listed).contains(kept.value()), "the boundary retired lesson is not listed"),
                 () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the run reports a done outcome"));
     }
 }
