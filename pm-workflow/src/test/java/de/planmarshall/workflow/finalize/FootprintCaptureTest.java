@@ -1,0 +1,130 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.finalize;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.spi.WorktreeGitRead;
+import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
+import de.planmarshall.core.spi.WorktreeGitRead.Result;
+import de.planmarshall.core.store.ReferencesRecord.Cause;
+import de.planmarshall.core.store.ReferencesRecord.RealizedRename;
+import de.planmarshall.core.store.ReferencesRecord.State;
+
+/**
+ * The realized-footprint capture ({@link FootprintCapture}) over an EasyMock double of
+ * {@link WorktreeGitRead}: a rename contributing both paths and its pair, the union of the diff and the status,
+ * the unresolved/pending capture without a worktree, and a failed git read that is never measured.
+ */
+@DisplayName("Footprint capture")
+class FootprintCaptureTest {
+
+    private static final String HEAD = "a".repeat(40);
+    private static final String BASE_REF = "b".repeat(40);
+    private static final Instant AT = Instant.parse("2026-12-21T10:15:30Z");
+
+    private static WorktreeGitRead port(String diffStatus, List<DiffEntry> diff, String porcelain, String numstat,
+            Result<String> mergeBase) {
+        WorktreeGitRead git = createMock(WorktreeGitRead.class);
+        expect(git.mergeBase("main")).andReturn(mergeBase);
+        if (!mergeBase.failed()) {
+            expect(git.commitsBehind("main")).andReturn(Result.of(2));
+            expect(git.diffNameStatus(BASE_REF)).andReturn(Result.of(diff));
+            expect(git.statusPorcelain()).andReturn(Result.of(porcelain));
+            expect(git.diffNumstat(BASE_REF)).andReturn(Result.of(numstat));
+        }
+        replay(git);
+        return git;
+    }
+
+    @Test
+    @DisplayName("a rename contributes both paths and the rename pair")
+    void renameContributesBothPathsAndPair() {
+        var git = port("", List.of(new DiffEntry('R', "new.java", "old.java")), "", "1\t0\tnew.java\n",
+                Result.of(BASE_REF));
+
+        var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
+
+        var capture = assertInstanceOf(FootprintCapture.Captured.class, outcome, "The capture should measure")
+                .capture();
+        var state = capture.realizedState();
+        assertAll("The rename capture",
+                () -> assertEquals(List.of("new.java", "old.java"), capture.realizedFiles(),
+                        "The rename contributes both paths"),
+                () -> assertEquals(List.of(new RealizedRename("old.java", "new.java")),
+                        capture.realizedRenames(), "The rename pair is recorded"),
+                () -> assertEquals(State.MEASURED, state.state(), "The capture is measured"),
+                () -> assertEquals(HEAD, state.head(), "The measured head is recorded"),
+                () -> assertEquals(BASE_REF, state.baseRef(), "The base reference is recorded"),
+                () -> assertEquals(2, state.baseCommitsBehind(), "The commits behind are recorded"),
+                () -> assertEquals(AT, state.capturedAt(), "The capture instant is recorded"),
+                () -> assertEquals(1, state.filesTotal(), "The size is parsed from the numstat"),
+                () -> assertEquals(1, state.insertionsTotal(), "The insertions are parsed"));
+    }
+
+    @Test
+    @DisplayName("realized_files is the union of the diff and the status")
+    void unionOfDiffAndStatus() {
+        var status = " M b.java\0?? c.java\0R  new.java\0old.java\0";
+        var git = port("", List.of(new DiffEntry('A', "a.java", null), new DiffEntry('M', "b.java", null)),
+                status, "1\t0\ta.java\n", Result.of(BASE_REF));
+
+        var capture = assertInstanceOf(FootprintCapture.Captured.class,
+                FootprintCapture.capture(git, "main", HEAD, AT), "The capture should measure").capture();
+
+        assertAll("The union",
+                () -> assertEquals(List.of("a.java", "b.java", "c.java", "new.java", "old.java"),
+                        capture.realizedFiles(), "The union keeps every path once"),
+                () -> assertEquals(List.of(new RealizedRename("old.java", "new.java")),
+                        capture.realizedRenames(), "The status rename contributes its pair"));
+    }
+
+    @Test
+    @DisplayName("a worktree not yet materialised is unresolved with cause pending")
+    void unresolvedPendingWithoutWorktree() {
+        var capture = FootprintCapture.unresolvedPending();
+
+        assertAll("The pending capture",
+                () -> assertEquals(State.UNRESOLVED, capture.realizedState().state(),
+                        "The state is unresolved"),
+                () -> assertEquals(Cause.PENDING, capture.realizedState().cause(),
+                        "The cause is pending"),
+                () -> assertTrue(capture.realizedFiles().isEmpty(), "No realized file is claimed"));
+    }
+
+    @Test
+    @DisplayName("a failed git read is never measured")
+    void failedGitReadIsNeverMeasured() {
+        var git = port("", List.of(), "", "", Result.failed("git executable missing"));
+
+        var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
+
+        assertAll("The failed capture",
+                () -> assertInstanceOf(FootprintCapture.Failed.class, outcome,
+                        "A failed read returns a failure, never a capture"),
+                () -> assertFalse(outcome instanceof FootprintCapture.Captured,
+                        "A failed read is not a measured state"),
+                () -> assertTrue(((FootprintCapture.Failed) outcome).reason().contains("merge_base_failed"),
+                        "The failure names the failed read"));
+    }
+}
