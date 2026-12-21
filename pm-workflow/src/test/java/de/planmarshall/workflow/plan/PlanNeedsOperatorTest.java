@@ -383,21 +383,23 @@ class PlanNeedsOperatorTest {
         expect(records.scopePath()).andReturn(SCOPE).anyTimes();
         expect(records.workspacePath()).andReturn(WORKSPACE).anyTimes();
         expect(records.planQuestions())
-                .andReturn(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK))).once();
+                .andReturn(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK))).times(2);
         expect(records.waiverRequests()).andAnswer(() -> {
             statusReads.incrementAndGet();
             return List.of(waiver("WR-0001", null));
         }).anyTimes();
-        expect(records.workspaceQuestions()).andReturn(List.of()).once();
+        expect(records.workspaceQuestions()).andReturn(List.of()).times(2);
         replay(records);
         var source = new PlanNeedsOperator("plan-fixture", records);
 
         var entries = source.contributions();
+        var repeated = source.contributions();
 
         assertAll("the recording source counts one status read per call",
-                () -> assertEquals(1, statusReads.get(), "the status is read once per contributions call"),
+                () -> assertEquals(2, statusReads.get(), "the status is read once per contributions call"),
                 () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST), kinds(entries),
-                        "the call contributes from the single status read"));
+                        "the call contributes from the single status read"),
+                () -> assertEquals(entries, repeated, "a repeated call contributes the same entries"));
         verify(records);
     }
 

@@ -22,9 +22,10 @@ workspace scope's setup questions into one list per kind and emitted `Entry(SETU
 addresses.getFirst())`. Two plans with one own setup each and one shared workspace setup therefore reported two
 entries under different own setup addresses, and the merge summed them to 4 where the truth is 3. A plan with no own
 setup reported the workspace setup under the workspace address, which is why the existing test covered only that
-case. PLAN-CL-99 then added a rule that a paused plan contributes no item and read the status separately for the
-paused check and for the waiver requests, and the test that stood for that rule built a `PlanFacts` with an empty
-summary and called no production code.
+case. The test that then stood for "a paused plan adds no item" built a `PlanFacts` with an empty summary and called
+no production code. PLAN-CL-99 added a rule that a paused plan contributes no item, reading the status separately for
+the paused check and for the waiver requests, and replaced that test with one that builds a real status with a pause
+record; the code now carried the rule, but the rule itself contradicted the Runtime Lifecycle Specification.
 
 PLAN-CL-100 corrects the paused rule. The Runtime Lifecycle Specification (`02-plan-pause-and-stalled-plans.adoc`
 § Pausing and Starting a Plan) says "the plan's operator waits stay open and can be answered, its holds keep their
