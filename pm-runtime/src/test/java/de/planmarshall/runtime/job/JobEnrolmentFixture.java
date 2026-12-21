@@ -189,7 +189,7 @@ public final class JobEnrolmentFixture implements AutoCloseable {
                 SCRIPT_BINDING, ArgumentSchema.any(), 60));
         return new ProjectEnrolment(project, root.toString(), enrolledAt, false, null, null,
                 wrappers, hostTools, Build.defaults(), Map.of(), scripts, new TreeMap<>(), new TreeMap<>(), List.of(),
-                new TreeMap<>());
+                List.of(), null, List.of(), new TreeMap<>(), null, null);
     }
 
     /** @return the enrolment with other build wrappers */

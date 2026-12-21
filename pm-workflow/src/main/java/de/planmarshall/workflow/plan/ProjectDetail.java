@@ -44,7 +44,9 @@ List<RunningWork.PlanEntry> plans, List<RunningWork.EpicEntry> epics, NeedsOpera
     }
 
     /**
-     * Derives the detail of one project from its facts and onboarding state.
+     * Derives the detail of one project from its facts and onboarding state, without reading the machine-wide
+     * in-flight landing port: the detail carries no landing state, so an unrelated landing-port failure cannot block
+     * the project's local view.
      *
      * @param facts           the facts read for the project
      * @param onboardingState the onboarding state, or {@code n/a} where none is recorded
@@ -54,13 +56,7 @@ List<RunningWork.PlanEntry> plans, List<RunningWork.EpicEntry> epics, NeedsOpera
     public static ProjectDetail of(RunningWork.ProjectFacts facts, String onboardingState) {
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(onboardingState, "onboardingState");
-        var work = RunningWork.list(List.of(facts));
-        if (work.isEmpty()) {
-            return new ProjectDetail(facts.projectId(), facts.displayName(), onboardingState, List.of(), List.of(),
-                    facts.needsOperator());
-        }
-        var entry = work.getFirst();
-        return new ProjectDetail(facts.projectId(), facts.displayName(), onboardingState, entry.runningPlans(),
-                entry.runningEpics(), facts.needsOperator());
+        return new ProjectDetail(facts.projectId(), facts.displayName(), onboardingState,
+                RunningWork.activePlans(facts), RunningWork.activeEpics(facts), facts.needsOperator());
     }
 }

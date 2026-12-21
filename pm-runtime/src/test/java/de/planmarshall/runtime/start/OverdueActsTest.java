@@ -280,12 +280,31 @@ class OverdueActsTest {
     }
 
     @Test
-    @DisplayName("a port's UncheckedIOException during an overdue act is answered store_unreadable")
-    void portFailureDuringOverdueActIsStoreUnreadable() {
+    @DisplayName("a port failure during an overdue act carries its own cause")
+    void portFailureDuringOverdueActCarriesOwnCause() {
+        var hold = overdueHold();
+        expect(observation.observeNow(anyObject()))
+                .andThrow(new UncheckedIOException(new IOException("store down"))).once();
+        replay(observation);
+
+        var outcome = new OverdueActs(observation, cancel).act(request(hold, OverdueActs.OBSERVE_NOW, false, null),
+                hold);
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the port failure is refused");
+        assertAll("the refusal names the observation failure as its own cause",
+                () -> assertEquals("observation_failed", refused.refusal(),
+                        "the refusal is observation_failed, not store_unreadable"),
+                () -> assertNotNull(refused.detail(), "the refusal carries its detail"));
+        verify(observation);
+    }
+
+    @Test
+    @DisplayName("an observation port failure with a null message still carries a detail and audits")
+    void observationFailureWithNullMessageUsesFallbackDetail() {
         var hold = overdueHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(observation.observeNow(anyObject()))
-                .andThrow(new UncheckedIOException(new IOException("store down"))).once();
+                .andThrow(new UncheckedIOException(null, new IOException(RuntimeGenerators.words().next()))).once();
         audit.append(anyObject());
         expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);
@@ -293,9 +312,29 @@ class OverdueActsTest {
         var outcome = acts().act(request(hold, OverdueActs.OBSERVE_NOW, false, null));
 
         var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the port failure is refused");
-        assertAll(
-                () -> assertEquals("store_unreadable", refused.refusal(), "the refusal names the unreadable store"),
-                () -> assertNotNull(refused.detail(), "the refusal carries its detail"));
+        assertAll("a null exception message still yields a non-null detail",
+                () -> assertEquals("observation_failed", refused.refusal(), "the refusal names observation_failed"),
+                () -> assertEquals("UncheckedIOException", refused.detail(), "the detail falls back to the type"));
+        verify(currentHolds, observation, cancel, audit);
+    }
+
+    @Test
+    @DisplayName("a cancel port failure with a null message still carries a detail and audits")
+    void cancelFailureWithNullMessageUsesFallbackDetail() {
+        var hold = overdueHold();
+        expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
+        expect(cancel.cancelRuns(anyObject()))
+                .andThrow(new UncheckedIOException(null, new IOException(RuntimeGenerators.words().next()))).once();
+        audit.append(anyObject());
+        expectLastCall().once();
+        replay(currentHolds, observation, cancel, audit);
+
+        var outcome = acts().act(request(hold, OverdueActs.CANCEL_RUN, true, null));
+
+        var refused = assertInstanceOf(HoldActs.Outcome.Refused.class, outcome, "the port failure is refused");
+        assertAll("a null cancel exception message yields a non-null detail",
+                () -> assertEquals("cancel_failed", refused.refusal(), "the refusal names cancel_failed"),
+                () -> assertEquals("UncheckedIOException", refused.detail(), "the detail falls back to the type"));
         verify(currentHolds, observation, cancel, audit);
     }
 }

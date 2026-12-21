@@ -100,7 +100,7 @@ final class EnrolmentFixture {
         var generated = CoreGenerators.projectEnrolments().next();
         return new ProjectEnrolment(projectId, generated.projectRoot(), generated.enrolledAt(), pilot, null, null,
                 List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
-                List.of(), new TreeMap<>());
+                List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
     }
 
     ProjectEnrolment enrol(String projectId, boolean pilot) {

@@ -101,7 +101,8 @@ class EnrolmentStoreTest {
         return new ProjectEnrolment(projectId, "/home/dev/git/" + projectId, generated.enrolledAt(), pilot,
                 generated.containerEngine(), generated.releasedAt(), generated.wrappers(), generated.hostTools(),
                 generated.build(), generated.providers(), generated.projectScripts(), generated.languageServers(),
-                generated.commandBudgets(), generated.writePaths(), generated.buildEnvironment());
+                generated.commandBudgets(), generated.writePaths(), List.of(), null, List.of(),
+                generated.buildEnvironment(), null, null);
     }
 
     private static EnrolmentSidecar sidecarOf(ProjectEnrolment enrolment) {

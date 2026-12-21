@@ -31,13 +31,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
  * The SSH agent socket the enrolment records and the socket list of a CLI-variant {@code git} job that signs with SSH
  * (Credentials &amp; Enrolment § SSH signing): each {@code IdentityAgent} value form, the missing socket and the FIDO
  * key without a reachable agent.
  */
+@EnableGeneratorController
 @DisplayName("SSH agent socket resolution")
 class SshAgentResolverTest {
 
@@ -209,6 +212,83 @@ class SshAgentResolverTest {
                 () -> assertTrue(fidoCause.isPresent(), "a failed ssh -G job names the FIDO cause"),
                 () -> assertTrue(fidoCause.orElseThrow().contains("no output"), "the FIDO cause names the empty job"),
                 () -> assertTrue(noCause.isEmpty(), "a non-FIDO key needs no agent cause"));
+    }
+
+    @Test
+    @DisplayName("the real ssh -G output fixture is parsed for the IdentityAgent value and the socket")
+    void realSshGOutputFixture() throws Exception {
+        var sshG = new String(SshAgentResolverTest.class.getResourceAsStream("/ssh-g-example-test.txt")
+                .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        environment.put("MY_AGENT", defaultAgent.toString());
+
+        var resolution = SshAgentResolver.fromSshG(sshG, environment, home, "example.test");
+
+        assertAll("a real ssh -G output fixture resolves the agent socket",
+                () -> assertEquals("$MY_AGENT", SshAgentResolver.identityAgent(sshG),
+                        "the fixture names the environment reference"),
+                () -> assertEquals(defaultAgent, resolution.socket(), "the fixture resolves to the socket"),
+                () -> assertTrue(resolution.reachable(), "the fixture socket is reachable"));
+    }
+
+    @Test
+    @DisplayName("a socket the resolution reports missing is never recorded in the enrolment")
+    void missingSocketNeverRecorded() throws Exception {
+        var missing = temp.resolve("missing-agent.sock");
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of());
+        SshAgentEnrolment.SshGJob reporting = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(reporting.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent " + missing + "\n"));
+        replay(reporting);
+
+        var recorded = SshAgentEnrolment.recordSocket(enrolment, "example.test", reporting, home);
+
+        assertEquals(enrolment, recorded, "a missing socket is never recorded in the enrolment");
+    }
+
+    @Test
+    @DisplayName("an explicit missing IdentityAgent suppresses the ambient SSH_AUTH_SOCK fallback")
+    void explicitMissingIdentityAgentSuppressesAmbientFallback() throws Exception {
+        var missing = temp.resolve("missing-explicit-agent.sock");
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(),
+                Map.of("SSH_AUTH_SOCK", defaultAgent.toString()), List.of());
+        SshAgentEnrolment.SshGJob reporting = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(reporting.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent " + missing + "\n"));
+        replay(reporting);
+
+        var recorded = SshAgentEnrolment.recordSocket(enrolment, "example.test", reporting, home);
+        var composer = new JobConfinementComposer(temp.resolve("base"), temp.resolve("tmp"), temp.resolve("dev"),
+                null);
+        var confinement = composer.forJob(recorded,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.GIT).next()), List.of(), null, null, false);
+
+        assertAll("a missing explicit IdentityAgent is not replaced by the ambient agent",
+                () -> assertNull(recorded.sshAgentSocket(), "the missing socket is not recorded"),
+                () -> assertFalse(recorded.buildEnvironment().containsKey("SSH_AUTH_SOCK"),
+                        "SSH_AUTH_SOCK is removed from the environment"),
+                () -> assertFalse(confinement.socketPaths().contains(defaultAgent),
+                        "the ambient agent is not on the git job's socket list"));
+    }
+
+    @Test
+    @DisplayName("an unreachable explicit selection clears a previously recorded enrolment socket")
+    void unreachableSelectionClearsRecordedSocket() throws Exception {
+        var missing = temp.resolve("missing-cleared-agent.sock");
+        var previous = Files.createDirectories(temp.resolve("previous")).resolve("agent.sock");
+        Files.writeString(previous, "socket");
+        var project = Files.createDirectories(temp.resolve("project"));
+        var enrolment = ConfinementFixture.enrolment(project, null, List.of(), Map.of(), List.of())
+                .toBuilder().sshAgentSocket(previous.toString()).build();
+        SshAgentEnrolment.SshGJob reporting = createMock(SshAgentEnrolment.SshGJob.class);
+        expect(reporting.output("example.test"))
+                .andReturn(Optional.of("host example.test\nidentityagent " + missing + "\n"));
+        replay(reporting);
+
+        var recorded = SshAgentEnrolment.recordSocket(enrolment, "example.test", reporting, home);
+
+        assertNull(recorded.sshAgentSocket(), "the previous socket is cleared on an explicit miss");
     }
 
     @Test

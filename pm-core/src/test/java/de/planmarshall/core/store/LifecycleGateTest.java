@@ -49,8 +49,8 @@ class LifecycleGateTest {
         var projectRoot = "/home/dev/git/" + CoreGenerators.lowerCaseWords(3, 20).next();
         var enrolledAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         return new ProjectEnrolment(projectId, projectRoot, enrolledAt, pilot, null, releasedAt, List.of(), List.of(),
-                Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(),
-                new TreeMap<>());
+                Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(), List.of(),
+                null, List.of(), new TreeMap<>(), null, null);
     }
 
     @Test

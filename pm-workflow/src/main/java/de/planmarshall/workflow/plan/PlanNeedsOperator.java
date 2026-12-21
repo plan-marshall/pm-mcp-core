@@ -12,8 +12,10 @@ package de.planmarshall.workflow.plan;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
@@ -51,6 +53,9 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
 
         /** @return the local-API path of the scope, without a trailing slash */
         String scopePath();
+
+        /** @return the local-API path of the workspace scope, without a trailing slash */
+        String workspacePath();
 
         /** @return every readable record of the plan's question log, in log order */
         List<QuestionRecord> planQuestions();
@@ -91,6 +96,11 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             }
 
             @Override
+            public String workspacePath() {
+                return "/api/v1/projects/" + projectIdOf(workspaceScope) + "/workspace";
+            }
+
+            @Override
             public List<QuestionRecord> planQuestions() {
                 return readableRecords(planScope);
             }
@@ -122,62 +132,67 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         return Objects.requireNonNull(scope.scopeId(), "scopeId");
     }
 
+    private static String projectIdOf(JournalScope workspaceScope) {
+        return Objects.requireNonNull(workspaceScope.pathBase().getFileName(), "workspace project id").toString();
+    }
+
+    private static final List<Kind> OWNED_KINDS = List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT,
+            Kind.SETUP);
+
+    @Override
+    public List<Kind> ownedKinds() {
+        return OWNED_KINDS;
+    }
+
     @Override
     public List<Entry> contributions() {
         var path = records.scopePath();
-        var decisions = new ArrayList<String>();
-        var operatorWaits = new ArrayList<String>();
-        var setups = new ArrayList<String>();
-        classifyPlan(records.planQuestions(), path, decisions, operatorWaits, setups);
-        classifyWorkspace(records.workspaceQuestions(), path, setups);
-        var waivers = new ArrayList<String>();
+        var grouped = new EnumMap<Kind, List<String>>(Kind.class);
+        classifyPlan(records.planQuestions(), path, grouped);
+        classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), grouped);
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
-                waivers.add(path + "/waiver-requests/" + request.requestId());
+                add(grouped, Kind.WAIVER_REQUEST, path + "/waiver-requests/" + request.requestId());
             }
         }
         var entries = new ArrayList<Entry>();
-        if (!decisions.isEmpty()) {
-            entries.add(new Entry(Kind.DECISION, decisions.size(), decisions.getFirst()));
+        for (var kind : OWNED_KINDS) {
+            var addresses = grouped.get(kind);
+            if (addresses != null && !addresses.isEmpty()) {
+                entries.add(new Entry(kind, addresses.size(), addresses.getFirst()));
+            }
         }
-        if (!waivers.isEmpty()) {
-            entries.add(new Entry(Kind.WAIVER_REQUEST, waivers.size(), waivers.getFirst()));
-        }
-        if (!operatorWaits.isEmpty()) {
-            entries.add(new Entry(Kind.OPERATOR_WAIT, operatorWaits.size(), operatorWaits.getFirst()));
-        }
-        if (!setups.isEmpty()) {
-            entries.add(new Entry(Kind.SETUP, setups.size(), setups.getFirst()));
-        }
-        normalize(entries);
         return List.copyOf(entries);
     }
 
-    private static void classifyPlan(List<QuestionRecord> records, String path, List<String> decisions,
-            List<String> operatorWaits, List<String> setups) {
+    private static void classifyPlan(List<QuestionRecord> records, String path, Map<Kind, List<String>> grouped) {
         var current = currentQuestions(records);
         var asked = askedClasses(records);
         for (var entry : current.entrySet()) {
             if (entry.getValue().closes()) {
                 continue;
             }
-            var questionClass = asked.get(entry.getKey());
-            switch (questionClass) {
-                case SETUP -> setups.add(path + "/setup/" + entry.getKey());
-                case ASK -> operatorWaits.add(path + "/operator-waits/" + entry.getKey());
-                case null, default -> decisions.add(path + "/decisions/" + entry.getKey());
+            switch (asked.get(entry.getKey())) {
+                case SETUP -> add(grouped, Kind.SETUP, path + "/setup/" + entry.getKey());
+                case ASK -> add(grouped, Kind.OPERATOR_WAIT, path + "/operator-waits/" + entry.getKey());
+                case null, default -> add(grouped, Kind.DECISION, path + "/decisions/" + entry.getKey());
             }
         }
     }
 
-    private static void classifyWorkspace(List<QuestionRecord> records, String path, List<String> setups) {
+    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath,
+            Map<Kind, List<String>> grouped) {
         var current = currentQuestions(records);
         var asked = askedClasses(records);
         for (var entry : current.entrySet()) {
             if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
-                setups.add(path + "/setup/" + entry.getKey());
+                add(grouped, Kind.SETUP, workspacePath + "/setup/" + entry.getKey());
             }
         }
+    }
+
+    private static void add(Map<Kind, List<String>> grouped, Kind kind, String address) {
+        grouped.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(address);
     }
 
     private static LinkedHashMap<String, QuestionRecord> currentQuestions(List<QuestionRecord> records) {
@@ -196,10 +211,6 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             }
         }
         return asked;
-    }
-
-    private static void normalize(List<Entry> entries) {
-        entries.sort((a, b) -> Integer.compare(a.kind().ordinal(), b.kind().ordinal()));
     }
 
     /** @return the plan id this source answers for */

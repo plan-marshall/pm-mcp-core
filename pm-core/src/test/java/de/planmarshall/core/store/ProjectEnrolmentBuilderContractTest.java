@@ -42,7 +42,7 @@ class ProjectEnrolmentBuilderContractTest {
     void builderBuildsEnrolment() {
         var canonical = new ProjectEnrolment("pm-mcp-core", "/home/dev/git/pm-mcp-core", AT, false, null,
                 null, List.of(), List.of(), ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(),
-                new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+                new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
 
         var built = ProjectEnrolment.builder().projectId(canonical.projectId())
                 .projectRoot(canonical.projectRoot()).enrolledAt(canonical.enrolledAt()).pilot(canonical.pilot())
@@ -59,7 +59,9 @@ class ProjectEnrolmentBuilderContractTest {
                         canonical.pilot(), canonical.containerEngine(), canonical.releasedAt(),
                         canonical.wrappers(), canonical.hostTools(), canonical.build(),
                         canonical.providers(), canonical.projectScripts(), canonical.languageServers(),
-                        canonical.commandBudgets(), canonical.writePaths(), canonical.buildEnvironment()),
+                        canonical.commandBudgets(), canonical.writePaths(), canonical.egressHosts(),
+                        canonical.buildNetwork(), canonical.buildCredentialFiles(), canonical.buildEnvironment(),
+                        canonical.sshAgentSocket(), canonical.mark()),
                 "the constructor refuses an absent instant");
         var incomplete = ProjectEnrolment.builder().projectId(canonical.projectId())
                 .projectRoot(canonical.projectRoot()).pilot(canonical.pilot())

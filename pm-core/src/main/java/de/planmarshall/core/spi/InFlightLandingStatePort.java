@@ -59,6 +59,9 @@ public interface InFlightLandingStatePort {
             if (projectId.isBlank() || state.isBlank()) {
                 throw new IllegalArgumentException("A landing names its project and its state, never blank");
             }
+            if (!KINDS.contains(kind)) {
+                throw new IllegalArgumentException("Not a short-landing kind, one of %s: %s".formatted(KINDS, kind));
+            }
         }
     }
 }

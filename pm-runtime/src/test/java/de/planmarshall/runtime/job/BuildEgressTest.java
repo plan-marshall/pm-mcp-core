@@ -17,8 +17,10 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.net.Socket;
@@ -26,12 +28,19 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JobId;
@@ -63,6 +72,18 @@ class BuildEgressTest {
         expectLastCall().anyTimes();
         replay(connector);
         return connector;
+    }
+
+    private static String endpoint() {
+        return RuntimeGenerators.words().next() + ".test:" + Generators.integers(1, 65535).next();
+    }
+
+    private static List<String> endpoints(int count) {
+        var unique = new LinkedHashSet<String>();
+        while (unique.size() < count) {
+            unique.add(endpoint());
+        }
+        return List.copyOf(unique);
     }
 
     private static ProjectEnrolment enrolment(List<String> hosts, BuildNetwork network) {
@@ -228,5 +249,156 @@ class BuildEgressTest {
         egress.close();
 
         assertTrue(proxy.isClosed(), "the egress closes its proxy");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"http://:3128", "http://proxy.example", "http://user:secret@proxy.example:3128"})
+    @DisplayName("an outbound proxy URL without a host or port, or with userinfo, is refused before argv")
+    void invalidOutboundProxyUrlRefused(String invalid) {
+        assertThrows(IllegalArgumentException.class, () -> BuildEgress.validProxy(invalid),
+                "an invalid proxy URL is refused");
+    }
+
+    @Test
+    @DisplayName("a host:port outbound proxy URL is accepted as the valid control")
+    void validOutboundProxyUrlAccepted() {
+        var valid = "http://proxy.example:3128";
+
+        assertEquals(valid, BuildEgress.validProxy(valid), "a host:port proxy URL is accepted");
+    }
+
+    @Test
+    @DisplayName("the pointing flags are inserted before a double-dash separator")
+    void pointingFlagsBeforeSeparator() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
+        }, false, _ -> {
+        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            var argv = egress.toolArguments(List.of("/usr/bin/npm", "--", "test"), "npm:test");
+
+            var separator = argv.indexOf("--");
+            var proxy = argv.indexOf("--proxy");
+            var httpsProxy = argv.indexOf("--https-proxy");
+            assertAll("npm's proxy flags precede the separator",
+                    () -> assertTrue(separator >= 0, "the double-dash separator stays present"),
+                    () -> assertTrue(proxy >= 0 && proxy < separator,
+                            "--proxy exists and precedes the -- separator"),
+                    () -> assertTrue(httpsProxy >= 0 && httpsProxy < separator,
+                            "--https-proxy exists and precedes the -- separator"));
+        }
+    }
+
+    @Test
+    @DisplayName("the failure envelope is empty before any destination is refused (matched control)")
+    void failureEnvelopeEmptyWithoutRefusal() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
+        }, false, _ -> {
+        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            assertTrue(egress.failureEnvelope().isEmpty(), "no refusal yields no failure envelope");
+        }
+    }
+
+    @Test
+    @DisplayName("the refused destination set is bounded at 64")
+    void refusedHostsBoundedAt64() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add,
+                false, _ -> {
+                }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+            for (var index = 0; index < 65; index++) {
+                assertEquals(403, status(egress, "denied-" + index + ".example:443"),
+                        "a denied destination is forbidden");
+            }
+            assertEquals(64, egress.refusedHosts().size(), "the refused set stops at the 64-host bound");
+        }
+    }
+
+    @Test
+    @DisplayName("the record-mode proxy refuses the 65th public host and audits the refusal")
+    void recordModeRefusesThe65thHostAudited() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var admitted = new CopyOnWriteArrayList<String>();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
+                new BuildEgress.Seams(publicResolver(), connector()))) {
+            var all = endpoints(65);
+            var recorded = all.subList(0, 64);
+            for (var destination : recorded) {
+                assertEquals(200, status(egress, destination), "a public host is admitted in record mode");
+            }
+            var overflow = all.get(64);
+            var refused = status(egress, overflow);
+
+            assertAll("the 65th public host is refused rather than silently unrecorded",
+                    () -> assertEquals(403, refused, "the 65th public host is forbidden"),
+                    () -> assertEquals(64, admitted.size(), "only 64 admitted hosts are recorded"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                                    && overflow.equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                            "the refusal to record the 65th host is audited"));
+        }
+    }
+
+    @Test
+    @DisplayName("record mode reserves capacity before connecting so a concurrent 65th host is refused")
+    void recordModeReservesCapacityBeforeConnecting() throws Exception {
+        var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
+        var admitted = new CopyOnWriteArrayList<String>();
+        var audit = new CopyOnWriteArrayList<AuditEvent>();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var block = new AtomicBoolean(false);
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        try {
+            connector.connect(anyObject(), anyObject(), anyInt());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+        expectLastCall().andAnswer(() -> {
+            if (block.get()) {
+                entered.countDown();
+                try {
+                    release.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException _) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return null;
+        }).anyTimes();
+        replay(connector);
+        try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
+                new BuildEgress.Seams(publicResolver(), connector))) {
+            var all = endpoints(65);
+            var setup = all.subList(0, 63);
+            for (var destination : setup) {
+                assertEquals(200, status(egress, destination), "a public host is admitted before the race");
+            }
+            var firstDestination = all.get(63);
+            var secondDestination = all.get(64);
+            block.set(true);
+            var firstStatus = new CompletableFuture<Integer>();
+            Thread.ofVirtual().start(() -> {
+                try {
+                    firstStatus.complete(status(egress, firstDestination));
+                } catch (IOException failure) {
+                    firstStatus.completeExceptionally(failure);
+                }
+            });
+            assertTrue(entered.await(5, TimeUnit.SECONDS), "the first handler reserves its destination");
+            var second = status(egress, secondDestination);
+            release.countDown();
+            var first = firstStatus.get(5, TimeUnit.SECONDS);
+
+            assertAll("the second concurrent handler is refused before it connects",
+                    () -> assertEquals(200, first, "the first reserved destination is admitted"),
+                    () -> assertEquals(403, second, "the concurrent overflow destination is refused"),
+                    () -> assertEquals(64, admitted.size(), "only 64 destinations are recorded"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())
+                                    && secondDestination.equals(event.details().get(AuditEvent.DETAIL_DESTINATION))),
+                            "the concurrent overflow refusal is audited"));
+        } finally {
+            release.countDown();
+        }
     }
 }

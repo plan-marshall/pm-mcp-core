@@ -262,6 +262,8 @@ class SupervisionPassTest {
                 .form(WorkerState.Form.WARM)
                 .harness(gen.harness())
                 .harnessVersion("1.5.0")
+                .profileSource(WorkerState.ProfileSource.RELEASE)
+                .profileDigest("sha256:" + fixture.sha)
                 .model(gen.model())
                 .generationId(gen.jobId())
                 .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null))
