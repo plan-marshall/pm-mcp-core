@@ -31,6 +31,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -165,6 +166,19 @@ class WorkerEgressProxyTest {
         return connector;
     }
 
+    /** @return a connector that admits without opening a remote socket */
+    private static WorkerEgressProxy.TunnelConnector noOpConnector() {
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        try {
+            connector.connect(anyObject(), anyObject(), anyInt());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+        expectLastCall().anyTimes();
+        replay(connector);
+        return connector;
+    }
+
     /** @return a loopback server that echoes every byte it receives */
     private static ServerSocket echoServer() throws IOException {
         var server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
@@ -204,6 +218,92 @@ class WorkerEgressProxyTest {
         var head = bytes.toString(StandardCharsets.US_ASCII);
         var newline = head.indexOf("\r\n");
         return newline < 0 ? head : head.substring(0, newline);
+    }
+
+    @Test
+    @DisplayName("a non-CONNECT request is refused, recorded as activity and audited egress_refused")
+    void nonConnectRequestAudited() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), activity::add, audit::add)) {
+            var status = rawStatus(proxy.port(), "GET /data HTTP/1.1\r\nHost: example.test\r\n\r\n");
+
+            assertAll("a non-CONNECT request is a refused egress",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the request is forbidden"),
+                    () -> assertEquals(1, proxy.refusedCount(), "the refusal is counted"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())),
+                            "the refusal is audited egress_refused"));
+        }
+    }
+
+    @Test
+    @DisplayName("a throwing activity sink leaves the audit record and the 403 written")
+    void throwingActivitySinkKeepsAuditAnd403() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), _ -> {
+            throw new IllegalStateException("activity sink failed");
+        }, audit::add)) {
+            var destination = name() + ":443";
+            var status = rawStatus(proxy.port(),
+                    "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n");
+
+            assertAll("the sink failure cannot silence the audit or the refusal",
+                    () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the destination is still forbidden"),
+                    () -> assertEquals(1, proxy.refusedCount(), "the refusal is still counted"),
+                    () -> assertTrue(audit.stream().anyMatch(event -> AuditEvent.EGRESS_REFUSED.equals(event.event())),
+                            "the audit record is written before the sink throws"));
+        }
+    }
+
+    @Test
+    @DisplayName("the per-destination refusal record is bounded at 64 while the shared count stays exact")
+    void refusedDestinationRecordBoundedAt64() throws Exception {
+        try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), activity::add, audit::add)) {
+            var unique = new LinkedHashSet<String>();
+            while (unique.size() < 65) {
+                unique.add(name() + ":443");
+            }
+            var destinations = List.copyOf(unique);
+            for (var destination : destinations) {
+                assertEquals("HTTP/1.1 403 Forbidden",
+                        rawStatus(proxy.port(),
+                                "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n"),
+                        "the destination is refused");
+            }
+            var overflow = destinations.getLast();
+            assertAll("the refusal map stops at 64 while the total counts every refusal",
+                    () -> assertEquals(65, proxy.refusedCount(), "the shared count is exact past the bound"),
+                    () -> assertEquals(1, proxy.refusedCount(destinations.getFirst()), "an early host is recorded"),
+                    () -> assertEquals(0, proxy.refusedCount(overflow), "the 65th host is beyond the bounded record"));
+        }
+    }
+
+    @Test
+    @DisplayName("record mode notifies the consumer only for the first admission of a destination")
+    void recordModeNotifiesOnlyForNewlyRecordedDestination() throws Exception {
+        var admitted = new CopyOnWriteArrayList<String>();
+        var destination = name() + ":443";
+        var connections = new WorkerEgressProxy.Connections(resolver(PUBLIC_IP), noOpConnector());
+        try (var proxy = WorkerEgressProxy.startForBuild(generation, List.of(), activity::add, audit::add, true,
+                admitted::add, connections)) {
+            var request = "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n";
+            var first = rawStatus(proxy.port(), request);
+            var second = rawStatus(proxy.port(), request);
+
+            assertAll("a repeated destination is allowed but announced once",
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", first,
+                            "the first connection is admitted"),
+                    () -> assertEquals("HTTP/1.1 200 Connection Established", second,
+                            "a repeated connection is admitted"),
+                    () -> assertEquals(List.of(destination), admitted,
+                            "the consumer is notified only once"),
+                    () -> assertTrue(audit.isEmpty(), "no refusal is audited"));
+        }
+    }
+
+    private static String rawStatus(int port, String request) throws IOException {
+        try (var socket = new Socket("127.0.0.1", port)) {
+            socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().flush();
+            return statusLine(socket.getInputStream());
+        }
     }
 
     private static boolean endsWithHead(ByteArrayOutputStream bytes) {

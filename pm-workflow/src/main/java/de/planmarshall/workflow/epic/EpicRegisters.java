@@ -103,6 +103,8 @@ public final class EpicRegisters implements NeedsOperatorSource {
     @SuppressWarnings("java:S1075") // the local API's epic route prefix is the specification contract
     private static final String EPIC_REGISTER_PATH = "/api/v1/epics/";
 
+    private static final Kind OWNED_KIND = Kind.FINDINGS;
+
     /** The grammar of a plan id, the queue row's pattern. */
     private static final Pattern PLAN_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
@@ -483,6 +485,11 @@ public final class EpicRegisters implements NeedsOperatorSource {
         return newFindings().size();
     }
 
+    @Override
+    public List<Kind> ownedKinds() {
+        return List.of(OWNED_KIND);
+    }
+
     /**
      * Offers the epic's new findings as the kind {@code findings} while their count is above zero and nothing at zero;
      * the address of the entry is the local-API address of the first new finding's item.
@@ -496,7 +503,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
             return List.of();
         }
         var address = EPIC_REGISTER_PATH + epicId + "/registers/findings/items/" + findings.getFirst().itemId();
-        return List.of(new Entry(Kind.FINDINGS, findings.size(), address));
+        return List.of(new Entry(OWNED_KIND, findings.size(), address));
     }
 
     /**

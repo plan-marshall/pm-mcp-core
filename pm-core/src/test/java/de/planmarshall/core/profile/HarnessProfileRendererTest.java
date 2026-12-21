@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -95,7 +97,8 @@ class HarnessProfileRendererTest {
     void resolvesTheNormativeOpencodeColumn() {
         // The measured opencode column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
         // names `ask` for ask_user where the table (and the ask-user-withheld table) says `question`; that data cell is
-        // owed to pm-mcp-clients/pm-api and is pinned here, so this test flips when the profile is corrected.
+        // owed to pm-mcp-clients/pm-api and is pinned here, so this test flips when the profile is corrected and this
+        // repository then updates or removes the pin in the same pair.
         var table = Map.of(
                 ToolPlaceholder.READ_FILE, "read",
                 ToolPlaceholder.WRITE_FILE, "write",
@@ -111,7 +114,8 @@ class HarnessProfileRendererTest {
     void resolvesTheNormativeAntigravityColumn() {
         // The provisional antigravity column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api
         // profile names `write_file` and `ask_user` where the table says `write_to_file` and `ask_question`; those
-        // two cells are owed to pm-mcp-clients/pm-api and are pinned here.
+        // two cells are owed to pm-mcp-clients/pm-api and are pinned here. A corrected pm-api turns this pin red and
+        // this repository then updates or removes the pin in the same pair.
         var table = Map.of(
                 ToolPlaceholder.READ_FILE, "view_file",
                 ToolPlaceholder.EDIT_FILE, "replace_file_content",
@@ -128,7 +132,8 @@ class HarnessProfileRendererTest {
         // The provisional codex column of Harness Profiles § Normative Placeholder Syntax. The shipped pm-api profile
         // drifts in five cells: write_file (table apply_patch for write_file), grep (table grep_files), list_files
         // (table list_dir), shell (table exec_command) and ask_user (table request_user_input); those cells are owed
-        // to pm-mcp-clients/pm-api and are pinned here.
+        // to pm-mcp-clients/pm-api and are pinned here. A corrected pm-api turns this pin red and this repository then
+        // updates or removes the pin in the same pair.
         var table = Map.of(
                 ToolPlaceholder.READ_FILE, "read_file",
                 ToolPlaceholder.EDIT_FILE, "apply_patch");
@@ -164,10 +169,30 @@ class HarnessProfileRendererTest {
             } else if (driftValue != null) {
                 checks.add(() -> assertEquals(driftValue,
                         tools.member(member).flatMap(JsonNode::text).orElseThrow(),
-                        "the known drift holds: " + member));
+                        "corrected pm-api updates or removes the pin: " + member));
             }
         }
         assertAll(checks);
+    }
+
+    @Test
+    @DisplayName("a drift pin failure names the corrected pm-api and the re-pin or removal remedy")
+    void driftPinFailureNamesTheRemedy() {
+        var table = Map.of(ToolPlaceholder.READ_FILE, "view_file",
+                ToolPlaceholder.EDIT_FILE, "replace_file_content",
+                ToolPlaceholder.SEARCH_CODE, "grep_search",
+                ToolPlaceholder.FIND_FILES, "find_by_name",
+                ToolPlaceholder.RUN_SHELL, "run_command");
+        var wrongDrift = Map.of(ToolPlaceholder.WRITE_FILE, "corrected-value",
+                ToolPlaceholder.ASK_USER, "ask_user");
+        var failure = assertThrows(AssertionError.class,
+                () -> assertColumnMatchesTable("antigravity", table, wrongDrift),
+                "a changed cell fails the drift pin");
+
+        assertTrue(failure.getMessage() != null && failure.getMessage().contains("corrected pm-api"),
+                "the pin failure says a corrected pm-api turns the pin red");
+        assertTrue(failure.getMessage().contains("updates or removes the pin"),
+                "the pin failure names the re-pin or removal remedy");
     }
 
     @ParameterizedTest(name = "{0}")

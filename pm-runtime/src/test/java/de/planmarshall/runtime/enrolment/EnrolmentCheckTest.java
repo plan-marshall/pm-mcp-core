@@ -109,7 +109,7 @@ class EnrolmentCheckTest {
     static ProjectEnrolment enrolment(String projectId, boolean pilot) {
         return new ProjectEnrolment(projectId, "/home/dev/git/" + projectId, Instant.parse("2026-10-11T08:00:00Z"),
                 pilot, null, null, List.of(), List.of(), Build.defaults(), Map.of(), new TreeMap<>(),
-                new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+                new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
     }
 
     private ProjectEnrolment verify(String projectId) {

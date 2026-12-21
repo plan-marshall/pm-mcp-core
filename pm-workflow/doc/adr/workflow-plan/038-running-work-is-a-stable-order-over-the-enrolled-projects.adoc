@@ -22,9 +22,13 @@ read through the `core.spi` port shared with the short-landing implementation; t
 * `RunningWork` derives the list on read from the enrolled projects' facts; `ProjectDetail` derives one project's active
   plans, active epics, onboarding state and summary. Nothing is stored.
 * A plan in a terminal phase is not running; an epic without a terminal reason is running; a project with no running
-  plan, epic or landing and no `needs_operator` item is absent.
-* The stable order sorts items that need the operator first and then by `created_at` newest first; projects by the
-  start of their oldest active work.
+  plan, epic or landing is absent, even when a workspace-level `needs_operator` entry exists (that entry is carried by
+  the machine scope, not by the project).
+* A landing's `kind` is validated against the three kinds of `InFlightLandingStatePort.KINDS`; a port read failure is
+  the named refusal `in_flight_landing_unreadable`; a null plan activity is refused, never defaulted to running.
+* The stable order sorts items that need the operator first and then by `created_at` newest first; projects by
+  what needs the operator first and then `oldestActiveAt` descending (newest oldest-active-work start first) with the
+  project id as tie-break; a project's in-flight landings by `startedAt` descending.
 * `InFlightLandingStatePort` in `core.spi` exposes the in-flight short landings of the three kinds (`git.land-removal`,
   `git.land-unit`, `git.land-setup`), each with project, kind, state and the open pull request. PLAN-CL-82 implements
   the port; `RunningWork` reads it.

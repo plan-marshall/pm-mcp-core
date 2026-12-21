@@ -395,7 +395,8 @@ class ArgumentCheckTest {
                     withoutPw.pilot(), withoutPw.containerEngine(), withoutPw.releasedAt(), withoutPw.wrappers(),
                     withoutPw.hostTools(), withoutPw.build(), withoutPw.providers(), new TreeMap<>(),
                     withoutPw.languageServers(), withoutPw.commandBudgets(), withoutPw.writePaths(),
-                    withoutPw.buildEnvironment());
+                    withoutPw.egressHosts(), withoutPw.buildNetwork(), withoutPw.buildCredentialFiles(),
+                    withoutPw.buildEnvironment(), withoutPw.sshAgentSocket(), withoutPw.mark());
         }
     }
 

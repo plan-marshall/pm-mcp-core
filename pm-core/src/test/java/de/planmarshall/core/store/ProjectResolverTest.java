@@ -111,7 +111,7 @@ class ProjectResolverTest {
         var enrolment = new ProjectEnrolment(projectId, projectRoot.toString(), generated.enrolledAt(), false, null,
                 null, generated.wrappers(), generated.hostTools(), generated.build(), generated.providers(),
                 generated.projectScripts(), generated.languageServers(), generated.commandBudgets(),
-                generated.writePaths(), generated.buildEnvironment());
+                generated.writePaths(), List.of(), null, List.of(), generated.buildEnvironment(), null, null);
         Files.write(new EnrolmentStore(base).file(projectId), EnrolmentCodec.write(enrolment));
     }
 

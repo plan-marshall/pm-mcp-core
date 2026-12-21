@@ -99,7 +99,6 @@ boolean startFailure, @Nullable String harnessError) {
 
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern PROFILE_DIGEST = Pattern.compile("sha256:[0-9a-f]{64}");
-    private static final String DEFAULT_PROFILE_DIGEST = "sha256:" + "0".repeat(64);
     private static final Pattern PLAN_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
     private static final Pattern TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
     private static final Pattern HEAD = Pattern.compile("[0-9a-f]{40,64}");
@@ -467,8 +466,8 @@ boolean startFailure, @Nullable String harnessError) {
         requireName(HarnessId.PATTERN, harness, "worker.harness");
         requireNonEmpty(harnessVersion, "worker.harness_version");
         endpoints = requireEndpoints(endpoints);
-        profileSource = profileSource == null ? ProfileSource.RELEASE : profileSource;
-        profileDigest = profileDigest == null ? DEFAULT_PROFILE_DIGEST : profileDigest;
+        profileSource = Objects.requireNonNull(profileSource, "worker.profile_source");
+        profileDigest = Objects.requireNonNull(profileDigest, "worker.profile_digest");
         if (!PROFILE_DIGEST.matcher(profileDigest).matches()) {
             throw new IllegalArgumentException("'worker.profile_digest' is not a sha256: digest: " + profileDigest);
         }

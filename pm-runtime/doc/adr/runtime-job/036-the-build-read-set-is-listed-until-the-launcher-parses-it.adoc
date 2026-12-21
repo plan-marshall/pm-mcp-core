@@ -14,25 +14,36 @@ Accepted.
 The build and project-script read set was flipped from the enumerated set (denying the runtime base, the session bus
 and the engine sockets) to a listed one with an empty deny list in `JobConfinementComposer.forJob`: only the project's
 own read paths, daemon store, job-private directory and named credential files are listed. The launcher `pm-exec` in
-`pm-mcp-clients` does not parse `--listed-read` yet, so the flag reaches the launch vector in an interim state.
+`pm-mcp-clients` does not parse `--listed-read` yet, so the flag reaches the launch vector in an interim state. Read
+from `pm-exec` (`Command.parse` of `pm-mcp-clients`): the parser knows `--probe`, `--write`, `--read` and `--deny-read`
+only; it treats `--listed-read` as a value-bearing option and requires the next argument to be an absolute path, which
+the following option is not, so it raises `UsageException` and `Launcher` exits with usage code `64` before any
+program runs; `LinuxConfinement.apply` additionally requires a `--deny-read` path, which an empty deny list does not
+supply.
 
 == Decision
 
 The interim state is recorded and tested: `JobConfinement.launcherArguments()` emits `--listed-read` for a listed
 confinement, and a build or project-script read set without the container-engine opt-in lists neither the runtime base,
 the session bus socket nor an engine socket and carries an empty deny list; with the enrolment's container-engine opt-in
-`addContainerReadPaths` adds the container engine's socket paths as the specification states. The launcher's parser and
-the network refusal are owed outside with a register row in `doc/plans/owed-outside.adoc`.
+`addContainerReadPaths` adds the container engine's socket paths as the specification states. While the launcher does
+not parse `--listed-read`, a build or project-script launch carrying the flag is **refused** by `pm-exec` at parse time
+with exit code `64`: it neither launches nor runs without the denials. The launcher's parser and the network refusal
+are owed outside with a register row in `doc/plans/owed-outside.adoc` stating that refusal.
 
 == Alternatives Considered
 
 * Keep the enumerated set with the deny list until the launcher parses the flag. Rejected: the listed set is the worker
   shape the engine composes and the interim state is stated instead of hidden.
+* Let a listed build launch without the flag or with an enumerated fallback. Rejected: a build would then run with a
+  read set the specification does not compose, while the register row keeps the refusal visible and the launcher's
+  parser is the one place the flag is defined.
 
 == Consequences
 
-* Until the launcher parses `--listed-read`, a build launch carries a flag today's launcher may refuse; the package file
-  and this ADR state the interim state rather than claiming enforcement.
+* Until the launcher parses `--listed-read`, a build or project-script launch is refused by `pm-exec` with exit `64`
+  (and on Linux by the missing mandatory `--deny-read`); it does not launch and does not run without the denials. The
+  package file and this ADR state the interim state rather than claiming enforcement.
 * The build read set never names the runtime base or the session bus socket, and its deny list is empty; it names
   an engine socket only when the enrolment's container-engine opt-in adds the container engine's socket paths.
 

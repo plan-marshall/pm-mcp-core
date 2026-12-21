@@ -49,8 +49,9 @@ build-time test that runs it over the served set is owed to `plan-marshall-mcp` 
   is a measured set, handed in.
 * *Bound the length by the maximum*: not taken. The maximum is one outlier away from the next measurement; four times
   the median is stable over the same population and deliberately refuses the measured outliers: at the
-  PM-WATCH-CLIENT-3 fixture (median 119, maximum 721 bytes) the derived maximum is 480, so the eight largest measured
-  components (501 to 721 bytes) lie over it and a test feeds the distribution's own maximum and asserts the refusal.
+  PM-WATCH-CLIENT-3 fixture (median 119, maximum 721 bytes) the derived maximum is 480; the source lists only the eight
+  largest measured components (501 to 721 bytes), so only those eight are known, all lie over the bound, and the count
+  of components over it is at least eight. A test feeds the distribution's own maximum and asserts the refusal.
   The outliers are accepted as lost to the bound's stability; a caller that measures the served set sees the count in
   its derivation's distribution.
 * *Bound by the mean*: not taken. The mean is pulled by the long descriptions, so the bound would move when one

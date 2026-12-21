@@ -23,7 +23,9 @@ the whole document unreadable, hiding `documents_mode`, `cleanup` and `plan_defa
 exposes it on `Document` and writes it through `writeTranscribe`/`createTranscribe`; `machine-config.schema.json` fixes
 its members. The machine's `providers` read now reports a key that names no effective record as a `CatalogueFinding`
 `unknown_catalogue_record` (pointer `/providers/<key>`) and skips it, returning every other member; the store's
-`Snapshot` carries the findings and a write rewrites the document without the skipped key.
+`Snapshot` carries the findings. A write that changes another member (`documents_mode` or `transcribe`) copies the raw
+`providers` member through unchanged, keeping every skipped provider key byte for byte; only the operator's providers
+write replaces the `providers` member and thereby drops the skipped keys.
 
 == Alternatives Considered
 
@@ -33,8 +35,9 @@ its members. The machine's `providers` read now reports a key that names no effe
 
 == Consequences
 
-* A stale provider key no longer blocks `documents_mode`, `cleanup` and `plan_defaults`, and the next operator write
-  drops it.
+* A stale provider key no longer blocks `documents_mode`, `cleanup` and `plan_defaults`; a write of another member
+  keeps the skipped provider keys byte for byte, and the operator's providers write replaces the providers member
+  without them.
 * The speech transcription value belongs to the machine configuration and projects narrow only its methods.
 * Format version stays 1 (R13).
 

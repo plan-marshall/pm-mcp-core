@@ -342,10 +342,10 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The harness renames
-|staged `PLAN-CL-02` (harness-names-in-code)
-|The renames of the harness detection and of the wire names in `pm-mcp-clients` and `plan-marshall-mcp`, which this repository's refusals, Javadoc and tests follow.
-|`plan-marshall-mcp` and `pm-mcp-clients`
-|`harness-names-in-code`
+|landed `PLAN-CL-02` (harness-names-in-code, landing `landings/PLAN-CL-02.md`; package `harness-names-in-code` done)
+|The renames of the harness detection and of the wire names in `pm-mcp-clients` and `plan-marshall-mcp` are done with the package; nothing of the rename remains owed. The provisional placeholder and shipped `pm-api` profile drift is the separate drift row below.
+|`pm-mcp-clients` and `plan-marshall-mcp` (done)
+|none
 
 |The epic resource, its routes and its actions
 |staged `PLAN-CL-08` (epic-next-work-and-toggle)
@@ -1123,6 +1123,48 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The production caller of `SpeechModelCheck.probe`
+|PLAN-CL-98 deliverable 2(d)
+|The roles check state that reads the `scan_speech_model` consent from the consent gate and calls `SpeechModelCheck.probe(runner, base, program, digest, budget, consent)`; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SpeechTranscription.transcribeLocal`
+|PLAN-CL-98 deliverable 2(d)
+|The local transcription route/caller that calls the public `SpeechTranscription.transcribeLocal(model, recording)`, which returns `local_transcription_unavailable` until the launcher supports the required confinement; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SpeechProviderClient.call`
+|PLAN-CL-98 deliverable 2(d)
+|The provider transcription route/caller that reads the remembered `transcribe_provider` consents and calls `SpeechProviderClient.call(providerCall, remembered)`; no production code in this repository calls it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `TranscribeMethods.chosen` through `MachineConfigurationStore.projectMethods` and `writeTranscribe`
+|PLAN-CL-98 deliverable 2(d)
+|The project transcription configuration write that reads the machine transcribe value, calls `MachineConfigurationStore.projectMethods(snapshot, chosen)`, writes it with `MachineConfigurationStore.writeTranscribe`, and refuses a method the machine does not allow; no production code in this repository calls `projectMethods` or `writeTranscribe`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `SshAgentEnrolment`
+|PLAN-CL-98 deliverable 2(d)
+|The onboarding assembly that runs the `ssh -G <host>` job as a job at project enrolment and calls `SshAgentEnrolment.recordSocket` and `SshAgentEnrolment.fidoFailure`; no production code in this repository calls either.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production reader of `Snapshot.findingMessages()`
+|PLAN-CL-98 deliverable 2(d)
+|A production caller that reports the machine configuration's skipped provider findings through `MachineConfigurationStore.Snapshot.findingMessages()`; only tests read the messages today.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The production caller of `BuildEgress.failureEnvelope()`
+|PLAN-CL-98 deliverable 2(d)
+|The failed-build job path that carries `BuildEgress.failureEnvelope()` into the job's failed output; no production code in this repository calls it, and the landing statement is corrected in the landing report.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The SSH signing verification command's failure cause
 |PLAN-CL-74 deliverable 5 (package `transcribe`)
 |A signing path that needs a device node or an OS service the confinement does not grant fails the CLI variant's verification job and the setup names the cause where the verification command exists; no plan here builds that verification command, so the cause stays owed outside.
@@ -1279,6 +1321,36 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`process-and-overview`
 
+|The assembly reading the stores into `RunningWork.ProjectFacts` and `RunningWork.PlanFacts`
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 2)
+|The assembly reads the enrolled projects' stores into `RunningWork.ProjectFacts` and `RunningWork.PlanFacts` (including the non-null activity) and calls `RunningWork.list(facts, port)`; no production code in this repository reads the stores into these facts.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The implementer of `InFlightLandingStatePort`
+|PLAN-CL-98 deliverable 7(e) (the spec of PLAN-CL-24 deliverable 2 names the plan)
+|`PLAN-CL-82` (`short-landings-and-create-scope-sequence`) is the plan named for the implementer of `core.spi.InFlightLandingStatePort` over the workspace scope's short-landing instances; until it lands no production implementation of the port exists.
+|`PLAN-CL-82` (staged in this epic)
+|none
+
+|The `EndedWork.endedEpics` header lookup
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 2)
+|The assembly passes the `Function<String, Optional<Instant>>` header lookup that reads an epic header's `archived_at` into `EndedWork.endedEpics(base, projectId, archivedAt)`; no production code supplies it in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The publication of `needs_operator.changed` into a `ScopeEventStream`
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 3)
+|The assembly publishes `needs_operator.changed` into a `ScopeEventStream` (the injected event-name set of the overview row above); no production publisher exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The `retireVanished` sweep and the overdue detector's wiring
+|PLAN-CL-98 deliverable 7(e) (PLAN-CL-24 deliverable 5)
+|The assembly wires `OverdueWaitDetector` and its `retireVanished` sweep at a runtime start and on the schedule the specification states; no production caller wires the detector or the sweep in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The wiring of the cleanup due check and engine
 |PLAN-CL-24 deliverable 8 (PLAN-CL-31 landing L2 major)
 |Register `CleanupCheck` as a sweep step and as a `NeedsOperatorSource`, and call `CleanupEngine.run` after a delete decision and again at the start; no production caller of either exists in this repository.
@@ -1367,9 +1439,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`client-profile-measured-values`
 
 |The shipped `pm-api` profile drift from the provisional antigravity and codex columns
-|PLAN-CL-02 deliverable 4
-|The shipped profiles drift from the provisional `antigravity` and `codex` columns of `02-placeholders.adoc` in seven cells (antigravity: `write_file` for `write_to_file`, `ask_user` for `ask_question`; codex: `write_file` for `apply_patch`, `grep` for `grep_files`, `list_files` for `list_dir`, `shell` for `exec_command`, `ask_user` for `request_user_input`), pinned in `HarnessProfileRendererTest` as known drift; either the shipped tools or the provisional table is corrected there.
-|`pm-mcp-clients` (`pm-api`)
+|PLAN-CL-02 deliverable 4; PLAN-CL-98 deliverable 5(b)
+|The shipped profiles drift from the provisional `antigravity` and `codex` columns of `02-placeholders.adoc` in seven cells (antigravity: `write_file` for `write_to_file`, `ask_user` for `ask_question`; codex: `write_file` for `apply_patch`, `grep` for `grep_files`, `list_files` for `list_dir`, `shell` for `exec_command`, `ask_user` for `request_user_input`), pinned in `HarnessProfileRendererTest` as known drift. The shipped tools are corrected in `pm-mcp-clients` (`pm-api`); the provisional placeholders table `02-placeholders.adoc` is this repository's to correct if the table is the wrong half; the clients' fix and this repository's re-pin of the pin are one pair, as the golden-copy row says.
+|`pm-mcp-clients` (`pm-api`) for the shipped tools, and this repository's re-pin of `HarnessProfileRendererTest` for the other half
 |none
 
 |The shipped roles' `questions` values and the measured values handed to `pm-api`
@@ -1391,8 +1463,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The launcher's `--listed-read` mode for a build job
-|PLAN-CL-73 deliverable 1 and PLAN-CL-95 deliverable 7(a) (package `job-confinement-and-environment`)
-|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read` yet, so the interim state is recorded in ADR runtime-job/036 and the launch vector carries the flag.
+|PLAN-CL-73 deliverable 1, PLAN-CL-95 deliverable 7(a) and PLAN-CL-98 deliverable 3(c) (package `job-confinement-and-environment`)
+|The build and project-script read set is listed with an empty deny list; the launcher does not parse `--listed-read`, so a launch carrying it is refused at parse time (exit `64`: `Command.parse` requires an absolute path after the flag, and Linux additionally requires `--deny-read`); a build or project-script job therefore neither launches nor runs without the denials. The interim state is recorded in ADR runtime-job/036.
 |`pm-mcp-clients` (`pm-exec`)
 |none
 
