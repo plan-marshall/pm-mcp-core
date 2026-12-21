@@ -169,9 +169,30 @@ public class RemediationOffer {
         /**
          * Appends one decision record.
          *
-         * @param record the record
+         * @param decisionRecord the decision record
          */
-        void append(DecisionRecord record);
+        void append(DecisionRecord decisionRecord);
+    }
+
+    /**
+     * The request of one {@code decide}: the bound actions, their counters and the gate's waiver state.
+     *
+     * @param boundActions            the actions the call binds
+     * @param counters                the counters of the actions
+     * @param inWorktree              whether a {@code loop_back} is admissible
+     * @param gateWaivable            whether the failing gate is on the closed waivable list
+     * @param waiverPendingOrDeclined whether a waiver request of the unit instance is pending or was declined
+     * @since 0.1
+     */
+    @Builder
+    public record DecisionRequest(Set<RemediationAction> boundActions, Map<RemediationAction, Counter> counters,
+    boolean inWorktree, boolean gateWaivable, boolean waiverPendingOrDeclined) {
+
+        /** @throws NullPointerException if a collection is {@code null} */
+        public DecisionRequest {
+            boundActions = Set.copyOf(Objects.requireNonNull(boundActions, "boundActions"));
+            counters = Map.copyOf(Objects.requireNonNull(counters, "counters"));
+        }
     }
 
     /**
@@ -203,14 +224,7 @@ public class RemediationOffer {
         Objects.requireNonNull(counters, "counters");
         var offered = new LinkedHashSet<RemediationAction>();
         for (var action : RemediationAction.values()) {
-            if (!boundActions.contains(action) || action == RemediationAction.REQUEST_WAIVER) {
-                continue;
-            }
-            if (action == RemediationAction.LOOP_BACK && !inWorktree) {
-                continue;
-            }
-            var counter = counters.get(action);
-            if (counter != null && counter.hasBudgetLeft()) {
+            if (isOfferable(action, boundActions, counters, inWorktree)) {
                 offered.add(action);
             }
         }
@@ -221,26 +235,34 @@ public class RemediationOffer {
         return new Outcome(offered, single);
     }
 
+    private static boolean isOfferable(RemediationAction action, Set<RemediationAction> boundActions,
+            Map<RemediationAction, Counter> counters, boolean inWorktree) {
+        if (!boundActions.contains(action) || action == RemediationAction.REQUEST_WAIVER) {
+            return false;
+        }
+        if (action == RemediationAction.LOOP_BACK && !inWorktree) {
+            return false;
+        }
+        var counter = counters.get(action);
+        return counter != null && counter.hasBudgetLeft();
+    }
+
     /**
      * Runs {@code decide}: computes the offered remedies, takes one without a task or opens the decision task, and
      * appends the {@code remediation.decide} record.
      *
-     * @param unitId                  the remediation unit
-     * @param callSite                the calling state
-     * @param boundActions            the actions the call binds
-     * @param counters                the counters of the actions
-     * @param inWorktree              whether a {@code loop_back} is admissible
-     * @param gateWaivable            whether the failing gate is on the closed waivable list
-     * @param waiverPendingOrDeclined whether a waiver request of the unit instance is pending or was declined
-     * @param log                     the decision-log port
+     * @param unitId  the remediation unit
+     * @param callSite the calling state
+     * @param request the decision request
+     * @param log     the decision-log port
      * @return the outcome of {@code decide}
      */
-    public static Outcome decide(String unitId, String callSite, Set<RemediationAction> boundActions,
-            Map<RemediationAction, Counter> counters, boolean inWorktree, boolean gateWaivable,
-            boolean waiverPendingOrDeclined, DecisionLog log) {
-        var outcome = offer(boundActions, counters, inWorktree, gateWaivable, waiverPendingOrDeclined);
+    public static Outcome decide(String unitId, String callSite, DecisionRequest request, DecisionLog log) {
+        Objects.requireNonNull(request, "request");
+        var outcome = offer(request.boundActions(), request.counters(), request.inWorktree(), request.gateWaivable(),
+                request.waiverPendingOrDeclined());
         var recordedCounters = new LinkedHashMap<String, Counter>();
-        for (var entry : counters.entrySet()) {
+        for (var entry : request.counters().entrySet()) {
             recordedCounters.put(entry.getKey().wireName(), entry.getValue());
         }
         log.append(DecisionRecord.builder()

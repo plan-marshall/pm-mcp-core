@@ -102,24 +102,28 @@ class RemediationOfferTest {
     @DisplayName("decide records each bound counter against its ceiling and the chosen remedy")
     void decideRecordsTheCounters() {
         DecisionLog log = createMock(DecisionLog.class);
-        Capture<DecisionRecord> record = newCapture();
-        log.append(capture(record));
+        Capture<DecisionRecord> decisionRecord = newCapture();
+        log.append(capture(decisionRecord));
         expectLastCall().once();
         replay(log);
 
-        var outcome = RemediationOffer.decide(UNIT, CALL_SITE, Set.of(RemediationAction.RETRY),
-                Map.of(RemediationAction.RETRY, new Counter(1, 2, CeilingSource.WAIVER)), true, false, false, log);
+        var outcome = RemediationOffer.decide(UNIT, CALL_SITE, RemediationOffer.DecisionRequest.builder()
+                .boundActions(Set.of(RemediationAction.RETRY))
+                .counters(Map.of(RemediationAction.RETRY, new Counter(1, 2, CeilingSource.WAIVER)))
+                .inWorktree(true).gateWaivable(false).waiverPendingOrDeclined(false).build(), log);
 
         verify(log);
         assertAll("the decide record",
                 () -> assertEquals(RemediationAction.RETRY, outcome.single(), "the single remedy is taken"),
-                () -> assertEquals("remediation.decide", record.getValue().point(), "the decision point is decide"),
-                () -> assertEquals(UNIT, record.getValue().unitId(), "the unit is recorded"),
-                () -> assertEquals("retry", record.getValue().chosen(), "the chosen remedy is recorded"),
-                () -> assertEquals(1, record.getValue().counters().get("retry").used(), "the used counter is kept"),
-                () -> assertEquals(2, record.getValue().counters().get("retry").ceiling(),
+                () -> assertEquals("remediation.decide", decisionRecord.getValue().point(),
+                        "the decision point is decide"),
+                () -> assertEquals(UNIT, decisionRecord.getValue().unitId(), "the unit is recorded"),
+                () -> assertEquals("retry", decisionRecord.getValue().chosen(), "the chosen remedy is recorded"),
+                () -> assertEquals(1, decisionRecord.getValue().counters().get("retry").used(),
+                        "the used counter is kept"),
+                () -> assertEquals(2, decisionRecord.getValue().counters().get("retry").ceiling(),
                         "the counter ceiling is kept in the record"),
-                () -> assertEquals(CeilingSource.WAIVER, record.getValue().counters().get("retry").source(),
+                () -> assertEquals(CeilingSource.WAIVER, decisionRecord.getValue().counters().get("retry").source(),
                         "the ceiling source is kept in the record"));
     }
 
@@ -127,8 +131,8 @@ class RemediationOfferTest {
     @DisplayName("the choose record carries the accepted action, detail, confidence and facts")
     void chooseRecordCarriesConfidence() {
         DecisionLog log = createMock(DecisionLog.class);
-        Capture<DecisionRecord> record = newCapture();
-        log.append(capture(record));
+        Capture<DecisionRecord> decisionRecord = newCapture();
+        log.append(capture(decisionRecord));
         expectLastCall().once();
         replay(log);
 
@@ -137,11 +141,13 @@ class RemediationOfferTest {
 
         verify(log);
         assertAll("the choose record",
-                () -> assertEquals("remediation.choose", record.getValue().point(), "the decision point is choose"),
-                () -> assertEquals("fix", record.getValue().chosen(), "the accepted action is recorded"),
-                () -> assertEquals("a summary", record.getValue().reason(), "the accepted detail is recorded"),
-                () -> assertEquals(85, record.getValue().confidence(), "the decision confidence is recorded"),
-                () -> assertEquals("compile", record.getValue().facts().get("failure"), "the facts snapshot is kept"));
+                () -> assertEquals("remediation.choose", decisionRecord.getValue().point(),
+                        "the decision point is choose"),
+                () -> assertEquals("fix", decisionRecord.getValue().chosen(), "the accepted action is recorded"),
+                () -> assertEquals("a summary", decisionRecord.getValue().reason(), "the accepted detail is recorded"),
+                () -> assertEquals(85, decisionRecord.getValue().confidence(), "the decision confidence is recorded"),
+                () -> assertEquals("compile", decisionRecord.getValue().facts().get("failure"),
+                        "the facts snapshot is kept"));
     }
 
     @Test

@@ -46,6 +46,12 @@ public class EvidenceGathering {
     /** The no-verdict kind of the CI class, for a failed gather constituent. */
     public static final String NO_VERDICT_INFRA = "infra";
 
+    /** The input name used by the gather entry points. */
+    private static final String INPUT = "input";
+
+    /** The failure envelope kind of an analysis finding. */
+    private static final String FINDINGS = "findings";
+
     /** The no-verdict kind of the analysis class. */
     public static final String NO_VERDICT_UNDECIDABLE = "undecidable";
 
@@ -183,7 +189,7 @@ public class EvidenceGathering {
         /** @throws NullPointerException if a collection is {@code null} */
         public AnalysisInput {
             failedGateConditions = List.copyOf(Objects.requireNonNull(failedGateConditions, "failedGateConditions"));
-            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+            findings = List.copyOf(Objects.requireNonNull(findings, FINDINGS));
         }
     }
 
@@ -220,7 +226,7 @@ public class EvidenceGathering {
 
         /** @throws NullPointerException if the findings list is {@code null} */
         public ReviewInput {
-            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+            findings = List.copyOf(Objects.requireNonNull(findings, FINDINGS));
         }
     }
 
@@ -281,7 +287,7 @@ public class EvidenceGathering {
 
         /** @throws NullPointerException if the findings list is {@code null} */
         public QGateInput {
-            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+            findings = List.copyOf(Objects.requireNonNull(findings, FINDINGS));
         }
     }
 
@@ -303,29 +309,46 @@ public class EvidenceGathering {
         var envelopes = new ArrayList<FailureEnvelope>();
         var next = new int[]{1};
         for (var check : results.checks()) {
-            if (check.status() == Status.SUCCESS) {
-                continue;
+            if (check.status() != Status.SUCCESS) {
+                envelopes.add(ciEnvelope(gatherStateId, gatherJobId, recordedAt, results.source(), check, baseVerdict,
+                        next));
             }
-            final String kind;
-            final String message;
-            if (check.status() == Status.FAILURE) {
-                kind = check.kind() == null ? "unknown" : check.kind();
-                message = check.message() != null ? check.message()
-                        : "CI check '%s' failed".formatted(check.name());
-            } else if (check.status() == Status.TIMED_OUT) {
-                kind = "timed_out";
-                message = check.message() != null ? check.message()
-                        : "CI check '%s' timed out".formatted(check.name());
-            } else {
-                kind = NO_VERDICT_INFRA;
-                message = check.message() != null ? check.message()
-                        : "CI check '%s' ended %s".formatted(check.name(), check.status().wireName());
-            }
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.CI, kind,
-                    results.source() + "/" + check.name(), null, null, message, check.excerptUri(), true, true,
-                    baseVerdict, next));
         }
         return new Gathered(envelopes, NoVerdict.INFRA);
+    }
+
+    private static FailureEnvelope ciEnvelope(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
+            String source, CheckResults.CheckResult check, @Nullable BaseVerdict baseVerdict, int[] nextId) {
+        return envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                .failureClass(FailureClass.CI)
+                .kind(ciKind(check))
+                .source(source + "/" + check.name())
+                .rawMessage(ciMessage(check))
+                .excerptUri(check.excerptUri())
+                .baselineEligible(true)
+                .waivable(true)
+                .baseVerdict(baseVerdict)
+                .build(), nextId);
+    }
+
+    private static String ciKind(CheckResults.CheckResult check) {
+        if (check.status() == Status.FAILURE) {
+            return check.kind() == null ? "unknown" : check.kind();
+        }
+        return check.status() == Status.TIMED_OUT ? "timed_out" : NO_VERDICT_INFRA;
+    }
+
+    private static String ciMessage(CheckResults.CheckResult check) {
+        if (check.message() != null) {
+            return check.message();
+        }
+        if (check.status() == Status.FAILURE) {
+            return "CI check '%s' failed".formatted(check.name());
+        }
+        if (check.status() == Status.TIMED_OUT) {
+            return "CI check '%s' timed out".formatted(check.name());
+        }
+        return "CI check '%s' ended %s".formatted(check.name(), check.status().wireName());
     }
 
     /**
@@ -339,25 +362,26 @@ public class EvidenceGathering {
      */
     public static Gathered gatherAnalysis(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
             AnalysisInput input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT);
         var envelopes = new ArrayList<FailureEnvelope>();
         var next = new int[]{1};
         if (input.undecidable()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.ANALYSIS,
-                    NO_VERDICT_UNDECIDABLE, input.provider(), null, null,
-                    "analysis provider '%s' is undecidable".formatted(input.provider()), null, false, true, null,
-                    next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.ANALYSIS).kind(NO_VERDICT_UNDECIDABLE).source(input.provider())
+                    .rawMessage("analysis provider '%s' is undecidable".formatted(input.provider()))
+                    .waivable(true).build(), next));
             return new Gathered(envelopes, NoVerdict.UNDECIDABLE);
         }
         for (var condition : input.failedGateConditions()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.ANALYSIS, "gate_failed",
-                    input.provider(), null, null, "gate condition '%s' failed".formatted(condition), null, false, true,
-                    null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.ANALYSIS).kind("gate_failed").source(input.provider())
+                    .rawMessage("gate condition '%s' failed".formatted(condition)).waivable(true).build(), next));
         }
         for (var finding : input.findings()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.ANALYSIS, "findings",
-                    input.provider(), finding.file(), finding.line(), finding.message(), null, false, true, null,
-                    next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.ANALYSIS).kind(FINDINGS).source(input.provider())
+                    .file(finding.file()).line(finding.line()).rawMessage(finding.message()).waivable(true)
+                    .build(), next));
         }
         return new Gathered(envelopes, NoVerdict.UNDECIDABLE);
     }
@@ -373,29 +397,32 @@ public class EvidenceGathering {
      */
     public static Gathered gatherReview(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
             ReviewInput input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT);
         var envelopes = new ArrayList<FailureEnvelope>();
         var next = new int[]{1};
         if (input.notWired()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.REVIEW, "not_wired",
-                    input.reviewer(), null, null, "reviewer '%s' is not wired".formatted(input.reviewer()), null,
-                    false, true, null, next));
-        }
-        if (input.evidenceMissing()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.REVIEW,
-                    NO_VERDICT_EVIDENCE_MISSING, input.reviewer(), null, null,
-                    "review evidence of '%s' is missing".formatted(input.reviewer()), null, false, true, null,
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                            .failureClass(FailureClass.REVIEW).kind("not_wired").source(input.reviewer())
+                            .rawMessage("reviewer '%s' is not wired".formatted(input.reviewer())).waivable(true).build(),
                     next));
         }
+        if (input.evidenceMissing()) {
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.REVIEW).kind(NO_VERDICT_EVIDENCE_MISSING).source(input.reviewer())
+                    .rawMessage("review evidence of '%s' is missing".formatted(input.reviewer())).waivable(true)
+                    .build(), next));
+        }
         if (input.refusedHard()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.REVIEW, "refused_hard",
-                    input.reviewer(), null, null, "reviewer '%s' refused hard".formatted(input.reviewer()), null,
-                    false, true, null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                            .failureClass(FailureClass.REVIEW).kind("refused_hard").source(input.reviewer())
+                            .rawMessage("reviewer '%s' refused hard".formatted(input.reviewer())).waivable(true).build(),
+                    next));
         }
         for (var finding : input.findings()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.REVIEW, finding.kind(),
-                    input.reviewer() + "/" + finding.author(), finding.file(), finding.line(), finding.text(), null,
-                    false, !finding.security(), null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.REVIEW).kind(finding.kind())
+                    .source(input.reviewer() + "/" + finding.author()).file(finding.file()).line(finding.line())
+                    .rawMessage(finding.text()).waivable(!finding.security()).build(), next));
         }
         return new Gathered(envelopes, NoVerdict.EVIDENCE_MISSING);
     }
@@ -411,30 +438,33 @@ public class EvidenceGathering {
      */
     public static Gathered gatherMergeConflict(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
             MergeConflictInput input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT);
         var envelopes = new ArrayList<FailureEnvelope>();
         var next = new int[]{1};
         if (input.rebaseClean()) {
             return new Gathered(envelopes, NoVerdict.UNDECIDABLE);
         }
         if (input.conflicts().isEmpty()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.MERGE_CONFLICT,
-                    NO_VERDICT_UNDECIDABLE, "git", null, null,
-                    "the merge conflict of '%s' onto '%s' could not be observed".formatted(input.remoteSha(),
-                            input.baseSha()), null, false, false, null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.MERGE_CONFLICT).kind(NO_VERDICT_UNDECIDABLE).source("git")
+                    .rawMessage("the merge conflict of '%s' onto '%s' could not be observed"
+                            .formatted(input.remoteSha(), input.baseSha()))
+                    .build(), next));
             return new Gathered(envelopes, NoVerdict.UNDECIDABLE);
         }
         for (var conflict : input.conflicts()) {
-            var message = conflict.message().isBlank()
-                    ? "merge conflict in '%s'".formatted(conflict.path()) : conflict.message();
-            if (conflict.baseCommit() != null) {
-                message = "conflict at '" + conflict.path() + "' (base commit " + conflict.baseCommit() + "): "
-                        + message;
-            }
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.MERGE_CONFLICT, "conflict",
-                    "git", conflict.path(), null, message, null, false, false, null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.MERGE_CONFLICT).kind("conflict").source("git")
+                    .file(conflict.path()).rawMessage(conflictMessage(conflict)).build(), next));
         }
         return new Gathered(envelopes, NoVerdict.UNDECIDABLE);
+    }
+
+    private static String conflictMessage(ConflictedPath conflict) {
+        var message = conflict.message().isBlank()
+                ? "merge conflict in '%s'".formatted(conflict.path()) : conflict.message();
+        return conflict.baseCommit() == null ? message
+                : "conflict at '" + conflict.path() + "' (base commit " + conflict.baseCommit() + "): " + message;
     }
 
     /**
@@ -448,19 +478,20 @@ public class EvidenceGathering {
      */
     public static Gathered gatherQGate(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
             QGateInput input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT);
         var envelopes = new ArrayList<FailureEnvelope>();
         var next = new int[]{1};
         if (input.evidenceMissing()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.QGATE,
-                    NO_VERDICT_EVIDENCE_MISSING, "qgate", null, null,
-                    "the Q-Gate findings of phase '%s' are missing".formatted(input.phase()), null, false, true,
-                    null, next));
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                    .failureClass(FailureClass.QGATE).kind(NO_VERDICT_EVIDENCE_MISSING).source("qgate")
+                    .rawMessage("the Q-Gate findings of phase '%s' are missing".formatted(input.phase()))
+                    .waivable(true).build(), next));
             return new Gathered(envelopes, NoVerdict.EVIDENCE_MISSING);
         }
         for (var finding : input.findings()) {
-            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.QGATE, "finding",
-                    finding.ruleId(), finding.file(), finding.line(), finding.message(), null, false, true, null,
+            envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, EnvelopeSpec.builder()
+                            .failureClass(FailureClass.QGATE).kind("finding").source(finding.ruleId())
+                            .file(finding.file()).line(finding.line()).rawMessage(finding.message()).waivable(true).build(),
                     next));
         }
         return new Gathered(envelopes, NoVerdict.EVIDENCE_MISSING);
@@ -492,7 +523,7 @@ public class EvidenceGathering {
      * @return the external items with their structured fields
      */
     public static List<ScreeningVerdicts.ExternalItem> reviewExternalItems(ReviewInput input) {
-        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(input, INPUT);
         return input.findings().stream()
                 .map(finding -> new ScreeningVerdicts.ExternalItem(finding.id(), finding.text(), finding.author(),
                         finding.file(), finding.line(), finding.kind()))
@@ -500,29 +531,37 @@ public class EvidenceGathering {
     }
 
     private static FailureEnvelope envelope(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
-            FailureClass failureClass, String kind, String source, @Nullable String file, @Nullable Integer line,
-            String rawMessage, @Nullable String excerptUri, boolean baselineEligible, boolean waivable,
-            @Nullable BaseVerdict baseVerdict, int[] nextId) {
-        var message = line(rawMessage);
-        var fingerprint = FailureFingerprint.of(failureClass.wireName(), kind, file, message);
-        var baseline = baselineEligible && baseVerdict != null && baseVerdict.shows(fingerprint);
+            EnvelopeSpec spec, int[] nextId) {
+        var message = line(spec.rawMessage());
+        var failureClass = spec.failureClass();
+        var kind = spec.kind();
+        var fingerprint = FailureFingerprint.of(failureClass.wireName(), kind, spec.file(), message);
+        var baseline = spec.baselineEligible() && spec.baseVerdict() != null
+                && spec.baseVerdict().shows(fingerprint);
         return FailureEnvelope.builder()
                 .failureId("FL-" + nextId[0]++)
                 .gatherJobId(gatherJobId)
                 .gatherStateId(gatherStateId)
                 .failureClass(failureClass)
                 .kind(kind)
-                .source(source)
-                .file(file)
-                .line(line)
+                .source(spec.source())
+                .file(spec.file())
+                .line(spec.line())
                 .message(message)
                 .fingerprint(fingerprint)
-                .excerptUri(excerptUri)
+                .excerptUri(spec.excerptUri())
                 .baseline(baseline)
                 .gate(null)
-                .waivable(waivable)
+                .waivable(spec.waivable())
                 .recordedAt(recordedAt)
                 .build();
+    }
+
+    /** The variable fields of one failure envelope before its message and fingerprint are computed. */
+    @Builder
+    private record EnvelopeSpec(FailureClass failureClass, String kind, String source, @Nullable String file,
+    @Nullable Integer line, String rawMessage, @Nullable String excerptUri, boolean baselineEligible,
+    boolean waivable, @Nullable BaseVerdict baseVerdict) {
     }
 
     private static String line(String raw) {

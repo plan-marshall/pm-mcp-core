@@ -38,14 +38,14 @@ class RemediationChoiceTest {
     @Test
     @DisplayName("a valid choice of each action is accepted")
     void validChoicesAccepted() {
-        var retry = RemediationChoice.validate(RemediationAction.RETRY, "flaky", null, null, null, false, null,
-                Set.of(FINGERPRINT));
-        var fix = RemediationChoice.validate(RemediationAction.FIX, null, "change the code", null, null, false, null,
-                Set.of());
+        var retry = RemediationChoice.validate(RemediationAction.RETRY, "flaky", null, null, null,
+                context(false, null, Set.of(FINGERPRINT)));
+        var fix = RemediationChoice.validate(RemediationAction.FIX, null, "change the code", null, null,
+                context(false, null, Set.of()));
         var loopBack = RemediationChoice.validate(RemediationAction.LOOP_BACK, null, null, "enter Phase 5", null,
-                false, null, Set.of());
+                context(false, null, Set.of()));
         var waiver = RemediationChoice.validate(RemediationAction.REQUEST_WAIVER, null, null, null, "waive the gate",
-                false, null, Set.of());
+                context(false, null, Set.of()));
 
         assertAll("the accepted choices",
                 () -> assertEquals(RemediationAction.RETRY,
@@ -68,13 +68,14 @@ class RemediationChoiceTest {
     @Test
     @DisplayName("an invalid choice is refused with the field named")
     void invalidChoiceNamesField() {
-        var reason = RemediationChoice.validate(RemediationAction.RETRY, "because", null, null, null, false, null,
-                Set.of());
-        var summary = RemediationChoice.validate(RemediationAction.FIX, null, "", null, null, false, null, Set.of());
-        var longSummary = RemediationChoice.validate(RemediationAction.FIX, null, "x".repeat(501), null, null, false,
-                null, Set.of());
-        var rationale = RemediationChoice.validate(RemediationAction.REQUEST_WAIVER, null, null, null, null, false,
-                null, Set.of());
+        var reason = RemediationChoice.validate(RemediationAction.RETRY, "because", null, null, null,
+                context(false, null, Set.of()));
+        var summary = RemediationChoice.validate(RemediationAction.FIX, null, "", null, null,
+                context(false, null, Set.of()));
+        var longSummary = RemediationChoice.validate(RemediationAction.FIX, null, "x".repeat(501), null, null,
+                context(false, null, Set.of()));
+        var rationale = RemediationChoice.validate(RemediationAction.REQUEST_WAIVER, null, null, null, null,
+                context(false, null, Set.of()));
 
         assertAll("the field-named refusals",
                 () -> assertEquals("reason",
@@ -94,9 +95,10 @@ class RemediationChoiceTest {
     @Test
     @DisplayName("an unchanged artifact is refused fix_unchanged for fix and loop_back")
     void unchangedArtifactRefusedFixUnchanged() {
-        var fix = RemediationChoice.validate(RemediationAction.FIX, null, "change", null, null, true, null, Set.of());
-        var loopBack = RemediationChoice.validate(RemediationAction.LOOP_BACK, null, null, "loop", null, true, null,
-                Set.of());
+        var fix = RemediationChoice.validate(RemediationAction.FIX, null, "change", null, null,
+                context(true, null, Set.of()));
+        var loopBack = RemediationChoice.validate(RemediationAction.LOOP_BACK, null, null, "loop", null,
+                context(true, null, Set.of()));
 
         assertAll("the unchanged refusals",
                 () -> assertEquals(RemediationChoice.FIX_UNCHANGED,
@@ -111,10 +113,10 @@ class RemediationChoiceTest {
     @DisplayName("a retry over the same fingerprints with the same reason is not applicable")
     void retryNotApplicableOverSameFingerprints() {
         var lastRetry = new LastRetry("flaky", List.of(FINGERPRINT));
-        var refused = RemediationChoice.validate(RemediationAction.RETRY, "flaky", null, null, null, false, lastRetry,
-                Set.of(FINGERPRINT));
-        var otherReason = RemediationChoice.validate(RemediationAction.RETRY, "timeout", null, null, null, false,
-                lastRetry, Set.of(FINGERPRINT));
+        var refused = RemediationChoice.validate(RemediationAction.RETRY, "flaky", null, null, null,
+                context(false, lastRetry, Set.of(FINGERPRINT)));
+        var otherReason = RemediationChoice.validate(RemediationAction.RETRY, "timeout", null, null, null,
+                context(false, lastRetry, Set.of(FINGERPRINT)));
 
         assertAll("the retry refusal",
                 () -> assertEquals(RemediationChoice.RETRY_NOT_APPLICABLE,
@@ -122,5 +124,10 @@ class RemediationChoiceTest {
                         "the same fingerprints after the same reason are refused"),
                 () -> assertInstanceOf(Accepted.class, otherReason,
                         "another reason over the same fingerprints is accepted"));
+    }
+
+    private static RemediationChoice.AttemptContext context(boolean unchanged, LastRetry lastRetry,
+            Set<String> fingerprints) {
+        return new RemediationChoice.AttemptContext(unchanged, lastRetry, fingerprints);
     }
 }

@@ -92,6 +92,23 @@ public class RemediationChoice {
     }
 
     /**
+     * The context of a validation attempt: whether the artifact is unchanged and the prior retry, if any.
+     *
+     * @param artifactUnchanged whether the worktree or artifact is unchanged since the previous attempt
+     * @param lastRetry the last retry and the fingerprints it answered, or {@code null}
+     * @param currentFingerprints the fingerprints of the current failures
+     * @since 0.1
+     */
+    public record AttemptContext(boolean artifactUnchanged, @Nullable LastRetry lastRetry,
+    Set<String> currentFingerprints) {
+
+        /** @throws NullPointerException if the current fingerprints are {@code null} */
+        public AttemptContext {
+            currentFingerprints = Set.copyOf(Objects.requireNonNull(currentFingerprints, "currentFingerprints"));
+        }
+    }
+
+    /**
      * Validates one model choice.
      *
      * @param action            the chosen action, or {@code null}
@@ -99,23 +116,21 @@ public class RemediationChoice {
      * @param summary           the fix summary (for {@code fix})
      * @param remediationSummary the loop-back summary (for {@code loop_back})
      * @param rationale         the waiver rationale (for {@code request_waiver})
-     * @param artifactUnchanged whether the worktree or artifact is unchanged since the previous attempt
-     * @param lastRetry         the last retry and the fingerprints it answered, or {@code null}
-     * @param currentFingerprints the fingerprints of the current failures
+     * @param context           the attempt context
      * @return the accepted choice or the refusal
-     * @throws NullPointerException if the current fingerprints are {@code null}
+     * @throws NullPointerException if the context is {@code null}
      */
     public static Validation validate(@Nullable RemediationAction action, @Nullable String reason,
             @Nullable String summary, @Nullable String remediationSummary, @Nullable String rationale,
-            boolean artifactUnchanged, @Nullable LastRetry lastRetry, Set<String> currentFingerprints) {
-        Objects.requireNonNull(currentFingerprints, "currentFingerprints");
+            AttemptContext context) {
+        Objects.requireNonNull(context, "context");
         if (action == null) {
             return new Refused("action", "choice_required", "the choice names no action");
         }
         return switch (action) {
-            case RETRY -> validateRetry(reason, lastRetry, currentFingerprints);
-            case FIX -> validateFix(summary, artifactUnchanged);
-            case LOOP_BACK -> validateLoopBack(remediationSummary, artifactUnchanged);
+            case RETRY -> validateRetry(reason, context.lastRetry(), context.currentFingerprints());
+            case FIX -> validateFix(summary, context.artifactUnchanged());
+            case LOOP_BACK -> validateLoopBack(remediationSummary, context.artifactUnchanged());
             case REQUEST_WAIVER -> validateWaiver(rationale);
         };
     }

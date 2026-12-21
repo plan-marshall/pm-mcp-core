@@ -234,14 +234,11 @@ final class RemediationInvariants {
         var unitId = context.unit().id();
         var outcome = state.terminalOutcome();
         var expectedClass = outcome != null ? TERMINALS.get(outcome.id()) : null;
-        var admitted = outcome == null ? Optional.<Boolean>empty()
-                : RemediationOutcome.fromWireName(outcome.id())
-                .flatMap(value -> RemediationOutcome.admittedBy(unitId)
-                        .map(values -> values.contains(value)));
+        var admitted = outcome == null || isAdmittedOutcome(unitId, outcome.id());
         if (outcome == null || expectedClass == null || expectedClass != outcome.outcomeClass()) {
             context.reportState(id, state, "the terminal '%s' of '%s' is none of resolved, waived, exhausted and"
                     .formatted(state.id(), unitId) + " fix_requested with its class");
-        } else if (admitted.isPresent() && !admitted.get()) {
+        } else if (!admitted) {
             context.reportState(id, state, "the unit '%s' does not admit the outcome '%s'"
                     .formatted(unitId, outcome.id()));
         } else if (GeneralInvariants.WAIVED.equals(outcome.id()) && !WAIVABLE_UNITS.contains(unitId)) {
@@ -251,6 +248,14 @@ final class RemediationInvariants {
         if (!reachable.contains(context.keyOf(state))) {
             context.reportState(id, state, "the terminal '%s' is not reachable".formatted(state.id()));
         }
+    }
+
+    /** Whether the unit's class admits the outcome, or the outcome is not a domain outcome at all. */
+    private static boolean isAdmittedOutcome(String unitId, String outcomeId) {
+        return RemediationOutcome.fromWireName(outcomeId)
+                .flatMap(value -> RemediationOutcome.admittedBy(unitId)
+                        .map(values -> values.contains(value)))
+                .orElse(true);
     }
 
     private static void checkActions(Context context, InputType type, SourceLocation location) {
@@ -434,29 +439,33 @@ final class RemediationInvariants {
             context.reportState(id, state, "the waiver wait '%s' is not a composite_job".formatted(state.id()));
         }
         if (isWait) {
-            var routed = new LinkedHashSet<String>();
-            for (var transition : Context.transitions(state)) {
-                if (!"declined".equals(transition.outcomeName()) && !"cancelled".equals(transition.outcomeName())) {
-                    continue;
-                }
-                routed.add(transition.outcomeName());
-                var exhausted = context.state(transition.targetStateId())
-                        .filter(Context::isTerminal)
-                        .filter(target -> Context.reports(target, EXHAUSTED))
-                        .isPresent();
-                if (!exhausted) {
-                    context.reportTransition(id, state, transition,
-                            "the waiver wait '%s' of '%s' routes '%s' to '%s', not to the exhausted terminal"
-                                    .formatted(state.id(), context.unit().id(), transition.outcomeName(),
-                                            transition.targetStateId()));
-                }
+            checkWaiverWaitRoutes(context, id, state);
+        }
+    }
+
+    private static void checkWaiverWaitRoutes(Context context, InvariantId id, StateNode state) {
+        var routed = new LinkedHashSet<String>();
+        for (var transition : Context.transitions(state)) {
+            if (!"declined".equals(transition.outcomeName()) && !"cancelled".equals(transition.outcomeName())) {
+                continue;
             }
-            for (var required : List.of("declined", "cancelled")) {
-                if (!routed.contains(required)) {
-                    context.reportState(id, state,
-                            "the waiver wait '%s' of '%s' has no '%s' route to the exhausted terminal"
-                                    .formatted(state.id(), context.unit().id(), required));
-                }
+            routed.add(transition.outcomeName());
+            var exhausted = context.state(transition.targetStateId())
+                    .filter(Context::isTerminal)
+                    .filter(target -> Context.reports(target, EXHAUSTED))
+                    .isPresent();
+            if (!exhausted) {
+                context.reportTransition(id, state, transition,
+                        "the waiver wait '%s' of '%s' routes '%s' to '%s', not to the exhausted terminal"
+                                .formatted(state.id(), context.unit().id(), transition.outcomeName(),
+                                        transition.targetStateId()));
+            }
+        }
+        for (var required : List.of("declined", "cancelled")) {
+            if (!routed.contains(required)) {
+                context.reportState(id, state,
+                        "the waiver wait '%s' of '%s' has no '%s' route to the exhausted terminal"
+                                .formatted(state.id(), context.unit().id(), required));
             }
         }
     }

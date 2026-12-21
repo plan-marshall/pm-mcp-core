@@ -151,9 +151,10 @@ class RemediationPolicyContractTest {
     @DisplayName("a copy declaring an outcome its class does not admit is refused with the unit named")
     void outcomeNotAdmittedRefused() {
         var mutated = mutate(MERGE_FILE, source(MERGE_FILE),
-                "state remediation-merge.exhausted terminal exhausted failure",
-                "state remediation-merge.exhausted terminal exhausted failure\n\n"
-                        + "state remediation-merge.waived terminal waived success");
+                "state remediation-merge.exhausted terminal exhausted failure", """
+                state remediation-merge.exhausted terminal exhausted failure
+                
+                state remediation-merge.waived terminal waived success""");
 
         var found = check(parse(MERGE_FILE, mutated));
 
@@ -205,9 +206,12 @@ class RemediationPolicyContractTest {
     @Test
     @DisplayName("a template that declares the removed waiver_wait_seconds input is refused")
     void waiverWaitInputRefused() {
-        var mutated = qgateMutated("input: fix_budget\ninput_type: int[0..5]\n",
-                "input: fix_budget\ninput_type: int[0..5]\n"
-                        + "input: waiver_wait_seconds\ninput_type: int[0..86400]\n");
+        var mutated = qgateMutated("input: fix_budget\ninput_type: int[0..5]\n", """
+                input: fix_budget
+                input_type: int[0..5]
+                input: waiver_wait_seconds
+                input_type: int[0..86400]
+                """);
 
         assertTrue(mutated.stream().anyMatch(violation -> violation.id() == InvariantId.INV_REM_1
                         && violation.message().contains("remediation.qgate-findings")

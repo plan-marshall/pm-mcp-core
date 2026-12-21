@@ -630,49 +630,66 @@ public class WorkflowStatusCodec {
             throws IOException {
         generator.writeObjectFieldStart(POLICY_COUNTERS);
         for (var entry : counters.entrySet()) {
-            var counter = entry.getValue();
-            generator.writeObjectFieldStart(entry.getKey());
-            generator.writeNumberField(RETRY_USED, counter.retryUsed());
-            if (counter.renewedFrom() == null) {
-                generator.writeNullField(RENEWED_FROM);
-            } else {
-                generator.writeObjectFieldStart(RENEWED_FROM);
-                generator.writeNumberField(RETRY_USED, counter.renewedFrom().retryUsed());
-                generator.writeNumberField(FIX_USED, counter.renewedFrom().fixUsed());
-                generator.writeStringField(REPLAN_ID, counter.renewedFrom().replanId());
-                generator.writeEndObject();
-            }
-            generator.writeNumberField(FIX_USED, counter.fixUsed());
-            if (counter.lastRetry() == null) {
-                generator.writeNullField(LAST_RETRY);
-            } else {
-                generator.writeObjectFieldStart(LAST_RETRY);
-                generator.writeStringField(REASON, counter.lastRetry().reason());
-                generator.writeArrayFieldStart(FINGERPRINTS);
-                for (var fingerprint : counter.lastRetry().fingerprints()) {
-                    generator.writeString(fingerprint);
-                }
-                generator.writeEndArray();
-                generator.writeEndObject();
-            }
-            if (!counter.rounds().isEmpty()) {
-                generator.writeArrayFieldStart(ROUNDS);
-                for (var round : counter.rounds()) {
-                    generator.writeStartObject();
-                    generator.writeNumberField(ROUND, round.round());
-                    generator.writeArrayFieldStart(FINDINGS);
-                    for (var finding : round.findings()) {
-                        generator.writeString(finding);
-                    }
-                    generator.writeEndArray();
-                    writeNullableString(generator, FIX_COMMIT, round.fixCommit());
-                    generator.writeEndObject();
-                }
-                generator.writeEndArray();
-            }
-            generator.writeEndObject();
+            writePolicyCounter(generator, entry.getKey(), entry.getValue());
         }
         generator.writeEndObject();
+    }
+
+    private static void writePolicyCounter(JsonGenerator generator, String name, PolicyCounter counter)
+            throws IOException {
+        generator.writeObjectFieldStart(name);
+        generator.writeNumberField(RETRY_USED, counter.retryUsed());
+        writeRenewal(generator, counter.renewedFrom());
+        generator.writeNumberField(FIX_USED, counter.fixUsed());
+        writeLastRetry(generator, counter.lastRetry());
+        writeRounds(generator, counter.rounds());
+        generator.writeEndObject();
+    }
+
+    private static void writeRenewal(JsonGenerator generator, @Nullable Renewal renewal) throws IOException {
+        if (renewal == null) {
+            generator.writeNullField(RENEWED_FROM);
+            return;
+        }
+        generator.writeObjectFieldStart(RENEWED_FROM);
+        generator.writeNumberField(RETRY_USED, renewal.retryUsed());
+        generator.writeNumberField(FIX_USED, renewal.fixUsed());
+        generator.writeStringField(REPLAN_ID, renewal.replanId());
+        generator.writeEndObject();
+    }
+
+    private static void writeLastRetry(JsonGenerator generator, @Nullable LastRetry lastRetry) throws IOException {
+        if (lastRetry == null) {
+            generator.writeNullField(LAST_RETRY);
+            return;
+        }
+        generator.writeObjectFieldStart(LAST_RETRY);
+        generator.writeStringField(REASON, lastRetry.reason());
+        generator.writeArrayFieldStart(FINGERPRINTS);
+        for (var fingerprint : lastRetry.fingerprints()) {
+            generator.writeString(fingerprint);
+        }
+        generator.writeEndArray();
+        generator.writeEndObject();
+    }
+
+    private static void writeRounds(JsonGenerator generator, List<RoundRecord> rounds) throws IOException {
+        if (rounds.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(ROUNDS);
+        for (var round : rounds) {
+            generator.writeStartObject();
+            generator.writeNumberField(ROUND, round.round());
+            generator.writeArrayFieldStart(FINDINGS);
+            for (var finding : round.findings()) {
+                generator.writeString(finding);
+            }
+            generator.writeEndArray();
+            writeNullableString(generator, FIX_COMMIT, round.fixCommit());
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
     }
 
     private static void writeWaiverRequests(JsonGenerator generator, List<WaiverRequest> requests)

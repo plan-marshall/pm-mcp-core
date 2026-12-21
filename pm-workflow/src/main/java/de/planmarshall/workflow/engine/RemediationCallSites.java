@@ -81,6 +81,11 @@ public class RemediationCallSites {
     /** The re-planning unit's conflict call state hands back. */
     public static final ExhaustedExit REPLAN_HAND_BACK = new ExhaustedExit("replan.hand-back", null);
 
+    private static final String UNIT_QGATE = "remediation.qgate-findings";
+    private static final String UNIT_BUILD = "remediation.build-failure";
+    private static final String UNIT_REVIEW = "remediation.review-findings";
+    private static final String UNIT_MERGE = "remediation.merge-conflict";
+
     /**
      * One call state of a remediation unit and its default budget.
      *
@@ -152,17 +157,14 @@ public class RemediationCallSites {
     }
 
     private static final List<CallSite> SITES = List.of(
-            site("refine.remediate-qgate", "remediation.qgate-findings", 0, 3,
-                    Set.of(RemediationAction.FIX), PLAN_RETURN),
-            site("outline.remediate-qgate", "remediation.qgate-findings", 0, 3,
-                    Set.of(RemediationAction.FIX), PLAN_RETURN),
-            site("plan.remediate-qgate", "remediation.qgate-findings", 0, 3,
-                    Set.of(RemediationAction.FIX), PLAN_RETURN),
-            site("execute.remediate-build", "remediation.build-failure", 1, 3,
+            site("refine.remediate-qgate", UNIT_QGATE, 0, 3, Set.of(RemediationAction.FIX), PLAN_RETURN),
+            site("outline.remediate-qgate", UNIT_QGATE, 0, 3, Set.of(RemediationAction.FIX), PLAN_RETURN),
+            site("plan.remediate-qgate", UNIT_QGATE, 0, 3, Set.of(RemediationAction.FIX), PLAN_RETURN),
+            site("execute.remediate-build", UNIT_BUILD, 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), EXECUTE_REPLAN),
-            site("land.remediate-build", "remediation.build-failure", 1, 3,
+            site("land.remediate-build", UNIT_BUILD, 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), LAND_HANDED_BACK),
-            site("finalize.remediate-build", "remediation.build-failure", 1, 3,
+            site("finalize.remediate-build", UNIT_BUILD, 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
             site("finalize.remediate-ci", "remediation.ci-failure", 2, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX, RemediationAction.LOOP_BACK),
@@ -171,21 +173,21 @@ public class RemediationCallSites {
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
             site("finalize.remediate-analysis", "remediation.analysis", 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
-            site("finalize.remediate-review", "remediation.review-findings", 1, 3,
+            site("finalize.remediate-review", UNIT_REVIEW, 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX, RemediationAction.LOOP_BACK),
                     FINALIZE_REPLAN),
-            site("finalize.remediate-barrier", "remediation.review-findings", 1, 3,
+            site("finalize.remediate-barrier", UNIT_REVIEW, 1, 3,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX, RemediationAction.LOOP_BACK),
                     FINALIZE_REPLAN),
-            site("finalize.remediate-self-review", "remediation.review-findings", 0, 3,
-                    Set.of(RemediationAction.LOOP_BACK), FINALIZE_REPLAN),
-            site("finalize.remediate-security-audit", "remediation.review-findings", 0, 3,
-                    Set.of(RemediationAction.LOOP_BACK), FINALIZE_REPLAN),
-            site("finalize.remediate-sync-conflict", "remediation.merge-conflict", 0, 2,
+            site("finalize.remediate-self-review", UNIT_REVIEW, 0, 3, Set.of(RemediationAction.LOOP_BACK),
+                    FINALIZE_REPLAN),
+            site("finalize.remediate-security-audit", UNIT_REVIEW, 0, 3, Set.of(RemediationAction.LOOP_BACK),
+                    FINALIZE_REPLAN),
+            site("finalize.remediate-sync-conflict", UNIT_MERGE, 0, 2,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
-            site("finalize.remediate-merge-conflict", "remediation.merge-conflict", 0, 2,
+            site("finalize.remediate-merge-conflict", UNIT_MERGE, 0, 2,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
-            site("replan.resolve-conflict", "remediation.merge-conflict", 0, 2,
+            site("replan.resolve-conflict", UNIT_MERGE, 0, 2,
                     Set.of(RemediationAction.RETRY, RemediationAction.FIX), REPLAN_HAND_BACK));
 
     private static final Map<String, CallSite> BY_ID = byId();

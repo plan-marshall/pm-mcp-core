@@ -86,10 +86,14 @@ class PolicyCounterSchemaParityTest {
                         "a round with no findings is explicit and empty"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(0, List.of(), null),
                         "a round below one is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(" "), null),
+                () -> assertThrows(IllegalArgumentException.class, () -> roundWithBlankFinding(),
                         "a blank finding id is refused"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new RoundRecord(1, List.of(), "abc"),
                         "a malformed commit is refused"));
+    }
+
+    private static RoundRecord roundWithBlankFinding() {
+        return new RoundRecord(1, List.of(" "), null);
     }
 
     @Test
@@ -100,8 +104,11 @@ class PolicyCounterSchemaParityTest {
 
         assertAll("the policy counter",
                 () -> assertEquals(rounds, counter.rounds(), "the round records are kept"),
-                () -> assertThrows(NullPointerException.class,
-                        () -> PolicyCounter.builder().retryUsed(0).fixUsed(0).build(),
+                () -> assertThrows(NullPointerException.class, () -> counterWithoutRounds(),
                         "a policy counter without rounds is refused"));
+    }
+
+    private static PolicyCounter counterWithoutRounds() {
+        return PolicyCounter.builder().retryUsed(0).fixUsed(0).build();
     }
 }
