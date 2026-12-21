@@ -569,8 +569,9 @@ while an AsciiDoc (`a`) cell does. A repeated cell (`N*|`) with copies of differ
 line an earlier AsciiDoc copy needs is inserted manually. A per-document (per-tracker-pass) layout work budget of
 100,000 units shared across all tables of one `BlockTracker` pass bounds adversarial column spans, repeats and rowspans
 and degrades the remaining cells (and later tables of the pass) to default style, discarding any partial cell-style
-result of the degraded scan; the formatter spends at most 300,000 table-layout units across its three passes and the
-link checker at most 100,000 units per `check` and per `extractAnchors` pass.
+result of the degraded scan; the formatter spends at most 300,000 table-layout units across its three passes, and
+the link checker spends at most 100,000 units per `BlockTracker` pass (one pass for `check` plus one pass per unique
+uncached anchor target document via `extractAnchors`, so at most 200,000 units for a document referencing itself).
 The targeted tests `pendingSeparatorSurvivesBlankLine`,
 `pendingSeparatorSurvivesAttributeEntry`, `pendingSeparatorClearedByParagraph` and
 `repeatedFormatAttributeKeyTakesLastValue` cover pending table metadata across a blank line and an attribute entry

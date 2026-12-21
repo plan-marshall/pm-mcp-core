@@ -33,6 +33,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -677,21 +678,30 @@ class PathConfinementTest {
             var fullTarget = root.resolve(relative).normalize();
             var initialFailureThrown = new AtomicBoolean();
             var classifyProbes = new AtomicInteger();
+            PathConfinement.ProbeAccess probe = EasyMock.createMock(PathConfinement.ProbeAccess.class);
+            try {
+                EasyMock.expect(probe.readAttributes(EasyMock.anyObject(Path.class))).andAnswer(() -> {
+                    Path path = EasyMock.getCurrentArgument(0);
+                    var normalized = path.normalize();
+                    if (!initialFailureThrown.get() && normalized.equals(fullTarget)) {
+                        initialFailureThrown.set(true);
+                        throw new AccessDeniedException(path.toString());
+                    }
+                    if (initialFailureThrown.get()) {
+                        classifyProbes.incrementAndGet();
+                    }
+                    if (normalized.startsWith(existing) && normalized.getNameCount() > existing.getNameCount()) {
+                        throw new AccessDeniedException(path.toString());
+                    }
+                    return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                }).anyTimes();
+            } catch (IOException e) {
+                throw new IllegalStateException("recording probe mock failed", e);
+            }
+            EasyMock.replay(probe);
 
-            var detailed = PathConfinement.confineDetailed(roots, relative, path -> {
-                var normalized = path.normalize();
-                if (!initialFailureThrown.get() && normalized.equals(fullTarget)) {
-                    initialFailureThrown.set(true);
-                    throw new AccessDeniedException(path.toString());
-                }
-                if (initialFailureThrown.get()) {
-                    classifyProbes.incrementAndGet();
-                }
-                if (normalized.startsWith(existing) && normalized.getNameCount() > existing.getNameCount()) {
-                    throw new AccessDeniedException(path.toString());
-                }
-                return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            });
+            var detailed = PathConfinement.confineDetailed(roots, relative, probe);
+            EasyMock.verify(probe);
 
             var classification = Objects.requireNonNull(detailed.classification(),
                     "The refused path carries a roots classification");

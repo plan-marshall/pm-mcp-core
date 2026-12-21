@@ -116,6 +116,32 @@ class AsciidocFormatterTest {
                 "* item\n+\nattached paragraph\nline two\n* next\n");
     }
 
+    static Stream<Arguments> kmpSeparatorCases() {
+        return Stream.of(
+                Arguments.of("single-backoff",
+                        "[cols=\"a,d\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n", 1),
+                Arguments.of("backoff-then-second", """
+                        [cols="d,a"]
+                        [separator="aab"]
+                        |===
+                        aaabfirst aabsecond
+                        paragraph
+                        * item
+                        |===
+                        """, 1),
+                Arguments.of("three-matches",
+                        "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n", 1),
+                Arguments.of("two-matches-control", """
+                        [cols="d,d,a"]
+                        [separator="aab"]
+                        |===
+                        aaaabaab
+                        paragraph
+                        * item
+                        |===
+                        """, 0));
+    }
+
     static Stream<Arguments> nonParagraphLines() {
         var lines = new ArrayList<Arguments>();
         lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
@@ -686,51 +712,19 @@ class AsciidocFormatterTest {
                             "The sentinel paragraph keeps its list blank line"));
         }
 
-        @Test
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#kmpSeparatorCases")
         @DisplayName("splits cells accurately when KMP separator matching needs failure-link backoff")
-        void kmpTableSeparatorBackoffMatchesAccurately() {
+        void kmpTableSeparatorBackoffMatchesAccurately(String name, String source, int expectedBlanks) {
             // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
-            var singleBackoff = "[cols=\"a,d\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n";
-            var backoffThenSecond = """
-                    [cols="d,a"]
-                    [separator="aab"]
-                    |===
-                    aaabfirst aabsecond
-                    paragraph
-                    * item
-                    |===
-                    """;
-            var threeMatches = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n";
-            var twoMatchesControl = """
-                    [cols="d,d,a"]
-                    [separator="aab"]
-                    |===
-                    aaaabaab
-                    paragraph
-                    * item
-                    |===
-                    """;
+            var result = AsciidocFormatter.format(source, name + ".adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
 
-            var singleResult = AsciidocFormatter.format(singleBackoff, "kmp-single.adoc");
-            var secondResult = AsciidocFormatter.format(backoffThenSecond, "kmp-second.adoc");
-            var threeResult = AsciidocFormatter.format(threeMatches, "kmp-three.adoc");
-            var twoResult = AsciidocFormatter.format(twoMatchesControl, "kmp-two-control.adoc");
-
-            assertAll("The KMP positive-match backoff and multi-match cases",
-                    () -> assertEquals(1, findingsWithRule(singleResult.findings(), "format.blank-line").size(),
-                            "One backoff match selects column a with a blank line"),
-                    () -> assertTrue(singleResult.text().contains("paragraph\n\n* item"),
-                            "The backoff match lands in the AsciiDoc column"),
-                    () -> assertEquals(1, findingsWithRule(secondResult.findings(), "format.blank-line").size(),
-                            "Two matches with backoff select column a"),
-                    () -> assertTrue(secondResult.text().contains("paragraph\n\n* item"),
-                            "The second match lands in the AsciiDoc column"),
-                    () -> assertEquals(1, findingsWithRule(threeResult.findings(), "format.blank-line").size(),
-                            "Three matches on one line select column a"),
-                    () -> assertTrue(threeResult.text().contains("paragraph\n\n* item"),
-                            "The third match inserts the AsciiDoc blank line"),
-                    () -> assertTrue(findingsWithRule(twoResult.findings(), "format.blank-line").isEmpty(),
-                            "Two-match control stays in default column d"));
+            assertAll("The KMP positive-match case " + name,
+                    () -> assertEquals(expectedBlanks, blanks.size(),
+                            "The cell split selects the expected column style"),
+                    () -> assertEquals(expectedBlanks == 1, result.text().contains("paragraph\n\n* item"),
+                            "The blank line matches the selected column style"));
         }
 
         @Test

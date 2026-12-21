@@ -916,6 +916,21 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("does not promote anchor-shaped text inside an attribute entry value")
+        void attributeEntryValueDoesNotCreatePendingExplicitId(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("block.adoc"), "= Target\n\n:foo: [[custom]]\n== Heading\n");
+            Files.writeString(root.resolve("hash.adoc"), "= Target\n\n:foo: [#custom]\n== Heading\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:block.adoc#_heading[block]
+                    xref:hash.adoc#_heading[hash]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertTrue(findings.isEmpty(), "Both attribute-value targets keep the generated heading id");
+        }
+
+        @Test
         @DisplayName("does not generate a section id for the document header")
         void documentHeaderDoesNotReserveGeneratedId(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("target.adoc"), "= Intro\n\n== Intro\n");

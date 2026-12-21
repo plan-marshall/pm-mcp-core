@@ -83,3 +83,32 @@ Output:
 
 </div>
 </div>
+
+=== D2(e) control: anchor-shaped text in attribute entry values ===
+Input:
+= Doc
+
+:foo: [[custom]]
+== Heading
+
+Output:
+<div class="sect1">
+<h2 id="_heading">Heading</h2>
+<div class="sectionbody">
+
+</div>
+</div>
+
+Input:
+= Doc
+
+:foo: [#custom]
+== Heading
+
+Output:
+<div class="sect1">
+<h2 id="_heading">Heading</h2>
+<div class="sectionbody">
+
+</div>
+</div>

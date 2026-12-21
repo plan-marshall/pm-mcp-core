@@ -686,6 +686,9 @@ public final class AsciidocLinkChecker {
 
     private static ScanState scanAnchorLine(String raw, String stripped, Set<String> anchors, Set<String> usedIds,
             Map<String, Integer> nextSuffixes, ScanState state) {
+        if (BlockTracker.isAttributeEntry(stripped)) {
+            return state;
+        }
         var explicitBlockId = addMatches(anchors, usedIds, EXPLICIT_HASH.matcher(raw));
         explicitBlockId |= addMatches(anchors, usedIds, EXPLICIT_BLOCK.matcher(raw));
         addAnchorMacros(anchors, usedIds, raw);
@@ -708,7 +711,7 @@ public final class AsciidocLinkChecker {
         if (stripped.isEmpty()) {
             return state;
         }
-        if (BlockTracker.isBlockMetadata(stripped) || BlockTracker.isAttributeEntry(stripped)) {
+        if (BlockTracker.isBlockMetadata(stripped)) {
             return new ScanState(state.pendingExplicitId() || explicitBlockId, state.documentTitleSeen());
         }
         return new ScanState(false, state.documentTitleSeen());

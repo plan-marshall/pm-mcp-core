@@ -117,7 +117,9 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   (per-tracker-pass) work budget of 100,000 units shared across all tables of that pass bounds adversarial span,
   repeat and rowspan layouts by degrading the remaining cells (and later tables of the pass) to default style,
   discarding any partial cell-style result of that scan; the formatter runs three passes (at most 300,000 units per
-  document) and the link checker runs one pass in `check` and one in `extractAnchors` (PLAN-AR-21, PLAN-AR-24). The formatter's
+  document) and the link checker creates one tracker pass for `check` plus one per unique uncached anchor target
+  document via `extractAnchors` (at most 100,000 units per tracker pass; 200,000 for a self-referencing document)
+  (PLAN-AR-21, PLAN-AR-24). The formatter's
   `isParagraph` treats a line of `+` as no paragraph, and a table cell line (including a cell specifier before the
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block
