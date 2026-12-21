@@ -46,7 +46,8 @@ import de.planmarshall.workflow.finalize.BarrierPredicates.UnhandledFinding;
  * @param failedChecks          the failing checks of {@code ci_failed} or {@code baseline_red_required}
  * @param baseCommit            the base commit the baseline read used
  * @param handBackReason        why a passing barrier hands back; {@code null} unless {@code pass_hand_back}
- * @param operatorPathsMatched  the realized-footprint paths that matched an operator path
+ * @param operatorPathsMatched  the realized-footprint paths that matched an operator path, each with the operator path
+ *                              that matched it
  * @param consumptions          the waiver consumptions the evaluation produced
  * @param reason                the indeterminate reason or the unestablished-roster detail; {@code null} otherwise
  * @param resolutionCounts      every {@link Resolution} member tallied over the findings store
@@ -56,9 +57,32 @@ import de.planmarshall.workflow.finalize.BarrierPredicates.UnhandledFinding;
 @Builder(toBuilder = true)
 public record BarrierOutcome(Kind kind, @Nullable ReviewState reviewState, List<UnhandledFinding> unhandledFindings,
 List<MissingBot> missingBots, List<String> failedChecks, @Nullable String baseCommit,
-@Nullable HandBackReason handBackReason, List<String> operatorPathsMatched,
+@Nullable HandBackReason handBackReason, List<OperatorPathMatch> operatorPathsMatched,
 List<WaiverConsumptionRecord> consumptions, @Nullable String reason, Map<Resolution, Integer> resolutionCounts,
 List<LateAccept> lateAccepts) {
+
+    /**
+     * One realized-footprint path matched by an operator path (Phase Workflows § Operator Paths item 3: each matched
+     * path is listed with the glob it matched).
+     *
+     * @param path         the realized-footprint path
+     * @param operatorPath the operator path that matched it
+     * @since 0.1
+     */
+    public record OperatorPathMatch(String path, String operatorPath) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if a component is blank
+         */
+        public OperatorPathMatch {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(operatorPath, "operatorPath");
+            if (path.isBlank() || operatorPath.isBlank()) {
+                throw new IllegalArgumentException("a matched path and its operator path must not be blank");
+            }
+        }
+    }
 
     /** The closed barrier outcomes of the state {@code finalize.merge-barrier}. */
     public enum Kind {
@@ -197,7 +221,7 @@ List<LateAccept> lateAccepts) {
      * @return the passing outcome that hands back to the operator
      */
     public static BarrierOutcome passHandBack(ReviewState reviewState, HandBackReason handBackReason,
-            List<String> operatorPathsMatched, List<WaiverConsumptionRecord> consumptions,
+            List<OperatorPathMatch> operatorPathsMatched, List<WaiverConsumptionRecord> consumptions,
             Map<Resolution, Integer> resolutionCounts, List<LateAccept> lateAccepts) {
         return builder().kind(Kind.PASS_HAND_BACK).reviewState(reviewState).unhandledFindings(List.of())
                 .missingBots(List.of()).failedChecks(List.of()).handBackReason(handBackReason)

@@ -223,8 +223,8 @@ class BarrierEvaluatorTest {
                     () -> assertEquals(Kind.PASS_HAND_BACK, outcome.kind(), "the barrier should hand back"),
                     () -> assertEquals(HandBackReason.OPERATOR_PATH, outcome.handBackReason(),
                             "the reason names the operator path"),
-                    () -> assertEquals(List.of(matched), outcome.operatorPathsMatched(),
-                            "the matched path is listed"),
+                    () -> assertEquals(List.of(new BarrierOutcome.OperatorPathMatch(matched, "pm-core/secret/**")),
+                            outcome.operatorPathsMatched(), "the matched path is listed with its glob"),
                     () -> assertEquals(Optional.of("operator_path"), outcome.gapCause(),
                             "the gap cause names the operator path"));
         }
@@ -241,8 +241,65 @@ class BarrierEvaluatorTest {
 
             assertAll("Operator double star",
                     () -> assertEquals(Kind.PASS_HAND_BACK, outcome.kind(), "the barrier should hand back"),
-                    () -> assertEquals(List.of(direct, nested), outcome.operatorPathsMatched(),
-                            "both the direct and the nested child match"));
+                    () -> assertEquals(List.of(
+                            new BarrierOutcome.OperatorPathMatch(direct, "src/**/Writer.java"),
+                            new BarrierOutcome.OperatorPathMatch(nested, "src/**/Writer.java")),
+                            outcome.operatorPathsMatched(), "both the direct and the nested child match"));
+        }
+
+        @Test
+        @DisplayName("a directory operator path matches its children and a shared prefix does not")
+        void directoryOperatorPath() {
+            var child = "pm-core/secret/" + Generators.letterStrings(3, 8).next() + ".java";
+            var cousin = "pm-core/secretary/" + Generators.letterStrings(3, 8).next() + ".java";
+
+            var plain = BarrierEvaluator.evaluate(input().operatorPaths(List.of("pm-core/secret"))
+                    .realizedFootprint(RealizedFootprint.resolved(List.of(child))).build());
+            var slashed = BarrierEvaluator.evaluate(input().operatorPaths(List.of("pm-core/secret/"))
+                    .realizedFootprint(RealizedFootprint.resolved(List.of(child))).build());
+            var cousinOnly = BarrierEvaluator.evaluate(input().operatorPaths(List.of("pm-core/secret"))
+                    .realizedFootprint(RealizedFootprint.resolved(List.of(cousin))).build());
+
+            assertAll("Directory operator path",
+                    () -> assertEquals(Kind.PASS_HAND_BACK, plain.kind(), "the directory matches its child"),
+                    () -> assertEquals(List.of(new BarrierOutcome.OperatorPathMatch(child, "pm-core/secret")),
+                            plain.operatorPathsMatched(), "the matched pair names both paths"),
+                    () -> assertEquals(Kind.PASS_HAND_BACK, slashed.kind(),
+                            "the trailing slash names the same directory"),
+                    () -> assertEquals(Kind.PASS, cousinOnly.kind(),
+                            "a path sharing only a prefix does not match"));
+        }
+
+        @Test
+        @DisplayName("the glob translator covers star, question, class, escape and double star")
+        void operatorPathGlobTranslator() {
+            assertAll("Glob forms",
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/A.java", "src/*.java"),
+                            "a star matches within its segment"),
+                    () -> assertFalse(BarrierEvaluator.matchesGitPathspecGlob("src/sub/A.java", "src/*.java"),
+                            "a star crosses no slash"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/Ab.java", "src/A?.java"),
+                            "a question mark matches one character"),
+                    () -> assertFalse(BarrierEvaluator.matchesGitPathspecGlob("src/Abc.java", "src/A?.java"),
+                            "a question mark matches no second character"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/A.java", "src/[AB].java"),
+                            "a bracket class matches one of its characters"),
+                    () -> assertFalse(BarrierEvaluator.matchesGitPathspecGlob("src/C.java", "src/[AB].java"),
+                            "a bracket class rejects a character outside it"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("a?b", "a\\?b"),
+                            "an escaped character matches itself"),
+                    () -> assertFalse(BarrierEvaluator.matchesGitPathspecGlob("axb", "a\\?b"),
+                            "an escaped question mark matches no other character"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/A.java", "src/**"),
+                            "a trailing double star matches every descendant"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("a/b/Writer.java", "**/Writer.java"),
+                            "a leading double star matches every depth"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/Writer.java", "src/**/Writer.java"),
+                            "a middle double star matches the direct child"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("src/sub/Writer.java",
+                            "src/**/Writer.java"), "a middle double star matches a nested child"),
+                    () -> assertTrue(BarrierEvaluator.matchesGitPathspecGlob("a/b/secret", "secret"),
+                            "a slash-less name matches a segment at any depth"));
         }
 
         @Test
