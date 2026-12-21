@@ -183,18 +183,24 @@ public class RemediationCallSites {
                     FINALIZE_REPLAN),
             site("finalize.remediate-security-audit", UNIT_REVIEW, 0, 3, Set.of(RemediationAction.LOOP_BACK),
                     FINALIZE_REPLAN),
-            site("finalize.remediate-sync-conflict", UNIT_MERGE, 0, 2,
-                    Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
-            site("finalize.remediate-merge-conflict", UNIT_MERGE, 0, 2,
-                    Set.of(RemediationAction.RETRY, RemediationAction.FIX), FINALIZE_REPLAN),
-            site("replan.resolve-conflict", UNIT_MERGE, 0, 2,
-                    Set.of(RemediationAction.RETRY, RemediationAction.FIX), REPLAN_HAND_BACK));
+            site("finalize.remediate-sync-conflict", UNIT_MERGE, 0, 2, Set.of(RemediationAction.FIX),
+                    FINALIZE_REPLAN),
+            site("finalize.remediate-merge-conflict", UNIT_MERGE, 0, 2, Set.of(RemediationAction.FIX),
+                    FINALIZE_REPLAN),
+            site("replan.resolve-conflict", UNIT_MERGE, 0, 2, Set.of(RemediationAction.FIX), REPLAN_HAND_BACK));
 
     private static final Map<String, CallSite> BY_ID = byId();
 
     private static Map<String, CallSite> byId() {
         var map = new LinkedHashMap<String, CallSite>();
-        SITES.forEach(site -> map.put(site.callSite(), site));
+        SITES.forEach(site -> {
+            if (RemediationAction.admittedBy(site.unit())
+                    .filter(admitted -> admitted.containsAll(site.actions())).isEmpty()) {
+                throw new IllegalStateException("the call site '%s' binds actions its class '%s' does not admit"
+                        .formatted(site.callSite(), site.unit()));
+            }
+            map.put(site.callSite(), site);
+        });
         return Map.copyOf(map);
     }
 

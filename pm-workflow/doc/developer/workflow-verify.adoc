@@ -582,7 +582,7 @@ of the validate answer is owed outside to `pm-mcp-clients`;
 6. **Null for an absent member**: a member that may be absent is a `@Nullable` field, parameter or record component, `null` when absent (the entity unit of an `EntityKind`, the lane `CompiledInvariants.check` takes); absence a method returns stays `Optional`.
 
 == Remediation Unit Contract
-_Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-7[PM-WF-7]_
 
 The remediation unit invariants (`INV-REM-1` to `INV-REM-7`) use the typed vocabularies `RemediationAction` and
 `RemediationOutcome` of `workflow.engine` for the closed action set and the per-class outcome subset: a unit binding an

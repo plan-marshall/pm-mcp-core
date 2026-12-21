@@ -11,11 +11,14 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -50,7 +53,8 @@ class PolicyCounterSchemaParityTest {
                         "the members are the codec's members in write order"),
                 () -> assertEquals(List.of("retry_used", "fix_used"), required,
                         "the two counters are the required members"),
-                () -> assertNotEquals(Boolean.TRUE, schema.get("additionalProperties"), "the schema declares no additional properties"));
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the schema declares no additional properties"));
     }
 
     @Test
@@ -65,6 +69,8 @@ class PolicyCounterSchemaParityTest {
                 .collect(Collectors.toUnmodifiableSet());
         var fixCommit = SchemaResource.object(itemProperties.get("fix_commit"));
         var pattern = Pattern.compile(String.valueOf(fixCommit.get("pattern")));
+        var findingItems = SchemaResource.object(SchemaResource.object(itemProperties.get("findings")).get("items"));
+        var findingPattern = Pattern.compile(String.valueOf(findingItems.get("pattern")));
 
         assertAll("the round record schema",
                 () -> assertEquals(List.of("round", "findings", "fix_commit"),
@@ -74,8 +80,56 @@ class PolicyCounterSchemaParityTest {
                         "all three members are required"),
                 () -> assertEquals(1, ((Number) SchemaResource.object(itemProperties.get("round")).get("minimum"))
                         .intValue(), "the round starts at one"),
+                () -> assertFalse(findingPattern.matcher(" ").find(),
+                        "the finding pattern refuses a blank identifier"),
+                () -> assertTrue(findingPattern.matcher("F-1").find(),
+                        "the finding pattern admits a nonblank identifier"),
+                () -> assertEquals(Boolean.FALSE, items.get("additionalProperties"),
+                        "the round object declares no additional properties"),
                 () -> assertTrue(pattern.matcher(COMMIT).matches(), "the commit pattern admits a full object name"),
                 () -> assertEquals("^[0-9a-f]{40}$", pattern.pattern(), "the commit pattern is the 40-hex grammar"));
+    }
+
+    @Test
+    @DisplayName("the schema's member order agrees with the codec's written output")
+    void schemaAgreesWithCodecOutput() {
+        var schema = SchemaResource.load(SCHEMA);
+        var schemaCounter = SchemaResource.object(schema.get("properties"));
+        var schemaRound = SchemaResource.object(SchemaResource.object(SchemaResource.object(
+                schemaCounter.get("rounds")).get("items")).get("properties"));
+        var counter = new PolicyCounter(1, 1, null, null,
+                List.of(new RoundRecord(1, List.of("F-1"), COMMIT)));
+        var instant = Instant.parse("2026-01-01T00:00:00Z");
+        var status = WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN)
+                .scopeId("policy-schema")
+                .phase("phase-5-execute")
+                .state("execute.deliverable-build")
+                .callStack(List.of())
+                .policyCounters(Map.of("qgate-findings", counter))
+                .waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty())
+                .activeJobs(Map.of())
+                .activeTasks(Map.of())
+                .createdAt(instant)
+                .phaseEnteredAt(instant)
+                .updatedAt(instant)
+                .retained(Map.of())
+                .build();
+        var written = SchemaResource.object(SchemaResource.parse(
+                new String(WorkflowStatusCodec.write(status), StandardCharsets.UTF_8)));
+        var writtenCounter = SchemaResource.object(
+                SchemaResource.object(written.get("policy_counters")).get("qgate-findings"));
+        var writtenRound = SchemaResource.object(
+                SchemaResource.array(writtenCounter.get("rounds")).getFirst());
+
+        assertAll("the schema and the codec output",
+                () -> assertEquals(List.copyOf(schemaCounter.keySet().stream().map(String::valueOf).toList()),
+                        List.copyOf(writtenCounter.keySet().stream().map(String::valueOf).toList()),
+                        "the counter member order is the schema's"),
+                () -> assertEquals(List.copyOf(schemaRound.keySet().stream().map(String::valueOf).toList()),
+                        List.copyOf(writtenRound.keySet().stream().map(String::valueOf).toList()),
+                        "the round member order is the schema's"));
     }
 
     @Test

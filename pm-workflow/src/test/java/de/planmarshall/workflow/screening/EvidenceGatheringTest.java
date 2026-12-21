@@ -261,8 +261,9 @@ class EvidenceGatheringTest {
         var gathered = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, null);
         var failure = gathered.envelopes().getFirst();
 
-        var baseShowsRed = new BaseVerdict(Set.of(failure.fingerprint()));
-        var baseDoesNotShow = new BaseVerdict(Set.of());
+        var baseShowsRed = new BaseVerdict(Map.of(failure.source(), Set.of(failure.fingerprint())));
+        var baseDoesNotShow = new BaseVerdict(Map.of());
+        var baseOtherCheck = new BaseVerdict(Map.of("ci/other", Set.of(failure.fingerprint())));
 
         assertAll("the base routing",
                 () -> assertEquals(Route.BASELINE_RED,
@@ -271,11 +272,18 @@ class EvidenceGatheringTest {
                 () -> assertEquals(Route.DECIDE,
                         EvidenceGathering.route(gathered.envelopes(), baseDoesNotShow),
                         "the matched control reaches decide"),
+                () -> assertEquals(Route.DECIDE,
+                        EvidenceGathering.route(gathered.envelopes(), baseOtherCheck),
+                        "a base red in another check does not match the new red"),
                 () -> assertEquals(Route.RESOLVED, EvidenceGathering.route(List.of(), baseShowsRed),
                         "no failure resolves to the resolved route"));
 
         var gatheredWithBase = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseShowsRed);
-        assertTrue(gatheredWithBase.envelopes().getFirst().baseline(),
-                "the envelope is marked baseline when the verdict shows it");
+        var gatheredWithOther = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseOtherCheck);
+        assertAll("the envelope baseline marker",
+                () -> assertTrue(gatheredWithBase.envelopes().getFirst().baseline(),
+                        "the envelope is baseline when its source matches"),
+                () -> assertFalse(gatheredWithOther.envelopes().getFirst().baseline(),
+                        "another check's base red does not mark baseline"));
     }
 }

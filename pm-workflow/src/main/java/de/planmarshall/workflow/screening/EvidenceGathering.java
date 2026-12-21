@@ -12,6 +12,7 @@ package de.planmarshall.workflow.screening;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -105,32 +106,40 @@ public class EvidenceGathering {
     }
 
     /**
-     * The base verdict the caller hands in: the fingerprints the base shows red.
+     * The base verdict the caller hands in, keyed by the failure source and the fingerprint it shows red: a base red
+     * counts for the same check only.
      *
-     * @param fingerprints the failure fingerprints the base shows
+     * @param bySource the failure fingerprints the base shows, by failure source
      * @since 0.1
      */
-    public record BaseVerdict(Set<String> fingerprints) {
+    public record BaseVerdict(Map<String, Set<String>> bySource) {
 
-        /** @throws NullPointerException if the set or an element is {@code null} */
+        /** @throws NullPointerException if the map, a key, a set or an element is {@code null} */
         public BaseVerdict {
-            fingerprints = Set.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
+            bySource = Map.copyOf(Objects.requireNonNull(bySource, "bySource"));
+            bySource.forEach((source, fingerprints) -> {
+                Objects.requireNonNull(source, "source");
+                Set.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
+            });
         }
 
         /**
+         * @param source      the failure source, for example the provider and check name
          * @param fingerprint a failure fingerprint
-         * @return whether the base shows a red with that fingerprint
+         * @return whether the base shows a red of that source with that fingerprint
          */
-        public boolean shows(String fingerprint) {
-            return fingerprints.contains(Objects.requireNonNull(fingerprint, "fingerprint"));
+        public boolean shows(String source, String fingerprint) {
+            return bySource.getOrDefault(Objects.requireNonNull(source, "source"), Set.of())
+                    .contains(Objects.requireNonNull(fingerprint, "fingerprint"));
         }
 
         /**
          * @param failures the current failures
-         * @return whether the base shows every failure with the same fingerprints
+         * @return whether the base shows every failure of its source with the same fingerprint
          */
         public boolean showsAll(List<FailureEnvelope> failures) {
-            return !failures.isEmpty() && failures.stream().allMatch(failure -> shows(failure.fingerprint()));
+            return !failures.isEmpty()
+                    && failures.stream().allMatch(failure -> shows(failure.source(), failure.fingerprint()));
         }
     }
 
@@ -539,7 +548,7 @@ public class EvidenceGathering {
         var kind = spec.kind();
         var fingerprint = FailureFingerprint.of(failureClass.wireName(), kind, spec.file(), message);
         var baseline = spec.baselineEligible() && spec.baseVerdict() != null
-                && spec.baseVerdict().shows(fingerprint);
+                && spec.baseVerdict().shows(spec.source(), fingerprint);
         return FailureEnvelope.builder()
                 .failureId("FL-" + nextId[0]++)
                 .gatherJobId(gatherJobId)

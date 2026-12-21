@@ -108,6 +108,18 @@ class RemediationCallSitesTest {
     }
 
     @Test
+    @DisplayName("the qgate and merge-conflict call states bind only fix")
+    void qgateAndMergeBindOnlyFix() {
+        var sites = List.of("refine.remediate-qgate", "outline.remediate-qgate", "plan.remediate-qgate",
+                "finalize.remediate-sync-conflict", "finalize.remediate-merge-conflict", "replan.resolve-conflict");
+
+        assertAll("the shipped action bindings",
+                () -> sites.forEach(callSite -> assertEquals(Set.of(RemediationAction.FIX),
+                        RemediationCallSites.callSite(callSite).orElseThrow().actions(),
+                        "the call state " + callSite + " binds only fix")));
+    }
+
+    @Test
     @DisplayName("a ceiling above the hard limit is capped and each source is kept")
     void ceilingAboveHardLimitCapped() {
         var templateAbove = RemediationCallSites.effectiveRetryCeiling(7, null, null);
