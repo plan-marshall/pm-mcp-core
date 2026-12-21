@@ -19,19 +19,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
-import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.MergeGateEntry.FindingTransmission;
 import de.planmarshall.workflow.finalize.MergeGateEntry.Outcome;
 import de.planmarshall.workflow.finalize.MergeGateEntry.SanityOutcome;
@@ -114,7 +115,7 @@ class MergeGateEntryTest {
                 retry, log);
 
         assertAll("observation routes",
-                () -> assertEquals(Outcome.PR_CLOSED, closed.outcome(), "closed is pr_closed"),
+                () -> assertEquals(Outcome.PR_CLOSED, closed.outcome(), "closed routes to pr_closed"),
                 () -> assertEquals("pr_closed", closed.gapCause(), "closed names pr_closed"),
                 () -> assertEquals(Outcome.PR_MERGED, merged.outcome(), "merged with HEAD is pr_merged"),
                 () -> assertEquals(MergeGateEntry.NEXT_STEP, merged.targetState(), "pr_merged enters next-step"),
@@ -266,10 +267,10 @@ class MergeGateEntryTest {
     void openPrMergedRoutesToGate() {
         assertAll("open-pr route",
                 () -> assertEquals(MergeGateEntry.STATE_ID, MergeGateEntry.openPrRoute(
-                        observation(PullRequestObservation.State.MERGED, "main")),
+                                observation(PullRequestObservation.State.MERGED, "main")),
                         "a merged pull request enters the merge gate"),
                 () -> assertEquals(MergeGateEntry.NEXT_STEP, MergeGateEntry.openPrRoute(
-                        observation(PullRequestObservation.State.OPEN, "main")),
+                                observation(PullRequestObservation.State.OPEN, "main")),
                         "an open pull request continues to next-step"));
     }
 }

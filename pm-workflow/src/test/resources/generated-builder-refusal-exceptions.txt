@@ -22,6 +22,7 @@ de.planmarshall.workflow.finalize.BarrierEvaluator$Input=validated
 de.planmarshall.workflow.finalize.BarrierOutcome=validated
 de.planmarshall.workflow.finalize.ChangeSize=validated
 de.planmarshall.workflow.finalize.CloneCandidate=validated
+de.planmarshall.workflow.finalize.MergeGateEntry$Input=null
 de.planmarshall.workflow.finalize.MutationStep$MethodRun=validated
 de.planmarshall.workflow.finalize.SecurityGuardRemoved$Candidate=validated
 de.planmarshall.workflow.finalize.SecurityHistory$Entry=validated

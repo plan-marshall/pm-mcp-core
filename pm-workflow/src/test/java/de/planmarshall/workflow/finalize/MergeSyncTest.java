@@ -14,12 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.MergeSync.BranchSyncState;
 import de.planmarshall.workflow.finalize.MergeSync.PushDecision;
 import de.planmarshall.workflow.finalize.MergeSync.RebaseReason;
@@ -55,7 +58,7 @@ class MergeSyncTest {
                 () -> assertEquals(PushDecision.REFIRE, MergeSync.decidePush(BranchSyncState.NEVER_PUSHED, LAST, true),
                         "never_pushed refires without a pull request"),
                 () -> assertEquals(PushDecision.SYNCED, MergeSync.decidePush(BranchSyncState.SYNCED, LAST, true),
-                        "synced is synced"),
+                        "a synced branch stays synced"),
                 () -> assertEquals(PushDecision.SYNC_REQUIRED, MergeSync.decidePush(BranchSyncState.BEHIND, LAST, true),
                         "behind requires a sync"),
                 () -> assertEquals(PushDecision.SYNC_REQUIRED,
@@ -120,20 +123,20 @@ class MergeSyncTest {
     @DisplayName("the control: checks_failed on an in-sync branch with an unchanged footprint is not_required")
     void checksFailedControl() {
         var input = SyncInput.builder().refusedBehind(false).baseChangedPaths(Set.of("README.md"))
-                .realizedFootprint(RealizedFootprint.resolved(java.util.List.of("src/A.java")))
+                .realizedFootprint(RealizedFootprint.resolved(List.of("src/A.java")))
                 .baseIsAncestorOfHead(false).headSha(HEAD).lastRecordedPushSha(HEAD).remoteHeadSha(HEAD)
                 .build();
 
         var decision = MergeSync.decideSync(input);
 
         assertEquals(SyncKind.NOT_REQUIRED, decision.kind(),
-                "an unrelated base change with no behind refusal needs no rebase");
+                "an unrelated base change needs no rebase");
         assertFalse(decision.rebases(), "not_required does not rebase");
     }
 
     private static SyncInput.SyncInputBuilder sync() {
         return SyncInput.builder().refusedBehind(false).baseChangedPaths(Set.of())
-                .realizedFootprint(RealizedFootprint.resolved(java.util.List.of("src/A.java")))
+                .realizedFootprint(RealizedFootprint.resolved(List.of("src/A.java")))
                 .followedBaseNotAncestor(false).baselineCleared(false).baseIsAncestorOfHead(false)
                 .headSha(HEAD).lastRecordedPushSha(HEAD).remoteHeadSha(HEAD).remoteHeadIsAncestor(true);
     }

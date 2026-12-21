@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,7 +34,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
-import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootprint;
 import de.planmarshall.workflow.finalize.PhaseExitCompleteness.Completed;
 import de.planmarshall.workflow.finalize.PhaseExitCompleteness.CompletionRefused;
 import de.planmarshall.workflow.finalize.PhaseExitCompleteness.CurrencyContext;
@@ -125,7 +123,7 @@ class PhaseExitCompletenessTest {
                 var unchanged = PhaseExitCompleteness.completeFiring(opened, outcome);
                 var viaPublic = assertInstanceOf(Completed.class,
                         PhaseExitCompleteness.complete(opened, step, outcome, () -> null),
-                        "the public completion admits the unsettled outcome without a change");
+                        "the public completion admits the unsettled outcome");
                 assertAll("Unsettled " + outcome,
                         () -> assertEquals(opened, unchanged, "the unsettled outcome leaves the record unchanged"),
                         () -> assertEquals(opened, viaPublic.stepRecord(),
