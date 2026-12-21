@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-06 (kit-labels-and-match-engine) is RUNNING (operator-confirmed 2026-12-21), lane runbook, one slot used of N=1. Next: when it lands, say 'analyze, land and emit'. Then next admits KIT-07, 10, 14 and, now KIT-06 has shipped, KIT-08, 09, 19. KIT-16 waits on CL-87 and CL-38, KIT-17 on CL-38, KIT-18 runs alone after CL-38, 41, 87 and 99 have landed. All 8 open questions are decided. Ledger commit e291bf24d (emit) and this one are not landed.
+**Resume anchor**: PLAN-KIT-06 (kit-labels-and-match-engine) is RUNNING (operator-confirmed 2026-12-21), lane runbook, one slot used of N=1. Next: when it lands, say 'analyze, land and emit'. After it has shipped, next admits KIT-07, 10, 14, and KIT-08, 09, 19 (they depend on KIT-06). KIT-16 waits on CL-87 and CL-38, KIT-17 on CL-38, KIT-18 runs alone after CL-38, 41, 87 and 99 have landed. All 8 open questions are decided. The ledger commits e291bf24d (emit) and 8337b5555 (running) are not landed.
 **Phase**: orchestrating
 **Archived**: 5 rows in queue/archive/, 5 files in plans/archive/ and 3 charters in workstreams/archive/
 **Running**:
