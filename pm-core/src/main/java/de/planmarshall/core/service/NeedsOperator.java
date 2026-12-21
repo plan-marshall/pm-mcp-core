@@ -12,7 +12,10 @@ package de.planmarshall.core.service;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.experimental.UtilityClass;
@@ -23,8 +26,9 @@ import org.jspecify.annotations.Nullable;
  * Glance): given the {@link NeedsOperatorSource sources} of a scope, it merges their contributions into one summary in
  * the closed order of {@link NeedsOperatorSource.Kind}. The summary is derived on read and never stored.
  * <p>
- * A source that cannot read its store throws; the composer keeps the contributions of the other sources and marks the
- * summary {@code available=false} — a count the store cannot give is {@code unavailable}, never {@code 0}.
+ * A source that cannot read its store throws; the composer keeps the contributions of the other sources and lists the
+ * kinds it could not determine in {@link Summary#unavailableKinds()} — a count the store cannot give is
+ * {@code unavailable}, never {@code 0}.
  * <p>
  * A change of the summary is announced once per change as {@link #CHANGED_EVENT} through
  * {@link #announceChange(ScopeType, String, Summary, Summary, Consumer)}.
@@ -70,21 +74,27 @@ public final class NeedsOperator {
     /**
      * The merged summary of one scope: the kinds that need the operator, in the closed order of
      * {@link NeedsOperatorSource.Kind}, each with its count and the address of the first item. A kind with no item is
-     * absent. {@code available} is {@code false} when at least one source could not be read; a failed read never
-     * appears as a {@code 0}.
+     * absent. An unreadable source names the kinds it leaves undetermined in {@code unavailableKinds}; a failed read
+     * never appears as a {@code 0}.
      *
-     * @param entries   the entries with at least one item, in the closed order
-     * @param available whether every source answered
+     * @param entries          the entries with at least one item, in the closed order
+     * @param unavailableKinds the kinds a failed source left undetermined
      * @since 0.1
      */
-    public record Summary(List<NeedsOperatorSource.Entry> entries, boolean available) {
+    public record Summary(List<NeedsOperatorSource.Entry> entries, List<NeedsOperatorSource.Kind> unavailableKinds) {
 
-        /** Copies the entries. */
+        /** Copies the entries and the unavailable kinds. */
         public Summary {
             entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
             for (var entry : entries) {
                 Objects.requireNonNull(entry, "entries[]");
             }
+            unavailableKinds = List.copyOf(Objects.requireNonNull(unavailableKinds, "unavailableKinds"));
+        }
+
+        /** @return whether every source answered */
+        public boolean available() {
+            return unavailableKinds.isEmpty();
         }
 
         /** @return whether nothing needs the operator */
@@ -126,27 +136,66 @@ public final class NeedsOperator {
      * @throws NullPointerException if the collection or a source is {@code null}
      */
     public static Summary summarize(Collection<? extends NeedsOperatorSource> sources) {
+        return summarize(sources, null);
+    }
+
+    private static Summary summarize(Collection<? extends NeedsOperatorSource> sources, @Nullable ScopeType scope) {
         Objects.requireNonNull(sources, SOURCES);
-        var merged = new EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry>(
+        var firstAddresses = new EnumMap<NeedsOperatorSource.Kind, String>(NeedsOperatorSource.Kind.class);
+        var countsByAddress = new EnumMap<NeedsOperatorSource.Kind, Map<String, Long>>(
                 NeedsOperatorSource.Kind.class);
-        var available = true;
+        var unavailable = EnumSet.noneOf(NeedsOperatorSource.Kind.class);
         for (var source : sources) {
             Objects.requireNonNull(source, "sources[]");
             var contributions = contributionsOf(source);
             if (contributions == null) {
-                available = false;
+                addUnavailable(unavailable, source.ownedKinds(), scope);
             } else {
-                mergeInto(merged, contributions);
+                mergeContributions(firstAddresses, countsByAddress, contributions, scope);
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
         for (var kind : NeedsOperatorSource.Kind.values()) {
-            var entry = merged.get(kind);
-            if (entry != null) {
-                entries.add(entry);
+            var counts = countsByAddress.get(kind);
+            if (counts != null && !counts.isEmpty()) {
+                var total = counts.values().stream().mapToLong(Long::longValue).sum();
+                entries.add(new NeedsOperatorSource.Entry(kind, total, firstAddresses.get(kind)));
             }
         }
-        return new Summary(entries, available);
+        return new Summary(entries, List.copyOf(unavailable));
+    }
+
+    private static void addUnavailable(EnumSet<NeedsOperatorSource.Kind> unavailable,
+            List<NeedsOperatorSource.Kind> ownedKinds, @Nullable ScopeType scope) {
+        Objects.requireNonNull(ownedKinds, "ownedKinds");
+        for (var kind : ownedKinds) {
+            Objects.requireNonNull(kind, "ownedKinds[]");
+            if (scope == null || fitsScope(scope, kind)) {
+                unavailable.add(kind);
+            }
+        }
+    }
+
+    private static void mergeContributions(EnumMap<NeedsOperatorSource.Kind, String> firstAddresses,
+            EnumMap<NeedsOperatorSource.Kind, Map<String, Long>> countsByAddress,
+            List<NeedsOperatorSource.Entry> contributions, @Nullable ScopeType scope) {
+        for (var entry : contributions) {
+            Objects.requireNonNull(entry, "contribution");
+            if (scope != null && !fitsScope(scope, entry.kind())) {
+                continue;
+            }
+            firstAddresses.putIfAbsent(entry.kind(), entry.address());
+            countsByAddress.computeIfAbsent(entry.kind(), ignored -> new HashMap<>())
+                    .merge(entry.address(), entry.count(), Math::max);
+        }
+    }
+
+    private static boolean fitsScope(ScopeType scope, NeedsOperatorSource.Kind kind) {
+        return switch (kind) {
+            case CREDENTIAL, BUNDLE_DRIFT, CLEANUP_DUE -> scope == ScopeType.MACHINE;
+            case DECISION, WAIVER_REQUEST, LANDING_FAILED, FINDINGS -> scope != ScopeType.MACHINE;
+            default -> true;
+        };
     }
 
     private static @Nullable List<NeedsOperatorSource.Entry> contributionsOf(NeedsOperatorSource source) {
@@ -158,16 +207,6 @@ public final class NeedsOperator {
         }
     }
 
-    private static void mergeInto(EnumMap<NeedsOperatorSource.Kind, NeedsOperatorSource.Entry> merged,
-            List<NeedsOperatorSource.Entry> contributions) {
-        for (var entry : contributions) {
-            Objects.requireNonNull(entry, "contribution");
-            merged.merge(entry.kind(), entry,
-                    (first, next) -> new NeedsOperatorSource.Entry(first.kind(),
-                            first.count() + next.count(), first.address()));
-        }
-    }
-
     /**
      * @param scope   the type of the scope
      * @param sources the sources of the scope
@@ -176,7 +215,7 @@ public final class NeedsOperator {
      */
     public static Summary summarize(ScopeType scope, Collection<? extends NeedsOperatorSource> sources) {
         Objects.requireNonNull(scope, SCOPE);
-        return summarize(sources);
+        return summarize(sources, scope);
     }
 
     /**

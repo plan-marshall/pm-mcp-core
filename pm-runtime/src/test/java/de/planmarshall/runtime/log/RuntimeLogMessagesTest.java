@@ -211,6 +211,23 @@ class RuntimeLogMessagesTest {
                         "the record must carry its specified template"));
     }
 
+    static Stream<Arguments> decisionReportRecords() {
+        return Stream.of(
+                Arguments.of(RuntimeLogMessages.WARN.DECISION_CLOSING_REPORT_FAILED, "PM_RUNTIME-168",
+                        "The decision.closed_elsewhere report of question '%s' could not be handed over: %s"));
+    }
+
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("decisionReportRecords")
+    @DisplayName("the record of a closing report that could not be handed over")
+    void decisionReport(LogRecord logRecord, String identifier, String template) {
+        assertAll(
+                () -> assertEquals(identifier, logRecord.resolveIdentifierString(),
+                        "the record must carry its specified identifier"),
+                () -> assertEquals(template, logRecord.getTemplate(),
+                        "the record must carry its specified template"));
+    }
+
     static Stream<Arguments> serviceUnitRecords() {
         return Stream.of(
                 Arguments.of(RuntimeLogMessages.INFO.SERVICE_UNIT_RESTORED, "PM_RUNTIME-33",

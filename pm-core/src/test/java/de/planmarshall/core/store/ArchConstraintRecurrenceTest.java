@@ -44,6 +44,7 @@ import de.planmarshall.core.store.ArchConstraintRecurrence.Created;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Refused;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Reinforced;
 import de.planmarshall.core.store.ArchConstraintRecurrence.Report;
+import de.planmarshall.core.store.LessonFrontMatter.Audience;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Provenance;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
@@ -54,8 +55,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The recurrence of an {@code arch-constraint} lesson and its quiet-window retirement (Store Schemas § Lesson Record,
- * arch-constraint Recurrence; PM-WATCH-STORE-34): an add with a matching active rule reinforces the lesson instead of
- * allocating one, and the operator's sweep retires the quiet lessons outside the window with the verdict
+ * arch-constraint Recurrence; PM-WATCH-STORE-34): an add with a matching active or upstream_pending rule reinforces
+ * the lesson instead of allocating one (a retired lesson is never reinforced), and the operator's sweep retires the
+ * quiet lessons outside the window with the verdict
  * {@code obsolete} while leaving a claimed lesson alone and reporting its state.
  * <p>
  * The quiet-window days, the boundary dates and the {@code operator} principal are the contract values; rules,
@@ -113,6 +115,10 @@ class ArchConstraintRecurrenceTest {
         return new LessonSubmission(store, Set.of(), serverVersion);
     }
 
+    private LessonSubmission submission(String shippedComponent) {
+        return new LessonSubmission(store, Set.of(shippedComponent), serverVersion);
+    }
+
     private static Submission.SubmissionBuilder arch(String rule, String title, String body) {
         return Submission.builder()
                 .title(title)
@@ -138,7 +144,16 @@ class ArchConstraintRecurrenceTest {
     }
 
     private AddOutcome add(Submission submitted, CreatingTransition facts, Clock clock) {
-        return inTransaction(write -> ArchConstraintRecurrence.add(write, store, submission(), submitted, facts,
+        return add(submission(), submitted, facts, clock);
+    }
+
+    private AddOutcome add(LessonSubmission lessonSubmission, Submission submitted, Clock clock) {
+        return add(lessonSubmission, submitted, facts(), clock);
+    }
+
+    private AddOutcome add(LessonSubmission lessonSubmission, Submission submitted, CreatingTransition facts,
+            Clock clock) {
+        return inTransaction(write -> ArchConstraintRecurrence.add(write, store, lessonSubmission, submitted, facts,
                 clock));
     }
 
@@ -309,6 +324,70 @@ class ArchConstraintRecurrenceTest {
                             "the staged count is incremented"),
                     () -> assertEquals(LocalDate.of(2026, 12, 21), stored(first.lessonId()).frontMatter().lastSeen(),
                             "the staged last-seen date is refreshed"));
+        }
+
+        @Test
+        @DisplayName("a second add with the same component and rule reinforces the upstream_pending lesson")
+        void secondAddReinforcesUpstreamPending() {
+            var shippedComponent = "component-" + CoreGenerators.lowerCaseWords(3, 10).next();
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var first = assertInstanceOf(Created.class,
+                    add(submission(shippedComponent),
+                            arch(rule, LessonFixtures.text(), LessonFixtures.body()).component(shippedComponent)
+                                    .build(),
+                            CLOCK),
+                    "the shipped component creates an upstream lesson").lesson();
+            var lessonId = first.frontMatter().lessonId();
+
+            var second = assertInstanceOf(Reinforced.class,
+                    add(submission(shippedComponent),
+                            arch(rule, LessonFixtures.text(), LessonFixtures.body()).component(shippedComponent)
+                                    .build(),
+                            Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC)),
+                    "the second add reinforces the upstream_pending lesson");
+
+            assertAll("the reinforced upstream lesson",
+                    () -> assertEquals(Audience.UPSTREAM, stored(lessonId).frontMatter().audience(),
+                            "the shipped component classifies as upstream"),
+                    () -> assertEquals(Status.UPSTREAM_PENDING, stored(lessonId).frontMatter().status(),
+                            "the first lesson is upstream_pending"),
+                    () -> assertEquals(lessonId, second.lessonId(), "the reinforced id is the first lesson"),
+                    () -> assertEquals(2, stored(lessonId).frontMatter().recurrenceCount(),
+                            "the recurrence count is incremented"),
+                    () -> assertEquals(1, store.list().size(), "no second upstream_pending lesson is allocated"));
+        }
+
+        @Test
+        @DisplayName("the same add against a retired upstream_pending lesson creates a new one")
+        void retiredUpstreamPendingIsNotReinforced() {
+            var shippedComponent = "component-" + CoreGenerators.lowerCaseWords(3, 10).next();
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var first = assertInstanceOf(Created.class,
+                    add(submission(shippedComponent),
+                            arch(rule, LessonFixtures.text(), LessonFixtures.body()).component(shippedComponent)
+                                    .build(),
+                            CLOCK),
+                    "the shipped component creates an upstream lesson").lesson();
+            var firstId = first.frontMatter().lessonId();
+            inTransaction(write -> store.retire(write, firstId,
+                    LessonFixtures.retirement(Verdict.OBSOLETE).build()));
+
+            var second = assertInstanceOf(Created.class,
+                    add(submission(shippedComponent),
+                            arch(rule, LessonFixtures.text(), LessonFixtures.body()).component(shippedComponent)
+                                    .build(),
+                            Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC)),
+                    "a retired upstream_pending lesson is never reinforced");
+
+            assertAll("the replacement upstream lesson",
+                    () -> assertNotEquals(firstId, second.lessonId(), "the new lesson carries another id"),
+                    () -> assertEquals(2, store.list().size(), "both lessons remain in the store"),
+                    () -> assertEquals(Status.RETIRED, stored(firstId).frontMatter().status(),
+                            "the first lesson stays retired"),
+                    () -> assertEquals(Status.UPSTREAM_PENDING, stored(second.lessonId()).frontMatter().status(),
+                            "the new lesson is upstream_pending"),
+                    () -> assertEquals(1, stored(second.lessonId()).frontMatter().recurrenceCount(),
+                            "the new lesson starts its recurrence at one"));
         }
 
         @Test

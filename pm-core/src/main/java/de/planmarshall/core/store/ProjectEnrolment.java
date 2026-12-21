@@ -107,67 +107,6 @@ SortedMap<String, String> buildEnvironment,
 @Nullable String sshAgentSocket,
 @Nullable ProjectMark mark) {
 
-    /**
-     * The enrolment without a recorded SSH agent socket.
-     *
-     * @param projectId see the canonical components
-     * @param projectRoot see the canonical components
-     * @param enrolledAt see the canonical components
-     * @param pilot see the canonical components
-     * @param containerEngine see the canonical components
-     * @param releasedAt see the canonical components
-     * @param wrappers see the canonical components
-     * @param hostTools see the canonical components
-     * @param build see the canonical components
-     * @param providers see the canonical components
-     * @param projectScripts see the canonical components
-     * @param languageServers see the canonical components
-     * @param commandBudgets see the canonical components
-     * @param writePaths see the canonical components
-     * @param buildEnvironment see the canonical components
-     */
-    public ProjectEnrolment(String projectId, String projectRoot, Instant enrolledAt, boolean pilot,
-            @Nullable ContainerEngine containerEngine, @Nullable Instant releasedAt, List<Wrapper> wrappers,
-            List<HostTool> hostTools, Build build, Map<Provider, ProviderVerification> providers,
-            SortedMap<String, ProjectScript> projectScripts, SortedMap<String, LanguageServer> languageServers,
-            SortedMap<String, Long> commandBudgets, List<String> writePaths,
-            SortedMap<String, String> buildEnvironment) {
-        this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
-                providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
-                buildEnvironment, null, null);
-    }
-
-    /**
-     * The enrolment without the egress members or a recorded SSH agent socket.
-     *
-     * @param projectId see the canonical components
-     * @param projectRoot see the canonical components
-     * @param enrolledAt see the canonical components
-     * @param pilot see the canonical components
-     * @param containerEngine see the canonical components
-     * @param releasedAt see the canonical components
-     * @param wrappers see the canonical components
-     * @param hostTools see the canonical components
-     * @param build see the canonical components
-     * @param providers see the canonical components
-     * @param projectScripts see the canonical components
-     * @param languageServers see the canonical components
-     * @param commandBudgets see the canonical components
-     * @param writePaths see the canonical components
-     * @param buildEnvironment see the canonical components
-     * @param sshAgentSocket see the canonical components
-     */
-    public ProjectEnrolment(String projectId, String projectRoot, Instant enrolledAt, boolean pilot,
-            @Nullable ContainerEngine containerEngine, @Nullable Instant releasedAt, List<Wrapper> wrappers,
-            List<HostTool> hostTools, Build build, Map<Provider, ProviderVerification> providers,
-            SortedMap<String, ProjectScript> projectScripts, SortedMap<String, LanguageServer> languageServers,
-            SortedMap<String, Long> commandBudgets, List<String> writePaths,
-            SortedMap<String, String> buildEnvironment, @Nullable String sshAgentSocket) {
-        this(projectId, projectRoot, enrolledAt, pilot, containerEngine, releasedAt, wrappers, hostTools, build,
-                providers, projectScripts, languageServers, commandBudgets, writePaths, List.of(), null, List.of(),
-                buildEnvironment, sshAgentSocket, null);
-    }
-
     /** The format version of an enrolment file that is read and written. */
     public static final int FORMAT_VERSION = 1;
 

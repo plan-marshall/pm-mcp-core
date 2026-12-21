@@ -8,15 +8,19 @@
  * the root of this repository.
  */
 /**
- * The engine logic behind the states of the unit {@code decision}: the interpretation of the operator's own words and
+ * The engine logic behind the states of the unit {@code decision} — the interpretation of the operator's own words and
  * its clarification bound, the read-back and the confirmation, <em>none fits</em> and <em>later</em>, and the answer to
- * a waiver request. The logic is pinned to the state ids of the state catalogue; the unit text and the assembly's
+ * a waiver request — and the engine logic of the adjudication unit {@code adjudicate.decisions}: the declaration
+ * availability check, the check and vote task plan, the blind vote facts and vote link, the decision rule and the
+ * adjudication record. The logic is pinned to the state ids of the state catalogue; the unit text and the assembly's
  * wiring are outside this module.
  * <p>
  * Specification:
  * <ul>
  * <li>{@code doc/specification/state-catalogue/16-decision.adoc}</li>
+ * <li>{@code doc/specification/state-catalogue/13-question-adjudication.adoc}</li>
  * <li>{@code doc/specification/model-work/06-envelopes-questions-deadlines.adoc}</li>
+ * <li>{@code doc/specification/model-work/10-decision-quorum.adoc}</li>
  * </ul>
  */
 @NullMarked

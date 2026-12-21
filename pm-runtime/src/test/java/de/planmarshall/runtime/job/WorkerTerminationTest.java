@@ -180,6 +180,8 @@ class WorkerTerminationTest {
                 .form(WorkerState.Form.FRESH)
                 .harness("claude")
                 .harnessVersion("1.5.0")
+                .profileSource(WorkerState.ProfileSource.RELEASE)
+                .profileDigest("sha256:" + digest)
                 .model("claude-sonnet-4")
                 .generationId(jobId)
                 .workdir(new WorkerState.Workdir(WorkerState.Workdir.Kind.PROJECT_CHECKOUT, null))

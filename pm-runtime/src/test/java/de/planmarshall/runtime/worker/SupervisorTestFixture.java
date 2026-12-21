@@ -259,7 +259,7 @@ final class SupervisorTestFixture {
         workdir = Files.createDirectories(base.resolve("worktree"));
         enrolment = new ProjectEnrolment(project, workdir.toString(), NOW, false, null, null, List.of(), List.of(),
                 ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
-                List.of(), new TreeMap<>());
+                List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
         profile = profile(withEndpoints);
     }
 

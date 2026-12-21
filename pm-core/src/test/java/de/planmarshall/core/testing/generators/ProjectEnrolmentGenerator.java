@@ -33,7 +33,8 @@ public final class ProjectEnrolmentGenerator implements TypedGenerator<ProjectEn
         var suffix = Generators.longs(100, Long.MAX_VALUE).next();
         return new ProjectEnrolment("project-" + suffix, "/tmp/generated-project-" + suffix, instant(),
                 Generators.booleans().next(), null, null, List.of(), List.of(), ProjectEnrolment.Build.defaults(),
-                Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(), new TreeMap<>());
+                Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(), List.of(), null, List.of(),
+                new TreeMap<>(), null, null);
     }
 
     @Override

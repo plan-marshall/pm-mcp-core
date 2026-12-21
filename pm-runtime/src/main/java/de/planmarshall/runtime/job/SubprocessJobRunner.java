@@ -54,6 +54,7 @@ import java.util.function.LongFunction;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.service.AuditEvent;
@@ -235,6 +236,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** The name of the {@code request} parameter in a null check. */
     private static final String ARG_REQUEST = "request";
+
+    /** The parameter name {@link #startSpeech(SpeechStart, ConsentGate.Decision)} reports for a missing decision. */
+    private static final String ARG_CONSENT = "consent";
 
     /** The name of the {@code jobId} parameter in a null check. */
     private static final String ARG_JOB_ID = "jobId";
@@ -616,7 +620,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             throw new IllegalArgumentException("A worker is launched by the supervisor with its worker block");
         }
         var budget = JobBudget.of(request);
-        var store = JobRecordStore.ofProject(base, request.request().projectId());
+        var store = request.scope().type() == JobRecord.Scope.Type.ENTRY
+                ? JobRecordStore.ofEntry(base, Objects.requireNonNull(request.scope().id(), "scope.id"))
+                : JobRecordStore.ofProject(base, request.request().projectId());
         // refuses a scope outside the project before anything is verified or written
         store.lockKey(request.scope());
         JobVerification verification;
@@ -1098,14 +1104,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * and recorded {@code refused}; nothing is launched.
      *
      * @param request the verified program, its arguments and the recording
+     * @param consent the decision read from the consent gate for the speech start
      * @return the started job, or the refusal of the verification
      * @throws UncheckedIOException if a record or the job-private directory cannot be written
      * @throws StoreRefusal         if a record of the machine store cannot be read
      */
     @SuppressWarnings("java:S1181") // A failed speech start removes its staged files before any failure is rethrown.
-    public JobRunner.StartResult startSpeech(SpeechStart request, boolean consented) {
+    public JobRunner.StartResult startSpeech(SpeechStart request, ConsentGate.Decision consent) {
         Objects.requireNonNull(request, ARG_REQUEST);
-        if (!consented) {
+        Objects.requireNonNull(consent, ARG_CONSENT);
+        if (!consent.runs()) {
             return new JobRunner.StartResult.Refused(CONSENT_REQUIRED);
         }
         var budget = SpeechBudget.of();
@@ -1170,14 +1178,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         // cui-rewrite:disable InvalidExceptionUsageRecipe
         catch (RuntimeException | Error failure) {
             // the caller never received the job id on a failed start, so the staged recording and log are removed here
-            SpeechLogs.scrub(base, store, first.jobId(), speechStderrFile(first.jobId()));
+            SpeechLogs.scrub(base, store, first.jobId(), confinementComposer.systemTemp());
             throw failure;
         }
-    }
-
-    /** Starts a speech job only with the operator's consent, as {@link #startProbe} does. */
-    public JobRunner.StartResult startSpeech(SpeechStart request) {
-        return startSpeech(request, false);
     }
 
     /** Writes the small wrapper of a speech job: the recording is a private file, stdout is the text, stderr errors. */
@@ -2268,7 +2271,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Runs the settlement of a running job's settled record; from here on no fallback settles the job again. */
     private void settle(RunningJob job, JobRecord settled) {
-        var egressHosts = job.egressHosts();
+        var egressHosts = job.closeEgressAndHosts();
         if (egressHosts != null) {
             settled = settled.withEgressHosts(egressHosts);
         }
@@ -2721,11 +2724,19 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             this.buildEgress = egress;
         }
 
-        /** @return the admitted hosts the running egress reports, or {@code null} for a job without one */
+        /**
+         * Closes the egress proxy and returns the admitted hosts after every in-flight handler has finished, so the
+         * settlement snapshots no destination late; {@code null} for a job without a proxy.
+         */
         @Nullable
-        List<String> egressHosts() {
+        List<String> closeEgressAndHosts() {
             var current = buildEgress;
-            return current == null ? null : current.admittedHosts();
+            if (current == null) {
+                return null;
+            }
+            buildEgress = null;
+            current.close();
+            return current.admittedHosts();
         }
 
         void closeEgress() {
@@ -2797,6 +2808,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             cancelDoorClosed = true;
             return cause.isDone() ? Optional.of(cause.join()) : Optional.empty();
         }
+    }
+
+    /**
+     * @return the system temporary directory the speech wrapper writes its stderr file to
+     */
+    public Path systemTemp() {
+        return confinementComposer.systemTemp();
     }
 
     /**

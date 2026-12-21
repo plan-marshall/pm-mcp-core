@@ -22,11 +22,13 @@ log behind.
 `local` is refused with the named reason code `local_transcription_unavailable` until `pm-exec` provides the network
 refusal (owed in `doc/plans/owed-outside.adoc`). `SpeechStart` carries the recording as bytes; `SubprocessJobRunner`
 stages the recording byte for byte in a private file of the job-private `cwd/`, writes a small wrapper that invokes the
-verified program with the fixed `-f` argument and redirects the program's stderr to a sidecar, so stdout alone is the
-transcript and an exit-zero run with empty stdout is not a success. `SpeechLogs.scrub` removes everything after the
-launch-report line on every path work on raw bytes, so a non-UTF-8 log or one without a newline is scrubbed too; the
-startup sequence sweeps speech logs a crashed runtime left. The failure reason carries only the closed reason code and
-the fate, never the program's output. `SpeechModelCheck` runs a real fixed WAV sample through the speech job as a probe
+verified program with the fixed `-f` argument and redirects the program's stderr to a file named
+`pm-mcp-speech-<id>.stderr` in the system temporary directory, so stdout alone is the transcript and an exit-zero run
+with empty stdout is not a success. `SpeechLogs.scrub` removes everything after the launch-report line of the job log
+on every path work on raw bytes, so a non-UTF-8 log or one without a newline is scrubbed too, and removes the stderr
+file in the system temporary directory and the job-private wrapper and recording; the startup sequence sweeps speech
+logs and their stderr files a crashed runtime left. The failure reason carries only the closed reason code and the
+fate, never the program's output. `SpeechModelCheck` runs a real fixed WAV sample through the speech job as a probe
 and enforces its time budget.
 
 == Alternatives Considered

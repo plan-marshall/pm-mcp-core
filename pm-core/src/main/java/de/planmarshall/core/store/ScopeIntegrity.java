@@ -16,9 +16,12 @@ import java.nio.file.LinkOption;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BiFunction;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockTransaction;
@@ -223,17 +226,63 @@ public class ScopeIntegrity {
      */
     public static List<Verification> rebaseline(LockTransaction transaction, JournalScope scope, String relativePath,
             AuditSink auditSink) {
+        return rebaselineExpected(transaction, scope, relativePath, auditSink, null, (write, current) -> null)
+                .orElseThrow(() -> new IllegalStateException("A re-baseline without an expected digest cannot be empty"));
+    }
+
+    /**
+     * Re-records the digest of one store only when the bytes read for its staging still have the digest the operator
+     * confirmed, through the journal of the scope, and owes one audit record in the same journaled transaction, called
+     * with the write transaction and the digest of the staged bytes so the record carries its own id and describes
+     * exactly the bytes it re-baselines. Returns empty and writes nothing when the store changed since the confirmed
+     * digest.
+     *
+     * @param transaction     a transaction that holds the key of the scope
+     * @param scope           the scope
+     * @param relativePath    the store, relative to the path base of the scope
+     * @param auditSink       where the records of the recovery and the transaction are handed over
+     * @param expectedCurrent the current digest the operator confirmed
+     * @param owed            the audit record to owe in the re-baseline transaction, called with the write transaction
+     *                        and the digest of the staged bytes, or returning {@code null} for none
+     * @return the {@link #verifyAll} of the scope after the re-baseline, or empty when the store no longer has
+     *         {@code expectedCurrent}; the {@link InvariantViolation} of the recovery alone if it could not roll a
+     *         journal forward, and then nothing was re-recorded
+     * @throws InternalFaultException   if the transaction does not hold the key of the scope; nothing was touched then
+     * @throws IllegalArgumentException if the store does not exist, or is no store a transaction of the scope writes;
+     *                                  nothing was journaled then
+     * @throws StoreRefusal             if the journal or the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException     if a file of the scope cannot be read or written
+     */
+    public static Optional<List<Verification>> rebaseline(LockTransaction transaction, JournalScope scope,
+            String relativePath, AuditSink auditSink, StoreDigest expectedCurrent,
+            BiFunction<ScopeTransaction, StoreDigest, @Nullable AuditEvent> owed) {
+        Objects.requireNonNull(expectedCurrent, "expectedCurrent");
+        Objects.requireNonNull(owed, "owed");
+        return rebaselineExpected(transaction, scope, relativePath, auditSink, expectedCurrent, owed);
+    }
+
+    private static Optional<List<Verification>> rebaselineExpected(LockTransaction transaction, JournalScope scope,
+            String relativePath, AuditSink auditSink, @Nullable StoreDigest expectedCurrent,
+            BiFunction<ScopeTransaction, StoreDigest, @Nullable AuditEvent> owed) {
         Objects.requireNonNull(scope, SCOPE);
         var store = scope.resolveWithoutLinks(relativePath);
         if (JournalRecovery.recover(transaction, scope, auditSink) instanceof InvariantViolation violation) {
-            return List.of(violation);
+            return Optional.of(List.of(violation));
         }
         var content = StoreSnapshot.read(store).content().orElseThrow(() -> new IllegalArgumentException(
                 "Store '%s' does not exist; there is no digest to re-record".formatted(relativePath)));
+        var current = StoreDigest.of(content);
+        if (expectedCurrent != null && !expectedCurrent.equals(current)) {
+            return Optional.empty();
+        }
         var write = ScopeTransaction.open(transaction, scope, auditSink, Clock.systemUTC());
         write.replace(relativePath, content);
+        var event = owed.apply(write, current);
+        if (event != null) {
+            write.owe(event);
+        }
         write.commit();
-        return verifyAll(transaction, scope, auditSink);
+        return Optional.of(verifyAll(transaction, scope, auditSink));
     }
 
     /** A sidecar entry reached through a symbolic link below the path base names no store of the scope. */

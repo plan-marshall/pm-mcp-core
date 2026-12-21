@@ -45,6 +45,7 @@
 |PM_RUNTIME-41 |Provider '%s' verified (%s check lines)
 |PM_RUNTIME-42 |Upstream server '%s' started as instance '%s' (pid %s)
 |PM_RUNTIME-43 |Upstream server instance '%s' ended (template '%s')
+|PM_RUNTIME-44 |Removed the body of retired lesson '%s' (%s)
 |===
 
 === WARN Level (100-199)
@@ -117,6 +118,7 @@
 |PM_RUNTIME-165 |The session id of the first job is no plain token (%s characters), the resume stays unmeasured
 |PM_RUNTIME-166 |Unenrolment could not mark the project store, its identity record is unreadable: %s
 |PM_RUNTIME-167 |The plan.hold_released report of scope '%s' could not be handed over: %s
+|PM_RUNTIME-168 |The decision.closed_elsewhere report of question '%s' could not be handed over: %s
 |===
 
 === ERROR Level (200-299)

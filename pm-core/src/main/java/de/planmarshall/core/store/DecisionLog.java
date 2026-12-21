@@ -38,7 +38,8 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
  * {@link ScopeTransaction}, which holds the lock of the scope. The scope-wide identifier {@code D-0001} is the next
  * value of the scope's {@code decision_id} counter, taken through {@link IdentifierCounters#allocate} in the same
  * transaction ({@link #allocateDecisionId(ScopeTransaction)}); a pending entry, which has no status and no counters,
- * takes the highest identifier its own log holds plus one. A {@code corrected} line names a decision the log holds and
+ * takes the highest identifier its own log holds or this transaction already allocated for it plus one, and reserves
+ * the result in the transaction. A {@code corrected} line names a decision the log holds and
  * carries no identifier of its own; {@code follows} names a decision the log holds. A log that holds a line refused
  * when read refuses every append (fail closed, as {@link QuestionLog} does).
  * <p>
@@ -209,10 +210,11 @@ public final class DecisionLog {
     /**
      * Allocates the next scope-wide decision identifier: the next value of the scope's {@code decision_id} counter for
      * a plan, epic or workspace scope, counted as a target of the caller's transaction through
-     * {@link IdentifierCounters#allocate}, or the highest identifier the entry's own log holds plus one for a pending
-     * entry. The highest identifier the scope's log holds, including a log copied into the transaction before the
-     * commit, repairs a lagging counter first. A transaction that is not committed leaves the counter unchanged and the
-     * same identifier is returned again.
+     * {@link IdentifierCounters#allocate}, or the highest identifier the entry's own log holds or this transaction
+     * already allocated for it plus one for a pending entry, reserved in the transaction. The highest identifier the
+     * scope's log holds, including a log copied into the transaction before the commit, repairs a lagging counter
+     * first. A transaction that is not committed leaves the counter unchanged and the same identifier is returned
+     * again; within one entry transaction, repeated allocations take consecutive identifiers.
      *
      * @param transaction an open transaction of this log's scope, opened by the caller's lock transaction
      * @return the decision identifier, {@code D-} and at least four digits
@@ -228,12 +230,16 @@ public final class DecisionLog {
                     .formatted(scope.pathBase(), lines.refused().getFirst().line()));
         }
         if (entry) {
-            var next = lines.highestDecisionNumber() + 1;
+            var reserved = transaction.decisionAllocations(storePath).stream().mapToLong(DecisionLog::decisionNumber)
+                    .max().orElse(0);
+            var next = Math.max(lines.highestDecisionNumber(), reserved) + 1;
             if (next > MAX_DECISION_NUMBER) {
                 throw new IllegalStateException(
                         "The decision log of %s has no decision id left".formatted(scope.pathBase()));
             }
-            return DECISION_ID_FORMAT.formatted(next);
+            var decisionId = DECISION_ID_FORMAT.formatted(next);
+            transaction.markDecisionAllocation(storePath, decisionId);
+            return decisionId;
         }
         var highest = lines.highestDecisionNumber();
         var store = new WorkflowStatusStore(transaction.scope());
@@ -347,11 +353,6 @@ public final class DecisionLog {
         if (number <= highest) {
             return Optional.of(new Refusal(
                     "The decision id '%s' is not after the highest decision id in the log".formatted(decisionId)));
-        }
-        if (entry) {
-            var expected = DECISION_ID_FORMAT.formatted(highest + 1);
-            return expected.equals(decisionId) ? Optional.empty() : Optional.of(new Refusal(
-                    "The decided decision id '%s' is not the next id '%s'".formatted(decisionId, expected)));
         }
         if (!transaction.isDecisionAllocationMarked(storePath, decisionId)) {
             return Optional.of(new Refusal(

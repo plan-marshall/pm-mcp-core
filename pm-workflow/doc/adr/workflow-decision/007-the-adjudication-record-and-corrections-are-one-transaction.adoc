@@ -1,0 +1,75 @@
+= ADR 007: The Adjudication Record and Its Corrections Are One Transaction
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+The adjudication of a question set writes one decision-log record per question of the set (decision point
+`question.adjudicate`) and one `adjudicated` line on each question record (Model Work § Record, Delivery & Audit; §
+Question Decisions & Quorum; `PM-WF-19`). A decided set closes every question `answered` with `channel: quorum`,
+appends a `quorum` intent amendment where the answer changes the plan's intent, and appends a `corrected` line of cause
+`answered_differently` or `reverted` where a decision changed in the ways the specification names. These are records of
+one decision and must not survive a rollback separately.
+
+== Decision
+
+`AdjudicationRecord.write(transaction, scope, request, clock)` stages all records in the caller's transaction through
+the existing writers:
+
+* `DecisionLog.allocateDecisionId` allocates one identifier per question and `DecisionLog.append` appends the batch of
+  `question.adjudicate` records and corrections in one block; each record carries the outcome (`agreement` or the
+  escalation reason), the declared score and agreeing votes against the listed roles and each vote's confidence as
+  measurements with the declaration source (`unit` with its digest or `compiled`), the `PLAN-CL-36` declaration digest
+  for a quorum declaration, the evidence, and every vote (`DecisionVote`) of that question with its role, harness,
+  model, task identity, outcome, branch key, confidence and rationale;
+* `QuestionLog.append` appends the `adjudicated` lines naming the records and, for a decided set, the answered lines of
+  `channel: quorum`;
+* a decided question that changes the plan's intent appends an amendment of source `quorum` through
+  `AmendmentAppender` (the one writer; this package builds none) in the same transaction, and its answered line names
+  the amendment;
+* a revisiting decided question whose choice differs from the revisited record's `choice` adds a `corrected` line of
+  cause `answered_differently`; a later `question.adjudicate` on the same question that takes another choice adds one
+  of cause `reverted` naming the earlier decision; both compare the full answered choice from the question log where
+  that line exists, so a value or set differing only after the decision record's 64-code-point `choice` bound is still
+  detected;
+* an escalation of the check without votes is a `server_rule` decider with rule `adjudicate.check`; an escalation
+  after votes is a `quorum` decider carrying the votes. An escalated set writes its records and `adjudicated` lines
+  only, leaving the questions open for delivery to the operator.
+* a set at a revision above 1, adjudicated again after the operator answered _none fits_, is advisory: its record
+  keeps the rule result and the votes in the decision log for the operator's support display, while no answered line,
+  `quorum` amendment or correction is staged, so the question stays open for the operator.
+* duplicate `questionId` values in the request are refused before any log is read or staged;
+
+Every deterministic refusal is decided from the reads of the question and decision logs and the status document before
+anything is staged; a rolled-back transaction leaves no line, counter or amendment.
+
+== Alternatives Considered
+
+Writing the records in separate transactions was rejected: a decided set's decision record, its `adjudicated` and
+`answered` lines and its amendment are one decision, and a crash between them would leave a half-closed set.
+Introducing a second amendment writer or a support type was rejected: `AmendmentAppender` and the shipped
+`DecisionSupport`/`DecisionVote` are the one writers and types (`PLAN-CL-32`, `PLAN-CL-33`, `#850`). Passing the
+support instead of the votes to the operator listing was rejected: the support is a read derivation from the logged
+votes (`runtime-question/006`, amended).
+
+== Consequences
+
+`AdjudicationRecordTest` proves one record per question with its own votes and the measured score, the rollback leaving
+no line, counter or amendment, the `adjudicated` line, the `quorum` amendment source, both corrections, the duplicate
+request refusal, the advisory second revision, and the escalated set delivered whole; `OpenDecisionsTest` proves the
+support per option derived from the logged votes and its clearing by a later record without votes; the engine code
+keeps `DecisionLog` and `QuestionLog` as the only writers. `PLAN-CL-38` reads the corrections and calibration
+measurements from these records.
+
+== Source
+
+`PLAN-CL-37` deliverable 5; `doc/specification/model-work/10-decision-quorum.adoc` § Decision Rule, § Record, Delivery &
+Audit; `doc/specification/model-work/11-decision-records.adoc` § Question Decisions & Quorum, § Corrections;
+`doc/specification/store-schemas/18-decision-records.adoc` § Decision-Log Record.

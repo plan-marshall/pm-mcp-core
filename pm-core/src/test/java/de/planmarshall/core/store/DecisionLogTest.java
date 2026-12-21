@@ -309,6 +309,33 @@ class DecisionLogTest {
     }
 
     @Test
+    @DisplayName("two entry allocations in one transaction take distinct consecutive ids and append together")
+    void entryBatchAllocatesDistinctIds() throws Exception {
+        var entry = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+        var entryLog = DecisionLog.ofEntry(workspace, entry);
+        Files.createDirectories(entryLog.store().getParent());
+
+        String firstId;
+        String secondId;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            var write = ScopeTransaction.open(transaction, workspace, audit, CLOCK);
+            firstId = entryLog.allocateDecisionId(write);
+            secondId = entryLog.allocateDecisionId(write);
+            assertEquals(Optional.empty(), entryLog.append(write,
+                            List.of(decided(firstId, null), decided(secondId, null))),
+                    "both entry decisions should append in one batch");
+            write.commit();
+        }
+
+        assertAll("Two entry allocations stay distinct",
+                () -> assertEquals("D-0001", firstId, "the first entry allocation takes the first id"),
+                () -> assertEquals("D-0002", secondId, "the second allocation reserves the next id"),
+                () -> assertEquals(List.of(decided("D-0001", null), decided("D-0002", null)),
+                        entryLog.read().records(), "the entry log holds both decisions"));
+    }
+
+    @Test
     @DisplayName("a corrected line naming a decision the log does not hold is refused, and nothing is appended")
     void correctedNamesHeldDecision() throws Exception {
         writeStatus(plan, statusFor(plan));

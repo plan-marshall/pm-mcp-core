@@ -556,6 +556,19 @@ public final class RuntimeLogMessages {
                 .identifier(43)
                 .template("Upstream server instance '%s' ended (template '%s')")
                 .build();
+
+        /**
+         * Logged when the periodic sweep removes the body of a retired lesson after
+         * {@code retention.retired_lesson_bodies_days}, keeping its front matter and its file; names the lesson and the
+         * positive evidence the selection rested on (its recorded retirement).
+         * <p>
+         * The component is {@code RetiredLessonBodiesSweep}.
+         */
+        public static final LogRecord RETIRED_LESSON_BODY_REMOVED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(44)
+                .template("Removed the body of retired lesson '%s' (%s)")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1468,6 +1481,19 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(167)
                 .template("The plan.hold_released report of scope '%s' could not be handed over: %s")
+                .build();
+
+        /**
+         * Logged when handing a {@code decision.closed_elsewhere} report of an accepted answer to the report sink
+         * failed, with the question id and the failure; one failure does not stop the reports of the answer's other
+         * questions, and the closing itself is already committed in the stores.
+         * <p>
+         * The component is {@code DecisionAnswerEndpoint}.
+         */
+        public static final LogRecord DECISION_CLOSING_REPORT_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(168)
+                .template("The decision.closed_elsewhere report of question '%s' could not be handed over: %s")
                 .build();
     }
 

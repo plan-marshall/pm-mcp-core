@@ -21,12 +21,18 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.QualificationCheck.Code;
 import de.planmarshall.core.store.QualificationSettings;
@@ -163,6 +169,92 @@ class QualificationCheckTest {
                 () -> assertFalse(verdict.qualified(), "a role without a topic cannot qualify"),
                 () -> assertEquals(List.of(Code.NO_TOPICS), codes(verdict),
                         "the verdict names the absent topics"));
+    }
+
+    private static Stream<Arguments> kitItemVerdicts() {
+        return Stream.of(
+                Arguments.of("complete record", true, Set.of()),
+                Arguments.of("missing topic", false, Set.of(Code.MISSING_TOPIC)),
+                Arguments.of("below level", false, Set.of(Code.BELOW_AGREEMENT_LEVEL)),
+                Arguments.of("below baseline", false, Set.of(Code.BELOW_CONSTANT_BASELINE)));
+    }
+
+    private static QualificationRecord kitItemRecord(String scenario) {
+        var qualifying = BigDecimal.valueOf(Generators.integers(85, 90).next());
+        var belowLevel = BigDecimal.valueOf(Generators.integers(QualificationCheck.MARGIN, 79).next());
+        return switch (scenario) {
+            case "complete record" -> QualificationFixtures.qualification(
+                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, qualifying));
+            case "missing topic" -> QualificationFixtures.qualification(Map.of(Topic.OWN, qualifying));
+            case "below level" -> QualificationFixtures.qualification(
+                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, belowLevel));
+            case "below baseline" -> {
+                var baseline = BigDecimal.valueOf(Generators.integers(71, 88).next());
+                var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+                yield QualificationFixtures.recordWithBaseline(
+                        Map.of(Topic.OWN, baseline.add(margin),
+                                Topic.KIT_ITEM, baseline.add(margin).subtract(BigDecimal.ONE)),
+                        baseline);
+            }
+            default -> throw new IllegalArgumentException("unknown scenario: " + scenario);
+        };
+    }
+
+    @ParameterizedTest
+    @MethodSource("kitItemVerdicts")
+    @DisplayName("the kit-item topic is required and judged like every other topic")
+    void kitItemTopicIsRequiredAndJudged(String scenario, boolean qualified, Set<Code> expectedCodes) {
+        var qualification = kitItemRecord(scenario);
+        var verdict = check(new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM))).check(
+                QualificationFixtures.ROLE, qualification, QualificationFixtures.DIGEST,
+                QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertEquals(qualified, verdict.qualified(), scenario + " qualification"),
+                () -> assertEquals(expectedCodes, Set.copyOf(codes(verdict)), scenario + " reason codes"));
+    }
+
+    @Test
+    @DisplayName("the kit-item topic is judged by the compiled margin of ten points")
+    void kitItemTopicHonoursTheMargin() {
+        var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
+        var baseline = BigDecimal.valueOf(Generators.integers(70, 88).next());
+        var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+        var ownAgreement = baseline.add(margin).add(BigDecimal.ONE);
+        var kitAgreement = baseline.add(margin);
+        var atMargin = QualificationFixtures.recordWithBaseline(
+                Map.of(Topic.OWN, ownAgreement, Topic.KIT_ITEM, kitAgreement), baseline);
+        var belowMargin = QualificationFixtures.recordWithBaseline(
+                Map.of(Topic.OWN, ownAgreement, Topic.KIT_ITEM, kitAgreement), baseline.add(BigDecimal.ONE));
+
+        var atMarginVerdict = check(topics).check(QualificationFixtures.ROLE, atMargin,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+        var belowMarginVerdict = check(topics).check(QualificationFixtures.ROLE, belowMargin,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertTrue(atMarginVerdict.qualified(), "exactly ten above baseline qualifies"),
+                () -> assertEquals(List.of(Code.BELOW_CONSTANT_BASELINE), codes(belowMarginVerdict),
+                        "one point short of the margin is refused"));
+    }
+
+    @Test
+    @DisplayName("a role with only kit-item items cannot qualify")
+    void kitItemOnlyRoleCannotQualify() {
+        var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var topics = RoleTopics.of(QualificationFixtures.ROLE, RoleClass.ZERO_TOOL,
+                List.of(QualificationFixtures.item(kitItem, QualificationFixtures.ROLE, "clean").build()));
+        var qualification = QualificationFixtures.qualification(
+                Map.of(Topic.KIT_ITEM, BigDecimal.valueOf(Generators.integers(80, 100).next())));
+
+        var verdict = new QualificationCheck(topics, QualificationFixtures.corpus(),
+                QualificationFixtures.settings()).check(QualificationFixtures.ROLE, qualification,
+                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+
+        assertAll(
+                () -> assertFalse(verdict.qualified(), "kit-item alone qualifies no form"),
+                () -> assertEquals(List.of(Code.NO_TOPICS), codes(verdict),
+                        "the role has no corpus topic without own items"));
     }
 
     @Test

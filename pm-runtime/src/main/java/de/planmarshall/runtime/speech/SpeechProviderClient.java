@@ -12,15 +12,22 @@ package de.planmarshall.runtime.speech;
 import de.cuioss.http.client.handler.HttpHandler;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -59,6 +66,24 @@ public final class SpeechProviderClient {
 
     /** The largest response body read from the provider, in bytes. */
     public static final int MAX_RESPONSE_BYTES = 1_048_576;
+
+    /** The reason code of a provider call that exceeded its one total deadline. */
+    public static final String PROVIDER_TIMEOUT = "provider_timeout";
+
+    private final Duration deadline;
+
+    /** Creates the client with the one total deadline of {@value #READ_TIMEOUT_SECONDS} seconds. */
+    public SpeechProviderClient() {
+        this(Duration.ofSeconds(READ_TIMEOUT_SECONDS));
+    }
+
+    SpeechProviderClient(Duration deadline) {
+        Objects.requireNonNull(deadline, "deadline");
+        if (deadline.isZero() || deadline.isNegative()) {
+            throw new IllegalArgumentException("The provider deadline is positive: " + deadline);
+        }
+        this.deadline = deadline;
+    }
 
     /**
      * Enables or disables the named test seam of cleartext loopback HTTP; production code never calls it.
@@ -163,8 +188,8 @@ public final class SpeechProviderClient {
     /**
      * The call was refused or the provider failed, with its reason.
      *
-     * @param reasonCode the reason code, {@code invalid_arguments}, {@code transcription_not_allowed} or
-     *                   {@code transcription_failed}
+     * @param reasonCode the reason code, {@code invalid_arguments}, {@code transcription_not_allowed},
+     *                   {@code transcription_failed} or {@code provider_timeout}
      * @param detail     the reason in prose, never the recording or the text
      * @since 0.1
      */
@@ -203,12 +228,13 @@ public final class SpeechProviderClient {
         var uri = transcriptionUri(parsed.get());
         var boundary = "pm-mcp-" + UUID.randomUUID().toString().replace("-", "");
         var loopbackCleartext = "http".equalsIgnoreCase(uri.getScheme());
+        var started = System.nanoTime();
         try (var handler = HttpHandler.builder().uri(uri)
                      .connectionTimeoutSeconds(CONNECT_TIMEOUT_SECONDS)
                      .readTimeoutSeconds(READ_TIMEOUT_SECONDS)
                      .allowInsecureHttp(loopbackCleartext).build()) {
             var request = handler.requestBuilder().uri(uri)
-                    .timeout(Duration.ofSeconds(READ_TIMEOUT_SECONDS))
+                    .timeout(remaining(started))
                     .header("Content-Type", "multipart/form-data; boundary=" + boundary);
             if (call.credential() != null) {
                 request.header("Authorization", "Bearer " + call.credential());
@@ -217,7 +243,7 @@ public final class SpeechProviderClient {
             var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
             byte[] body;
             try (var stream = answer.body()) {
-                body = stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                body = readBody(stream, started);
             }
             if (answer.statusCode() < 200 || answer.statusCode() > 299) {
                 return new Refused(TRANSCRIPTION_FAILED,
@@ -227,13 +253,72 @@ public final class SpeechProviderClient {
                 return new Refused(TRANSCRIPTION_FAILED, "the provider answer is larger than the response cap");
             }
             return parseText(new String(body, StandardCharsets.UTF_8));
+        } catch (ProviderTimeout | HttpTimeoutException _) {
+            return timedOut();
         } catch (IOException | IllegalArgumentException | IllegalStateException e) {
+            if (Duration.ofNanos(System.nanoTime() - started).compareTo(deadline) >= 0) {
+                return timedOut();
+            }
             return new Refused(TRANSCRIPTION_FAILED,
                     "the provider could not be reached: " + e.getClass().getSimpleName());
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return new Refused(TRANSCRIPTION_FAILED, "the provider call was interrupted");
         }
+    }
+
+    private Refused timedOut() {
+        return new Refused(PROVIDER_TIMEOUT,
+                "the provider did not answer within %d seconds".formatted(deadline.toSeconds()));
+    }
+
+    private Duration remaining(long started) throws ProviderTimeout {
+        var left = deadline.minusNanos(System.nanoTime() - started);
+        if (left.isZero() || left.isNegative()) {
+            throw new ProviderTimeout();
+        }
+        return left;
+    }
+
+    private byte[] readBody(InputStream stream, long started) throws IOException, InterruptedException {
+        var left = remaining(started);
+        var executor = Executors.newSingleThreadExecutor(task -> {
+            var thread = new Thread(task, "speech-provider-body");
+            thread.setDaemon(true);
+            return thread;
+        });
+        try (executor) {
+            try {
+                var future = executor.submit(() -> {
+                    try {
+                        return stream.readNBytes(MAX_RESPONSE_BYTES + 1);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                });
+                try {
+                    return future.get(left.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (TimeoutException _) {
+                    future.cancel(true);
+                    throw new ProviderTimeout();
+                } catch (ExecutionException e) {
+                    if (e.getCause() instanceof UncheckedIOException unchecked) {
+                        throw unchecked.getCause();
+                    }
+                    if (e.getCause() instanceof IOException io) {
+                        throw io;
+                    }
+                    throw new IOException(e.getCause());
+                }
+            } finally {
+                stream.close();
+            }
+        }
+    }
+
+    /** The deadline of one total provider call expired. */
+    private static final class ProviderTimeout extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     private static boolean consentCovers(ProviderCall call, Collection<Consent> remembered) {

@@ -1,0 +1,70 @@
+= ADR workflow-model 004: Qualification in the machine scope
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+A task that runs where no project exists — the screener of a kit intake started from the machine's settings — looks
+its qualification record up in the set of the role's artifact alone, never in a project set, and reads the levels
+`qualification.agreement_level` and `qualification.allowed_gap` from `machine-config.json` `project_defaults.qualification`
+and otherwise the compiled defaults `80` and `5` (`model-work/01-roles-and-configuration.adoc#qualification-records`,
+*In the machine scope*).
+
+`RecordedQualification` reads the project set first and the project's `local-config.json` at every check. The model
+caller took one `QualificationLookup`, and `ModelJob` carried only a `@Nullable String scopeId` whose null means the
+workspace scope of a project; the machine scope, which has no project, could not be told apart from the workspace. The
+task scope of this codebase is `QueueTaskRecord.Scope`, whose `ScopeType.MACHINE` is "the machine scope, which has no
+project".
+
+== Decision
+
+`ModelJob` and the `ModelQueue` records carry the task's own `QueueTaskRecord.Scope` (`PLAN`, `EPIC`, `WORKSPACE` or
+`MACHINE`). `ModelCaller` takes the project lookup and the machine lookup and picks between them from
+`job.scope().type()`: `ScopeType.MACHINE` uses `MachineQualification`, every other scope keeps `RecordedQualification`.
+The scope is read from the task's own scope; there is no machine-scope flag a caller passes.
+
+`MachineQualification` implements `QualificationLookup` over the records of the artifact's set alone and the document
+`machine-config.json`. It reads and validates the configuration at every call, before the record lookup: the levels
+`project_defaults.qualification.agreement_level` and `.allowed_gap`, each falling back to its compiled default when
+absent. An absent `machine-config.json` falls back to both compiled defaults; a present one that is malformed, declares
+another `format_version`, lacks a required member, carries a value outside `0` to `100`, or declares an undeclared
+member of the qualification block, is a `StoreRefusal` and never a silent default. The required top-level members are
+checked against the machine schema's bounds (`revision` at least `0`, `max_build_slots` in `1` to `16`,
+`lsp_idle_timeout_seconds` at least `60`), and the document is parsed with the store's JSON factory without the profile
+document's size bound, so a valid configuration the machine store accepts is read here too. A record the strict codec
+refuses counts as no valid record (ADR `core-role/002`). `RecordedQualification` and the project scopes' behavior are
+unchanged.
+
+== Alternatives Considered
+
+* *A `machineScope` boolean parameter on `QualificationLookup`.* Rejected: the scope is a property of the task, and a
+  caller-supplied flag can disagree with it; the task's own `QueueTaskRecord.Scope` decides.
+* *Treat a null `scopeId` as the machine scope.* Rejected: the workspace scope carries no scope id either, and a
+  workspace task belongs to a project and keeps the project's levels and project-set-first lookup.
+* *A machine form inside `RecordedQualification`.* Rejected: its records source is already composed project-first and
+  cannot be reduced to the artifact set alone; a separate implementation keeps the artifact-only lookup explicit.
+* *Read the machine configuration through `pm-runtime`'s `MachineConfigurationStore`.* Rejected: `pm-workflow` may not
+  depend on `pm-runtime`; `MachineQualification` parses the two levels of the document itself and refuses what it
+  cannot read.
+
+== Consequences
+
+* The assembly wires both lookups into `ModelCaller` and builds the task's `QueueTaskRecord.Scope`; a machine-scope task
+  whose role is unqualified closes with `role_unqualified` and its state takes the conservative fallback, as a project
+  task does, so `kit-intake.screen` can route it (the unit text is owed outside). A requalification workflow that
+  refreshes the machine-scope record in the set of the role's artifact is owed outside as well: the documented project
+  grading writes only the project set, which machine intake does not read (`doc/plans/owed-outside.adoc`).
+* `MachineQualificationTest` pins the artifact-only lookup, the per-key fallback, the absent and unreadable machine
+  configuration, and the refused record; `ModelCallerTest` pins the scope decision and the unqualified closure.
+
+== Source
+
+Plan `PLAN-KIT-04` (`PLAN-KIT-04-kit-model-work.md`), deliverable 2; `model-work/01-roles-and-configuration.adoc`
+§ Qualification Records (*In the machine scope*); `pm-core/doc/adr/core-role/002-two-digests-over-the-effective-values.adoc`.

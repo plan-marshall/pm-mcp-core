@@ -128,20 +128,15 @@ public final class LaunchComposer {
 
     /**
      * The {@code worker} block a refused launch is recorded with: the values the runtime knows before the refusal, an
-     * empty prompt digest and no connection. The job record requires the block for the kind {@code llm} on every fate.
+     * empty prompt digest and no connection, naming the profile source and endpoints of the effective profile. The job
+     * record requires the block for the kind {@code llm} on every fate.
      *
-     * @param role         the effective role of the refused launch
-     * @param generationId the generation the launch would have had
-     * @param now          the instant of the refusal
+     * @param role          the effective role of the refused launch
+     * @param generationId  the generation the launch would have had
+     * @param now           the instant of the refusal
+     * @param profileSource the catalogue level the effective harness profile came from
+     * @param endpoints     the admitted endpoints of the effective harness profile
      * @return the worker block
-     */
-    public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now) {
-        return refusalBlock(role, generationId, now, "release", List.of());
-    }
-
-    /**
-     * The {@code worker} block a refused launch is recorded with, naming the profile source and endpoints of the
-     * effective profile.
      */
     public static JsonNode refusalBlock(EffectiveRole role, String generationId, Instant now, String profileSource,
             List<String> endpoints) {

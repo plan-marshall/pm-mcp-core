@@ -116,8 +116,11 @@ class SpeechModelCheckTest {
         Files.createSymbolicLink(link, real);
 
         assertAll("a symlinked install is refused at find and digest",
-                () -> assertInstanceOf(SpeechModelCheck.NotFound.class,
-                        SpeechModelCheck.findOn(link.getParent().toString()), "the symlink is not found"),
+                () -> {
+                    var refused = assertInstanceOf(SpeechModelCheck.Refused.class,
+                            SpeechModelCheck.findOn(link.getParent().toString()), "the symlink is refused");
+                    assertTrue(refused.reason().contains("symbolic link"), "the refusal names the symbolic link");
+                },
                 () -> assertThrows(IllegalArgumentException.class, () -> SpeechModelCheck.digest(link),
                         "the symlink is not digested"));
     }

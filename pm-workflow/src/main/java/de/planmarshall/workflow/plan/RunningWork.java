@@ -17,10 +17,10 @@ import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.core.service.NeedsOperator;
+import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.WorkflowStatus;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Running work of the enrolled projects (Runtime &amp; Interaction Model § The Overview Resource and Its Events): the
@@ -28,8 +28,10 @@ import org.jspecify.annotations.Nullable;
  * {@code needs_operator} and tokens so far), its running epics and the in-flight short landings of the three kinds
  * ({@code git.land-removal}, {@code git.land-unit}, {@code git.land-setup}). A project with nothing running is absent.
  * <p>
- * The order is: what needs the operator first, then the newest started by {@code created_at}; projects by the start of
- * their oldest active work. Nothing is stored; every value is derived on read.
+ * The order is: what needs the operator first, then the newest started by {@code created_at}; projects by
+ * {@code oldestActiveAt} descending (newest oldest-active-work start first) after what needs the operator, landings by
+ * {@code startedAt} descending; a null activity is refused, never defaulted to running. Nothing is stored; every value
+ * is derived on read from the facts and from {@link InFlightLandingStatePort}.
  *
  * @since 0.1
  */
@@ -44,7 +46,7 @@ public final class RunningWork {
      * @param title          the plan's title
      * @param phase          the plan's phase
      * @param state          the plan's state
-     * @param activity       the plan's activity; {@code null} for an ended plan
+     * @param activity       the plan's activity; never {@code null} for a running plan
      * @param needsOperator  the plan's {@code needs_operator} summary
      * @param tokens         the plan's tokens so far
      * @param createdAt      when the plan was created
@@ -53,7 +55,7 @@ public final class RunningWork {
      */
     @Builder
     public record PlanFacts(String planId, String title, String phase, String state,
-    WorkflowStatus.@Nullable Activity activity, NeedsOperator.Summary needsOperator, PlanTokens tokens,
+    WorkflowStatus.Activity activity, NeedsOperator.Summary needsOperator, PlanTokens tokens,
     Instant createdAt, Instant phaseEnteredAt) {
 
         /** @throws NullPointerException if a required component is {@code null} */
@@ -62,6 +64,7 @@ public final class RunningWork {
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(state, "state");
+            Objects.requireNonNull(activity, "activity");
             Objects.requireNonNull(needsOperator, NEEDS_OPERATOR);
             Objects.requireNonNull(tokens, "tokens");
             Objects.requireNonNull(createdAt, "createdAt");
@@ -105,13 +108,12 @@ public final class RunningWork {
      * @param displayName   the project's display name
      * @param plans         the project's active plans
      * @param epics         the project's active epics
-     * @param landings      the project's in-flight short landings
      * @param needsOperator the project's {@code needs_operator} summary
      * @since 0.1
      */
     @Builder
     public record ProjectFacts(String projectId, String displayName, List<PlanFacts> plans,
-    List<EpicFacts> epics, List<InFlightLanding> landings, NeedsOperator.Summary needsOperator) {
+    List<EpicFacts> epics, NeedsOperator.Summary needsOperator) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public ProjectFacts {
@@ -119,7 +121,6 @@ public final class RunningWork {
             Objects.requireNonNull(displayName, "displayName");
             plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
             epics = List.copyOf(Objects.requireNonNull(epics, "epics"));
-            landings = List.copyOf(Objects.requireNonNull(landings, "landings"));
             Objects.requireNonNull(needsOperator, NEEDS_OPERATOR);
         }
     }
@@ -181,37 +182,57 @@ public final class RunningWork {
     private RunningWork() {
     }
 
+    /** The reason code of a read of the in-flight landing port that failed. */
+    public static final String PORT_UNREADABLE = "in_flight_landing_unreadable";
+
+    /** The port read that failed, carrying the closed reason code and the port's failure as cause. */
+    public static final class PortRefused extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        PortRefused(RuntimeException cause) {
+            super(PORT_UNREADABLE, cause);
+        }
+
+        /** @return the closed reason code {@value #PORT_UNREADABLE} */
+        public String reasonCode() {
+            return PORT_UNREADABLE;
+        }
+    }
+
     /**
      * @param projects the facts read for the enrolled projects
+     * @param port     the in-flight landing state port the short landings are read from
      * @return the projects with running work, in the stable order
-     * @throws NullPointerException if the list or an entry is {@code null}
+     * @throws PortRefused             if the port read fails
+     * @throws NullPointerException    if the list, the port or an entry is {@code null}
      */
-    public static List<ProjectEntry> list(List<ProjectFacts> projects) {
+    public static List<ProjectEntry> list(List<ProjectFacts> projects, InFlightLandingStatePort port) {
         Objects.requireNonNull(projects, "projects");
+        Objects.requireNonNull(port, "port");
+        List<InFlightLanding> inFlight;
+        try {
+            inFlight = List.copyOf(port.inFlight());
+        }
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
+        catch (RuntimeException failure) {
+            throw new PortRefused(failure);
+        }
         var entries = new ArrayList<ProjectEntry>();
         for (var facts : projects) {
             Objects.requireNonNull(facts, "projects[]");
-            var plans = facts.plans().stream()
-                    .filter(PlanFacts::running)
-                    .sorted(Comparator.comparing((PlanFacts plan) -> plan.needsOperator().empty())
-                            .thenComparing(PlanFacts::createdAt, Comparator.reverseOrder())
-                            .thenComparing(PlanFacts::planId))
-                    .map(RunningWork::planEntry)
-                    .toList();
-            var epics = facts.epics().stream()
-                    .sorted(Comparator.comparing((EpicFacts epic) -> epic.needsOperator().empty())
-                            .thenComparing(EpicFacts::createdAt, Comparator.reverseOrder())
-                            .thenComparing(EpicFacts::epicId))
-                    .map(RunningWork::epicEntry)
-                    .toList();
-            var landings = facts.landings().stream()
+            var plans = activePlans(facts);
+            var epics = activeEpics(facts);
+            var landings = inFlight.stream()
                     .filter(landing -> landing.projectId().equals(facts.projectId()))
-                    .sorted(Comparator.comparing(InFlightLanding::kind).thenComparing(InFlightLanding::state))
+                    .sorted(Comparator.comparing(InFlightLanding::startedAt, Comparator.reverseOrder())
+                            .thenComparing(InFlightLanding::kind)
+                            .thenComparing(InFlightLanding::state))
                     .toList();
-            if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty() && facts.needsOperator().empty()) {
+            if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty()) {
                 continue;
             }
-            var oldest = oldestActiveAt(facts, plans, epics);
+            var oldest = oldestActiveAt(plans, epics, landings);
             entries.add(ProjectEntry.builder()
                     .projectId(facts.projectId())
                     .displayName(facts.displayName())
@@ -228,13 +249,32 @@ public final class RunningWork {
         return List.copyOf(entries);
     }
 
+    static List<PlanEntry> activePlans(ProjectFacts facts) {
+        return facts.plans().stream()
+                .filter(PlanFacts::running)
+                .sorted(Comparator.comparing((PlanFacts plan) -> plan.needsOperator().empty())
+                        .thenComparing(PlanFacts::createdAt, Comparator.reverseOrder())
+                        .thenComparing(PlanFacts::planId))
+                .map(RunningWork::planEntry)
+                .toList();
+    }
+
+    static List<EpicEntry> activeEpics(ProjectFacts facts) {
+        return facts.epics().stream()
+                .sorted(Comparator.comparing((EpicFacts epic) -> epic.needsOperator().empty())
+                        .thenComparing(EpicFacts::createdAt, Comparator.reverseOrder())
+                        .thenComparing(EpicFacts::epicId))
+                .map(RunningWork::epicEntry)
+                .toList();
+    }
+
     private static PlanEntry planEntry(PlanFacts plan) {
         return PlanEntry.builder()
                 .planId(plan.planId())
                 .title(plan.title())
                 .phase(plan.phase())
                 .state(plan.state())
-                .activity(Objects.requireNonNullElse(plan.activity(), WorkflowStatus.Activity.RUNNING))
+                .activity(plan.activity())
                 .needsOperator(plan.needsOperator())
                 .tokens(plan.tokens())
                 .createdAt(plan.createdAt())
@@ -253,13 +293,12 @@ public final class RunningWork {
                 .build();
     }
 
-    private static Instant oldestActiveAt(ProjectFacts facts, List<PlanEntry> plans, List<EpicEntry> epics) {
+    private static Instant oldestActiveAt(List<PlanEntry> plans, List<EpicEntry> epics,
+            List<InFlightLanding> landings) {
         var instants = new LinkedHashSet<Instant>();
         plans.forEach(plan -> instants.add(plan.createdAt()));
         epics.forEach(epic -> instants.add(epic.createdAt()));
-        facts.landings().stream()
-                .filter(landing -> landing.projectId().equals(facts.projectId()))
-                .forEach(landing -> instants.add(landing.startedAt()));
+        landings.forEach(landing -> instants.add(landing.startedAt()));
         return instants.stream().min(Comparator.naturalOrder()).orElse(Instant.EPOCH);
     }
 }

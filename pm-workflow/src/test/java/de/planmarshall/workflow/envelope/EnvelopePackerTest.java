@@ -90,6 +90,11 @@ class EnvelopePackerTest {
 
     private PlannedTaskSummary task(String moduleId, String roleName, long cost, Set<String> skills,
             List<String> dependsOn) {
+        return task(moduleId, roleName, cost, skills, Set.of(), dependsOn);
+    }
+
+    private PlannedTaskSummary task(String moduleId, String roleName, long cost, Set<String> skills,
+            Set<String> tools, List<String> dependsOn) {
         taskCounter++;
         return PlannedTaskSummary.builder()
                 // the task id follows the plan's TASK-NNN format
@@ -97,6 +102,7 @@ class EnvelopePackerTest {
                 .moduleId(moduleId)
                 .role(roleName)
                 .skillUris(skills)
+                .tools(tools)
                 .costSize(Generators.enumValues(CostSize.class).next())
                 .predictedCostTokens(cost)
                 .dependsOnTaskIds(dependsOn)
@@ -105,6 +111,10 @@ class EnvelopePackerTest {
 
     private PlannedTaskSummary task(String moduleId, String roleName, long cost) {
         return task(moduleId, roleName, cost, Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of());
+    }
+
+    private PlannedTaskSummary taskWithTools(Set<String> tools, long cost) {
+        return task(module, role, cost, Set.of(WorkflowGenerators.identifiers(3, 12).next()), tools, List.of());
     }
 
     private PlannedTaskSummary task(long cost) {
@@ -250,15 +260,119 @@ class EnvelopePackerTest {
         }
 
         @Test
-        @DisplayName("shares an envelope between tasks that differ in all but module and role")
+        @DisplayName("shares an envelope between tasks that differ in all but module, role and tools")
         void doesNotUseTheProfileAsASharingCriterion() {
             var first = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of());
             var second = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()), List.of(first.taskId()));
 
             var envelopes = pack(first, second);
 
-            assertEquals(1, envelopes.size(), "Only module and role decide the sharing");
+            assertEquals(1, envelopes.size(), "Only module, role and tools decide sharing");
             assertEquals(ids(first, second), envelopes.getFirst().taskIds(), "Both tasks share the envelope");
+        }
+    }
+
+    @Nested
+    @DisplayName("the shared tools set")
+    class SharedTools {
+
+        @Test
+        @DisplayName("two tasks with equal tool sets in another order share an envelope")
+        void equalSetsInAnyOrderShare() {
+            var firstTool = WorkflowGenerators.identifiers(3, 12).next();
+            var secondTool = otherThan(firstTool);
+            var first = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(firstTool, secondTool), List.of());
+            var second = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(secondTool, firstTool), List.of());
+
+            var envelopes = pack(first, second);
+
+            assertAll("The equal tool sets share an envelope",
+                    () -> assertEquals(1, envelopes.size(), "Equal sets in another order share"),
+                    () -> assertEquals(ids(first, second), envelopes.getFirst().taskIds(),
+                            "Both tasks share the envelope in order"),
+                    () -> assertEquals(Set.of(firstTool, secondTool), envelopes.getFirst().tools(),
+                            "The envelope carries the shared tools set"));
+        }
+
+        @Test
+        @DisplayName("closes the envelope when the next task carries another tools set")
+        void closesOnDifferentTools() {
+            var firstTool = WorkflowGenerators.identifiers(3, 12).next();
+            var secondTool = otherThan(firstTool);
+            var first = taskWithTools(Set.of(firstTool), regularCost());
+            var second = taskWithTools(Set.of(secondTool), regularCost());
+
+            var envelopes = pack(first, second);
+
+            assertAll("The envelopes split by the tools set",
+                    () -> assertEquals(2, envelopes.size(), "Another tools set closes the envelope"),
+                    () -> assertEquals(Set.of(firstTool), envelopes.get(0).tools(),
+                            "The first envelope keeps its tools"),
+                    () -> assertEquals(Set.of(secondTool), envelopes.get(1).tools(),
+                            "The second envelope carries its tools"));
+        }
+
+        @Test
+        @DisplayName("an empty tools set equals an empty one and differs from a non-empty one")
+        void emptyTools() {
+            var a = taskWithTools(Set.of(), regularCost());
+            var b = taskWithTools(Set.of(), regularCost());
+            var c = taskWithTools(Set.of(WorkflowGenerators.identifiers(3, 12).next()), regularCost());
+
+            var same = pack(a, b);
+            var differ = pack(a, c);
+
+            assertAll("The empty tools set",
+                    () -> assertEquals(1, same.size(), "Two empty sets share an envelope"),
+                    () -> assertEquals(Set.of(), same.getFirst().tools(), "The shared empty set is kept"),
+                    () -> assertEquals(2, differ.size(), "An empty set differs from a non-empty one"));
+        }
+
+        @Test
+        @DisplayName("keeps an over-budget task alone even with the same tools set")
+        void overBudgetTaskStaysAlone() {
+            var tools = Set.of(WorkflowGenerators.identifiers(3, 12).next());
+            var before = taskWithTools(tools, regularCost());
+            var huge = taskWithTools(tools, budget + Generators.longs(1, budget).next());
+            var after = taskWithTools(tools, regularCost());
+
+            var envelopes = pack(before, huge, after);
+
+            assertAll("The over-budget task sits alone",
+                    () -> assertEquals(3, envelopes.size(), "The budget still closes around the huge task"),
+                    () -> assertEquals(ids(huge), envelopes.get(1).taskIds(), "The huge task has its own envelope"),
+                    () -> assertEquals(tools, envelopes.get(1).tools(), "The lone envelope carries the tools"));
+        }
+
+        @Test
+        @DisplayName("keeps the input order, dependency order and envelope ids with tools")
+        void keepsOrderAndIds() {
+            var firstTool = WorkflowGenerators.identifiers(3, 12).next();
+            var secondTool = otherThan(firstTool);
+            var first = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(firstTool), List.of());
+            var second = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(firstTool), List.of(first.taskId()));
+            var third = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(secondTool), List.of(second.taskId()));
+            var fourth = task(module, role, regularCost(), Set.of(WorkflowGenerators.identifiers(3, 12).next()),
+                    Set.of(secondTool), List.of(third.taskId()));
+
+            var envelopes = pack(first, second, third, fourth);
+
+            assertAll("The envelopes keep order and ids",
+                    () -> assertEquals(List.of("envelope-1", "envelope-2"),
+                            envelopes.stream().map(PackedEnvelope::envelopeId).toList(),
+                            "The envelopes count up from one"),
+                    () -> assertEquals(ids(first, second), envelopes.get(0).taskIds(),
+                            "The first tools set keeps its slice"),
+                    () -> assertEquals(ids(third, fourth), envelopes.get(1).taskIds(),
+                            "The second tools set keeps its slice"),
+                    () -> assertEquals(ids(first, second, third, fourth),
+                            envelopes.stream().flatMap(envelope -> envelope.taskIds().stream()).toList(),
+                            "The concatenation keeps the input order"));
         }
     }
 
@@ -274,6 +388,7 @@ class EnvelopePackerTest {
                     .moduleId(module)
                     .role(role)
                     .skillUris(Set.of())
+                    .tools(Set.of())
                     .costSize(CostSize.S)
                     .predictedCostTokens(-1)
                     .dependsOnTaskIds(List.of());
@@ -286,19 +401,25 @@ class EnvelopePackerTest {
         }
 
         @Test
-        @DisplayName("names the skills and the dependencies of a missing collection")
+        @DisplayName("names the skills, tools and dependencies of a missing collection")
         void namesTheMissingCollections() {
             var withoutSkills = PlannedTaskSummary.builder()
-                    .taskId("TASK-001").moduleId(module).role(role).skillUris(null)
+                    .taskId("TASK-001").moduleId(module).role(role).skillUris(null).tools(Set.of())
+                    .costSize(CostSize.S).predictedCostTokens(1).dependsOnTaskIds(List.of());
+            var withoutTools = PlannedTaskSummary.builder()
+                    .taskId("TASK-001").moduleId(module).role(role).skillUris(Set.of()).tools(null)
                     .costSize(CostSize.S).predictedCostTokens(1).dependsOnTaskIds(List.of());
             var withoutDependencies = PlannedTaskSummary.builder()
-                    .taskId("TASK-001").moduleId(module).role(role).skillUris(Set.of())
+                    .taskId("TASK-001").moduleId(module).role(role).skillUris(Set.of()).tools(Set.of())
                     .costSize(CostSize.S).predictedCostTokens(1).dependsOnTaskIds(null);
 
             assertAll("A missing collection",
                     () -> assertEquals("skillUris", assertThrows(NullPointerException.class, withoutSkills::build,
                                     "Missing skills are refused").getMessage(),
                             "The refusal names the missing skills"),
+                    () -> assertEquals("tools", assertThrows(NullPointerException.class, withoutTools::build,
+                                    "Missing tools are refused").getMessage(),
+                            "The refusal names the missing tools"),
                     () -> assertEquals("dependsOnTaskIds",
                             assertThrows(NullPointerException.class, withoutDependencies::build,
                                     "Missing dependencies are refused").getMessage(),
@@ -309,7 +430,7 @@ class EnvelopePackerTest {
         @DisplayName("refuses a role that is no role name, without echoing it")
         void refusesARoleThatIsNoRoleName() {
             var builder = PlannedTaskSummary.builder()
-                    .taskId("TASK-001").moduleId(module).role(noRoleName()).skillUris(Set.of())
+                    .taskId("TASK-001").moduleId(module).role(noRoleName()).skillUris(Set.of()).tools(Set.of())
                     .costSize(CostSize.S).predictedCostTokens(1).dependsOnTaskIds(List.of());
 
             var refusal = assertThrows(IllegalArgumentException.class, builder::build,
@@ -374,6 +495,59 @@ class EnvelopePackerTest {
                             "The small task joined the preceding one"),
                     () -> assertEquals(ids(after), envelopes.get(1).taskIds(),
                             "The following envelope stays as it was"));
+        }
+
+        @Test
+        @DisplayName("does not merge a small envelope into a neighbour with another tools set")
+        void doesNotMergeAcrossTools() {
+            var firstTool = WorkflowGenerators.identifiers(3, 12).next();
+            var secondTool = otherThan(firstTool);
+            var full = taskWithTools(Set.of(firstTool), budget);
+            var small = taskWithTools(Set.of(secondTool), smallCost());
+
+            var envelopes = pack(full, small);
+
+            assertAll("The tools set blocks the merge",
+                    () -> assertEquals(2, envelopes.size(), "Different tools leave two envelopes"),
+                    () -> assertEquals(ids(small), envelopes.get(1).taskIds(), "The small task keeps its envelope"),
+                    () -> assertTrue(envelopes.get(1).belowMinimum(), "The lone small envelope is below minimum"));
+        }
+
+        @Test
+        @DisplayName("merges a small envelope into a following envelope with the same tools set")
+        void mergesIntoFollowingWithSameTools() {
+            var firstTool = WorkflowGenerators.identifiers(3, 12).next();
+            var secondTool = otherThan(firstTool);
+            var fullBefore = taskWithTools(Set.of(firstTool), budget);
+            var small = taskWithTools(Set.of(secondTool), smallCost());
+            var fullAfter = taskWithTools(Set.of(secondTool), budget);
+
+            var envelopes = pack(fullBefore, small, fullAfter);
+
+            assertAll("The small envelope joins the following same-tools envelope",
+                    () -> assertEquals(2, envelopes.size(), "One merge leaves two envelopes"),
+                    () -> assertEquals(ids(fullBefore), envelopes.get(0).taskIds(),
+                            "The first envelope stays as it was"),
+                    () -> assertEquals(ids(small, fullAfter), envelopes.get(1).taskIds(),
+                            "The small task led the following envelope"),
+                    () -> assertEquals(Set.of(secondTool), envelopes.get(1).tools(),
+                            "The merged envelope keeps the tools"));
+        }
+
+        @Test
+        @DisplayName("merges a small envelope into the preceding envelope with the same tools set")
+        void mergesIntoSameToolsPreceding() {
+            var tools = Set.of(WorkflowGenerators.identifiers(3, 12).next());
+            var fullBefore = taskWithTools(tools, budget);
+            var small = taskWithTools(tools, smallCost());
+            var fullAfter = taskWithTools(tools, budget);
+
+            var envelopes = pack(fullBefore, small, fullAfter);
+
+            assertAll("The small envelope joins the preceding same-tools envelope",
+                    () -> assertEquals(2, envelopes.size(), "One merge leaves two envelopes"),
+                    () -> assertEquals(ids(fullBefore, small), envelopes.get(0).taskIds(),
+                            "The small task joined the preceding one"));
         }
 
         @Test
@@ -467,6 +641,7 @@ class EnvelopePackerTest {
                     .role(noRoleName())
                     .taskIds(List.of())
                     .unionSkillUris(List.of())
+                    .tools(Set.of())
                     .totalPredictedCostTokens(MIN);
 
             var refusal = assertThrows(IllegalArgumentException.class, builder::build,
@@ -484,6 +659,7 @@ class EnvelopePackerTest {
                     .role(role)
                     .taskIds(List.of())
                     .unionSkillUris(List.of())
+                    .tools(Set.of())
                     .totalPredictedCostTokens(total)
                     .build();
         }

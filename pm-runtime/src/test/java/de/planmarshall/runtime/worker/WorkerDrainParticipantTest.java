@@ -18,10 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -164,6 +167,32 @@ class WorkerDrainParticipantTest {
                 () -> assertEquals(1, outcomes.size(), "a start must succeed after readmit"),
                 () -> assertInstanceOf(StartOutcome.Started.class, outcomes.getFirst(),
                         "the start must yield a worker"));
+    }
+
+    @Test
+    @DisplayName("closing the participant closes every egress proxy the supervisor holds")
+    void closeClosesEgressProxies() throws Exception {
+        fixture = new SupervisorTestFixture(base, true);
+        environment = fixture.environment(OPEN_GUARD, OPEN_GATE);
+        supervisor = new WorkerSupervisor(environment);
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var outcome = supervisor.start(List.of(fixture.freshRequest(role))).getFirst();
+        assertInstanceOf(StartOutcome.Started.class, outcome, "the worker with an endpoint starts");
+        var port = URI.create(fixture.starts.getFirst().egressProxy()).getPort();
+        try (var connected = new Socket("127.0.0.1", port)) {
+            assertTrue(connected.isConnected(), "the egress proxy listens before the close");
+        }
+        var participant = new WorkerDrainParticipant(supervisor,
+                new WorkerEnding(environment, () -> false, () -> {
+                }));
+
+        participant.close();
+
+        assertThrows(IOException.class, () -> {
+            try (var socket = new Socket("127.0.0.1", port)) {
+                assertTrue(socket.isConnected(), "the closed proxy refuses the connection");
+            }
+        }, "the drain close stops the generation's egress proxy");
     }
 
     @Test

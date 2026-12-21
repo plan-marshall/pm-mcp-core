@@ -13,19 +13,23 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The two topics of a role's corpus items (Model Work § Corpus Topics of a Role): the role's own items ({@code own}),
- * whose {@code role} field names the role, and the generic items ({@code generic}), whose {@code role} field is the
- * generic worker.
+ * The topics of a role's corpus items (Model Work § Corpus Topics of a Role): the role's own items ({@code own}),
+ * whose {@code role} field names the role, the generic items ({@code generic}), whose {@code role} field is the generic
+ * worker, and the prompt topic of the screener's kit items ({@code kit-item}), whose item names the prompt
+ * {@code kit-item}.
  *
  * @since 0.1
  */
 public enum Topic {
 
-    /** The items whose {@code role} field names the graded role. */
+    /** The items whose {@code role} field names the graded role and that name no kit prompt. */
     OWN("own"),
 
     /** The generic items every role of the classes {@code writer} and {@code read_only} shares. */
-    GENERIC("generic");
+    GENERIC("generic"),
+
+    /** The items of a {@code zero_tool} role whose own {@code topic} field names the prompt {@code kit-item}. */
+    KIT_ITEM("kit-item");
 
     private final String wireName;
 

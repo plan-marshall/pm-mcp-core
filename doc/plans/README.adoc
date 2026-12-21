@@ -386,9 +386,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 14
 
-|link:lesson-lifecycle.adoc[`lesson-lifecycle`]
+|`lesson-lifecycle`
 |The lesson store's remainder after PLAN-CL-67: the lesson maintenance submits, the retention sweeps, the operator acts on a lesson and the `stalled_lessons` population
-|`open`
+|`done`
 |nothing
 |Milestones 5 and 10
 
@@ -507,6 +507,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`done`
 |
 |
+
+|`kit-model-work`
+|The qualification work of the kit's intake and the envelope's `tools[]`: the role `kit-labeller` exempt from `Qualify`, the machine-scope qualification lookup on the artifact set alone and the machine's levels, the corpus topic `kit-item` on `Topic` and the qualification record schema, and the envelope that closes on a different `tools[]`; the role artifact, the server-fixed prompt, the `kit-item` corpus items and the intake units are owed outside to `plan-marshall-mcp`
+|`done`
+|nothing
+|Milestone 13
 
 |===
 

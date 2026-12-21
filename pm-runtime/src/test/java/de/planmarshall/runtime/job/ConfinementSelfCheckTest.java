@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,15 +79,23 @@ class ConfinementSelfCheckTest {
     }
 
     @Test
-    @DisplayName("the self-check budget is drawn under the fixed probe key probe:self-check")
-    void budgetDrawnUnderProbeKey() {
-        assertAll("the self-check budget names its probe key",
-                () -> assertEquals("probe:self-check", ConfinementSelfCheck.BUDGET_KEY,
-                        "the self-check uses the fixed probe key"),
-                () -> assertEquals("probe:self-check", ProbeBudget.selfCheck().key(),
-                        "the probe budget is keyed probe:self-check"),
-                () -> assertEquals(30L, ProbeBudget.selfCheck().seconds(),
-                        "the self-check budget is the fixed 30 seconds"));
+    @DisplayName("the self-check is killed when it outlives the configured budget")
+    void budgetIsEnforced(@TempDir Path temp) throws Exception {
+        var home = FakePmExec.installSelfCheck(temp.resolve("home"));
+        var launcherPath = new PmExecLauncher(home).launcher();
+        Files.writeString(launcherPath, "#!/bin/sh\nsleep 10\n");
+        Files.setPosixFilePermissions(launcherPath, PosixFilePermissions.fromString("rwx------"));
+        var runner = new ConfinementSelfCheck(new PmExecLauncher(home), Duration.ofMillis(150));
+        var run = temp.resolve("run");
+        var started = System.nanoTime();
+
+        var refused = assertThrows(IOException.class, () -> runner.run(run, JobConfinement.none(), ENVIRONMENT),
+                "a self-check over its budget fails the run");
+
+        assertAll("the self-check budget is enforced",
+                () -> assertTrue(refused.getMessage().contains("budget"), "the refusal names the budget"),
+                () -> assertTrue(Duration.ofNanos(System.nanoTime() - started).toMillis() < 5_000,
+                        "the run ends within the configured budget"));
     }
 
     @Test

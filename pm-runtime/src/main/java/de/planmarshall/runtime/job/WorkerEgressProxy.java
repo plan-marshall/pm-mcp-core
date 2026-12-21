@@ -21,6 +21,7 @@ import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -41,7 +42,8 @@ import de.planmarshall.core.service.AuditSink;
  * The egress proxy (PM-SEC-5): the runtime's HTTP {@code CONNECT} proxy on a loopback port, one per worker generation
  * and one per build or project-script job. It admits a tunnel only to a host and port of its allowlist (the harness
  * profile's {@code headless.endpoints} for a worker, the enrolment's {@code egress_hosts} for a build job) and refuses
- * every other destination; in record mode it admits every reachable destination and reports each admitted host.
+ * every other destination; in record mode it admits reachable destinations, reports each admitted host up to the
+ * recorded bound and refuses and audits a further distinct destination.
  * <p>
  * The proxy matches the requested host by name before it resolves anything (ASCII case-insensitive, one trailing dot
  * removed, an IP literal compared as an address), resolves an admitted name through the {@link Resolver} seam and
@@ -156,9 +158,12 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private final TunnelConnector connector;
     private final boolean recordMode;
     private final Consumer<String> admittedCallback;
+    private final Object admissionLock = new Object();
     private final Set<String> recordedAdmitted = ConcurrentHashMap.newKeySet();
+    private final Map<String, Integer> reservedAdmitted = new HashMap<>();
     private final ServerSocket server;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
+    private final Set<Thread> handlers = ConcurrentHashMap.newKeySet();
     private final AtomicLong refused = new AtomicLong();
     private final Map<String, AtomicLong> refusedByDestination = new ConcurrentHashMap<>();
 
@@ -244,7 +249,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     /**
-     * Starts a proxy for a build job, optionally in record mode, which admits every reachable destination and reports
+     * Starts a proxy for a build job, optionally in record mode, which admits reachable destinations and reports
      * each admitted {@code host:port} through {@code admitted}; the allowlist may be empty.
      *
      * @param generationId the job the proxy serves
@@ -341,7 +346,15 @@ public final class WorkerEgressProxy implements AutoCloseable {
             try {
                 var socket = server.accept();
                 open.add(socket);
-                Thread.startVirtualThread(() -> handle(socket));
+                var handler = Thread.ofVirtual().unstarted(() -> {
+                    try {
+                        handle(socket);
+                    } finally {
+                        handlers.remove(Thread.currentThread());
+                    }
+                });
+                handlers.add(handler);
+                handler.start();
             } catch (IOException _) {
                 if (!closed) {
                     // The listener cannot accept any more connections; nothing is left to serve
@@ -464,12 +477,41 @@ public final class WorkerEgressProxy implements AutoCloseable {
         }
     }
 
-    private boolean recordAdmitted(String key) {
-        synchronized (recordedAdmitted) {
-            if (recordedAdmitted.contains(key) || recordedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
+    private boolean reserveAdmitted(String key) {
+        synchronized (admissionLock) {
+            if (recordedAdmitted.contains(key)) {
+                return true;
+            }
+            if (reservedAdmitted.containsKey(key)) {
+                reservedAdmitted.merge(key, 1, Integer::sum);
+                return true;
+            }
+            if (recordedAdmitted.size() + reservedAdmitted.size() >= MAX_REFUSED_DESTINATIONS) {
                 return false;
             }
+            reservedAdmitted.put(key, 1);
+            return true;
+        }
+    }
+
+    private boolean recordAdmitted(String key) {
+        synchronized (admissionLock) {
+            reservedAdmitted.remove(key);
             return recordedAdmitted.add(key);
+        }
+    }
+
+    private void releaseAdmission(String key) {
+        synchronized (admissionLock) {
+            var count = reservedAdmitted.get(key);
+            if (count == null) {
+                return;
+            }
+            if (count <= 1) {
+                reservedAdmitted.remove(key);
+            } else {
+                reservedAdmitted.put(key, count - 1);
+            }
         }
     }
 
@@ -488,6 +530,15 @@ public final class WorkerEgressProxy implements AutoCloseable {
     }
 
     private void tunnel(Socket client, Destination destination, InetAddress address) throws IOException {
+        var key = recordMode ? recordKey(destination) : null;
+        var reserved = false;
+        if (recordMode) {
+            if (!reserveAdmitted(key)) {
+                refuse(client.getOutputStream(), key, RefusalReason.DESTINATION_NOT_ADMITTED);
+                return;
+            }
+            reserved = true;
+        }
         try (var remote = new Socket()) {
             open.add(remote);
             if (closed) {
@@ -496,9 +547,9 @@ public final class WorkerEgressProxy implements AutoCloseable {
             try {
                 connector.connect(remote, address, destination.port());
                 if (recordMode) {
-                    var key = (destination.host().contains(":") ? "[" + destination.host() + "]"
-                            : destination.host()) + ":" + destination.port();
-                    if (recordAdmitted(key)) {
+                    var newlyRecorded = recordAdmitted(key);
+                    reserved = false;
+                    if (newlyRecorded) {
                         admittedCallback.accept(key);
                     }
                 }
@@ -512,8 +563,16 @@ public final class WorkerEgressProxy implements AutoCloseable {
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
+            if (reserved) {
+                releaseAdmission(key);
+            }
             open.remove(client);
         }
+    }
+
+    private static String recordKey(Destination destination) {
+        return (destination.host().contains(":") ? "[" + destination.host() + "]" : destination.host()) + ":"
+                + destination.port();
     }
 
     private static void copy(Socket from, Socket to) {
@@ -582,6 +641,16 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 socket.close();
             } catch (IOException _) {
                 // already closed
+            }
+        }
+        for (var handler : List.copyOf(handlers)) {
+            if (handler == Thread.currentThread()) {
+                continue;
+            }
+            try {
+                handler.join();
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
             }
         }
         open.clear();

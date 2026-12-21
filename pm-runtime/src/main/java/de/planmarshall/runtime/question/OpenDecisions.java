@@ -25,10 +25,15 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import de.planmarshall.core.store.ConfinementOutcome.Confined;
+import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionAddress;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionBlocks.ScopeKind;
+import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.DecisionRecord.SubjectKind;
 import de.planmarshall.core.store.DecisionStructure;
+import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
@@ -46,8 +51,9 @@ import de.planmarshall.runtime.workspace.WorkspaceConfinement;
  * A decision is open when the current line of its first question is no closing line. It waits since the moment its
  * revision in force was delivered; a decision that was asked but never delivered is not among the open decisions the
  * operator meets, because no client showed it. What each decision blocks is derived per scope from the runtime's answer
- * ({@link ScopeActivity}), and the support per option is derived from the votes, which this listing reads as none until
- * the decision log holds them.
+ * ({@link ScopeActivity}), and the support per option is derived from the votes of the last {@code question.adjudicate}
+ * record of each question in the scope's decision log; a scope whose decision log is absent, unreadable or refused
+ * contributes no support rather than failing the listing.
  * <p>
  * The listing is a read: it takes no lock and writes nothing. A scope whose log cannot be read contributes nothing rather
  * than failing the whole list, so the operator still sees the other scopes' decisions; a scope whose log holds a line
@@ -164,11 +170,47 @@ public final class OpenDecisions {
         } catch (UncheckedIOException _) {
             return List.of();
         }
+        var votes = votesByQuestion(scope);
         var decisions = new ArrayList<OpenDecision>();
         for (var set : sets(records).values()) {
-            openDecision(scope, records, set.getFirst(), activity).ifPresent(decisions::add);
+            openDecision(scope, records, set.getFirst(), activity, votes).ifPresent(decisions::add);
         }
         return decisions;
+    }
+
+    /**
+     * The votes of every adjudicated question in the scope's decision log, from the last {@code question.adjudicate}
+     * record of each question whatever its decider: a quorum record contributes its votes, and a record without votes
+     * clears the question's support rather than retaining an older quorum's. A log that is absent contributes none;
+     * one that is unreadable, refused or torn contributes none of its votes rather than failing the listing.
+     */
+    private Map<String, List<DecisionVote>> votesByQuestion(QuestionScope scope) {
+        var log = scope.entryId() == null ? new DecisionLog(scope.scope())
+                : DecisionLog.ofEntry(scope.scope(), scope.entryId());
+        if (!confined(log.store())) {
+            return Map.of();
+        }
+        try {
+            var lines = log.read();
+            if (!lines.refused().isEmpty() || lines.tornTailOffset() != null) {
+                return Map.of();
+            }
+            var byQuestion = new LinkedHashMap<String, List<DecisionVote>>();
+            for (var line : lines.records()) {
+                if (line.event() == DecisionRecord.Event.DECIDED
+                        && "question.adjudicate".equals(line.decisionPoint())
+                        && line.subject() != null && line.subject().kind() == SubjectKind.QUESTION
+                        && line.subject().ref() != null) {
+                    var recorded = line.decider().kind() == DeciderKind.QUORUM
+                            && line.decider().votes() != null
+                            ? line.decider().votes() : List.<DecisionVote>of();
+                    byQuestion.put(line.subject().ref(), recorded);
+                }
+            }
+            return byQuestion;
+        } catch (UncheckedIOException _) {
+            return Map.of();
+        }
     }
 
     /** A log reached through a symbolic link, or outside the runtime base, is not read into the listing. */
@@ -179,7 +221,7 @@ public final class OpenDecisions {
 
     /** The open decision whose first question is the given asked line; empty when it is no open decision. */
     private static Optional<OpenDecision> openDecision(QuestionScope scope, List<QuestionRecord> records,
-            QuestionRecord first, ScopeActivity activity) {
+            QuestionRecord first, ScopeActivity activity, Map<String, List<DecisionVote>> votes) {
         if (first.decision() == null || closes(records, first.questionId())) {
             return Optional.empty();
         }
@@ -191,7 +233,7 @@ public final class OpenDecisions {
         var blocks = DecisionBlocks.derive(kind(scope), work.otherRunnableWork(), work.askingTaskWaits(),
                 work.declared());
         var structure = DecisionStructure.read(new DecisionAddress(scope.scopeId(), first.questionId()), records,
-                blocks, Map.of());
+                blocks, votes);
         return structure.map(value -> new OpenDecision(value, scope.scope().type(), since.get()));
     }
 

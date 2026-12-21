@@ -14,9 +14,9 @@ link:{docs}/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]_
 Package `de.planmarshall.core.role` of `pm-core` owns the *role*: one JSON artifact per role, the shipped, machine and
 project sets it lives in, the effective configuration the role runs on, and the two digests that bind a worker
 generation and a qualification record to it. No class of this package names a harness: a harness is its harness profile
-(link:core-profile.adoc[`core.profile`]), and a role is the document an operator or the release supplies. The two roles
-the specification fixes by name — the judge and the steward — appear only as the model caller's and the catalog's
-named exemptions.
+(link:core-profile.adoc[`core.profile`]), and a role is the document an operator or the release supplies. The three
+roles the specification fixes by name — the judge, the steward and the kit-labeller — appear only as the model caller's
+and the catalog's named exemptions.
 
 The package owns five things:
 
@@ -222,8 +222,13 @@ of the artifact (`QualificationRecords.firstOf`). `JudgeCheck` and `JudgeCheckSt
 `qualification/judge-check.json`.
 
 `RoleTopics` gives a role its topics from the corpus items' `role` field: `own` and `generic` for a writer or read-only
-role, and `own` alone for a `zero_tool` role. Only `draft` and `confirmed` items count, and the `judge/` topic grades no
-role.
+role, and `own` alone for a `zero_tool` role. A `zero_tool` role whose items name the prompt `kit-item` — the item's own
+`topic` field is `kit-item` — has the topic `kit-item` beside `own`; the `kit-item` items are not `own` items, and
+`own` stays required, so a role with `kit-item` items alone has no topic and cannot qualify. Only `draft` and
+`confirmed` items count, and the `judge/` topic grades no role. The qualification record schema and codec carry the
+three topics (`own`, `generic`, `kit-item`) in format version 1 (ADR `core-role/012`). `RoleCatalog.KIT_LABELLER` names
+the role `kit-labeller`; the model caller exempts it from Qualify as it does `judge` and `steward`, while the role's
+record is still graded as a measurement.
 
 [TIP]
 ====

@@ -22,8 +22,9 @@ path and that the detector's factor tests only exercised `LimitProperties`.
   references.
 * `OverdueWaitDetector` derives the awake span without the engine's progress stamp; a wait with an expected duration of
   zero is not overdue on its first read; the hold carries the measured `deferred_seconds`; `retireVanished` releases an
-  overdue episode whose scope vanished from the sweep; a port failure during an overdue act is answered
-  `store_unreadable` by `HoldActs`.
+  overdue episode whose scope vanished from the sweep and drops the scope's anchors; a port failure during an overdue
+  act is caught in `OverdueActs` and answered with its own cause, `observation_failed` or `cancel_failed`, not
+  `store_unreadable` (PLAN-CL-98 deliverable 8(d)).
 
 == Alternatives Considered
 

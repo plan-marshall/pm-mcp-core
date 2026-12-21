@@ -14,6 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +35,7 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -39,6 +43,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * files the enrolment names, and a worker of the same project never reads them.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Build read set")
 class BuildReadSetTest {
 
@@ -101,6 +106,12 @@ class BuildReadSetTest {
                         "the runtime base is absent from the listed read set"),
                 () -> assertFalse(build.readPaths().contains(bus.toAbsolutePath().normalize()),
                         "the session bus socket is absent from the listed read set"),
+                () -> {
+                    for (var socket : JobConfinementComposer.CONTAINER_SOCKETS) {
+                        assertFalse(build.readPaths().contains(Path.of(socket)),
+                                "an engine socket is absent from the listed read set");
+                    }
+                },
                 () -> assertTrue(build.launcherArguments().contains("--listed-read"),
                         "the launcher vector carries the listed-read flag"));
     }
@@ -133,6 +144,21 @@ class BuildReadSetTest {
 
         assertTrue(build.readPaths().contains(javaHome.toAbsolutePath().normalize()),
                 "the build reads the selected Java installation");
+    }
+
+    @Test
+    @DisplayName("a JAVA_HOME that is relative or lies under the credential location is refused")
+    void javaHomeRefusal() {
+        var withRelative = enrolment.toBuilder()
+                .buildEnvironment(new TreeMap<>(Map.of("JAVA_HOME", "relative-jdk"))).build();
+        var build = composer.forJob(withRelative,
+                new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next()),
+                WorkerReadSet.builder().home(home).build(), List.of(), null, null, false);
+
+        assertFalse(build.readPaths().stream().anyMatch(path -> path.endsWith(Path.of("relative-jdk"))),
+                "a relative JAVA_HOME is never granted to a build job");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString());
     }
 
     @Test

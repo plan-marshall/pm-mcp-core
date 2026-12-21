@@ -55,15 +55,16 @@ and is scored `0`, counted as not agreeing, not offered again. Matched control: 
 Source:: design review.
 
 [#PM-WATCH-DISP-57]
-=== PM-WATCH-DISP-57: Open: `judge` and `steward` as fixed roles
+=== PM-WATCH-DISP-57: Open: `judge`, `steward` and `kit-labeller` as fixed roles
 
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#grading[Model Work § Grading],
 link:../specification/model-work/01-roles-and-configuration.adoc#steward-role[Model Work § Steward Role]
-Hazard:: Undecided: the model caller skips the qualification check for `judge` and `steward`, grading uses "the shipped
-`zero_tool` role `judge`", and the steward's harness and model come from the machine default, while the specification
-states that the server knows no fixed role. A compiled role name breaks roles as configuration. Options: (1) the
-compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys (`qualification.judge_role` and
-one for the steward) with the exemption tied to them. Recommendation: 2.
+Hazard:: Undecided: the model caller skips the qualification check for `judge`, `steward` and `kit-labeller`, grading
+uses "the shipped `zero_tool` role `judge`", and the steward's harness and model come from the machine default, while
+the specification states that the server knows no fixed role. A compiled role name breaks roles as configuration.
+Options: (1) the compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys
+(`qualification.judge_role`, one for the steward and one for the labeller) with the exemption tied to them.
+Recommendation: 2.
 Guard:: The plan implementing this anchor decides the point with the operator where it changes scope, records the
 result in the specification and requirement, and deletes this item.
 Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.
@@ -299,6 +300,22 @@ Guard:: The share of `yield_reason: context` per envelope size over the envelope
 Fixture:: 6 of 10 dispatches `voluntary_checkpoint` (60%); 4 of 5 (80%).
 Source:: PLAN-213.
 
+[#PM-WATCH-DISP-90]
+=== PM-WATCH-DISP-90: No producer supplies a task's `tools[]` yet
+
+Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[Model Work § Deterministic Envelope Packing Algorithm] (Envelope Sharing),
+link:../specification/kits/05-delivery.adoc#kit-delivery[Kits § Delivery]
+Hazard:: `EnvelopePacker` closes an envelope on a different `tools` set and merges only equal ones, but no task record
+in either epic carries `tools[]` yet: every task is packed with an empty set, so tasks that will carry different tools
+share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists. `EnvelopeAllocator`
+passes `Set.of()` for every task today and must carry the task's selected tools once that producer exists.
+Guard:: When the task record carries the field, its producer passes the selected `tools[]` into
+`EnvelopePacker.PlannedTaskSummary` and `EnvelopeAllocator.summary` reads it instead of `Set.of()`; `EnvelopePackerTest`
+pins the set equality (order ignored), the empty set against itself and against a non-empty one, the closure on another
+set, the merge criterion, the over-budget task alone, the order and the ids. Until then the allocator supplies the empty
+set and the plan states that its input is empty.
+Source:: PLAN-KIT-04 deliverable 4; `kits/05-delivery.adoc#kit-delivery`.
+
 == Task Completion, Usage & Spend
 
 [#PM-WATCH-DISP-2]
@@ -446,35 +463,6 @@ operator wait with no deadline, expiry or default, and no server timer touches i
 quorum is answered `channel: quorum`; an answer arrives through the one answer endpoint of the local API, `cli` from the
 runtime's socket, `web` with its `device_id` from a paired device; the first valid answer wins, a later one is refused
 `already_answered`, and no MCP representation offers an answer link.
-Source:: design review.
-
-[#PM-WATCH-DISP-45]
-=== PM-WATCH-DISP-45: A quorum decides blind, and a missing vote is never agreement
-
-Anchor:: link:../specification/model-work/10-decision-quorum.adoc#ask-or-quorum[Model Work § Recommendation Score & Decisions: Ask or Quorum],
-link:../specification/model-work/10-decision-quorum.adoc#blind-input[§ Blind Input],
-link:../specification/model-work/10-decision-quorum.adoc#decision-rule[§ Decision Rule],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-18[PM-WF-18]
-Hazard:: A vote task carrying the asker's `recommendation` lets a listed role anchor on it instead of judging, and an
-agreement check over votes received instead of declared roles treats a lost, unavailable, cancelled, or refused vote task as absent, deciding the set on
-fewer judgments than declared.
-Guard:: Scenario with the adjudication unit declaring `decide approach -> quorum(quorum-a, quorum-b, 90)` and
-`decide scope -> ask`, calibrated, and an `approach` set asked by an unlisted role: the facts and offer of each vote task
-carry no `recommendation`, confidence, `rationale` or other role's answer (asserted on the serialized representation, not on the facts builder); `quorum-b` lost with `quorum-a` at `95` ends
-`escalated`, reason `role_unavailable`, votes `task_outcome: lost` and `branch_key: null`; with `quorum-a` unqualified it ends `escalated` with reason `role_unqualified` and creates no task; with the vote tasks' deadline passed before any submit the open vote tasks close `lost` and the set is escalated with reason `role_unavailable`; both on one option with
-`quorum-b` at `85` ends `below_score`. Matched control: both roles at `95` answer `channel: quorum`, one `adjudicated`
-line per record. Second control: mixed kinds end `escalated` (`kind_ask`, no vote task), an uncalibrated declaration
-`calibration_failed`.
-Source:: design review.
-
-[#PM-WATCH-DISP-52]
-=== PM-WATCH-DISP-52: A vote task's options are sorted by `branch_key`
-
-Anchor:: link:../specification/model-work/10-decision-quorum.adoc#blind-input[Model Work § Blind Input]
-Hazard:: Options in recorded order lead with the recommended one, leaking the asking task's recommendation into a blind
-vote.
-Guard:: Test: a question listing the recommended option first reaches every quorum role sorted by `branch_key` and
-without `recommended` flags. Matched control: the question's own representation keeps the recorded order.
 Source:: design review.
 
 [#PM-WATCH-DISP-46]
@@ -885,19 +873,6 @@ Guard:: Scenario: a decision whose evidence finding was resolved and whose file 
 finding's pre-decision version and the file at the record's `head_sha`; a missing old version is tagged
 `evidence-incomplete`, never replaced.
 Source:: `agentic-graph-engineering`.
-
-[#PM-WATCH-DISP-67]
-=== PM-WATCH-DISP-67: Two routes to one model are one voter
-
-Anchor:: link:../specification/model-work/10-decision-quorum.adoc#decision-declarations[Model Work § Decision Declarations] (its Model Identity)
-Hazard:: The diversity check compares the identifiers as the role artifacts spell them, or strips only one prefix, so
-`openrouter/deepseek/deepseek-v4-flash` and `deepseek-v4-flash:free` pass as two models and one model's weights decide
-the quorum without the operator.
-Guard:: Table test of the refusal `quorum_not_diverse`: a one- and a two-segment router prefix, a `:free` variant, a case
-difference and two tags of one local model name are each refused, as are two roles recording equal weights identities
-under different names; matched control: two models on one harness, and one identifier stem from two vendors with
-different weights identities, are accepted.
-Source:: `codeaf`.
 
 [#PM-WATCH-DISP-68]
 === PM-WATCH-DISP-68: A loop signal counts the loop, not the work around it

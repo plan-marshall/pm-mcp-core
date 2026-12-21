@@ -243,6 +243,24 @@ class QualificationSchemaParityTest {
         }
 
         @Test
+        @DisplayName("the topic names of the schema are the Topic enum's wire names")
+        void topicNames() {
+            var schema = schema(QUALIFICATION);
+            var formResult = definition(schema, "formResult");
+            var topics = SchemaResource.object(properties(formResult).get(TOPICS));
+            var names = SchemaResource.object(topics.get(PROPERTIES)).keySet().stream()
+                    .map(String::valueOf).collect(Collectors.toUnmodifiableSet());
+
+            assertAll(
+                    () -> assertEquals(wireNames(Topic.values(), Topic::wireName), names,
+                            "the schema topics equal the Topic enum's wire names"),
+                    () -> assertValid(validator(QUALIFICATION), QualificationRecordCodec.write(
+                            QualificationFixtures.qualification(Map.of(
+                                    Topic.OWN, BigDecimal.valueOf(Generators.integers(0, 100).next()),
+                                    Topic.KIT_ITEM, BigDecimal.valueOf(Generators.integers(0, 100).next()))))));
+        }
+
+        @Test
         @DisplayName("the format version is one, every written document is valid and a flipped mark is refused")
         void documents() {
             var validator = validator(QUALIFICATION);

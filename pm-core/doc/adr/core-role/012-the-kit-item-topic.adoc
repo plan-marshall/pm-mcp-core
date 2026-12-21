@@ -1,0 +1,60 @@
+= ADR 012: The kit-item topic of the screener
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-20
+
+== Context
+
+The screener of a kit item runs the server-fixed prompt `kit-item`, which judges a skill or a tool description against
+its declared purpose (`model-work/07-untrusted-text-screening.adoc#kit-screening`). The prompt `kit-item` is graded as a
+topic of its own beside `own` (`model-work/01-roles-and-configuration.adoc#qualification-topics`). The record's schema
+enumerated two topic names, `own` and `generic`, and `Topic` had the same two members.
+
+A corpus item's `role` field names the role that answers it, so the screener's own items and its kit-item items share
+the role `screener`. The item's own `topic` field names the prompt: the kit-item items are the items of the topic
+`kit-item` (`model-work/01-roles-and-configuration.adoc#grading`: "the screener's items of the topic `kit-item` in the
+prompt `kit-item`"). The item format and its loader carry no separate prompt member, so the plan reads the item's own
+`topic` field and changes no item and no loader beyond that read; the prompt and the items are content of the assembly.
+
+== Decision
+
+`Topic` gains the member `KIT_ITEM` with the wire name `kit-item`. `RoleTopics` gives the topic `kit-item` to a
+`zero_tool` role whose counted items carry the role and the item `topic` `kit-item`, beside `own`; the `kit-item` items
+are not `own` items, and `own` stays required, so a role whose only items name `kit-item` has no topic and cannot
+qualify. A role class other than `zero_tool` never gets the topic. `RoleTopics.items` selects the kit-item items for
+the topic and excludes them from `own`.
+
+`QualificationCheck` requires a result for every topic the role's topics hold, so it requires `kit-item` whenever the
+role has it and judges it by the same agreement level, qualification margin and constant baseline as every topic.
+`qualification-record.schema.json` adds the `kit-item` topic result in the closed `topics` properties. The format
+version stays `1`: the change is in place and there is no reader of an older form (R13).
+
+== Alternatives Considered
+
+* *A separate `prompt` member on the corpus item.* Rejected: the item format carries none, and the specification names
+  the items of the topic `kit-item` as those judged in the prompt `kit-item`; reading the item's own `topic` field
+  keeps the item and the loader unchanged.
+* *Let `kit-item` items alone qualify the role.* Rejected: the specification says the screener's record holds the topic
+  beside `own`; a screener without items of its own has no topics at all and cannot qualify.
+* *Give the topic to every role class.* Rejected: only a `zero_tool` role names the server-fixed prompt `kit-item`.
+* *Raise the record format version.* Rejected: R13 keeps the record at version `1` before 1.0 and replaces the shape
+  in place.
+
+== Consequences
+
+* `RoleGrader` grades the screener's kit-item items under the `kit-item` topic through `RoleTopics.items`; the
+  qualification record of a screener with such items holds `own` and `kit-item`.
+* `QualificationSchemaParityTest` pins the schema's topic names to the `Topic` enum's wire names.
+* The shipped prompt `kit-item`, the corpus items naming it and the role artifacts remain content of
+  `plan-marshall-mcp` (R24).
+
+== Source
+
+Plan `PLAN-KIT-04` (`PLAN-KIT-04-kit-model-work.md`), deliverable 3; `model-work/01-roles-and-configuration.adoc`
+§ Corpus Topics of a Role and § Grading; `model-work/07-untrusted-text-screening.adoc#kit-screening`.

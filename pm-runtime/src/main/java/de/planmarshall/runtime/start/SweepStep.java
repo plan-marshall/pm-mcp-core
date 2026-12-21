@@ -85,6 +85,11 @@ public interface SweepStep {
          */
         ROTATED_AUDIT_FILES,
         /**
+         * The body of a retired lesson is removed after {@code retention.retired_lesson_bodies_days} whatever the
+         * verdict, the front matter and the file staying, one audit record per removal ({@link RetiredLessonBodiesSweep}).
+         */
+        RETIRED_LESSON_BODIES,
+        /**
          * The cleanup's due check and job formation ({@link CleanupCheck}): the first pass after the start and the
          * first pass of each new UTC day compute the work history due and form one job with one report.
          */

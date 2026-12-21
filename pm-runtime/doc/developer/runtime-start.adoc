@@ -260,7 +260,7 @@ to the interval. The runtime's recorder derives the slices of a wait with it
 (link:runtime-metrics.adoc[`runtime.metrics`]); the observer itself names no `PauseSlices`.
 
 The detector calls the observer at each read. Its idle span is the awake time since the progress stamp the workflow
-engine writes through `ProgressAwakeClock` (the runtime's `ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
+engine writes through the progress sleep-span stamps (`ProgressAwakeStamps`), so a sleep is excluded and a wall-clock
 step changes nothing; without a stamp it falls back to the wall-clock idle at the scope's first sighting, less every
 kept span whose observation interval reaches into `[updatedAt, sighting]` — subtracted in full, bounded by the wall idle
 — plus the awake time since the sighting, with a per-scope anchor on the awake clock. Because a span is placed at the
@@ -347,7 +347,7 @@ The detection has two entry points. `detect(View, Wait, Instant)` derives the ho
 that already has the spans. `detect(View, Instant)` derives them from the real sources: the expected duration, the
 beginning, the last observed change and the deferral come from the scope's `CiWaitRecord` keyed by its current state
 in `status.ci_waits` (PLAN-CL-18; the writer that opens and observes the record is `PLAN-CL-55` deliverable 5); the
-spans run on awake time through the `SleepSpanObserver` and the `ProgressAwakeClock` (`ProgressAwakeStamps`), so no
+spans run on awake time through the `SleepSpanObserver` and the progress sleep-span stamps (`ProgressAwakeStamps`), so no
 sleep span makes a wait overdue and an open hold stays open over one; and the time a provider deferred (the interval
 from the last observation to the deferral instant) is subtracted from the awake spans and added back, so it counts
 toward both without double counting. An observation that saw no change does not restart the last observed change
@@ -857,7 +857,7 @@ var driveLoop = selfWatch.heartbeat(HeartbeatName.DRIVE_LOOP);
 driveLoop.stamp();
 List<SweepStep> steps = List.of(
         new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
-        /* the store, filesystem and rotated-audit residue steps, then: */
+        /* the store, filesystem, rotated-audit and retired-lesson-bodies residue steps, then: */
         new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
 var diskUse = new DiskUse(base, clock);
 var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch, diskUse);
@@ -1296,10 +1296,11 @@ resumable cut.
 
 `SweepStep` declares two kinds of selection. `PENDING_ENTRY_RECORDS` and `FILESYSTEM_RESIDUE` select from the end of
 the item itself (`END_EVIDENCE`): the entry's record or the item's end evidence decides, whatever its age. The residue
-steps of the stores and `ROTATED_AUDIT_FILES` select by retention (`RETENTION`): the item's end must be positively
-evidenced — a closed finding, an answered question, a closed decision, a cached screen verdict, a recorded task row, a
-closed queue task, a settled job, a rotated file's checkpoint — and the instant the store recorded that end must be
-older than the step's window. A row whose evidence or instant cannot be read is kept; an unknown resolution of an
+steps of the stores, `ROTATED_AUDIT_FILES` and `RETIRED_LESSON_BODIES` select by retention (`RETENTION`): the item's
+end must be positively evidenced — a closed finding, an answered question, a closed decision, a cached screen verdict, a
+recorded task row, a closed queue task, a settled job, a rotated file's checkpoint, a lesson's recorded retirement —
+and the instant the store recorded that end must be older than the step's window. A row whose evidence or instant
+cannot be read is kept; an unknown resolution of an
 identified finding, a decision-log line without a `decision_id`, or a malformed line that skips its whole store is
 counted `skipped_no_evidence`. A row with end evidence but no recorded instant is never selected.
 link:../adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027] records the
@@ -1320,6 +1321,21 @@ scope still lists: a closed queue task its scope's `active_tasks` still lists is
 epic is kept with its archived plan or epic. A job record whose job-private directory still exists is kept as well,
 counted in the report, and the filesystem step removes the directory. Every removal hands its audit record over before
 the record file is deleted, so a failing audit sink leaves the record in place.
+
+`RetiredLessonBodiesSweep` implements `RETIRED_LESSON_BODIES` and `ResidueLister` with the `RETENTION` selection
+(ADR `runtime-start/035`): a lesson resolved `found` with a verified digest, retired, unclaimed and with a non-blank
+body is selected exactly when its recorded `retired.at` lies before the run instant less
+`retention.retired_lesson_bodies_days`; an active, claimed or unreadable lesson, a lesson whose digest is unverified
+and a lesson at or inside the boundary is kept. Before discovering candidates the run recovers the lesson journal
+under the lesson store lock, so an earlier audit record left for retry is delivered and an unclosed or invariant
+journal fails the step rather than a misleading empty pass; the listing stays read-only. The listing names each
+removal as `retired_lesson_body` with the evidence `retired at <at> (<verdict>)`; the run re-judges each candidate
+under the lesson store lock over the same evidence, removes only the body (a blank body, the front matter and the
+file staying, the digest entry consistent and the lesson resolving `empty_shell`), each removal in its own
+transaction with one `technical_residue_removed` audit record and one `PM_RUNTIME-44` log record. A removal whose
+audit record stays owed in the journal fails the step after naming the lesson; a fault during a commit names that
+lesson as in flight with its state indeterminate. A body removed once is not listed or removed again and the next
+pass reports it as done.
 
 `FilesystemResidueSweep` implements `FILESYSTEM_RESIDUE` (daemon store directories of a write-set digest no longer the
 project's and with no recorded live daemon, the job-private directories of ended jobs, and the disposable temporary

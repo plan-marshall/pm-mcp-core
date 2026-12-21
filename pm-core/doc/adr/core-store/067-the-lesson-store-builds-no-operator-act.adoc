@@ -50,4 +50,4 @@ The package `lesson-store` is closed with this plan: its file is deleted and its
 
 * Operator walk of 2026-10-29, option 1 (PM-WATCH-STORE-56 decided and deleted by PLAN-V2-11)
 * link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson Record] (Retirement; Claim)
-* link:../../../../doc/plans/lesson-lifecycle.adoc[Work Package `lesson-lifecycle`]
+* Work package `lesson-lifecycle` (done; its file was removed with the package)

@@ -17,12 +17,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -31,11 +33,22 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.DeciderKind;
+import de.planmarshall.core.store.DecisionLog;
+import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.DecisionRecord.Decider;
+import de.planmarshall.core.store.DecisionRecord.Evidence;
+import de.planmarshall.core.store.DecisionRecord.Subject;
+import de.planmarshall.core.store.DecisionRecord.SubjectKind;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
+import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.question.QuestionBound;
@@ -155,36 +168,139 @@ class NoneFitsAndLaterTest {
     }
 
     @Test
-    @DisplayName("later answers nothing and leaves the record on disk unchanged")
-    void laterChangesNoRecord() throws Exception {
+    @DisplayName("later reports announce and an open decision with no line")
+    void laterResultDescribesOpenDecision() {
+        var later = NoneFitsAndLater.later();
+
+        assertAll("Later reports what it returns",
+                () -> assertEquals("decision.announce", later.stateId(), "later returns to announce"),
+                () -> assertTrue(later.decisionOpen(), "the decision stays open"),
+                () -> assertTrue(later.lines().isEmpty(), "later reports no line"));
+    }
+
+    @Test
+    @DisplayName("the record path consuming later leaves the question log and the decision log unchanged")
+    void laterConsumedByRecordPathChangesNoLog() throws Exception {
         var project = CoreGenerators.lowerCaseWords(3, 10).next();
         var plan = CoreGenerators.lowerCaseWords(3, 10).next();
         var scope = JournalScope.plan(root.toRealPath(), project, plan);
-        Files.createDirectories(scope.pathBase());
-        Files.createDirectories(scope.journalFile().getParent());
-        var decision = new QuestionRecord.Decision(Generators.letterStrings(5, 20).next(),
-                Generators.letterStrings(5, 20).next(), Generators.letterStrings(10, 30).next(), List.of(),
-                QuestionRecord.Reversibility.COSTLY);
-        var log = new QuestionLog(scope);
+        createScope(scope);
+        var decision = decision();
+        var questionLog = new QuestionLog(scope);
+        var decisionLog = new DecisionLog(scope);
+        askAndSeedDecision(scope, questionLog, decisionLog, List.of(asked("Q-001", "Q-001", "{}", decision)),
+                "question.answer");
+        var questionBefore = Files.readAllBytes(questionLog.store());
+        var decisionBefore = Files.readAllBytes(decisionLog.store());
+
         try (var lock = LockDoubles.holdingEverything()) {
             lock.acquire(scope.lockKey());
             var write = ScopeTransaction.open(lock, scope, event -> {
             }, CLOCK);
-            log.ask(write, List.of(asked("Q-001", "Q-001", "{}", decision)));
+            var written = NoneFitsAndLater.recordOutcome(write, questionLog, decisionLog, NoneFitsAndLater.later(),
+                    AT.plusSeconds(5));
+            assertEquals(0, written, "later writes no question line");
+            try {
+                write.commit();
+            } catch (IllegalStateException _) {
+                // later staged no target, so the transaction has nothing to commit
+            }
+        }
+
+        assertAll("The production path consuming later changes neither log",
+                () -> assertArrayEquals(questionBefore, Files.readAllBytes(questionLog.store()),
+                        "the question log does not change"),
+                () -> assertArrayEquals(decisionBefore, Files.readAllBytes(decisionLog.store()),
+                        "the decision log does not change"),
+                () -> assertEquals(QuestionEvent.ASKED, questionLog.read().current("Q-001").orElseThrow().event(),
+                        "the question stays asked"));
+    }
+
+    @Test
+    @DisplayName("matched control: the same record path with a quorum none fits revises the question log")
+    void noneFitsConsumedByRecordPathRevisesQuestionLog() throws Exception {
+        var project = CoreGenerators.lowerCaseWords(3, 10).next();
+        var plan = CoreGenerators.lowerCaseWords(3, 10).next();
+        var scope = JournalScope.plan(root.toRealPath(), project, plan);
+        createScope(scope);
+        var decision = decision();
+        var questionLog = new QuestionLog(scope);
+        var decisionLog = new DecisionLog(scope);
+        askAndSeedDecision(scope, questionLog, decisionLog, List.of(asked("Q-001", "Q-001", "{}", decision)),
+                "question.answer");
+        var decisionBefore = Files.readAllBytes(decisionLog.store());
+        var first = questionLog.read().current("Q-001").orElseThrow();
+        var revision = NoneFitsAndLater.quorumRevision(List.of(first), 1, decision, true, false, AT.plusSeconds(5));
+
+        try (var lock = LockDoubles.holdingEverything()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+            }, CLOCK);
+            var written = NoneFitsAndLater.recordOutcome(write, questionLog, decisionLog, revision, AT.plusSeconds(5));
+            assertEquals(1, written, "the none fits outcome writes its revised line");
             write.commit();
         }
-        var before = Files.readAllBytes(log.store());
 
-        var later = NoneFitsAndLater.later();
+        assertAll("The same production path appends the none fits revision",
+                () -> assertEquals(QuestionEvent.REVISED,
+                        questionLog.read().current("Q-001").orElseThrow().event(),
+                        "the question is revised"),
+                () -> assertEquals(2, questionLog.read().current("Q-001").orElseThrow().revision(),
+                        "the revised line carries revision two"),
+                () -> assertArrayEquals(decisionBefore, Files.readAllBytes(decisionLog.store()),
+                        "the decision log does not change"));
+    }
 
-        assertAll("Later changes no record",
-                () -> assertEquals("decision.announce", later.stateId(), "later returns to announce"),
-                () -> assertTrue(later.decisionOpen(), "the decision stays open"),
-                () -> assertTrue(later.lines().isEmpty(), "later reports no line"),
-                () -> assertArrayEquals(before, Files.readAllBytes(log.store()),
-                        "the question record on disk does not change"),
-                () -> assertEquals(QuestionEvent.ASKED, log.read().current("Q-001").orElseThrow().event(),
-                        "the question stays asked"));
+    private static QuestionRecord.Decision decision() {
+        return new QuestionRecord.Decision(Generators.letterStrings(5, 20).next(),
+                Generators.letterStrings(5, 20).next(), Generators.letterStrings(10, 30).next(), List.of(),
+                QuestionRecord.Reversibility.COSTLY);
+    }
+
+    private static void createScope(JournalScope scope) throws IOException {
+        Files.createDirectories(scope.pathBase());
+        Files.createDirectories(scope.journalFile().getParent());
+        var status = WorkflowStatus.builder().scopeType(scope.type()).scopeId(scope.scopeId())
+                .phase("phase-4-plan").state("plan.await").callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                .activeTasks(Map.of()).createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build();
+        var store = new WorkflowStatusStore(scope);
+        Files.createDirectories(store.store().getParent());
+        Files.write(store.store(), WorkflowStatusCodec.write(status));
+    }
+
+    private static void askAndSeedDecision(JournalScope scope, QuestionLog questionLog, DecisionLog decisionLog,
+            List<QuestionRecord> questions, String decisionPoint) {
+        try (var lock = LockDoubles.holdingEverything()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+            }, CLOCK);
+            var questionRefusal = questionLog.ask(write, questions);
+            if (questionRefusal.isPresent()) {
+                throw new IllegalStateException("fixture ask refused: " + questionRefusal.get());
+            }
+            write.commit();
+        }
+        try (var lock = LockDoubles.holdingEverything()) {
+            lock.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(lock, scope, event -> {
+            }, CLOCK);
+            var decisionId = decisionLog.allocateDecisionId(write);
+            var decisionRecord = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
+                    .decisionPoint(decisionPoint).stateId("decision.record")
+                    .subject(new Subject(SubjectKind.QUESTION, questions.getFirst().questionId()))
+                    .decisionKind(DecisionRecord.DecisionKind.APPROACH)
+                    .decider(Decider.builder().kind(DeciderKind.OPERATOR).channel(DecisionRecord.Channel.CLI)
+                            .answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(false).build())
+                    .evidence(new Evidence(null, List.of())).options(null).confidence(null)
+                    .measurements(List.of()).choice(Generators.letterStrings(4, 12).next()).reason(null)
+                    .rationale(null).headSha(null).follows(null).at(AT).build();
+            var refusal = decisionLog.append(write, decisionRecord);
+            if (refusal.isPresent()) {
+                throw new IllegalStateException("fixture decision refused: " + refusal.get());
+            }
+            write.commit();
+        }
     }
 
     @Test

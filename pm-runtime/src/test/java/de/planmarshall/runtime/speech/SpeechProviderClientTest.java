@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -238,11 +239,26 @@ class SpeechProviderClientTest {
     }
 
     @Test
-    @DisplayName("the timeouts follow the specification: 10 s connect and one 60 s total bound")
-    void timeoutConstants() {
-        assertAll("the provider's timeouts follow the specification",
-                () -> assertEquals(10, SpeechProviderClient.CONNECT_TIMEOUT_SECONDS, "the connect timeout is 10 s"),
-                () -> assertEquals(60, SpeechProviderClient.READ_TIMEOUT_SECONDS, "the total bound is 60 s"));
+    @DisplayName("a provider that stalls the body ends provider_timeout within the total deadline")
+    void stalledBodyTimesOut() {
+        var provider = word();
+        routing.on("POST", SpeechProviderClient.PATH, new MockResponse.Builder()
+                .code(200).addHeader("Content-Type", "application/json")
+                .body("{\"text\":\"late\"}").bodyDelay(5, TimeUnit.SECONDS).build());
+        var deadlineClient = new SpeechProviderClient(Duration.ofMillis(300));
+        var started = System.nanoTime();
+
+        var result = deadlineClient.call(call(provider, word(), "RIFF", Duration.ofSeconds(1)),
+                consent(provider, base));
+        var elapsed = Duration.ofNanos(System.nanoTime() - started);
+
+        var refused = assertInstanceOf(SpeechProviderClient.Refused.class, result,
+                "a stalled body is refused");
+        assertAll("the stalled body ends provider_timeout within the bound",
+                () -> assertEquals(SpeechProviderClient.PROVIDER_TIMEOUT, refused.reasonCode(),
+                        "the refusal is provider_timeout"),
+                () -> assertTrue(elapsed.compareTo(Duration.ofSeconds(2)) < 0,
+                        "the call ends within the configured deadline"));
     }
 
     @Test
