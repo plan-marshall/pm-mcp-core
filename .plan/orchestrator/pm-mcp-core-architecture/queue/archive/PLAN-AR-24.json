@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-24",
+  "slug": "documentation-verbs-fifth-leftovers",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-ar-24-documentation-verbs-fifth-leftovers",
+  "pr": "1142",
+  "landing": "landings/PLAN-AR-24.md",
+  "seq": 24
+}
