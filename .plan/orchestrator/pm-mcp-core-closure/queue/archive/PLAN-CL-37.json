@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-37",
+  "slug": "quorum-adjudication",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-37-quorum-adjudication",
+  "pr": "1129",
+  "landing": "landings/PLAN-CL-37.md",
+  "seq": 37
+}

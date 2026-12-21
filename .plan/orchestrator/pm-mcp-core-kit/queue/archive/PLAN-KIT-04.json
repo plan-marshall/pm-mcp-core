@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-04",
+  "slug": "kit-model-work",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-04-kit-model-work",
+  "pr": "1128",
+  "landing": "landings/PLAN-KIT-04.md",
+  "seq": 4
+}

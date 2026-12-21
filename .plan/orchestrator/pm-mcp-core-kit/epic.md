@@ -44,7 +44,11 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   package `runtime.kit` (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `AbsoluteAddressScan`, `IntakeVerdict`; ADR `runtime-guard/001`); the two
   fetchers joined `OutboundCallsArchTest.DESTINATION_CLASSES` by name. No major, no blocker. The git half of the Guard of `PM-WATCH-TOOL-30` is the
   providers epic's. The scan has no caller outside `IntakeVerdict` until the intake driver exists.
-- PLAN-KIT-04 (WS-02, 4): admitted. Shares `EnvelopePacker.java` with PLAN-CL-46 (staged): one file, no prompt.
+- PLAN-KIT-04 (WS-02, 4 deliverables): SHIPPED 2026-12-21 as #1128 (`14a8ae728`), landing `landings/PLAN-KIT-04.md`. `kit-labeller` is exempt from
+  qualification (`RoleCatalog.KIT_LABELLER`); the machine scope is `QueueTaskRecord.ScopeType.MACHINE` carried by `ModelJob` and `ModelQueue`
+  (a breaking record change the assembly must follow) and read by the new `MachineQualification` (ADR `workflow-model/004`); `Topic.KIT_ITEM`
+  (ADR `core-role/012`); `EnvelopePacker` closes on a different `tools[]` and `EnvelopeAllocator` passes the empty set until a source exists
+  (`PM-WATCH-DISP-90`). No major, no blocker. The lane dropped a 288-file pre-commit rewrite to get under the bots' file limits; it is still owed.
 - PLAN-KIT-05 (WS-03, 3): blocked on PLAN-KIT-01. WAITS OUTSIDE THIS EPIC (R23): deliverable 3 reads the shipped skills of the domain records
   that PLAN-AR-15 (`pm-mcp-core-architecture`, staged) builds, and a plan id of another epic cannot be a machine-read dependency, so the
   orchestrator holds the emit until AR-15 has landed or the operator answers otherwise. Deliverables 1 and 2 stand alone. It shares five
@@ -88,6 +92,9 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
 - 2026-12-20, PLAN-KIT-03 landing incomplete: inbox message `rb-kit-03-kit-fetches-001` carries `total_tokens=unknown` and
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
+- 2026-12-21, PLAN-KIT-04 landing incomplete: inbox message `rb-kit-04-kit-model-work-001` carries `total_tokens=unknown` and
+  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code. The same two
+  keys were missing for KIT-01 to KIT-04: a lane-side collector gap, not this epic's.
 - 2026-12-20, PLAN-KIT-02 layer-3 majors (`landings/PLAN-KIT-02.md`, M-A to M-C), reported to the operator at the analyze; none staged without
   the operator's word. M-A: `UpstreamServerRegistry.workerEnded` and `worktreeRemoved` have no caller outside `runtime/upstream`, so a
   `per_worker` instance ends only on drain, stop or `stdin` close and a `shared` one on idle, drain or stop; `owed-outside.adoc` hands the call
@@ -122,6 +129,16 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   the digest is only checked for blank and a huge `Duration` throws `ArithmeticException`; L3-6 the archive name is the final redirect's last
   segment and `REPLACE_EXISTING` overwrites; L2-1 and L2-2 the "exemption map did not grow" test checks its own constant and `noKitActMakesNoRequest`
   cannot fail on its request counts. Open: the unit of the scan's span offsets (UTF-16 chars) against the file the operator sees.
+- PLAN-KIT-04 minors, kept in `landings/PLAN-KIT-04.md` (default profile: minors stay in the record). Read by the second `decompose` and the
+  assembly's wiring: L3-1 a `kit-item`-topic corpus item of a role that is not `zero_tool` is excluded from `own` and given to no topic, so it is
+  graded nowhere and a role with only such items cannot qualify (`RoleTopics.java:66`, `:91`, `:151`; neither ADR says so); L3-2 `MachineQualification`
+  accepts `skip_roles` and `skip_decisions` by name without a type check and ignores unknown top-level members, and its required-member bounds
+  are hand-copied from `machine-config.schema.json` with no parity test; L1-12 nothing in this repository writes the artifact-set record a
+  machine-scope task needs (owed to the assembly; until then a gated role in the machine scope closes `role_unqualified`); L2-1 the "artifact set
+  alone" test cannot fail for the class and the guarantee is the assembly's wiring; L2-2 the "other order" set test uses `Set.of` and would pass an
+  order-sensitive packer; L2-3 `generated-builder-refusal-exceptions.txt` grew by three records. Open: the assembly adapting to
+  `ModelJob`/`ModelQueue` carrying `Scope`; a task's `tools[]` source (`PM-WATCH-DISP-90`). Owed and unplanned: the 288-file pre-commit rewrite the
+  lane dropped (`0fd791d86`), which the next quality-gate run will redo; it belongs in its own cleanup commit.
 - GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
   (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
   (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,
