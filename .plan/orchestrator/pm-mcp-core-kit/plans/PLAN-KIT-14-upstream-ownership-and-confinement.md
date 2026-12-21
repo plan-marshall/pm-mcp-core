@@ -9,8 +9,8 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 
 ## Deliverables
 
-1. Worker-end observer: `WorkerEnding` gets an optional end listener (a new constructor overload, the existing one unchanged) called once after `exited` has settled the terminal state, idempotent under a retry of the end, and a listener fault is logged and never escapes the end path. The id passed is the generation id (the worker's generation, equal to its job id), documented.
-   - Done when: failing at `2e4b02acc`: a `per_worker` instance of a fixture template ends when its generation exits; a second `exited` call notifies once; a throwing listener leaves the end complete.
+1. Worker-end observer: `WorkerEnding` gets an optional end listener (a new constructor overload, the existing one unchanged) called once after `exited` has settled the terminal state, idempotent under a retry of the end, and a listener fault is logged and never escapes the end path. The id passed is the generation id (the worker's generation, equal to its job id), documented (OPERATOR DECISION 2026-12-21: the generation id, not the stable worker name; a restarted worker is a new owner).
+   - Done when: failing at `2e4b02acc`: a `per_worker` instance of a fixture template ends when its generation exits; a second `exited` call notifies once; a throwing listener leaves the end complete; a restarted worker's previous-generation instance ends and the new generation starts fresh.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
    - Persona: implementer
 2. Worktree-removal observer: a removal seam in `runtime.workspace` that the runtime's own removal sites call (verify-first: enumerate every removal the runtime performs, `ItemWorktrees.release` and the recovery step of scratch worktrees among them, and record that removal of a plan worktree is the assembly's call to the same seam).
