@@ -46,6 +46,42 @@ public final class CoreLogMessages {
                 .identifier(1)
                 .template("Stopped write of the enrolment of project '%s' completed by the recovery: transaction '%s'")
                 .build();
+
+        /**
+         * Logged when the operator's {@code accept-edit} of a lesson re-baselines the lesson's sidecar entry over the
+         * file as it is; names the lesson.
+         * <p>
+         * The component is {@code LessonOperatorActs}.
+         */
+        public static final LogRecord LESSON_EDIT_ACCEPTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(2)
+                .template("Operator accepted the edit of lesson '%s'")
+                .build();
+
+        /**
+         * Logged when the operator's explicit act retires a {@code present_unreadable} lesson, writing a minimal valid
+         * front matter and keeping the original bytes as the body; names the lesson.
+         * <p>
+         * The component is {@code LessonOperatorActs}.
+         */
+        public static final LogRecord LESSON_UNREADABLE_RETIRED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(3)
+                .template("Operator retired the unreadable lesson '%s'")
+                .build();
+
+        /**
+         * Logged when the operator releases a stale claim of a lesson once the repaired lesson resolves found; names
+         * the lesson and the plan whose claim was released.
+         * <p>
+         * The component is {@code LessonOperatorActs}.
+         */
+        public static final LogRecord LESSON_STALE_CLAIM_RELEASED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(4)
+                .template("Operator released the stale claim of plan '%s' on lesson '%s'")
+                .build();
     }
 
     /** WARN level messages. */

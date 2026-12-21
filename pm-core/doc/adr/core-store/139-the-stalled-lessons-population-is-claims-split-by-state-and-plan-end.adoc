@@ -1,0 +1,60 @@
+= ADR 139: The Stalled-Lessons Population Is the Claims Split by State and Plan End, With the Store-Resolution Discriminator
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The `stalled_lessons` harvest of the `lesson-cleanup` recipe decides per lesson among the lessons with a stale claim
+(Store Schemas § Lesson Record, Claim; Domain Extensions § Recipe Workflows, Harvest). A `present_unreadable` lesson
+may be claimed but its claim cannot be read (`LessonStore.claims()` returns its id in the `unreadable` set); a claimed
+found lesson whose claiming plan has ended also still names a claim, while a healthy claim of a live plan and an
+unclaimed lesson are not stale. An empty population must say whether the store was resolved and scanned rather than
+read as a bare zero, and a lesson whose file presence differs from its listing must never be omitted or read as
+absent.
+
+== Decision
+
+`StalledLessons.population(store)` reads the lesson store and returns `Population(entries, storeResolution, detail)`:
+
+* An entry is one `present_unreadable` lesson with a sidecar entry (claiming plan unknown, the raw file carried), one
+  claimed `found` or `empty_shell` lesson whose `claim.plan_id` names an ended plan (no status, a non-plan status or a
+  terminal phase of `WorkflowStatus.TERMINAL_PHASES`), or a lesson whose file presence differs from its sidecar
+  listing — a sidecar record without a file (`deleted_out_of_band`, no raw file) or a file without a sidecar entry
+  (`untracked`, the raw file carried) — reported by its own state.
+* A claimed lesson of a live plan is a healthy claim and is not listed; a plan status that cannot be read is unknown
+  rather than ended and its claim is not listed either; an unclaimed lesson is not listed; nothing is reported as
+  `absent`.
+* The `StoreResolution` discriminator accompanies every population: `RESOLVED` when the lesson directory was read and
+  scanned, `ROOT_ABSENT` when the directory does not exist, and `ROOT_UNREADABLE` when it exists and cannot be
+  scanned; `storeScanned()` answers whether the scan happened. The note field carries the reason when unreadable.
+
+== Alternatives Considered
+
+* List every `present_unreadable` lesson only and leave ended-plan claims out: dropped; a claim a plan left behind is a
+  stale claim the recipe must decide, and the claimant is readable on a found lesson.
+* Treat an unreadable plan status as an ended plan: dropped; an unknown status would offer the operator authority
+  over a live plan's claim, so only an absent, other-scope or terminal status ends the plan.
+* Treat a missing file as `absent` and omit it: dropped; an unlisted deletion hides a lesson the store knows, and the
+  specification forbids reading a sidecar-recorded absence as `absent`.
+* Return an empty list with no discriminator: dropped; an absent or unreadable store would be indistinguishable from a
+  scanned store with no stale claim.
+
+== Consequences
+
+* `StalledLessonsTest` pins the stale claim listing, the healthy and unclaimed exclusions, the ended-plan claim with
+  its plan, the unreadable plan status kept out, the `deleted_out_of_band` and `untracked` states, and the
+  discriminator on an empty resolved and an absent and unreadable root.
+* The recipe `lesson-cleanup` and its review task remain owed outside; this population is their read model.
+
+== Source
+
+PLAN-CL-68 deliverable 4; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
+Schemas § Lesson Record] (Claim; One Resolver, Four States); link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc[Domain
+Extensions § Recipe Workflows, Harvest]; `StalledLessonsTest`.

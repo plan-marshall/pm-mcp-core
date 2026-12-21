@@ -100,6 +100,14 @@ public final class LessonStore {
     }
 
     /**
+     * @return the lesson scope of the store, for the acts and the population of this package that read and write the
+     *         store through its lock and sidecar
+     */
+    JournalScope scope() {
+        return scope;
+    }
+
+    /**
      * @param lessonId a lesson
      * @return the lesson file, absolute and normalized
      */
@@ -759,7 +767,7 @@ public final class LessonStore {
      * @param sources     the sources of a revision
      * @return whether one of them names a lesson of the kind {@code lesson} that is marked untrusted
      */
-    private boolean citesUntrustedLesson(ScopeTransaction transaction, List<Source> sources) {
+    boolean citesUntrustedLesson(ScopeTransaction transaction, List<Source> sources) {
         return sources.stream().anyMatch(source -> citesUntrustedLesson(transaction, source));
     }
 
@@ -768,7 +776,7 @@ public final class LessonStore {
      * @throws IllegalArgumentException if a source of the kind {@code lesson} names no lesson id, so a citation the
      *                                  store cannot read is never recorded
      */
-    private static void requireLessonReferences(List<Source> sources) {
+    static void requireLessonReferences(List<Source> sources) {
         for (var source : sources) {
             if (source.kind() == Source.Kind.LESSON) {
                 citedLesson(source);
@@ -796,7 +804,7 @@ public final class LessonStore {
      * @param frontMatter the front matter of the lesson a revision replaces
      * @return whether a lesson it was merged from is untrusted in the state the transaction sees
      */
-    private boolean citesUntrustedMergedFrom(ScopeTransaction transaction, LessonFrontMatter frontMatter) {
+    boolean citesUntrustedMergedFrom(ScopeTransaction transaction, LessonFrontMatter frontMatter) {
         return frontMatter.mergedFrom().stream()
                 .anyMatch(merged -> isUntrusted(transaction, merged.lessonId()));
     }
@@ -846,7 +854,7 @@ public final class LessonStore {
         };
     }
 
-    private static List<Revision> append(List<Revision> revisions, Revision next) {
+    static List<Revision> append(List<Revision> revisions, Revision next) {
         var appended = new ArrayList<>(revisions);
         appended.add(next);
         return List.copyOf(appended);
@@ -890,7 +898,7 @@ public final class LessonStore {
         }
     }
 
-    private void requireOwnScope(ScopeTransaction transaction) {
+    void requireOwnScope(ScopeTransaction transaction) {
         Objects.requireNonNull(transaction, "transaction");
         if (!transaction.scope().equals(scope)) {
             throw new IllegalArgumentException("A transaction of %s does not write the lesson store of %s"

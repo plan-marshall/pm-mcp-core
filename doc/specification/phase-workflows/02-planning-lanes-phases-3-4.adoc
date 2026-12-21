@@ -270,7 +270,6 @@ Every phase transition out of Phases 1, 2, 3, and 4 executes a deterministic ser
 == Direct In-Band Text Submissions (`PM-WF-2`, `PM-WF-6`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-2[PM-WF-2: Closed Link Relation Grammar & Link Forms]_
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-6[PM-WF-6: Independent Server-Side Transition & Parameter Validation]_
-_Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-16[PM-WATCH-STORE-16]_
 
 Text reaches `PM-MCP` as a structured tool argument over JSON-RPC 2.0 and reaches a child tool in memory through `stdin` (`PM-EXEC-5`); the payload rules (no staging file, validation in the same turn, the refusal that names the rule) are those of link:../hypermedia-format/02-link-grammar.adoc#_direct_in_band_multi_line_text_payloads_pm_wf_2_pm_wf_6[Hypermedia Format Specification, Direct In-Band Multi-Line Text Payloads]. No workflow operation stages text in a scratch file, writes it through a harness tool, or passes it on a command line:
 

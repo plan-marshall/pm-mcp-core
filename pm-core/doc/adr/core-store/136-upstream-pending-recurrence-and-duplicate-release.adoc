@@ -1,0 +1,58 @@
+= ADR 136: An Upstream-Pending Arch-Constraint Reinforces, and a Duplicate Release Pair Stays Releasable
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+PLAN-CL-67 shipped the `arch-constraint` recurrence (`ArchConstraintRecurrence`) and the upstream release
+(`UpstreamRelease`). `ArchConstraintRecurrence.matches` accepted the status `active` only, so a second add of an
+`arch-constraint` lesson whose component classifies as shipped — created `upstream_pending` — allocated a second
+`upstream_pending` lesson instead of reinforcing the first. One upstream-bound rule could therefore yield two
+`upstream_pending` lessons.
+
+`UpstreamRelease.release` refuses a release with `duplicate` while another live lesson shares its duplicate key
+(`component` and normalised `rule` or `title`). At the head of `main` the comparison already excluded a lesson whose
+status is `retired`, so with two duplicate lessons live releasing either is refused with the other named, and retiring
+either one leaves the other releasable. The plan's verify-first found this half already covered at `83d41e9e2`; the
+specification and the refusal detail are pinned here, and the test is appended.
+
+== Decision
+
+* A second add of an `arch-constraint` lesson with the same rule reinforces an existing `arch-constraint` lesson when
+  that lesson is `active` or `upstream_pending`; a `retired` lesson is never reinforced and the add creates a new
+  lesson. The status check lives in `ArchConstraintRecurrence.matches`.
+* The one way out of a duplicate release pair is retiring either lesson of the pair: while both are live both releases
+  are refused `duplicate` and the refusal names the other lesson; once one is `retired`, `UpstreamRelease` excludes it
+  from the compared population and the other releases. The pair is never unreleasable for both, and no second release
+  verb or dismissal exists.
+
+== Alternatives Considered
+
+* Match by status `active` only and let two `upstream_pending` lessons live: dropped; it duplicates the rule and hides
+  the recurrence on the shipped component where it matters most.
+* Reinforce a retired lesson: dropped; a retired lesson is a closed record and must never be revived implicitly.
+* Refuse retiring a member of a duplicate pair so the pair can never be resolved: dropped; that would leave both
+  unreleasable. Retiring one is the deliberate escape and is built through the ordinary `LessonStore.retire` and the
+  maintenance retire submit.
+
+== Consequences
+
+* `matches` accepts `active` and `upstream_pending` and rejects `retired`; the recurrence count of an upstream-bound
+  rule stays 1 and no second lesson is allocated.
+* A duplicate refusal names the other lesson and carries the duplicate check; retiring one lesson releases the other
+  with no further act.
+* `ArchConstraintRecurrenceTest` and `UpstreamReleaseTest` pin both decisions with a shipped-catalogue fixture and a
+  matched retired control.
+
+== Source
+
+PLAN-CL-68 deliverable 5; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
+Schemas § Lesson Record] (arch-constraint Recurrence; Upstream Release, Duplicates); `ArchConstraintRecurrenceTest`,
+`UpstreamReleaseTest`.

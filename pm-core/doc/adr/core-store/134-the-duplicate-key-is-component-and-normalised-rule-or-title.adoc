@@ -53,6 +53,6 @@ different defects, while a key too fine filed one defect four times under differ
 
 * link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson
   Record] (Upstream Release, Duplicates, Promotion Provenance)
-* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-16[PM-WATCH-STORE-16] and
-  link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-15[PM-WATCH-STORE-15]
-* link:../../../../doc/plans/lesson-lifecycle.adoc[Work Package `lesson-lifecycle`]
+* link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-15[PM-WATCH-STORE-15] (PM-WATCH-STORE-16
+  was deleted when this decision's test covered its guard)
+* Work package `lesson-lifecycle` (done; its file was removed with the package)

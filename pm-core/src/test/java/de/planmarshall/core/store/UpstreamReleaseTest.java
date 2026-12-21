@@ -42,6 +42,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Audience;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Promotion;
 import de.planmarshall.core.store.LessonFrontMatter.Provenance;
+import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
 import de.planmarshall.core.store.LessonFrontMatter.Source;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
 import de.planmarshall.core.store.LessonSubmission.Created;
@@ -359,6 +360,40 @@ class UpstreamReleaseTest {
             var refused = assertInstanceOf(Refused.class, outcome, "the Unicode whitespace variant is a duplicate");
             assertEquals(List.of(id(first)), refused.duplicates().duplicates(),
                     "the non-breaking-space title matches the key");
+        }
+
+        @Test
+        @DisplayName("a duplicate pair names the other lesson and retiring one releases the other")
+        void duplicatePairStaysReleasable() {
+            var title = LessonFixtures.text();
+            var first = moreLesson(submission(SHIPPED_COMPONENT, title, Category.BUG, null));
+            var second = moreLesson(submission(SHIPPED_COMPONENT, title, Category.BUG, null));
+            var destination = destination();
+
+            var firstRefusal = assertInstanceOf(Refused.class, releaseWithoutCommit(id(first), destination, now),
+                    "releasing the first of the duplicate pair is refused");
+            var secondRefusal = assertInstanceOf(Refused.class, releaseWithoutCommit(id(second), destination, now),
+                    "releasing the second of the duplicate pair is refused");
+            assertAll("the duplicate refusals name the other lesson",
+                    () -> assertEquals(Refusal.DUPLICATE, firstRefusal.refusal(), "the first refusal is duplicate"),
+                    () -> assertEquals(Refusal.DUPLICATE, secondRefusal.refusal(), "the second refusal is duplicate"),
+                    () -> assertTrue(firstRefusal.detail().contains(id(second).value()),
+                            "the first refusal names the other lesson"),
+                    () -> assertTrue(secondRefusal.detail().contains(id(first).value()),
+                            "the second refusal names the other lesson"));
+            inTransaction(write -> store.retire(write, id(first),
+                    LessonFixtures.retirement(Verdict.OBSOLETE).build()));
+
+            var released = assertInstanceOf(Released.class, release(id(second), destination, now.plusSeconds(60)),
+                    "retiring one lesson releases the other");
+
+            assertAll("the released duplicate",
+                    () -> assertEquals(List.of(destination.kind() + ":" + destination.ref()),
+                            released.lesson().frontMatter().promotions().stream()
+                                    .map(promotion -> promotion.kind() + ":" + promotion.ref()).toList(),
+                            "the surviving lesson is released with its promotion"),
+                    () -> assertEquals(Status.UPSTREAM_PENDING, released.lesson().frontMatter().status(),
+                            "the released lesson stays upstream_pending"));
         }
 
         @Test

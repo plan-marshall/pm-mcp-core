@@ -20,6 +20,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreDigest;
 
 /**
  * One audit record as its producer hands it to the {@link AuditSink} (PM-IMPL-7). It carries what the producer
@@ -158,6 +159,24 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
 
     /** The name of the event that records the sidecar of an enrolment rewritten by {@code accept-edit enrolment}. */
     public static final String ENROLMENT_REBASELINED = "enrolment_rebaselined";
+
+    /** The name of the event that records the lesson-store entry rewritten by {@code accept-edit lesson}. */
+    public static final String LESSON_REBASELINED = "lesson_rebaselined";
+
+    /** The detail of a lesson re-baseline that names the lesson by its id. */
+    public static final String DETAIL_LESSON_ID = "lesson_id";
+
+    /** The detail of a lesson re-baseline that holds the recorded size, in bytes. */
+    public static final String DETAIL_RECORDED_SIZE = "recorded_size";
+
+    /** The detail of a lesson re-baseline that holds the recorded SHA-256. */
+    public static final String DETAIL_RECORDED_SHA256 = "recorded_sha256";
+
+    /** The detail of a lesson re-baseline that holds the current size, in bytes. */
+    public static final String DETAIL_CURRENT_SIZE = "current_size";
+
+    /** The detail of a lesson re-baseline that holds the current SHA-256. */
+    public static final String DETAIL_CURRENT_SHA256 = "current_sha256";
 
     /** The name of the event that records an {@code unenrol} refused while the project has live work. */
     public static final String UNENROL_REFUSED = "unenrol_refused";
@@ -765,6 +784,32 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      */
     public static AuditEvent enrolmentRebaselined(String projectId, String transactionId) {
         return operatorSucceeded(ENROLMENT_REBASELINED, projectId, transactionId);
+    }
+
+    /**
+     * The record of the operator's {@code accept-edit} of a lesson: the sidecar entry of the lesson was re-baselined
+     * over the file as the operator was shown it, with the path and the recorded and current size and SHA-256 of the
+     * file.
+     *
+     * @param lessonId      the lesson accepted
+     * @param storePath     the file of the lesson, as the operator was shown it
+     * @param recorded      the digest the sidecar recorded before the act
+     * @param current       the digest of the file the operator accepted
+     * @param transactionId the id of this one record, by which a record handed over again is recognised as the same
+     * @return the record of the re-baseline
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    public static AuditEvent lessonRebaselined(String lessonId, String storePath, StoreDigest recorded,
+            StoreDigest current, String transactionId) {
+        var details = new LinkedHashMap<String, Object>();
+        details.put(DETAIL_LESSON_ID, Objects.requireNonNull(lessonId, DETAIL_LESSON_ID));
+        details.put(DETAIL_STORE, Objects.requireNonNull(storePath, DETAIL_STORE));
+        details.put(DETAIL_RECORDED_SIZE, Objects.requireNonNull(recorded, "recorded").size());
+        details.put(DETAIL_RECORDED_SHA256, recorded.sha256());
+        details.put(DETAIL_CURRENT_SIZE, Objects.requireNonNull(current, "current").size());
+        details.put(DETAIL_CURRENT_SHA256, current.sha256());
+        details.put(DETAIL_TRANSACTION_ID, Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT));
+        return new AuditEvent(LESSON_REBASELINED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
 
     /**

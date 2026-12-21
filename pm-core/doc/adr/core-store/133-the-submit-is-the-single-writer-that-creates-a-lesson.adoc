@@ -68,5 +68,5 @@ created lessons directly call `LessonSubmission` instead. For an `arch-constrain
   Record] (Version Provenance, Provenance, Derived from Untrusted Text, Remedy)
 * link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_direct_in_band_text_submissions_pm_wf_2_pm_wf_6[Phase
   Workflows § Direct In-Band Text Submissions] (Lesson Creation &amp; Body)
-* link:../../../../doc/plans/lesson-lifecycle.adoc[Work Package `lesson-lifecycle`]
+* Work package `lesson-lifecycle` (done; its file was removed with the package)
 * The operator's decision G-20 of 2026-12-11 (grilling pass 4)
