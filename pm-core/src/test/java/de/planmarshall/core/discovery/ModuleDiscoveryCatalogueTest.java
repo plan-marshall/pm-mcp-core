@@ -96,6 +96,122 @@ class ModuleDiscoveryCatalogueTest {
                         "The excluded descriptor names its test root"));
     }
 
+    @Test
+    @DisplayName("a uv-workspace member's declared test root excludes a nested pyproject fixture")
+    void uvWorkspaceMemberTestRootExcludesNestedPyprojectFixture(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pyproject.toml", """
+                [project]
+                name = "workspace"
+                [tool.uv.workspace]
+                members = ["packages/member"]
+                """);
+        DiscoveryFixtures.file(root, "packages/member/pyproject.toml", """
+                [project]
+                name = "member"
+                [tool.pytest.ini_options]
+                testpaths = ["tests"]
+                """);
+        DiscoveryFixtures.file(root, "packages/member/tests/sample/pyproject.toml", """
+                [project]
+                name = "fixture"
+                """);
+
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of);
+
+        assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "The enrolled root is discovered");
+        var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
+        assertAll(
+                () -> assertTrue(snapshot.module("member").isPresent(), "The workspace member is discovered"),
+                () -> assertTrue(snapshot.modules().stream()
+                                .noneMatch(module -> module.path().equals("packages/member/tests/sample")),
+                        "The fixture below the member test root is excluded"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "packages/member/tests/sample/pyproject.toml"
+                                        .equals(diagnostic.path()) && diagnostic.message().contains("test root")),
+                        "The excluded fixture names its test root"));
+    }
+
+    @Test
+    @DisplayName("a Gradle launcher record id still excludes a descriptor below a test root")
+    void gradleLauncherRecordIdHonoursTestRoots(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "settings.gradle", "rootProject.name = 'app'\n");
+        DiscoveryFixtures.file(root, "src/test/resources/settings.gradle", "rootProject.name = 'fixture'\n");
+        var records = records(GRADLE_LAUNCHER_RECORD);
+
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of, records);
+
+        assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "The enrolled root is discovered");
+        var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
+        assertAll(
+                () -> assertEquals(1, snapshot.modules().size(), "The test-root descriptor is excluded"),
+                () -> assertTrue(snapshot.module("app").isPresent(), "The root module is discovered"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "src/test/resources/settings.gradle".equals(diagnostic.path())
+                                        && diagnostic.message().contains("test root")),
+                        "The excluded descriptor names its test root"));
+    }
+
+    @Test
+    @DisplayName("every enabled record id of a discovery family is searched for a member's reactor")
+    void everyRecordIdOfADiscoveryFamilyIsSearched(@TempDir Path root) throws Exception {
+        DiscoveryFixtures.file(root, "pyproject.toml", """
+                [project]
+                name = "workspace"
+                [tool.uv.workspace]
+                members = ["packages/member"]
+                """);
+        DiscoveryFixtures.file(root, "packages/member/pyproject.toml", """
+                [project]
+                name = "member"
+                [tool.pytest.ini_options]
+                testpaths = ["tests"]
+                """);
+        DiscoveryFixtures.file(root, "packages/member/tests/sample/pyproject.toml", """
+                [project]
+                name = "fixture"
+                """);
+        var catalogue = "{\"format_version\":1,\"records\":[" + PYPROJECT_FIRST_RECORD + ","
+                + PYPROJECT_SECOND_RECORD + "],\"retired\":[]}";
+        var records = BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json",
+                BuildSystemRecords.compiledRegistries());
+
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, List::of, records);
+
+        assertInstanceOf(DiscoveryOutcome.Discovered.class, outcome, "The enrolled root is discovered");
+        var snapshot = ((DiscoveryOutcome.Discovered) outcome).snapshot();
+        assertAll(
+                () -> assertTrue(snapshot.module("member").isPresent(), "The workspace member is discovered"),
+                () -> assertTrue(snapshot.diagnostics().stream()
+                                .anyMatch(diagnostic -> "packages/member/tests/sample/pyproject.toml"
+                                        .equals(diagnostic.path()) && diagnostic.message().contains("test root")),
+                        "The second record's member test root is found"));
+    }
+
+    private static final String GRADLE_LAUNCHER_RECORD = """
+            {"build_system_id":"grdl","served_domain":"gradle","classify_globs":[
+             {"glob":"settings.gradle","role":"config","build_class":"verify"},
+             {"glob":"settings.gradle.kts","role":"config","build_class":"verify"}],
+             "wrappers":["gradlew"],"canonical_templates":{"verify":["check"]},
+             "discovery_templates":{"modules":["properties"]},"discovery":"gradle","log_parser":"gradle",
+             "coverage_parser":"jacoco","enabled":true}
+            """;
+
+    private static final String PYPROJECT_FIRST_RECORD = """
+            {"build_system_id":"pyproject-alt","served_domain":"pyproject","classify_globs":[
+             {"glob":"pyproject-alt.toml","role":"config","build_class":"verify"}],
+             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},
+             "discovery_templates":{},"discovery":"pyproject","log_parser":"pyproject",
+             "coverage_parser":"cobertura","enabled":true}
+            """;
+
+    private static final String PYPROJECT_SECOND_RECORD = """
+            {"build_system_id":"uv","served_domain":"pyproject","classify_globs":[
+             {"glob":"pyproject.toml","role":"config","build_class":"verify"}],
+             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},
+             "discovery_templates":{},"discovery":"pyproject","log_parser":"pyproject",
+             "coverage_parser":"cobertura","enabled":true}
+            """;
+
     private static BuildSystemRecords records(String entry) {
         var catalogue = "{\"format_version\":1,\"records\":[" + entry + "],\"retired\":[]}";
         return BuildSystemRecords.parse(catalogue.getBytes(UTF_8), "build-systems.json",
