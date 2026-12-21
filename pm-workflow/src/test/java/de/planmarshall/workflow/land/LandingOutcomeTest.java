@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
@@ -59,11 +60,22 @@ class LandingOutcomeTest {
     }
 
     @Test
-    @DisplayName("a merged observation without a merge commit is not landed")
-    void mergedWithoutCommitIsNotLanded() {
-        var outcome = LandingOutcome.stamp(true, new Observation(Observed.MERGED, null));
+    @DisplayName("a merged observation without a merge commit is refused instead of an exit-less outcome")
+    void mergedWithoutCommitIsRefused() {
+        var failure = assertThrows(IllegalArgumentException.class,
+                () -> LandingOutcome.stamp(true, new Observation(Observed.MERGED, null)),
+                "a merged observation must name its merge commit");
+        assertTrue(failure.getMessage().contains("merge commit"), "the refusal names the missing merge commit");
+    }
 
-        assertFalse(outcome.landed(), "a merge without its commit is not landed");
+    @Test
+    @DisplayName("a cancelled observation is modelled and fails with the failed exit")
+    void cancelledObservationFails() {
+        var outcome = LandingOutcome.stamp(true, new Observation(Observed.CANCELLED, null));
+        assertAll("the cancelled observation",
+                () -> assertFalse(outcome.landed(), "a cancelled landing is not landed"),
+                () -> assertEquals(Observed.CANCELLED, outcome.observed(), "the observation is cancelled"),
+                () -> assertEquals(Exit.FAILED, outcome.exit(), "cancelled maps to failed"));
     }
 
     @Test
