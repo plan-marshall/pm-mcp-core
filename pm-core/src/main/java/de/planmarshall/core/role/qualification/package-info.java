@@ -23,8 +23,8 @@
  * <p>
  * {@link DecisionCalibrationRecord} is the calibration of one quorum declaration, its measurements of the declaration's
  * automatic decisions included; {@link DecisionCalibrationRecordCodec} is its one wire shape, {@link DeclarationDigest}
- * names it, and {@link DecisionCalibrationStore} writes and reads the project set's records (Store Schemas § Decision
- * Calibration Record).
+ * names it, {@link DecisionCalibrationStore} writes and reads the project set's records (Store Schemas § Decision
+ * Calibration Record), and {@link DecisionCalibrationReader} reads the project set first, else the shipped set.
  * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} (Role Qualification, Qualification
  * Records, Constant Baseline, Corpus Topics of a Role, Grading, Judge Instrument Check) and

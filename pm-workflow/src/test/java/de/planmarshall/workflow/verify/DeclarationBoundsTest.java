@@ -76,6 +76,46 @@ class DeclarationBoundsTest {
             + "privileges_required-low-major, privileges_required-high-minor, attacker_position-adjacent-major, "
             + "attacker_position-local-major, attacker_position-trusted_operator-minor]";
 
+    /**
+     * A fixture copy of the default adjudication unit's declaration table (Model Work § Decision Declarations,
+     * <em>Shipped unit</em>): {@code ask} for four kinds and {@code quorum(quorum-a, quorum-b, 90)} for five.
+     */
+    private static final String DEFAULT_UNIT_TABLE = """
+            ---
+            name: adjudicate.decisions
+            description: A fixture copy of the default unit's decision table, written for this test.
+            type: subworkflow
+            icon: flow.adjudicate
+            exit: decided
+            exit: escalated
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow adjudicate.decisions version 1 format 1
+            scope subworkflow
+            declare vote_wait_seconds = 900
+            declare max_false_auto_percent = 5
+            declare kind_recipe_candidate = approach
+            declare kind_outline_review = scope
+            decide interpretation -> quorum(quorum-a, quorum-b, 90)
+            decide approach -> quorum(quorum-a, quorum-b, 90)
+            decide granularity -> quorum(quorum-a, quorum-b, 90)
+            decide placement -> quorum(quorum-a, quorum-b, 90)
+            decide test_strategy -> quorum(quorum-a, quorum-b, 90)
+            decide scope -> ask
+            decide product_behaviour -> ask
+            decide assurance -> ask
+            decide external_fact -> ask
+            start main.pass
+
+            state main.pass
+                auto test.proceed
+                    done -> main.done
+
+            state main.done terminal done success
+            """;
+
     private static List<DeclarationBounds.Finding> check(String file, String source) {
         return DeclarationBounds.check(InvariantFixtures.parse(file, source, UnitOrigin.PROJECT));
     }
@@ -163,6 +203,28 @@ class DeclarationBoundsTest {
 
         private static String replaceDeclaration(String declaration) {
             return InvariantFixtures.read(FINALIZE_FILE).replace(SHIPPED_CAPS, declaration);
+        }
+
+        @Test
+        @DisplayName("a fixture copy of the default unit's table passes the compiled bounds")
+        void defaultUnitTablePassesCompiledBounds() {
+            var unit = InvariantFixtures.parse("default-table.pmwf", DEFAULT_UNIT_TABLE, UnitOrigin.DEFAULT);
+            var quorumKinds = List.of("interpretation", "approach", "granularity", "placement", "test_strategy");
+            var askKinds = List.of("scope", "product_behaviour", "assurance", "external_fact");
+
+            assertAll("The shipped decision table passes the compiled bounds",
+                    () -> assertEquals(List.of(), DeclarationBounds.check(unit),
+                            "the shipped declarations have no finding"),
+                    () -> quorumKinds.forEach(kind -> {
+                        var quorum = assertInstanceOf(DecisionDeclaration.Quorum.class,
+                                unit.decisions().get(kind), "the kind is declared a quorum");
+                        assertAll(kind,
+                                () -> assertEquals(List.of("quorum-a", "quorum-b"), quorum.roles(),
+                                        "the quorum lists quorum-a and quorum-b"),
+                                () -> assertEquals(90, quorum.score(), "the quorum score is 90"));
+                    }),
+                    () -> askKinds.forEach(kind -> assertInstanceOf(DecisionDeclaration.Ask.class,
+                            unit.decisions().get(kind), "the kind is declared ask")));
         }
 
         @Test
