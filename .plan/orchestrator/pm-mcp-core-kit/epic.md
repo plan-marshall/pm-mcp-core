@@ -50,7 +50,7 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - PLAN-KIT-11 (WS-05, 5, after KIT-06, 07, 09): the intake driver on ports; decides where a source's release URL comes from (open question 1).
 - PLAN-KIT-12 (WS-04, 4, after KIT-06, 08, 10): default whitelist (the cut KIT-05 deliverable 3), level operations, checkout adoption, the epic's selection.
 - PLAN-KIT-13 (WS-04, 5, after KIT-06, 08): deliverable labels, task kit resolution, bound and `kit explain --task` data.
-- PLAN-KIT-14 (WS-07, 5, no dependency): the three KIT-02 majors: owner-end hooks in `runtime.worker` and `runtime.workspace`, the upstream confinement (open question 3), the proxy's advisory nature.
+- PLAN-KIT-14 (WS-07, 5, no dependency): the three KIT-02 majors: owner-end hooks in `runtime.worker` and `runtime.workspace`, the upstream confinement (decided: a listed read set), the proxy's advisory nature.
 - PLAN-KIT-15 (WS-07, 4, after KIT-14): the KIT-02 minors on the same package.
 - PLAN-KIT-16 (WS-06, 4, after KIT-13): the task record's `tools[]` producer (`PM-WATCH-DISP-90`), the plan kit, `adopt`. WAITS OUTSIDE THIS EPIC: PLAN-CL-38 of the closure epic changes `EnvelopeAllocator` and `EnvelopePacker`; start after it has landed.
 - PLAN-KIT-17 (WS-06, 4, no dependency): the KIT-04 leftovers (the `kit-item` topic rule, open question 2; machine qualification checks). WAITS OUTSIDE THIS EPIC on PLAN-CL-38 (`ModelCaller`, `MachineQualification`).
@@ -102,6 +102,9 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   retired as not this repository's: the runbook lane's collector measures neither on the `opencode` harness. No plan here; the facts of each
   landing are in its record. STANDING RULE (operator, 2026-12-21): an unknown `total_tokens` or `plugin_version` is always ignored, here and in
   every later landing; no Open Defect is written for it.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 4, recommended at confidence 70) — The read set of a local upstream server is a LISTED read set
+  composed like a build job's, without the enrolment's build credential files and the home credential locations (PLAN-KIT-14 deliverable 4, M-B).
+  Alternatives: keep the enumerated read set and extend the deny list; keep it and record it as advisory; leave it open.
 - 2026-12-21 (orchestrator, recorded not decided) — Owed outside, not plans of this epic: the assembly's registration of the owner-end listeners, the drain
   participant, the artifact-set record writer and the adaptation to `ModelJob`/`ModelQueue` carrying `Scope`, the model-call adapters of the intake
   ports, the role artifact `kit-labeller` and the prompt `kit-item`, the real labels and short names of the shipped descriptors
@@ -113,7 +116,7 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 - 2026-12-19 to 2026-12-21, the five "landing incomplete" defects of PLAN-KIT-01 to KIT-05: RETIRED, not this repository's (see `## Decisions`, 2026-12-21). `history.md:97-109`.
 - 2026-12-21, PLAN-KIT-05 layer-1/3 major (the kit item id grammar against the shipped-skill form): DECIDED (option (b), plain name is the id) and carried by PLAN-KIT-06 deliverables 1 and 2. `history.md:110-116`, `history.md:87-93`.
-- 2026-12-20, PLAN-KIT-02 layer-3 majors M-A (owner-end events), M-B (upstream confinement), M-C (egress advisory): carried by PLAN-KIT-14, deliverables 1 to 5; the assembly's registration of the listeners and the real `pm-exec` enforcement are owed outside. Open until KIT-14 lands; M-B waits on open question 3. `history.md:117-124`.
+- 2026-12-20, PLAN-KIT-02 layer-3 majors M-A (owner-end events), M-B (upstream confinement), M-C (egress advisory): carried by PLAN-KIT-14, deliverables 1 to 5; the assembly's registration of the listeners and the real `pm-exec` enforcement are owed outside. Open until KIT-14 lands; M-B is decided (a listed read set, see `## Decisions`). `history.md:117-124`.
 
 ## Watches
 
@@ -122,6 +125,6 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - The two dropped gate rewrites (288 files of KIT-04, 291 of KIT-05): PLAN-KIT-18, run alone after the closure branch `chore/cl-38-pre-commit-rewrites` (287 files, about 275 of the same names) has merged or been closed.
 - GAP and technology evidence (`history.md:171-180`), decided 2026-12-16: the registry stores are PLAN-KIT-09, the labels and match rule PLAN-KIT-06, the intake driver PLAN-KIT-11, the levels engine PLAN-KIT-12, the selection per task PLAN-KIT-13 and PLAN-KIT-16, the technology detection and its evidence PLAN-KIT-08 (the display of the evidence in PLAN-KIT-13). Done when those plans have landed.
 - Collisions with other epics, not blocking the staging: PLAN-CL-38 (closure) changes `EnvelopeAllocator`, `EnvelopePacker`, `ModelCaller` and `MachineQualification` (KIT-16 and KIT-17 start after it); the architecture epic's `PLAN-AR-*` plans touch `core.discovery` (KIT-08 aligns first).
-- Open questions put to the operator (recommendation, confidence), also in the resume anchor: (1) where a source's release URL comes from: an optional operator-recorded `release_url`, a released document with `latest_release` and a required `published`, newer only when published after the pin (55); (2) a `kit-item` corpus item of a role that is not `zero_tool`: refuse at corpus load with a named reason (75); (3) the upstream server's read set: a listed set composed like a build job's, without the build credential files and the home credential locations (70); (4) `workerEnded` takes the generation id (80); (5) the `kit-item` corpus items belong to `pm-corpus` here, so `owed-outside.adoc` is corrected (70); (6) `docs` is the onboarding aspect's proposal and the compiled default of `ecosystems` stays `["general"]` (60); (7) the real shipped short names are unique and inside the id grammar, and the build rules fail on a violation (65); (8) PLAN-KIT-18 stays a plan with a verify-first and closes without a commit if the gate rewrites nothing (80).
+- Open questions put to the operator (recommendation, confidence), also in the resume anchor: (1) where a source's release URL comes from: an optional operator-recorded `release_url`, a released document with `latest_release` and a required `published`, newer only when published after the pin (55); (2) a `kit-item` corpus item of a role that is not `zero_tool`: refuse at corpus load with a named reason (75); (3) DECIDED 2026-12-21: the upstream read set is a listed one (see `## Decisions`); (4) `workerEnded` takes the generation id (80); (5) the `kit-item` corpus items belong to `pm-corpus` here, so `owed-outside.adoc` is corrected (70); (6) `docs` is the onboarding aspect's proposal and the compiled default of `ecosystems` stays `["general"]` (60); (7) the real shipped short names are unique and inside the id grammar, and the build rules fail on a violation (65); (8) PLAN-KIT-18 stays a plan with a verify-first and closes without a commit if the gate rewrites nothing (80).
 
 <!-- condensed: history.md -->
