@@ -432,9 +432,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
         boolean unattributedTests = unattributedFailingTests(input, verdict);
-        if (!verdict.planCaused().isEmpty()
-                || !verdict.planCausedCoverageFailures().isEmpty()
-                || (!BaselineRedRow.explainsRed(verdict) && !unattributedTests)) {
+        boolean measuredRed = !input.parsedBuild().diagnostics().isEmpty()
+                || input.parsedBuild().testCounts() != null;
+        boolean explainsRed = BaselineRedRow.explainsRed(verdict, measuredRed);
+        if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
             var remainder = verdict.planCaused().stream()
                     .map(FailureFingerprint::of).sorted().toList();
             var coverageModules = verdict.planCausedCoverageFailures().stream()
@@ -449,6 +450,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered by "
                     + "baseline diagnostics; failed build row ",
                     " recorded without a baseline_red row; " + factsText);
+        }
+        if (!explainsRed) {
+            return stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic explains the "
+                    + "red; failed build row ", " recorded without a baseline_red row; " + factsText);
         }
         var modules = input.derived().modules();
         boolean baselineProofDurable = false;
@@ -466,7 +471,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                         : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
                         .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
                         .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict);
+                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
+                        measuredRed);
                 if (maybeRow.isPresent()) {
                     appendIn(transaction, maybeRow.get());
                 }

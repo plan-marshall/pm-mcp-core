@@ -794,11 +794,13 @@ job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path l
 `modulePath` is its directory, its coordinate is the label source). It persists the gate facts through
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
-twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a baseline-debt
-finding writes its `baseline_red` row for the same `worktree_sha` and completes done with `assurance_verdict: degraded`,
-and a red not provably baseline-only records its plan-caused remainder and stamps a failed `build` row for the same
-`worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the red a plan-caused failed `build`
-row. A fail-closed debt-only red records `proof_source: baseline_debt_only`, never a base proof it did not obtain. A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a measured
+coverage-debt-only failure writes its `baseline_red` row for the same `worktree_sha` and completes done with
+`assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
+failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the
+red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A debt-only red with base
+evidence records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
+reports no debt and writes no `baseline_red` row (ADR `core-build/024`). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
 same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs

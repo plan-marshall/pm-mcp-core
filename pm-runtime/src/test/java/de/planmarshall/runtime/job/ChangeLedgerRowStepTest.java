@@ -207,6 +207,12 @@ class ChangeLedgerRowStepTest {
                 ExaminedPopulation.of(List.of("Core Engine")));
     }
 
+    private static ParsedBuild measuredFailingBuild(List<Diagnostic> diagnostics) {
+        return new ParsedBuild(diagnostics, BuildStatus.FAILURE, false,
+                new TestCounts.Measured(2, 0, 0, 2, null), false, List.of(),
+                ExaminedPopulation.of(List.of("Core Engine")));
+    }
+
     private Outcome settle(ChangeLedgerRowStep step, Fate fate) {
         seedRunningJob();
         var settlement = JobSettlement.of(records, lockManager, Map.of(SettlementStep.Name.CHANGE_LEDGER_ROW, step));
@@ -279,13 +285,19 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
                         "the row carries the failed outcome"),
-                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("no error-severity baseline diagnostic explains the red"),
+                        "the report names the missing baseline error"),
+                () -> assertFalse(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("plan-caused diagnostics: 0"),
+                        "a warnings-only baseline is not reported as plan-caused"));
     }
 
     @Test
     @DisplayName("a baseline-debt-only red stamps its baseline_red row and names the proof it rests on")
     void debtOnlyRedStampsBaselineRedRow() {
-        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(List.of())
+        var input = inputBuilder(measuredFailingBuild(List.of())).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
 
         var outcome = settle(step(input), Fate.FAILED);
@@ -299,7 +311,7 @@ class ChangeLedgerRowStepTest {
                         "the row names its merge base"),
                 () -> assertEquals(input.baseCommit(), rows.getFirst().baseline().baseCommit(),
                         "the row names its base commit"),
-                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
                         "the row names its proof source"));
     }
 
@@ -655,20 +667,39 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a fail-closed debt-only red stamps a baseline_red row with debt-only provenance")
-    void failClosedDebtOnlyRedStampsBaselineRedRow() {
+    @DisplayName("a fail-closed unchanged-module coverage failure is plan-caused and records a failed build row")
+    void failClosedUnchangedCoverageRecordsFailedRow() {
         var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(null)
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
         var rows = rows();
-        assertAll("fail-closed debt-only red",
+        assertAll("fail-closed coverage red",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
-                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
-                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
-                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
-                        "the row names debt-only provenance"));
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
+    @DisplayName("an unparsed error beside unchanged-module coverage debt records a failed build row")
+    void unparsedErrorBesideCoverageDebtRecordsFailedRow() {
+        var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("unparsed error beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
     }
 
     @Test

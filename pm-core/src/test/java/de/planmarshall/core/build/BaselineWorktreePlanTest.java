@@ -465,6 +465,24 @@ class BaselineWorktreePlanTest {
         }
 
         @Test
+        @DisplayName("a refused fate fails closed through evaluate with its fallback withheld")
+        void refusedFatesFailClosedThroughEvaluate() {
+            var failed = diagnostic("src/App.java", "cannot find symbol");
+            var refusedFates = List.of(Fate.CANCELLED, Fate.INDETERMINATE, Fate.REFUSED, Fate.FAILED_UNPARSED);
+            var verdicts = refusedFates.stream()
+                    .map(fate -> BaselineWorktrees.evaluate((check, commit) -> Optional.empty(), "verify", commit(),
+                            BaselineWorktreePlan.classifyRun(fate, true), List.of(failed), List.of(failed),
+                            List.of()))
+                    .toList();
+
+            assertAll("refused fates fail closed",
+                    () -> assertTrue(verdicts.stream().allMatch(BaselineVerdict::failClosed),
+                            "every refused fate leaves the verdict fail-closed"),
+                    () -> assertTrue(verdicts.stream().allMatch(verdict -> verdict.planCaused().equals(List.of(failed))),
+                            "every refused fate attributes the diagnostic to the plan"));
+        }
+
+        @Test
         @DisplayName("a primary result for another commit or check is not proof")
         void foreignResultIsNotProof() {
             var failed = diagnostic("src/App.java", "cannot find symbol");
