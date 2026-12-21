@@ -58,6 +58,7 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 public class LessonMaintenance {
 
     private static final String STORE = "store";
+    private static final String RECORDED = "recorded";
 
     /**
      * The outcome of a merge: the revised target with its retired lesson ids, or the refusal of one lesson.
@@ -216,7 +217,7 @@ public class LessonMaintenance {
 
         /** @throws NullPointerException if a component is {@code null} */
         public RoutingRun {
-            recorded = List.copyOf(Objects.requireNonNull(recorded, "recorded"));
+            recorded = List.copyOf(Objects.requireNonNull(recorded, RECORDED));
             newlyRecorded = List.copyOf(Objects.requireNonNull(newlyRecorded, "newlyRecorded"));
             droppedRecords = List.copyOf(Objects.requireNonNull(droppedRecords, "droppedRecords"));
             added = List.copyOf(Objects.requireNonNull(added, "added"));
@@ -432,20 +433,21 @@ public class LessonMaintenance {
     }
 
     /**
-     * Runs the corpus routing campaign: records one disposition per lesson keyed on the duplicate key. Where the
-     * action population differs from the derived population, the run reports the added and the removed ids and adopts
-     * nothing; otherwise it is a no-op on unchanged input and records only the dispositions that changed.
+     * Runs the corpus routing campaign: records one disposition per lesson identified by the duplicate key and the
+     * lesson id. Where the action population differs from the derived population by lesson id, the run reports the
+     * added and the removed ids and adopts nothing; otherwise it returns the records for the derived identities,
+     * reports the newly recorded and dropped records, and is a no-op on unchanged input.
      *
      * @param derived  the targets the derivation produced, each keyed on its duplicate key
      * @param recorded the dispositions an earlier run recorded
      * @param action   the targets the action observes, each keyed on its duplicate key
-     * @return the records held, what was newly recorded and the delta of the population
-     * @throws IllegalArgumentException if a population names one duplicate key more than once
+     * @return the records held, what was newly recorded and dropped, and the delta of the population
+     * @throws IllegalArgumentException if a population or the recorded dispositions name one lesson more than once
      */
     public static RoutingRun runRouting(List<RoutingTarget> derived, List<RoutingRecord> recorded,
             List<RoutingTarget> action) {
         Objects.requireNonNull(derived, "derived");
-        Objects.requireNonNull(recorded, "recorded");
+        Objects.requireNonNull(recorded, RECORDED);
         Objects.requireNonNull(action, "action");
         var derivedByIdentity = byIdentity(derived, "derived");
         byIdentity(action, "action");
@@ -528,7 +530,7 @@ public class LessonMaintenance {
         var map = new LinkedHashMap<RoutingIdentity, RoutingRecord>();
         var lessons = new HashSet<LessonId>();
         for (var stored : recorded) {
-            Objects.requireNonNull(stored, "recorded");
+            Objects.requireNonNull(stored, RECORDED);
             if (!lessons.add(stored.lessonId())) {
                 throw new IllegalArgumentException(
                         "The recorded dispositions name the lesson %s more than once"

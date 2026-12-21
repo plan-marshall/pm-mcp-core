@@ -343,7 +343,7 @@ class RetiredLessonBodiesSweepTest {
 
     @Test
     @DisplayName("recovers a journal left by an owed audit record before discovering candidates")
-    void journalLeftByAuditFailureIsRecovered() throws Exception {
+    void journalLeftByAuditFailureIsRecovered() {
         var retired = createActive();
         retire(retired, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
         AuditSink refusing = createMock(AuditSink.class);
