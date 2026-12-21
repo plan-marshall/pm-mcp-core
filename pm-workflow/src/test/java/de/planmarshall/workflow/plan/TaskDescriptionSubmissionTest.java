@@ -58,6 +58,7 @@ class TaskDescriptionSubmissionTest {
                 .profile(profile)
                 .status(Status.PENDING)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md", "skill://java-core/SKILL.md"))
                 .targetFiles(List.of("pm-core/src/main/java/" + text() + ".java"))
                 .verification(Verification.builder().commands(List.of("mvn test"))
@@ -66,10 +67,17 @@ class TaskDescriptionSubmissionTest {
                 .build();
     }
 
-    private static List<PlanTaskRecord> derived() {
+    private static List<PlanTaskRecord> profileTasks() {
         return List.of(
                 task("TASK-001", "D1", Profile.IMPLEMENTATION, List.of()),
-                task("TASK-002", "D1", Profile.MODULE_TESTING, List.of("TASK-001")),
+                task("TASK-002", "D1", Profile.MODULE_TESTING, List.of()),
+                task("TASK-003", "D1", Profile.VERIFICATION, List.of()));
+    }
+
+    private static List<PlanTaskRecord> derivedTestFirst() {
+        return List.of(
+                task("TASK-001", "D1", Profile.MODULE_TESTING, List.of()),
+                task("TASK-002", "D1", Profile.IMPLEMENTATION, List.of("TASK-001")),
                 task("TASK-003", "D1", Profile.VERIFICATION, List.of("TASK-002")));
     }
 
@@ -86,7 +94,7 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("orders testing before implementation for test-first and prunes the other variant")
         void firstOrder() {
-            var order = TaskDescriptionSubmission.orderTasks(derived(), DeclarationBounds.METHOD_TEST_FIRST);
+            var order = TaskDescriptionSubmission.orderTasks(profileTasks(), DeclarationBounds.METHOD_TEST_FIRST);
 
             assertAll("The test-first order",
                     () -> assertEquals(List.of("TASK-002", "TASK-001", "TASK-003"), order.order(),
@@ -101,7 +109,7 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("orders implementation before module testing for tests-after")
         void testsAfterOrder() {
-            var order = TaskDescriptionSubmission.orderTasks(derived(), DeclarationBounds.METHOD_TESTS_AFTER);
+            var order = TaskDescriptionSubmission.orderTasks(profileTasks(), DeclarationBounds.METHOD_TESTS_AFTER);
 
             assertAll("The tests-after order",
                     () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003"), order.order(),
@@ -120,21 +128,21 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("accepts the submission in the recorded order and stamps the cost sizing")
         void acceptsInOrderAndStampsCost() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
-            var submissions = List.of(submission("TASK-002", List.of("TASK-001")),
-                    submission("TASK-001", List.of()), submission("TASK-003", List.of("TASK-002")));
+            var submissions = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
 
             var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
 
             var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "The in-order submission is accepted");
             var implementation = described.tasks().stream()
-                    .filter(task -> "TASK-001".equals(task.taskId())).findFirst().orElseThrow();
+                    .filter(task -> "TASK-002".equals(task.taskId())).findFirst().orElseThrow();
             assertAll("The described task",
                     () -> assertEquals(TaskDescriptionSubmission.DESCRIBED, described.outcome(),
                             "The outcome is described"),
-                    () -> assertEquals("The described task TASK-001", implementation.title(),
+                    () -> assertEquals("The described task TASK-002", implementation.title(),
                             "The description is the task title"),
                     () -> assertEquals(CostSize.S, implementation.costSize(), "The cost size is stamped"),
                     () -> assertEquals(25_000L, implementation.predictedCostTokens(),
@@ -146,10 +154,10 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("refuses a submission out of the recorded order and an unknown task")
         void refusesOrderAndUnknownTask() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
-            var outOfOrder = List.of(submission("TASK-001", List.of()), submission("TASK-002", List.of("TASK-001")),
-                    submission("TASK-003", List.of("TASK-002")));
+            var outOfOrder = List.of(submission("TASK-002", List.of("TASK-001")),
+                    submission("TASK-001", List.of()), submission("TASK-003", List.of("TASK-002")));
             var unknown = List.of(submission("TASK-999", List.of()), submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")));
 
@@ -170,7 +178,7 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("refuses an incomplete or duplicated task order")
         void refusesIncompleteAndDuplicatedOrder() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
             var shortened = TaskDescriptionSubmission.TaskOrder.builder()
                     .boundVariant(order.boundVariant()).tasks(order.tasks())
@@ -199,10 +207,11 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("refuses a submission that repeats a dependency")
         void refusesDuplicateDependency() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
-            var duplicates = List.of(submission("TASK-002", List.of("TASK-001", "TASK-001")),
-                    submission("TASK-001", List.of()), submission("TASK-003", List.of("TASK-002")));
+            var duplicates = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001", "TASK-001")),
+                    submission("TASK-003", List.of("TASK-002")));
 
             var result = TaskDescriptionSubmission.describe(tasks, order, duplicates, table);
 
@@ -215,10 +224,10 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("refuses a submission that reverses the method-order dependency")
         void refusesReversedMethodOrderDependency() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
-            var reversed = List.of(submission("TASK-002", List.of()), submission("TASK-001", List.of("TASK-002")),
-                    submission("TASK-003", List.of("TASK-001")));
+            var reversed = List.of(submission("TASK-001", List.of("TASK-002")), submission("TASK-002", List.of()),
+                    submission("TASK-003", List.of("TASK-002")));
 
             var result = TaskDescriptionSubmission.describe(tasks, order, reversed, table);
 
@@ -234,10 +243,10 @@ class TaskDescriptionSubmissionTest {
         @Test
         @DisplayName("refuses a submission that closes a cycle in the dependency graph")
         void refusesClosingCycle() {
-            var tasks = derived();
+            var tasks = derivedTestFirst();
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
-            var cyclic = List.of(submission("TASK-002", List.of("TASK-001")),
-                    submission("TASK-001", List.of("TASK-002")), submission("TASK-003", List.of("TASK-002")));
+            var cyclic = List.of(submission("TASK-001", List.of("TASK-002")),
+                    submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
 
             var result = TaskDescriptionSubmission.describe(tasks, order, cyclic, table);
 
@@ -273,10 +282,26 @@ class TaskDescriptionSubmissionTest {
         }
 
         @Test
+        @DisplayName("accepts a submission that adds an optional cross-deliverable dependency")
+        void acceptsOptionalCrossDependency() {
+            var tasks = List.of(
+                    task("TASK-001", "D1", Profile.IMPLEMENTATION, List.of()),
+                    task("TASK-002", "D2", Profile.IMPLEMENTATION, List.of()));
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TESTS_AFTER);
+            var submissions = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+
+            assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                    "An optional cross-deliverable dependency is accepted");
+        }
+
+        @Test
         @DisplayName("accepts a submission that keeps the graph acyclic")
         void acceptsAcyclicControl() {
-            var tasks = derived();
-            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TESTS_AFTER);
+            var tasks = derivedTestFirst();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
             var submissions = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")),
                     submission("TASK-003", List.of("TASK-001", "TASK-002")));

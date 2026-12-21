@@ -82,6 +82,7 @@ class TaskGraphValidatorTest {
                 .profile(PlanTaskRecord.Profile.IMPLEMENTATION)
                 .status(status)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("module/" + Generators.letterStrings(4, 10).next() + ".java"))
                 .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1)
@@ -349,6 +350,7 @@ class TaskGraphValidatorTest {
             var cyclic = PlanTaskRecord.builder()
                     .taskId(closing.taskId()).deliverableId(closing.deliverableId()).title(closing.title())
                     .profile(closing.profile()).status(closing.status()).dependsOn(List.of("TASK-002"))
+                    .derivationDependsOn(List.of("TASK-002"))
                     .skills(closing.skills()).targetFiles(closing.targetFiles()).steps(closing.steps()).build();
 
             var result = runAmendment(List.of(a, b), cyclic);
@@ -368,7 +370,8 @@ class TaskGraphValidatorTest {
             var amended = PlanTaskRecord.builder()
                     .taskId("TASK-002").deliverableId("D1").title(Generators.letterStrings(5, 20).next())
                     .profile(PlanTaskRecord.Profile.MODULE_TESTING).status(PlanTaskRecord.Status.PENDING)
-                    .dependsOn(List.of("TASK-001")).skills(List.of("skill://pm/core/SKILL.md"))
+                    .dependsOn(List.of("TASK-001")).derivationDependsOn(List.of("TASK-001"))
+                    .skills(List.of("skill://pm/core/SKILL.md"))
                     .targetFiles(List.of("module/" + Generators.letterStrings(4, 10).next() + ".java"))
                     .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1)
                             .description(Generators.letterStrings(5, 20).next())

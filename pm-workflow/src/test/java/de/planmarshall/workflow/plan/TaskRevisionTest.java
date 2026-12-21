@@ -50,10 +50,15 @@ import de.planmarshall.workflow.envelope.SizeTokenTable;
 class TaskRevisionTest {
 
     private static PlanTaskRecord task(String id, String deliverable, List<String> dependsOn) {
-        return task(id, deliverable, Profile.IMPLEMENTATION, dependsOn);
+        return task(id, deliverable, Profile.IMPLEMENTATION, dependsOn, dependsOn);
     }
 
     private static PlanTaskRecord task(String id, String deliverable, Profile profile, List<String> dependsOn) {
+        return task(id, deliverable, profile, dependsOn, dependsOn);
+    }
+
+    private static PlanTaskRecord task(String id, String deliverable, Profile profile, List<String> dependsOn,
+            List<String> derivationDependsOn) {
         return PlanTaskRecord.builder()
                 .taskId(id)
                 .deliverableId(deliverable)
@@ -61,6 +66,7 @@ class TaskRevisionTest {
                 .profile(profile)
                 .status(Status.PENDING)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(derivationDependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("pm-core/src/main/java/A.java"))
                 .verification(Verification.builder().commands(List.of("mvn test"))
@@ -167,7 +173,8 @@ class TaskRevisionTest {
             var chain = List.of(
                     task("TASK-001", "D1", Profile.MODULE_TESTING, List.of()),
                     task("TASK-002", "D1", Profile.IMPLEMENTATION, List.of("TASK-001")),
-                    task("TASK-003", "D1", Profile.VERIFICATION, List.of("TASK-001", "TASK-002")));
+                    task("TASK-003", "D1", Profile.VERIFICATION, List.of("TASK-001", "TASK-002"),
+                            List.of("TASK-002")));
             var revision = new TaskRevision.Revision("TASK-003", "The revised verification task",
                     List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
@@ -181,6 +188,77 @@ class TaskRevisionTest {
                     .findFirst().orElseThrow();
             assertEquals(List.of("TASK-002"), revised.dependsOn(),
                     "The required predecessor stays, optional removed");
+        }
+
+        @Test
+        @DisplayName("ignores a removed task when checking the required predecessor")
+        void ignoresRemovedPredecessor() {
+            var removed = task("TASK-002", "D2", List.of("TASK-001")).removed(
+                    PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.OUTLINE_GATE)
+                            .reason("the deliverable was dropped")
+                            .recordedAt(Instant.parse("2026-12-21T00:00:00Z")).build());
+            var chain = List.of(
+                    task("TASK-001", "D1", List.of()),
+                    removed,
+                    task("TASK-003", "D2", Profile.IMPLEMENTATION, List.of("TASK-001"), List.of("TASK-001")));
+            var revision = new TaskRevision.Revision("TASK-003", "The revised head",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of("TASK-001"));
+
+            var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var done = assertInstanceOf(TaskRevision.Done.class, result,
+                    "A removed task is not a required predecessor");
+            var revised = done.tasks().stream().filter(task -> "TASK-003".equals(task.taskId()))
+                    .findFirst().orElseThrow();
+            assertEquals(List.of("TASK-001"), revised.dependsOn(),
+                    "The revision keeps only its approved prerequisite");
+        }
+
+        @Test
+        @DisplayName("keeps a prerequisite on the first nonterminal task after completed history")
+        void keepsPrerequisiteAfterCompletedHistory() {
+            var completed = task("TASK-002", "D2", Profile.IMPLEMENTATION, List.of()).start().complete();
+            var chain = List.of(
+                    task("TASK-001", "D1", List.of()),
+                    completed,
+                    task("TASK-003", "D2", Profile.VERIFICATION, List.of("TASK-002", "TASK-001"),
+                            List.of("TASK-002", "TASK-001")));
+            var revision = new TaskRevision.Revision("TASK-003", "The revised verification",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
+
+            var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "Dropping the approved prerequisite is refused");
+            assertAll("The prerequisite refusal",
+                    () -> assertEquals(TaskRevision.INVALID_LINK_ARGS, refused.detail(),
+                            "The refusal is invalid_link_args"),
+                    () -> assertTrue(refused.message().contains("derivation prerequisite"),
+                            "The refusal names the derivation prerequisite"));
+        }
+
+        @Test
+        @DisplayName("lets a revision remove an optional cross-deliverable dependency")
+        void removesOptionalCrossDependency() {
+            var chain = List.of(
+                    task("TASK-001", "D1", List.of()),
+                    task("TASK-002", "D2", Profile.IMPLEMENTATION, List.of("TASK-001"), List.of()));
+            var revision = new TaskRevision.Revision("TASK-002", "The revised dependent",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var done = assertInstanceOf(TaskRevision.Done.class, result,
+                    "A task-owned cross dependency may be removed");
+            var revised = done.tasks().stream().filter(task -> "TASK-002".equals(task.taskId()))
+                    .findFirst().orElseThrow();
+            assertEquals(List.of(), revised.dependsOn(), "The optional cross dependency is removed");
         }
 
         @Test

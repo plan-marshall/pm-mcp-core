@@ -952,7 +952,8 @@ and prunes the other variant with `plan_default`. `TaskDescriptionSubmission.des
 accepts the `description`, `steps`, `target_files` and `depends_on` of every task only in the recorded order and only
 for the tasks the derivation created, requires the order to name every derived task once, requires the submission to
 keep every derivation dependency (the method-order predecessor and any cross-deliverable prerequisite) while admitting
-additional dependencies, refuses duplicate dependencies, re-checks the dependency graph through
+additional task-owned dependencies in `depends_on`, preserves the derivation-owned set in `derivation_depends_on`,
+refuses duplicate dependencies, re-checks the dependency graph through
 `TaskGraphValidator`, stamps `cost_size`,
 `predicted_cost_tokens` and `predicted_cost_basis` from `TaskCostEstimator` and answers the outcome `described`. The
 seam of the second `derive-verification` over the declared paths plus `target_files` and of the envelope packing is the
@@ -960,9 +961,9 @@ named, empty step `TaskDescriptionSubmission.verifyAndPack` (owed to `PLAN-CL-44
 the instance version of event `plan` is not built here because the existing composer takes no task list.
 
 `TaskRevision.revise(tasks, revision, taskFindings, table)` offers `revise:TASK-NNN` only for a task carrying a
-blocking finding whose resolution is `pending`, applies the description validation of `describe` (preserving the
-required method-order predecessor and derivation prerequisite while letting a revision remove optional dependencies, and
-refusing duplicate dependencies) and never adds or
+blocking finding whose resolution is `pending`, applies the description validation of `describe` (preserving every
+edge of the task's `derivation_depends_on` while letting a revision add or remove task-owned dependencies in
+`depends_on`, and refusing duplicate dependencies) and never adds or
 deletes a task; `revalidate(taskChanged)` refuses `fix_unchanged` while no task changed, and
 `loopBackOutline(reason, consumed, budget)` bounds the reason to 1 to 2000 characters and refuses over the loop-back
 budget. `PlanQGateVerdict.evaluate(tasks, findings)` runs the mechanical verification-command coverage check and the

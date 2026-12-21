@@ -152,6 +152,28 @@ class TaskDerivationTest {
         return tasks.stream().filter(task -> task.taskId().equals(id)).findFirst().orElseThrow();
     }
 
+    private static PlanTaskRecord withDependencies(PlanTaskRecord task, List<String> dependsOn,
+            List<String> derivationDependsOn) {
+        return PlanTaskRecord.builder()
+                .taskId(task.taskId())
+                .deliverableId(task.deliverableId())
+                .title(task.title())
+                .profile(task.profile())
+                .status(task.status())
+                .dependsOn(dependsOn)
+                .derivationDependsOn(derivationDependsOn)
+                .disposition(task.disposition())
+                .costSize(task.costSize())
+                .predictedCostTokens(task.predictedCostTokens())
+                .predictedCostBasis(task.predictedCostBasis())
+                .envelopeId(task.envelopeId())
+                .skills(task.skills())
+                .targetFiles(task.targetFiles())
+                .verification(task.verification())
+                .steps(task.steps())
+                .build();
+    }
+
     @Nested
     @DisplayName("the pure derivation")
     class Pure {
@@ -471,6 +493,101 @@ class TaskDerivationTest {
                             "The dropped prerequisite task is removed"),
                     () -> assertEquals(List.of(), task(applied, "TASK-002").dependsOn(),
                             "The retained dependent retires the superseded edge"));
+        }
+
+        @Test
+        @DisplayName("a dependent head also waits for a newly derived nonterminal prerequisite task")
+        void dependentHeadWaitsForNewNonterminalPrerequisite() {
+            var one = deliverable(1, "The gloss of the prerequisite deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dependent deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var completed = task(initial, "TASK-001").start().complete();
+            var existing = List.of(completed, task(initial, "TASK-002"));
+            var revised = outline(
+                    deliverable(1, "The gloss of the prerequisite deliverable", List.of(),
+                            List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING),
+                            List.of("pm-core/src/main/java/A.java"), List.of()),
+                    deliverable(2, "The gloss of the dependent deliverable", List.of(1),
+                            List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of()));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
+                                skills, port(), clock.instant()),
+                        "The dependent head with the new prerequisite task is applied").tasks();
+                write.commit();
+            }
+
+            var newTesting = task(applied, "TASK-003");
+            assertAll("The prerequisite completion points",
+                    () -> assertEquals(PlanTaskRecord.Status.PENDING, newTesting.status(),
+                            "The new testing task is pending"),
+                    () -> assertEquals(List.of("TASK-001", "TASK-003"),
+                            task(applied, "TASK-002").dependsOn(),
+                            "The head waits on tail and new nonterminal task"),
+                    () -> assertEquals(List.of(), newTesting.derivationDependsOn(),
+                            "The new task carries no derivation predecessor"));
+        }
+
+        @Test
+        @DisplayName("retained profile tasks keep the bound method order when the outline drops a profile")
+        void retainedProfilesStayInBoundMethodOrder() {
+            var initial = assertInstanceOf(TaskDerivation.Applied.class,
+                    TaskDerivation.derive(outline(deliverable(1, "The gloss of the retained deliverable", List.of(),
+                            List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING),
+                            List.of("pm-core/src/main/java/A.java"), List.of())),
+                            MethodVariant.TESTS_AFTER, skills, port("mvn -pl pm-core test")),
+                    "The outline derives into tasks").tasks();
+            var revised = outline(deliverable(1, "The gloss of the retained deliverable", List.of(),
+                    List.of(Profile.MODULE_TESTING), List.of("pm-core/src/main/java/A.java"), List.of()));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TESTS_AFTER,
+                                skills, port(), clock.instant()),
+                        "The retained profile tasks stay in method order").tasks();
+                commitUnlessEmpty(write);
+            }
+
+            assertAll("The retained method order",
+                    () -> assertEquals(List.of(), task(applied, "TASK-001").dependsOn(),
+                            "Implementation stays before module testing"),
+                    () -> assertEquals(List.of("TASK-001"), task(applied, "TASK-002").dependsOn(),
+                            "Module testing still follows implementation"));
+        }
+
+        @Test
+        @DisplayName("preserves a task-owned dependency on loop-back")
+        void preservesTaskOwnedDependencyOnLoopBack() {
+            var one = deliverable(1, "The gloss of the prerequisite deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dependent deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            var existing = List.of(task(initial, "TASK-001"),
+                    withDependencies(task(initial, "TASK-002"), List.of("TASK-001"), List.of()));
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, existing, outline(one, two),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                        "The task-owned dependency survives the loop-back").tasks();
+                commitUnlessEmpty(write);
+            }
+
+            assertAll("The task-owned dependency",
+                    () -> assertEquals(List.of("TASK-001"), task(applied, "TASK-002").dependsOn(),
+                            "The submitted dependency survives"),
+                    () -> assertEquals(List.of(), task(applied, "TASK-002").derivationDependsOn(),
+                            "The dependency stays outside derivation ownership"));
         }
 
         @Test

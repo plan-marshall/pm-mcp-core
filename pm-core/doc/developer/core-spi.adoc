@@ -517,9 +517,10 @@ the tail task of each prerequisite deliverable; `TaskGraphValidator` checks the 
 nothing when task files already exist; `deriveAfterLoopBack(transaction, existing, revised, ...)` adds only the tasks of
 profiles not yet present, rebuilds each retained deliverable's nonterminal chain in the bound method order (inserting a
 new profile task at its method position and amending retained nonterminal predecessor edges while leaving completed and
-infeasible tasks and their evidence untouched), puts the revised prerequisite tails on the first nonterminal task
-including a new task after completed history, retires superseded prerequisite edges of the previous head when a
-prerequisite deliverable is dropped, and sets the non-completed tasks of a deliverable the revised outline dropped to
+infeasible tasks and their evidence untouched), puts the revised prerequisite tails (the tail task and its last
+nonterminal task) on the first nonterminal task including a new task after completed history, retires only superseded
+derivation-owned edges recorded in the task's `derivation_depends_on` while preserving task-owned dependencies, and
+sets the non-completed tasks of a deliverable the revised outline dropped to
 `removed` with disposition `outline_gate`. The gate's evaluation of
 the dry-run (`outline.gate`), the filing of a derivation failure as a blocking finding, the second
 `derive-verification` over `target_files`, the envelope packing and the `plan` instance composition are not built

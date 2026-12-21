@@ -60,6 +60,7 @@ class PlanQGateVerdictTest {
                 .profile(profile)
                 .status(Status.PENDING)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("pm-core/src/main/java/A.java"))
                 .verification(verification)

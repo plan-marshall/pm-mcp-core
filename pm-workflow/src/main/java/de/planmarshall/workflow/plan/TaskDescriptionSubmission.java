@@ -39,9 +39,10 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * bound method variant and prunes the other variant with {@code plan_default}. {@link #describe} accepts the task
  * descriptions ({@code description}, {@code steps}, {@code target_files}, {@code depends_on}) only in the recorded
  * order and only for the tasks the derivation created, requires every derivation dependency (the method-order
- * predecessor and cross-deliverable prerequisite) to be kept while admitting additional dependencies, re-checks the
- * graph through {@link TaskGraphValidator}, stamps the cost size, the predicted tokens and their basis from
- * {@link TaskCostEstimator} into the task record and answers the outcome {@code described}.
+ * predecessor and cross-deliverable prerequisite) to be kept while admitting additional task-owned dependencies, keeps
+ * that derivation-owned set in {@code derivationDependsOn}, re-checks the graph through {@link TaskGraphValidator},
+ * stamps the cost size, the predicted tokens and their basis from {@link TaskCostEstimator} into the task record and
+ * answers the outcome {@code described}.
  * <p>
  * The seam where {@code PLAN-CL-44} Deliverable 3 adds the second {@code derive-verification} over the declared paths
  * plus the {@code target_files} and the envelope packing is the named step {@link #verifyAndPack(List)}; it is empty
@@ -322,7 +323,7 @@ public final class TaskDescriptionSubmission {
     private static Optional<Result> checkRequiredDependencies(Map<String, PlanTaskRecord> byId,
             Submission submission) {
         var task = byId.get(submission.taskId());
-        for (var dependency : task.dependsOn()) {
+        for (var dependency : task.derivationDependsOn()) {
             if (!submission.dependsOn().contains(dependency)) {
                 var required = byId.get(dependency);
                 var label = required != null && required.deliverableId().equals(task.deliverableId())
@@ -360,6 +361,7 @@ public final class TaskDescriptionSubmission {
                 .profile(task.profile())
                 .status(task.status())
                 .dependsOn(submission.dependsOn())
+                .derivationDependsOn(task.derivationDependsOn())
                 .disposition(task.disposition())
                 .costSize(CostSize.valueOf(estimate.costSize().name()))
                 .predictedCostTokens(estimate.predictedCostTokens())

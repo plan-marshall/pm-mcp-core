@@ -44,8 +44,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PlanTaskRecord(String taskId, String deliverableId, String title, Profile profile, Status status,
-List<String> dependsOn, @Nullable Disposition disposition, @Nullable CostSize costSize,
-@Nullable Long predictedCostTokens, @Nullable PredictedCostBasis predictedCostBasis,
+List<String> dependsOn, List<String> derivationDependsOn, @Nullable Disposition disposition,
+@Nullable CostSize costSize, @Nullable Long predictedCostTokens, @Nullable PredictedCostBasis predictedCostBasis,
 @Nullable String envelopeId, List<String> skills, List<String> targetFiles, @Nullable Verification verification,
 List<Step> steps) {
 
@@ -344,6 +344,7 @@ List<Step> steps) {
         Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(dependsOn, "dependsOn");
+        Objects.requireNonNull(derivationDependsOn, "derivationDependsOn");
         Objects.requireNonNull(skills, "skills");
         Objects.requireNonNull(targetFiles, "targetFiles");
         Objects.requireNonNull(steps, "steps");
@@ -356,15 +357,8 @@ List<Step> steps) {
         if (title.isEmpty()) {
             throw new IllegalArgumentException("The title must not be empty");
         }
-        dependsOn = List.copyOf(dependsOn);
-        if (new HashSet<>(dependsOn).size() != dependsOn.size()) {
-            throw new IllegalArgumentException("The dependencies name each task once");
-        }
-        for (var dependency : dependsOn) {
-            if (dependency == null || !TASK_ID.matcher(dependency).matches()) {
-                throw new IllegalArgumentException("A dependency is no task id: " + dependency);
-            }
-        }
+        dependsOn = dependencies(dependsOn);
+        derivationDependsOn = dependencies(derivationDependsOn);
         boolean terminalWithDisposition = status == Status.INFEASIBLE || status == Status.REMOVED;
         if (terminalWithDisposition != (disposition != null)) {
             throw new IllegalArgumentException(
@@ -382,6 +376,19 @@ List<Step> steps) {
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("A plan task carries at least one step");
         }
+    }
+
+    private static List<String> dependencies(List<String> values) {
+        var copy = List.copyOf(values);
+        if (new HashSet<>(copy).size() != copy.size()) {
+            throw new IllegalArgumentException("The dependencies name each task once");
+        }
+        for (var dependency : copy) {
+            if (dependency == null || !TASK_ID.matcher(dependency).matches()) {
+                throw new IllegalArgumentException("A dependency is no task id: " + dependency);
+            }
+        }
+        return copy;
     }
 
     /**
@@ -417,6 +424,7 @@ List<Step> steps) {
                 .profile(profile)
                 .status(target)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(derivationDependsOn)
                 .disposition(disposition)
                 .costSize(costSize)
                 .predictedCostTokens(predictedCostTokens)
@@ -454,6 +462,7 @@ List<Step> steps) {
                 .profile(profile)
                 .status(status)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(derivationDependsOn)
                 .disposition(disposition)
                 .costSize(costSize)
                 .predictedCostTokens(predictedCostTokens)

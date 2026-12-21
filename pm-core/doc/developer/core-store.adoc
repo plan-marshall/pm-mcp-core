@@ -4884,7 +4884,12 @@ link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[
 `PlanTaskRecord` is the plan task of `tasks/TASK-NNN.json` (Store Schemas § Task Record), beside its schema file
 `de/planmarshall/core/store/task-record.schema.json`. It is deliberately distinct from `core.queue.QueueTaskRecord`,
 which is the queue entry of the task protocol; the plan-task record carries the deliverable, the profile, the status,
-the dependencies, the cost size and the verification. `PlanTaskCodec` reads and writes it strictly through
+the effective `depends_on`, the derivation-owned `derivation_depends_on`, the cost size and the verification. The
+derivation-owned list records the approved-outline edges (method-order predecessor and prerequisite completion
+points) that description submission and targeted revision must keep while task-owned edges in `depends_on` may change,
+as decided in
+link:../adr/core-store/143-the-task-record-tracks-derivation-owned-dependencies.adoc[ADR core-store/143].
+`PlanTaskCodec` reads and writes it strictly through
 `StrictJson`: `format_version` 1, every declared member at most once, the required members present, each with its one
 JSON type, and the schema's value rules; the writer writes every member in schema order. The closed vocabularies are
 nested in the record (`Profile`, `Status`, `CostSize`, `PredictedCostBasis`, `Disposition`, `DispositionBy`,
@@ -4914,7 +4919,7 @@ dependency on a task in status `removed` or `infeasible`, and `task_dependency_c
 self-dependency (a cycle is named by its depth-first path `TASK-A -> ... -> TASK-A`). Outgoing edges of terminal tasks
 (`completed`, `infeasible`, `removed`) are historical and ignored by the status check, so dropping a deliverable with
 several tasks does not self-refuse on their internal chain. `OutlineRecord` already refuses a duplicate, unknown or
-self deliverable dependency, and `task-record.schema.json` keeps `depends_on` unique.
+self deliverable dependency, and `task-record.schema.json` keeps `depends_on` and `derivation_depends_on` unique.
 
 `PlanTaskWriter.writeBatch(transaction, existing, created)` and `amend(transaction, existing, amended)` run the check
 over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` create
