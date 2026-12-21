@@ -29,8 +29,13 @@ that rewrites committed files in the baseline worktree as dirtying the base and 
 otherwise uncompleted clean base run is refused too, and its verdict travels into `BaselineWorktrees.evaluate`, which
 withholds the fallback diagnostics of a refused run and accepts a primary result only when its check and commit match
 the request. Tree names are matched whole against the plan id (`BaselineWorktreePlan.isTreeOf`), so a prefix scan cannot
-match another plan's tree. `BaselineWorktrees` runs the decision over a port of the worktree operations and the status
-check, and evaluates the baseline verdict with the primary result or the fallback diagnostics.
+match another plan's tree; `BaselineWorktrees.decide` applies `isTreeOf` to the path `Port.existingTree` answers and
+refuses a tree that is not this plan's. `Port.existingTree` returns `Optional<ExistingTree>` (absence is `Optional`),
+and each `decide` branch removes or reuses the path the port observed rather than a recomputed path.
+`BaselineWorktrees` runs the decision over a port of the worktree operations and the status
+check, and evaluates the baseline verdict with the primary result or the fallback diagnostics; the `evaluate` overload
+taking a finished job's fate and worktree cleanliness calls `BaselineWorktreePlan.classifyRun`, and `RunVerdict`
+rejects a verdict that is both accepted and dirtying the base.
 An unobtainable proof of both sources passes no base diagnostics to `BaselineVerdictEngine`, which is fail-closed:
 every diagnostic and every coverage failure is attributed to the plan, no baseline debt is reported, and the verdict
 says so in its facts. A debt-only red with base evidence (a readable base with no baseline diagnostic) stamps its

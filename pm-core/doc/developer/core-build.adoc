@@ -941,10 +941,15 @@ plan ended, remove when the plan left finalize, and never accept a job that rewr
 worktree (reported as dirtying the base). The plan id grammar and `BaselineWorktreePlan.isTreeOf(path, planId)` match
 the whole tree name, so a scan for a plan's tree never matches another plan id as a prefix (`ab` against `ab-cd`); the
 `Port.existingTree(planId)` contract states that exact match and carries the tree's path separately from its merge base
-(which is null when unreadable), so an unreadable old tree under another path is replaced or removed.
+(which is null when unreadable), so an unreadable old tree under another path is replaced or removed; `decide` applies
+`isTreeOf` to the path the port answered and refuses a tree that is not this plan's, and each branch removes or reuses
+the path the port observed rather than a recomputed path (a dirty or clean old tree under another path is replaced or
+reused at that path, and a malformed merge base never makes `path()` throw while choosing the removal path).
 `classifyRun(Fate, boolean)` judges a finished base
 job: a dirty worktree is never accepted, a timed-out, killed or otherwise uncompleted clean run is refused (no completed
-baseline result), and only a completed succeeded or failed clean run is accepted. `BaselineWorktrees` observes and
+baseline result), and only a completed succeeded or failed clean run is accepted; `RunVerdict` rejects a verdict that is
+both accepted and dirtying the base, and `evaluate` has an overload taking the fate and cleanliness that calls
+`classifyRun`. `BaselineWorktrees` observes and
 applies the decision through its `Port` of worktree operations and the status check, and evaluates the baseline verdict
 with the primary result or the fallback diagnostics; a primary result counts only when its check and commit match the
 request, a refused `RunVerdict` withholds the fallback diagnostics, and with neither available the verdict is

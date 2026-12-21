@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -19,6 +20,7 @@ import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BaselineWorktreePlan.Decision;
 import de.planmarshall.core.build.BaselineWorktreePlan.Observation;
 import de.planmarshall.core.build.BaselineWorktreePlan.RunVerdict;
+import de.planmarshall.core.store.JobRecord.Fate;
 
 /**
  * The baseline scratch worktree lifecycle over a port of the git worktree operations and a status check (Job Runtime
@@ -55,17 +57,16 @@ public class BaselineWorktrees {
         boolean exists(String path);
 
         /**
-         * Returns the existing baseline tree of the plan under any path, or {@code null} when the plan has none. The
-         * scan matches only a tree name that {@link BaselineWorktreePlan#isTreeOf(String, String)} accepts for this
-         * plan id — the plan id is matched whole, never as a prefix of another plan id ({@code ab} must not match a
-         * tree of {@code ab-cd}). The returned tree carries its path separately from its merge base, which is
-         * {@code null} when the tree is half-created or its merge base is unreadable.
+         * Returns the existing baseline tree of the plan under any path, or empty when the plan has none. The scan
+         * matches only a tree name that {@link BaselineWorktreePlan#isTreeOf(String, String)} accepts for this plan id
+         * — the plan id is matched whole, never as a prefix of another plan id ({@code ab} must not match a tree of
+         * {@code ab-cd}). The returned tree carries its path separately from its merge base, which is {@code null}
+         * when the tree is half-created or its merge base is unreadable.
          *
          * @param planId the plan id
-         * @return the existing tree and its merge base, or {@code null} when the plan has none
+         * @return the existing tree and its merge base, or empty when the plan has none
          */
-        @Nullable
-        ExistingTree existingTree(String planId);
+        Optional<ExistingTree> existingTree(String planId);
 
         /**
          * An existing baseline tree of a plan.
@@ -142,10 +143,10 @@ public class BaselineWorktrees {
         var path = BaselineWorktreePlan.path(planId, mergeBase);
         if (!port.exists(path)) {
             var existing = port.existingTree(planId);
-            if (existing != null) {
+            if (existing.isPresent() && BaselineWorktreePlan.isTreeOf(existing.get().path(), planId)) {
                 return BaselineWorktreePlan.decide(planId, mergeBase,
-                        new Observation(true, existing.mergeBase(), port.isClean(existing.path()), planActive,
-                                existing.path()));
+                        new Observation(true, existing.get().mergeBase(), port.isClean(existing.get().path()),
+                                planActive, existing.get().path()));
             }
             return BaselineWorktreePlan.decide(planId, mergeBase, Observation.absent(planActive));
         }
@@ -219,5 +220,27 @@ public class BaselineWorktrees {
                 .baseDiagnostics(baseDiagnostics)
                 .coverageFailures(coverageFailures)
                 .build());
+    }
+
+    /**
+     * Evaluates the baseline verdict from a finished base job's fate and worktree cleanliness, judging it through
+     * {@link BaselineWorktreePlan#classifyRun(Fate, boolean)} first.
+     *
+     * @param source              the primary proof seam
+     * @param check               the check the gate evaluates
+     * @param commit              the commit the primary result is read at
+     * @param fate                the fate of the finished base job
+     * @param worktreeClean       whether the baseline worktree is clean after the job
+     * @param fallbackDiagnostics the diagnostics of a local build of the merge base, or {@code null}
+     * @param planDiagnostics     the plan run's located diagnostics
+     * @param coverageFailures    the plan run's coverage threshold failures
+     * @return the verdict
+     */
+    public static BaselineVerdict evaluate(BaseResultSource source, String check, String commit,
+            Fate fate, boolean worktreeClean,
+            @Nullable List<Diagnostic> fallbackDiagnostics, List<Diagnostic> planDiagnostics,
+            List<CoverageFailure> coverageFailures) {
+        return evaluate(source, check, commit, BaselineWorktreePlan.classifyRun(fate, worktreeClean),
+                fallbackDiagnostics, planDiagnostics, coverageFailures);
     }
 }
