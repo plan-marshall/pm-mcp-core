@@ -194,7 +194,7 @@ class SecurityCalibrationTest {
                             "the unbound finding loses its reproduced test"),
                     () -> assertEquals(Finding.Security.EvidenceLevel.TEST_REPRODUCED,
                             bound.security().evidenceLevel(),
-                            "the round record carrying the finding and commit binds the test"),
+                            "the round record binds the carried finding and test"),
                     () -> assertEquals(Severity.BLOCKER, bound.severity(),
                             "the bound blocker stays uncapped"));
         }

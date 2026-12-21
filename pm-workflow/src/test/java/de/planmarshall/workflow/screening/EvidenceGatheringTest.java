@@ -178,9 +178,9 @@ class EvidenceGatheringTest {
         assertAll("the withheld item",
                 () -> assertTrue(screened.withheld(), "the suspicious item is withheld"),
                 () -> assertNull(screened.text(), "the text does not reach the model"),
-                () -> assertEquals("reviewer", screened.author(), "the author stays"),
-                () -> assertEquals("A.java", screened.file(), "the file stays"),
-                () -> assertEquals(3, screened.line(), "the line stays"),
+                () -> assertEquals("reviewer", screened.author(), "the author field stays intact"),
+                () -> assertEquals("A.java", screened.file(), "the file field stays intact"),
+                () -> assertEquals(3, screened.line(), "the line field stays intact"),
                 () -> assertEquals(ScreeningVerdicts.WITHHELD_FLAGGED, screened.reason(),
                         "the withheld reason is flagged by screener"));
     }
@@ -259,7 +259,7 @@ class EvidenceGatheringTest {
                         EvidenceGathering.route(gathered.envelopes(), baseDoesNotShow),
                         "the matched control reaches decide"),
                 () -> assertEquals(Route.RESOLVED, EvidenceGathering.route(List.of(), baseShowsRed),
-                        "no failure resolves"));
+                        "no failure resolves to the resolved route"));
 
         var gatheredWithBase = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseShowsRed);
         assertTrue(gatheredWithBase.envelopes().getFirst().baseline(),

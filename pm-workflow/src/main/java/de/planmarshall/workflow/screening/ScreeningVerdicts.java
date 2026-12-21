@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -89,6 +90,7 @@ public final class ScreeningVerdicts {
      * @param kind   the structural kind of the item
      * @since 0.1
      */
+    @Builder
     public record ExternalItem(String id, String text, String author, @Nullable String file, @Nullable Integer line,
     String kind) {
 
@@ -125,6 +127,7 @@ public final class ScreeningVerdicts {
      * @param cached   whether the verdict came from the cache
      * @since 0.1
      */
+    @Builder
     public record ScreenedItem(String id, String author, @Nullable String file, @Nullable Integer line, String kind,
     @Nullable String text, boolean withheld, @Nullable String reason, boolean cached) {
     }

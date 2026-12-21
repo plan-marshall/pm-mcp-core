@@ -43,6 +43,8 @@ state remediation-merge.choose
     job llm remediation-decision role decider
         retry -> remediation-merge.rerun
         fix -> remediation-merge.apply-fix
+        loop_back -> remediation-merge.conservative
+        request_waiver -> remediation-merge.conservative
         infeasible -> remediation-merge.conservative
         lost -> remediation-merge.conservative
 

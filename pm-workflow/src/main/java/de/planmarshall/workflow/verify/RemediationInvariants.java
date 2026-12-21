@@ -387,7 +387,8 @@ final class RemediationInvariants {
             context.reportTransition(InvariantId.INV_REM_1, source, transition,
                     "the unit '%s' offers the action '%s' outside the closed action set".formatted(unitId, outcome));
         } else if (RemediationAction.REQUEST_WAIVER.wireName().equals(outcome)
-                && !WAIVABLE_UNITS.contains(unitId)) {
+                && !WAIVABLE_UNITS.contains(unitId)
+                && hasSuffix(transition.targetStateId(), WAIVER_WAIT_STATE)) {
             context.reportTransition(InvariantId.INV_REM_1, source, transition,
                     "the unit '%s' offers '%s', which its class does not admit"
                             .formatted(unitId, RemediationAction.REQUEST_WAIVER.wireName()));

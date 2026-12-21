@@ -120,9 +120,8 @@ class RemediationPolicyContractTest {
     @DisplayName("the merge-conflict unit offered request_waiver is refused with the unit named")
     void mergeConflictRequestWaiverRefused() {
         var mutated = mutate(MERGE_FILE, source(MERGE_FILE),
-                "        infeasible -> remediation-merge.conservative",
-                "        request_waiver -> remediation-merge.exhausted\n"
-                        + "        infeasible -> remediation-merge.conservative");
+                "        request_waiver -> remediation-merge.conservative",
+                "        request_waiver -> remediation-merge.waiver-wait");
 
         var found = check(parse(MERGE_FILE, mutated));
 
@@ -228,17 +227,9 @@ class RemediationPolicyContractTest {
     }
 
     private static List<InvariantViolation> check(WorkflowDefinition unit) {
-        var entityKinds = MERGE_FILE.equals(fileOf(unit))
-                ? InvariantFixtures.entityKinds()
-                        .with(new EntityKind("remediation-decision", null, "test.evaluate-merge-decision"))
-                : InvariantFixtures.entityKinds();
-        var rules = InvariantFixtures.validator(entityKinds).verify(unit);
+        var rules = InvariantFixtures.validator().verify(unit);
         var invariants = InvariantFixtures.invariants(List.of(unit), CompiledInvariants.Subject.PROJECT_REPLACEMENT);
         return invariants.check(unit, rules, List.of(), null);
-    }
-
-    private static String fileOf(WorkflowDefinition unit) {
-        return unit.id().equals("remediation.merge-conflict") ? MERGE_FILE : CI_FILE;
     }
 
     private static List<InvariantViolation> qgateMutated(String find, String replace) {

@@ -57,8 +57,10 @@ class RemediationOfferTest {
                 Map.of(RemediationAction.RETRY, counter("CALL_ARGUMENT")), true, false, false);
 
         assertAll("the single remedy",
-                () -> assertEquals(Set.of(RemediationAction.RETRY), outcome.offered(), "retry is offered"),
-                () -> assertEquals(RemediationAction.RETRY, outcome.single(), "the single remedy is taken"),
+                () -> assertEquals(Set.of(RemediationAction.RETRY), outcome.offered(),
+                        "the retry remedy is offered here"),
+                () -> assertEquals(RemediationAction.RETRY, outcome.single(),
+                        "the single remedy is taken without a task"),
                 () -> assertFalse(outcome.createsTask(), "no decision task is created"),
                 () -> assertFalse(outcome.exhausted(), "the unit is not exhausted"));
     }
@@ -113,9 +115,10 @@ class RemediationOfferTest {
                 () -> assertEquals(UNIT, record.getValue().unitId(), "the unit is recorded"),
                 () -> assertEquals("retry", record.getValue().chosen(), "the chosen remedy is recorded"),
                 () -> assertEquals(1, record.getValue().counters().get("retry").used(), "the used counter is kept"),
-                () -> assertEquals(2, record.getValue().counters().get("retry").ceiling(), "the ceiling is kept"),
+                () -> assertEquals(2, record.getValue().counters().get("retry").ceiling(),
+                        "the counter ceiling is kept in the record"),
                 () -> assertEquals(CeilingSource.WAIVER, record.getValue().counters().get("retry").source(),
-                        "the ceiling source is kept"));
+                        "the ceiling source is kept in the record"));
     }
 
     @Test

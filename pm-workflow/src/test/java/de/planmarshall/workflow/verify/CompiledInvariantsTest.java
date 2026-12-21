@@ -1151,7 +1151,7 @@ class CompiledInvariantsTest {
                                             + " not part of the contract"),
                             found.stream().filter(violation -> violation.id() == InvariantId.INV_REM_1)
                                     .map(InvariantViolation::message).collect(Collectors.toSet()),
-                            "the unit declares none of the contract's inputs and an input outside it"),
+                            "the contract inputs and foreign input are reported"),
                     () -> assertFalse(found.stream().filter(violation -> violation.id() == InvariantId.INV_REM_7)
                             .toList().isEmpty(), "the unit is no longer exempt from the INV-REM-7 template"));
         }

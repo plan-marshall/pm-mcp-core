@@ -47,15 +47,20 @@ class RemediationChoiceTest {
                 false, null, Set.of());
 
         assertAll("the accepted choices",
-                () -> assertEquals(RemediationAction.RETRY, assertInstanceOf(Accepted.class, retry).action(),
+                () -> assertEquals(RemediationAction.RETRY,
+                        assertInstanceOf(Accepted.class, retry, "the retry choice is accepted").action(),
                         "retry with a closed reason is accepted"),
-                () -> assertEquals("flaky", assertInstanceOf(Accepted.class, retry).detail(),
+                () -> assertEquals("flaky",
+                        assertInstanceOf(Accepted.class, retry, "the retry choice is accepted").detail(),
                         "the retry reason is kept"),
-                () -> assertEquals(RemediationAction.FIX, assertInstanceOf(Accepted.class, fix).action(),
+                () -> assertEquals(RemediationAction.FIX,
+                        assertInstanceOf(Accepted.class, fix, "the fix choice is accepted").action(),
                         "fix with a summary is accepted"),
-                () -> assertEquals(RemediationAction.LOOP_BACK, assertInstanceOf(Accepted.class, loopBack).action(),
+                () -> assertEquals(RemediationAction.LOOP_BACK,
+                        assertInstanceOf(Accepted.class, loopBack, "the loop-back is accepted").action(),
                         "loop_back with a summary is accepted"),
-                () -> assertEquals(RemediationAction.REQUEST_WAIVER, assertInstanceOf(Accepted.class, waiver).action(),
+                () -> assertEquals(RemediationAction.REQUEST_WAIVER,
+                        assertInstanceOf(Accepted.class, waiver, "the waiver choice is accepted").action(),
                         "request_waiver with a rationale is accepted"));
     }
 
@@ -71,13 +76,17 @@ class RemediationChoiceTest {
                 null, Set.of());
 
         assertAll("the field-named refusals",
-                () -> assertEquals("reason", assertInstanceOf(Refused.class, reason).field(),
+                () -> assertEquals("reason",
+                        assertInstanceOf(Refused.class, reason, "the invalid reason is refused").field(),
                         "an invalid retry reason names the reason field"),
-                () -> assertEquals("summary", assertInstanceOf(Refused.class, summary).field(),
+                () -> assertEquals("summary",
+                        assertInstanceOf(Refused.class, summary, "the empty summary is refused").field(),
                         "an empty fix summary names the summary field"),
-                () -> assertEquals("summary", assertInstanceOf(Refused.class, longSummary).field(),
+                () -> assertEquals("summary",
+                        assertInstanceOf(Refused.class, longSummary, "the long summary is refused").field(),
                         "a summary over 500 characters names the summary field"),
-                () -> assertEquals("rationale", assertInstanceOf(Refused.class, rationale).field(),
+                () -> assertEquals("rationale",
+                        assertInstanceOf(Refused.class, rationale, "the missing rationale is refused").field(),
                         "a missing waiver rationale names the rationale field"));
     }
 
@@ -89,9 +98,11 @@ class RemediationChoiceTest {
                 Set.of());
 
         assertAll("the unchanged refusals",
-                () -> assertEquals(RemediationChoice.FIX_UNCHANGED, assertInstanceOf(Refused.class, fix).code(),
+                () -> assertEquals(RemediationChoice.FIX_UNCHANGED,
+                        assertInstanceOf(Refused.class, fix, "the unchanged fix is refused").code(),
                         "fix of an unchanged artifact is fix_unchanged"),
-                () -> assertEquals(RemediationChoice.FIX_UNCHANGED, assertInstanceOf(Refused.class, loopBack).code(),
+                () -> assertEquals(RemediationChoice.FIX_UNCHANGED,
+                        assertInstanceOf(Refused.class, loopBack, "the unchanged loop-back is refused").code(),
                         "loop_back of an unchanged artifact is fix_unchanged"));
     }
 
@@ -106,7 +117,7 @@ class RemediationChoiceTest {
 
         assertAll("the retry refusal",
                 () -> assertEquals(RemediationChoice.RETRY_NOT_APPLICABLE,
-                        assertInstanceOf(Refused.class, refused).code(),
+                        assertInstanceOf(Refused.class, refused, "the repeated retry is refused").code(),
                         "the same fingerprints after the same reason are refused"),
                 () -> assertInstanceOf(Accepted.class, otherReason,
                         "another reason over the same fingerprints is accepted"));
