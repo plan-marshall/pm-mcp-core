@@ -251,6 +251,73 @@ class AdrLandingNumbersTest {
     }
 
     @Test
+    @DisplayName("same stem in two directories rewrites each reference by its directory")
+    void sameStemDifferentDirectories() {
+        var parent = "pm-core/doc/adr/";
+        var dirNameA = "a-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirNameB = "b-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var dirA = parent + dirNameA;
+        var dirB = parent + dirNameB;
+        var slug = slug();
+        var pathA = dirA + "/005-" + slug + ".adoc";
+        var pathB = dirB + "/005-" + slug + ".adoc";
+        var docPath = "pm-core/doc/developer/guide.adoc";
+        var oldName = "005-" + slug + ".adoc";
+        var newNameA = "006-" + slug + ".adoc";
+        var newNameB = "007-" + slug + ".adoc";
+        var doc = "See link:../adr/" + dirNameA + "/" + oldName + "[ADR 005].\n"
+                + "See link:../adr/" + dirNameB + "/" + oldName + "[ADR 005].\n"
+                + "Both link:../adr/" + dirNameA + "/" + oldName + "[ADR 005] and link:../adr/" + dirNameB + "/"
+                + oldName + "[ADR 005].";
+        var expected = "See link:../adr/" + dirNameA + "/" + newNameA + "[ADR 006].\n"
+                + "See link:../adr/" + dirNameB + "/" + newNameB + "[ADR 007].\n"
+                + "Both link:../adr/" + dirNameA + "/" + newNameA + "[ADR 006] and link:../adr/" + dirNameB + "/"
+                + newNameB + "[ADR 007].";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5), new NewAdr(pathB, 5)),
+                List.of(new BaseNumber(dirA, 5, baseCommit()), new BaseNumber(dirB, 5, baseCommit()),
+                        new BaseNumber(dirB, 6, baseCommit())),
+                List.of(new PlanFile(pathA, null, "= ADR 005: First"),
+                        new PlanFile(pathB, null, "= ADR 005: Second"),
+                        new PlanFile(docPath, null, doc)));
+
+        assertAll("Directory conflict",
+                () -> assertEquals(expected, rewritten(confirmation, docPath).text(),
+                        "each reference is rewritten by its own directory"),
+                () -> assertTrue(confirmation.unresolvedReferences().isEmpty(),
+                        "no reference is left unresolved"));
+    }
+
+    @Test
+    @DisplayName("a numeric adr_id is unresolved when an updated ADR shares the number")
+    void numericAdrIdAmbiguousWithUpdatedAdr() {
+        var dirA = directory();
+        var dirB = directory();
+        var slug = slug();
+        var pathA = dirA + "/005-" + slug + ".adoc";
+        var updatedPath = dirB + "/005-existing.adoc";
+        var intentPath = "pm-core/.marshall/plans/a-plan/intent.json";
+        var intent = "{\"adr_id\":\"005\"}\n{\"adr_id\":\"005-" + slug + "\"}";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(pathA, 5)),
+                List.of(new BaseNumber(dirA, 5, baseCommit())),
+                List.of(new PlanFile(pathA, null, "= ADR 005: New"),
+                        new PlanFile(updatedPath, 5, "= ADR 005: Updated"),
+                        new PlanFile(intentPath, null, intent)));
+
+        assertAll("Numeric adr_id ambiguity",
+                () -> assertEquals("{\"adr_id\":\"005\"}\n{\"adr_id\":\"006-" + slug + "\"}",
+                        rewritten(confirmation, intentPath).text(),
+                        "numeric ambiguity unchanged, slug rewritten"),
+                () -> assertEquals(1, confirmation.unresolvedReferences().size(),
+                        "the ambiguous numeric reference is unresolved"),
+                () -> assertEquals(5, confirmation.unresolvedReferences().getFirst().number(),
+                        "the unresolved reference names the shared number"));
+    }
+
+    @Test
     @DisplayName("a clash only among the plan's new ADRs names no base commit")
     void planOnlyClashNamesNoBaseCommit() {
         var dir = directory();
