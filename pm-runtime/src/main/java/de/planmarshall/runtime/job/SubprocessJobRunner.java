@@ -54,9 +54,9 @@ import java.util.function.LongFunction;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.role.RoleClass;
-import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.JobRunner;

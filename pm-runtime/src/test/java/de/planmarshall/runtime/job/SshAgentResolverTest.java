@@ -18,7 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -31,7 +33,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -218,7 +219,7 @@ class SshAgentResolverTest {
     @DisplayName("the real ssh -G output fixture is parsed for the IdentityAgent value and the socket")
     void realSshGOutputFixture() throws Exception {
         var sshG = new String(SshAgentResolverTest.class.getResourceAsStream("/ssh-g-example-test.txt")
-                .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                .readAllBytes(), StandardCharsets.UTF_8);
         environment.put("MY_AGENT", defaultAgent.toString());
 
         var resolution = SshAgentResolver.fromSshG(sshG, environment, home, "example.test");

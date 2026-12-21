@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 
@@ -528,7 +529,7 @@ class PlanTimelineTest {
     }
 
     private static String identified() {
-        return WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static String distinctIdentifier(String other) {

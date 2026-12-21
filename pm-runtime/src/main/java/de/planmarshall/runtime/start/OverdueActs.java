@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -101,7 +102,7 @@ public final class OverdueActs {
                     .channel(request.channel())
                     .deviceId(request.deviceId())
                     .build());
-        } catch (java.io.UncheckedIOException failure) {
+        } catch (UncheckedIOException failure) {
             return new HoldActs.Outcome.Refused("observation_failed", detailOf(failure));
         }
         return switch (result) {
@@ -126,7 +127,7 @@ public final class OverdueActs {
                     .channel(request.channel())
                     .deviceId(request.deviceId())
                     .build());
-        } catch (java.io.UncheckedIOException failure) {
+        } catch (UncheckedIOException failure) {
             return new HoldActs.Outcome.Refused("cancel_failed", detailOf(failure));
         }
         return switch (result) {

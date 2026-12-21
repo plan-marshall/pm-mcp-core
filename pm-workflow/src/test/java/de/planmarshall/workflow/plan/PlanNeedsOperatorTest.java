@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 
@@ -63,7 +64,7 @@ class PlanNeedsOperatorTest {
     private static final String WORKSPACE = "/api/v1/projects/project-fixture/workspace";
 
     private static String newPlanId() {
-        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
