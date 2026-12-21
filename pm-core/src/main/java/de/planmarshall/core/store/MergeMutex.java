@@ -309,10 +309,11 @@ public final class MergeMutex {
             if (reclaimedOwner) {
                 holder = null;
             }
+            var context = new AdmissionContext(transaction, before, repositoryKey, now, leaseBudget);
             if (holder != null && sameScope(holder.owner(), owner)) {
-                return reentrant(transaction, before, repositoryKey, holder, waiting, owner, now, leaseBudget);
+                return reentrant(context, holder, waiting, owner);
             }
-            return admit(transaction, before, repositoryKey, holder, waiting, owner, now, leaseBudget, reclaimedOwner);
+            return admit(context, holder, waiting, owner, reclaimedOwner);
         }
     }
 
@@ -326,45 +327,65 @@ public final class MergeMutex {
         return true;
     }
 
-    private Admission reentrant(LockTransaction transaction, Document before, String repositoryKey, Holder holder,
-            List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget) {
-        var refreshed = Hub.refresh(holder, now, leaseBudget);
-        write(transaction, before, repositoryKey, new RepositoryQueue(refreshed, waiting));
+    private Admission reentrant(AdmissionContext context, Holder holder, List<Waiting> waiting, LeaseOwner owner) {
+        var refreshed = Hub.refresh(holder, context.now, context.leaseBudget);
+        write(context, new RepositoryQueue(refreshed, waiting));
         return new Admission(AdmissionOutcome.GRANTED, refreshed, positionOf(waiting, owner));
     }
 
-    private Admission admit(LockTransaction transaction, Document before, String repositoryKey,
-            @Nullable Holder holder, List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget,
-            boolean reclaimedOwner) {
+    private Admission admit(AdmissionContext context, @Nullable Holder holder, List<Waiting> waiting,
+            LeaseOwner owner, boolean reclaimedOwner) {
         var index = indexOf(waiting, owner);
         var opened = index < 0;
         if (opened) {
-            waiting.add(new Waiting(owner, now));
+            waiting.add(new Waiting(owner, context.now));
             index = waiting.size() - 1;
         }
         if (holder == null && index == 0) {
-            return grant(transaction, before, repositoryKey, waiting, owner, now, leaseBudget, opened);
+            return grant(context, waiting, owner, opened);
         }
         if (opened || reclaimedOwner) {
-            write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
+            write(context, new RepositoryQueue(holder, waiting));
         }
         if (opened) {
             var entry = waiting.get(index);
-            waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
+            waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
         }
         return new Admission(AdmissionOutcome.WAITING, holder, index + 1);
     }
 
-    private Admission grant(LockTransaction transaction, Document before, String repositoryKey,
-            List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget, boolean opened) {
+    private Admission grant(AdmissionContext context, List<Waiting> waiting, LeaseOwner owner, boolean opened) {
         var entry = waiting.get(0);
-        var granted = new Holder(owner, now, now, now.plus(leaseBudget));
-        write(transaction, before, repositoryKey, new RepositoryQueue(granted, waiting));
+        var granted = new Holder(owner, context.now, context.now, context.now.plus(context.leaseBudget));
+        write(context, new RepositoryQueue(granted, waiting));
         if (opened) {
-            waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
+            waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
         }
-        waitSlices.close(sliceId(repositoryKey, entry), now);
+        waitSlices.close(sliceId(context.repositoryKey, entry), context.now);
         return new Admission(AdmissionOutcome.GRANTED, granted, 1);
+    }
+
+    private void write(AdmissionContext context, RepositoryQueue queue) {
+        write(context.transaction, context.before, context.repositoryKey, queue);
+    }
+
+    /** The transaction and instants of one admission request. */
+    private static final class AdmissionContext {
+
+        private final LockTransaction transaction;
+        private final Document before;
+        private final String repositoryKey;
+        private final Instant now;
+        private final Duration leaseBudget;
+
+        private AdmissionContext(LockTransaction transaction, Document before, String repositoryKey, Instant now,
+                Duration leaseBudget) {
+            this.transaction = transaction;
+            this.before = before;
+            this.repositoryKey = repositoryKey;
+            this.now = now;
+            this.leaseBudget = leaseBudget;
+        }
     }
 
     /**
