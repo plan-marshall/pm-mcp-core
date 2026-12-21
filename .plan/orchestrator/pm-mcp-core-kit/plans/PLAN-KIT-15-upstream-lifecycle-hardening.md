@@ -40,7 +40,10 @@ Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths
 
 ## Expected Surface
 
-- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java`, `UpstreamIdleTimer.java`, `UpstreamServerRegistry.java`, `UpstreamServerLauncher.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamIdleTimer.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerLauncher.java`
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/`
 - OBSERVED: `pm-runtime/doc/developer/runtime-upstream.adoc` [append]
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/job-runtime.adoc` [append]

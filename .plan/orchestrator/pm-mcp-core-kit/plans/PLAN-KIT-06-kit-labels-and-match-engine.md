@@ -59,7 +59,7 @@ A shipped skill's id is its plain name (operator decision 2026-12-21); `shipped:
 - OBSERVED: `doc/specification/store-schemas/08-project-configuration-local.adoc`
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java`
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java`
-- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/kit/` (new package with `package-info.java`, `@NullMarked`) and `pm-core/src/test/java/de/planmarshall/core/kit/`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/kit/` (new package, with its package documentation and `@NullMarked`) and `pm-core/src/test/java/de/planmarshall/core/kit/`
 - HYPOTHESIS: `pm-core/doc/developer/core-kit.adoc` and `pm-core/doc/adr/core-kit/` (new)
 - OBSERVED: `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/Traceability.adoc`, `doc/implementation-watch/kits.adoc` [append]
 

@@ -51,8 +51,10 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 ## Expected Surface
 
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerEnding.java`
-- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`, `JobEnvironmentComposer.java` (guide only if unchanged)
-- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java`, `UpstreamServerLauncher.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java` (guide only if unchanged)
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerRegistry.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerLauncher.java`
 - HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/workspace/` (new removal seam), `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ItemWorktrees.java` and the recovery step
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/upstream/`, `pm-runtime/src/test/java/de/planmarshall/runtime/job/`, `pm-runtime/src/test/java/de/planmarshall/runtime/worker/`
 - OBSERVED: `pm-runtime/doc/developer/runtime-upstream.adoc` [append]

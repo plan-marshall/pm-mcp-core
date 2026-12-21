@@ -48,8 +48,10 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 
 ## Expected Surface
 
-- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java`, `ServerTemplateCatalogue.java`
-- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java`, `ConfigFileReader.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java`
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/catalogue/`, `pm-core/src/test/java/de/planmarshall/core/config/`, `pm-runtime/src/test/java/de/planmarshall/runtime/config/`
 - OBSERVED: `pm-core/doc/developer/core-config.adoc`, `pm-core/doc/developer/core-catalogue.adoc`, `pm-runtime/doc/developer/runtime-config.adoc` [append]

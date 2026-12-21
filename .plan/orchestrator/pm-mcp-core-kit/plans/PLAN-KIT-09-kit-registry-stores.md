@@ -47,8 +47,9 @@ Build the machine's kit stores in `pm-runtime`: the item record and `kit/registr
 
 ## Expected Surface
 
-- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/` (new registry, vocabulary, check, diff and import classes; `package-info.java` append)
-- HYPOTHESIS: `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-registry.schema.json`, `kit-vocabulary.schema.json` (new)
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/` (new registry, vocabulary, check, diff and import classes, and an append to the package's documentation file)
+- HYPOTHESIS: `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-registry.schema.json` (new)
+- HYPOTHESIS: `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-vocabulary.schema.json` (new)
 - HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/` (new tests)
 - OBSERVED: `pm-runtime/doc/developer/runtime-kit.adoc` [append]
 - HYPOTHESIS: `pm-runtime/doc/adr/runtime-kit/` (ADRs, new directory)

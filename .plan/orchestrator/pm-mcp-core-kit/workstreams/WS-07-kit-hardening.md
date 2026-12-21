@@ -30,4 +30,4 @@ as chosen, or owed outside with its call site named.
 | PLAN-KIT-10-kit-data-layer-leftovers | staged | KIT-01 and KIT-05 minors; KIT-12 depends on it (`ProjectKit`) |
 | PLAN-KIT-14-upstream-ownership-and-confinement | staged | KIT-02 majors M-A, M-B, M-C |
 | PLAN-KIT-15-upstream-lifecycle-hardening | staged | KIT-02 minors |
-| PLAN-KIT-18-kit-gate-rewrite-cleanup | staged | the dropped 288- and 291-file rewrites in their own commit; run alone; the closure rewrite landed as #1144, so it starts with the gate run and closes without a commit if nothing is left (decided 2026-12-21) |
+| PLAN-KIT-18-kit-gate-rewrite-cleanup | staged | the dropped 288- and 291-file rewrites in their own commit; run alone; the closure rewrite landed as #1144, so it starts with the gate run and closes without a commit if nothing is left (decided 2026-12-21); admitted only when the live closure branches CL-38, CL-41, CL-87 and CL-99 (49 shared test files) have landed |
