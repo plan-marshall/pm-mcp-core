@@ -185,6 +185,19 @@ class ConfigFileReaderTest {
                 "The finding should name the oversized scope");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "\"wide\"", "false"})
+    @DisplayName("Should refuse an epic scope outside the positive integer domain")
+    void shouldRefuseAnEpicScopeOutsideItsDomain(String scope) {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
+                "{\"format_version\":1,\"revision\":0,\"epic\":{\"parallelization_scope\":" + scope + "}}");
+
+        assertEquals(ConfigFileReader.Status.INVALID, reading.status(),
+                "A scope outside the domain should refuse the file");
+        assertEquals("/epic/parallelization_scope", reading.findings().getFirst().pointer(),
+                "The finding should name the out-of-domain scope");
+    }
+
     @Test
     @DisplayName("Should refuse a duplicate member as not JSON in its shape")
     void shouldRefuseADuplicateMember() {

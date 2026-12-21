@@ -3204,6 +3204,29 @@ Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetch
 link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
 
+Implementation (PLAN-KIT-05's share: the machine's `ecosystems` member of `machine-config.json` — an array of kit
+label ids holding `general` — with its general-holding value in `MachineConfigurationCodec`; the project's `kit`
+whitelist of `local-config.json`, its closed schema and its typed `ProjectKit` reader; the pure default whitelist of a
+project without `kit` is not built in this node because the project's detected ecosystems and technologies have no
+typed source at the head, and it is re-staged by the orchestrator once the module discovery carries them. The
+machine's kit registry stores, the label match engine and the per-task selection stay unbuilt and owed; the
+onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+link:../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json[machine-config.schema.json],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
+link:../pm-core/src/main/resources/de/planmarshall/core/config/local-config.schema.json[local-config.schema.json]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java[MachineConfigurationCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationSchemaParityTest.java[MachineConfigurationSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
+link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
+link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
+link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
+link:../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-68[PM-WATCH-STORE-68]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -6588,6 +6611,25 @@ link:../pm-core/doc/adr/core-store/057-a-stale-entry-keeps-its-last-good-digest.
 link:../pm-core/doc/adr/core-store/058-the-reading-fails-closed.adoc[ADR core-store/058],
 link:../pm-core/doc/adr/core-store/059-an-unreadable-store-is-a-refusal.adoc[ADR core-store/059],
 link:../pm-core/doc/adr/core-store/060-the-operator-only-exclusion-is-a-property-of-the-kind.adoc[ADR core-store/060]
+
+Implementation (PLAN-KIT-05's share: the machine configuration's `ecosystems` member with the general-holding value
+of `MachineConfigurationCodec`, and the operator local configuration's `kit` whitelist with its closed schema, its
+`EffectiveConfigKeys` entries and the typed `ProjectKit` reader; the onboarding's write of either is owed outside and
+the default whitelist of a project without `kit` waits for the module discovery's detected ecosystems and
+technologies): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java[ConfigFileReader],
+link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfigKeys.java[EffectiveConfigKeys]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java[MachineConfigurationCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationSchemaParityTest.java[MachineConfigurationSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
+link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
+link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
+link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016]
 
 Implementation (the plan's server-derived `change_type`: one pure derivation of the first mutating type of the deliverables in the compiled priority order, `analysis` or `verification` for an all-read-only set, the content of the `outline.change-type` decision record as `OutlineChangeTypeDecision`, and the recorder port the acceptance appends through; the read-only deliverable that declares a mutating intent refused by `OutlineValidator` with the detail `change_type_scope_disagreement`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/ChangeTypeDerivation.java[ChangeTypeDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/OutlineChangeTypeDecision.java[OutlineChangeTypeDecision],

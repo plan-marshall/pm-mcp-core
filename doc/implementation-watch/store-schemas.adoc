@@ -876,3 +876,10 @@ Guard:: The schema and `MachineConfigurationCodec` carry every key the section n
 codec and the schema, and the `ecosystems` read back always holds `general`. Matched control: a key the section does not
 name is still refused.
 Source:: design review.
+Implemented (PLAN-KIT-05, 2026-12-21): the `ecosystems` half is carried by `machine-config.schema.json`
+(`ecosystems`: unique array of the kit label id grammar holding `general`, default `["general"]`) and by
+`MachineConfigurationCodec` (`Document.ecosystems()`, `writeEcosystems`, `createEcosystems`, the general value
+normalised on read and write, a non-array, an entry that is no id and a repeated entry each refused); pinned by
+`MachineConfigurationCodecTest` and `MachineConfigurationSchemaParityTest`, and the in-place schema change names ADR
+`runtime-config/012`. The `transcribe` half landed with PLAN-CL-74. What stays open is the context the two keys serve:
+the machine's kit registry stores, the label match engine and the per-task selection (`epic.md` Watches, GAP).

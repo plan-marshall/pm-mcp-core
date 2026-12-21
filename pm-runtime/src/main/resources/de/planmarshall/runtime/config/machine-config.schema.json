@@ -102,6 +102,15 @@
         "format": { "type": "string", "enum": ["text", "mermaid"], "default": "text", "description": "The form of a diagram in text a model writes for a human (the writing skill): text, a fixed-width text diagram, or mermaid, a fenced Mermaid block; a project's diagrams.format of local-config.json overrides it." }
       }
     },
+    "ecosystems": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+      "contains": { "const": "general" },
+      "default": ["general"],
+      "description": "The machine's ecosystems, always holding general (Store Schemas Specification, Kit Registry); each is a kit label id."
+    },
     "harnesses": {
       "type": "object",
       "additionalProperties": false,

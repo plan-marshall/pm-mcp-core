@@ -38,7 +38,8 @@ credential and no variant: the adapter uses the effective `github` integration's
 == Consequences
 
 The GitHub code scanning adapter reads a non-empty list of tool names; an empty list, a missing `tools` or any unknown
-member is outside the schema. The key table holds 102 keys (18 of `project.json`) and the developer guide names the key.
+member is outside the schema. The key table holds 109 keys at the head (18 of `project.json`, the 7 `local-config.kit`
+rows added in place by ADR `core-config/016`) and the developer guide names the key.
 
 == Source
 
