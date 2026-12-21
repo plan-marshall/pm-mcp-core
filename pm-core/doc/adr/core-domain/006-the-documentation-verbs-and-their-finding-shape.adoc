@@ -99,8 +99,9 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   pending table metadata survives a blank line, a comment line, a block title and an attribute entry (`:foo: bar`) and
   is cleared by a real paragraph, a repeated attribute key takes the last value, and a `,===` or `:===` table is a
   CSV or DSV table when it carries no `format=` attribute; a `format=csv` or `format=dsv` table reads its comma or
-  colon rows instead of a `|` cell table. A multi-character separator is located in linear time (KMP), so a hostile
-  separator over a 1 MiB line stays within the read bound (PLAN-AR-21). A line of `+` (a list continuation) is no
+  colon rows instead of a `|` cell table. A multi-character separator is located in linear time (KMP), and the
+  backslash-escape check tracks the preceding backslash run incrementally in linear time, so a hostile separator
+  (including a separator of backslashes) over a 1 MiB line stays linear (PLAN-AR-21, PLAN-AR-24). A line of `+` (a list continuation) is no
   paragraph and keeps the list context, so an attached paragraph (including a multi-line one) and the next list item
   (`*`, `.` or `1.`) remain one list as Asciidoctor renders them, while a continuation before a listing, literal,
   example or table block stays attached to it and an unattached paragraph before a list item still gains its blank
@@ -109,9 +110,11 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   while an AsciiDoc (`a`) cell receives the blank line its blocks need. The effective cell style comes from the
   cell's explicit specifier, else from the `cols` attribute's column style, and a row with several cells keeps the
   last active cell's style for continuation lines; a repeated cell (`N*|`) whose copies differ in style reports a
-  `format.blank-line` warning for manual correction and keeps the last copy's style, and a per-scan work budget
-  bounds adversarial span, repeat and rowspan layouts by degrading the remaining cells to default style, discarding
-  any partial cell-style result of that scan (PLAN-AR-21). The formatter's
+  `format.blank-line` warning for manual correction and keeps the last copy's style, and a per-document
+  (per-tracker-pass) work budget of 100,000 units shared across all tables of that pass bounds adversarial span,
+  repeat and rowspan layouts by degrading the remaining cells (and later tables of the pass) to default style,
+  discarding any partial cell-style result of that scan; the formatter runs three passes (at most 300,000 units per
+  document) and the link checker runs one pass in `check` and one in `extractAnchors` (PLAN-AR-21, PLAN-AR-24). The formatter's
   `isParagraph` treats a line of `+` as no paragraph, and a table cell line (including a cell specifier before the
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block

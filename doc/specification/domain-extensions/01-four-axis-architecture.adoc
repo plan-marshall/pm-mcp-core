@@ -179,7 +179,9 @@ paragraph before a list item still gains its blank line; a table cell line, a
 description-list term line and a block-macro or conditional line are no paragraph that needs a blank line, and a
 prose line such as `Note::see [x]` is a paragraph, not a block macro (Asciidoctor needs whitespace after `::` for a
 description term, and a block macro starts the line with its known name). A multi-character table separator is
-scanned in linear time. Trailing whitespace inside a literal,
+scanned in linear time (KMP), backslash-escape runs before separator hits are tracked incrementally in linear time,
+and a per-document (per-tracker-pass) table-layout work budget of 100,000 units shared across all tables of a pass
+degrades adversarial layouts to default cells (the formatter runs three passes). Trailing whitespace inside a literal,
 listing or passthrough block is kept verbatim and reported by no finding.
 
 `asciidoc.validate` is a confined job of the enrolled `asciidoctor` and its enrolled Ruby interpreter, started through

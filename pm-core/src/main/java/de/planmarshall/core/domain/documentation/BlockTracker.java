@@ -68,12 +68,11 @@ final class BlockTracker {
     /**
      * The compact column layout of one table: compressed column runs are located by binary search over their
      * cumulative ends, spans move the position in bulk, rowspans occupy intervals with an absolute expiry row popped
-     * from a priority queue, and adjacent intervals with one expiry are merged. A per-scan work budget degrades the
-     * tracking of an adversarial layout to default cells so the work stays bounded by the document size.
+     * from a priority queue, and adjacent intervals with one expiry are merged. A per-document (per-tracker-pass) work
+     * budget ({@link #TABLE_WORK_BUDGET} units) shared across all tables of the pass degrades adversarial layouts to
+     * default cells so total table-layout work stays bounded per pass (the formatter runs three passes).
      */
-    private static final class TableLayout {
-
-        private static final long WORK_BUDGET = 100_000L;
+    private final class TableLayout {
 
         private final List<ColumnStyle> columns;
         private final long[] columnEnds;
@@ -83,8 +82,6 @@ final class BlockTracker {
         private final PriorityQueue<Expiration> expirations = new PriorityQueue<>();
         private long currentRow;
         private long position;
-        private long work;
-        private boolean degraded;
 
         private TableLayout(List<ColumnStyle> columns) {
             this.columns = columns;
@@ -98,15 +95,15 @@ final class BlockTracker {
         }
 
         private boolean degraded() {
-            return degraded;
+            return tableBudgetExhausted;
         }
 
         private boolean spend() {
-            work++;
-            if (work > WORK_BUDGET) {
-                degraded = true;
+            tableWork++;
+            if (tableWork > TABLE_WORK_BUDGET) {
+                tableBudgetExhausted = true;
             }
-            return !degraded;
+            return !tableBudgetExhausted;
         }
 
         private boolean asciiDocCell(CellSpec spec) {
@@ -114,7 +111,7 @@ final class BlockTracker {
                 return false;
             }
             skipOccupied();
-            if (degraded) {
+            if (tableBudgetExhausted) {
                 return false;
             }
             var style = spec.explicitStyle() == '\0' ? currentStyle() : spec.explicitStyle();
@@ -210,7 +207,7 @@ final class BlockTracker {
         }
 
         private void finishRow() {
-            if (degraded) {
+            if (tableBudgetExhausted) {
                 clearLayout();
                 return;
             }
@@ -253,6 +250,9 @@ final class BlockTracker {
         }
     }
 
+    /** Table-layout work budget shared across all tables of one {@code BlockTracker} document pass. */
+    static final long TABLE_WORK_BUDGET = 100_000L;
+
     private static final String REPEATED_DELIMITER_CHARACTERS = "-.+/";
     private static final String COMPOUND_DELIMITER_CHARACTERS = "=*_";
     private static final String TABLE_DELIMITER_SEPARATORS = "|,:!";
@@ -275,6 +275,8 @@ final class BlockTracker {
     private char pendingTableFormat = FORMAT_NONE;
     private List<ColumnStyle> pendingTableColumns = List.of();
     private boolean tableCellStyleConflict;
+    private long tableWork;
+    private boolean tableBudgetExhausted;
 
     /** One table separator with its KMP failure table, so every line is scanned once. */
     private record Separator(String value, int[] failure) {
@@ -384,6 +386,11 @@ final class BlockTracker {
     /** @return whether the innermost table cell's content is AsciiDoc ({@code a} style) */
     boolean asciiDocTableCell() {
         return insideTable() && Boolean.TRUE.equals(tableCellAsciiDoc.peek());
+    }
+
+    /** @return the table-layout work units spent so far across all tables in this tracker pass */
+    long tableWorkSpent() {
+        return tableWork;
     }
 
     /**
@@ -623,9 +630,19 @@ final class BlockTracker {
         }
         var layout = tableLayouts.peek();
         var start = 0;
+        var scanPosition = 0;
+        var trailingBackslashes = 0;
         var separatorIndex = separator.indexOf(stripped, start);
         while (separatorIndex >= 0) {
-            if (!isEscaped(stripped, separatorIndex)) {
+            if (separatorIndex > scanPosition) {
+                var run = trailingBackslashes;
+                for (int index = scanPosition; index < separatorIndex; index++) {
+                    run = stripped.charAt(index) == '\\' ? run + 1 : 0;
+                }
+                trailingBackslashes = run;
+                scanPosition = separatorIndex;
+            }
+            if (trailingBackslashes % 2 == 0) {
                 var tokenStart = cellTokenStart(stripped, separatorIndex, separator);
                 var spec = cellSpec(stripped.substring(tokenStart, separatorIndex));
                 tableCellAsciiDoc.pop();
@@ -664,14 +681,6 @@ final class BlockTracker {
             tableCellStyleConflict = true;
         }
         return asciiDoc;
-    }
-
-    private static boolean isEscaped(String text, int index) {
-        var backslashes = 0;
-        for (int position = index - 1; position >= 0 && text.charAt(position) == '\\'; position--) {
-            backslashes++;
-        }
-        return backslashes % 2 == 1;
     }
 
     private static CellSpec cellSpec(String token) {

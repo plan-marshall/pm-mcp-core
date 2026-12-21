@@ -687,6 +687,84 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("bounds many small tables sharing one document work budget")
+        void manySmallTablesShareDocumentWorkBudget() {
+            var table = "|===\n1000000*|x\n|===\n";
+            var manyTables = table.repeat(49_900);
+            var singleTable = "|===\n" + "1000000*|x\n".repeat(49_900) + "|===\n";
+            var sentinel = "Sentinel paragraph.\n* sentinel item\n";
+
+            var controlStart = System.nanoTime();
+            var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(singleTable + sentinel, "single-table-control.adoc"),
+                    "The single-table control finishes within the bound");
+            var controlMillis = (System.nanoTime() - controlStart) / 1_000_000L;
+
+            var manyStart = System.nanoTime();
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(manyTables + sentinel, "many-small-tables.adoc"),
+                    "The many-tables document finishes within the bound (control " + controlMillis + " ms)");
+            var manyMillis = (System.nanoTime() - manyStart) / 1_000_000L;
+
+            assertAll("The many-tables document budget (control " + controlMillis + " ms, many " + manyMillis + " ms)",
+                    () -> assertTrue(control.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The single-table control keeps its sentinel blank line"),
+                    () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The many-tables document keeps its sentinel blank line"));
+        }
+
+        @Test
+        @DisplayName("caps the shared tracker table work budget at one pass limit across many tables")
+        void trackerWorkBudgetIsSharedAcrossTables() {
+            var tracker = new BlockTracker();
+            for (int table = 0; table < 50; table++) {
+                tracker.toggled("|===");
+                tracker.toggled("1000000*|x");
+                tracker.toggled("|===");
+            }
+
+            assertTrue(tracker.tableWorkSpent() <= BlockTracker.TABLE_WORK_BUDGET + 1,
+                    "The tracker budget is shared across all tables in one pass");
+        }
+
+        @Test
+        @DisplayName("scans a hostile backslash separator on a one-mebibyte backslash line linearly")
+        void hostileBackslashSeparatorIsLinear() {
+            var huge = "\\".repeat(1_048_576);
+            var controlText = "x".repeat(1_048_576);
+            var sentinel = "\n|===\nSentinel paragraph.\n* sentinel item\n";
+            var source = "[separator=\"\\\"]\n|===\n" + huge + sentinel;
+            var controlSource = "[separator=\"\\\"]\n|===\n" + controlText + sentinel;
+
+            var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(controlSource, "backslash-control.adoc"),
+                    "The backslash-separator control finishes in time");
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "hostile-backslash-separator.adoc"),
+                    "The hostile backslash separator finishes in time");
+
+            assertAll("The hostile backslash separator",
+                    () -> assertTrue(control.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The control keeps its sentinel blank line"),
+                    () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The hostile line keeps its sentinel blank line"));
+        }
+
+        @Test
+        @DisplayName("tracks backslash escaping accurately for a backslash separator")
+        void backslashSeparatorEscapingTracksRunParity() {
+            var source = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\\\y\nparagraph\n* item\n|===\n";
+
+            var result = AsciidocFormatter.format(source, "backslash-parity.adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The backslash separator run parity",
+                    () -> assertEquals(1, blanks.size(), "The second unescaped separator selects column a"),
+                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc cell"));
+        }
+
+        @Test
         @DisplayName("does not leak a separator attribute line from inside a table")
         void separatorAttributeInsideTableDoesNotLeak() {
             var source = "|===\n|foo\n[separator=\"##\"]\n|===\n|===\na|b\n* item\n|===\n";
