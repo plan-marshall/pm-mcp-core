@@ -112,7 +112,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     private static final String RUN_USER = "/run/user";
 
     /** The container engine's socket paths that stay out of the read set without the opt-in. */
-    private static final List<String> CONTAINER_SOCKETS =
+    static final List<String> CONTAINER_SOCKETS =
             List.of("/var/run/docker.sock", "/run/docker.sock", "/run/docker/docker.sock");
 
     /** The socket file name below a session-bus directory. */

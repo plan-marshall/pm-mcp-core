@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,6 +63,7 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.workflow.testing.LockDoubles;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The plan's timeline (Runtime &amp; Interaction Model § The Plan's Timeline): history entries with their duration,
@@ -447,26 +449,51 @@ class PlanTimelineTest {
     @Test
     @DisplayName("a hold closing at the next opening timestamp keeps the opening sequence")
     void holdCloseAtNextOpeningKeepsOpeningSequence() {
-        var aOpen = HoldIntervals.HoldInterval.builder().id("hold-a").kind("hold").nodeId("finalize.land")
+        var firstId = identified();
+        var secondId = distinctIdentifier(firstId);
+        var aOpen = HoldIntervals.HoldInterval.builder().id(firstId).kind("hold").nodeId("finalize.land")
                 .openedAt(T0.plusSeconds(1)).reason("merge_queue").build();
-        var bOpen = HoldIntervals.HoldInterval.builder().id("hold-b").kind("hold").nodeId("finalize.land")
+        var bOpen = HoldIntervals.HoldInterval.builder().id(secondId).kind("hold").nodeId("finalize.land")
                 .openedAt(T0.plusSeconds(5)).reason("merge_queue").build();
-        var aClosed = HoldIntervals.HoldInterval.builder().id("hold-a").kind("hold").nodeId("finalize.land")
+        var aClosed = HoldIntervals.HoldInterval.builder().id(firstId).kind("hold").nodeId("finalize.land")
                 .openedAt(T0.plusSeconds(1)).closedAt(T0.plusSeconds(5)).reason("merge_queue").build();
-        HoldIntervals before = request -> List.of(aOpen, bOpen);
-        HoldIntervals after = request -> List.of(aClosed, bOpen);
+        HoldIntervals before = createMock(HoldIntervals.class);
+        expect(before.read(new HoldIntervals.ReadRequest(PLAN_ID))).andReturn(List.of(aOpen, bOpen));
+        replay(before);
+        HoldIntervals after = createMock(HoldIntervals.class);
+        expect(after.read(new HoldIntervals.ReadRequest(PLAN_ID))).andReturn(List.of(aClosed, bOpen));
+        replay(after);
 
         var beforeTimeline = PlanTimeline.of(outline(), List.of(), List.of(), List.of(), List.of(), null, before);
         var afterTimeline = PlanTimeline.of(outline(), List.of(), List.of(), List.of(), List.of(), null, after);
         var beforeB = beforeTimeline.entries().stream()
-                .filter(entry -> "hold-b".equals(entry.detail())).findFirst().orElseThrow();
+                .filter(entry -> secondId.equals(entry.detail())).findFirst().orElseThrow();
         var afterB = afterTimeline.entries().stream()
-                .filter(entry -> "hold-b".equals(entry.detail())).findFirst().orElseThrow();
+                .filter(entry -> secondId.equals(entry.detail())).findFirst().orElseThrow();
 
         assertAll("a later closing hold does not renumber the next opening",
                 () -> assertEquals(beforeB.seq(), afterB.seq(), "the opening keeps its identity sequence"),
                 () -> assertEquals(afterTimeline.entries(), walk(afterTimeline, 1),
                         "the page walk delivers each entry exactly once"));
+        verify(before, after);
+    }
+
+    @Test
+    @DisplayName("history lines at one instant keep their sequence order across event kinds")
+    void historyLinesAtSameInstantOrderBySequenceAcrossKinds() {
+        var history = List.of(
+                line(1, Event.ENTERED, "init.ready", null, T0.plusSeconds(1)),
+                line(2, Event.LEFT, "init.ready", "deep", T0.plusSeconds(1)),
+                line(3, Event.ENTERED, "next.state", null, T0.plusSeconds(1)));
+
+        var timeline = PlanTimeline.of(outline(), history, List.of(), List.of(), List.of(), null, null);
+
+        assertAll("tied history entries order by line sequence, not by event kind",
+                () -> assertEquals(List.of("history.entered", "history.left", "history.entered"),
+                        timeline.entries().stream().map(PlanTimeline.Entry::kind).toList(),
+                        "the mixed events stay in line sequence order"),
+                () -> assertEquals(timeline.entries(), walk(timeline, 1),
+                        "the page boundary delivers each history line once"));
     }
 
     @Test
@@ -498,6 +525,18 @@ class PlanTimelineTest {
             cursor = page.nextCursor();
         } while (!page.complete());
         return collected;
+    }
+
+    private static String identified() {
+        return WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String distinctIdentifier(String other) {
+        var candidate = identified();
+        while (candidate.equals(other)) {
+            candidate = identified();
+        }
+        return candidate;
     }
 
     private static void assertAllEntriesWalkedOnce(PlanTimeline timeline) {

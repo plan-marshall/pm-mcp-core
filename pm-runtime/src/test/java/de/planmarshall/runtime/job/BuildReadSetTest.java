@@ -107,8 +107,7 @@ class BuildReadSetTest {
                 () -> assertFalse(build.readPaths().contains(bus.toAbsolutePath().normalize()),
                         "the session bus socket is absent from the listed read set"),
                 () -> {
-                    for (var socket : List.of("/var/run/docker.sock", "/run/docker.sock",
-                            "/run/docker/docker.sock")) {
+                    for (var socket : JobConfinementComposer.CONTAINER_SOCKETS) {
                         assertFalse(build.readPaths().contains(Path.of(socket)),
                                 "an engine socket is absent from the listed read set");
                     }

@@ -163,6 +163,7 @@ public final class WorkerEgressProxy implements AutoCloseable {
     private final Map<String, Integer> reservedAdmitted = new HashMap<>();
     private final ServerSocket server;
     private final Set<Socket> open = ConcurrentHashMap.newKeySet();
+    private final Set<Thread> handlers = ConcurrentHashMap.newKeySet();
     private final AtomicLong refused = new AtomicLong();
     private final Map<String, AtomicLong> refusedByDestination = new ConcurrentHashMap<>();
 
@@ -345,7 +346,15 @@ public final class WorkerEgressProxy implements AutoCloseable {
             try {
                 var socket = server.accept();
                 open.add(socket);
-                Thread.startVirtualThread(() -> handle(socket));
+                var handler = Thread.ofVirtual().unstarted(() -> {
+                    try {
+                        handle(socket);
+                    } finally {
+                        handlers.remove(Thread.currentThread());
+                    }
+                });
+                handlers.add(handler);
+                handler.start();
             } catch (IOException _) {
                 if (!closed) {
                     // The listener cannot accept any more connections; nothing is left to serve
@@ -632,6 +641,16 @@ public final class WorkerEgressProxy implements AutoCloseable {
                 socket.close();
             } catch (IOException _) {
                 // already closed
+            }
+        }
+        for (var handler : List.copyOf(handlers)) {
+            if (handler == Thread.currentThread()) {
+                continue;
+            }
+            try {
+                handler.join();
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
             }
         }
         open.clear();

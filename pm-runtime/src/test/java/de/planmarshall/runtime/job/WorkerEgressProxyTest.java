@@ -31,6 +31,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -165,6 +166,19 @@ class WorkerEgressProxyTest {
         return connector;
     }
 
+    /** @return a connector that admits without opening a remote socket */
+    private static WorkerEgressProxy.TunnelConnector noOpConnector() {
+        WorkerEgressProxy.TunnelConnector connector = createMock(WorkerEgressProxy.TunnelConnector.class);
+        try {
+            connector.connect(anyObject(), anyObject(), anyInt());
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+        expectLastCall().anyTimes();
+        replay(connector);
+        return connector;
+    }
+
     /** @return a loopback server that echoes every byte it receives */
     private static ServerSocket echoServer() throws IOException {
         var server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
@@ -226,8 +240,9 @@ class WorkerEgressProxyTest {
         try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), _ -> {
             throw new IllegalStateException("activity sink failed");
         }, audit::add)) {
+            var destination = name() + ":443";
             var status = rawStatus(proxy.port(),
-                    "CONNECT denied.example:443 HTTP/1.1\r\nHost: denied.example:443\r\n\r\n");
+                    "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n");
 
             assertAll("the sink failure cannot silence the audit or the refusal",
                     () -> assertEquals("HTTP/1.1 403 Forbidden", status, "the destination is still forbidden"),
@@ -241,17 +256,21 @@ class WorkerEgressProxyTest {
     @DisplayName("the per-destination refusal record is bounded at 64 while the shared count stays exact")
     void refusedDestinationRecordBoundedAt64() throws Exception {
         try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), activity::add, audit::add)) {
-            String last = null;
-            for (var index = 0; index < 65; index++) {
-                last = "denied-" + index + ".test:443";
+            var unique = new LinkedHashSet<String>();
+            while (unique.size() < 65) {
+                unique.add(name() + ":443");
+            }
+            var destinations = List.copyOf(unique);
+            for (var destination : destinations) {
                 assertEquals("HTTP/1.1 403 Forbidden",
-                        rawStatus(proxy.port(), "CONNECT " + last + " HTTP/1.1\r\nHost: " + last + "\r\n\r\n"),
+                        rawStatus(proxy.port(),
+                                "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n"),
                         "the destination is refused");
             }
-            var overflow = last;
+            var overflow = destinations.getLast();
             assertAll("the refusal map stops at 64 while the total counts every refusal",
                     () -> assertEquals(65, proxy.refusedCount(), "the shared count is exact past the bound"),
-                    () -> assertEquals(1, proxy.refusedCount("denied-0.test:443"), "an early host is recorded"),
+                    () -> assertEquals(1, proxy.refusedCount(destinations.getFirst()), "an early host is recorded"),
                     () -> assertEquals(0, proxy.refusedCount(overflow), "the 65th host is beyond the bounded record"));
         }
     }
@@ -260,12 +279,11 @@ class WorkerEgressProxyTest {
     @DisplayName("record mode notifies the consumer only for the first admission of a destination")
     void recordModeNotifiesOnlyForNewlyRecordedDestination() throws Exception {
         var admitted = new CopyOnWriteArrayList<String>();
-        var connections = new WorkerEgressProxy.Connections(resolver(PUBLIC_IP),
-                (socket, address, port) -> {
-                });
+        var destination = name() + ":443";
+        var connections = new WorkerEgressProxy.Connections(resolver(PUBLIC_IP), noOpConnector());
         try (var proxy = WorkerEgressProxy.startForBuild(generation, List.of(), activity::add, audit::add, true,
                 admitted::add, connections)) {
-            var request = "CONNECT once.example:443 HTTP/1.1\r\nHost: once.example:443\r\n\r\n";
+            var request = "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n";
             var first = rawStatus(proxy.port(), request);
             var second = rawStatus(proxy.port(), request);
 
@@ -274,7 +292,7 @@ class WorkerEgressProxyTest {
                             "the first connection is admitted"),
                     () -> assertEquals("HTTP/1.1 200 Connection Established", second,
                             "a repeated connection is admitted"),
-                    () -> assertEquals(List.of("once.example:443"), admitted,
+                    () -> assertEquals(List.of(destination), admitted,
                             "the consumer is notified only once"),
                     () -> assertTrue(audit.isEmpty(), "no refusal is audited"));
         }

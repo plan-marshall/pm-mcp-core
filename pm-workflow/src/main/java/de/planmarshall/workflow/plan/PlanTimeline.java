@@ -89,7 +89,7 @@ public final class PlanTimeline {
     /**
      * One entry of the plan's timeline.
      *
-     * @param seq           the stable sequence, from 1
+     * @param seq           the stable identity sequence, positive
      * @param at            the instant it happened
      * @param kind          the kind of entry
      * @param nodeId        the node id where it has one; {@code null} otherwise
@@ -219,6 +219,7 @@ public final class PlanTimeline {
         }
         keyed.sort(Comparator.comparingLong((Keyed item) -> micros(item.draft().anchorAt()))
                 .thenComparingInt(item -> item.draft().source())
+                .thenComparing(item -> item.draft().key())
                 .thenComparing(Keyed::identity));
         var entries = new ArrayList<Entry>(keyed.size());
         for (var item : keyed) {

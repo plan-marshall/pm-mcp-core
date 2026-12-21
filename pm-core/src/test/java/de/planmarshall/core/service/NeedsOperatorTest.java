@@ -26,17 +26,24 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.NeedsOperator.Changed;
 import de.planmarshall.core.service.NeedsOperator.ScopeType;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The {@code needs_operator} composer: the closed 14 kinds in their specification order at each scope, an unreadable
  * store as {@code unavailable} and never {@code 0}, and exactly one change event per change.
  */
+@EnableGeneratorController
 @DisplayName("Needs operator composer")
 class NeedsOperatorTest {
+
+    private static String message() {
+        return CoreGenerators.lowerCaseWords(3, 10).next();
+    }
 
     private static NeedsOperatorSource source(Entry... entries) {
         NeedsOperatorSource source = createMock(NeedsOperatorSource.class);
@@ -102,7 +109,7 @@ class NeedsOperatorTest {
     void unreadableSourceIsUnavailable() {
         var reading = source(entry(Kind.DECISION, 1, null));
         NeedsOperatorSource failing = createMock(NeedsOperatorSource.class);
-        expect(failing.contributions()).andThrow(new UncheckedIOException(new IOException("store")));
+        expect(failing.contributions()).andThrow(new UncheckedIOException(new IOException(message())));
         expect(failing.ownedKinds()).andReturn(List.of(Kind.DECISION));
         replay(failing);
 
@@ -167,7 +174,7 @@ class NeedsOperatorTest {
     @DisplayName("a failed source names the kinds it makes unavailable")
     void failedSourceNamesUnavailableKinds() {
         NeedsOperatorSource failing = createMock(NeedsOperatorSource.class);
-        expect(failing.contributions()).andThrow(new IllegalStateException("store unavailable"));
+        expect(failing.contributions()).andThrow(new IllegalStateException(message()));
         expect(failing.ownedKinds()).andReturn(List.of(Kind.DECISION, Kind.WAIVER_REQUEST));
         replay(failing);
 
@@ -184,7 +191,7 @@ class NeedsOperatorTest {
     void failedSourceNamesOnlyItsOwnedKinds() {
         var reading = source(entry(Kind.DECISION, 1, null));
         NeedsOperatorSource findings = createMock(NeedsOperatorSource.class);
-        expect(findings.contributions()).andThrow(new IllegalStateException("register unavailable"));
+        expect(findings.contributions()).andThrow(new IllegalStateException(message()));
         expect(findings.ownedKinds()).andReturn(List.of(Kind.FINDINGS));
         replay(findings);
 

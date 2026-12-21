@@ -196,7 +196,7 @@ class SpeechJobTest {
                 .environment((job, jobId) -> environment)
                 .speechEnvironment((executable, jobId) -> {
                     try {
-                        Files.writeString(SpeechLogs.stderrFile(Path.of("/tmp"), jobId), "stderr");
+                        Files.createFile(SpeechLogs.stderrFile(Path.of("/tmp"), jobId));
                     } catch (IOException e) {
                         throw new AssertionError("the stderr fixture cannot be written", e);
                     }

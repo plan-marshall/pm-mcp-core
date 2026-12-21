@@ -2271,7 +2271,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Runs the settlement of a running job's settled record; from here on no fallback settles the job again. */
     private void settle(RunningJob job, JobRecord settled) {
-        var egressHosts = job.egressHosts();
+        var egressHosts = job.closeEgressAndHosts();
         if (egressHosts != null) {
             settled = settled.withEgressHosts(egressHosts);
         }
@@ -2724,11 +2724,19 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             this.buildEgress = egress;
         }
 
-        /** @return the admitted hosts the running egress reports, or {@code null} for a job without one */
+        /**
+         * Closes the egress proxy and returns the admitted hosts after every in-flight handler has finished, so the
+         * settlement snapshots no destination late; {@code null} for a job without a proxy.
+         */
         @Nullable
-        List<String> egressHosts() {
+        List<String> closeEgressAndHosts() {
             var current = buildEgress;
-            return current == null ? null : current.admittedHosts();
+            if (current == null) {
+                return null;
+            }
+            buildEgress = null;
+            current.close();
+            return current.admittedHosts();
         }
 
         void closeEgress() {

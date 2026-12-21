@@ -169,8 +169,7 @@ class HarnessProfileRendererTest {
             } else if (driftValue != null) {
                 checks.add(() -> assertEquals(driftValue,
                         tools.member(member).flatMap(JsonNode::text).orElseThrow(),
-                        "the known drift holds (a corrected pm-api turns this pin red; this repository updates or "
-                                + "removes the pin in the same pair): " + member));
+                        "corrected pm-api updates or removes the pin: " + member));
             }
         }
         assertAll(checks);

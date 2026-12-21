@@ -25,10 +25,12 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -599,6 +601,7 @@ public class MachineConfigurationCodec {
         private @Nullable TranscribeConfiguration transcribe;
         private final List<CatalogueFinding> findings = new ArrayList<>();
         private long readRevision;
+        private byte[] source = new byte[0];
         private byte @Nullable [] rewritten = null;
 
         Pass(Path file, Replacement replacement, @Nullable SecretKey integrityKey, CatalogueAudit audit) {
@@ -619,6 +622,7 @@ public class MachineConfigurationCodec {
         }
 
         void run(byte[] document) {
+            source = document;
             try (var parser = StrictJson.factory().createParser(document)) {
                 if (parser.nextToken() != JsonToken.START_OBJECT) {
                     throw unreadable("the machine configuration is not a JSON object");
@@ -713,7 +717,7 @@ public class MachineConfigurationCodec {
         }
 
         private void copyProviders(JsonParser parser, JsonGenerator generator) throws IOException {
-            var raw = captureCurrentStructure(parser);
+            var raw = rawSourceValue(parser);
             ProviderDefaults read;
             try (var rawParser = StrictJson.factory().createParser(raw)) {
                 rawParser.nextToken();
@@ -724,19 +728,19 @@ public class MachineConfigurationCodec {
                 writeProviders(generator, replacement);
             } else {
                 generator.writeFieldName(FIELD_PROVIDERS);
-                try (var rawParser = StrictJson.factory().createParser(raw)) {
-                    rawParser.nextToken();
-                    generator.copyCurrentStructure(rawParser);
-                }
+                generator.writeRawValue(new String(raw, StandardCharsets.UTF_8).strip());
             }
         }
 
-        private static byte[] captureCurrentStructure(JsonParser parser) throws IOException {
-            var out = new ByteArrayOutputStream();
-            try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
-                generator.copyCurrentStructure(parser);
+        private byte[] rawSourceValue(JsonParser parser) throws IOException {
+            var start = parser.currentTokenLocation().getByteOffset();
+            parser.skipChildren();
+            parser.finishToken();
+            var end = parser.currentLocation().getByteOffset();
+            if (start < 0 || end < start || end > source.length) {
+                throw unreadable("the byte span of '" + FIELD_PROVIDERS + "' cannot be read");
             }
-            return out.toByteArray();
+            return Arrays.copyOfRange(source, Math.toIntExact(start), Math.toIntExact(end));
         }
 
         private void copySources(JsonParser parser, JsonGenerator generator) throws IOException {

@@ -68,12 +68,12 @@ public class SshAgentEnrolment {
 
     private static ProjectEnrolment withoutAmbientAgentFallback(ProjectEnrolment enrolment) {
         var environment = enrolment.buildEnvironment();
-        if (!environment.containsKey("SSH_AUTH_SOCK")) {
+        if (enrolment.sshAgentSocket() == null && !environment.containsKey("SSH_AUTH_SOCK")) {
             return enrolment;
         }
         var withoutAmbient = new TreeMap<>(environment);
         withoutAmbient.remove("SSH_AUTH_SOCK");
-        return enrolment.toBuilder().buildEnvironment(withoutAmbient).build();
+        return enrolment.toBuilder().sshAgentSocket(null).buildEnvironment(withoutAmbient).build();
     }
 
     /**

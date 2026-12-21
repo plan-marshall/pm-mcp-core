@@ -931,6 +931,7 @@ a tombstoned plan or epic is left out before the list is ordered so it never shi
 `PlanTimeline` gives each entry a stable identity sequence derived from its source, kind and immutable per-entry
 discriminator (history line sequence, job id, queue task and attempt, wait row fields, hold interval and open/closed
 side, step firing identity), orders entries by their stable anchor instant (history line instant, job `created_at`,
-attempt `offered_at`, wait `started_at`, hold opened instant, firing instant), source and discriminator, and resumes a
-page after the entry carrying the cursor sequence; a late wait row or a closing job keeps the cursor value of every
-entry a client already holds, and no tie cap rejects admitted records (link:../adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR 040]).
+attempt `offered_at`, wait `started_at`, hold or condition opening instant for opening entries and closing instant for
+closing entries, firing instant), source and discriminator, and resumes a page after the entry carrying the cursor
+sequence; a late wait row or a closing job keeps the cursor value of every entry a client already holds, and no tie
+cap rejects admitted records (link:../adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR 040]).

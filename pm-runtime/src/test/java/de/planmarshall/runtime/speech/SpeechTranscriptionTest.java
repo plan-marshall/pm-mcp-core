@@ -34,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.config.ConsentGate;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.JobId;
@@ -55,9 +57,15 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * with its reason, nothing of the audio or the text kept in a log, the audit or a store, and the speech confinement
  * with no socket.
  */
+@EnableGeneratorController
 @EnabledOnOs(OS.LINUX)
 @DisplayName("Speech transcription")
 class SpeechTranscriptionTest {
+
+    private static SpeechTranscription.Recording generatedRecording() {
+        return new SpeechTranscription.Recording(Generators.letterStrings(1, 16).next().getBytes(UTF_8),
+                Duration.ofSeconds(1));
+    }
 
     private static final byte[] ECHO = "#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = \"-f\" ]; then cat \"$2\"; exit 0; fi; shift; done\n"
             .getBytes(UTF_8);
@@ -189,8 +197,7 @@ class SpeechTranscriptionTest {
     @Test
     @DisplayName("the local method is refused with a named reason code until the launcher can refuse connections")
     void localMethodRefusedWithNamedCode() {
-        var result = transcription().transcribeLocal(model(),
-                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)));
+        var result = transcription().transcribeLocal(model(), generatedRecording());
 
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the local method is refused");
         assertAll("the local method is refused with its named reason code",
@@ -225,15 +232,13 @@ class SpeechTranscriptionTest {
         Files.setPosixFilePermissions(noisy, PosixFilePermissions.fromString("rwx------"));
         Files.write(program, Files.readAllBytes(noisy));
         var withStderr = assertInstanceOf(SpeechTranscription.Text.class,
-                transcription().transcribe(model(),
-                        new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)), CONSENT),
+                transcription().transcribe(model(), generatedRecording(), CONSENT),
                 "the stdout text is the transcript");
         assertEquals("text", withStderr.text(), "stderr is not part of the transcript");
 
         Files.writeString(program, "#!/bin/sh\nexit 0\n");
         Files.setPosixFilePermissions(program, PosixFilePermissions.fromString("rwx------"));
-        var silent = transcription().transcribe(model(),
-                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)), CONSENT);
+        var silent = transcription().transcribe(model(), generatedRecording(), CONSENT);
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, silent,
                 "exit zero with empty stdout is not a success");
         assertAll("a silent exit-zero run is refused with a closed reason code",
@@ -291,8 +296,7 @@ class SpeechTranscriptionTest {
     @DisplayName("the local refusal leaves the provider path unchanged as control")
     void localRefusalLeavesProviderPathUnchanged() {
         var refused = assertInstanceOf(SpeechTranscription.Refused.class,
-                transcription().transcribeLocal(model(),
-                        new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1))),
+                transcription().transcribeLocal(model(), generatedRecording()),
                 "the local method is refused");
         var providerUrl = SpeechProviderClient.uri("https://speech.example.test");
         assertAll("the local refusal leaves the provider path unchanged",
@@ -305,8 +309,7 @@ class SpeechTranscriptionTest {
     @Test
     @DisplayName("a denied consent opens no speech job")
     void deniedConsentOpensNoJob() {
-        var result = transcription().transcribe(model(),
-                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)),
+        var result = transcription().transcribe(model(), generatedRecording(),
                 new ConsentGate.Decision(false, null));
         var refused = assertInstanceOf(SpeechTranscription.Refused.class, result, "the denied start is refused");
         assertAll("a denied consent opens no speech job",
@@ -324,8 +327,7 @@ class SpeechTranscriptionTest {
         install("#!/bin/sh\necho model error >&2\nsleep 30\n".getBytes(UTF_8));
         var store = JobRecordStore.ofMachine(fixture.base);
         var outcome = new AtomicReference<SpeechTranscription.Result>();
-        var thread = new Thread(() -> outcome.set(transcription().transcribe(model(),
-                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)), CONSENT)));
+        var thread = new Thread(() -> outcome.set(transcription().transcribe(model(), generatedRecording(), CONSENT)));
         thread.start();
         var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         Path stderr = null;
@@ -356,8 +358,7 @@ class SpeechTranscriptionTest {
     @DisplayName("a settlement failure removes the stderr file in the system temporary directory")
     void settlementFailureRemovesStderrFile() throws Exception {
         install(FAILING);
-        var result = transcription().transcribe(model(),
-                new SpeechTranscription.Recording("audio".getBytes(UTF_8), Duration.ofSeconds(1)), CONSENT);
+        var result = transcription().transcribe(model(), generatedRecording(), CONSENT);
         var store = JobRecordStore.ofMachine(fixture.base);
         var jobId = store.records().getFirst().jobId();
         assertAll("a settlement failure removes the stderr file",

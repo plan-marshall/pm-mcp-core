@@ -92,6 +92,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
     private static final String LOCAL_CONFIG = "local-config.json";
     private static final String CLEANUP = "cleanup";
     private static final String CLEANUP_DETAIL = "/api/v1/system/cleanup";
+    private static final Kind OWNED_KIND = Kind.CLEANUP_DUE;
     private static final List<String> CLEANUP_DURATION_KEYS = List.of("plans_after_days", "epics_after_days",
             "logs_after_days", "reports_after_days", "unenrolled_after_days");
 
@@ -556,7 +557,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
 
     @Override
     public List<Kind> ownedKinds() {
-        return List.of(Kind.CLEANUP_DUE);
+        return List.of(OWNED_KIND);
     }
 
     @Override
@@ -566,7 +567,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         if (open == 0) {
             return List.of();
         }
-        return List.of(new Entry(Kind.CLEANUP_DUE, open, CLEANUP_DETAIL));
+        return List.of(new Entry(OWNED_KIND, open, CLEANUP_DETAIL));
     }
 
     /** One due candidate with the setting its duration and source come from. */

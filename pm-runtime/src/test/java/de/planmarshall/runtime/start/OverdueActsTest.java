@@ -304,7 +304,7 @@ class OverdueActsTest {
         var hold = overdueHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(observation.observeNow(anyObject()))
-                .andThrow(new UncheckedIOException(null, new IOException("io"))).once();
+                .andThrow(new UncheckedIOException(null, new IOException(RuntimeGenerators.words().next()))).once();
         audit.append(anyObject());
         expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);
@@ -324,7 +324,7 @@ class OverdueActsTest {
         var hold = overdueHold();
         expect(currentHolds.currentHold(AuditRecord.Scope.PLAN, PLAN)).andReturn(Optional.of(hold)).once();
         expect(cancel.cancelRuns(anyObject()))
-                .andThrow(new UncheckedIOException(null, new IOException("io"))).once();
+                .andThrow(new UncheckedIOException(null, new IOException(RuntimeGenerators.words().next()))).once();
         audit.append(anyObject());
         expectLastCall().once();
         replay(currentHolds, observation, cancel, audit);

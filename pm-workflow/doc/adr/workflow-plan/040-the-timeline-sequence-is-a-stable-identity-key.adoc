@@ -23,9 +23,10 @@ shifted the positions, so a client's cursor repeated or skipped entries.
   side, step firing identity), with collision resolution by salt; it is never a positional count, log-order ordinal or
   the position in a list sorted by instant.
 * Entries are ordered by the stable anchor instant of their record (history line instant, job `created_at`, attempt
-  `offered_at`, wait `started_at`, hold opened instant, step firing instant), then source and discriminator; a page
-  resumes after the entry whose identity sequence is the cursor. An entry keeps its sequence when another entry is
-  added, an existing entry changes its display instant, or a tied entry is added at the same anchor.
+  `offered_at`, wait `started_at`, hold and condition opening instant for an opening entry and closing instant for a
+  closing entry, step firing instant), then source and discriminator; a page resumes after the entry whose identity
+  sequence is the cursor. An entry keeps its sequence when another entry is added, an existing entry changes its
+  display instant, or a tied entry is added at the same anchor.
 
 == Alternatives Considered
 

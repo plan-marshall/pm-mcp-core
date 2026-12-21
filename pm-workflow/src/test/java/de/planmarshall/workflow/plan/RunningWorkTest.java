@@ -26,17 +26,20 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Running work of the enrolled projects: the projects with running work in the stable order, their running plans,
  * epics and in-flight short landings of the three kinds; a project with nothing running is absent.
  */
+@EnableGeneratorController
 @DisplayName("Running work overview")
 class RunningWorkTest {
 
@@ -44,6 +47,14 @@ class RunningWorkTest {
     private static final NeedsOperator.Summary EMPTY = new NeedsOperator.Summary(List.of(), List.of());
     private static final NeedsOperator.Summary WAITING = new NeedsOperator.Summary(
             List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001")), List.of());
+
+    private static String newPlanId() {
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String newProjectId() {
+        return "project-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
 
     private static RunningWork.PlanFacts plan(String planId, String phase, Instant createdAt,
             NeedsOperator.Summary needsOperator) {
@@ -147,7 +158,7 @@ class RunningWorkTest {
     @Test
     @DisplayName("a project with only a workspace needs-operator item is absent from the list")
     void workspaceOnlyNeedsOperatorProjectIsAbsent() {
-        var workspaceOnly = project("project-workspace", List.of(), List.of(), WAITING);
+        var workspaceOnly = project(newProjectId(), List.of(), List.of(), WAITING);
 
         var listed = RunningWork.list(List.of(workspaceOnly), port(List.of()));
 
@@ -175,7 +186,7 @@ class RunningWorkTest {
     @Test
     @DisplayName("an in-flight landing kind outside the closed set is refused")
     void unknownLandingKindIsRefused() {
-        var builder = InFlightLanding.builder().projectId("project-a").kind("git.land-unknown")
+        var builder = InFlightLanding.builder().projectId(newProjectId()).kind("git.land-unknown")
                 .state("git.land-unknown.state").startedAt(T0);
         var refusal = assertThrows(IllegalArgumentException.class, builder::build,
                 "a landing kind outside KINDS is refused");
@@ -186,12 +197,13 @@ class RunningWorkTest {
     @Test
     @DisplayName("a paused plan adds no needs-operator item")
     void pausedPlanAddsNoItem() {
-        var paused = RunningWork.PlanFacts.builder().planId("plan-a").title("Plan a").phase("phase-5-execute")
-                .state("execute.task").activity(WorkflowStatus.Activity.PAUSED).needsOperator(EMPTY)
-                .tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0).build();
+        var planId = newPlanId();
+        var paused = RunningWork.PlanFacts.builder().planId(planId).title("Plan " + planId)
+                .phase("phase-5-execute").state("execute.task").activity(WorkflowStatus.Activity.PAUSED)
+                .needsOperator(EMPTY).tokens(PlanTokens.empty(planId)).createdAt(T0).phaseEnteredAt(T0).build();
 
         assertAll("a paused plan adds no needs-operator item",
-                () -> assertEquals("plan-a", paused.planId(), "the fixture plan is named"),
+                () -> assertEquals(planId, paused.planId(), "the fixture plan is named"),
                 () -> assertEquals(WorkflowStatus.Activity.PAUSED, paused.activity(), "the plan carries paused activity"),
                 () -> assertTrue(paused.needsOperator().empty(), "a paused plan needs no operator item"));
     }
@@ -199,9 +211,10 @@ class RunningWorkTest {
     @Test
     @DisplayName("a plan fact with a null activity is refused, never defaulted to running")
     void nullActivityIsRefused() {
-        var builder = RunningWork.PlanFacts.builder().planId("plan-a")
-                .title("Plan a").phase("phase-5-execute").state("execute.task").activity(null)
-                .needsOperator(EMPTY).tokens(PlanTokens.empty("plan-a")).createdAt(T0).phaseEnteredAt(T0);
+        var planId = newPlanId();
+        var builder = RunningWork.PlanFacts.builder().planId(planId)
+                .title("Plan " + planId).phase("phase-5-execute").state("execute.task").activity(null)
+                .needsOperator(EMPTY).tokens(PlanTokens.empty(planId)).createdAt(T0).phaseEnteredAt(T0);
         var refusal = assertThrows(NullPointerException.class, builder::build,
                 "a null plan activity is refused");
         assertEquals("activity", refusal.getMessage(), "the refusal names the null activity");
@@ -242,7 +255,7 @@ class RunningWorkTest {
         var facts = project("project-a", List.of(plan("plan-a1", "phase-5-execute", T0, WAITING)),
                 List.of(epic("epic-a", T0)), WAITING);
 
-        var detail = ProjectDetail.of(facts, "project.completed", port(List.of()));
+        var detail = ProjectDetail.of(facts, "project.completed");
 
         assertAll(
                 () -> assertEquals("project-a", detail.projectId(), "the detail names the project"),

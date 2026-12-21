@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.PlanOutcome;
@@ -36,15 +38,33 @@ import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * Ended work: the plans and epics that ended, newest first by stable cursor; a tombstoned plan or epic is left out of
  * every page and the cursor skips it; nothing is written and the list is the same after a restart.
  */
+@EnableGeneratorController
 @DisplayName("Ended work")
 class EndedWorkTest {
 
     private static final Instant T0 = Instant.parse("2026-10-29T08:00:00Z");
+
+    private static String newPlanId() {
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static List<String> newPlanIds(int count) {
+        var ids = new LinkedHashSet<String>();
+        while (ids.size() < count) {
+            ids.add(newPlanId());
+        }
+        return List.copyOf(ids);
+    }
+
+    private static String newEpicId() {
+        return "epic-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
 
     private static EndedWork.PlanEnd plan(String id, String outcome, Instant endedAt) {
         return new EndedWork.PlanEnd(id, outcome, endedAt, false);
@@ -100,66 +120,82 @@ class EndedWorkTest {
     @Test
     @DisplayName("an item that ends between two pages is not repeated before the cursor key")
     void itemEndingBetweenPagesIsNotRepeated() {
-        var items = EndedWork.items(List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
-                plan("plan-b", "merged", T0.plusSeconds(20)),
-                plan("plan-c", "merged", T0.plusSeconds(30))), List.of());
+        var ids = newPlanIds(4);
+        var firstId = ids.get(0);
+        var secondId = ids.get(1);
+        var thirdId = ids.get(2);
+        var insertedId = ids.get(3);
+        var items = EndedWork.items(List.of(plan(firstId, "merged", T0.plusSeconds(10)),
+                plan(secondId, "merged", T0.plusSeconds(20)),
+                plan(thirdId, "merged", T0.plusSeconds(30))), List.of());
         var first = EndedWork.page(items, null, 2);
         var inserted = new ArrayList<EndedWork.PlanEnd>();
-        inserted.add(plan("plan-new", "merged", T0.plusSeconds(40)));
-        inserted.add(plan("plan-a", "merged", T0.plusSeconds(10)));
-        inserted.add(plan("plan-b", "merged", T0.plusSeconds(20)));
-        inserted.add(plan("plan-c", "merged", T0.plusSeconds(30)));
+        inserted.add(plan(insertedId, "merged", T0.plusSeconds(40)));
+        inserted.add(plan(firstId, "merged", T0.plusSeconds(10)));
+        inserted.add(plan(secondId, "merged", T0.plusSeconds(20)));
+        inserted.add(plan(thirdId, "merged", T0.plusSeconds(30)));
         var changed = EndedWork.items(inserted, List.of());
 
         var second = EndedWork.page(changed, first.nextCursor(), 2);
 
         assertAll("the cursor key does not repeat an item after an insertion at the front",
-                () -> assertEquals(List.of("plan-c", "plan-b"), first.entries().stream()
+                () -> assertEquals(List.of(thirdId, secondId), first.entries().stream()
                         .map(EndedWork.Item::id).toList(), "the first page is newest first"),
-                () -> assertEquals(List.of("plan-a"), second.entries().stream().map(EndedWork.Item::id).toList(),
+                () -> assertEquals(List.of(firstId), second.entries().stream().map(EndedWork.Item::id).toList(),
                         "the second page continues after the cursor key"));
     }
 
     @Test
     @DisplayName("a tombstone appearing between pages skips no entry after the cursor key")
     void tombstoneBetweenPagesSkipsNothing() {
-        var items = EndedWork.items(List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
-                plan("plan-b", "merged", T0.plusSeconds(20)),
-                plan("plan-c", "merged", T0.plusSeconds(30)),
-                plan("plan-d", "merged", T0.plusSeconds(40))), List.of());
+        var ids = newPlanIds(4);
+        var firstId = ids.get(0);
+        var secondId = ids.get(1);
+        var thirdId = ids.get(2);
+        var fourthId = ids.get(3);
+        var items = EndedWork.items(List.of(plan(firstId, "merged", T0.plusSeconds(10)),
+                plan(secondId, "merged", T0.plusSeconds(20)),
+                plan(thirdId, "merged", T0.plusSeconds(30)),
+                plan(fourthId, "merged", T0.plusSeconds(40))), List.of());
         var first = EndedWork.page(items, null, 2);
         var withTombstone = EndedWork.items(List.of(
-                plan("plan-a", "merged", T0.plusSeconds(10)),
-                plan("plan-b", "merged", T0.plusSeconds(20)),
-                plan("plan-c", "merged", T0.plusSeconds(30)),
-                new EndedWork.PlanEnd("plan-d", "merged", T0.plusSeconds(40), true)), List.of());
+                plan(firstId, "merged", T0.plusSeconds(10)),
+                plan(secondId, "merged", T0.plusSeconds(20)),
+                plan(thirdId, "merged", T0.plusSeconds(30)),
+                new EndedWork.PlanEnd(fourthId, "merged", T0.plusSeconds(40), true)), List.of());
 
         var second = EndedWork.page(withTombstone, first.nextCursor(), 2);
 
         assertAll("a tombstone before the cursor key skips no later entry",
-                () -> assertEquals(List.of("plan-d", "plan-c"), first.entries().stream()
+                () -> assertEquals(List.of(fourthId, thirdId), first.entries().stream()
                         .map(EndedWork.Item::id).toList(), "the first page is newest first"),
-                () -> assertEquals(List.of("plan-b", "plan-a"), second.entries().stream()
+                () -> assertEquals(List.of(secondId, firstId), second.entries().stream()
                         .map(EndedWork.Item::id).toList(),
-                        "the second page returns plan-b and plan-a"));
+                        "the second page returns the remaining ended plans"));
     }
 
     @Test
     @DisplayName("a tombstoned plan and epic are absent from every page and the cursor skips them")
     void tombstonedItemsAreAbsent() {
-        var plans = List.of(plan("plan-a", "merged", T0.plusSeconds(10)),
-                new EndedWork.PlanEnd("plan-deleted", "merged", T0.plusSeconds(20), true),
-                plan("plan-b", "merged", T0.plusSeconds(30)));
-        var epics = List.of(epic("epic-a", "completed", T0.plusSeconds(40)),
-                new EndedWork.EpicEnd("epic-deleted", "completed", T0.plusSeconds(50), true));
+        var ids = newPlanIds(3);
+        var firstId = ids.get(0);
+        var secondId = ids.get(1);
+        var deletedPlanId = ids.get(2);
+        var epicId = newEpicId();
+        var deletedEpicId = newEpicId();
+        var plans = List.of(plan(firstId, "merged", T0.plusSeconds(10)),
+                new EndedWork.PlanEnd(deletedPlanId, "merged", T0.plusSeconds(20), true),
+                plan(secondId, "merged", T0.plusSeconds(30)));
+        var epics = List.of(epic(epicId, "completed", T0.plusSeconds(40)),
+                new EndedWork.EpicEnd(deletedEpicId, "completed", T0.plusSeconds(50), true));
 
         var items = EndedWork.items(plans, epics);
 
         assertAll("a tombstoned plan and epic are absent from the list",
-                () -> assertEquals(List.of("epic-a", "plan-b", "plan-a"),
+                () -> assertEquals(List.of(epicId, secondId, firstId),
                         items.stream().map(EndedWork.Item::id).toList(),
                         "a tombstoned plan and epic are absent from the list"),
-                () -> assertEquals(new EndedWork.Cursor(T0.plusSeconds(10), "plan", "plan-a"),
+                () -> assertEquals(new EndedWork.Cursor(T0.plusSeconds(10), "plan", firstId),
                         EndedWork.page(items, null, 10).nextCursor(),
                         "the cursor is the key of the last delivered item"));
     }
@@ -221,7 +257,8 @@ class EndedWorkTest {
     @Test
     @DisplayName("an invalid epic directory name is wrapped as a read failure")
     void invalidEpicDirectoryNameIsWrapped(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = "project-" + WorkflowGenerators.identifiers(4, 12).next()
+                .toLowerCase(java.util.Locale.ROOT);
         var store = new ProjectStore(base, projectId);
         Files.createDirectories(store.directory(ProjectStore.Directory.EPICS).resolve("bad name"));
 

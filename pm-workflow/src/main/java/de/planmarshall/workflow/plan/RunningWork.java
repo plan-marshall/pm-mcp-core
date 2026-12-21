@@ -220,19 +220,8 @@ public final class RunningWork {
         var entries = new ArrayList<ProjectEntry>();
         for (var facts : projects) {
             Objects.requireNonNull(facts, "projects[]");
-            var plans = facts.plans().stream()
-                    .filter(PlanFacts::running)
-                    .sorted(Comparator.comparing((PlanFacts plan) -> plan.needsOperator().empty())
-                            .thenComparing(PlanFacts::createdAt, Comparator.reverseOrder())
-                            .thenComparing(PlanFacts::planId))
-                    .map(RunningWork::planEntry)
-                    .toList();
-            var epics = facts.epics().stream()
-                    .sorted(Comparator.comparing((EpicFacts epic) -> epic.needsOperator().empty())
-                            .thenComparing(EpicFacts::createdAt, Comparator.reverseOrder())
-                            .thenComparing(EpicFacts::epicId))
-                    .map(RunningWork::epicEntry)
-                    .toList();
+            var plans = activePlans(facts);
+            var epics = activeEpics(facts);
             var landings = inFlight.stream()
                     .filter(landing -> landing.projectId().equals(facts.projectId()))
                     .sorted(Comparator.comparing(InFlightLanding::startedAt, Comparator.reverseOrder())
@@ -257,6 +246,25 @@ public final class RunningWork {
                 .thenComparing(ProjectEntry::oldestActiveAt, Comparator.reverseOrder())
                 .thenComparing(ProjectEntry::projectId));
         return List.copyOf(entries);
+    }
+
+    static List<PlanEntry> activePlans(ProjectFacts facts) {
+        return facts.plans().stream()
+                .filter(PlanFacts::running)
+                .sorted(Comparator.comparing((PlanFacts plan) -> plan.needsOperator().empty())
+                        .thenComparing(PlanFacts::createdAt, Comparator.reverseOrder())
+                        .thenComparing(PlanFacts::planId))
+                .map(RunningWork::planEntry)
+                .toList();
+    }
+
+    static List<EpicEntry> activeEpics(ProjectFacts facts) {
+        return facts.epics().stream()
+                .sorted(Comparator.comparing((EpicFacts epic) -> epic.needsOperator().empty())
+                        .thenComparing(EpicFacts::createdAt, Comparator.reverseOrder())
+                        .thenComparing(EpicFacts::epicId))
+                .map(RunningWork::epicEntry)
+                .toList();
     }
 
     private static PlanEntry planEntry(PlanFacts plan) {

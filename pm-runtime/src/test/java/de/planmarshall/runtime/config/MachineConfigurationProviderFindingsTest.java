@@ -85,8 +85,10 @@ class MachineConfigurationProviderFindingsTest {
     @Test
     @DisplayName("documents-mode and transcribe writes keep switched-off, removed, retired and tampered provider keys byte for byte")
     void unrelatedWritesKeepProviderKeysByteForByte() throws Exception {
-        var rawProviders = ("{\"git\":{\"available\":false,\"variant\":\"cli\"},\"%s\":{\"available\":true},"
-                + "\"%s\":{\"available\":false},\"%s\":{\"available\":\"tampered\",\"nested\":[1,2]}}")
+        var rawProviders = ("{ \"git\" : { \"available\" : false, \"variant\" : \"cli\" },\n"
+                + "  \"%s\" : { \"available\" : true },\n"
+                + "  \"%s\" : { \"available\" : false },\n"
+                + "  \"%s\" : { \"available\" : \"tampered\", \"nested\" : [ 1, 2 ] } }")
                 .formatted(ghost, ghost + "-retired", ghost + "/tampered~key");
         Files.writeString(file, document(rawProviders));
 

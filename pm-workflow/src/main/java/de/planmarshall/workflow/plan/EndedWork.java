@@ -129,7 +129,8 @@ public final class EndedWork {
      * One page of ended work.
      *
      * @param entries    the ended items of the page, newest first
-     * @param nextCursor the cursor of the last delivered item; {@code null} when the page is empty
+     * @param nextCursor the cursor of the last delivered item; the input cursor when the page is empty, and
+     *                   {@code null} only when the input cursor and the returned page are both empty
      * @param complete   whether the page reaches the end of the list
      * @since 0.1
      */

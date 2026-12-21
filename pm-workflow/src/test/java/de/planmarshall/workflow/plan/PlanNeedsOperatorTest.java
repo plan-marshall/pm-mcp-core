@@ -32,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.service.NeedsOperator.ScopeType;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
@@ -47,17 +48,23 @@ import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The plan's {@code needs_operator} source: open questions, open waiver requests, operator waits and setup questions
  * contribute one item each; answered or closed ones contribute nothing.
  */
+@EnableGeneratorController
 @DisplayName("Plan needs operator source")
 class PlanNeedsOperatorTest {
 
     private static final Instant AT = Instant.parse("2026-10-29T08:00:00Z");
     private static final String SCOPE = "/api/v1/plans/plan-fixture";
     private static final String WORKSPACE = "/api/v1/projects/project-fixture/workspace";
+
+    private static String newPlanId() {
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    }
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
@@ -160,11 +167,16 @@ class PlanNeedsOperatorTest {
         var workspaceScope = JournalScope.workspace(base, "project-fixture");
         writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
                 List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP)));
-        var first = new PlanNeedsOperator("plan-one",
-                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", "plan-one"),
+        var firstPlanId = newPlanId();
+        var secondPlanId = newPlanId();
+        while (secondPlanId.equals(firstPlanId)) {
+            secondPlanId = newPlanId();
+        }
+        var first = new PlanNeedsOperator(firstPlanId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", firstPlanId),
                         workspaceScope));
-        var second = new PlanNeedsOperator("plan-two",
-                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", "plan-two"),
+        var second = new PlanNeedsOperator(secondPlanId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, "project-fixture", secondPlanId),
                         workspaceScope));
 
         var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(first, second));

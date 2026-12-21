@@ -37,6 +37,8 @@ public final class OverdueNeedsOperator implements NeedsOperatorSource {
         List<Hold> overdueHolds();
     }
 
+    private static final Kind OWNED_KIND = Kind.OVERDUE;
+
     private final HoldSource source;
 
     /**
@@ -49,7 +51,7 @@ public final class OverdueNeedsOperator implements NeedsOperatorSource {
 
     @Override
     public List<Kind> ownedKinds() {
-        return List.of(Kind.OVERDUE);
+        return List.of(OWNED_KIND);
     }
 
     /**
@@ -62,7 +64,7 @@ public final class OverdueNeedsOperator implements NeedsOperatorSource {
         if (holds.isEmpty()) {
             return List.of();
         }
-        return List.of(new Entry(Kind.OVERDUE, holds.size(), address(holds.getFirst())));
+        return List.of(new Entry(OWNED_KIND, holds.size(), address(holds.getFirst())));
     }
 
     private static String address(Hold hold) {

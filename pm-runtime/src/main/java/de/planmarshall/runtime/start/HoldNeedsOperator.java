@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.start;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
@@ -41,6 +42,9 @@ public final class HoldNeedsOperator implements NeedsOperatorSource {
         List<Hold> currentHolds();
     }
 
+    private static final List<Kind> OWNED_KINDS = Arrays.stream(HoldKind.values())
+            .map(HoldNeedsOperator::kindOf).filter(Objects::nonNull).toList();
+
     private final HoldSource source;
 
     /**
@@ -53,7 +57,7 @@ public final class HoldNeedsOperator implements NeedsOperatorSource {
 
     @Override
     public List<Kind> ownedKinds() {
-        return List.of(Kind.INTEGRITY_HOLD, Kind.STALLED, Kind.CONDITION, Kind.HELD, Kind.LANDING_FAILED);
+        return OWNED_KINDS;
     }
 
     /**
