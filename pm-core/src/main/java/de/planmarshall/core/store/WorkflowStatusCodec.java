@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -60,8 +61,8 @@ import de.planmarshall.core.store.WorkflowStatus.JobEntry;
 import de.planmarshall.core.store.WorkflowStatus.LastRetry;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatus.PolicyCounter;
-import de.planmarshall.core.store.WorkflowStatus.RoundRecord;
 import de.planmarshall.core.store.WorkflowStatus.Renewal;
+import de.planmarshall.core.store.WorkflowStatus.RoundRecord;
 import de.planmarshall.core.store.WorkflowStatus.Slot;
 import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
 
@@ -1320,7 +1321,7 @@ public class WorkflowStatusCodec {
         long fixUsed = 0;
         @Nullable Renewal renewedFrom = null;
         @Nullable LastRetry lastRetry = null;
-        List<RoundRecord> rounds = new java.util.ArrayList<>();
+        List<RoundRecord> rounds = new ArrayList<>();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -1339,7 +1340,7 @@ public class WorkflowStatusCodec {
 
     private static List<RoundRecord> readRounds(JsonParser parser, String name) throws IOException {
         requireArray(parser, ROUNDS);
-        var rounds = new java.util.ArrayList<RoundRecord>();
+        var rounds = new ArrayList<RoundRecord>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             requireObject(parser, "round of policy counter '%s'".formatted(name));
             long round = 0;

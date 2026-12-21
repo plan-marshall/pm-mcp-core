@@ -11,12 +11,11 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -51,8 +50,7 @@ class PolicyCounterSchemaParityTest {
                         "the members are the codec's members in write order"),
                 () -> assertEquals(List.of("retry_used", "fix_used"), required,
                         "the two counters are the required members"),
-                () -> assertEquals(false, Boolean.TRUE.equals(schema.get("additionalProperties")),
-                        "the schema declares no additional properties"));
+                () -> assertFalse(Boolean.TRUE.equals(schema.get("additionalProperties")), "the schema declares no additional properties"));
     }
 
     @Test

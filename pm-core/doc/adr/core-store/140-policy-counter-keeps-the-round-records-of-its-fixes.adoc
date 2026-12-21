@@ -44,6 +44,6 @@ append-only.
 
 == Source
 
-* link:../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
-* link:../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]
 * `doc/plans/remediation-units.adoc` task 5; PLAN-CL-41 deliverable 5.
