@@ -12,10 +12,12 @@ package de.planmarshall.workflow.onboarding;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.core.config.OnboardingAspect;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.config.OnboardingAspect;
 
 /**
  * The engine half of the onboarding's router, {@code onboard.next} (State Catalogue § Machine Onboarding): it reads the

@@ -19,6 +19,10 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
@@ -30,8 +34,6 @@ import de.planmarshall.core.spi.ArchivedFindingsReader;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Archive;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
 import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The removed-guard rule of the security audit calibration (Phase Workflows § Security Audit Calibration, item 6;

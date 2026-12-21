@@ -16,6 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -40,8 +44,6 @@ import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.epic.PlanFollow;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23, PM-WF-25; State Catalogue § Plan Terminal

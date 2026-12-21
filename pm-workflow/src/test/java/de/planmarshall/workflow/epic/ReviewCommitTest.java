@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 
 
+import lombok.Builder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,7 +76,6 @@ import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
 import de.planmarshall.workflow.epic.ReviewCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
-import lombok.Builder;
 
 /**
  * {@link ReviewCommit} writes every disposition of a review draft to the ledger in one commit under the epic lock, in

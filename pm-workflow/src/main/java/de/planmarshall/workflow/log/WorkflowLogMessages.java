@@ -9,9 +9,10 @@
  */
 package de.planmarshall.workflow.log;
 
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.tools.logging.LogRecord;
 import de.cuioss.tools.logging.LogRecordModel;
-import lombok.experimental.UtilityClass;
 
 /**
  * Log messages of the module {@code pm-workflow}.

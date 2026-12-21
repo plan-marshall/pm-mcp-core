@@ -23,14 +23,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The decision of {@code epic.next-work} (Model Work § Epic Workflow, {@code state epic.next-work}): a pending operator

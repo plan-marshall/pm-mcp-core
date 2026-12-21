@@ -22,13 +22,15 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.recipe.RecipeDescriptor;
 import de.planmarshall.core.recipe.RecipeRegistry;
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.MachineUnitStore;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.WorkspaceRoots;
-import lombok.experimental.UtilityClass;
 
 /**
  * The unit names and their confined target paths (Workflow DSL § Designing a Process, item 6). Every act that names a

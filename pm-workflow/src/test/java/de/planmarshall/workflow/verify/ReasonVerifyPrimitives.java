@@ -18,6 +18,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.CycleMeasure;
 import de.planmarshall.core.spi.OutcomeClass;
@@ -25,7 +28,6 @@ import de.planmarshall.core.spi.OutcomeReason;
 import de.planmarshall.core.spi.Primitive;
 import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveRegistry;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The primitives of the reason fixtures under {@code verify/reasons/} and the registry that holds them:
