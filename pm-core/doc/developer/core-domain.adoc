@@ -20,7 +20,8 @@ link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.ado
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007],
 link:../adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
-link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009]
+link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009],
+link:../adr/core-domain/010-the-edge-resolver-list-is-a-static-holder-without-reflection.adoc[ADR core-domain/010]
 |===
 
 == Purpose
