@@ -237,7 +237,7 @@ class PlanNeedsOperatorTest {
 
         assertAll("each plan reports its own setup and the workspace setup once",
                 () -> assertEquals(List.of(1L, 1L), first.contributions().stream().map(Entry::count).toList(),
-                        "the plan source reports its own setup and the workspace setup"),
+                        "the source reports its own and the workspace setup"),
                 () -> assertEquals(List.of("/api/v1/plans/" + firstPlanId + "/setup/" + firstOwnId,
                                 WORKSPACE + "/setup/" + workspaceId),
                         first.contributions().stream().map(Entry::address).toList(),
