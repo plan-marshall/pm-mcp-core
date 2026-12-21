@@ -9,8 +9,8 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 
 ## Deliverables
 
-1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic. Decide (recommended: refuse at load with a named reason) and test.
-   - Done when: failing at `2e4b02acc`: the decision is recorded in the spec and ADR and a fixture with such an item is refused (or graded) per it; a `zero_tool` role's item still gets `kit-item`.
+1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic. OPERATOR DECISION 2026-12-21: refuse such an item at corpus load with a named reason (a `zero_tool` role's `kit-item` item is unchanged); build it, test it, and state it in the ADRs `core-role/012` and `workflow-model/004`'s successors (next free numbers at outline).
+   - Done when: failing at `2e4b02acc`: the rule is recorded in the spec and an ADR and a fixture with such an item is refused with its named reason; a `zero_tool` role's item still gets `kit-item`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. `MachineQualification`: `skip_roles` and `skip_decisions` are type-checked, an unknown top-level member is refused or its tolerance documented, and the hand-copied required-member bounds are pinned by a parity test against `machine-config.schema.json` where a module sees both (neither pm-workflow nor pm-runtime does; if none does, the test is owed to the assembly and recorded).

@@ -24,7 +24,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
    - Done when: failing at `2e4b02acc`: each reference label is a member of the vocabulary and the items validate.
    - Skills: none
    - Persona: implementer
-4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the row of `doc/plans/owed-outside.adoc` that hands the `kit-item` items to `plan-marshall-mcp` is corrected to say they are here (the public rows stay owed to `pm-mcp-verification`, the role artifact and prompt to the assembly); the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (aligned with the PLAN-KIT-17 decision).
+4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the row of `doc/plans/owed-outside.adoc` that hands the `kit-item` items to `plan-marshall-mcp` is corrected to say they are here (the public rows stay owed to `pm-mcp-verification`, the role artifact and prompt to the assembly); the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (the PLAN-KIT-17 rule, decided 2026-12-21: such an item is refused at load with a named reason).
    - Done when: failing at `2e4b02acc`: an item with a live address in a shipped-item fixture fails the guard.
    - Skills: pm-dev-java:junit-core, pm-documents:ref-asciidoc
    - Persona: module-tester
