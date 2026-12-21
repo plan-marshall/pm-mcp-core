@@ -73,8 +73,10 @@ warning every outside target receives
 |===
 
 `ConfinementOutcome.Reason` has no ordinal contract: no `.ordinal()` or `switch` over the reasons exists in this
-repository, so a reason may be added or reordered; consumers outside this repository in
-`plan-marshall/plan-marshall-mcp` are owed a recompile only as a courtesy (R24).
+repository, so a reason may be added or reordered. PLAN-AR-21 widened the public record `PathConfinement.Detailed`
+from three to four components (`outcome`, `refusedAt`, `failure`, `classification`), a source and binary break for
+any code that constructs or deconstructs it; no consumer outside `pm-core` exists in this repository, so the recompile
+of `plan-marshall/plan-marshall-mcp` is owed (R24).
 
 `PathConfinement.Detailed` carries the classification of a refused path — the canonical deepest resolvable ancestor
 and whether it lies under the roots — computed by the confinement itself with its probe's attribute reads and the
@@ -99,26 +101,34 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   pending table metadata survives a blank line, a comment line, a block title and an attribute entry (`:foo: bar`) and
   is cleared by a real paragraph, a repeated attribute key takes the last value, and a `,===` or `:===` table is a
   CSV or DSV table when it carries no `format=` attribute; a `format=csv` or `format=dsv` table reads its comma or
-  colon rows instead of a `|` cell table. A multi-character separator is located in linear time (KMP), so a hostile
-  separator over a 1 MiB line stays within the read bound (PLAN-AR-21). A line of `+` (a list continuation) is no
+  colon rows instead of a `|` cell table. A multi-character separator is located in linear time (KMP), and the
+  backslash-escape check tracks the preceding backslash run incrementally in linear time, so a hostile separator
+  (including a separator of backslashes) over a 1 MiB line stays linear (PLAN-AR-21, PLAN-AR-24). A line of `+` (a list continuation) is no
   paragraph and keeps the list context, so an attached paragraph (including a multi-line one) and the next list item
   (`*`, `.` or `1.`) remain one list as Asciidoctor renders them, while a continuation before a listing, literal,
   example or table block stays attached to it and an unattached paragraph before a list item still gains its blank
   line. The formatter protects the closing delimiter of both compound blocks and tables. A default (non-`a`) table
-  cell receives no blank line (a blank line splits one `<p class="tableblock">` into two in Asciidoctor 2.0.26),
+  cell receives no blank line (a blank line splits one `<p class="tableblock">` into two in Asciidoctor 2.0.26,
+  recorded in `pm-core/src/test/resources/asciidoc/asciidoctor-2.0.26-observations.txt`),
   while an AsciiDoc (`a`) cell receives the blank line its blocks need. The effective cell style comes from the
   cell's explicit specifier, else from the `cols` attribute's column style, and a row with several cells keeps the
   last active cell's style for continuation lines; a repeated cell (`N*|`) whose copies differ in style reports a
-  `format.blank-line` warning for manual correction and keeps the last copy's style, and a per-scan work budget
-  bounds adversarial span, repeat and rowspan layouts by degrading the remaining cells to default style, discarding
-  any partial cell-style result of that scan (PLAN-AR-21). The formatter's
+  `format.blank-line` warning for manual correction and keeps the last copy's style, and a per-document
+  (per-tracker-pass) work budget of 100,000 units shared across all tables of that pass bounds adversarial span,
+  repeat and rowspan layouts by degrading the remaining cells (and later tables of the pass) to default style,
+  discarding any partial cell-style result of that scan; the formatter runs three passes (at most 300,000 units per
+  document) and the link checker creates one tracker pass for `check` plus one per unique uncached anchor target
+  document via `extractAnchors` (at most 100,000 units per tracker pass; 200,000 for a self-referencing document)
+  (PLAN-AR-21, PLAN-AR-24). The formatter's
   `isParagraph` treats a line of `+` as no paragraph, and a table cell line (including a cell specifier before the
   closing `|===`), a description-list term line (`Term::`) and
   a block-macro or conditional line (`image::x.png[]`, `include::p.adoc[]`, `ifdef::x[]`) are no paragraph; the block
   macro rule is anchored to a known macro or conditional name at the start of the line and a whitespace-free target,
   so the Asciidoctor-verified prose line `Note::see [x]` stays a paragraph. Block titles and metadata lines have one
   definition in `BlockTracker` (`isBlockTitle`, `isAttributeList`, `isAttributeEntry`, `isBlockMetadata`), used by
-  the formatter, the tracker and the link checker (PLAN-AR-21). The block-macro name list of `AsciidocFormatter`
+  the formatter, the tracker and the link checker (PLAN-AR-21); the link checker's anchor scan keeps a pending
+  explicit id across an attribute entry line as Asciidoctor 2.0.26 does (recorded in
+  `asciidoctor-2.0.26-observations.txt`, PLAN-AR-24). The block-macro name list of `AsciidocFormatter`
   mirrors Asciidoctor 2.0.26's built-in block macros and conditional directives; the recorded cases in
   `asciidoctor-block-cases.tsv` assert both the recorded Asciidoctor class and the formatter's class, and an empty
   file fails its loader test. A literal
@@ -135,16 +145,18 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   missing target.
 * *Asciidoctor's section id.* `AsciidocLinkChecker.sectionId` derives the heading id as Asciidoctor's
   `Section#generate_id` does in its Ruby source (asciidoctor/asciidoctor: `lib/asciidoctor/section.rb`) for the
-  recorded pure-title cases, verified against real Asciidoctor 2.0.26 runs recorded on 2026-12-17 and 2026-12-18 in
-  `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
+  recorded pure-title cases, verified against real Asciidoctor 2.0.26 runs recorded on 2026-12-17, 2026-12-18 and
+  2026-12-21 in `pm-core/src/test/resources/asciidoc/section-ids.tsv`: lower case,
   every character outside letters, marks (`\p{M}`), digits, `_`, `-`, space and `.` removed, then space, `.` and `-`
   translated to the separator `_`, every run of `_` (translated or already present) squeezed to one, a trailing `_`
   removed, and the result prefixed with `_` only when it is non-empty and does not already begin with `_`; an empty
-  result stays empty. Before the character filter, a named entity reference whose name is letters only (`&amp;`,
-  `&eacute;`) is dropped from the id, a numeric character reference with at least two
-  decimal or lower-case hex digits (`&#66;`, `&#x42;`, `&#32;`) is dropped from the id, while a single-digit form
-  (`&#6;`, `&#x6;`) is left literal and contributes its digits, and a reference whose name contains digits
-  (`&abc123;`) stays literal; an inline macro of the link, xref, mailto, http(s), ftp and image schemes such as
+  result stays empty. Before the character filter, a named entity reference of at least two letters followed by zero
+  to two digits (`&amp;`, `&eacute;`, `&abc12;`) is dropped from the id, and a numeric character reference with 2–6
+  decimal digits (`&#66;`, `&#123456;`, `&#32;`) or lower-case `#x` followed by 2–5 hex digits of either case
+  (`&#x42;`, `&#x4A;`, `&#x12345;`) is dropped from the id, while shorter or longer forms (`&a;`, `&#6;`, `&#x6;`,
+  `&#1234567;`, `&#x123456;`), upper-case `&#X42;`, and named references with one letter plus digits or three digits
+  (`&a1;`, `&abc123;`) stay literal and contribute their characters; an inline macro of the link, xref, mailto,
+  http(s), ftp and image schemes such as
   `link&#58;a.html[docs]`
   is reduced to its text (`docs`), an image macro contributes nothing (`Use image:a.png[alt] here` → `_use_here`),
   the `(C)`, `(R)` and `(TM)` replacements contribute the symbol the filter removes (`Release (C) notes` →
@@ -154,9 +166,12 @@ The hardening decisions of PLAN-AR-16 and PLAN-AR-17 are:
   `a__b` → `_a_b`, `Foo_ Bar` → `_foo_bar`, `Pre-1.0 Notes` → `_pre_1_0_notes`, `Three-Layer Analysis` →
   `_three_layer_analysis`, `Intro.` → `_intro`, `A &amp; B` → `_a_b`, `!!!` → the empty id, `See link&#58;a.html[docs] now`
   → `_see_docs_now`, `Foo -- bar` → `_foobar`, `cafe` with a decomposed U+0301 → `_cafe` with the mark kept, `Under_`
-  → `_under` and `Dash-` → `_dash`, `A &#66; C` and `A &#x42; C` → `_a_c`, `A&#32;B` → `_ab`, `A &#6; C` → `_a_6_c` and
+  → `_under` and `Dash-` → `_dash`, `A &#66; C`, `A &#x42; C`, `A &#x4A; C` and `A &abc12; C` → `_a_c`,
+  `A&#32;B` → `_ab`, `A &#6; C` → `_a_6_c`, `A &#1234567; C` → `_a_1234567_c`, `A &a; C` → `_a_a_c` and
   `A &abc123; B` → `_a_abc123_b`; a repeated heading takes the next free `_<n>` suffix (`_intro`, `_intro_2`), and a
-  repeated empty title takes `_2` for its second heading, explicit IDs reserve their values in document order, a
+  repeated empty title takes `_2` for its second heading (recorded from Asciidoctor 2.0.26 on 2026-12-21 in
+  `pm-core/src/test/resources/asciidoc/asciidoctor-2.0.26-observations.txt`), explicit IDs reserve their values in
+  document order, a
   heading with an explicit ID and the document header (`= Title`)
   get no generated ID. The same function serves the heading anchors `extractAnchors` records. The verb derives the id
   with Asciidoctor's default id settings and from the literal title:
