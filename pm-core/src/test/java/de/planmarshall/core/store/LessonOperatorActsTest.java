@@ -164,10 +164,7 @@ class LessonOperatorActsTest {
 
             var preview = LessonOperatorActs.preview(store, LESSON_ID).orElseThrow();
 
-            assertAll("the preview before the act",
-                    () -> assertEquals(pathOf(LESSON_ID), preview.path(), "the preview names the path"),
-                    () -> assertEquals(recorded, preview.recorded(), "the preview carries the recorded digest"),
-                    () -> assertEquals(current, preview.current(), "the preview carries the current digest"));
+            assertPreview(preview, recorded, current);
             assertAll("the breach before the act",
                     () -> assertEquals(LessonResolution.State.STORE_TAMPERED, locked(LESSON_ID).state(),
                             "the lesson is listed as a breach"),
@@ -175,8 +172,26 @@ class LessonOperatorActsTest {
             var outcome = withoutCommit(write -> LessonOperatorActs.acceptEdit(write, store, LESSON_ID));
 
             var accepted = assertInstanceOf(Accepted.class, outcome, "the edit is accepted");
+            assertAcceptedEdit(accepted, locked(LESSON_ID), editedBody, editedBytes, recorded, current);
+            var event = auditEvents.getValues().stream()
+                    .filter(value -> AuditEvent.LESSON_REBASELINED.equals(value.event())).findFirst();
+            assertTrue(event.isPresent(), "the act records the lesson_rebaselined audit event");
+            assertAuditRecord(event.orElseThrow(), recorded, current);
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
+                    INFO.LESSON_EDIT_ACCEPTED.resolveIdentifierString());
+        }
+
+        private void assertPreview(LessonOperatorActs.EditPreview preview, StoreDigest recorded, StoreDigest current) {
+            assertAll("the preview before the act",
+                    () -> assertEquals(pathOf(LESSON_ID), preview.path(), "the preview names the path"),
+                    () -> assertEquals(recorded, preview.recorded(), "the preview carries the recorded digest"),
+                    () -> assertEquals(current, preview.current(), "the preview carries the current digest"));
+        }
+
+        private void assertAcceptedEdit(Accepted accepted, LessonResolution after, String editedBody,
+                byte[] editedBytes, StoreDigest recorded, StoreDigest current) throws Exception {
+
             var edit = accepted.edit();
-            var after = locked(LESSON_ID);
             assertAll("the accepted edit",
                     () -> assertEquals(LessonResolution.State.FOUND, accepted.state(), "the lesson resolves found"),
                     () -> assertEquals(editedBody, accepted.lesson().body(), "the accepted body is the edited one"),
@@ -193,27 +208,22 @@ class LessonOperatorActsTest {
                     () -> assertEquals(current, DigestSidecar.load(lessons.sidecarFile())
                                     .digest(LESSON_ID.fileName()).orElseThrow(),
                             "the recorded digest is replaced by the current one"));
-            var event = auditEvents.getValues().stream()
-                    .filter(value -> AuditEvent.LESSON_REBASELINED.equals(value.event())).findFirst();
-            assertTrue(event.isPresent(), "the act records the lesson_rebaselined audit event");
+        }
+
+        private void assertAuditRecord(AuditEvent event, StoreDigest recorded, StoreDigest current) {
             assertAll("the audit record",
-                    () -> assertEquals(LESSON_ID.value(), event.get().details().get(AuditEvent.DETAIL_LESSON_ID),
+                    () -> assertEquals(LESSON_ID.value(), event.details().get(AuditEvent.DETAIL_LESSON_ID),
                             "the audit record names the lesson"),
-                    () -> assertEquals(recorded.size(), event.get().details().get(AuditEvent.DETAIL_RECORDED_SIZE),
+                    () -> assertEquals(recorded.size(), event.details().get(AuditEvent.DETAIL_RECORDED_SIZE),
                             "the audit record carries the recorded size"),
-                    () -> assertEquals(recorded.sha256(),
-                            event.get().details().get(AuditEvent.DETAIL_RECORDED_SHA256),
+                    () -> assertEquals(recorded.sha256(), event.details().get(AuditEvent.DETAIL_RECORDED_SHA256),
                             "the audit record carries the recorded digest"),
-                    () -> assertEquals(current.size(), event.get().details().get(AuditEvent.DETAIL_CURRENT_SIZE),
+                    () -> assertEquals(current.size(), event.details().get(AuditEvent.DETAIL_CURRENT_SIZE),
                             "the audit record carries the current size"),
-                    () -> assertEquals(current.sha256(),
-                            event.get().details().get(AuditEvent.DETAIL_CURRENT_SHA256),
+                    () -> assertEquals(current.sha256(), event.details().get(AuditEvent.DETAIL_CURRENT_SHA256),
                             "the audit record carries the current digest"),
-                    () -> assertEquals(pathOf(LESSON_ID).toString(),
-                            event.get().details().get(AuditEvent.DETAIL_STORE),
+                    () -> assertEquals(pathOf(LESSON_ID).toString(), event.details().get(AuditEvent.DETAIL_STORE),
                             "the audit record names the lesson store"));
-            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
-                    INFO.LESSON_EDIT_ACCEPTED.resolveIdentifierString());
         }
 
         @Test

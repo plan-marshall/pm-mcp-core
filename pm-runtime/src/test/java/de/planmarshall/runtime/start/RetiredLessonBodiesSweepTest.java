@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -26,7 +25,6 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -53,7 +51,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonCodec;
 import de.planmarshall.core.store.LessonFrontMatter;
-import de.planmarshall.core.store.LessonFrontMatter.Audience;
 import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Provenance;
 import de.planmarshall.core.store.LessonFrontMatter.Remedy;
@@ -226,6 +223,16 @@ class RetiredLessonBodiesSweepTest {
         var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the sweep reports a done outcome");
         assertTrue(done.report().startsWith("retired lesson bodies: removed 1"),
                 "the sweep report names one removed body");
+        assertRemovedBody(older, olderFrontMatter);
+        assertUntouchedLessons(List.of(boundary, younger, active, claimed), otherBytes, unreadable,
+                unreadableBytes);
+        assertRemovalAudit(older);
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
+                INFO.RETIRED_LESSON_BODY_REMOVED.resolveIdentifierString());
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.INFO, older.value());
+    }
+
+    private void assertRemovedBody(LessonId older, LessonFrontMatter olderFrontMatter) throws IOException {
         var bytes = Files.readAllBytes(pathOf(older));
         var decoded = assertInstanceOf(LessonCodec.Readable.class, LessonCodec.decode(bytes),
                 "the body-less retired lesson still decodes");
@@ -239,13 +246,20 @@ class RetiredLessonBodiesSweepTest {
                         "the digest entry stays consistent"),
                 () -> assertInstanceOf(LessonResolution.EmptyShell.class, store.get(older),
                         "the removed body resolves an empty shell"));
+    }
+
+    private void assertUntouchedLessons(List<LessonId> kept, List<byte[]> otherBytes, LessonId unreadable,
+            byte[] unreadableBytes) throws IOException {
         for (var index = 0; index < otherBytes.size(); index++) {
-            var id = List.of(boundary, younger, active, claimed).get(index);
+            var id = kept.get(index);
             assertArrayEquals(otherBytes.get(index), Files.readAllBytes(pathOf(id)),
                     "the untouched lesson keeps its original bytes");
         }
         assertArrayEquals(unreadableBytes, Files.readAllBytes(pathOf(unreadable)),
                 "the unreadable lesson is untouched");
+    }
+
+    private void assertRemovalAudit(LessonId older) {
         var events = removalEvents();
         assertAll("the audit and log records",
                 () -> assertEquals(1, events.size(), "one removal audit record is written"),
@@ -255,9 +269,6 @@ class RetiredLessonBodiesSweepTest {
                         "the audit record names the lesson"),
                 () -> assertTrue(events.getFirst().details().containsKey(AuditEvent.DETAIL_TRANSACTION_ID),
                         "the audit record carries its transaction id"));
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
-                INFO.RETIRED_LESSON_BODY_REMOVED.resolveIdentifierString());
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.INFO, older.value());
     }
 
     @Test
@@ -293,7 +304,7 @@ class RetiredLessonBodiesSweepTest {
 
     @Test
     @DisplayName("skips a candidate whose recorded retirement changed before its removal")
-    void changedEvidenceIsSkipped() throws Exception {
+    void changedEvidenceIsSkipped() {
         var retired = createActive();
         var oldAt = now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1);
         retire(retired, oldAt);
@@ -327,7 +338,7 @@ class RetiredLessonBodiesSweepTest {
 
     @Test
     @DisplayName("reports what was removed before a fault in the middle of the run")
-    void partialRemovalFaultReportsWhatWasRemoved() throws Exception {
+    void partialRemovalFaultReportsWhatWasRemoved() {
         var first = createActive();
         retire(first, now.minus(RETENTION_DAYS, ChronoUnit.DAYS).minusSeconds(1));
         var second = createActive();

@@ -26,7 +26,6 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonCodec;
-import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
 import de.planmarshall.core.store.LessonId;

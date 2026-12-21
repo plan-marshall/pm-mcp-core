@@ -55,6 +55,8 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 @UtilityClass
 public class LessonMaintenance {
 
+    private static final String STORE = "store";
+
     /**
      * The outcome of a merge: the revised target with its retired lesson ids, or the refusal of one lesson.
      *
@@ -246,9 +248,11 @@ public class LessonMaintenance {
      *                                  repeats, {@code into} is one of the ids, the body is blank, the sources are empty
      *                                  or name no lesson id, or the actor is blank
      */
+    // java:S107 does not apply: the submit's request fields stay explicit inputs, one per value of the merge request.
+    @SuppressWarnings("java:S107")
     public static MergeOutcome merge(ScopeTransaction transaction, LessonStore store, List<LessonId> ids,
             LessonId into, String body, List<Source> sources, boolean derivedFromUntrusted, String by, Instant now) {
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         store.requireOwnScope(transaction);
         Objects.requireNonNull(ids, "ids");
         Objects.requireNonNull(into, LessonResolution.LESSON_ID);
@@ -256,33 +260,16 @@ public class LessonMaintenance {
         var evidence = List.copyOf(Objects.requireNonNull(sources, "sources"));
         Objects.requireNonNull(now, "now");
         requireActor(by);
-        if (ids.isEmpty()) {
-            throw new IllegalArgumentException("A merge names at least one lesson");
-        }
-        if (ids.contains(into)) {
-            throw new IllegalArgumentException("A lesson cannot be merged into itself: " + into);
-        }
-        if (ids.stream().distinct().count() != ids.size()) {
-            throw new IllegalArgumentException("A merge names each merged lesson once");
-        }
-        if (body.isBlank()) {
-            throw new IllegalArgumentException("A lesson body must not be blank");
-        }
-        if (evidence.isEmpty()) {
-            throw new IllegalArgumentException("A revision carries at least one source");
-        }
-        LessonStore.requireLessonReferences(evidence);
+        validateMergeRequest(ids, into, body, evidence);
         var checkedInto = availability(store, transaction, into);
         if (checkedInto.refusal() != null) {
             return new Refused(into, checkedInto.refusal(), checkedInto.claimingPlan());
         }
-        var mergedLessons = new ArrayList<LessonResolution.Found>(ids.size());
         for (var id : ids) {
             var checked = availability(store, transaction, id);
             if (checked.refusal() != null) {
                 return new Refused(id, checked.refusal(), checked.claimingPlan());
             }
-            mergedLessons.add(checked.found());
         }
         var datedSources = new ArrayList<Source>(evidence);
         for (var id : ids) {
@@ -344,7 +331,7 @@ public class LessonMaintenance {
      */
     public static LessonResolution.Outcome supersede(ScopeTransaction transaction, LessonStore store,
             LessonId lessonId, LessonId successor, String reason, String by, Instant now) {
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         store.requireOwnScope(transaction);
         Objects.requireNonNull(lessonId, LessonResolution.LESSON_ID);
         Objects.requireNonNull(successor, "successor");
@@ -386,10 +373,12 @@ public class LessonMaintenance {
      *                                  {@code superseded}, the actor is blank, or the verdict's required members are
      *                                  missing
      */
+    // java:S107 does not apply: the submit's request fields stay explicit inputs, one per value of the retire request.
+    @SuppressWarnings("java:S107")
     public static LessonResolution.Outcome retire(ScopeTransaction transaction, LessonStore store,
             LessonId lessonId, Verdict verdict, String reason, @Nullable String coveringClause,
             @Nullable String coveringInput, String by, Instant now) {
-        Objects.requireNonNull(store, "store");
+        Objects.requireNonNull(store, STORE);
         store.requireOwnScope(transaction);
         Objects.requireNonNull(lessonId, LessonResolution.LESSON_ID);
         Objects.requireNonNull(verdict, "verdict");
@@ -445,6 +434,32 @@ public class LessonMaintenance {
         Objects.requireNonNull(action, "action");
         var derivedByKey = byKey(derived, "derived");
         var actionByKey = byKey(action, "action");
+        var delta = populationDelta(derivedByKey, actionByKey);
+        if (delta.differs()) {
+            return new RoutingRun(recorded, List.of(), delta.added(), delta.removed());
+        }
+        var existing = new LinkedHashMap<DuplicateKey, RoutingRecord>();
+        for (var stored : recorded) {
+            existing.put(stored.key(), stored);
+        }
+        SortedMap<DuplicateKey, RoutingRecord> output = new TreeMap<>();
+        var newly = new ArrayList<RoutingRecord>();
+        for (var target : derivedByKey.values()) {
+            var wanted = new RoutingRecord(target.key(), target.lessonId(), target.disposition());
+            var current = existing.get(target.key());
+            output.put(target.key(), wanted);
+            if (!wanted.equals(current)) {
+                newly.add(wanted);
+            }
+        }
+        var unchanged = output.size() == recorded.size()
+                && recorded.stream().allMatch(stored -> stored.equals(output.get(stored.key())));
+        return new RoutingRun(List.copyOf(output.values()), unchanged ? List.of() : List.copyOf(newly), List.of(),
+                List.of());
+    }
+
+    private static PopulationDelta populationDelta(Map<DuplicateKey, RoutingTarget> derivedByKey,
+            Map<DuplicateKey, RoutingTarget> actionByKey) {
         var added = new ArrayList<LessonId>();
         var removed = new ArrayList<LessonId>();
         for (var entry : actionByKey.entrySet()) {
@@ -459,27 +474,26 @@ public class LessonMaintenance {
                 removed.add(entry.getValue().lessonId());
             }
         }
-        if (!added.isEmpty() || !removed.isEmpty()) {
-            return new RoutingRun(recorded, List.of(), added, removed);
+        return new PopulationDelta(List.copyOf(added), List.copyOf(removed));
+    }
+
+    private static void validateMergeRequest(List<LessonId> ids, LessonId into, String body, List<Source> evidence) {
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("A merge names at least one lesson");
         }
-        var existing = new LinkedHashMap<DuplicateKey, RoutingRecord>();
-        for (var record : recorded) {
-            existing.put(record.key(), record);
+        if (ids.contains(into)) {
+            throw new IllegalArgumentException("A lesson cannot be merged into itself: " + into);
         }
-        SortedMap<DuplicateKey, RoutingRecord> output = new TreeMap<>();
-        var newly = new ArrayList<RoutingRecord>();
-        for (var target : derivedByKey.values()) {
-            var wanted = new RoutingRecord(target.key(), target.lessonId(), target.disposition());
-            var current = existing.get(target.key());
-            output.put(target.key(), wanted);
-            if (!wanted.equals(current)) {
-                newly.add(wanted);
-            }
+        if (ids.stream().distinct().count() != ids.size()) {
+            throw new IllegalArgumentException("A merge names each merged lesson once");
         }
-        var unchanged = output.size() == recorded.size()
-                && recorded.stream().allMatch(record -> record.equals(output.get(record.key())));
-        return new RoutingRun(List.copyOf(output.values()), unchanged ? List.of() : List.copyOf(newly), List.of(),
-                List.of());
+        if (body.isBlank()) {
+            throw new IllegalArgumentException("A lesson body must not be blank");
+        }
+        if (evidence.isEmpty()) {
+            throw new IllegalArgumentException("A revision carries at least one source");
+        }
+        LessonStore.requireLessonReferences(evidence);
     }
 
     private static Map<DuplicateKey, RoutingTarget> byKey(List<RoutingTarget> targets, String side) {
@@ -528,5 +542,13 @@ public class LessonMaintenance {
     /** The availability check of one lesson: the found lesson, or the refusal with its claiming plan. */
     private record Checked(LessonResolution.@Nullable Found found, LessonResolution.@Nullable Refusal refusal,
     @Nullable String claimingPlan) {
+    }
+
+    /** The ids each population holds without the other, keyed on the duplicate key. */
+    private record PopulationDelta(List<LessonId> added, List<LessonId> removed) {
+
+        boolean differs() {
+            return !added.isEmpty() || !removed.isEmpty();
+        }
     }
 }

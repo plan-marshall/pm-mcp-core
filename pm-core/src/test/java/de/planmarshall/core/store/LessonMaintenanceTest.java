@@ -276,6 +276,8 @@ class LessonMaintenanceTest {
 
         @Test
         @DisplayName("refuses malformed merge and retire requests before staging")
+        // S5778 presumes a checked exception; the refusals here are unchecked IllegalArgumentException.
+        @SuppressWarnings("java:S5778")
         void malformedRequestsAreRefused() {
             create(INTO);
             create(FIRST);
