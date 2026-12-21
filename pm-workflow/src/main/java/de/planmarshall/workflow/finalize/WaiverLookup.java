@@ -17,13 +17,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.store.WaiverConsumptionRecord;
 import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code waiver.lookup} evaluation of the waivable merge gates (Phase Workflows § Waivable Merge Gates, § Waiver

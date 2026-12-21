@@ -16,6 +16,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
@@ -24,8 +28,6 @@ import de.planmarshall.workflow.finalize.BarrierPredicates.LateAccept;
 import de.planmarshall.workflow.finalize.BarrierPredicates.MissingBot;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
 import de.planmarshall.workflow.finalize.BarrierPredicates.UnhandledFinding;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The outcome of the Pre-Merge Review Barrier evaluation in the state {@code finalize.merge-barrier} (Phase Workflows

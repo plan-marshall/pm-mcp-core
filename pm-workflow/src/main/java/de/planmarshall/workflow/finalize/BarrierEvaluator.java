@@ -18,6 +18,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.build.BaseResultSource;
 import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.store.WaiverConsumptionRecord;
@@ -32,9 +37,6 @@ import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewCurrency;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
 import de.planmarshall.workflow.finalize.BarrierPredicates.Verdict;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootprint;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The Pre-Merge Review Barrier evaluator joining Predicates 1 and 2, the waiver lookup and the CI baseline outcomes

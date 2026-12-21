@@ -23,6 +23,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.catalogue.EffectiveRecord;
 import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
@@ -36,9 +41,6 @@ import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.WaiverRecord;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The two fail-closed predicates of the Pre-Merge Review Barrier (Phase Workflows § Two Fail-Closed Barrier
