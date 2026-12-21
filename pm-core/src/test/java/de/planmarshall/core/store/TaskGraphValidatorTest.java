@@ -274,10 +274,18 @@ class TaskGraphValidatorTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var result = PlanTaskWriter.amend(write, existing, amended);
-                if (result instanceof TaskGraphValidator.Accepted) {
-                    write.commit();
-                }
+                commitUnlessEmpty(write);
                 return result;
+            }
+        }
+
+        private void commitUnlessEmpty(ScopeTransaction write) {
+            try {
+                write.commit();
+            } catch (IllegalStateException noTargets) {
+                if (!noTargets.getMessage().contains("has no target")) {
+                    throw noTargets;
+                }
             }
         }
 
@@ -353,6 +361,7 @@ class TaskGraphValidatorTest {
                 var result = PlanTaskWriter.writeBatch(write, List.of(first, second), cyclic);
                 assertEquals(TaskGraphValidator.TASK_DEPENDENCY_CYCLE, refused(result).detail(),
                         "The cyclic batch is refused as a value");
+                commitUnlessEmpty(write);
             }
 
             assertAll(
@@ -360,6 +369,30 @@ class TaskGraphValidatorTest {
                     () -> assertTrue(Files.exists(fileOf("TASK-002")), "The accepted second task is written"),
                     () -> assertFalse(Files.exists(fileOf("TASK-003")), "No refused task is written"),
                     () -> assertFalse(Files.exists(fileOf("TASK-004")), "The refused batch is all-or-nothing"));
+        }
+
+        @Test
+        @DisplayName("refuses a batch create when the task file already exists")
+        void batchCreateRefusesExistingFile() {
+            var first = pending("TASK-001", "D1", List.of());
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                PlanTaskWriter.writeBatch(write, List.of(), List.of(first));
+                write.commit();
+            }
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                PlanTaskWriter.writeBatch(write, List.of(), List.of(first));
+                assertThrows(IllegalStateException.class, write::commit,
+                        "A create refuses a task file that exists at commit");
+            }
+            assertAll(
+                    () -> assertTrue(Files.exists(fileOf("TASK-001")), "The first task file remains"),
+                    () -> assertEquals(first,
+                            PlanTaskCodec.read(fileOf("TASK-001"), readBytes(fileOf("TASK-001"))),
+                            "The existing task file is not overwritten"));
         }
 
         private byte[] readBytes(Path file) {

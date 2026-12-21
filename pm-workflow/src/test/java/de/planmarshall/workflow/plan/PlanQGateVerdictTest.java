@@ -46,11 +46,16 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
 class PlanQGateVerdictTest {
 
     private static PlanTaskRecord task(String id, List<String> dependsOn, Verification verification) {
+        return task(id, dependsOn, verification, Profile.IMPLEMENTATION);
+    }
+
+    private static PlanTaskRecord task(String id, List<String> dependsOn, Verification verification,
+            Profile profile) {
         return PlanTaskRecord.builder()
                 .taskId(id)
                 .deliverableId("D1")
                 .title(Generators.letterStrings(4, 20).next())
-                .profile(Profile.IMPLEMENTATION)
+                .profile(profile)
                 .status(Status.PENDING)
                 .dependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
@@ -141,6 +146,45 @@ class PlanQGateVerdictTest {
                 () -> assertEquals(PlanQGateVerdict.RULE_DEPENDENCY_GRAPH,
                         result.mechanicalFindings().getFirst().ruleId(),
                         "The finding names the dependency graph rule"));
+    }
+
+    @Test
+    @DisplayName("checks the verification-command coverage of every task profile")
+    void coverageChecksEveryProfile() {
+        var uncovered = Verification.builder().commands(List.of()).criteria(List.of("the test is green"))
+                .manual(false).build();
+        var bundle = List.of(
+                task("TASK-001", List.of(), uncovered, Profile.IMPLEMENTATION),
+                task("TASK-002", List.of(), uncovered, Profile.MODULE_TESTING),
+                task("TASK-003", List.of(), uncovered, Profile.INTEGRATION_TESTING),
+                task("TASK-004", List.of(), uncovered, Profile.DOCUMENTATION),
+                task("TASK-005", List.of(), uncovered, Profile.VERIFICATION));
+
+        var result = PlanQGateVerdict.evaluate(bundle, List.of());
+
+        assertAll("The profile coverage",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
+                        "An uncovered task blocks whatever its profile"),
+                () -> assertEquals(5, result.mechanicalFindings().size(),
+                        "Every uncovered task returns a finding"),
+                () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003", "TASK-004", "TASK-005"),
+                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::taskId).toList(),
+                        "The findings name every uncovered task"));
+    }
+
+    @Test
+    @DisplayName("accepts a task with a verification command and no criterion")
+    void acceptsCommandWithoutCriterion() {
+        var verification = Verification.builder().commands(List.of("mvn test")).criteria(List.of())
+                .manual(false).build();
+
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), verification)), List.of());
+
+        assertAll("The command coverage",
+                () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(),
+                        "A verification command covers the task"),
+                () -> assertTrue(result.mechanicalFindings().isEmpty(),
+                        "No mechanical finding is returned"));
     }
 
     @Test

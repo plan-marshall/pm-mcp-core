@@ -166,6 +166,22 @@ class TaskDescriptionSubmissionTest {
         }
 
         @Test
+        @DisplayName("refuses a submission that repeats a dependency")
+        void refusesDuplicateDependency() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var duplicates = List.of(submission("TASK-002", List.of("TASK-001", "TASK-001")),
+                    submission("TASK-001", List.of()), submission("TASK-003", List.of("TASK-002")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, duplicates, table);
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
+                    "A duplicate dependency is refused");
+            assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, refused.detail(),
+                    "The refusal is invalid_link_args");
+        }
+
+        @Test
         @DisplayName("refuses a submission that closes a cycle in the dependency graph")
         void refusesClosingCycle() {
             var tasks = derived();

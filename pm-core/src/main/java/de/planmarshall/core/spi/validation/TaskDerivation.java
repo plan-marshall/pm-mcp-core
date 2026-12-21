@@ -336,7 +336,8 @@ public class TaskDerivation {
         for (var task : existing) {
             if (!outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
                 if (task.status() == PlanTaskRecord.Status.COMPLETED
-                        || task.status() == PlanTaskRecord.Status.INFEASIBLE) {
+                        || task.status() == PlanTaskRecord.Status.INFEASIBLE
+                        || task.status() == PlanTaskRecord.Status.REMOVED) {
                     kept.add(task);
                 } else {
                     var removed = removedByOutlineGate(task, now);
@@ -345,7 +346,9 @@ public class TaskDerivation {
                 }
             } else {
                 kept.add(task);
-                existingByDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
+                if (task.status() != PlanTaskRecord.Status.REMOVED) {
+                    existingByDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
+                }
             }
         }
         var tails = new LinkedHashMap<Integer, String>();
@@ -357,7 +360,7 @@ public class TaskDerivation {
         for (var deliverable : revised.deliverables()) {
             var presentProfiles = new LinkedHashSet<OutlineRecord.Profile>();
             for (var task : existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of())) {
-                presentProfiles.add(profileOf(task.profile()));
+                profileOf(task.profile()).ifPresent(presentProfiles::add);
             }
             var missing = orderedProfiles(deliverable.profiles(), variant).stream()
                     .filter(profile -> !presentProfiles.contains(profile)).toList();
@@ -437,13 +440,13 @@ public class TaskDerivation {
         return Integer.parseInt(deliverableId.substring(1));
     }
 
-    private static OutlineRecord.Profile profileOf(PlanTaskRecord.Profile profile) {
+    private static Optional<OutlineRecord.Profile> profileOf(PlanTaskRecord.Profile profile) {
         return switch (profile) {
-            case IMPLEMENTATION -> OutlineRecord.Profile.IMPLEMENTATION;
-            case MODULE_TESTING -> OutlineRecord.Profile.MODULE_TESTING;
-            case INTEGRATION_TESTING -> OutlineRecord.Profile.INTEGRATION_TESTING;
-            case DOCUMENTATION -> throw new IllegalArgumentException("A derived task has no documentation profile");
-            case VERIFICATION -> OutlineRecord.Profile.VERIFICATION;
+            case IMPLEMENTATION -> Optional.of(OutlineRecord.Profile.IMPLEMENTATION);
+            case MODULE_TESTING -> Optional.of(OutlineRecord.Profile.MODULE_TESTING);
+            case INTEGRATION_TESTING -> Optional.of(OutlineRecord.Profile.INTEGRATION_TESTING);
+            case DOCUMENTATION -> Optional.empty();
+            case VERIFICATION -> Optional.of(OutlineRecord.Profile.VERIFICATION);
         };
     }
 

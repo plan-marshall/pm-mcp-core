@@ -139,6 +139,49 @@ class ReferencesCodecTest {
     }
 
     @Test
+    @DisplayName("round-trips an unplanned change with null task id and loop-back iteration")
+    void unplannedChangeWithNullFieldsRoundTrip() {
+        var change = UnplannedChange.builder()
+                .path(path()).provenance(Provenance.FINALIZE).taskId(null).loopBackIteration(null)
+                .phase(Phase.PHASE_6_FINALIZE).recordedAt(AT).build();
+        var record = ReferencesRecord.builder()
+                .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of(change))
+                .realizedFiles(List.of()).realizedRenames(List.of())
+                .realizedState(RealizedState.notCaptured()).capturedChanges(null).build();
+
+        var document = ReferencesCodec.write(record);
+
+        assertAll("The nullable unplanned members",
+                () -> assertEquals(record, ReferencesCodec.read(FILE, document),
+                        "The null task id and loop-back iteration round-trip"),
+                () -> assertPassesSchema(record));
+    }
+
+    @Test
+    @DisplayName("refuses a document missing a nested required member")
+    void refusesMissingNestedRequiredMember() {
+        var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);
+        var derived = document.replaceFirst(",\"read_only_references\":\\[[^]]*]", "");
+        var realized = document.replaceFirst("\"state\":\"measured\",", "");
+        var unplanned = document.replaceFirst("\"path\":\"[^\"]+\",", "");
+        var captured = document.replaceFirst("\"snapshot_sha\":\"[0-9a-f]{40}\",", "");
+
+        assertAll("The nested required members",
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, derived.getBytes(StandardCharsets.UTF_8)),
+                        "A derived_files without read_only_references is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, realized.getBytes(StandardCharsets.UTF_8)),
+                        "A realized_state without state is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, unplanned.getBytes(StandardCharsets.UTF_8)),
+                        "An unplanned change without path is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, captured.getBytes(StandardCharsets.UTF_8)),
+                        "A captured_changes without snapshot_sha is refused"));
+    }
+
+    @Test
     @DisplayName("refuses an undeclared member")
     void refusesUndeclaredMember() {
         var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);

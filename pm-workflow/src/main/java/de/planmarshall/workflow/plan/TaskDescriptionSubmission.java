@@ -56,12 +56,6 @@ public final class TaskDescriptionSubmission {
     /** The detail of a refused submission whose link arguments or task order do not fit. */
     public static final String INVALID_LINK_ARGS = "invalid_link_args";
 
-    /** The named step of the second derivation and the envelope packing, owed to {@code PLAN-CL-44} Deliverable 3. */
-    public static final String DERIVE_VERIFICATION_AND_PACK_SEAM = "PLAN-CL-44-D3";
-
-    /** The composition event the described tasks compose through the existing composer, not built here. */
-    public static final String PLAN_COMPOSITION = "not_built";
-
     /**
      * One submitted task description of the {@code plan.describe-tasks} task.
      *
@@ -255,9 +249,14 @@ public final class TaskDescriptionSubmission {
         var knownIds = new LinkedHashSet<String>();
         derivedTasks.forEach(task -> knownIds.add(task.taskId()));
         for (var submission : submissions) {
+            Objects.requireNonNull(submission, "submission");
             if (!knownIds.contains(submission.taskId())) {
                 return new Refused(INVALID_LINK_ARGS,
                         "task '%s' was not created by the derivation".formatted(submission.taskId()));
+            }
+            if (new LinkedHashSet<>(submission.dependsOn()).size() != submission.dependsOn().size()) {
+                return new Refused(INVALID_LINK_ARGS,
+                        "task '%s' repeats a dependency".formatted(submission.taskId()));
             }
         }
         if (submissions.size() != order.order().size()

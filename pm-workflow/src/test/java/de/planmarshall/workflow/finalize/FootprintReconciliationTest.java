@@ -77,6 +77,8 @@ class FootprintReconciliationTest {
                 "The declared versus derived comparison is measured");
         var declaredVsRealized = assertInstanceOf(MeasuredComparison.class, result.declaredVsRealized(),
                 "The declared versus realized comparison is measured");
+        var derivedVsRealized = assertInstanceOf(MeasuredComparison.class, result.derivedVsRealized(),
+                "The derived versus realized comparison is measured");
         assertAll("The symmetric differences",
                 () -> assertEquals(Set.of("declared.java"), declaredVsDerived.firstOnly(),
                         "The declared-only path is reported"),
@@ -86,9 +88,36 @@ class FootprintReconciliationTest {
                         "The declared-only path is reported against realized"),
                 () -> assertEquals(Set.of("realized.java"), declaredVsRealized.secondOnly(),
                         "The realized-only path is reported against declared"),
+                () -> assertEquals(Set.of("expected.java"), derivedVsRealized.firstOnly(),
+                        "The derived-only path is reported against realized"),
+                () -> assertEquals(Set.of("realized.java"), derivedVsRealized.secondOnly(),
+                        "The realized-only path is reported against derived"),
                 () -> assertEquals(declaredVsDerived.firstOnly().size(),
                         declaredVsDerived.secondOnly().size(),
                         "Equal-sized disjoint sets are fully disagreeing"));
+    }
+
+    @Test
+    @DisplayName("compares the union of the three derived keys with declared and realized files")
+    void derivedSetCarriesAllThreeKeys() {
+        var references = record(List.of("a.java", "c.java"), List.of("a.java"), List.of("c.java"),
+                List.of("r.java"), List.of("a.java", "c.java", "r.java"), measured());
+
+        var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
+
+        var declaredVsDerived = assertInstanceOf(MeasuredComparison.class, result.declaredVsDerived(),
+                "The declared versus derived comparison is measured");
+        var derivedVsRealized = assertInstanceOf(MeasuredComparison.class, result.derivedVsRealized(),
+                "The derived versus realized comparison is measured");
+        assertAll("The derived union",
+                () -> assertEquals(Set.of(), declaredVsDerived.firstOnly(),
+                        "Every declared path is in the derived union"),
+                () -> assertEquals(Set.of("r.java"), declaredVsDerived.secondOnly(),
+                        "The read-only reference is derived and not declared"),
+                () -> assertEquals(Set.of(), derivedVsRealized.firstOnly(),
+                        "The derived union is realized"),
+                () -> assertEquals(Set.of(), derivedVsRealized.secondOnly(),
+                        "Every realized path is in the derived union"));
     }
 
     @Test

@@ -4921,6 +4921,9 @@ four size members whole or absent, the head null unless measured) and the option
 `ReferencesCodec` reads and writes every member strictly through `StrictJson` in the schema's member order; the codec
 is the read-side refusal of a size that is not whole or contradicts the state. `UnreadSchemaFilesTest` lists
 `references.schema.json` among the codec-backed schemas.
+`ReferencesSchemaParityTest` pins the codec to the schema member by member, including the nested required members and
+the closed nested objects; `ReferencesCodecTest` refuses missing nested required members and round-trips nullable
+unplanned fields.
 
 `ReferencesRecord.deriveFootprint(OutlineRecord)` derives the declared files and the three disjoint derived keys from
 an outline record's affected files, a `(write-conditional)` path in its own key. `ReferencesRecord.initial(captured,

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
 import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
+import de.planmarshall.core.store.ReferencesRecord.Cause;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
 import de.planmarshall.core.store.ReferencesRecord.Phase;
 import de.planmarshall.core.store.ReferencesRecord.Provenance;
@@ -80,6 +81,26 @@ class ReferencesSchemaParityTest {
         return SchemaParity.load(SCHEMA);
     }
 
+    private static Map<?, ?> nested(String name) {
+        var schema = schema();
+        return switch (name) {
+            case "derived_files" -> SchemaParity.member(schema, "derived_files");
+            case "unplanned_change" -> SchemaParity.object(
+                    SchemaParity.member(schema, "unplanned_changes").get("items"));
+            case "realized_rename" -> SchemaParity.object(
+                    SchemaParity.member(schema, "realized_renames").get("items"));
+            case "realized_state" -> SchemaParity.member(schema, "realized_state");
+            case "captured_changes" -> SchemaParity.member(schema, "captured_changes");
+            case "captured_path" -> {
+                var paths = SchemaParity.object(
+                        SchemaParity.object(SchemaParity.member(schema, "captured_changes").get("properties"))
+                                .get("paths"));
+                yield SchemaParity.object(paths.get("items"));
+            }
+            default -> throw new IllegalArgumentException("Not a nested object: " + name);
+        };
+    }
+
     private static List<String> enumStrings(Object declaration, String field) {
         return SchemaParity.array(SchemaParity.object(declaration).get(field)).stream().map(String::valueOf).toList();
     }
@@ -117,6 +138,9 @@ class ReferencesSchemaParityTest {
                 () -> assertEquals(Set.copyOf(enumStrings(realizedProperties.get("state"), "enum")),
                         SchemaParity.wireNames(State.values(), State::wireName),
                         "The realized states are the schema's enum"),
+                () -> assertEquals(SchemaParity.values(realizedProperties.get("cause")),
+                        SchemaParity.wireNames(Cause.values(), Cause::wireName),
+                        "The causes are the schema's enum"),
                 () -> assertEquals(Set.copyOf(enumStrings(
                                 SchemaParity.object(unplannedProperties).get("provenance"), "enum")),
                         SchemaParity.wireNames(Provenance.values(), Provenance::wireName),
@@ -126,6 +150,42 @@ class ReferencesSchemaParityTest {
                         SchemaParity.wireNames(Phase.values(), Phase::wireName),
                         "The phases are the schema's enum"),
                 () -> assertTrue(realized.containsKey("state"), "The realized state writes its state"));
+    }
+
+    @Test
+    @DisplayName("the nested objects declare their required members and reject additional members")
+    void nestedRequiredMembersMatchTheSchema() {
+        assertAll("The nested required members and closed objects",
+                () -> assertEquals(Set.of("expected_modifications", "read_only_references"),
+                        Set.copyOf(SchemaParity.required(nested("derived_files"))),
+                        "The derived_files required keys match the codec"),
+                () -> assertEquals(Set.of("path", "provenance", "phase", "recorded_at"),
+                        Set.copyOf(SchemaParity.required(nested("unplanned_change"))),
+                        "The unplanned change required keys match the codec"),
+                () -> assertEquals(Set.of("from", "to"),
+                        Set.copyOf(SchemaParity.required(nested("realized_rename"))),
+                        "The realized rename required keys match the codec"),
+                () -> assertEquals(Set.of("state"),
+                        Set.copyOf(SchemaParity.required(nested("realized_state"))),
+                        "The realized_state required key matches the codec"),
+                () -> assertEquals(Set.of("captured_at", "snapshot_sha", "base_ref", "paths", "commits_ahead"),
+                        Set.copyOf(SchemaParity.required(nested("captured_changes"))),
+                        "The captured_changes required keys match the codec"),
+                () -> assertEquals(Set.of("path", "porcelain", "digest"),
+                        Set.copyOf(SchemaParity.required(nested("captured_path"))),
+                        "The captured path required keys match the codec"),
+                () -> assertEquals(Boolean.FALSE, nested("derived_files").get("additionalProperties"),
+                        "The derived_files object is closed"),
+                () -> assertEquals(Boolean.FALSE, nested("unplanned_change").get("additionalProperties"),
+                        "The unplanned change object is closed"),
+                () -> assertEquals(Boolean.FALSE, nested("realized_rename").get("additionalProperties"),
+                        "The realized rename object is closed"),
+                () -> assertEquals(Boolean.FALSE, nested("realized_state").get("additionalProperties"),
+                        "The realized_state object is closed"),
+                () -> assertEquals(Boolean.FALSE, nested("captured_changes").get("additionalProperties"),
+                        "The captured_changes object is closed"),
+                () -> assertEquals(Boolean.FALSE, nested("captured_path").get("additionalProperties"),
+                        "The captured path object is closed"));
     }
 
     @Test

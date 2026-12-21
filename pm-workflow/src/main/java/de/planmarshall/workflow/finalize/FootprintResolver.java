@@ -87,8 +87,9 @@ public final class FootprintResolver {
     }
 
     /**
-     * Resolves the realized footprint: the live worktree when it exists, else the persisted capture, else
-     * {@code unresolved} with cause {@code pending}. A failed live capture is never measured.
+     * Resolves the realized footprint: the live worktree when it exists (a fresh capture), else the persisted
+     * capture, else {@code unresolved} with cause {@code pending}. A failed live capture or a live worktree without
+     * a head is never measured and never falls back to a stale persisted capture.
      *
      * @param liveWorktree the port of the plan's live worktree, or {@code null} when no worktree exists
      * @param persisted    the persisted references record, or {@code null}
@@ -102,7 +103,11 @@ public final class FootprintResolver {
             @Nullable ReferencesRecord persisted, String baseBranch, @Nullable String head, Instant capturedAt) {
         Objects.requireNonNull(baseBranch, "baseBranch");
         Objects.requireNonNull(capturedAt, "capturedAt");
-        if (liveWorktree != null && head != null) {
+        if (liveWorktree != null) {
+            if (head == null) {
+                return new Resolution(Source.UNRESOLVED, List.of(), List.of(), RealizedState.unresolvedPending(),
+                        "live worktree present without a head; no fresh capture taken");
+            }
             var outcome = FootprintCapture.capture(liveWorktree, baseBranch, head, capturedAt);
             if (outcome instanceof FootprintCapture.Captured captured) {
                 return new Resolution(Source.LIVE_WORKTREE, captured.capture().realizedFiles(),

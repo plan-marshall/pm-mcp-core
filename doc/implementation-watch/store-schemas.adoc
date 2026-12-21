@@ -577,6 +577,53 @@ Source:: design review (liveness guarantee).
 
 == Data Layer Integrity & Concurrency Invariants (`PM-IMPL-7`)
 
+[#PM-WATCH-STORE-21]
+=== PM-WATCH-STORE-21: The footprint diff base is the branch base
+
+Anchor:: link:../specification/store-schemas/13-leases-integrity-testing.adoc#three-way-footprint[Store Schemas § Three-Way File Footprint Reconciliation]
+Hazard:: A plan created on an older `main` whose worktree branched from a newer one measured its realized footprint
+against the plan-creation SHA and reported scope creep before its first commit; a stale base over-reports
+plausibly, so detection cannot rely on implausible magnitudes.
+Guard:: Test with a plan created on an older `main` and a worktree branched from a newer `main`: the realized footprint
+before the first commit is empty. A test with a 1-commit divergence asserts that `base_commits_behind` is reported.
+Fixture:: plan created at `9168c2d34`, branch cut at `34008735b`: #1593/#1596 residual 12 vs threshold 5 before any
+commit; `plan-lr-07-lessons-verb-routing` residual 152 (later 147) vs 1 modified file; API-Sheriff PR #243: 183
+files reported for 4 (three sightings, including self-review `--base-branch`). Stale-base leads: a 6-file plan
+measured 199 files, a 20-file plan 214, and a self-review cost 478,113 tokens over 3 firings with 0 findings (18.8%).
+Upstream commits entering the footprint after a rebase onto `origin/{base}` read against a stale local `{base}`:
+`upstream_commit_count: "3"`; simplify proposed edits to upstream-only `effort_pins.py`, `runtime_info.py`,
+`argparse_surface.py`.
+Source:: plan-marshall lesson 2026-09-22-15-001; plan-marshall defects code-intelligence-substrate PLAN-CIS-050 § Folded-in
+signals (F-TS-059-1) and D7; truthful-signals PLAN-TRUTH-167 D3.
+Reason:: Kept: the capture records `base_ref` from the port's merge base and `base_commits_behind`
+(`FootprintCaptureTest` mocks both), but no named test covers a branch cut from a newer `main` or a stale local
+base, and the real merge-base/self-review adapters belong to `plan-marshall-mcp`.
+
+[#PM-WATCH-STORE-22]
+=== PM-WATCH-STORE-22: Footprint reconciliation real-corpus fixtures
+
+Anchor:: link:../specification/store-schemas/13-leases-integrity-testing.adoc#three-way-footprint[Store Schemas § Three-Way File Footprint Reconciliation],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
+Hazard:: A count comparison read 19 vs 13 as "shrunk" although the sets were not nested; files existed only in
+references and were owned by no deliverable; an operator-approved widening was reported as unassessed drift; a task
+touched skills without growing its affected files.
+Guard:: Reconciliation tests with non-nested sets report the symmetric difference in both directions, never a count
+comparison; untouched `expected_modifications` are reported as `modify_shortfall`; a realized path beyond the
+declared scope is reported as a recorded unplanned change with its provenance (task or loop-back), not as
+unassessed drift.
+Fixture:: 19 declared vs 13 realized: 5 realized-not-declared (2 of them fix-task targets appended mid-execute), 4
+declared-not-realized (a whole GitLab-contract half); 11 references-only files; approved widening (a 30 s test
+budget vs a 24–57 s command, approved mid-run): 19,525 other tests passing, `affected_files_exact_match: warn`,
+`touched_but_unassessed 2 of 9`; TASK-17 touched 3 CI skills without growing `affected_files`, the first
+plugin-doctor run gated 3 directories, the final one 6, verifier `may_close=no` over `github-impl.md` /
+`gitlab-impl.md`. Both directions: `task-contract.md`, `exclude_violated` 1 of 3, while the sibling scope-creep
+check read green (a read-only or excluded path in the realized changes is its own outcome).
+Source:: design review; plan-marshall defects truthful-signals PLAN-TRUTH-145 item B-004, PLAN-TRUTH-151; post-run-quality
+PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130, inbox drain) and D8; plan-marshall lesson 2026-09-24-12-005.
+Reason:: Kept: symmetric difference in both directions and `modify_shortfall` are tested
+(`FootprintReconciliationTest`), while the provenance recording of unplanned changes and the real-corpus fixtures
+belong to `PLAN-CL-47` D5 and are not built here.
+
 [#PM-WATCH-STORE-23]
 === PM-WATCH-STORE-23: A rebase onto landed paths re-derives the footprint
 
@@ -628,7 +675,7 @@ PLAN-PR-046. Capture lost at worktree removal: recall and exact-match both incon
 recovered by hand, the artifact-coverage floor disabled.
 Source:: plan-marshall defects post-run-quality PLAN-PRQ-01 (carrying PLAN-TRUTH-152 item 1); code-intelligence-substrate
 PLAN-CIS-050 D3.ii.
-Reason:: Kept: a missing persisted capture reads as an indeterminate state (`FootprintReconciliationTest`), but the
+Reason:: Kept: a non-measured state reads as indeterminate (`FootprintReconciliationTest`), but the
 persisting capture before `branch-cleanup` removes the worktree and a post-merge consumer scenario have no engine
 hook here; the trigger is owed to `plan-marshall-mcp`.
 

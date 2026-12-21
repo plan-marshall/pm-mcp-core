@@ -422,6 +422,100 @@ class TaskDerivationTest {
                             "The completed task keeps its status"));
         }
 
+        @Test
+        @DisplayName("re-adds a dropped deliverable with a fresh task keeping the removed disposition")
+        void readdedDeliverableDerivesFreshTask() {
+            var one = deliverable(1, "The gloss of the kept deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dropped deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(one, two);
+            List<PlanTaskRecord> afterDrop;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(one), MethodVariant.TEST_FIRST,
+                                skills, port(), clock.instant()), "The dropped deliverable is applied").tasks();
+                write.commit();
+            }
+            var removed = task(afterDrop, "TASK-002");
+            List<PlanTaskRecord> afterReadd;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(one, two),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant().plusSeconds(60)),
+                        "The re-added deliverable is applied").tasks();
+                write.commit();
+            }
+            var fresh = task(afterReadd, "TASK-003");
+
+            assertAll("The re-added deliverable",
+                    () -> assertEquals(removed, task(afterReadd, "TASK-002"),
+                            "The removed task keeps its original disposition"),
+                    () -> assertEquals(PlanTaskRecord.DispositionBy.OUTLINE_GATE,
+                            task(afterReadd, "TASK-002").disposition().by(),
+                            "The removed task stays removed by the outline gate"),
+                    () -> assertEquals(Status.PENDING, fresh.status(), "The re-added deliverable gets a new task"),
+                    () -> assertEquals("D2", fresh.deliverableId(), "The fresh task belongs to the re-added deliverable"),
+                    () -> assertEquals(List.of("TASK-001"), fresh.dependsOn(),
+                            "The fresh head depends on the prerequisite tail"));
+        }
+
+        @Test
+        @DisplayName("stages nothing when the loop-back graph is refused")
+        void refusedLoopBackStagesNothing() {
+            var one = deliverable(1, "The gloss of the kept deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dropped deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            List<PlanTaskRecord> initial;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                initial = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAtEntry(write, List.of(), outline(one, two), MethodVariant.TEST_FIRST,
+                                skills, port()), "The initial tasks are applied").tasks();
+                write.commit();
+            }
+            var revisedTwo = deliverable(2, "The gloss of the revised deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            TaskDerivation.Result outcome;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                outcome = TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedTwo),
+                        MethodVariant.TEST_FIRST, skills, port(), clock.instant());
+                commitUnlessEmpty(write);
+            }
+
+            var failed = assertInstanceOf(TaskDerivation.Failed.class, outcome,
+                    "The loop-back graph is refused");
+            assertAll("The refused loop-back",
+                    () -> assertTrue(failed.reason().contains("task_dependency_unresolved"),
+                            "The failure names the unresolved dependency"),
+                    () -> assertEquals(initial.get(0), PlanTaskCodec.read(
+                            scope.resolve(PlanTaskWriter.storePath("TASK-001")),
+                            bytes(PlanTaskWriter.storePath("TASK-001"))),
+                            "The dropped task file stays unchanged"),
+                    () -> assertEquals(initial.get(1), PlanTaskCodec.read(
+                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                            "The dependent task file stays unchanged"));
+        }
+
+        private void commitUnlessEmpty(ScopeTransaction write) {
+            try {
+                write.commit();
+            } catch (IllegalStateException noTargets) {
+                if (!noTargets.getMessage().contains("has no target")) {
+                    throw noTargets;
+                }
+            }
+        }
+
         private byte[] bytes(String relative) {
             try {
                 return Files.readAllBytes(scope.resolve(relative));

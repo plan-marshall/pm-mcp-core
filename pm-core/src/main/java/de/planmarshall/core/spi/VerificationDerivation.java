@@ -16,8 +16,10 @@ import java.util.Objects;
  * The port through which the task derivation asks the project's build map for the verification commands of a task's
  * declared paths ({@code derive-verification}, Domain Extensions § Module Discovery, Build Map).
  * <p>
- * The port lives in {@code pm-core}; {@code PLAN-AR-02}'s {@code derive-verification} implements it in the assembly,
- * and {@code PLAN-CL-44} Deliverable 3 reuses it for the second derivation over the declared paths plus the task's
+ * The port lives in {@code pm-core}; the engine's {@code derive-verification} is
+ * {@link de.planmarshall.core.discovery.DeriveVerification}, and the adapter that wraps it behind this port and its
+ * wiring to the build map are owed to {@code plan-marshall-mcp} ({@code doc/plans/owed-outside.adoc}).
+ * {@code PLAN-CL-44} Deliverable 3 reuses this port for the second derivation over the declared paths plus the task's
  * {@code target_files}. A refusal of the build map is a value of {@link Refused}, naming
  * {@link Refused#BUILD_MAP_UNSEEDED} or {@link Refused#BUILD_MAP_INVALID}; it is never an exception the derivation
  * catches.

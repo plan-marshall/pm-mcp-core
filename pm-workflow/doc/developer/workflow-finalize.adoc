@@ -420,20 +420,25 @@ link:../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-p
 `FootprintCapture.capture(WorktreeGitRead, baseBranch, head, capturedAt)` reads the plan's own worktree through the
 `pm-core` `WorktreeGitRead` port and builds the measured capture: `realized_files` is the union of the name-status
 diff and the porcelain status, a rename or copy contributes both paths and a pair in `realized_renames`, the size is
-parsed by `ChangeSize.fromNumstat`, and `base_ref` and `base_commits_behind` are recorded. A failed git read is a
-`Failed` outcome and never a measured state; `unresolvedPending()` is the `unresolved` state with cause `pending` for
-a worktree not yet materialised. `FootprintResolver.resolve(liveWorktree, persisted, ...)` is the one resolver every
-reader goes through: a fresh capture from the live worktree, else the persisted capture of the references record, else
-`unresolved` with cause `pending` (link:../adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR
-workflow-finalize/017]).
+parsed by `ChangeSize.fromNumstat`, and `base_ref` and `base_commits_behind` are recorded. A failed git read or
+malformed read output is a `Failed` outcome and never a measured state; `unresolvedPending()` is the `unresolved`
+state with cause `pending` for a worktree not yet materialised. `FootprintResolver.resolve(liveWorktree,
+persisted, ...)` is the one resolver every reader goes through: a fresh capture from the live worktree, else the
+persisted capture of the references record, else `unresolved` with cause `pending`
+(link:../adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR
+workflow-finalize/017]). A live worktree with no known head is `unresolved` and never falls back to a stale persisted
+capture.
 
-`FootprintReconciliation.reconcile(references, changeLedger, deliverables)` is the pure three-way reconciliation: the
-symmetric difference in both directions pairwise across declared, derived-expected and realized files; untouched
-expected modifications as `modify_shortfall`; the coverage with both populations and `not_derivable` for an empty
-expected population; the scope-creep allow set `declared_files ∪ expected_modifications ∪ conditional_modifications`
-with a path outside it unplanned and never blocking; change-ledger paths with `change_origin: quality_gate_autofix`
-reported apart; per-deliverable results beside the plan-level figures; and `indeterminate` naming state and cause for
-every comparison unless `realized_state.state == measured`.
+`FootprintReconciliation.reconcile(references, changeLedger, deliverables)` is the pure three-way reconciliation:
+the symmetric difference in both directions pairwise across declared files, the derived union of its three keys and
+realized files; untouched expected modifications as `modify_shortfall`, untouched conditional modifications and
+read-only references beside it; the coverage with both populations and `not_derivable` for an empty expected
+population; the scope-creep allow set `declared_files ∪ expected_modifications ∪ conditional_modifications` with a
+path outside it unplanned and never blocking; change-ledger paths with `change_origin: quality_gate_autofix`
+reported apart; per-deliverable results beside the plan-level figures; and `indeterminate` naming state and cause
+for every comparison unless `realized_state.state == measured`. The per-deliverable figures project each
+deliverable's expected modifications against the realized set; attributing change-ledger entries to a task or chain
+tail is not built here (`PLAN-CL-49` / `PLAN-CL-44` consume the ledger).
 
 The engine re-capture at Phase 6 entry, after every `finalize.settle-commit`, before `branch-cleanup` removes the
 worktree, and after the rebase of `sync-baseline` or `branch-cleanup` has no engine hook at the head and is owed to

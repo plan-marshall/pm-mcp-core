@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 
 import lombok.experimental.UtilityClass;
@@ -32,13 +33,15 @@ import de.planmarshall.core.store.ReferencesRecord.State;
  * --porcelain=v1 -z}; a rename or copy contributes both its paths and a pair in {@code realized_renames}. The size is
  * parsed by {@link ChangeSize#fromNumstat(String, String)} and written into the typed {@code realized_state}, with
  * {@code base_ref} and {@code base_commits_behind}. The state is {@code measured} only when every read succeeded from
- * the plan's own worktree; a failed read is a {@link Failed} and never a measured capture. A worktree not yet
- * materialised is {@link #unresolvedPending()}, never another tree's empty set.
+ * the plan's own worktree; a failed read or malformed read output is a {@link Failed} and never a measured capture. A
+ * worktree not yet materialised is {@link #unresolvedPending()}, never another tree's empty set.
  *
  * @since 0.1
  */
 @UtilityClass
 public final class FootprintCapture {
+
+    private static final Pattern FULL_SHA = Pattern.compile("^[0-9a-f]{40}$");
 
     /**
      * One captured realized footprint.
@@ -112,6 +115,9 @@ public final class FootprintCapture {
         Objects.requireNonNull(baseBranch, "baseBranch");
         Objects.requireNonNull(head, "head");
         Objects.requireNonNull(capturedAt, "capturedAt");
+        if (!FULL_SHA.matcher(head).matches()) {
+            return new Failed("head_invalid: not a full commit name");
+        }
         var mergeBaseResult = git.mergeBase(baseBranch);
         if (mergeBaseResult.failed()) {
             return new Failed("merge_base_failed: " + mergeBaseResult.failure());
@@ -138,7 +144,13 @@ public final class FootprintCapture {
         for (var entry : diffResult.value()) {
             addDiffEntry(entry, realizedFiles, realizedRenames);
         }
-        for (var status : parsePorcelain(statusResult.value())) {
+        final List<StatusEntry> statuses;
+        try {
+            statuses = parsePorcelain(statusResult.value());
+        } catch (IllegalArgumentException e) {
+            return new Failed("status_porcelain_unparseable: " + e.getMessage());
+        }
+        for (var status : statuses) {
             realizedFiles.add(status.path());
             if (status.originalPath() != null) {
                 realizedFiles.add(status.originalPath());

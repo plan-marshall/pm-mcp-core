@@ -28,12 +28,12 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * Q-Gate Validation Loop, the validator table's row "Task bundle checks (verification-command coverage, dependency
  * graph)", mechanical, blocking).
  * <p>
- * The mechanical checks over the persisted task bundle are the verification-command coverage (a task of an
- * implementing or testing profile carries at least one verification command and at least one criterion) and the
- * dependency graph ({@link TaskGraphValidator}). The verdict is {@value #BLOCKING} when a blocking finding of the
- * findings store is still pending or a mechanical check returned a finding, else {@value #CLEAN}. A mechanical
- * finding is returned as a value; its filing goes through {@code PLAN-CL-51}'s findings write seam where that has
- * landed, and is named {@value #NOT_FILED} here because the seam has not landed.
+ * The mechanical checks over the persisted task bundle are the verification-command coverage (every task carries at
+ * least one verification command) and the dependency graph ({@link TaskGraphValidator}). The verdict is
+ * {@value #BLOCKING} when a blocking finding of the findings store is still pending or a mechanical check returned a
+ * finding, else {@value #CLEAN}. A mechanical finding is returned as a value; its filing goes through
+ * {@code PLAN-CL-51}'s findings write seam where that has landed, and is named {@value #NOT_FILED} here because the
+ * seam has not landed.
  *
  * @since 0.1
  */
@@ -111,9 +111,9 @@ public final class PlanQGateVerdict {
         var mechanical = new ArrayList<MechanicalFinding>();
         for (var task : tasks) {
             Objects.requireNonNull(task, "task");
-            if (requiresVerification(task) && !hasVerificationCoverage(task)) {
+            if (!hasVerificationCoverage(task)) {
                 mechanical.add(new MechanicalFinding(RULE_VERIFICATION_COVERAGE, task.taskId(),
-                        "the task carries no verification command or no criterion", true));
+                        "the task carries no verification command", true));
             }
         }
         var graph = TaskGraphValidator.validate(tasks);
@@ -126,14 +126,8 @@ public final class PlanQGateVerdict {
         return new Result(blocking ? BLOCKING : CLEAN, mechanical, NOT_FILED);
     }
 
-    private static boolean requiresVerification(PlanTaskRecord task) {
-        return task.profile() == PlanTaskRecord.Profile.IMPLEMENTATION
-                || task.profile() == PlanTaskRecord.Profile.MODULE_TESTING
-                || task.profile() == PlanTaskRecord.Profile.INTEGRATION_TESTING;
-    }
-
     private static boolean hasVerificationCoverage(PlanTaskRecord task) {
         var verification = task.verification();
-        return verification != null && !verification.commands().isEmpty() && !verification.criteria().isEmpty();
+        return verification != null && !verification.commands().isEmpty();
     }
 }

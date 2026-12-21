@@ -137,6 +137,22 @@ class TaskRevisionTest {
         }
 
         @Test
+        @DisplayName("refuses a revision that repeats a dependency")
+        void refusesDuplicateDependency() {
+            var repeated = new TaskRevision.Revision("TASK-001", "The repeated revision",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of("TASK-002", "TASK-002"));
+
+            var result = TaskRevision.revise(tasks, repeated, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "A repeated dependency is refused");
+            assertEquals(TaskRevision.INVALID_LINK_ARGS, refused.detail(),
+                    "The refusal is invalid_link_args");
+        }
+
+        @Test
         @DisplayName("refuses a revision closing a cycle")
         void refusesCycle() {
             var cyclic = new TaskRevision.Revision("TASK-001", "The cyclic revision",

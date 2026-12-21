@@ -35,9 +35,10 @@ import de.planmarshall.core.store.ReferencesRecord.RealizedState;
  * <p>
  * A size is whole or absent: either {@code head} and the three totals are all present, for the state {@code measured},
  * or all four are {@code null}, for {@code unresolved} and {@code not_captured}. {@link #applyTo(RealizedState)}
- * refuses a size that contradicts the state it writes into. A measured empty diff is a measured zero; an absent size
- * is never written as {@code 0}. Git measures the size, never a worker's report, and a binary file counts as a file
- * and adds no lines.
+ * refuses a size that contradicts the state it writes into. The schema permits a measured state without a size; this
+ * writer always writes a whole size into a measured state and refuses {@link #unmeasured()} against one. A measured
+ * empty diff is a measured zero; an absent size is never written as {@code 0}. Git measures the size, never a
+ * worker's report, and a binary file counts as a file and adds no lines.
  *
  * @param head            the full forty-digit commit the size measured; {@code null} while the state is not measured
  * @param filesTotal      the files the diff names, a rename counting once; {@code null} while the state is not measured

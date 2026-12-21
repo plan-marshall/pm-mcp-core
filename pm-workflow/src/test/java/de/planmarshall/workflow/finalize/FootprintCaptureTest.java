@@ -24,6 +24,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
@@ -127,5 +129,57 @@ class FootprintCaptureTest {
                         "A failed read is not a measured state"),
                 () -> assertTrue(((FootprintCapture.Failed) outcome).reason().contains("merge_base_failed"),
                         "The failure names the failed read"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"diff", "status", "numstat"})
+    @DisplayName("a failed diff, status or numstat read is never measured")
+    void failedLaterReadIsNeverMeasured(String failing) {
+        WorktreeGitRead git = createMock(WorktreeGitRead.class);
+        expect(git.mergeBase("main")).andReturn(Result.of(BASE_REF));
+        expect(git.commitsBehind("main")).andReturn(Result.of(0));
+        expect(git.diffNameStatus(BASE_REF)).andReturn("diff".equals(failing)
+                ? Result.failed("diff failed") : Result.of(List.of()));
+        expect(git.statusPorcelain()).andReturn("status".equals(failing)
+                ? Result.failed("status failed") : Result.of(""));
+        expect(git.diffNumstat(BASE_REF)).andReturn("numstat".equals(failing)
+                ? Result.failed("numstat failed") : Result.of(""));
+        replay(git);
+
+        var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
+
+        var failed = assertInstanceOf(FootprintCapture.Failed.class, outcome, "The failed read is a value");
+        assertTrue(failed.reason().contains(failing), "The failure names the failed read");
+    }
+
+    @Test
+    @DisplayName("a malformed porcelain status read is a failed capture")
+    void malformedPorcelainIsFailed() {
+        var git = port("", List.of(), "bad", "", Result.of(BASE_REF));
+
+        var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
+
+        var failed = assertInstanceOf(FootprintCapture.Failed.class, outcome, "Malformed status is a failure");
+        assertTrue(failed.reason().contains("status_porcelain_unparseable"), "The failure names the malformed status");
+    }
+
+    @Test
+    @DisplayName("a malformed numstat read and an invalid head are failed captures")
+    void malformedNumstatAndHeadAreFailed() {
+        var numstat = FootprintCapture.capture(port("", List.of(), "", "not a numstat line", Result.of(BASE_REF)),
+                "main", HEAD, AT);
+        WorktreeGitRead git = createMock(WorktreeGitRead.class);
+        replay(git);
+        var head = FootprintCapture.capture(git, "main", "not-a-sha", AT);
+
+        assertAll("The malformed inputs",
+                () -> assertInstanceOf(FootprintCapture.Failed.class, numstat,
+                        "Malformed numstat is a failure"),
+                () -> assertTrue(((FootprintCapture.Failed) numstat).reason().contains("numstat_unparseable"),
+                        "The failure names malformed numstat"),
+                () -> assertInstanceOf(FootprintCapture.Failed.class, head,
+                        "An invalid head is a failure"),
+                () -> assertTrue(((FootprintCapture.Failed) head).reason().contains("head_invalid"),
+                        "The failure names the invalid head"));
     }
 }

@@ -132,4 +132,27 @@ class FootprintResolverTest {
                 () -> assertTrue(resolution.reason().contains("live capture failed"),
                         "The reason names the failed live capture"));
     }
+
+    @Test
+    @DisplayName("a live worktree without a head never falls back to a persisted capture")
+    void liveWorktreeWithoutHeadDoesNotFallBack() {
+        var state = RealizedState.builder()
+                .state(State.MEASURED).baseRef(BASE_REF).baseCommitsBehind(1).capturedAt(AT)
+                .head(HEAD).filesTotal(1).insertionsTotal(1).deletionsTotal(0).build();
+        var persisted = persisted(state, List.of("persisted.java"));
+        WorktreeGitRead git = createMock(WorktreeGitRead.class);
+        replay(git);
+
+        var resolution = FootprintResolver.resolve(git, persisted, "main", null, AT);
+
+        assertAll("The live worktree without a head",
+                () -> assertEquals(FootprintResolver.Source.UNRESOLVED, resolution.source(),
+                        "A live worktree never uses the persisted capture"),
+                () -> assertEquals(State.UNRESOLVED, resolution.realizedState().state(),
+                        "The state stays unresolved"),
+                () -> assertEquals(Cause.PENDING, resolution.realizedState().cause(),
+                        "The unresolved cause is pending"),
+                () -> assertTrue(resolution.reason().contains("without a head"),
+                        "The reason names the missing head"));
+    }
 }

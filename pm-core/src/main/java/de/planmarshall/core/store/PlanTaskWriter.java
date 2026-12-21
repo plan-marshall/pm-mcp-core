@@ -22,7 +22,7 @@ import lombok.experimental.UtilityClass;
  * A batch creates the derived tasks and an amendment replaces one existing task; both check the complete graph of
  * the plan's existing tasks and the written ones first, and a refused graph stages nothing. The codec
  * {@link PlanTaskCodec} remains the one strict reader and writer of the record; this type stages its bytes as
- * replace targets of the caller's {@link ScopeTransaction}.
+ * create targets of a batch or a replace target of an amendment in the caller's {@link ScopeTransaction}.
  *
  * @since 0.1
  */
@@ -60,7 +60,7 @@ public class PlanTaskWriter {
         var result = TaskGraphValidator.validate(combined);
         if (result instanceof TaskGraphValidator.Accepted) {
             for (var task : created) {
-                transaction.replace(storePath(task.taskId()), PlanTaskCodec.write(task));
+                transaction.create(storePath(task.taskId()), PlanTaskCodec.write(task));
             }
         }
         return result;

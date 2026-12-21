@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.plan;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -185,6 +186,10 @@ public final class TaskRevision {
         if (!reviseOffered(taskFindings)) {
             return new Refused(REVISE_NOT_OFFERED,
                     "task '%s' carries no blocking finding, so revise is not offered".formatted(revision.taskId()));
+        }
+        if (new LinkedHashSet<>(revision.dependsOn()).size() != revision.dependsOn().size()) {
+            return new Refused(INVALID_LINK_ARGS,
+                    "the revision of task '%s' repeats a dependency".formatted(revision.taskId()));
         }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
                 revision.steps(), revision.targetFiles(), revision.dependsOn());

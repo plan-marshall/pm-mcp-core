@@ -290,6 +290,10 @@ public final class FootprintReconciliation {
         allow.addAll(declared);
         allow.addAll(expected);
         allow.addAll(conditional);
+        var derived = new LinkedHashSet<String>();
+        derived.addAll(expected);
+        derived.addAll(conditional);
+        derived.addAll(readOnly);
         var unplanned = new LinkedHashSet<>(realized);
         unplanned.removeAll(allow);
         unplanned.removeAll(autofix);
@@ -302,9 +306,9 @@ public final class FootprintReconciliation {
                 .toList();
         return Reconciliation.builder()
                 .status(new Measured())
-                .declaredVsDerived(compare(declared, expected))
+                .declaredVsDerived(compare(declared, derived))
                 .declaredVsRealized(compare(declared, realized))
-                .derivedVsRealized(compare(expected, realized))
+                .derivedVsRealized(compare(derived, realized))
                 .modifyShortfall(difference(expected, realized))
                 .untouchedConditionalModifications(difference(conditional, realized))
                 .untouchedReadOnlyReferences(difference(readOnly, realized))

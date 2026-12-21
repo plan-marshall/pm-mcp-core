@@ -172,7 +172,11 @@ public class ReferencesCodec {
             generator.writeStartObject();
             generator.writeStringField(FIELD_PATH, change.path());
             generator.writeStringField(FIELD_PROVENANCE, change.provenance().wireName());
-            generator.writeStringField(FIELD_TASK_ID, change.taskId());
+            if (change.taskId() == null) {
+                generator.writeNullField(FIELD_TASK_ID);
+            } else {
+                generator.writeStringField(FIELD_TASK_ID, change.taskId());
+            }
             if (change.loopBackIteration() == null) {
                 generator.writeNullField(FIELD_LOOP_BACK_ITERATION);
             } else {
