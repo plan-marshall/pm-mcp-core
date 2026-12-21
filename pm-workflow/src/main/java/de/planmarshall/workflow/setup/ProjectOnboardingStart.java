@@ -13,13 +13,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
+import de.planmarshall.core.service.IdentityMarkAnnouncer;
+import de.planmarshall.core.store.ProjectMark;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.service.IdentityMarkAnnouncer;
-import de.planmarshall.core.store.ProjectMark;
 
 /**
  * The start of a project's onboarding: it asks the machine onboarding's guard before anything of the requested checkout

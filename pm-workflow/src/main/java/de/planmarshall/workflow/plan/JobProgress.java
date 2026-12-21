@@ -13,13 +13,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 
-
+import de.planmarshall.core.store.CiWaitRecord;
+import de.planmarshall.core.store.JobRecord;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.store.CiWaitRecord;
-import de.planmarshall.core.store.JobRecord;
 
 /**
  * The progress of running work against its budget (Runtime &amp; Interaction Model § Local API; Timeouts &amp;

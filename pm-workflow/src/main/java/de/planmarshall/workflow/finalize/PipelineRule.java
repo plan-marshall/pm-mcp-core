@@ -11,7 +11,6 @@ package de.planmarshall.workflow.finalize;
 
 import java.util.Optional;
 
-
 import org.jspecify.annotations.Nullable;
 
 /**

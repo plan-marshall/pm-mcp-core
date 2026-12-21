@@ -13,12 +13,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.input.InputValidator;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The facts and submission of the landing message (State Catalogue § {@code finalize.land-message}; Phase Workflows §

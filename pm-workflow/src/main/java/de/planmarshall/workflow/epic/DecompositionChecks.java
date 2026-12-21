@@ -21,17 +21,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicSpec;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The server's checks over a decomposition draft and its ready condition (Model Work § The Decomposition Is Reviewed,

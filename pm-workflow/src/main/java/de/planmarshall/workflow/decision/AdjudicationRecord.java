@@ -22,11 +22,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
 import de.planmarshall.core.store.AmendmentAppender;
@@ -55,6 +50,9 @@ import de.planmarshall.workflow.decision.AdjudicationUnit.DeclarationSource;
 import de.planmarshall.workflow.decision.QuorumRule.Ballot;
 import de.planmarshall.workflow.decision.QuorumRule.Choice;
 import de.planmarshall.workflow.decision.QuorumRule.QuestionResult;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The record, delivery and audit of a question set's adjudication (Model Work § Record, Delivery &amp; Audit; §

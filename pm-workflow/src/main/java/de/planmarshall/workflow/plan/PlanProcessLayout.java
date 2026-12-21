@@ -17,16 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The engine side of a plan's process layout: the edges of one unit of the tree, each loop marked back with its run

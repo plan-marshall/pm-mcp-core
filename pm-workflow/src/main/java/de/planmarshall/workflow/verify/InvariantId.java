@@ -13,10 +13,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.Phase;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The closed list of the compiled invariants every project-owned unit satisfies (PM-IMPL-5, PM-WF-16). Every

@@ -12,10 +12,8 @@ package de.planmarshall.workflow.decision;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
+import lombok.experimental.UtilityClass;
 
 /**
  * The confirmation before a decision is recorded (Model Work § The Decision Structure; State Catalogue §

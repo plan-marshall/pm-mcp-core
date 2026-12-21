@@ -18,9 +18,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -34,6 +31,7 @@ import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The agreement of a decomposition draft: writes the agreed intent and workstreams into the header in one

@@ -28,7 +28,6 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -55,6 +54,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The printer of the workflow language (PM-IMPL-5): every valid fixture survives the round trip parse, print, parse

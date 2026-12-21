@@ -15,11 +15,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
 
 /**
  * The adapter of a verified unit to the input graph of the positioned layout (Workflow DSL Specification, Positioned

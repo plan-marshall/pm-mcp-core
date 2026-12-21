@@ -14,11 +14,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-
+import de.planmarshall.core.id.RoleName;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
-
-import de.planmarshall.core.id.RoleName;
 
 /**
  * The deterministic packing of the ordered plan tasks into envelopes ({@code EnvelopePacker}).

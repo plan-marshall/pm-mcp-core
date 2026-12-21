@@ -11,13 +11,11 @@ package de.planmarshall.workflow.decision;
 
 import java.util.Objects;
 
-
+import de.planmarshall.core.store.DecisionPart;
+import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.store.DecisionPart;
-import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 
 /**
  * The read-back of the interpretation of the operator's own words (Model Work § Answers in the Operator's Own Words;

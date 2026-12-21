@@ -9,12 +9,11 @@
  */
 package de.planmarshall.workflow.testing.generators;
 
-import lombok.experimental.UtilityClass;
-
 import de.cuioss.test.generator.TypedGenerator;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.plan.UnitReference;
 import de.planmarshall.workflow.verify.QuestionClass;
+import lombok.experimental.UtilityClass;
 
 /**
  * Registers the generator artifact of {@code pm-workflow} in one place: one factory method per

@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,6 +49,7 @@ import de.planmarshall.workflow.chat.ChatFixtures;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.model.QualificationLookup;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The chat primitives {@code chat.open}, {@code chat.route}, {@code chat.apply}, {@code chat.end} and

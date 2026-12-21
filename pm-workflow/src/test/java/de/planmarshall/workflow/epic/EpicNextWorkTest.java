@@ -29,7 +29,6 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -46,6 +45,7 @@ import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
 import de.planmarshall.workflow.epic.EpicNextWork.NextPlanRequest;
 import de.planmarshall.workflow.epic.EpicNextWork.Outcome;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicNextWork} selects the closed outcome list in its fixed order, owns the operator-request queue, settings

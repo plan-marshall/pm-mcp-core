@@ -11,12 +11,10 @@ package de.planmarshall.workflow.primitive;
 
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.workflow.plan.PlanAxisLevels;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The decision of what {@code init.options} asks when the plan starts (State Catalogue § Asked When Needed; Workflow

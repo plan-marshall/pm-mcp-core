@@ -21,10 +21,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
+import lombok.experimental.UtilityClass;
 
 /**
  * Checks a roster of finalize steps against the static rules of the pipeline (PM-IMPL-5): the default roster at build
