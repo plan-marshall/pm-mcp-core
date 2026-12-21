@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -64,6 +65,10 @@ import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.discovery.BuildMap;
+import de.planmarshall.core.discovery.BuildMapEntry;
+import de.planmarshall.core.domain.BuildClass;
+import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.BuildMapRoute;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
@@ -445,6 +450,104 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("an unclaimed non-source file needs no coverage entry, and a claimed source still does")
+    void unclaimedNonSourceFilesNeedNoCoverage() {
+        var changed = ChangedLineSet.of(Map.of(
+                "scripts/run.sh", Set.of(1),
+                "build.gradle.kts", Set.of(1),
+                "settings.gradle", Set.of(1),
+                "docs/logo.png", Set.of(1),
+                ".gitignore", Set.of(1),
+                "LICENSE", Set.of(1)));
+        var input = inputBuilder(passingBuild()).changedLines(changed).build();
+        var route = new BuildMapEntry(new BuildMapRoute("src/*.java", BuildMapRole.PRODUCTION), BuildClass.COMPILE);
+        var claimed = inputBuilder(passingBuild())
+                .changedLines(ChangedLineSet.of(Map.of("src/Main.java", Set.of(1))))
+                .routePrecedence(new RoutePrecedence(new BuildMap(Map.of("java", List.of(route)))))
+                .build();
+
+        settle(step(input), Fate.TIMED_OUT);
+        var facts = records.read(job).orElseThrow().gateFacts();
+        var claimedOutcome = step(claimed).run(new SettlementStep.Settled(settled(Fate.TIMED_OUT), null));
+        var claimedFacts = records.read(job).orElseThrow().gateFacts();
+
+        assertAll("unclaimed non-source files",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, claimedOutcome, "the claimed run completes"),
+                () -> assertFalse(facts.contains("file_not_reported"),
+                        "unclaimed non-source files require no coverage entry"),
+                () -> assertTrue(claimedFacts.contains("file_not_reported"),
+                        "a claimed production source still requires a coverage entry"));
+    }
+
+    @Test
+    @DisplayName("every refused ledger line is named, not only the first")
+    void multipleRefusedLedgerLinesAreAllNamed() throws Exception {
+        Files.createDirectories(ledger.store().getParent());
+        Files.writeString(ledger.store(), "{broken\n{\"format_version\":2}\n");
+        var input = inputBuilder(passingBuild()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome,
+                "the green stamp reports the refused rows");
+        assertTrue(failed.reason().contains("lines 1, 2"), "every refused line is named");
+    }
+
+    @Test
+    @DisplayName("a gate-inputs fault keeps its cause on the failed outcome")
+    void gateInputsFaultKeepsCause() {
+        var failure = new IllegalStateException("gate inputs fault");
+        seedRunningJob();
+        var step = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                jobRecord -> {
+                    throw failure;
+                });
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        assertSame(failure, failed.cause(), "the failed outcome keeps the cause");
+    }
+
+    @Test
+    @DisplayName("a derive-facts fault keeps its cause and records the red row")
+    void deriveFactsFaultKeepsCause() {
+        var failure = new IllegalStateException("changed lines fault");
+        ChangedLineSet throwing = createMock(ChangedLineSet.class);
+        expect(throwing.changedLinesByFile()).andThrow(failure);
+        replay(throwing);
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).changedLines(throwing).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        assertAll("derive-facts fault",
+                () -> assertSame(failure, failed.cause(), "the failed outcome keeps the cause"),
+                () -> assertTrue(failed.reason().contains("gate_facts"), "the report names the facts failure"),
+                () -> assertFalse(rows().isEmpty(), "the failed build row is still recorded"),
+                () -> verify(throwing));
+    }
+
+    @Test
+    @DisplayName("an evaluate-verdict fault keeps its cause through the stamp failure path")
+    void evaluateVerdictFaultKeepsCause() {
+        var failure = new IllegalStateException("root fault");
+        Path root = createMock(Path.class);
+        expect(root.normalize()).andThrow(failure);
+        replay(root);
+        var input = inputBuilder(failingBuild(List.of())).worktreeRoot(root)
+                .baseDiagnostics(List.of(diagnostic())).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        assertAll("evaluate-verdict fault",
+                () -> assertSame(failure, failed.cause(), "the failed outcome keeps the cause"),
+                () -> assertTrue(failed.reason().contains("change-ledger row"), "the report names the row failure"),
+                () -> verify(root));
+    }
+
+    @Test
     @DisplayName("a build output of a discovered module outside the footprint is side state, an undiscovered directory is recorded")
     void moduleOutsideFootprintBuildOutputIsSideState() {
         var input = inputBuilder(passingBuild())
@@ -643,8 +746,8 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("an unclaimed changed source file makes the uncovered-changes join degraded")
-    void unclaimedChangedFileIsDegraded() {
+    @DisplayName("an unclaimed changed script file needs no coverage entry")
+    void unclaimedChangedFileNeedsNoCoverage() {
         var input = inputBuilder(passingBuild())
                 .changedLines(ChangedLineSet.of(Map.of("scripts/tool.sh", Set.of(3)))).build();
 
@@ -652,12 +755,10 @@ class ChangeLedgerRowStepTest {
 
         var facts = records.read(job).orElseThrow().gateFacts();
         assertAll("unclaimed changed file",
-                () -> assertTrue(facts.contains("\"status\":\"not_derived\""),
-                        "unclaimed changed file makes the join not_derived"),
-                () -> assertTrue(facts.contains("scripts/tool.sh"),
-                        "the unclaimed file is named as unresolved"),
-                () -> assertTrue(facts.contains("\"reason\":\"file_not_reported\""),
-                        "the reason is file_not_reported"));
+                () -> assertTrue(facts.contains("\"status\":\"derived\""),
+                        "an unclaimed changed file is no source by the build map"),
+                () -> assertFalse(facts.contains("scripts/tool.sh"),
+                        "the unclaimed file is not named as unresolved"));
     }
 
     @Test

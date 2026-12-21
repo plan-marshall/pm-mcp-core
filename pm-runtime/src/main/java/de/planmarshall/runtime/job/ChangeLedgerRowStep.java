@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Predicate;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -87,10 +86,6 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String ALREADY_PRESENT = "already present";
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
-    private static final Set<String> NON_SOURCE_FILE_NAMES = Set.of("pom.xml", "package.json", "pyproject.toml",
-            "Dockerfile", "Containerfile");
-    private static final Set<String> NON_SOURCE_SUFFIXES = Set.of(".adoc", ".md", ".txt", ".rst", ".yml", ".yaml",
-            ".json", ".toml", ".xml", ".properties");
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
@@ -230,7 +225,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
             return new Outcome.Failed("the gate inputs of %s could not be read: %s"
-                    .formatted(job.jobId(), e.getMessage()));
+                    .formatted(job.jobId(), e.getMessage()), e);
         }
         if (maybeInput.isEmpty()) {
             return new Outcome.Done("no change-ledger row for this job");
@@ -264,17 +259,17 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     private Outcome recordAfterFactsFailure(JobRecord job, GateInput input, RuntimeException failure) {
         var message = "gate_facts of %s could not be persisted: %s".formatted(job.jobId(), failure.getMessage());
-        return recordRowAfterFailure(job, input, message);
+        return recordRowAfterFailure(job, input, message, failure);
     }
 
     private Outcome recordAfterStampFailure(JobRecord job, GateInput input, RuntimeException failure) {
         var message = "the change-ledger row of %s failed: %s".formatted(job.jobId(), failure.getMessage());
-        return recordRowAfterFailure(job, input, message);
+        return recordRowAfterFailure(job, input, message, failure);
     }
 
-    private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message) {
+    private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message, RuntimeException failure) {
         if (job.fate() == Fate.SUCCEEDED) {
-            return new Outcome.Failed(message);
+            return new Outcome.Failed(message, failure);
         }
         try {
             var append = appendGateRowNow(input, outcomeOf(job.fate()));
@@ -283,17 +278,14 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     .append(append.stamped() ? STAMPED : ALREADY_PRESENT)
                     .append(" recorded for ")
                     .append(input.gateKind());
-            var refusal = append.refusal();
-            if (refusal != null) {
-                report.append("; the change ledger holds a refused row at line ")
-                        .append(append.refusedLine())
-                        .append(": ")
-                        .append(refusal.getMessage());
+            if (append.refusalReport() != null) {
+                report.append("; ").append(append.refusalReport());
             }
-            return new Outcome.Failed(report.toString());
+            return new Outcome.Failed(report.toString(), failure);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
-            return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage());
+            return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage(),
+                    failure);
         }
     }
 
@@ -331,16 +323,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return routePrecedence.classify(path)
                 .map(claim -> claim.entry().role() == BuildMapRole.PRODUCTION
                         || claim.entry().role() == BuildMapRole.TEST)
-                .orElseGet(() -> !isKnownNonSource(path));
-    }
-
-    private static boolean isKnownNonSource(String path) {
-        int slash = path.lastIndexOf('/');
-        String name = slash >= 0 ? path.substring(slash + 1) : path;
-        if (NON_SOURCE_FILE_NAMES.contains(name)) {
-            return true;
-        }
-        return NON_SOURCE_SUFFIXES.stream().anyMatch(name::endsWith);
+                .orElse(false);
     }
 
     private static Instant jobStarted(JobRecord job) {
@@ -378,23 +361,39 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return !incomingModules.isEmpty() && row.modules().containsAll(incomingModules);
     }
 
-    private record LedgerSnapshot(List<ChangeLedgerRecord> rows, @Nullable StoreRefusal refusal, long refusedLine) {
+    private record RefusalRecord(long line, StoreRefusal refusal) {
+    }
+
+    private record LedgerSnapshot(List<ChangeLedgerRecord> rows, List<RefusalRecord> refusals) {
+
+        boolean hasRefusal() {
+            return !refusals.isEmpty();
+        }
+
+        String refusalReport() {
+            if (refusals.size() == 1) {
+                var only = refusals.getFirst();
+                return "the change ledger holds a refused row at line %d: %s".formatted(only.line(),
+                        only.refusal().getMessage());
+            }
+            var lines = refusals.stream().map(refusal -> Long.toString(refusal.line())).toList();
+            var messages = refusals.stream().map(refusal -> refusal.refusal().getMessage()).toList();
+            return "the change ledger holds refused rows at lines %s: %s".formatted(String.join(", ", lines),
+                    String.join("; ", messages));
+        }
     }
 
     private static LedgerSnapshot snapshot(List<JsonlStoreFile.Entry<ChangeLedgerRecord>> entries) {
         var rows = new ArrayList<ChangeLedgerRecord>();
-        @Nullable StoreRefusal refusal = null;
-        long refusedLine = 0L;
+        var refusals = new ArrayList<RefusalRecord>();
         for (var entry : entries) {
             if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
                 rows.add(accepted.value());
-            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, var entryRefusal)
-                    && refusal == null) {
-                refusal = entryRefusal;
-                refusedLine = line;
+            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord> refused) {
+                refusals.add(new RefusalRecord(refused.line(), refused.refusal()));
             }
         }
-        return new LedgerSnapshot(List.copyOf(rows), refusal, refusedLine);
+        return new LedgerSnapshot(List.copyOf(rows), List.copyOf(refusals));
     }
 
     private Outcome stampPassing(GateInput input) {
@@ -410,7 +409,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(ledgerScope.lockKey());
             var snapshot = snapshot(ledger.read(transaction));
-            if (snapshot.refusal() != null) {
+            if (snapshot.hasRefusal()) {
                 return refusalOutcome(input, transaction, snapshot, Fate.SUCCEEDED);
             }
             var latest = latestGateRow(snapshot.rows(), input.gateKind());
@@ -466,7 +465,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             try (var transaction = lockManager.openTransaction()) {
                 transaction.acquire(ledgerScope.lockKey());
                 var snapshot = snapshot(ledger.read(transaction));
-                if (snapshot.refusal() != null) {
+                if (snapshot.hasRefusal()) {
                     return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
                 }
                 var latest = latestGateRow(snapshot.rows(), input.gateKind());
@@ -492,7 +491,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             if (baselineProofDurable) {
                 return new Outcome.Failed(
                         "the change-ledger row of %s failed; the baseline_red row remains authoritative: %s"
-                                .formatted(job.jobId(), e.getMessage()));
+                                .formatted(job.jobId(), e.getMessage()), e);
             }
             throw e;
         }
@@ -502,7 +501,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(ledgerScope.lockKey());
             var snapshot = snapshot(ledger.read(transaction));
-            if (snapshot.refusal() != null) {
+            if (snapshot.hasRefusal()) {
                 return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
             }
             var latest = latestGateRow(snapshot.rows(), input.gateKind());
@@ -519,7 +518,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(ledgerScope.lockKey());
             var snapshot = snapshot(ledger.read(transaction));
-            if (snapshot.refusal() != null) {
+            if (snapshot.hasRefusal()) {
                 return refusalOutcome(input, transaction, snapshot, fate);
             }
             var latest = latestGateRow(snapshot.rows(), input.gateKind());
@@ -534,8 +533,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     private Outcome refusalOutcome(GateInput input, LockTransaction transaction, LedgerSnapshot snapshot, Fate fate) {
-        var reason = "the change ledger holds a refused row at line %d: %s"
-                .formatted(snapshot.refusedLine(), snapshot.refusal().getMessage());
+        var reason = snapshot.refusalReport();
         if (fate == Fate.SUCCEEDED) {
             return new Outcome.Failed(reason);
         }
@@ -550,11 +548,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
             return new Outcome.Failed(reason + BUILD_ROW + "could not be recorded: "
-                    + rowFailure.getMessage());
+                    + rowFailure.getMessage(), rowFailure);
         }
     }
 
-    private record RecoveryAppend(boolean stamped, @Nullable StoreRefusal refusal, long refusedLine) {
+    private record RecoveryAppend(boolean stamped, @Nullable String refusalReport) {
     }
 
     private RecoveryAppend appendGateRowNow(GateInput input, ChangeLedgerRecord.Outcome outcome) {
@@ -563,10 +561,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             var snapshot = snapshot(ledger.read(transaction));
             var latest = latestGateRow(snapshot.rows(), input.gateKind());
             if (alreadyStampedGateRow(latest, input, outcome)) {
-                return new RecoveryAppend(false, snapshot.refusal(), snapshot.refusedLine());
+                return new RecoveryAppend(false, snapshot.hasRefusal() ? snapshot.refusalReport() : null);
             }
             appendIn(transaction, buildGateRow(input, outcome));
-            return new RecoveryAppend(true, snapshot.refusal(), snapshot.refusedLine());
+            return new RecoveryAppend(true, snapshot.hasRefusal() ? snapshot.refusalReport() : null);
         }
     }
 

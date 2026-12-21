@@ -30,7 +30,8 @@ public class TestCountSummaries {
 
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
-    private static final Pattern JEST_SUMMARY = Pattern.compile("^Tests:.*\\btotal\\b");
+    private static final Pattern JEST_SUMMARY = Pattern.compile(
+            "^(?:Tests|Test Suites):\\s+(?:\\d+\\s+[A-Za-z]+,\\s*)*\\d+\\s+total\\b.*$");
     private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
             "warning", "warnings", "deselected", "xfailed", "xpassed");
 
@@ -44,12 +45,16 @@ public class TestCountSummaries {
                 || isPyprojectSummary(diagnostic);
     }
 
+    private static boolean isTestParserDiagnostic(Diagnostic diagnostic) {
+        return diagnostic.file() == null && diagnostic.category() == Category.TEST_FAILURE;
+    }
+
     /**
      * @param diagnostic the diagnostic to classify
      * @return whether the diagnostic is Maven's {@code Tests run:} summary line
      */
     public static boolean isMavenSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && diagnostic.message().startsWith("Tests run:");
+        return isTestParserDiagnostic(diagnostic) && diagnostic.message().startsWith("Tests run:");
     }
 
     /**
@@ -57,15 +62,16 @@ public class TestCountSummaries {
      * @return whether the diagnostic is Gradle's {@code N tests completed} summary line
      */
     public static boolean isGradleSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && GRADLE_SUMMARY.matcher(diagnostic.message()).matches();
+        return isTestParserDiagnostic(diagnostic) && GRADLE_SUMMARY.matcher(diagnostic.message()).matches();
     }
 
     /**
      * @param diagnostic the diagnostic to classify
-     * @return whether the diagnostic is the npm test family's Jest {@code Tests: ... total} summary line
+     * @return whether the diagnostic is the npm test family's Jest {@code Tests: ... total} or
+     *         {@code Test Suites: ... total} summary line
      */
     public static boolean isNpmSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && JEST_SUMMARY.matcher(diagnostic.message()).find();
+        return isTestParserDiagnostic(diagnostic) && JEST_SUMMARY.matcher(diagnostic.message()).matches();
     }
 
     /**
@@ -73,7 +79,7 @@ public class TestCountSummaries {
      * @return whether the diagnostic is a pyproject pytest summary line
      */
     public static boolean isPyprojectSummary(Diagnostic diagnostic) {
-        return diagnostic.file() == null && isPytestSummary(diagnostic.message());
+        return isTestParserDiagnostic(diagnostic) && isPytestSummary(diagnostic.message());
     }
 
     private static boolean isPytestSummary(String message) {

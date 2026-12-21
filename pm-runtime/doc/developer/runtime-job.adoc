@@ -810,7 +810,14 @@ not a pass. Only a normally completed `FAILED` gate reaches the baseline verdict
 (`FAILED_UNPARSED`, `TIMED_OUT`, `CANCELLED`, `KILLED`, `INDETERMINATE`, `REFUSED`) record a non-fresh `build` row with
 that outcome and no baseline attribution. When persisting `gate_facts` fails, a non-succeeded fate still records its
 build row before the step returns `Outcome.Failed`. A store failure the step can name is `Outcome.Failed` (ADR
-`runtime-job/030`).
+`runtime-job/030`). The unclaimed-file coverage rule reads the build map alone: an unclaimed path is no production or
+test source and needs no coverage entry, with no second deny-list in the step. `TestCountSummaries` applies a family
+predicate only to a file-less `TEST_FAILURE` diagnostic and matches Jest's `Tests: ... total` and
+`Test Suites: ... total` lines, so a prose `Tests: ... total ...` message from another parser is kept. Every refused
+ledger line is named in the report (not only the first), and each `Outcome.Failed` of the step keeps the runtime fault
+as its cause. The settlement runs `CHANGE_LEDGER_ROW` regardless of a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (a
+failed `FATE` still skips every later step including cleanup), logs each skipped step as
+`PM_RUNTIME-169` and names the skipped steps in the recovery's failure report (ADR `runtime-job/037`).
 
 == Specification Tracing
 

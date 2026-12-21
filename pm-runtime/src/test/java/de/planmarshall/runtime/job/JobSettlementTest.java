@@ -500,16 +500,42 @@ class JobSettlementTest {
         }
 
         @Test
-        @DisplayName("an earlier failure reports the skipped non-cleanup steps")
+        @DisplayName("an earlier failure reports the skipped steps, but the gate step still runs")
         void earlierFailureReportsSkippedSteps() {
             var report = JobSettlement.of(records, lockManager,
                     Map.of(Name.WORKER_QUEUE_TASK, failing(Name.WORKER_QUEUE_TASK))).settle(runningJobWithSlot());
 
             assertAll("skipped steps",
-                    () -> assertEquals(List.of(Name.METRICS_ROW, Name.CHANGE_LEDGER_ROW, Name.TIMING_OBSERVATION),
-                            report.skippedSteps(), "the skipped non-cleanup steps are named"),
+                    () -> assertEquals(List.of(Name.METRICS_ROW, Name.TIMING_OBSERVATION),
+                            report.skippedSteps(), "the skipped non-gate steps are named"),
+                    () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.CHANGE_LEDGER_ROW),
+                            "the gate step runs regardless of the failed worker queue task"),
                     () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
                             "the cleanup steps still run"));
+        }
+
+        @Test
+        @DisplayName("a failed metrics row still runs the gate step")
+        void gateRunsAfterMetricsFailure() {
+            var metricsReport = JobSettlement.of(records, lockManager,
+                    Map.of(Name.METRICS_ROW, failing(Name.METRICS_ROW))).settle(runningJobWithSlot());
+
+            assertTrue(metricsReport.steps().stream().anyMatch(step -> step.name() == Name.CHANGE_LEDGER_ROW),
+                    "the gate step runs after a failed metrics row");
+        }
+
+        @Test
+        @DisplayName("a failed fate skips every later step including the cleanup steps")
+        void fateFailureSkipsCleanup() {
+            var fateSteps = new ArrayList<SettlementStep>();
+            for (var name : Name.values()) {
+                fateSteps.add(name == Name.FATE ? failing(name) : SettlementStep.notImplemented(name));
+            }
+            var fateReport = new JobSettlement(fateSteps).settle(runningJobWithSlot());
+
+            assertEquals(List.of(Name.WORKER_QUEUE_TASK, Name.METRICS_ROW, Name.CHANGE_LEDGER_ROW,
+                            Name.TIMING_OBSERVATION, Name.SLOT_RELEASE, Name.JOB_PRIVATE_DIRECTORY),
+                    fateReport.skippedSteps(), "a failed fate skips every later step including cleanup");
         }
 
         @ParameterizedTest(name = "failed {0}")

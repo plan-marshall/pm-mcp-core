@@ -52,6 +52,22 @@ class TestCountSummariesTest {
     }
 
     @Test
+    @DisplayName("Jest Test Suites totals are summaries and prose from another parser is kept")
+    void jestTestSuitesAndForeignProse() {
+        var foreignProse = unlocated("Tests: the suite total is unknown");
+        var foreignCategory = new Diagnostic(null, null, null, "Tests: 1 failed, 2 total",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        assertAll("parser-scoped summaries",
+                () -> assertTrue(TestCountSummaries.isNpmSummary(unlocated("Test Suites: 1 passed, 1 total")),
+                        "the Jest Test Suites total is recognised"),
+                () -> assertFalse(TestCountSummaries.isSummary(foreignProse),
+                        "prose mentioning Tests and total is not a summary"),
+                () -> assertFalse(TestCountSummaries.isSummary(foreignCategory),
+                        "a summary-shaped message of another parser category is kept"));
+    }
+
+    @Test
     @DisplayName("located diagnostics and arbitrary prose are never summaries")
     void locatedAndProseAreNotSummaries() {
         var prose = "Connection pool exhausted: 1 failed acquisition in 2s";
