@@ -195,6 +195,19 @@ in this resolver until the configuration model of PLAN-CL-86 supplies its table.
 accessors feed `SweepRetention`, which the residue sweeps read. link:../adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR
 runtime-config/009] records the decision.
 
+== The machine's ecosystems
+
+`MachineConfigurationCodec` carries the machine's `ecosystems` (Store Schemas § Machine Configuration Store, § Kit
+Registry) beside its other owned members: `Document.ecosystems()` answers the set with `general` present whether the
+document lists it or not, an empty array reading as `["general"]`, and `writeEcosystems` / `createEcosystems` store
+the normalised set so an empty set or one omitting `general` writes `["general"]` and `general` beside the rest.
+`machine-config.schema.json` declares the member as a unique array of the kit label id grammar (`RoleName.PATTERN`,
+the two-to-32 lower-case name grammar of Identifiers § The Label Vocabulary) whose entries hold `general`; it is
+optional with the schema default `["general"]`. A non-array, an entry that is no id and a repeated entry each refuse
+as `StoreRefusal.Outcome.UNREADABLE` naming the rule, and another member's write copies the member through normalised.
+The onboarding's write of `ecosystems` stays owed to `plan-marshall-mcp`; see
+link:../adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012].
+
 == Speech transcription and provider findings
 
 `TranscribeConfiguration` is the machine's `transcribe` value (`methods`, `local_model`, `provider`) and

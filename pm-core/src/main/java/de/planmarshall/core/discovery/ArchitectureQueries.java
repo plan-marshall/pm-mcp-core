@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +29,7 @@ import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.DomainCatalog;
+import de.planmarshall.core.domain.EdgeDerivationAxis;
 import de.planmarshall.core.domain.ProfileSkills;
 import de.planmarshall.core.role.corpus.JsonValue;
 
@@ -260,13 +262,19 @@ public final class ArchitectureQueries {
 
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
+    private final Supplier<List<EdgeDerivationAxis>> resolverSource;
 
     /**
      * @param inputs the service inputs
      * @throws NullPointerException if the inputs are {@code null}
      */
     public ArchitectureQueries(Inputs inputs) {
+        this(inputs, EdgeDerivationAxis::all);
+    }
+
+    ArchitectureQueries(Inputs inputs, Supplier<List<EdgeDerivationAxis>> resolverSource) {
         this.inputs = Objects.requireNonNull(inputs);
+        this.resolverSource = Objects.requireNonNull(resolverSource, "resolverSource");
         this.moduleGraph = ModuleGraph.of(inputs.modules(), inputs.derivation());
     }
 
@@ -281,7 +289,8 @@ public final class ArchitectureQueries {
             return notEnrolled();
         }
         if (!moduleGraph.isEmptyOverMultipleModules()
-                && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
+                && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports(),
+                resolverSource)) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
@@ -305,7 +314,8 @@ public final class ArchitectureQueries {
         var module = inputs.modules().stream().filter(candidate -> candidate.moduleId().equals(moduleId))
                 .findFirst();
         if (module.isPresent() && !moduleGraph.isEmptyOverMultipleModules()
-                && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports())) {
+                && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports(),
+                resolverSource.get())) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
@@ -527,7 +537,8 @@ public final class ArchitectureQueries {
     }
 
     private QueryResult<ImpactClosure> impactOf(Set<String> seeds, @Nullable List<String> footprint) {
-        if (!ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports())) {
+        if (!ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports(),
+                resolverSource)) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(MODULES_FACT, MODULE_DISCOVERY, "reverse_dependents", DERIVATION_MERGE,
                             RESOLVER_STATUS, DERIVATION_MERGE),

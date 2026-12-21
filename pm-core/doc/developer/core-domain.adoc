@@ -20,7 +20,8 @@ link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.ado
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007],
 link:../adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
-link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009]
+link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009],
+link:../adr/core-domain/010-the-edge-resolver-list-is-a-static-holder-without-reflection.adoc[ADR core-domain/010]
 |===
 
 == Purpose
@@ -412,10 +413,13 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
   `java`.
 * `DeclarativeBuildSystemAxisBTest` — the role-to-class defaults, the exact-path override, `none` for an unknown role,
   the production, test and configuration classification with its specificity, the equal-length tie, the refused
-  recursive glob and the argument template's `{module}` rule; its structural guard covers the package of the axis
-  classes, requires the axis implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls
-  `BuildMapRoute.claims` in an axis class or a helper class of that package (with a helper-class negative control). A
-  private copy built through another API, such as reading `BuildMapRoute.glob()` directly, is not detected.
+  recursive glob and the argument template's `{module}` rule; its structural guard covers all `pm-core` main classes
+  (`de.planmarshall.core..`, exempting `RoutePrecedenceRule` and the delegating `BuildMapEntry`), requires the axis
+  implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls or method-references
+  `BuildMapRoute.claims` (with negative-control fixtures for an axis class, a helper class, a `BuildMapRoute::claims`
+  method reference, a `core.discovery` class and a stream-pipeline helper). A private copy built through another API —
+  such as reading `BuildMapRoute.glob()` directly, calling or referencing the delegating alias `BuildMapEntry.claims`,
+  or calling `GlobPattern.buildMapRoute` directly — is not detected.
 * `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
   empty claim set, the permits clause, and the refusal of a null descriptor.
 * `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree; its failure on a fixture

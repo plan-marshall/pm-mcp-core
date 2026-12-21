@@ -1,0 +1,10 @@
+{
+  "format_version": 1,
+  "revision": 0,
+  "kit": {
+    "items": ["server-a"],
+    "tools": {
+      "server-a": ["no such tool"]
+    }
+  }
+}

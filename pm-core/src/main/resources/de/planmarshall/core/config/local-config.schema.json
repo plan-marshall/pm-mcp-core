@@ -57,6 +57,41 @@
         "epics_after_days": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json#/$defs/cleanup_duration" },
         "logs_after_days": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json#/$defs/cleanup_duration" }
       }
+    },
+    "kit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project's whitelist of the kit (Kits Specification, The Levels; Store Schemas Specification, `kit`): the ids of the registry items the project switched on, per server the tools it allows, and per shipped item switched off or replaced its replacement. Absent means the onboarding proposal's shipped items whose labels match the project's detected ecosystems and technologies, never an item from outside the release.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "description": "The ids of the registry items the project switched on (`id-kit-item`)."
+        },
+        "tools": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$" }
+          },
+          "description": "Per server item id the tool names the project allows, picked from the tools the machine fetched."
+        },
+        "switched_off": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "description": "The shipped item ids the project switched off."
+        },
+        "replacements": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
+          "description": "Per shipped item id the id of the item that replaces it in the project's whitelist."
+        }
+      }
     }
   },
   "allOf": [ { "$ref": "#/$defs/settings" } ],
