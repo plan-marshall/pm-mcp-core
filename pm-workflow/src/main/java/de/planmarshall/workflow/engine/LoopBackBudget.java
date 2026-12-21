@@ -212,6 +212,49 @@ public final class LoopBackBudget {
                 .build());
     }
 
+    /** The outcome of one fix attempt charged to the fix budget. */
+    public enum FixAttempt {
+        /** The fix commits a change. */
+        FIXED,
+        /** The fix task submitted no change; still charged, so it consumes its attempt. */
+        NO_CHANGE,
+        /** The artifact was unchanged; refused {@code fix_unchanged} and not charged. */
+        REFUSED_UNCHANGED
+    }
+
+    /**
+     * Charges one fix attempt against the class's fix budget: a fix that changes nothing ({@link
+     * FixAttempt#NO_CHANGE}) is charged as well, and a refused unchanged artifact ({@link
+     * FixAttempt#REFUSED_UNCHANGED}) is not charged and leaves the status unchanged.
+     *
+     * @param status      the status of a plan
+     * @param policyClass the remediation policy class
+     * @param fixBudget   the fix budget the plan instance binds for the class
+     * @param attempt     the fix attempt's outcome
+     * @return the granted charge (the unchanged status for a refused unchanged artifact), or the exhaustion
+     * @throws NullPointerException     if the attempt is {@code null}
+     * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
+     *                                  class, or the budget is negative
+     */
+    public static Charge policyFix(WorkflowStatus status, String policyClass, long fixBudget, FixAttempt attempt) {
+        Objects.requireNonNull(attempt, "attempt");
+        requirePlan(status);
+        requireBudget(fixBudget);
+        if (attempt == FixAttempt.REFUSED_UNCHANGED) {
+            return new Charge.Granted(status);
+        }
+        var counter = counterOf(status, policyClass);
+        if (counter.fixUsed() >= fixBudget) {
+            return new Charge.Exhausted(counter.fixUsed(), fixBudget);
+        }
+        var charged = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed())
+                .fixUsed(counter.fixUsed() + 1).renewedFrom(counter.renewedFrom()).lastRetry(counter.lastRetry())
+                .build();
+        return new Charge.Granted(status.toBuilder()
+                .policyCounters(withCounter(status, policyClass, charged))
+                .build());
+    }
+
     /**
      * Charges a retry of a remediation policy against the class's retry budget. A retry is no loop-back: it raises the
      * class's {@code retry_used} and leaves {@code loop_back_iteration} as it is.

@@ -134,6 +134,20 @@ class LoopBackBudgetTest {
         }
 
         @Test
+        @DisplayName("Should charge a no-change fix and leave a refused unchanged artifact uncharged")
+        void shouldChargeNoChangeFix() {
+            var noChange = granted(LoopBackBudget.policyFix(plan, "ci-failure", 3, LoopBackBudget.FixAttempt.NO_CHANGE));
+            var refused = granted(LoopBackBudget.policyFix(noChange, "ci-failure", 3,
+                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED));
+
+            assertAll(
+                    () -> assertEquals(1, noChange.policyCounters().get("ci-failure").fixUsed(),
+                            "a fix that changes nothing still consumes its attempt"),
+                    () -> assertEquals(1, refused.policyCounters().get("ci-failure").fixUsed(),
+                            "a refused unchanged artifact appends no charge"));
+        }
+
+        @Test
         @DisplayName("Should keep the counters when the engine re-enters a unit")
         void shouldSurviveUnitReEntry() {
             var fixtures = new EngineFixtures();

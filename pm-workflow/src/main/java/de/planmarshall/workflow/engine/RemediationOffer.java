@@ -1,0 +1,305 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.engine;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The server's computation of the offered remedies and the conservative fallback of a remediation unit (Workflow DSL
+ * Specification § Unit Template items 4 to 9; State Catalogue § Deciding the Remedy).
+ * <p>
+ * {@code decide} offers each bound action whose budget is left ({@code loop_back} only in the worktree), and
+ * {@code request_waiver} only while the failing gate is on the closed waivable list and at least one bound action is
+ * offered beside it. One offered remedy is taken without a task; several enter {@code choose}; none ends
+ * {@code exhausted}, never the operator. The conservative fallback takes the bound {@code retry} once per unit
+ * instance while its budget is left and otherwise ends {@code exhausted}; a unit without {@code retry} ends
+ * {@code exhausted} directly.
+ * <p>
+ * Every decision appends a {@link DecisionRecord} through the {@link DecisionLog} port this class declares: the
+ * caller wires {@code PLAN-CL-32}'s writer, with no hard edge (edge policy G4); the tests use an EasyMock double.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class RemediationOffer {
+
+    /**
+     * Where an effective ceiling comes from (Workflow DSL Specification § Call Sites &amp; Default Budgets).
+     *
+     * @since 0.1
+     */
+    public enum CeilingSource {
+        /** The template's call argument. */
+        CALL_ARGUMENT("call_argument"),
+        /** A composition rule. */
+        COMPOSITION_RULE("composition_rule"),
+        /** A {@code raise} waiver id. */
+        WAIVER("waiver");
+
+        private final String wireName;
+
+        CeilingSource(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the source */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * One action's counter against its effective ceiling and the ceiling's source.
+     *
+     * @param used    the consumed units
+     * @param ceiling the effective ceiling
+     * @param source  the source of the ceiling
+     * @since 0.1
+     */
+    public record Counter(long used, long ceiling, CeilingSource source) {
+
+        /**
+         * @throws NullPointerException     if the source is {@code null}
+         * @throws IllegalArgumentException if a count is negative
+         */
+        public Counter {
+            Objects.requireNonNull(source, "source");
+            if (used < 0 || ceiling < 0) {
+                throw new IllegalArgumentException("used and ceiling must be at least 0");
+            }
+        }
+
+        /** @return whether the action has budget left */
+        public boolean hasBudgetLeft() {
+            return used < ceiling;
+        }
+    }
+
+    /**
+     * What {@code decide} yields.
+     *
+     * @param offered  the offered remedies, in the closed action order
+     * @param single   the one remedy taken without a task, or {@code null} when several were offered or none
+     * @since 0.1
+     */
+    public record Outcome(Set<RemediationAction> offered, @Nullable RemediationAction single) {
+
+        /** @throws NullPointerException if the offered set is {@code null} */
+        public Outcome {
+            offered = Set.copyOf(Objects.requireNonNull(offered, "offered"));
+        }
+
+        /**
+         * @return whether several remedies were offered and a decision task is created
+         */
+        public boolean createsTask() {
+            return offered.size() > 1;
+        }
+
+        /**
+         * @return whether no remedy is admissible
+         */
+        public boolean exhausted() {
+            return offered.isEmpty();
+        }
+    }
+
+    /**
+     * One decision point's record, appended through the {@link DecisionLog} port.
+     *
+     * @param point    the decision point, {@code remediation.decide}, {@code remediation.choose} or
+     *                 {@code remediation.conservative}
+     * @param unitId   the remediation unit
+     * @param callSite the calling state
+     * @param counters the counters of the bound actions against their effective ceilings
+     * @param chosen   the remedy taken or accepted, or {@code null} when several were offered
+     * @param reason   the task's reason on the conservative fallback or the retry reason, or {@code null}
+     * @param facts    the facts snapshot of a choice, empty when none
+     * @since 0.1
+     */
+    @Builder
+    public record DecisionRecord(String point, String unitId, String callSite,
+    Map<String, Counter> counters, @Nullable String chosen, @Nullable String reason, Map<String, String> facts) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public DecisionRecord {
+            Objects.requireNonNull(point, "point");
+            Objects.requireNonNull(unitId, "unitId");
+            Objects.requireNonNull(callSite, "callSite");
+            counters = Map.copyOf(Objects.requireNonNull(counters, "counters"));
+            facts = Map.copyOf(Objects.requireNonNull(facts, "facts"));
+        }
+    }
+
+    /**
+     * The port through which the remediation decision records are appended.
+     *
+     * @since 0.1
+     */
+    public interface DecisionLog {
+
+        /**
+         * Appends one decision record.
+         *
+         * @param record the record
+         */
+        void append(DecisionRecord record);
+    }
+
+    /**
+     * The conservative fallback's outcome.
+     *
+     * @since 0.1
+     */
+    public enum Conservative {
+        /** Retry once while the bound retry budget is left. */
+        RETRY,
+        /** End exhausted. */
+        EXHAUSTED
+    }
+
+    /**
+     * Computes the offered remedies from the call's bindings and the budgets left.
+     *
+     * @param boundActions           the actions the call binds
+     * @param counters               the counters of the actions
+     * @param inWorktree             whether a {@code loop_back} is admissible (it runs only in the worktree)
+     * @param gateWaivable           whether the failing gate is on the closed waivable list
+     * @param waiverPendingOrDeclined whether a waiver request of the unit instance is pending or was declined
+     * @return the offered remedies and the single remedy taken without a task, when one is offered
+     * @throws NullPointerException if a collection is {@code null}
+     */
+    public static Outcome offer(Set<RemediationAction> boundActions, Map<RemediationAction, Counter> counters,
+            boolean inWorktree, boolean gateWaivable, boolean waiverPendingOrDeclined) {
+        Objects.requireNonNull(boundActions, "boundActions");
+        Objects.requireNonNull(counters, "counters");
+        var offered = new LinkedHashSet<RemediationAction>();
+        for (var action : boundActions) {
+            if (action == RemediationAction.REQUEST_WAIVER) {
+                continue;
+            }
+            if (action == RemediationAction.LOOP_BACK && !inWorktree) {
+                continue;
+            }
+            var counter = counters.get(action);
+            if (counter != null && counter.hasBudgetLeft()) {
+                offered.add(action);
+            }
+        }
+        if (gateWaivable && !waiverPendingOrDeclined && !offered.isEmpty()) {
+            offered.add(RemediationAction.REQUEST_WAIVER);
+        }
+        var single = offered.size() == 1 ? offered.iterator().next() : null;
+        return new Outcome(offered, single);
+    }
+
+    /**
+     * Runs {@code decide}: computes the offered remedies, takes one without a task or opens the decision task, and
+     * appends the {@code remediation.decide} record.
+     *
+     * @param unitId                  the remediation unit
+     * @param callSite                the calling state
+     * @param boundActions            the actions the call binds
+     * @param counters                the counters of the actions
+     * @param inWorktree              whether a {@code loop_back} is admissible
+     * @param gateWaivable            whether the failing gate is on the closed waivable list
+     * @param waiverPendingOrDeclined whether a waiver request of the unit instance is pending or was declined
+     * @param log                     the decision-log port
+     * @return the outcome of {@code decide}
+     */
+    public static Outcome decide(String unitId, String callSite, Set<RemediationAction> boundActions,
+            Map<RemediationAction, Counter> counters, boolean inWorktree, boolean gateWaivable,
+            boolean waiverPendingOrDeclined, DecisionLog log) {
+        var outcome = offer(boundActions, counters, inWorktree, gateWaivable, waiverPendingOrDeclined);
+        var recordedCounters = new LinkedHashMap<String, Counter>();
+        for (var entry : counters.entrySet()) {
+            recordedCounters.put(entry.getKey().wireName(), entry.getValue());
+        }
+        log.append(DecisionRecord.builder()
+                .point("remediation.decide")
+                .unitId(unitId)
+                .callSite(callSite)
+                .counters(recordedCounters)
+                .chosen(outcome.single() == null ? null : outcome.single().wireName())
+                .reason(null)
+                .facts(Map.of())
+                .build());
+        return outcome;
+    }
+
+    /**
+     * Appends the {@code remediation.choose} record of an accepted model choice.
+     *
+     * @param unitId   the remediation unit
+     * @param callSite the calling state
+     * @param action   the accepted action
+     * @param detail   the accepted detail (reason, summary or rationale), or {@code null}
+     * @param facts    the facts snapshot the choice rested on
+     * @param log      the decision-log port
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static void appendChoose(String unitId, String callSite, RemediationAction action,
+            @Nullable String detail, Map<String, String> facts, DecisionLog log) {
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(facts, "facts");
+        Objects.requireNonNull(log, "log");
+        log.append(DecisionRecord.builder()
+                .point("remediation.choose")
+                .unitId(unitId)
+                .callSite(callSite)
+                .counters(Map.of())
+                .chosen(action.wireName())
+                .reason(detail)
+                .facts(facts)
+                .build());
+    }
+
+    /**
+     * Runs the conservative fallback of a lost or infeasible decision or fix task: the bound {@code retry} once per
+     * unit instance while its budget is left, otherwise {@code exhausted}; never the operator. Appends the
+     * {@code remediation.conservative} record with the task's reason.
+     *
+     * @param unitId          the remediation unit
+     * @param callSite        the calling state
+     * @param boundActions    the actions the call binds
+     * @param retryCounter    the retry counter, or {@code null} when {@code retry} is not bound
+     * @param retryAlreadyTaken whether the unit instance already took the conservative retry
+     * @param taskReason      the task's reason, for example {@code role_unqualified}
+     * @param log             the decision-log port
+     * @return the conservative outcome
+     */
+    public static Conservative conservative(String unitId, String callSite, Set<RemediationAction> boundActions,
+            @Nullable Counter retryCounter, boolean retryAlreadyTaken, @Nullable String taskReason, DecisionLog log) {
+        Objects.requireNonNull(boundActions, "boundActions");
+        var takeRetry = !retryAlreadyTaken && boundActions.contains(RemediationAction.RETRY)
+                && retryCounter != null && retryCounter.hasBudgetLeft();
+        var counters = new LinkedHashMap<String, Counter>();
+        if (retryCounter != null) {
+            counters.put(RemediationAction.RETRY.wireName(), retryCounter);
+        }
+        log.append(DecisionRecord.builder()
+                .point("remediation.conservative")
+                .unitId(unitId)
+                .callSite(callSite)
+                .counters(counters)
+                .chosen(takeRetry ? RemediationAction.RETRY.wireName() : "exhausted")
+                .reason(taskReason)
+                .facts(Map.of())
+                .build());
+        return takeRetry ? Conservative.RETRY : Conservative.EXHAUSTED;
+    }
+}
