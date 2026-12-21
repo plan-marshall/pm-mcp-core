@@ -16,12 +16,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.workflow.ast.LinkAction;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
-import lombok.experimental.UtilityClass;
 
 /**
  * The invariant of the plan behaviour axes' variants, {@code INV-AXIS-1} (PM-IMPL-5, PM-WF-25).

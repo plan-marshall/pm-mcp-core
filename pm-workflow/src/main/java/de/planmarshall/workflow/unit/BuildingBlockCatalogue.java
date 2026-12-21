@@ -25,6 +25,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.role.RoleSet;
 import de.planmarshall.core.role.RoleSetKind;
 import de.planmarshall.core.spi.FreeParam;
@@ -46,9 +51,6 @@ import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.EntityKind;
 import de.planmarshall.workflow.verify.EntityKindRegistry;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The catalogue of building blocks the process designer offers (Workflow DSL § Designing a Process, items 1 and 2).

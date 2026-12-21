@@ -11,9 +11,11 @@ package de.planmarshall.workflow.plan;
 
 import java.util.Objects;
 
-import de.planmarshall.workflow.ast.UnitOrigin;
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.ast.UnitOrigin;
 
 /**
  * A unit a plan instance names by digest, a template or a sub-unit (PM-IMPL-5): {@code unit_ref} of the instance

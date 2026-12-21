@@ -18,13 +18,15 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
 import de.planmarshall.workflow.verify.CompiledInvariants.Edge;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The invariant of the refine phase of the plan unit, {@code INV-REFINE-1} (PM-IMPL-5).

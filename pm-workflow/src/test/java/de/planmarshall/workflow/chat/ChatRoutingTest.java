@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,7 +37,6 @@ import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.model.QualificationLookup;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The subject-to-role table of the chat (state-catalogue.adoc § Chatting with the Planning Role, Routing) and the

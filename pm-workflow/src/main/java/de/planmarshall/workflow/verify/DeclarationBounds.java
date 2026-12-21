@@ -16,13 +16,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The compiled declaration schemas of the units that declare parameters, and the check of a unit's {@code declare} and
