@@ -1,0 +1,53 @@
+= ADR 009: The calibration run and its validity sit beside the quorum rule
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21
+
+== Context
+
+The quorum calibration (Model Work § Quorum Calibration) takes the corpus items tagged `decision-kind:<kind>` with a
+closed answer, offers one vote task per listed role in the role's form, applies the decision rule of `QuorumRule` with
+the declared score and stores the measurements in `DecisionCalibrationRecord`. The record, its codec, its store, the
+declaration digest and the calibration reader live in `pm-core` (`core.role.qualification`); `QuorumRule`,
+`DeclarationBounds`, `AdjudicationUnit` and the adjudication record live in `pm-workflow`
+(`de.planmarshall.workflow.decision`). `pm-workflow` depends on `pm-core` and not the reverse. The validity check and
+the live-correction demotion read the same record beside the adjudication's calibration gate.
+
+== Decision
+
+`QuorumCalibrationRun` and `QuorumCalibrationValidity` live in `pm-workflow`
+(`de.planmarshall.workflow.decision`) beside `QuorumRule`, `DeclarationBounds` and the adjudication unit; the run
+applies `QuorumRule.decide`, and the validity reads the compiled bounds and the qualification margin of
+`core.role.qualification`. The corpus port `CalibrationCorpus` and the vote-task port `CalibrationHarness` stay in
+`pm-core` (`core.role.qualification`) with the record, its codec, its store and its reader, as ADR `core-role/013`
+records. The live-correction window and the calibration gate sit in the same package and read the decision logs through
+a port (ADR `workflow-decision/010`).
+
+== Alternatives Considered
+
+* *Put the run and the validity in `pm-core`.* Refused: `pm-core` may not depend on `pm-workflow`, so the run could not
+  apply `QuorumRule` without duplicating the decision rule; the duplicated rule would drift from the adjudication.
+* *Move `QuorumRule` and `DeclarationBounds` into `pm-core`.* Refused: they are the adjudication engine beside the
+  unit's check and record; moving them would reverse the module structure and drag the decision engine into the
+  foundation.
+* *Put the run in the assembly.* Refused: the measurements, shares, baseline and validity conditions are engine logic
+  the tests and the record own; the assembly keeps only the ports and the model wiring.
+
+== Consequences
+
+* `pm-core` holds the record, the digest, the store, the reader and the two calibration ports; `pm-workflow` holds the
+  run, the validity, the live corrections and the gate.
+* The run is an explicit engine operation over ports and a store, testable without a worker runtime; the ports are
+  EasyMock doubles in the tests and the clock is a test clock.
+* A record written by the run is read by the gate from the project set first, else from the shipped set.
+
+== Source
+
+Specification `doc/specification/model-work/10-decision-quorum.adoc` § Quorum Calibration and § Live Corrections;
+ADR `core-role/011` and `core-role/013`; `PLAN-CL-38` deliverables 2 and 3.

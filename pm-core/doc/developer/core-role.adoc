@@ -312,6 +312,15 @@ lookup order as `QualificationRecords.firstOf` does, and `of(store, loader)` com
 set. A shipped record that the codec refuses is a fault of the release, reported with its file and the member that does
 not fit, never skipped as an absent one.
 
+The calibration reads its inputs through two ports of this package (`CalibrationCorpus`, `CalibrationHarness`;
+link:../adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013]): `CalibrationCorpus.read()`
+answers the corpus revision and its items in corpus order, and `CalibrationHarness.answer(offered)` answers one vote
+task of one listed role — the chosen option, the confidence, the rationale, the tokens and the time, or the closing
+reason, or empty when the task could not run. `close()` ends the warm workers the run still holds. The assembly
+supplies both ports; the engine `QuorumCalibrationRun` that applies the decision rule lives in `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-decision.adoc[`workflow.decision`]) because `pm-core` may not depend on
+it, while the codec, the store, the reader and the ports stay here.
+
 == Invariants and Failure Modes
 
 * *Absence is `Optional` or `@Nullable`*: the members and the rule are listed once, in

@@ -110,6 +110,15 @@ name a single option.
 `answered_differently` and `reverted` corrections, and the `channel: quorum` answered lines of a decided set, all in the
 caller's transaction; a check escalation without votes is a `server_rule` `adjudicate.check` record, one with votes a
 `quorum` record.
+`QuorumCalibrationRun`:: The calibration run of a quorum declaration (ADR 009): `calibrate` reads the corpus through
+`CalibrationCorpus`, filters the items tagged `decision-kind:<kind>` with a `draft` or `confirmed` review status and a
+closed answer, offers each item to every listed role as one vote task in the role's form through `CalibrationHarness`,
+applies `QuorumRule` with the declared score and writes the `DecisionCalibrationRecord` through the project set's store.
+The record carries the graded items, the automatic share, the false automatic share (of the decided items, those whose
+agreed option is neither `target.answer` nor an accepted alternative), the constant baseline, the graded instant and per
+item the votes, the summed tokens and time, never a pass flag. An unknown kind (`unknown_kind`), an empty corpus
+(`empty_corpus`) and `external_fact` (`external_fact_not_calibrated`) are refused. `declaration` builds the run's
+declaration from a `quorum` declaration of the unit and its resolved listed roles.
 
 == How to Use It
 
@@ -127,7 +136,10 @@ production path that consumes a whole-decision outcome: a quorum's _none fits_ a
 appends nothing to either log; `WaiverRequestAnswer` is the override wait's answer rule. The assembly's adjudication
 states call `AdjudicationUnit.check`, create the vote tasks from `AdjudicationUnit.Eligible.tasks()` through the task
 entity, render `BlindVoteInput` and `VoteTask`, apply `QuorumRule.decide` to the collected ballots and record with
-`AdjudicationRecord.write`. The pure planning and evaluation functions read no clock, store or model request; the
+`AdjudicationRecord.write`. The calibration is offered by `QuorumCalibrationRun.calibrate` over the ports the assembly
+supplies; a single call closes the harness, and a run over several declarations reads the corpus once and closes the
+harness once. The pure planning and evaluation functions read no
+clock, store or model request; the
 transactional `AdjudicationRecord.write` reads both logs and the supplied clock, and the caller supplies the instants,
 the ids and the facts digest.
 
@@ -198,6 +210,10 @@ the ids and the facts digest.
   rollback leaving none, the `adjudicated` and answered lines, the `quorum` amendment, both corrections, the duplicate
   request refusal, the advisory second revision, the check escalation as `server_rule`, and the escalated set written
   whole.
+* `QuorumCalibrationRunTest` — the measurements of a fixture corpus with known answers (items graded, automatic share,
+  false automatic share, constant baseline, votes, summed tokens and time), one record per declaration, a missing vote
+  counted as undecided, a warm role's corpus order, the unknown-kind, empty-corpus and `external_fact` refusals, and
+  the steered item in the false automatic share.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
   a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
   `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
@@ -220,6 +236,8 @@ the ids and the facts digest.
   options and offer one vote link.
 * link:../adr/workflow-decision/007-the-adjudication-record-and-corrections-are-one-transaction.adoc[ADR 007]: the
   adjudication record and its corrections are one transaction.
+* link:../adr/workflow-decision/009-the-calibration-run-and-its-validity-sit-beside-the-quorum-rule.adoc[ADR 009]: the
+  calibration run and its validity sit beside the quorum rule, with the ports in `core.role.qualification`.
 
 == Specification
 

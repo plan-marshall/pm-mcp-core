@@ -24,7 +24,9 @@
  * {@link DecisionCalibrationRecord} is the calibration of one quorum declaration, its measurements of the declaration's
  * automatic decisions included; {@link DecisionCalibrationRecordCodec} is its one wire shape, {@link DeclarationDigest}
  * names it, {@link DecisionCalibrationStore} writes and reads the project set's records (Store Schemas § Decision
- * Calibration Record), and {@link DecisionCalibrationReader} reads the project set first, else the shipped set.
+ * Calibration Record), and {@link DecisionCalibrationReader} reads the project set first, else the shipped set. The
+ * {@link CalibrationCorpus} port answers the corpus revision and items the calibration reads, and the
+ * {@link CalibrationHarness} port answers one vote task of a listed role in its form (ADR {@code core-role/013}).
  * <p>
  * Specification: {@code doc/specification/model-work/01-roles-and-configuration.adoc} (Role Qualification, Qualification
  * Records, Constant Baseline, Corpus Topics of a Role, Grading, Judge Instrument Check) and
