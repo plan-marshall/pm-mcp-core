@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -178,15 +179,30 @@ class FootprintCaptureTest {
                         "The failure names the negative commits-behind count"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "ZZ file\0", " M file", "?? \0"})
     @DisplayName("a malformed porcelain status read is a failed capture")
-    void malformedPorcelainIsFailed() {
-        var git = port("", List.of(), "bad", "", Result.of(BASE_REF));
+    void malformedPorcelainIsFailed(String porcelain) {
+        var git = port("", List.of(), porcelain, "", Result.of(BASE_REF));
 
         var outcome = FootprintCapture.capture(git, "main", HEAD, AT);
 
         var failed = assertInstanceOf(FootprintCapture.Failed.class, outcome, "Malformed status is a failure");
         assertTrue(failed.reason().contains("status_porcelain_unparseable"), "The failure names the malformed status");
+    }
+
+    @Test
+    @DisplayName("a malformed name-status entry is refused at construction")
+    void malformedDiffEntryRefused() {
+        assertAll("The name-status entry",
+                () -> assertThrows(IllegalArgumentException.class, () -> new DiffEntry('Z', "a.java", null),
+                        "An unknown status is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new DiffEntry('R', "new.java", null),
+                        "A rename without a source path is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new DiffEntry('M', "a.java", "old.java"),
+                        "A non-rename with a source path is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new DiffEntry('A', "", null),
+                        "An empty path is refused"));
     }
 
     @Test

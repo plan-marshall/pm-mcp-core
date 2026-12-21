@@ -355,6 +355,7 @@ public class TaskDerivation {
         for (var entry : existingByDeliverable.entrySet()) {
             tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
         }
+        var oldTails = new LinkedHashMap<>(tails);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
             var presentProfiles = new LinkedHashSet<OutlineRecord.Profile>();
@@ -391,6 +392,60 @@ public class TaskDerivation {
                 tails.put(deliverable.number(), deliverablePlanned.getLast().id());
             }
         }
+        var outlineByNumber = new LinkedHashMap<Integer, Deliverable>();
+        for (var deliverable : revised.deliverables()) {
+            outlineByNumber.put(deliverable.number(), deliverable);
+        }
+        var amendedById = new LinkedHashMap<String, PlanTaskRecord>();
+        for (var entry : existingByDeliverable.entrySet()) {
+            var deliverableNumber = parseDeliverable(entry.getKey());
+            var deliverable = outlineByNumber.get(deliverableNumber);
+            if (deliverable == null) {
+                continue;
+            }
+            var gateTask = entry.getValue().stream().filter(task -> !task.status().terminal()).findFirst()
+                    .orElse(null);
+            for (var task : entry.getValue()) {
+                if (task.status().terminal()) {
+                    continue;
+                }
+                var dependsOn = new ArrayList<>(task.dependsOn());
+                var changed = false;
+                for (var prerequisite : deliverable.depends()) {
+                    var oldTail = oldTails.get(prerequisite);
+                    var newTail = tails.get(prerequisite);
+                    if (oldTail == null || newTail == null || oldTail.equals(newTail)) {
+                        continue;
+                    }
+                    var index = dependsOn.indexOf(oldTail);
+                    if (index >= 0) {
+                        if (dependsOn.contains(newTail)) {
+                            dependsOn.remove(index);
+                        } else {
+                            dependsOn.set(index, newTail);
+                        }
+                        changed = true;
+                    }
+                }
+                if (task == gateTask) {
+                    for (var prerequisite : deliverable.depends()) {
+                        var newTail = tails.get(prerequisite);
+                        if (newTail == null) {
+                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                                    + ": deliverable %d depends on %d, which has no task"
+                                    .formatted(deliverableNumber, prerequisite));
+                        }
+                        if (!dependsOn.contains(newTail)) {
+                            dependsOn.add(newTail);
+                            changed = true;
+                        }
+                    }
+                }
+                if (changed) {
+                    amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
+                }
+            }
+        }
         var created = new ArrayList<PlanTaskRecord>();
         for (var deliverable : revised.deliverables()) {
             var deliverablePlanned = createdByDeliverable.get(deliverable.number());
@@ -417,7 +472,10 @@ public class TaskDerivation {
                 previousId = plannedTask.id();
             }
         }
-        var finalTasks = new ArrayList<>(kept);
+        var finalTasks = new ArrayList<PlanTaskRecord>();
+        for (var task : kept) {
+            finalTasks.add(amendedById.getOrDefault(task.taskId(), task));
+        }
         finalTasks.addAll(created);
         var graph = TaskGraphValidator.validate(finalTasks);
         if (graph instanceof TaskGraphValidator.Refused refused) {
@@ -425,6 +483,9 @@ public class TaskDerivation {
         }
         for (var removed : removedTasks) {
             transaction.replace(PlanTaskWriter.storePath(removed.taskId()), PlanTaskCodec.write(removed));
+        }
+        for (var amended : amendedById.values()) {
+            transaction.replace(PlanTaskWriter.storePath(amended.taskId()), PlanTaskCodec.write(amended));
         }
         if (!created.isEmpty()) {
             var withoutCreated = finalTasks.stream().filter(task -> !created.contains(task)).toList();
@@ -434,6 +495,26 @@ public class TaskDerivation {
             }
         }
         return new Applied(finalTasks);
+    }
+
+    private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn) {
+        return PlanTaskRecord.builder()
+                .taskId(task.taskId())
+                .deliverableId(task.deliverableId())
+                .title(task.title())
+                .profile(task.profile())
+                .status(task.status())
+                .dependsOn(List.copyOf(dependsOn))
+                .disposition(task.disposition())
+                .costSize(task.costSize())
+                .predictedCostTokens(task.predictedCostTokens())
+                .predictedCostBasis(task.predictedCostBasis())
+                .envelopeId(task.envelopeId())
+                .skills(task.skills())
+                .targetFiles(task.targetFiles())
+                .verification(task.verification())
+                .steps(task.steps())
+                .build();
     }
 
     private static Optional<String> lastTaskOf(@Nullable List<PlanTaskRecord> tasks) {

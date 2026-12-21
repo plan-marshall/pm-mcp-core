@@ -9,16 +9,22 @@
  */
 package de.planmarshall.core.store;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +49,7 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 class ReferencesSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/references.schema.json";
+    private static final Path FILE = Path.of("references-schema-parity.json");
 
     private static String sha() {
         var text = new StringBuilder(40);
@@ -153,39 +160,75 @@ class ReferencesSchemaParityTest {
     }
 
     @Test
-    @DisplayName("the nested objects declare their required members and reject additional members")
+    @DisplayName("the nested objects derive their required members from codec behavior")
     void nestedRequiredMembersMatchTheSchema() {
-        assertAll("The nested required members and closed objects",
-                () -> assertEquals(Set.of("expected_modifications", "read_only_references"),
-                        Set.copyOf(SchemaParity.required(nested("derived_files"))),
-                        "The derived_files required keys match the codec"),
-                () -> assertEquals(Set.of("path", "provenance", "phase", "recorded_at"),
-                        Set.copyOf(SchemaParity.required(nested("unplanned_change"))),
-                        "The unplanned change required keys match the codec"),
-                () -> assertEquals(Set.of("from", "to"),
-                        Set.copyOf(SchemaParity.required(nested("realized_rename"))),
-                        "The realized rename required keys match the codec"),
-                () -> assertEquals(Set.of("state"),
-                        Set.copyOf(SchemaParity.required(nested("realized_state"))),
-                        "The realized_state required key matches the codec"),
-                () -> assertEquals(Set.of("captured_at", "snapshot_sha", "base_ref", "paths", "commits_ahead"),
-                        Set.copyOf(SchemaParity.required(nested("captured_changes"))),
-                        "The captured_changes required keys match the codec"),
-                () -> assertEquals(Set.of("path", "porcelain", "digest"),
-                        Set.copyOf(SchemaParity.required(nested("captured_path"))),
-                        "The captured path required keys match the codec"),
-                () -> assertEquals(Boolean.FALSE, nested("derived_files").get("additionalProperties"),
-                        "The derived_files object is closed"),
-                () -> assertEquals(Boolean.FALSE, nested("unplanned_change").get("additionalProperties"),
-                        "The unplanned change object is closed"),
-                () -> assertEquals(Boolean.FALSE, nested("realized_rename").get("additionalProperties"),
-                        "The realized rename object is closed"),
-                () -> assertEquals(Boolean.FALSE, nested("realized_state").get("additionalProperties"),
-                        "The realized_state object is closed"),
-                () -> assertEquals(Boolean.FALSE, nested("captured_changes").get("additionalProperties"),
-                        "The captured_changes object is closed"),
-                () -> assertEquals(Boolean.FALSE, nested("captured_path").get("additionalProperties"),
-                        "The captured path object is closed"));
+        var root = copyObject(SchemaParity.document(ReferencesCodec.write(fullRecord())));
+        var state = nested(root, "realized_state");
+        state.put("state", "not_captured");
+        state.put("cause", null);
+        state.put("base_ref", null);
+        state.put("base_commits_behind", null);
+        state.put("captured_at", null);
+        state.put("head", null);
+        state.put("files_total", null);
+        state.put("insertions_total", null);
+        state.put("deletions_total", null);
+        for (var name : List.of("derived_files", "unplanned_change", "realized_rename", "realized_state",
+                "captured_changes", "captured_path")) {
+            var keys = nested(root, name).keySet().stream().map(String::valueOf).toList();
+            var required = new TreeSet<String>();
+            for (var key : keys) {
+                var without = copyObject(root);
+                nested(without, name).remove(key);
+                try {
+                    ReferencesCodec.read(FILE, SchemaParity.text(without).getBytes(UTF_8));
+                } catch (StoreRefusal _) {
+                    required.add(key);
+                }
+            }
+            var unknown = copyObject(root);
+            nested(unknown, name).put("unexpected", true);
+            assertAll("The nested object " + name,
+                    () -> assertEquals(Set.copyOf(SchemaParity.required(nested(name))), required,
+                            "The nested required members match the codec"),
+                    () -> assertThrows(StoreRefusal.class,
+                            () -> ReferencesCodec.read(FILE, SchemaParity.text(unknown).getBytes(UTF_8)),
+                            "An undeclared nested member is refused"));
+        }
+    }
+
+    private static Map<String, Object> copyObject(Map<?, ?> source) {
+        var copy = new LinkedHashMap<String, Object>();
+        source.forEach((key, value) -> copy.put(String.valueOf(key), copyValue(value)));
+        return copy;
+    }
+
+    private static Object copyValue(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return copyObject(map);
+        }
+        if (value instanceof List<?> list) {
+            var copy = new ArrayList<Object>();
+            list.forEach(element -> copy.add(copyValue(element)));
+            return copy;
+        }
+        return value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> nested(Map<String, Object> root, String name) {
+        return switch (name) {
+            case "derived_files" -> (Map<String, Object>) root.get("derived_files");
+            case "unplanned_change" -> (Map<String, Object>) ((List<Object>) root.get("unplanned_changes")).getFirst();
+            case "realized_rename" -> (Map<String, Object>) ((List<Object>) root.get("realized_renames")).getFirst();
+            case "realized_state" -> (Map<String, Object>) root.get("realized_state");
+            case "captured_changes" -> (Map<String, Object>) root.get("captured_changes");
+            case "captured_path" -> {
+                var captured = (Map<String, Object>) root.get("captured_changes");
+                yield (Map<String, Object>) ((List<Object>) captured.get("paths")).getFirst();
+            }
+            default -> throw new IllegalArgumentException("Not a nested object: " + name);
+        };
     }
 
     @Test

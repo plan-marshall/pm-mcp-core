@@ -25,10 +25,11 @@ that runs before any task file is written and refuses an invalid graph with `inv
 It returns a sealed `Result`: `Accepted(order)` carries Kahn's topological order with ties broken by `task_id`, and
 `Refused(detail, tasks, message)` carries the refusal detail, the tasks named and the sentence. A dependency on a task
 the plan does not hold yields the detail `task_dependency_unresolved` for every task; an active (non-terminal) task's
-dependency on a task in status `removed` or `infeasible` yields it too; every cycle of active tasks, including a
+dependency on a task in status `removed` or `infeasible` yields it too; every cycle of the complete graph, including a
 self-dependency, yields `task_dependency_cycle` with the depth-first path `TASK-A -> ... -> TASK-A` in `tasks`.
-Outgoing edges of terminal tasks (`completed`, `infeasible`, `removed`) are historical and ignored by the status
-check, so removing all tasks of a deliverable does not make their internal chain self-refusing. The validator never
+Outgoing edges of terminal tasks (`completed`, `infeasible`, `removed`) are exempt from the status check only, so
+removing all tasks of a deliverable does not make their internal chain self-refusing; they remain in the cycle and
+topological checks, so `TaskGraphValidator` accepts only graphs `PlanTaskRecord.topologicalOrder` also accepts. The validator never
 throws for a refused graph; a duplicate task id in the input list remains a programming fault (`IllegalArgumentException`).
 
 `PlanTaskWriter` runs the check over the complete graph (the existing tasks plus the written ones) before staging any

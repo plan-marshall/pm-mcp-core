@@ -277,7 +277,16 @@ public final class TaskDescriptionSubmission {
         derivedTasks.forEach(task -> byId.put(task.taskId(), task));
         var described = new ArrayList<PlanTaskRecord>();
         for (var submission : submissions) {
-            described.add(stamped(byId.get(submission.taskId()), submission, table));
+            var task = byId.get(submission.taskId());
+            for (var dependency : task.dependsOn()) {
+                var required = byId.get(dependency);
+                if (required != null && required.deliverableId().equals(task.deliverableId())
+                        && !submission.dependsOn().contains(dependency)) {
+                    return new Refused(INVALID_LINK_ARGS,
+                            "task '%s' omits its method-order predecessor '%s'".formatted(task.taskId(), dependency));
+                }
+            }
+            described.add(stamped(task, submission, table));
         }
         var graph = TaskGraphValidator.validate(described);
         if (graph instanceof TaskGraphValidator.Refused refused) {

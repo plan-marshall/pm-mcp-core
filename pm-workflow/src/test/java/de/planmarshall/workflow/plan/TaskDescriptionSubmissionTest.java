@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -208,6 +209,25 @@ class TaskDescriptionSubmissionTest {
                     "A duplicate dependency is refused");
             assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, refused.detail(),
                     "The refusal is invalid_link_args");
+        }
+
+        @Test
+        @DisplayName("refuses a submission that reverses the method-order dependency")
+        void refusesReversedMethodOrderDependency() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var reversed = List.of(submission("TASK-002", List.of()), submission("TASK-001", List.of("TASK-002")),
+                    submission("TASK-003", List.of("TASK-001")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, reversed, table);
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
+                    "A reversed method-order dependency is refused");
+            assertAll("The method-order dependency refusal",
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, refused.detail(),
+                            "The refusal is invalid_link_args"),
+                    () -> assertTrue(refused.message().contains("method-order predecessor"),
+                            "The refusal names the missing predecessor"));
         }
 
         @Test

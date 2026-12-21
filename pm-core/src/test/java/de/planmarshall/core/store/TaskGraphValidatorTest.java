@@ -86,14 +86,14 @@ class TaskGraphValidatorTest {
                 .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1)
                         .description(Generators.letterStrings(5, 20).next())
                         .status(PlanTaskRecord.StepStatus.PENDING).build()));
+        var recordedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         if (status == PlanTaskRecord.Status.REMOVED) {
             builder.disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.OUTLINE_GATE)
-                    .reason(Generators.letterStrings(5, 20).next()).recordedAt(Instant.parse("2026-01-01T00:00:00Z"))
-                    .build());
+                    .reason(Generators.letterStrings(5, 20).next()).recordedAt(recordedAt).build());
         } else if (status == PlanTaskRecord.Status.INFEASIBLE) {
             builder.disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.WORKER)
                     .reason(Generators.letterStrings(5, 20).next()).evidence(Generators.letterStrings(5, 20).next())
-                    .recordedAt(Instant.parse("2026-01-01T00:00:00Z")).build());
+                    .recordedAt(recordedAt).build());
         }
         return builder.build();
     }
@@ -115,8 +115,8 @@ class TaskGraphValidatorTest {
     private static Deliverable deliverable(int number, List<Integer> depends, List<AffectedFile> files) {
         return Deliverable.builder()
                 .number(number)
-                .title("Deliverable " + number)
-                .intentGloss("Changes the behaviour of deliverable " + number)
+                .title(Generators.letterStrings(5, 20).next())
+                .intentGloss(Generators.letterStrings(5, 20).next())
                 .changeType(ChangeType.FEATURE)
                 .executionMode(ExecutionMode.AUTOMATED)
                 .domain("pm-dev-java")
@@ -124,8 +124,9 @@ class TaskGraphValidatorTest {
                 .depends(depends)
                 .profiles(List.of(Profile.IMPLEMENTATION))
                 .affectedFiles(files)
-                .changePerFile("Adds the checked behaviour of the deliverable")
-                .verification(List.of(new OutlineRecord.Verification("mvn verify", "Verified by the tests")))
+                .changePerFile(Generators.letterStrings(5, 20).next())
+                .verification(List.of(new OutlineRecord.Verification("mvn verify",
+                        Generators.letterStrings(5, 20).next())))
                 .satisfies(List.of("AC-1"))
                 .build();
     }
@@ -232,6 +233,21 @@ class TaskGraphValidatorTest {
                             "The refusal names the dependent and the unknown task"),
                     () -> assertTrue(refused.message().contains("TASK-404"),
                             "The refusal message names the unknown task"));
+        }
+
+        @Test
+        @DisplayName("refuses a cycle through a terminal task across every edge")
+        void terminalCycleRefused() {
+            var completed = task("TASK-001", "D1", PlanTaskRecord.Status.COMPLETED, List.of("TASK-002"));
+            var pending = pending("TASK-002", "D1", List.of("TASK-001"));
+
+            var refused = refused(TaskGraphValidator.validate(List.of(completed, pending)));
+
+            assertAll("The terminal cycle",
+                    () -> assertEquals(TaskGraphValidator.TASK_DEPENDENCY_CYCLE, refused.detail(),
+                            "The cycle through the completed task is refused"),
+                    () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-001"), refused.tasks(),
+                            "The cycle path names the terminal task"));
         }
 
         @Test

@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
@@ -208,17 +209,32 @@ public final class FootprintCapture {
      */
     private static List<StatusEntry> parsePorcelain(String output) {
         var entries = new ArrayList<StatusEntry>();
+        if (output.isEmpty()) {
+            return entries;
+        }
+        if (!output.endsWith("\0")) {
+            throw new IllegalArgumentException("The porcelain status is not NUL-terminated");
+        }
         var tokens = output.split("\0", -1);
         for (var index = 0; index < tokens.length; index++) {
             var token = tokens[index];
             if (token.isEmpty()) {
-                continue;
+                if (index == tokens.length - 1) {
+                    continue;
+                }
+                throw new IllegalArgumentException("The porcelain status holds an empty entry");
             }
             if (token.length() < 4 || token.charAt(2) != ' ') {
                 throw new IllegalArgumentException("Not a porcelain v1 entry: " + token);
             }
             var code = token.substring(0, 2);
+            if (!validStatus(code)) {
+                throw new IllegalArgumentException("Not a porcelain v1 status: " + code);
+            }
             var path = token.substring(3);
+            if (path.isEmpty()) {
+                throw new IllegalArgumentException("A porcelain v1 entry names no path: " + token);
+            }
             if (code.indexOf('R') >= 0 || code.indexOf('C') >= 0) {
                 if (index + 1 >= tokens.length || tokens[index + 1].isEmpty()) {
                     throw new IllegalArgumentException("A porcelain rename carries its source path: " + token);
@@ -231,6 +247,15 @@ public final class FootprintCapture {
         return entries;
     }
 
-    private record StatusEntry(String code, String path, String originalPath) {
+    private static boolean validStatus(String code) {
+        if (code.equals("??") || code.equals("!!")) {
+            return true;
+        }
+        var statuses = " MTADRCU";
+        return statuses.indexOf(code.charAt(0)) >= 0 && statuses.indexOf(code.charAt(1)) >= 0
+                && !code.equals("  ");
+    }
+
+    private record StatusEntry(String code, String path, @Nullable String originalPath) {
     }
 }

@@ -28,7 +28,8 @@
  * The derivation and {@link de.planmarshall.core.spi.validation.OutlineValidator}'s dry-run are in this package: the
  * derivation checks the derived graph through {@link de.planmarshall.core.store.TaskGraphValidator} and asks the
  * {@link de.planmarshall.core.spi.VerificationDerivation} port for the verification commands. Whether a deliverable
- * declares the profiles its files require is checked by the domain build extensions, not here.
+ * declares the profiles its files require belongs to the domain build extensions and is not implemented in this
+ * repository.
  */
 @NullMarked
 package de.planmarshall.core.spi.validation;

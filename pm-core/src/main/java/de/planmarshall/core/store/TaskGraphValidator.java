@@ -15,10 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.TreeSet;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.PlanTaskRecord.Status;
 
@@ -111,16 +111,16 @@ public class TaskGraphValidator {
         }
         var ids = new TreeSet<>(byId.keySet());
         var unresolved = firstUnresolvedDependency(ids, byId);
-        if (unresolved != null) {
-            return unresolved;
+        if (unresolved.isPresent()) {
+            return unresolved.get();
         }
         var marks = new HashMap<String, Integer>();
         var stack = new ArrayList<String>();
         for (var id : ids) {
             var cycle = detectCycle(id, byId, marks, stack);
-            if (cycle != null) {
-                return new Refused(TASK_DEPENDENCY_CYCLE, cycle,
-                        TASK_DEPENDENCY_CYCLE + ": " + String.join(" -> ", cycle));
+            if (cycle.isPresent()) {
+                return new Refused(TASK_DEPENDENCY_CYCLE, cycle.get(),
+                        TASK_DEPENDENCY_CYCLE + ": " + String.join(" -> ", cycle.get()));
             }
         }
         return new Accepted(kahnOrder(byId));
@@ -134,16 +134,16 @@ public class TaskGraphValidator {
         return Objects.requireNonNull(result, "result") instanceof Refused;
     }
 
-    private static @Nullable Refused firstUnresolvedDependency(TreeSet<String> ids,
+    private static Optional<Refused> firstUnresolvedDependency(TreeSet<String> ids,
             Map<String, PlanTaskRecord> byId) {
         for (var id : ids) {
             var task = byId.get(id);
             for (var dependencyId : task.dependsOn()) {
                 var dependency = byId.get(dependencyId);
                 if (dependency == null) {
-                    return new Refused(TASK_DEPENDENCY_UNRESOLVED, List.of(task.taskId(), dependencyId),
+                    return Optional.of(new Refused(TASK_DEPENDENCY_UNRESOLVED, List.of(task.taskId(), dependencyId),
                             "%s: %s depends on %s, which the plan does not hold".formatted(
-                                    TASK_DEPENDENCY_UNRESOLVED, task.taskId(), dependencyId));
+                                    TASK_DEPENDENCY_UNRESOLVED, task.taskId(), dependencyId)));
                 }
             }
         }
@@ -155,53 +155,46 @@ public class TaskGraphValidator {
             for (var dependencyId : task.dependsOn()) {
                 var dependency = byId.get(dependencyId);
                 if (dependency.status() == Status.REMOVED || dependency.status() == Status.INFEASIBLE) {
-                    return new Refused(TASK_DEPENDENCY_UNRESOLVED, List.of(task.taskId(), dependencyId),
+                    return Optional.of(new Refused(TASK_DEPENDENCY_UNRESOLVED, List.of(task.taskId(), dependencyId),
                             "%s: %s depends on %s in status %s".formatted(TASK_DEPENDENCY_UNRESOLVED,
-                                    task.taskId(), dependencyId, dependency.status().wireName()));
+                                    task.taskId(), dependencyId, dependency.status().wireName())));
                 }
             }
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static @Nullable List<String> detectCycle(String id, Map<String, PlanTaskRecord> byId,
+    private static Optional<List<String>> detectCycle(String id, Map<String, PlanTaskRecord> byId,
             Map<String, Integer> marks, List<String> stack) {
-        if (byId.get(id).status().terminal()) {
-            marks.put(id, 2);
-            return null;
-        }
         var mark = marks.getOrDefault(id, 0);
         if (mark == 2) {
-            return null;
+            return Optional.empty();
         }
         if (mark == 1) {
             var cycle = new ArrayList<>(stack.subList(stack.indexOf(id), stack.size()));
             cycle.add(id);
-            return List.copyOf(cycle);
+            return Optional.of(List.copyOf(cycle));
         }
         marks.put(id, 1);
         stack.add(id);
         for (var dependency : byId.get(id).dependsOn()) {
             var found = detectCycle(dependency, byId, marks, stack);
-            if (found != null) {
+            if (found.isPresent()) {
                 return found;
             }
         }
         stack.remove(stack.size() - 1);
         marks.put(id, 2);
-        return null;
+        return Optional.empty();
     }
 
     private static List<PlanTaskRecord> kahnOrder(Map<String, PlanTaskRecord> byId) {
         var indegree = new HashMap<String, Integer>();
         var dependents = new HashMap<String, List<String>>();
         for (var task : byId.values()) {
-            var terminal = task.status().terminal();
-            indegree.put(task.taskId(), terminal ? 0 : task.dependsOn().size());
-            if (!terminal) {
-                for (var dependency : task.dependsOn()) {
-                    dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
-                }
+            indegree.put(task.taskId(), task.dependsOn().size());
+            for (var dependency : task.dependsOn()) {
+                dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
             }
         }
         var ready = new PriorityQueue<String>();

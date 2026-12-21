@@ -342,7 +342,7 @@ public class ReferencesCodec {
                 case FIELD_PATH -> path = string(parser, field);
                 case FIELD_PROVENANCE -> provenance = enumValue(string(parser, field), Provenance::fromWireName, field);
                 case FIELD_TASK_ID -> taskId = nullableString(parser, field).orElse(null);
-                case FIELD_LOOP_BACK_ITERATION -> loopBackIteration = nullableInt(parser, field);
+                case FIELD_LOOP_BACK_ITERATION -> loopBackIteration = nullableInt(parser, field).orElse(null);
                 case FIELD_PHASE -> phase = enumValue(string(parser, field), Phase::fromWireName, field);
                 case FIELD_RECORDED_AT -> recordedAt = StrictJson.instant(parser, field);
                 default -> throw undeclared(field);
@@ -396,12 +396,12 @@ public class ReferencesCodec {
                 case FIELD_CAUSE -> cause = parser.currentToken() == JsonToken.VALUE_NULL ? null
                         : enumValue(string(parser, field), Cause::fromWireName, field);
                 case FIELD_BASE_REF -> baseRef = nullableString(parser, field).orElse(null);
-                case FIELD_BASE_COMMITS_BEHIND -> baseCommitsBehind = nullableInt(parser, field);
+                case FIELD_BASE_COMMITS_BEHIND -> baseCommitsBehind = nullableInt(parser, field).orElse(null);
                 case FIELD_CAPTURED_AT -> capturedAt = nullableInstant(parser, field).orElse(null);
                 case FIELD_HEAD -> head = nullableString(parser, field).orElse(null);
-                case FIELD_FILES_TOTAL -> filesTotal = nullableInt(parser, field);
-                case FIELD_INSERTIONS_TOTAL -> insertionsTotal = nullableInt(parser, field);
-                case FIELD_DELETIONS_TOTAL -> deletionsTotal = nullableInt(parser, field);
+                case FIELD_FILES_TOTAL -> filesTotal = nullableInt(parser, field).orElse(null);
+                case FIELD_INSERTIONS_TOTAL -> insertionsTotal = nullableInt(parser, field).orElse(null);
+                case FIELD_DELETIONS_TOTAL -> deletionsTotal = nullableInt(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
@@ -465,13 +465,13 @@ public class ReferencesCodec {
         }
     }
 
-    private static @Nullable Integer nullableInt(JsonParser parser, String field) throws IOException {
+    private static Optional<Integer> nullableInt(JsonParser parser, String field) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         var value = integer(parser, field);
         try {
-            return Math.toIntExact(value);
+            return Optional.of(Math.toIntExact(value));
         } catch (ArithmeticException e) {
             throw unreadable("'%s' lies outside the int range: %d".formatted(field, value), e);
         }

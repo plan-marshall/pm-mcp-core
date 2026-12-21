@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
@@ -134,6 +135,25 @@ class TaskRevisionTest {
                     "A revision naming a new task is refused");
             assertEquals(TaskRevision.INVALID_LINK_ARGS, refused.detail(),
                     "The refusal is invalid_link_args");
+        }
+
+        @Test
+        @DisplayName("refuses a revision that omits its method-order dependency")
+        void refusesMissingMethodOrderDependency() {
+            var missing = new TaskRevision.Revision("TASK-002", "The revised module test",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var result = TaskRevision.revise(tasks, missing, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "A revision omitting its predecessor is refused");
+            assertAll("The method-order dependency refusal",
+                    () -> assertEquals(TaskRevision.INVALID_LINK_ARGS, refused.detail(),
+                            "The refusal is invalid_link_args"),
+                    () -> assertTrue(refused.message().contains("method-order predecessor"),
+                            "The refusal names the missing predecessor"));
         }
 
         @Test

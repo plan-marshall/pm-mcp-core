@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -332,6 +333,10 @@ class TaskDerivationTest {
                 var unchanged = assertInstanceOf(TaskDerivation.Unchanged.class, outcome,
                         "Existing task files leave the entry unchanged");
                 assertEquals(existing, unchanged.tasks(), "The existing tasks are returned unchanged");
+                var noTarget = assertThrows(IllegalStateException.class, write::commit,
+                        "An unchanged entry stages no transaction target");
+                assertTrue(noTarget.getMessage().contains("has no target"),
+                        "The commit refuses because the transaction is empty");
             }
             assertFalse(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-001"))),
                     "No task file is written by the unchanged entry");
@@ -535,6 +540,91 @@ class TaskDerivationTest {
                     () -> assertEquals(List.of(freshOne.taskId()), freshTwo.dependsOn(),
                             "The re-added dependent depends on its re-added prerequisite"),
                     () -> assertEquals(List.of(), freshOne.dependsOn(), "The prerequisite has no dependency"));
+        }
+
+        @Test
+        @DisplayName("updates retained dependent edges when a prerequisite gains a new tail")
+        void updatesRetainedDependentEdges() {
+            var one = deliverable(1, "The gloss of deliverable one", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of deliverable two", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            List<PlanTaskRecord> initial;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                initial = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAtEntry(write, List.of(), outline(one, two),
+                                MethodVariant.TEST_FIRST, skills, port("mvn test")),
+                        "The initial tasks are applied").tasks();
+                write.commit();
+            }
+            var revisedOne = deliverable(1, "The gloss of deliverable one", List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of());
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, two),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                        "The loop-back that adds a verification task is applied").tasks();
+                write.commit();
+            }
+            var dependent = task(applied, "TASK-002");
+            var verification = task(applied, "TASK-003");
+
+            assertAll("The retained dependent edge",
+                    () -> assertEquals(List.of("TASK-001"), verification.dependsOn(),
+                            "The new verification task follows the existing tail"),
+                    () -> assertEquals(List.of("TASK-003"), dependent.dependsOn(),
+                            "The retained dependent follows the new tail"),
+                    () -> assertEquals(dependent, PlanTaskCodec.read(
+                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                            "The amended dependent is persisted"));
+        }
+
+        @Test
+        @DisplayName("adds a new prerequisite edge to a retained deliverable")
+        void addsNewPrerequisiteEdge() {
+            var one = deliverable(1, "The gloss of deliverable one", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of deliverable two", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            List<PlanTaskRecord> initial;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                initial = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAtEntry(write, List.of(), outline(one, two),
+                                MethodVariant.TEST_FIRST, skills, port("mvn test")),
+                        "The initial tasks are applied").tasks();
+                write.commit();
+            }
+            var revisedTwo = deliverable(2, "The gloss of deliverable two", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(one, revisedTwo),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                        "The loop-back that adds a prerequisite is applied").tasks();
+                write.commit();
+            }
+            var dependent = task(applied, "TASK-002");
+
+            assertAll("The new prerequisite edge",
+                    () -> assertEquals(2, applied.size(), "No new task is created for the edge"),
+                    () -> assertEquals(List.of("TASK-001"), dependent.dependsOn(),
+                            "The retained dependent now follows its prerequisite tail"),
+                    () -> assertEquals(dependent, PlanTaskCodec.read(
+                            scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                            bytes(PlanTaskWriter.storePath("TASK-002"))),
+                            "The amended dependent is persisted"));
         }
 
         @Test

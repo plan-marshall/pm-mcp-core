@@ -950,14 +950,17 @@ The pure logic of the Phase 4 states lives beside `PlanInstanceComposer` and rea
 boundMethodVariant)` records each deliverable's `implementation` and `module_testing` order for the bound method variant
 and prunes the other variant with `plan_default`. `TaskDescriptionSubmission.describe(tasks, order, submissions, table)`
 accepts the `description`, `steps`, `target_files` and `depends_on` of every task only in the recorded order and only
-for the tasks the derivation created, re-checks the dependency graph through `TaskGraphValidator`, stamps `cost_size`,
+for the tasks the derivation created, requires the order to name every derived task once, retains each task's
+method-order predecessor dependency, refuses duplicate dependencies, re-checks the dependency graph through
+`TaskGraphValidator`, stamps `cost_size`,
 `predicted_cost_tokens` and `predicted_cost_basis` from `TaskCostEstimator` and answers the outcome `described`. The
 seam of the second `derive-verification` over the declared paths plus `target_files` and of the envelope packing is the
 named, empty step `TaskDescriptionSubmission.verifyAndPack` (owed to `PLAN-CL-44` Deliverable 3); the composition of
 the instance version of event `plan` is not built here because the existing composer takes no task list.
 
 `TaskRevision.revise(tasks, revision, taskFindings, table)` offers `revise:TASK-NNN` only for a task carrying a
-blocking finding whose resolution is `pending`, applies the description validation of `describe` and never adds or
+blocking finding whose resolution is `pending`, applies the description validation of `describe` (including the
+retained method-order predecessor and duplicate-dependency checks) and never adds or
 deletes a task; `revalidate(taskChanged)` refuses `fix_unchanged` while no task changed, and
 `loopBackOutline(reason, consumed, budget)` bounds the reason to 1 to 2000 characters and refuses over the loop-back
 budget. `PlanQGateVerdict.evaluate(tasks, findings)` runs the mechanical verification-command coverage check and the

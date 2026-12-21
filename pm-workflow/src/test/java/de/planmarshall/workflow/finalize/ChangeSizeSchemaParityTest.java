@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,19 +20,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.store.ReferencesCodec;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.Cause;
+import de.planmarshall.core.store.ReferencesRecord.Derived;
 import de.planmarshall.core.store.ReferencesRecord.RealizedState;
 import de.planmarshall.core.store.ReferencesRecord.State;
 
@@ -90,7 +92,7 @@ class ChangeSizeSchemaParityTest {
 
         for (var member : ChangeSize.SIZE_MEMBERS) {
             var declaration = SchemaResource.object(PROPERTIES.get(member));
-            var value = valueOf(updated, member);
+            var value = valueOf(updated, member).orElse(null);
             var actual = value == null ? NULL : value instanceof Integer ? "integer" : "string";
             var declaredTypes = types(member);
             assertAll("The schema declaration of " + member,
@@ -129,15 +131,21 @@ class ChangeSizeSchemaParityTest {
     @DisplayName("the writer writes only members the schema declares and keeps the rest")
     void theWriterWritesOnlyDeclaredMembers() {
         var declared = Set.copyOf(PROPERTIES.keySet().stream().map(String::valueOf).toList());
-        var expected = Set.of("state", "cause", "base_ref", "base_commits_behind", "captured_at", "head",
-                "files_total", "insertions_total", "deletions_total");
         var state = RealizedState.builder().state(State.UNRESOLVED).cause(Cause.PENDING).baseRef(aCommit())
                 .baseCommitsBehind(2).capturedAt(Instant.parse("2026-12-21T10:15:30Z")).build();
 
         var updated = ChangeSize.unmeasured().applyTo(state);
+        var record = ReferencesRecord.builder()
+                .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of())
+                .realizedFiles(List.of()).realizedRenames(List.of()).realizedState(updated)
+                .capturedChanges(null).build();
+        var document = SchemaResource.object(
+                SchemaResource.parse(new String(ReferencesCodec.write(record), UTF_8)));
+        var encoded = SchemaResource.object(document.get("realized_state"));
+        var emitted = Set.copyOf(encoded.keySet().stream().map(String::valueOf).toList());
 
         assertAll("The declared members",
-                () -> assertEquals(expected, declared, "the schema declares those members"),
+                () -> assertEquals(declared, emitted, "The encoded members match the schema"),
                 () -> assertEquals(state.state(), updated.state(), "the realized state survives"),
                 () -> assertEquals(state.cause(), updated.cause(), "the realized cause survives"),
                 () -> assertEquals(state.baseRef(), updated.baseRef(), "the base reference survives"),
@@ -173,14 +181,14 @@ class ChangeSizeSchemaParityTest {
         }
     }
 
-    private static @Nullable Object valueOf(RealizedState state, String member) {
-        return switch (member) {
+    private static Optional<Object> valueOf(RealizedState state, String member) {
+        return Optional.ofNullable(switch (member) {
             case ChangeSize.MEMBER_HEAD -> state.head();
             case ChangeSize.MEMBER_FILES_TOTAL -> state.filesTotal();
             case ChangeSize.MEMBER_INSERTIONS_TOTAL -> state.insertionsTotal();
             case ChangeSize.MEMBER_DELETIONS_TOTAL -> state.deletionsTotal();
             default -> throw new IllegalArgumentException("Not a size member: " + member);
-        };
+        });
     }
 
     private static List<String> types(String member) {

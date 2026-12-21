@@ -56,6 +56,11 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
      */
     public ReferencesRecord {
         declaredFiles = copy(declaredFiles, "declared_files");
+        for (var path : declaredFiles) {
+            if (ProtectedPaths.isProtected(path)) {
+                throw new IllegalArgumentException("declared_files never admits a protected path: " + path);
+            }
+        }
         Objects.requireNonNull(derivedFiles, "derivedFiles");
         unplannedChanges = copy(unplannedChanges, "unplanned_changes");
         realizedFiles = copy(realizedFiles, "realized_files");
@@ -425,6 +430,11 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
          */
         public OutlineFootprint {
             declaredFiles = copy(declaredFiles, "declaredFiles");
+            for (var path : declaredFiles) {
+                if (ProtectedPaths.isProtected(path)) {
+                    throw new IllegalArgumentException("declared_files never admits a protected path: " + path);
+                }
+            }
             Objects.requireNonNull(derivedFiles, "derivedFiles");
         }
     }
@@ -483,8 +493,16 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
             declared = List.of();
         } else {
             var union = new LinkedHashSet<String>();
-            capturedChanges.paths().forEach(captured -> union.add(captured.path()));
-            union.addAll(commitsAheadChangedPaths);
+            capturedChanges.paths().forEach(captured -> {
+                if (!ProtectedPaths.isProtected(captured.path())) {
+                    union.add(captured.path());
+                }
+            });
+            for (var path : commitsAheadChangedPaths) {
+                if (!ProtectedPaths.isProtected(path)) {
+                    union.add(path);
+                }
+            }
             declared = List.copyOf(union);
         }
         return new ReferencesRecord(declared, Derived.empty(), List.of(), List.of(), List.of(),

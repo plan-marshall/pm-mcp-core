@@ -4923,7 +4923,10 @@ depending on a `removed` or `infeasible` task is refused. The codec
 loop-back derivation call these entries. `TaskGraphValidatorTest` covers the Kahn order with its tie rule, a two-task,
 three-task and self cycle, an unresolved dependency, the removed and infeasible dependency refusals with the matched
 control of a completed dependency, the held deliverable refusals of `OutlineRecord`, and the writer's refused and
-accepted amendment and batch. The refusal shape and the self-dependency reading are recorded in
+accepted amendment and batch. `TaskGraphValidator` runs the check over the complete graph; the cycle check covers every task and every edge, while
+terminal tasks (`completed`, `infeasible`, `removed`) are exempt only from the dependency-on-removed/infeasible status
+check, so historical edges of terminal tasks do not refuse a dropped deliverable. Unknown dependencies and cycles are
+still refused for every task. The completed/dependency rule is recorded in
 link:../adr/core-store/141-the-task-graph-check-refuses-as-a-value.adoc[ADR core-store/141].
 
 [#_the_references_record_codec_and_store]

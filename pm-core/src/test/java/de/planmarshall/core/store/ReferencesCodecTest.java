@@ -227,6 +227,47 @@ class ReferencesCodecTest {
     }
 
     @Test
+    @DisplayName("refuses a protected path in declared files and keeps it in captured evidence")
+    void refusesProtectedPathInDeclaredFiles() {
+        var protectedPath = ".github/workflows/ci.yml";
+        var normalPath = path();
+        var deliverable = Deliverable.builder()
+                .number(1).title("The deliverable").intentGloss("Changes the behaviour of the deliverable")
+                .changeType(ChangeType.FEATURE).executionMode(ExecutionMode.AUTOMATED)
+                .domain("java-core").module("pm-core").depends(List.of())
+                .profiles(List.of(Profile.IMPLEMENTATION))
+                .affectedFiles(List.of(new AffectedFile(protectedPath, FileIntent.WRITE_REPLACE, null)))
+                .changePerFile("Changes the behaviour the deliverable describes")
+                .verification(List.of(new Verification("mvn test", "the test is green")))
+                .satisfies(List.of("AC-1")).build();
+        var outline = new OutlineRecord("A summary long enough for the outline rule", null, List.of(deliverable));
+        var captured = CapturedChanges.builder()
+                .capturedAt(AT).snapshotSha(commit()).baseRef(commit())
+                .paths(List.of(new CapturedPath(protectedPath, " M", "deleted")))
+                .commitsAhead(List.of(commit())).build();
+
+        assertAll("The protected path policy",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReferencesRecord.deriveFootprint(outline),
+                        "A derived declared footprint refuses a protected path"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReferencesRecord.builder()
+                                .declaredFiles(List.of(protectedPath)).derivedFiles(Derived.empty())
+                                .unplannedChanges(List.of()).realizedFiles(List.of()).realizedRenames(List.of())
+                                .realizedState(RealizedState.notCaptured()).capturedChanges(null).build(),
+                        "The record constructor refuses declared protected paths"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new ReferencesRecord.OutlineFootprint(List.of(protectedPath), Derived.empty()),
+                        "The footprint value refuses declared protected paths"));
+        var initial = ReferencesRecord.initial(captured, List.of(protectedPath, normalPath));
+        assertAll("The local_changes initialization",
+                () -> assertEquals(List.of(normalPath), initial.declaredFiles(),
+                        "Protected paths stay out of declared files"),
+                () -> assertEquals(captured, initial.capturedChanges(),
+                        "The captured evidence keeps the protected path"));
+    }
+
+    @Test
     @DisplayName("writes the initial not_captured record")
     void initialRecordIsNotCaptured() {
         var record = ReferencesRecord.initial(null, List.of());

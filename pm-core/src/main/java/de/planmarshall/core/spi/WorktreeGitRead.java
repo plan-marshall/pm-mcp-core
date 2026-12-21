@@ -19,7 +19,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The port is declared in {@code pm-core} and has one adapter, owed to {@code plan-marshall-mcp}: the merge base of
  * {@code HEAD} and {@code origin/<base_branch>}, the commits the local base trails, {@code git diff --name-status -M
- * <base_ref>...HEAD}, {@code git status --porcelain=v1 -z} and {@code git diff --numstat -M <base_ref>...HEAD}.
+ * <base_ref>...HEAD}, {@code git status --porcelain=v1 -z --untracked-files=all} and {@code git diff --numstat -M
+ * <base_ref>...HEAD}. The status read enumerates every individual untracked file, never a directory entry.
  * {@code PLAN-CL-47} adds the content-digest read, {@code PLAN-CL-49} the tree at a revision, and {@code PLAN-CL-83}
  * reuses the status read. No adapter and no git process lives in this repository.
  *
@@ -46,7 +47,7 @@ public interface WorktreeGitRead {
     Result<List<DiffEntry>> diffNameStatus(String baseRef);
 
     /**
-     * @return the standard output of {@code git status --porcelain=v1 -z}
+     * @return the standard output of {@code git status --porcelain=v1 -z --untracked-files=all}
      */
     Result<String> statusPorcelain();
 
@@ -71,6 +72,19 @@ public interface WorktreeGitRead {
          */
         public DiffEntry {
             Objects.requireNonNull(path, "path");
+            if (path.isEmpty()) {
+                throw new IllegalArgumentException("The diff entry path must not be empty");
+            }
+            if ("AMDTUXBCR".indexOf(status) < 0) {
+                throw new IllegalArgumentException("Not a git diff status: " + status);
+            }
+            var rename = status == 'R' || status == 'C';
+            if (rename && (originalPath == null || originalPath.isEmpty())) {
+                throw new IllegalArgumentException("A rename or copy entry carries its source path");
+            }
+            if (!rename && originalPath != null) {
+                throw new IllegalArgumentException("Only a rename or copy carries a source path");
+            }
         }
 
         /** @return whether the entry is a rename or a copy carrying both paths */

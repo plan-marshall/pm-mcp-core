@@ -169,7 +169,7 @@ requires a whole size, `unmeasured()` is refused against `measured`, and `measur
 unmeasured state); the schema permits a measured state without a size, while this writer always writes a whole size
 into a measured state. The decision is
 link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR workflow-finalize/016]
-and link:../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142].
+and link:../../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142].
 
 The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller
 runs the job and hands the output over (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR 016]).
@@ -429,7 +429,7 @@ label's own link target, the unresolved prose reference and locale-neutral numbe
 four size members into the typed realized state and keeps the capture's state, cause, base reference, commits behind
 and capture instant (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR
 workflow-finalize/016], which supersedes ADR 005's member-map writer and "no codec" sentence with
-link:../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]).
+link:../../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]).
 
 `FootprintCapture.capture(WorktreeGitRead, baseBranch, head, capturedAt)` reads the plan's own worktree through the
 `pm-core` `WorktreeGitRead` port and builds the measured capture: `realized_files` is the union of the name-status

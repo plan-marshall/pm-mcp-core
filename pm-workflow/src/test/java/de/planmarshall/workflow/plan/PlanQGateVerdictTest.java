@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -71,20 +72,28 @@ class PlanQGateVerdictTest {
                 .manual(false).build();
     }
 
+    private static String commit() {
+        var text = new StringBuilder(40);
+        for (var index = 0; index < 40; index++) {
+            text.append(Character.forDigit(Generators.integers(0, 15).next(), 16));
+        }
+        return text.toString();
+    }
+
     private static Finding finding(boolean blocking, Resolution resolution) {
         return Finding.builder()
                 .formatVersion(Finding.FORMAT_VERSION)
                 .findingId("F-1")
                 .source(FindingSourceKind.SELF_REVIEW)
                 .severity(Severity.MAJOR)
-                .raisedAtHead("a".repeat(40))
+                .raisedAtHead(commit())
                 .blocking(blocking)
                 .status(FindingStatus.OPEN)
                 .resolution(resolution)
-                .summary("The finding of the bundle")
+                .summary(Generators.letterStrings(5, 20).next())
                 .transmitOutcome(TransmitOutcome.PENDING)
                 .resolveState(ResolveState.NOT_APPLICABLE)
-                .createdAt(Instant.parse("2026-12-21T00:00:00Z"))
+                .createdAt(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
                 .build();
     }
 
@@ -153,23 +162,22 @@ class PlanQGateVerdictTest {
     void coverageChecksEveryProfile() {
         var uncovered = Verification.builder().commands(List.of()).criteria(List.of("the test is green"))
                 .manual(false).build();
-        var bundle = List.of(
-                task("TASK-001", List.of(), uncovered, Profile.IMPLEMENTATION),
-                task("TASK-002", List.of(), uncovered, Profile.MODULE_TESTING),
-                task("TASK-003", List.of(), uncovered, Profile.INTEGRATION_TESTING),
-                task("TASK-004", List.of(), uncovered, Profile.DOCUMENTATION),
-                task("TASK-005", List.of(), uncovered, Profile.VERIFICATION));
+        var profiles = Profile.values();
+        var bundle = new ArrayList<PlanTaskRecord>();
+        for (var index = 0; index < profiles.length; index++) {
+            bundle.add(task("TASK-%03d".formatted(index + 1), List.of(), uncovered, profiles[index]));
+        }
 
         var result = PlanQGateVerdict.evaluate(bundle, List.of());
 
         assertAll("The profile coverage",
                 () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
                         "An uncovered task blocks whatever its profile"),
-                () -> assertEquals(5, result.mechanicalFindings().size(),
+                () -> assertEquals(profiles.length, result.mechanicalFindings().size(),
                         "Every uncovered task returns a finding"),
-                () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003", "TASK-004", "TASK-005"),
-                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::taskId).toList(),
-                        "The findings name every uncovered task"));
+                () -> assertEquals(bundle.stream().map(PlanTaskRecord::taskId).toList(),
+                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::taskId)
+                                .toList(), "The findings name every uncovered task"));
     }
 
     @Test

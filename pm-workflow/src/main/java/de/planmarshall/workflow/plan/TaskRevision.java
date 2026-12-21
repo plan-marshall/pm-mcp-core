@@ -191,6 +191,17 @@ public final class TaskRevision {
             return new Refused(INVALID_LINK_ARGS,
                     "the revision of task '%s' repeats a dependency".formatted(revision.taskId()));
         }
+        for (var dependency : target.dependsOn()) {
+            for (var candidate : tasks) {
+                if (candidate.taskId().equals(dependency)
+                        && candidate.deliverableId().equals(target.deliverableId())
+                        && !revision.dependsOn().contains(dependency)) {
+                    return new Refused(INVALID_LINK_ARGS,
+                            "the revision of task '%s' omits its method-order predecessor '%s'"
+                                    .formatted(target.taskId(), dependency));
+                }
+            }
+        }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
                 revision.steps(), revision.targetFiles(), revision.dependsOn());
         var revised = TaskDescriptionSubmission.stamped(target, submission, table);
