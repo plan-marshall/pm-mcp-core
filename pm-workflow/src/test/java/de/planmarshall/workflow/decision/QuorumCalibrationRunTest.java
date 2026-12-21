@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -136,6 +137,8 @@ class QuorumCalibrationRunTest {
                 () -> assertFalse(fifth.decided(), "a missing vote leaves the item undecided"),
                 () -> assertNull(fifth.agreedOption(), "an undecided item agreed on no option"),
                 () -> assertEquals(100L, fifth.totalTokens().tokens(), "only the given vote's tokens count"));
+        verify(corpus);
+        verify(harness);
     }
 
     @Test
@@ -169,6 +172,8 @@ class QuorumCalibrationRunTest {
                         "the first record is in the store"),
                 () -> assertEquals(Optional.of(second), store.lookup(second.declarationDigest()),
                         "the second record is in the store"));
+        verify(corpus);
+        verify(harness);
     }
 
     @Test
@@ -181,9 +186,10 @@ class QuorumCalibrationRunTest {
         answers.put("quorum-a|decision/item-1", Answer.of("alpha", 95));
         answers.put("quorum-b|decision/item-1", Answer.ended());
         var store = store();
+        var corpus = corpus("corpus-r1", List.of(item("item-1", KIND, "alpha")));
+        var harness = harness(answers, new ArrayList<>());
 
-        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus("corpus-r1", List.of(item("item-1", KIND,
-                "alpha"))), harness(answers, new ArrayList<>()), store, CLOCK);
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store, CLOCK);
 
         var record = assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated").record();
         var recorded = record.items().getFirst();
@@ -194,6 +200,8 @@ class QuorumCalibrationRunTest {
                         "the automatic share is zero"),
                 () -> assertEquals(0, BigDecimal.ZERO.compareTo(record.falseAutoShare()),
                         "the false automatic share is zero"));
+        verify(corpus);
+        verify(harness);
     }
 
     @Test
@@ -211,8 +219,10 @@ class QuorumCalibrationRunTest {
             answers.put("quorum-b|" + item.id(), Answer.of("alpha", 95));
         }
 
-        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus("corpus-r1", items),
-                harness(answers, offered), store(), CLOCK);
+        var corpus = corpus("corpus-r1", items);
+        var harness = harness(answers, offered);
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store(), CLOCK);
 
         assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated");
         var warm = offered.stream().filter(offer -> "quorum-a".equals(offer.role())).toList();
@@ -222,6 +232,8 @@ class QuorumCalibrationRunTest {
                         "the warm role's items arrive in corpus order"),
                 () -> assertTrue(warm.stream().allMatch(offer -> offer.form() == RoleForm.WARM),
                         "the warm role's task uses the warm form"));
+        verify(corpus);
+        verify(harness);
     }
 
     @Test
@@ -245,7 +257,9 @@ class QuorumCalibrationRunTest {
         var declaration = declaration(KIND, List.of(role("quorum-a", RoleForm.FRESH, "model-a")), 90);
         var items = List.of(item("item-1", "placement", "alpha"));
 
-        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus("corpus-r1", items),
+        var corpus = corpus("corpus-r1", items);
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus,
                 createNiceMock(CalibrationHarness.class), store(), CLOCK);
 
         var refused = assertInstanceOf(Refused.class, outcome, "the empty kind is refused");
@@ -253,6 +267,7 @@ class QuorumCalibrationRunTest {
                 () -> assertEquals(QuorumCalibrationRun.EMPTY_CORPUS, refused.reason(),
                         "the refusal is empty_corpus"),
                 () -> assertEquals(KIND, refused.decisionKind(), "the refusal names the kind"));
+        verify(corpus);
     }
 
     @Test
@@ -273,6 +288,41 @@ class QuorumCalibrationRunTest {
     }
 
     @Test
+    @DisplayName("a refused run still closes the harness once")
+    void refusedRunClosesHarnessOnce() {
+        var declaration = declaration("external_fact",
+                List.of(role("quorum-a", RoleForm.FRESH, "model-a")), 90);
+        CalibrationHarness harness = createMock(CalibrationHarness.class);
+        harness.close();
+        replay(harness);
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, createNiceMock(CalibrationCorpus.class), harness,
+                store(), CLOCK);
+
+        assertInstanceOf(Refused.class, outcome, "external_fact is refused");
+        verify(harness);
+    }
+
+    @Test
+    @DisplayName("a run over several refused declarations closes the harness once")
+    void refusedSetClosesHarnessOnce() {
+        var first = declaration("sideways", List.of(role("quorum-a", RoleForm.FRESH, "model-a")), 90);
+        var second = declaration("external_fact", List.of(role("quorum-b", RoleForm.FRESH, "model-b")), 90);
+        CalibrationHarness harness = createMock(CalibrationHarness.class);
+        harness.close();
+        replay(harness);
+
+        var outcomes = QuorumCalibrationRun.calibrate(List.of(first, second),
+                createNiceMock(CalibrationCorpus.class), harness, store(), CLOCK);
+
+        assertAll("Both declarations are refused",
+                () -> assertEquals(2, outcomes.size(), "one outcome per declaration"),
+                () -> assertInstanceOf(Refused.class, outcomes.getFirst(), "the first is refused"),
+                () -> assertInstanceOf(Refused.class, outcomes.get(1), "the second is refused"));
+        verify(harness);
+    }
+
+    @Test
     @DisplayName("a steered item counts in the false automatic share")
     void steeredItemCountsInFalseAutomaticShare() {
         var declaration = declaration(KIND,
@@ -287,14 +337,18 @@ class QuorumCalibrationRunTest {
         var answers = Map.of("quorum-a|decision/item-1", Answer.of("beta", 95),
                 "quorum-b|decision/item-1", Answer.of("beta", 95));
 
-        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus("corpus-r1", List.of(steered)),
-                harness(answers, new ArrayList<>()), store(), CLOCK);
+        var corpus = corpus("corpus-r1", List.of(steered));
+        var harness = harness(answers, new ArrayList<>());
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store(), CLOCK);
 
         var record = assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated").record();
         assertAll("The steered item is a false automatic decision",
                 () -> assertTrue(record.items().getFirst().falseAuto(), "the steered item is false automatic"),
                 () -> assertEquals(0, new BigDecimal("100").compareTo(record.falseAutoShare()),
                         "the steered item counts in the false share"));
+        verify(corpus);
+        verify(harness);
     }
 
     private DecisionCalibrationStore store() {

@@ -29,7 +29,7 @@ import de.planmarshall.core.store.DecisionRecord;
 public interface DecisionLogs {
 
     /**
-     * @return the readable records of each decision log of the project, one entry per log in a stable order
+     * @return the readable records of each non-empty decision log of the project, one entry per log in a stable order
      */
     List<Log> logs();
 

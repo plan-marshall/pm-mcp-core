@@ -156,6 +156,29 @@ class LiveCorrectionsTest {
     }
 
     @Test
+    @DisplayName("an escalated advisory record is outside the window")
+    void advisoryEscalatedRecordOutsideWindow() {
+        var advisory = DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId("D-0001")
+                .declarationDigest(digest).decisionPoint("question.adjudicate")
+                .stateId(AdjudicationUnit.ESCALATED_STATE)
+                .subject(new Subject(SubjectKind.QUESTION, "Q-001"))
+                .decisionKind(DecisionRecord.DecisionKind.APPROACH)
+                .decider(Decider.builder().kind(DeciderKind.QUORUM).build())
+                .evidence(new Evidence(null, List.of())).measurements(List.of())
+                .choice(null).reason("agreement").at(GRADED_AT.plusSeconds(2)).build();
+        var records = List.of(
+                decided("D-0002", digest, GRADED_AT.plusSeconds(1), "agreement", "adjudicate.decided"),
+                advisory);
+
+        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+
+        assertAll("An escalated advisory record counts nothing",
+                () -> assertEquals(1, result.windowSize(), "only the deciding record is in the window"),
+                () -> assertEquals(0, result.corrected(), "the advisory record is not corrected"),
+                () -> assertFalse(result.demoted(), "the declaration is not demoted"));
+    }
+
+    @Test
     @DisplayName("only the last twenty decisions are the window")
     void lastTwentyDecisionsOnly() {
         var records = new ArrayList<DecisionRecord>();

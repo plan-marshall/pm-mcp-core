@@ -115,6 +115,7 @@ public class LiveCorrections {
             var corrected = correctedDecisions(log.records());
             for (var record : log.records()) {
                 if (record.event() == DecisionRecord.Event.DECIDED
+                        && AdjudicationUnit.DECIDED_STATE.equals(record.stateId())
                         && DECISION_POINT.equals(record.decisionPoint())
                         && AGREEMENT.equals(record.reason())
                         && declarationDigest.equals(record.declarationDigest())

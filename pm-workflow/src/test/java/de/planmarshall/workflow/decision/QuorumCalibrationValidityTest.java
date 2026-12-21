@@ -9,9 +9,6 @@
  */
 package de.planmarshall.workflow.decision;
 
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -21,15 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 
-import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -38,13 +35,16 @@ import de.planmarshall.core.role.qualification.DecisionCalibrationReader;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.Declaration;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
+import de.planmarshall.core.role.qualification.DecisionCalibrationStore;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
+import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.decision.QuorumCalibrationValidity.Reason;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
+import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
  * The validity of a decision calibration read at every check (Model Work § Quorum Calibration): a record for the
@@ -59,6 +59,9 @@ class QuorumCalibrationValidityTest {
     private static final String CORPUS = "corpus-r1";
 
     private String digest;
+
+    @TempDir
+    Path base;
 
     @BeforeEach
     void reseedFixtures() {
@@ -103,15 +106,19 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a changed qualification digest is another declaration with no record")
     void changedQualificationDigestHasNoRecord() {
-        var roles = List.of(role("quorum-a", "one"), role("quorum-b", "two"));
-        var changed = List.of(role("quorum-a", "other"), role("quorum-b", "two"));
-        var oldDigest = DeclarationDigest.of(DecisionKind.APPROACH, roles, 90);
-        var changedDigest = DeclarationDigest.of(DecisionKind.APPROACH, changed, 90);
-        var record = record(oldDigest, CORPUS, 1, "0", "70");
-        DecisionCalibrationReader reader = createMock(DecisionCalibrationReader.class);
-        expect(reader.lookup(oldDigest)).andReturn(Optional.of(record)).once();
-        expect(reader.lookup(changedDigest)).andReturn(Optional.empty()).once();
-        replay(reader);
+        var roleB = role("quorum-b", "two");
+        var roleA = role("quorum-a", "one");
+        var changedRoleA = new RoleConfig("quorum-a", roleA.form(),
+                otherDigest(roleA.qualificationDigest()), roleA.harness(), roleA.model());
+        var oldDigest = DeclarationDigest.of(DecisionKind.APPROACH, List.of(roleA, roleB), 90);
+        var changedDigest = DeclarationDigest.of(DecisionKind.APPROACH, List.of(changedRoleA, roleB), 90);
+        var store = new DecisionCalibrationStore(base.resolve("projects/project-a/roles/qualification"),
+                LockKey.workspace(base, "project-a"), () -> LockDoubles.holdingEverything());
+        store.write(new DecisionCalibrationRecord(DecisionKind.APPROACH, oldDigest,
+                new Declaration(List.of("quorum-a", "quorum-b"), 90), List.of(roleA, roleB), CORPUS, 1,
+                BigDecimal.valueOf(50), BigDecimal.ZERO, new BigDecimal("70"),
+                Instant.parse("2026-12-21T09:00:00Z"), List.of()));
+        var reader = DecisionCalibrationReader.project(store);
 
         var oldFound = reader.lookup(oldDigest);
         var changedFound = reader.lookup(changedDigest);
@@ -122,7 +129,6 @@ class QuorumCalibrationValidityTest {
                 () -> assertTrue(oldFound.isPresent(), "the old digest still has its record"),
                 () -> assertTrue(changedFound.isEmpty(), "the changed digest finds no record"),
                 () -> assertEquals(Reason.UNCALIBRATED, verdict.reason(), "the changed declaration is uncalibrated"));
-        EasyMock.verify(reader);
     }
 
     @Test

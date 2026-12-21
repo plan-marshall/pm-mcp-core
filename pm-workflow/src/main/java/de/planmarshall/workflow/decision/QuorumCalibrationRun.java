@@ -22,7 +22,6 @@ import java.util.Optional;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.CalibrationCorpus;
@@ -218,16 +217,16 @@ public class QuorumCalibrationRun {
         Objects.requireNonNull(harness, "harness");
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(clock, "clock");
-        var refusal = beforeCorpus(declaration);
-        if (refusal != null) {
-            return refusal;
-        }
-        var snapshot = Objects.requireNonNull(corpus.read(), "corpus snapshot");
-        var items = countedItems(snapshot.items(), declaration.decisionKind());
-        if (items.isEmpty()) {
-            return emptyCorpus(declaration.decisionKind());
-        }
         try {
+            var refusal = beforeCorpus(declaration);
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
+            var snapshot = Objects.requireNonNull(corpus.read(), "corpus snapshot");
+            var items = countedItems(snapshot.items(), declaration.decisionKind());
+            if (items.isEmpty()) {
+                return emptyCorpus(declaration.decisionKind());
+            }
             return calibrated(declaration, snapshot, items, harness, store, clock);
         } finally {
             harness.close();
@@ -254,13 +253,12 @@ public class QuorumCalibrationRun {
         Objects.requireNonNull(clock, "clock");
         var outcomes = new ArrayList<Outcome>(declarations.size());
         CalibrationCorpus.Corpus snapshot = null;
-        var measured = false;
         try {
             for (var declaration : declarations) {
                 Objects.requireNonNull(declaration, "declaration");
                 var refusal = beforeCorpus(declaration);
-                if (refusal != null) {
-                    outcomes.add(refusal);
+                if (refusal.isPresent()) {
+                    outcomes.add(refusal.get());
                     continue;
                 }
                 if (snapshot == null) {
@@ -271,28 +269,25 @@ public class QuorumCalibrationRun {
                     outcomes.add(emptyCorpus(declaration.decisionKind()));
                     continue;
                 }
-                measured = true;
                 outcomes.add(calibrated(declaration, snapshot, items, harness, store, clock));
             }
         } finally {
-            if (measured) {
-                harness.close();
-            }
+            harness.close();
         }
         return List.copyOf(outcomes);
     }
 
-    private static @Nullable Refused beforeCorpus(Declaration declaration) {
+    private static Optional<Refused> beforeCorpus(Declaration declaration) {
         var kindName = declaration.decisionKind();
         var kind = DecisionKind.fromWireName(kindName);
         if (kind.isEmpty()) {
-            return new Refused(kindName, UNKNOWN_KIND, "not a decision kind: " + kindName);
+            return Optional.of(new Refused(kindName, UNKNOWN_KIND, "not a decision kind: " + kindName));
         }
         if (kind.get() == DecisionKind.EXTERNAL_FACT) {
-            return new Refused(kindName, EXTERNAL_FACT_NOT_CALIBRATED,
-                    "external_fact is never exported and never calibrated");
+            return Optional.of(new Refused(kindName, EXTERNAL_FACT_NOT_CALIBRATED,
+                    "external_fact is never exported and never calibrated"));
         }
-        return null;
+        return Optional.empty();
     }
 
     private static Calibrated calibrated(Declaration declaration, CalibrationCorpus.Corpus snapshot,

@@ -25,7 +25,8 @@ folds only within its own log.
 
 `LiveCorrections` in `pm-workflow` (`de.planmarshall.workflow.decision`) holds the window size as the compiled constant
 `WINDOW = 20`: it is no operator key and no declaration of the adjudication unit. `check(logs, digest, gradedAt, level)`
-selects the qualifying `decided` records after `gradedAt`, sorts them by time, keeps the last `WINDOW`, folds each log's
+selects the qualifying `decided` records (`adjudicate.decided`, the `agreement` reason, the declaration's digest) after
+`gradedAt`, sorts them by time, keeps the last `WINDOW`, folds each log's
 corrections within that log (`REVERTED` and `ANSWERED_DIFFERENTLY` only), compares `corrected * 100 > level * window`
 and returns the corrected share with the window's size (`correctedShare`, `windowSize`) and the demotion flag. The logs
 arrive through the `DecisionLogs` port; `DecisionLogs.project(base, projectId)` implements it for the per-project

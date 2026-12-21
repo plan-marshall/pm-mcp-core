@@ -162,8 +162,8 @@ appends nothing to either log; `WaiverRequestAnswer` is the override wait's answ
 states call `AdjudicationUnit.check`, create the vote tasks from `AdjudicationUnit.Eligible.tasks()` through the task
 entity, render `BlindVoteInput` and `VoteTask`, apply `QuorumRule.decide` to the collected ballots and record with
 `AdjudicationRecord.write`. The calibration is offered by `QuorumCalibrationRun.calibrate` over the ports the assembly
-supplies; a single call closes the harness, and a run over several declarations reads the corpus once and closes the
-harness once. The pure planning and evaluation functions read no
+supplies; a single call closes the harness once (also when the declaration is refused), and a run over several
+declarations reads the corpus at most once and closes the harness once. The pure planning and evaluation functions read no
 clock, store or model request; the
 transactional `AdjudicationRecord.write` reads both logs and the supplied clock, and the caller supplies the instants,
 the ids and the facts digest.
