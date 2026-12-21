@@ -1,0 +1,72 @@
+# PLAN-KIT-10: Catalogue verdict, ecosystems codec, ProjectKit and schema parity leftovers
+
+epic: pm-mcp-core-kit
+workstream: WS-07
+
+## Objective
+
+Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer: a template verdict that blames the wrong entry, the merge test that cannot tell `replace` from `patch`, an ecosystems codec whose invalid input blocks its own repair, vacuous parity assertions, and unpinned `ProjectKit` rules.
+
+## Deliverables
+
+1. `TemplateVerdict`: `catalogue_unreadable` only when a refused entry could be the template's own (names its key or names no key); a refusal of an unrelated or retired key leaves `template_unknown`. The pin form is decided: the registry's pin is exactly `CatalogueLoader.digest` (64 lowercase hex, no algorithm prefix), pinned by a test.
+   - Done when: failing at `2e4b02acc`: an absent template with an unrelated refused key answers `template_unknown`; the matched control with its own refused key answers `catalogue_unreadable`.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. Catalogue merge: the specification says a machine record "replaces as a whole" while the catalogue merges `patch`; verify-first which is right, then make the test tell them apart (a record with an omitted member); the required-member check reports the same absent member on every run (ordered set); duplicate-key refusal is tested at release level and with the flag off.
+   - Done when: failing at `2e4b02acc`: each case has a test; the specification and code agree.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. Ecosystems codec: tests for an on-disk `[]` and an invalid or duplicate set through `writeEcosystems`/`createEcosystems`; an invalid `ecosystems` member in a file no longer blocks the write that repairs it; the exception type for an invalid in-memory set versus the refusal of a file is one documented rule; the tolerant read that leaves a schema-invalid file until a write normalises it is recorded as chosen (ADR runtime-config/012), no change.
+   - Done when: failing at `2e4b02acc`: the repair write succeeds on a file with a bad member; the three tests exist.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. Schema parity tests: the vacuous `assertFalse(properties.containsKey("ecosystems_unlisted"))` is replaced by a document validated against the `ecosystems` node (valid and invalid); the `$id` in `ProjectKitTest` equals the schema's `$id`; the `pm-core` test no longer reads `../pm-runtime/...` by relative path (moved to a module that may see both, or to a classpath resource); `ProjectKit.ITEM_ID_PATTERN` and `TOOL_NAME_PATTERN` equal the schema patterns by test.
+   - Done when: failing at `2e4b02acc`: each test fails when its schema or pattern is changed.
+   - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: module-tester
+5. `ProjectKit` rules: `refusingFixture` asserts the finding code, pointer and reason; an item in both `items` and `switched_off`, and a replacement whose key equals its value, are decided (recommended: refused) and tested; `ConfigFileReader.projectKit` checks `reading.kind()` is local-config.
+   - Done when: failing at `2e4b02acc`: each rule has a refusing fixture and a matched control.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+
+## Standing Constraints
+
+- Workflow rules: tests first; R10; R13 (schemas change in place, `format_version` stays 1, kind-pin test and ADR); R11 (`core-catalogue`, `core-config`, `runtime-config` guides, one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Owed outside: none.
+
+## Claim Labels
+
+- OBSERVED: `catalogue_unreadable` for an absent template when any entry was refused — `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java:90-91`.
+- OBSERVED: required members are `Set.of` — `pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java:72-77`; duplicate-key refusal is set on the release schema — `ServerTemplateCatalogue.java:108`; the pin is `CatalogueLoader.digest` — `ServerTemplateCatalogue.java:205-212`.
+- OBSERVED: `ProjectKitTest` registers `https://cuioss.de/planmarshall-mcp/schemas/machine-config.json` and reads `../pm-runtime/src/main/resources/...` — `pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java:53-54`; the same relative read exists in `EffectiveConfigKeysSchemaParityTest.java:73`.
+- OBSERVED: `ConfigFileReader.projectKit` reads `local-config.kit` without checking the reading's kind — `pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java:244-251`.
+- OBSERVED: the ecosystems codec — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java:429,488,496,1280-1299`; ADR `pm-runtime/doc/adr/runtime-config/012-...adoc`.
+- HYPOTHESIS: the schema `$id` is `https://cuioss.de/plan-marshall-mcp/...`, the "spec says replaces as a whole" claim, the vacuous assertion, and the overlap and self-replacement acceptance — carried from the landing analysis; confirm each (verify-at-outline).
+- Verify-first clause: deliverable 2 reads the Domain Extensions catalogue spec for replace versus patch before touching code.
+
+## Expected Surface
+
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java`, `ServerTemplateCatalogue.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java`, `ConfigFileReader.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/catalogue/`, `pm-core/src/test/java/de/planmarshall/core/config/`, `pm-runtime/src/test/java/de/planmarshall/runtime/config/`
+- OBSERVED: `pm-core/doc/developer/core-config.adoc`, `pm-core/doc/developer/core-catalogue.adoc`, `pm-runtime/doc/developer/runtime-config.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/store-schemas.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Overlaps with: PLAN-KIT-12 (`ProjectKit`, `ConfigFileReader`; PLAN-KIT-12 waits for this), PLAN-KIT-06 (a sentence of `store-schemas/08`)
+- Adjacent to: the architecture epic's catalogue-record plans (guess).
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-10-kit-data-layer-leftovers.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message, and reports its outcome through its PR and its inbox message.
