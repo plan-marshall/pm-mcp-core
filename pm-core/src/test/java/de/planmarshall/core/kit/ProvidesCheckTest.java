@@ -1,0 +1,131 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.kit;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * The {@code provides} check over an enabled set (Kits § {@code provides}: One Job, One Item): a conflicting switch-on is
+ * refused at the registry, project and epic level, a replacement for one level is admitted, the whole set re-checks,
+ * and items without {@code provides} and a {@code refines} never conflict. The item ids and provides values are
+ * contract fixtures of the check.
+ */
+@DisplayName("Kit provides check")
+class ProvidesCheckTest {
+
+    private static KitItem item(String id, String provides, String refines) {
+        return KitItem.builder().id(id)
+                .labels(ItemLabels.builder().ecosystem(KitVocabulary.GENERAL).technologies(Set.of())
+                        .concerns(Set.of()).activities(Set.of()).build())
+                .provides(provides).refines(refines).build();
+    }
+
+    private static Stream<Arguments> conflictingLevels() {
+        return Stream.of(
+                Arguments.of("registry", item("shipped-java-core", "standards:java", null),
+                        item("team-java-core", "standards:java", null), "shipped-java-core"),
+                Arguments.of("project", item("testing-practices", "practice:testing", null),
+                        item("our-testing", "practice:testing", null), "testing-practices"),
+                Arguments.of("epic", item("asciidoc-standards", "standards:asciidoc", null),
+                        item("epic-asciidoc", "standards:asciidoc", null), "asciidoc-standards"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("conflictingLevels")
+    @DisplayName("a conflicting switch-on is refused at every level naming the other holder")
+    void conflictingSwitchOnIsRefusedAtEveryLevel(String level, KitItem holder, KitItem candidate,
+            String expectedHolder) {
+        var verdict = ProvidesCheck.switchOn(List.of(holder), candidate, Map.of());
+
+        assertAll("the conflicting switch-on at " + level,
+                () -> assertFalse(verdict.allowed(), "The conflicting switch-on is refused"),
+                () -> assertEquals(ProvidesCheck.PROVIDES_CONFLICT, verdict.reason(),
+                        "The refusal reason is provides_conflict"),
+                () -> assertEquals(expectedHolder, verdict.conflictValue().orElseThrow().holder(),
+                        "The conflict names the other holder"),
+                () -> assertEquals(candidate.id(), verdict.conflictValue().orElseThrow().other(),
+                        "The conflict names the switching-on item"),
+                () -> assertTrue(verdict.conflictValue().orElseThrow().message().contains(expectedHolder),
+                        "The refusal message names the other holder"));
+    }
+
+    @Test
+    @DisplayName("replacing an item, a shipped item included, for one level admits the switch-on")
+    void replacementForOneLevelAdmitsTheSwitchOn() {
+        var shipped = item("asciidoc-standards", "standards:asciidoc", null);
+        var replacement = item("team-asciidoc", "standards:asciidoc", null);
+        var replacements = Map.of("asciidoc-standards", "team-asciidoc");
+
+        var allowed = ProvidesCheck.switchOn(List.of(shipped), replacement, replacements);
+        var refusedWithoutReplacement = ProvidesCheck.switchOn(List.of(shipped), replacement, Map.of());
+        var wholeSet = ProvidesCheck.check(List.of(shipped, replacement), replacements);
+        var wholeSetWithoutReplacement = ProvidesCheck.check(List.of(shipped, replacement), Map.of());
+
+        assertAll("the replacement of a shipped item",
+                () -> assertTrue(allowed.allowed(), "The replacement switch-on is allowed"),
+                () -> assertFalse(refusedWithoutReplacement.allowed(),
+                        "The same switch-on is refused without the replacement"),
+                () -> assertTrue(wholeSet.isEmpty(), "The re-check admits the replaced whole set"),
+                () -> assertEquals(1, wholeSetWithoutReplacement.size(),
+                        "Without the replacement the whole set reports one conflict"),
+                () -> assertEquals("asciidoc-standards", wholeSetWithoutReplacement.getFirst().holder(),
+                        "The whole-set conflict names the existing holder"));
+    }
+
+    @Test
+    @DisplayName("a whole enabled set re-checked after an item change reports the new conflict")
+    void wholeSetRecheckReportsANewConflict() {
+        var first = item("first-item", "standards:one", null);
+        var second = item("second-item", "standards:two", null);
+        var clean = ProvidesCheck.check(List.of(first, second), Map.of());
+        var changed = item("second-item", "standards:one", null);
+        var conflicts = ProvidesCheck.check(List.of(first, changed), Map.of());
+
+        assertAll("the whole-set re-check",
+                () -> assertTrue(clean.isEmpty(), "The unchanged enabled set has no conflict"),
+                () -> assertEquals(1, conflicts.size(), "The changed item creates one conflict"),
+                () -> assertEquals("first-item", conflicts.getFirst().holder(),
+                        "The conflict names the other holder"),
+                () -> assertEquals("second-item", conflicts.getFirst().other(),
+                        "The conflict names the changed item"));
+    }
+
+    @Test
+    @DisplayName("items without provides and a refines never conflict")
+    void itemsWithoutProvidesAndRefinesNeverConflict() {
+        var plainOne = KitItem.builder().id("plain-one").labels(item("x", null, null).labels()).build();
+        var plainTwo = KitItem.builder().id("plain-two").labels(item("y", null, null).labels()).build();
+        var base = item("testing-practices", "practice:testing", null);
+        var refined = item("junit-standards", "standards:junit", "practice:testing");
+
+        assertAll("the non-conflicting controls",
+                () -> assertTrue(ProvidesCheck.check(List.of(plainOne, plainTwo), Map.of()).isEmpty(),
+                        "Items without provides are never in conflict"),
+                () -> assertTrue(ProvidesCheck.switchOn(List.of(plainOne), plainTwo, Map.of()).allowed(),
+                        "Switching on an item without provides is allowed"),
+                () -> assertTrue(ProvidesCheck.check(List.of(base, refined), Map.of()).isEmpty(),
+                        "A refining item never conflicts with its refined target"),
+                () -> assertTrue(ProvidesCheck.switchOn(List.of(base), refined, Map.of()).allowed(),
+                        "Switching on a refining item is allowed"));
+    }
+}
