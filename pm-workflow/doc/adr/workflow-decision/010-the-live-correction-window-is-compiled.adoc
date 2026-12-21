@@ -1,0 +1,62 @@
+= ADR 010: The live correction window is compiled
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21
+
+== Context
+
+A calibration measures a declaration on the corpus; what the declaration decides afterwards is measured by the
+operator's corrections (Model Work § Live Corrections). The specification fixes the live-correction window as the last
+`20` (compiled) `question.adjudicate` records of the declaration's digest decided with the reason `agreement`, in the
+project's plan, epic and workspace decision logs, archived plans included, taken after the record's `graded_at`. A
+record is corrected when the folded corrections of its own log include `reverted` or `answered_differently`;
+`replanned` and `overridden` hold no other choice and do not count. More corrected records than the calibration level
+demote the declaration to `live_corrections`, and a new calibration record lifts the demotion because the window
+counts only the decisions after it. Decision identifiers (`D-0001`, …) repeat in every scope log, so a correction
+folds only within its own log.
+
+== Decision
+
+`LiveCorrections` in `pm-workflow` (`de.planmarshall.workflow.decision`) holds the window size as the compiled constant
+`WINDOW = 20`: it is no operator key and no declaration of the adjudication unit. `check(logs, digest, gradedAt, level)`
+selects the qualifying `decided` records after `gradedAt`, sorts them by time, keeps the last `WINDOW`, folds each log's
+corrections within that log (`REVERTED` and `ANSWERED_DIFFERENTLY` only), compares `corrected * 100 > level * window`
+and returns the corrected share with the window's size (`correctedShare`, `windowSize`) and the demotion flag. The logs
+arrive through the `DecisionLogs` port; `DecisionLogs.project(base, projectId)` implements it for the per-project
+machine store (workspace, live plans, archived plans under `archive/`, and epics).
+
+`CalibrationCheck` composes the calibration reader (`DecisionCalibrationReader`), `QuorumCalibrationValidity` and
+`LiveCorrections` as the `AdjudicationUnit.CalibrationGate`: a missing or invalid record is `CALIBRATION_FAILED`, a
+demoted valid record is `LIVE_CORRECTIONS`, and otherwise the declaration is `CALIBRATED`. The calibration level is
+supplied by an `IntSupplier` read at every check, so a changed level applies to the existing record and the existing
+logs at once.
+
+== Alternatives Considered
+
+* *Make the window a declaration of the adjudication unit or an operator key.* Refused: the specification fixes the
+  window as compiled, and the calibration level is the only tunable threshold; a second tunable would let a
+  declaration escape its own correction record.
+* *Fold corrections across a flattened list of records.* Refused: decision ids repeat in every scope, so a correction
+  in one plan would mark another plan's decision of the same id; folding per log is the store's one-scope shape.
+* *Read the decision logs directly in `LiveCorrections`.* Refused: the logs are another input the engine must take
+  through a port, testable with records and usable by implementations other than the filesystem store; the project's
+  own reader stays behind `DecisionLogs.project`.
+
+== Consequences
+
+* The corrected share and the window's size are available to the roles view as `LiveCorrections.Result`.
+* A correction in an archived plan's log counts, and archived plans are read from `archive/<plan_id>/decision-log.jsonl`
+  through the store's own decoder.
+* A new calibration record lifts a demotion without any record edit because the window filters on `graded_at`.
+* The window size is a compiled constant and cannot be changed by configuration.
+
+== Source
+
+Specification `doc/specification/model-work/10-decision-quorum.adoc` § Live Corrections; `PLAN-CL-38` deliverable 4;
+ADR `workflow-decision/009` and `core-role/011`.

@@ -127,6 +127,19 @@ by `QualificationCheck.MARGIN`, `10`). A valid record is calibrated and names no
 adjudication unit at every check (`maxFalseAutoPercent(unit)`, `DeclarationBounds.MAX_FALSE_AUTO_PERCENT`, bounds `0` to
 `10`, shipped `5`), so a changed level applies to the existing record at once; `qualification.skip_decisions` never
 makes a declaration valid.
+`LiveCorrections`:: The live correction window (ADR 010): `check(logs, digest, gradedAt, maxFalseAutoPercent)` reads
+the last `WINDOW` (`20`, compiled) `question.adjudicate` records of the declaration's digest decided with the reason
+`agreement` in the project's plan, epic and workspace decision logs, archived plans included, taken after the record's
+`graded_at`; a record is corrected when the folded corrections of its own log include `reverted` or
+`answered_differently` (`replanned` and `overridden` do not count and an escalated record is outside the window);
+corrections fold per log because decision ids repeat across scopes. It answers a `Result` with the window's size, the
+corrected count, the corrected share and whether the corrected records are more than `maxFalseAutoPercent` percent of
+the window. `DecisionLogs` is the port over the project's logs (`DecisionLogs.project(base, projectId)` reads the
+workspace log, live plans under `plans/`, archived plans under `archive/` and epics under `epics/`).
+`CalibrationCheck`:: The `AdjudicationUnit.CalibrationGate` that composes them (ADR 009, 010): it resolves the listed
+roles, builds the declaration digest, reads the record through `DecisionCalibrationReader`, checks `QuorumCalibrationValidity`
+and `LiveCorrections` at the level its supplier reads at every check and answers `CALIBRATION_FAILED` (no record or an
+invalid record or an unresolved listed role), `LIVE_CORRECTIONS` (a demoted valid record) or `CALIBRATED`.
 
 == How to Use It
 
@@ -226,6 +239,15 @@ the ids and the facts digest.
   `no_items_graded`, `false_auto_above_level`, `below_constant_baseline`), the calibration level read from the unit at
   every check (changed level, missing declaration, out-of-bound level), the changed qualification digest as another
   declaration without a record, and the record deciding what the most frequent answer would.
+* `LiveCorrectionsTest` — a correction among the first 19 decisions demotes at the shipped level, two among the last
+  20 do and one does not, `replanned` and `overridden` do not count, decisions before `graded_at` or of another digest
+  or escalated are outside the window, only the last 20 decisions count, corrections fold within their own log, a new
+  record lifts the demotion, an archived plan's log counts (through `DecisionLogs.project`), and the figure carries
+  the corrected share with its window.
+* `CalibrationCheckTest` — a valid record caps at `CALIBRATED`, a missing or invalid record at `CALIBRATION_FAILED`,
+  live corrections at `LIVE_CORRECTIONS`, a new record lifting the demotion, the level read at every check (validity
+  and live corrections), an unresolved role refused, and the adjudication check escalating with `calibration_failed` and
+  `live_corrections` in its order.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
   a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
   `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
@@ -250,6 +272,8 @@ the ids and the facts digest.
   adjudication record and its corrections are one transaction.
 * link:../adr/workflow-decision/009-the-calibration-run-and-its-validity-sit-beside-the-quorum-rule.adoc[ADR 009]: the
   calibration run and its validity sit beside the quorum rule, with the ports in `core.role.qualification`.
+* link:../adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR 010]: the live correction window is
+  compiled; the logs come through `DecisionLogs` and fold per scope, and `CalibrationCheck` composes the gate.
 
 == Specification
 
