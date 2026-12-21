@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 
 import org.jspecify.annotations.Nullable;
@@ -293,8 +294,66 @@ class PlanNeedsOperatorTest {
     }
 
     @Test
-    @DisplayName("a paused plan contributes no item while a running plan contributes its open decision")
-    void pausedPlanContributesNothing(@TempDir Path base) throws Exception {
+    @DisplayName("a paused plan contributes its open items as a running plan does")
+    void pausedPlanContributesLikeRunning(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var planId = newPlanId();
+        var questionIds = new LinkedHashSet<String>();
+        var decisionId = newQuestionId(questionIds);
+        var waitId = newQuestionId(questionIds);
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(planScope.resolve("questions.jsonl"),
+                List.of(asked(decisionId, QuestionRecord.QuestionClass.TASK),
+                        asked(waitId, QuestionRecord.QuestionClass.ASK)));
+        var waivers = List.of(waiver("WR-0001", null));
+        writeStatus(planScope, planId, waivers, pausedRecord());
+        var paused = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+
+        var pausedEntries = paused.contributions();
+
+        writeStatus(planScope, planId, waivers, null);
+        var running = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+        var runningEntries = running.contributions();
+
+        assertAll("a paused plan contributes its open items as a running plan does",
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT),
+                        kinds(pausedEntries), "the paused plan contributes its open kinds"),
+                () -> assertEquals(1L, count(pausedEntries, Kind.DECISION),
+                        "the paused plan counts one open decision"),
+                () -> assertEquals(kinds(runningEntries), kinds(pausedEntries),
+                        "paused and running plans contribute the same kinds"),
+                () -> assertEquals(runningEntries, pausedEntries,
+                        "paused and running plans contribute the same entries"));
+    }
+
+    @Test
+    @DisplayName("a project whose only plan is paused counts its open workspace setup")
+    void pausedPlanProjectReportsWorkspaceSetup(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var planId = newPlanId();
+        var workspaceId = newQuestionId(new LinkedHashSet<>());
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
+                List.of(asked(workspaceId, QuestionRecord.QuestionClass.SETUP)));
+        writeStatus(planScope, planId, List.of(), pausedRecord());
+        var source = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(source));
+
+        assertAll("the paused plan carries the workspace setup to the project",
+                () -> assertEquals(1L, summary.entries().getFirst().count(),
+                        "the project counts the workspace setup once"),
+                () -> assertEquals(Kind.SETUP, summary.entries().getFirst().kind(),
+                        "the project entry is the setup kind"),
+                () -> assertEquals(WORKSPACE + "/setup/" + workspaceId, summary.entries().getFirst().address(),
+                        "the project entry addresses the workspace setup"));
+    }
+
+    @Test
+    @DisplayName("a plan whose activity is PAUSING contributes as a running plan does")
+    void pausingPlanContributesLikeRunning(@TempDir Path base) throws Exception {
         var projectId = "project-fixture";
         var planId = newPlanId();
         var questionId = newQuestionId(new LinkedHashSet<>());
@@ -302,20 +361,98 @@ class PlanNeedsOperatorTest {
         var workspaceScope = JournalScope.workspace(base, projectId);
         writeLines(planScope.resolve("questions.jsonl"),
                 List.of(asked(questionId, QuestionRecord.QuestionClass.TASK)));
-        writeStatus(planScope, planId, List.of(), PlanPauseRecord.builder().point(PlanPauseRecord.NOW)
-                .requestedAt(AT).reachedAt(AT).channel(PlanPauseRecord.CLI).build());
-        var paused = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+        writeStatus(planScope, planId, List.of(),
+                PlanPauseRecord.builder().point(PlanPauseRecord.AFTER_TASK).requestedAt(AT)
+                        .channel(PlanPauseRecord.CLI).build());
+        var pausing = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
 
-        var pausedEntries = paused.contributions();
+        var entries = pausing.contributions();
 
-        writeStatus(planScope, planId, List.of(), null);
-        var running = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
-        var runningEntries = running.contributions();
+        assertAll("a pausing plan contributes its open decision",
+                () -> assertEquals(List.of(Kind.DECISION), kinds(entries),
+                        "the pausing plan contributes its decision kind"),
+                () -> assertEquals(1L, count(entries, Kind.DECISION),
+                        "the pausing plan counts its open decision"));
+    }
 
-        assertAll("only the running plan contributes its open decision",
-                () -> assertTrue(pausedEntries.isEmpty(), "a paused plan contributes no needs-operator item"),
-                () -> assertEquals(List.of(Kind.DECISION), runningEntries.stream().map(Entry::kind).toList(),
-                        "the running control contributes its open decision"));
+    @Test
+    @DisplayName("contributions reads the plan status once per call through a recording source")
+    void contributionsReadStatusOncePerCall() {
+        var statusReads = new AtomicInteger();
+        PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
+        expect(records.scopePath()).andReturn(SCOPE).anyTimes();
+        expect(records.workspacePath()).andReturn(WORKSPACE).anyTimes();
+        expect(records.planQuestions())
+                .andReturn(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK))).once();
+        expect(records.waiverRequests()).andAnswer(() -> {
+            statusReads.incrementAndGet();
+            return List.of(waiver("WR-0001", null));
+        }).anyTimes();
+        expect(records.workspaceQuestions()).andReturn(List.of()).once();
+        replay(records);
+        var source = new PlanNeedsOperator("plan-fixture", records);
+
+        var entries = source.contributions();
+
+        assertAll("the recording source counts one status read per call",
+                () -> assertEquals(1, statusReads.get(), "the status is read once per contributions call"),
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST), kinds(entries),
+                        "the call contributes from the single status read"));
+        verify(records);
+    }
+
+    @Test
+    @DisplayName("a plan with an absent status contributes as a running plan does")
+    void absentStatusContributesAsRunning(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var planId = newPlanId();
+        var questionId = newQuestionId(new LinkedHashSet<>());
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        writeLines(planScope.resolve("questions.jsonl"),
+                List.of(asked(questionId, QuestionRecord.QuestionClass.TASK)));
+        var source = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+
+        var entries = source.contributions();
+
+        assertAll("an absent status leaves the plan's open items intact",
+                () -> assertEquals(List.of(Kind.DECISION), kinds(entries),
+                        "an absent status still contributes the decision"),
+                () -> assertEquals(1L, count(entries, Kind.DECISION),
+                        "an absent status keeps one open decision"));
+    }
+
+    @Test
+    @DisplayName("a plan with an unreadable status is reported unavailable by the composer")
+    void unreadableStatusIsReportedUnavailable(@TempDir Path base) throws Exception {
+        var projectId = "project-fixture";
+        var planId = newPlanId();
+        var planScope = JournalScope.plan(base, projectId, planId);
+        var workspaceScope = JournalScope.workspace(base, projectId);
+        var statusFile = planScope.resolve("mcp/status.json");
+        Files.createDirectories(statusFile.getParent());
+        Files.writeString(statusFile, "not-json\n");
+        var source = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
+
+        var summary = NeedsOperator.summarize(ScopeType.PLAN, List.of(source));
+
+        assertAll("an unreadable status marks the plan's kinds unavailable",
+                () -> assertTrue(summary.entries().isEmpty(), "an unreadable status contributes no entries"),
+                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT, Kind.SETUP),
+                        summary.unavailableKinds(), "every owned kind is reported unavailable"));
+    }
+
+    private static PlanPauseRecord pausedRecord() {
+        return PlanPauseRecord.builder().point(PlanPauseRecord.NOW).requestedAt(AT).reachedAt(AT)
+                .channel(PlanPauseRecord.CLI).build();
+    }
+
+    private static List<Kind> kinds(List<Entry> entries) {
+        return entries.stream().map(Entry::kind).toList();
+    }
+
+    private static long count(List<Entry> entries, Kind kind) {
+        return entries.stream().filter(entry -> entry.kind() == kind).mapToLong(Entry::count).sum();
     }
 
     private static void writeStatus(JournalScope planScope, String planId, List<WaiverRequest> waivers,
