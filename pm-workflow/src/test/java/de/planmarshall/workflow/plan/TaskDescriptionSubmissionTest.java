@@ -12,9 +12,9 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -83,7 +83,7 @@ class TaskDescriptionSubmissionTest {
 
         @Test
         @DisplayName("orders testing before implementation for test-first and prunes the other variant")
-        void testFirstOrder() {
+        void firstOrder() {
             var order = TaskDescriptionSubmission.orderTasks(derived(), DeclarationBounds.METHOD_TEST_FIRST);
 
             assertAll("The test-first order",
@@ -128,7 +128,7 @@ class TaskDescriptionSubmissionTest {
             var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "The in-order submission is accepted");
             var implementation = described.tasks().stream()
-                    .filter(task -> task.taskId().equals("TASK-001")).findFirst().orElseThrow();
+                    .filter(task -> "TASK-001".equals(task.taskId())).findFirst().orElseThrow();
             assertAll("The described task",
                     () -> assertEquals(TaskDescriptionSubmission.DESCRIBED, described.outcome(),
                             "The outcome is described"),
@@ -192,8 +192,7 @@ class TaskDescriptionSubmissionTest {
 
             var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
 
-            assertTrue(result instanceof TaskDescriptionSubmission.Described,
-                    "An acyclic submission in the recorded order is accepted");
+            assertInstanceOf(TaskDescriptionSubmission.Described.class, result, "An acyclic submission in the recorded order is accepted");
         }
     }
 }

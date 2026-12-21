@@ -14,6 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -213,9 +215,9 @@ public final class FootprintReconciliation {
      */
     @Builder
     public record Reconciliation(Status status, Comparison declaredVsDerived, Comparison declaredVsRealized,
-            Comparison derivedVsRealized, Set<String> modifyShortfall, Set<String> untouchedConditionalModifications,
-            Set<String> untouchedReadOnlyReferences, Coverage coverage, Set<String> unplanned,
-            Set<String> qualityGateAutofixPaths, List<DeliverableResult> deliverables) {
+    Comparison derivedVsRealized, Set<String> modifyShortfall, Set<String> untouchedConditionalModifications,
+    Set<String> untouchedReadOnlyReferences, Coverage coverage, Set<String> unplanned,
+    Set<String> qualityGateAutofixPaths, List<DeliverableResult> deliverables) {
 
         /**
          * @throws NullPointerException if a value is {@code null}

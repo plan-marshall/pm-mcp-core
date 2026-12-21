@@ -12,6 +12,8 @@ package de.planmarshall.workflow.plan;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
@@ -73,7 +75,7 @@ public final class TaskRevision {
      */
     @Builder
     public record Revision(String taskId, String description, List<PlanTaskRecord.Step> steps,
-            List<String> targetFiles, List<String> dependsOn) {
+    List<String> targetFiles, List<String> dependsOn) {
 
         /**
          * @throws NullPointerException     if a value is {@code null}

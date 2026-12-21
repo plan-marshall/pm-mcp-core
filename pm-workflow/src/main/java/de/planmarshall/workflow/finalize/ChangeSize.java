@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReferencesRecord.RealizedState;
 
 /**
@@ -168,7 +170,7 @@ public record ChangeSize(
      */
     public RealizedState applyTo(RealizedState realizedState) {
         Objects.requireNonNull(realizedState, "realizedState");
-        if ((realizedState.state() == de.planmarshall.core.store.ReferencesRecord.State.MEASURED) != measured()) {
+        if ((realizedState.state() == ReferencesRecord.State.MEASURED) != measured()) {
             throw new IllegalArgumentException("the size and the state disagree");
         }
         return RealizedState.builder()

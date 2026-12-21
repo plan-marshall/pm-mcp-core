@@ -15,8 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
-import lombok.experimental.UtilityClass;
+
+
 import lombok.Builder;
+import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.CostSize;
@@ -72,7 +74,7 @@ public final class TaskDescriptionSubmission {
      */
     @Builder
     public record Submission(String taskId, String description, List<PlanTaskRecord.Step> steps,
-            List<String> targetFiles, List<String> dependsOn) {
+    List<String> targetFiles, List<String> dependsOn) {
 
         /**
          * @throws NullPointerException     if a value is {@code null}
@@ -107,7 +109,7 @@ public final class TaskDescriptionSubmission {
      */
     @Builder
     public record TaskOrder(String boundVariant, List<PlanTaskRecord> tasks, List<String> order,
-            List<PrunedElement> pruned) {
+    List<PrunedElement> pruned) {
 
         /**
          * @throws NullPointerException if a value is {@code null}

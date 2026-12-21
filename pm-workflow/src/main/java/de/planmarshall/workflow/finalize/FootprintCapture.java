@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+
+
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.spi.WorktreeGitRead;
@@ -47,7 +49,7 @@ public final class FootprintCapture {
      * @since 0.1
      */
     public record Capture(List<String> realizedFiles, List<RealizedRename> realizedRenames,
-            RealizedState realizedState) {
+    RealizedState realizedState) {
 
         /**
          * @throws NullPointerException if a value is {@code null}

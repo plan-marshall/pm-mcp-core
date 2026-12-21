@@ -14,10 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,7 +79,7 @@ class ChangeSizeSchemaParityTest {
                 .state(ReferencesRecord.State.MEASURED)
                 .baseRef(aCommit())
                 .baseCommitsBehind(Generators.integers(0, 40).next())
-                .capturedAt(java.time.Instant.now())
+                .capturedAt(Instant.now())
                 .build();
 
         var updated = size.applyTo(state);
