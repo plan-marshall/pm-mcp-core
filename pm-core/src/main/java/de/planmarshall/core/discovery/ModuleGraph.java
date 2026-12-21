@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import de.planmarshall.core.architecture.DerivationMerge.DerivationMergeResult;
@@ -345,7 +346,13 @@ public final class ModuleGraph {
      * @return whether the evidence for the module's edges is complete
      */
     static boolean edgesKnownFor(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports) {
-        for (var resolver : EdgeDerivationAxis.all()) {
+        return edgesKnownFor(module, resolverReports, EdgeDerivationAxis.all());
+    }
+
+    static boolean edgesKnownFor(DiscoveredModuleFacts module, List<ResolverStatusReport> resolverReports,
+            List<EdgeDerivationAxis> resolvers) {
+        Objects.requireNonNull(resolvers, "resolvers");
+        for (var resolver : resolvers) {
             if (resolver.mayDeriveEdgesFor(module) && !resolverReportIsClean(resolver, resolverReports)) {
                 return false;
             }
@@ -372,7 +379,13 @@ public final class ModuleGraph {
      * @return whether the edge evidence is complete for every discovered module
      */
     static boolean allEdgesKnown(List<DiscoveredModuleFacts> modules, List<ResolverStatusReport> resolverReports) {
-        return modules.stream().allMatch(module -> edgesKnownFor(module, resolverReports));
+        return allEdgesKnown(modules, resolverReports, EdgeDerivationAxis::all);
+    }
+
+    static boolean allEdgesKnown(List<DiscoveredModuleFacts> modules, List<ResolverStatusReport> resolverReports,
+            Supplier<List<EdgeDerivationAxis>> resolverSource) {
+        var resolvers = Objects.requireNonNull(resolverSource, "resolverSource").get();
+        return modules.stream().allMatch(module -> edgesKnownFor(module, resolverReports, resolvers));
     }
 
     private static List<QueryResult.Provenance> provenance() {
