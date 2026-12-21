@@ -184,16 +184,17 @@ class WorkflowStatusCodecTest {
     @Test
     @DisplayName("watch_restarts is refused outside plan scopes on read and write")
     void watchRestartsRefusedOutsidePlanScopes() {
-        var workspaceWithWatchRestarts = WORKSPACE.replace("\"retry_counters\":{}",
-                "\"retry_counters\":{},\"watch_restarts\":1");
+        var workspaceWithWatchRestarts = bytes(WORKSPACE.replace("\"retry_counters\":{}",
+                "\"retry_counters\":{},\"watch_restarts\":1"));
         var workspace = read(WORKSPACE);
+        var withWatchRestarts = workspace.withWatchRestarts(1);
 
         assertAll("watch_restarts scope",
                 () -> assertThrows(StoreRefusal.class,
-                        () -> WorkflowStatusCodec.read(FILE, bytes(workspaceWithWatchRestarts)),
+                        () -> WorkflowStatusCodec.read(FILE, workspaceWithWatchRestarts),
                         "a workspace document carrying watch_restarts is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> WorkflowStatusCodec.write(workspace.withWatchRestarts(1)),
+                        () -> WorkflowStatusCodec.write(withWatchRestarts),
                         "writing watch_restarts on a workspace scope is refused"));
     }
 

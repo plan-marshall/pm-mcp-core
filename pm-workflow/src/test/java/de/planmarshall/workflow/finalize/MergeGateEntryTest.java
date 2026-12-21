@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -255,7 +256,7 @@ class MergeGateEntryTest {
                 .build(), silentRetry(), log);
 
         assertAll("gate-entry retarget",
-                () -> assertTrue(decision.retarget() != null, "the decision carries the retarget"),
+                () -> assertNotNull(decision.retarget(), "the decision carries the retarget"),
                 () -> assertEquals("release", decision.retarget().newBaseBranch(),
                         "the observed base becomes the plan base"),
                 () -> assertEquals(BASE_HEAD, decision.retarget().mainSha(), "main_sha is re-stamped"));

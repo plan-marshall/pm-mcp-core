@@ -48,11 +48,11 @@ public interface WaitSlicePort {
 
     /** @return a port that ignores every call */
     static WaitSlicePort noop() {
-        return NOOP;
+        return SILENT_PORT;
     }
 
     /** The port that records no slice; a caller threads its own port where slices are recorded. */
-    WaitSlicePort NOOP = new WaitSlicePort() {
+    WaitSlicePort SILENT_PORT = new WaitSlicePort() {
         @Override
         public void open(String sliceId, WaitReason reason, Instant startedAt) {
             Objects.requireNonNull(sliceId, "sliceId");

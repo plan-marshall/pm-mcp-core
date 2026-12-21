@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -65,7 +66,7 @@ class MergeRefusalRoutingTest {
                     () -> assertEquals(refusalClass.wireName(), MergeRefusalClass.fromWireName(refusalClass.wireName())
                             .orElseThrow().wireName(), "the wire name round-trips"),
                     () -> assertFalse(decision.targetState().isBlank(), "the class routes to a state"),
-                    () -> assertTrue(decision.outcome() != null, "the class yields an outcome"));
+                    () -> assertNotNull(decision.outcome(), "the class yields an outcome"));
         }
     }
 

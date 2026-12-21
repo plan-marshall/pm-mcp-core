@@ -103,19 +103,19 @@ public class MergeRefusalRouting {
         /** A first checks-pending refusal enters the evidence wait without charging a budget. */
         EVIDENCE_WAIT("checks_pending"),
         /** The pull request was closed after the plan began. */
-        PR_CLOSED("pr_closed"),
+        PR_CLOSED(PR_CLOSED_CAUSE),
         /** The pull request merged without the plan's head. */
         PR_MERGED_UNLANDED("pr_merged_unlanded"),
         /** The pull request merged with the plan's head. */
-        PR_MERGED("pr_merged"),
+        PR_MERGED(PR_MERGED_CAUSE),
         /** A red check carried only a non-blocking finding, now blocking. */
         CI_FAILED("ci_failed"),
         /** A non-waivable refusal of the provider's protection rules. */
-        PROVIDER_REFUSED("provider_refused"),
+        PROVIDER_REFUSED(PROVIDER_REFUSED_CAUSE),
         /** The server-rule retry budget is spent. */
         RETRY_SPENT("retry_spent"),
         /** The plan has no commit beyond the base and ends returned. */
-        RETURNED("returned");
+        RETURNED(RETURNED_END);
 
         private final String wireName;
 

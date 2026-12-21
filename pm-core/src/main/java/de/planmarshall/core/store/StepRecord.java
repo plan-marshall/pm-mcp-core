@@ -46,7 +46,7 @@ public record StepRecord(Outcome outcome, @Nullable String headAtCompletion, @Nu
 @Nullable SkipBasis skipBasis, @Nullable String assuranceVerdict, List<Firing> firings) {
 
     static final Pattern HEAD = CommitIdFormat.FULL_COMMIT_ID;
-    static final Pattern WAIVER_REF = Pattern.compile("^W-[0-9]+$");
+    static final Pattern WAIVER_REF = Pattern.compile("^W-\\d+$");
     static final Set<String> LANDING_DELIVERIES = Set.of("verified", "incomplete", "failed", "pending");
     static final Set<String> ASSURANCE_VERDICTS = Set.of("checked", "degraded", "not_reached", "never_performed",
             "attempted_over_empty_scope");

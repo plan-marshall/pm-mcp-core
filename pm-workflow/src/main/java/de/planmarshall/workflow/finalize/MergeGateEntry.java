@@ -73,12 +73,16 @@ public class MergeGateEntry {
     /** The gap cause of a pull request merged without the plan's head. */
     public static final String PR_MERGED_CAUSE = "pr_merged";
 
+    private static final String PLAN_ID = "planId";
+    private static final String OBSERVATION = "observation";
+    private static final String STEPPED_OUT = "stepped_out";
+
     /** The closed outcomes of the gate entry. */
     public enum Outcome {
         /** The observed pull request is closed: hand back with {@code pr_closed}. */
-        PR_CLOSED("pr_closed"),
+        PR_CLOSED(PR_CLOSED_CAUSE),
         /** The observed pull request merged the plan's head. */
-        PR_MERGED("pr_merged"),
+        PR_MERGED(PR_MERGED_CAUSE),
         /** The observed pull request merged without the plan's head. */
         PR_MERGED_UNLANDED("pr_merged_unlanded"),
         /** The sanity check must run before the landing. */
@@ -88,7 +92,7 @@ public class MergeGateEntry {
         /** The sanity re-check committed and moved the head. */
         SANITY_PASSED_COMMITTED("passed_committed"),
         /** The sanity re-check stepped out. */
-        SANITY_STEPPED_OUT("stepped_out"),
+        SANITY_STEPPED_OUT(STEPPED_OUT),
         /** A lower-order step is unmet. */
         INCOMPLETE("incomplete"),
         /** The project has no push remote. */
@@ -115,7 +119,7 @@ public class MergeGateEntry {
         /** The sanity check committed and moved the head. */
         PASSED_COMMITTED("passed_committed"),
         /** The sanity check stepped out. */
-        STEPPED_OUT("stepped_out");
+        STEPPED_OUT(MergeGateEntry.STEPPED_OUT);
 
         private final String wireName;
 
@@ -176,10 +180,10 @@ public class MergeGateEntry {
          * @throws NullPointerException if a required component is null
          */
         public Input {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID);
             Objects.requireNonNull(planBaseBranch, "planBaseBranch");
             Objects.requireNonNull(headSha, "headSha");
-            Objects.requireNonNull(observation, "observation");
+            Objects.requireNonNull(observation, OBSERVATION);
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
             Objects.requireNonNull(steps, "steps");
             Objects.requireNonNull(records, "records");
@@ -203,7 +207,7 @@ public class MergeGateEntry {
          * @throws NullPointerException if a required component is {@code null}
          */
         public Retarget {
-            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(planId, PLAN_ID);
             Objects.requireNonNull(oldBaseBranch, "oldBaseBranch");
             Objects.requireNonNull(newBaseBranch, "newBaseBranch");
         }
@@ -252,7 +256,7 @@ public class MergeGateEntry {
         Objects.requireNonNull(decisionLog, "decisionLog");
         var observation = input.observation();
         if (observation.state() == PullRequestObservation.State.CLOSED) {
-            return handBack(Outcome.PR_CLOSED, "finalize.hand-back", PR_CLOSED_CAUSE, null, null, List.of());
+            return handBack(Outcome.PR_CLOSED, HAND_BACK, PR_CLOSED_CAUSE, null, null, List.of());
         }
         if (observation.state() == PullRequestObservation.State.MERGED) {
             var mergedHead = observation.mergedHeadSha() != null ? observation.mergedHeadSha()
@@ -300,7 +304,7 @@ public class MergeGateEntry {
             case PASSED_COMMITTED -> new Decision(Outcome.SANITY_PASSED_COMMITTED, NEXT_STEP, retarget,
                     retransmittedCopy, List.of(), null, null);
             case STEPPED_OUT -> new Decision(Outcome.SANITY_STEPPED_OUT, HAND_BACK, retarget, retransmittedCopy,
-                    List.of(), "stepped_out", null);
+                    List.of(), STEPPED_OUT, null);
         };
     }
 
@@ -317,9 +321,9 @@ public class MergeGateEntry {
      */
     public static Adoption adopt(String planId, String planBaseBranch, PullRequestObservation observation,
             @Nullable String observedBaseHead, DecisionLogPort decisionLog) {
-        Objects.requireNonNull(planId, "planId");
+        Objects.requireNonNull(planId, PLAN_ID);
         Objects.requireNonNull(planBaseBranch, "planBaseBranch");
-        Objects.requireNonNull(observation, "observation");
+        Objects.requireNonNull(observation, OBSERVATION);
         Objects.requireNonNull(decisionLog, "decisionLog");
         if (!observation.retargetedFrom(planBaseBranch)) {
             return new Adoption(false, planBaseBranch, planBaseBranch, observedBaseHead, observation.headSha());
@@ -360,7 +364,7 @@ public class MergeGateEntry {
      * @return {@code finalize.merge-gate} when the pull request is merged, otherwise {@code finalize.next-step}
      */
     public static String openPrRoute(PullRequestObservation observation) {
-        Objects.requireNonNull(observation, "observation");
+        Objects.requireNonNull(observation, OBSERVATION);
         return observation.state() == PullRequestObservation.State.MERGED ? STATE_ID : NEXT_STEP;
     }
 

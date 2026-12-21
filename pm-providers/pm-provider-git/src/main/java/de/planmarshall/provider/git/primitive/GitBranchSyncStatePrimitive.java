@@ -67,6 +67,10 @@ public final class GitBranchSyncStatePrimitive
     /** The remote head commit of the classification in the result facts, when the remote branch exists. */
     public static final String REMOTE_FACT = "remote_sha";
 
+    private static final String REF_HEADS = "refs/heads/";
+    private static final String REF_REMOTES = "refs/remotes/";
+    private static final String GIT_OUTCOME_FACT = "git_outcome";
+
     private final GitOperations git;
 
     /**
@@ -104,22 +108,22 @@ public final class GitBranchSyncStatePrimitive
         var remote = parameters.remote();
         var branch = parameters.branchName();
         var fetched = git.fetch(new RemoteInput(root, remote,
-                List.of("refs/heads/" + branch + ":refs/remotes/" + remote + "/" + branch), null));
+                List.of(REF_HEADS + branch + ":" + REF_REMOTES + remote + "/" + branch), null));
         if (fetched.outcome() != GitOutcome.OK) {
-            return failed(Reason.FETCH_FAILED, Map.of("git_outcome", fetched.outcome().name()));
+            return failed(Reason.FETCH_FAILED, Map.of(GIT_OUTCOME_FACT, fetched.outcome().name()));
         }
-        var local = headOf(root, "refs/heads/" + branch);
+        var local = headOf(root, REF_HEADS + branch);
         if (local.isEmpty()) {
-            return failed(Reason.RESOLVE_FAILED, Map.of("revision", "refs/heads/" + branch));
+            return failed(Reason.RESOLVE_FAILED, Map.of("revision", REF_HEADS + branch));
         }
         if (parameters.branchPushedAtSha() == null) {
             return state(Outcome.NEVER_PUSHED, local.get(), null);
         }
-        var remoteHead = headOf(root, "refs/remotes/" + remote + "/" + branch);
+        var remoteHead = headOf(root, REF_REMOTES + remote + "/" + branch);
         if (remoteHead.isEmpty()) {
-            return parameters.landedEvidence()
-                    ? state(Outcome.REMOTE_ABSENT_LANDED, local.get(), null)
-                    : state(Outcome.REMOTE_ABSENT_UNVERIFIED, local.get(), null);
+            var outcome = parameters.landedEvidence() ? Outcome.REMOTE_ABSENT_LANDED
+                    : Outcome.REMOTE_ABSENT_UNVERIFIED;
+            return state(outcome, local.get(), null);
         }
         if (local.get().equals(remoteHead.get())) {
             return state(Outcome.SYNCED, local.get(), remoteHead.get());
@@ -129,7 +133,7 @@ public final class GitBranchSyncStatePrimitive
             if (base.outcome() == GitOutcome.CONFLICT) {
                 return state(Outcome.DIVERGED, local.get(), remoteHead.get());
             }
-            return failed(Reason.MERGE_BASE_FAILED, Map.of("git_outcome", base.outcome().name()));
+            return failed(Reason.MERGE_BASE_FAILED, Map.of(GIT_OUTCOME_FACT, base.outcome().name()));
         }
         var mergeBase = base.value();
         if (Objects.equals(mergeBase, remoteHead.get())) {

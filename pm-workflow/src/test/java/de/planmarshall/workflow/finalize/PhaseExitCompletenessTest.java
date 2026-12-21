@@ -295,9 +295,9 @@ class PhaseExitCompletenessTest {
         var current = head();
         var decision = new VerdictCurrencyEvaluator(path -> false).evaluate(step, recorded, current, false,
                 Set.of("src/A.java"), RealizedFootprint.unresolvable());
-        var record = PhaseExitCompleteness.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
+        var stepRecord = PhaseExitCompleteness.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of());
 
-        var written = PhaseExitCompleteness.recordCurrencyDecision(record, decision);
+        var written = PhaseExitCompleteness.recordCurrencyDecision(stepRecord, decision);
 
         assertAll("Skip basis written from a decision",
                 () -> assertEquals(decision.skipBasis().toPersisted(), written.skipBasis(),

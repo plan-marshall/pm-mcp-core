@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -96,12 +97,13 @@ class StepRecordSchemaParityTest {
     void patternsAndBoundsParity() {
         var headPattern = String.valueOf(SchemaResource.object(STEP_PROPERTIES.get("head_at_completion"))
                 .get("pattern"));
-        var waiverPattern = String.valueOf(SchemaResource.object(STEP_PROPERTIES.get("waiver_ref")).get("pattern"));
+        var waiverPattern = concise(String.valueOf(SchemaResource.object(STEP_PROPERTIES.get("waiver_ref"))
+                .get("pattern")));
         var jobPattern = String.valueOf(SchemaResource.object(FIRING_PROPERTIES.get("job_id")).get("pattern"));
         var taskPattern = String.valueOf(SchemaResource.object(
                 SchemaResource.object(FIRING_PROPERTIES.get("queue_task_ids")).get("items")).get("pattern"));
-        var proposalPattern = String.valueOf(SchemaResource.object(PROPOSAL_PROPERTIES.get("proposal_id"))
-                .get("pattern"));
+        var proposalPattern = concise(String.valueOf(SchemaResource.object(PROPOSAL_PROPERTIES.get("proposal_id"))
+                .get("pattern")));
 
         assertAll("patterns and bounds",
                 () -> assertEquals(headPattern, CommitIdFormat.FULL_COMMIT_ID.pattern(),
@@ -131,7 +133,12 @@ class StepRecordSchemaParityTest {
 
     private static List<String> nonNullEnum(Object property) {
         var values = SchemaResource.array(SchemaResource.object(property).get("enum"));
-        return values.stream().filter(value -> value != null).map(String::valueOf).toList();
+        return values.stream().filter(Objects::nonNull).map(String::valueOf).toList();
+    }
+
+    /** The schema spells the digit class {@code [0-9]}; the code writes the equivalent {@code \d}. */
+    private static String concise(String pattern) {
+        return pattern.replace("[0-9]", "\\d");
     }
 
     private static List<String> sorted(Collection<String> values) {

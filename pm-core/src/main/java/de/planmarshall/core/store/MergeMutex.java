@@ -58,6 +58,12 @@ public final class MergeMutex {
     /** The name of the document below the machine state directory. */
     public static final String FILE_NAME = "merge-queue.json";
 
+    private static final String OWNER = "owner";
+    private static final String NOW = "now";
+    private static final String LEASE_BUDGET = "leaseBudget";
+    private static final String REPOSITORY_KEY = "repositoryKey";
+    private static final String PLAN_LIVE = "planLive";
+
     private final AtomicStoreFile storeFile;
     private final LockManager lockManager;
     private final WaitSlicePort waitSlices;
@@ -78,7 +84,7 @@ public final class MergeMutex {
          * @throws NullPointerException if a component is {@code null}
          */
         public Holder {
-            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(owner, OWNER);
             Objects.requireNonNull(acquiredAt, "acquired_at");
             Objects.requireNonNull(heartbeatAt, "heartbeat_at");
             Objects.requireNonNull(leaseExpiresAt, "lease_expires_at");
@@ -99,7 +105,7 @@ public final class MergeMutex {
          * @throws NullPointerException if a component is {@code null}
          */
         public Waiting {
-            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(owner, OWNER);
             Objects.requireNonNull(enqueuedAt, "enqueued_at");
         }
     }
@@ -282,11 +288,11 @@ public final class MergeMutex {
      */
     public Admission request(String repositoryKey, LeaseOwner owner, Instant now, Duration leaseBudget,
             Predicate<LeaseOwner> planLive) {
-        Objects.requireNonNull(repositoryKey, "repositoryKey");
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(now, "now");
-        Objects.requireNonNull(leaseBudget, "leaseBudget");
-        Objects.requireNonNull(planLive, "planLive");
+        Objects.requireNonNull(repositoryKey, REPOSITORY_KEY);
+        Objects.requireNonNull(owner, OWNER);
+        Objects.requireNonNull(now, NOW);
+        Objects.requireNonNull(leaseBudget, LEASE_BUDGET);
+        Objects.requireNonNull(planLive, PLAN_LIVE);
         if (repositoryKey.isBlank()) {
             throw new IllegalArgumentException("repositoryKey must not be blank");
         }
@@ -299,46 +305,66 @@ public final class MergeMutex {
             var queue = before.repositories().getOrDefault(repositoryKey, RepositoryQueue.empty());
             var holder = queue.holder();
             var waiting = new ArrayList<>(queue.waiting());
-            var reclaimedOwner = false;
-            if (holder != null && (!planLive.test(holder.owner()) || !holder.leaseExpiresAt().isAfter(now))) {
-                var deadOwner = holder.owner();
-                waiting.removeIf(entry -> sameScope(entry.owner(), deadOwner));
+            var reclaimedOwner = reclaim(holder, waiting, now, planLive);
+            if (reclaimedOwner) {
                 holder = null;
-                reclaimedOwner = true;
             }
             if (holder != null && sameScope(holder.owner(), owner)) {
-                var refreshed = Hub.refresh(holder, owner, now, leaseBudget);
-                var changed = new RepositoryQueue(refreshed, waiting);
-                write(transaction, before, repositoryKey, changed);
-                return new Admission(AdmissionOutcome.GRANTED, refreshed, positionOf(waiting, owner));
+                return reentrant(transaction, before, repositoryKey, holder, waiting, owner, now, leaseBudget);
             }
-            var index = indexOf(waiting, owner);
-            var opened = false;
-            if (index < 0) {
-                waiting.add(new Waiting(owner, now));
-                index = waiting.size() - 1;
-                opened = true;
-            }
-            if (holder == null && index == 0) {
-                var entry = waiting.get(0);
-                var granted = new Holder(owner, now, now, now.plus(leaseBudget));
-                var changed = new RepositoryQueue(granted, waiting);
-                write(transaction, before, repositoryKey, changed);
-                if (opened) {
-                    waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
-                }
-                waitSlices.close(sliceId(repositoryKey, entry), now);
-                return new Admission(AdmissionOutcome.GRANTED, granted, 1);
-            }
-            if (opened || reclaimedOwner) {
-                write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
-            }
-            if (opened) {
-                var entry = waiting.get(index);
-                waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
-            }
-            return new Admission(AdmissionOutcome.WAITING, holder, index + 1);
+            return admit(transaction, before, repositoryKey, holder, waiting, owner, now, leaseBudget, reclaimedOwner);
         }
+    }
+
+    private static boolean reclaim(@Nullable Holder holder, List<Waiting> waiting, Instant now,
+            Predicate<LeaseOwner> planLive) {
+        if (holder == null || (planLive.test(holder.owner()) && holder.leaseExpiresAt().isAfter(now))) {
+            return false;
+        }
+        var deadOwner = holder.owner();
+        waiting.removeIf(entry -> sameScope(entry.owner(), deadOwner));
+        return true;
+    }
+
+    private Admission reentrant(LockTransaction transaction, Document before, String repositoryKey, Holder holder,
+            List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget) {
+        var refreshed = Hub.refresh(holder, now, leaseBudget);
+        write(transaction, before, repositoryKey, new RepositoryQueue(refreshed, waiting));
+        return new Admission(AdmissionOutcome.GRANTED, refreshed, positionOf(waiting, owner));
+    }
+
+    private Admission admit(LockTransaction transaction, Document before, String repositoryKey,
+            @Nullable Holder holder, List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget,
+            boolean reclaimedOwner) {
+        var index = indexOf(waiting, owner);
+        var opened = index < 0;
+        if (opened) {
+            waiting.add(new Waiting(owner, now));
+            index = waiting.size() - 1;
+        }
+        if (holder == null && index == 0) {
+            return grant(transaction, before, repositoryKey, waiting, owner, now, leaseBudget, opened);
+        }
+        if (opened || reclaimedOwner) {
+            write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
+        }
+        if (opened) {
+            var entry = waiting.get(index);
+            waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
+        }
+        return new Admission(AdmissionOutcome.WAITING, holder, index + 1);
+    }
+
+    private Admission grant(LockTransaction transaction, Document before, String repositoryKey,
+            List<Waiting> waiting, LeaseOwner owner, Instant now, Duration leaseBudget, boolean opened) {
+        var entry = waiting.get(0);
+        var granted = new Holder(owner, now, now, now.plus(leaseBudget));
+        write(transaction, before, repositoryKey, new RepositoryQueue(granted, waiting));
+        if (opened) {
+            waitSlices.open(sliceId(repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
+        }
+        waitSlices.close(sliceId(repositoryKey, entry), now);
+        return new Admission(AdmissionOutcome.GRANTED, granted, 1);
     }
 
     /**
@@ -380,9 +406,9 @@ public final class MergeMutex {
     }
 
     private boolean release(String repositoryKey, LeaseOwner owner, Instant now, boolean pop) {
-        Objects.requireNonNull(repositoryKey, "repositoryKey");
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(repositoryKey, REPOSITORY_KEY);
+        Objects.requireNonNull(owner, OWNER);
+        Objects.requireNonNull(now, NOW);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
@@ -417,10 +443,10 @@ public final class MergeMutex {
      * @return the refreshed holder lease; empty when the plan holds no usable slot
      */
     public Optional<Holder> heartbeat(String repositoryKey, LeaseOwner owner, Instant now, Duration leaseBudget) {
-        Objects.requireNonNull(repositoryKey, "repositoryKey");
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(now, "now");
-        Objects.requireNonNull(leaseBudget, "leaseBudget");
+        Objects.requireNonNull(repositoryKey, REPOSITORY_KEY);
+        Objects.requireNonNull(owner, OWNER);
+        Objects.requireNonNull(now, NOW);
+        Objects.requireNonNull(leaseBudget, LEASE_BUDGET);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
@@ -428,7 +454,7 @@ public final class MergeMutex {
             if (queue == null || queue.holder() == null || !sameScope(queue.holder().owner(), owner)) {
                 return Optional.empty();
             }
-            var refreshed = Hub.refresh(queue.holder(), owner, now, leaseBudget);
+            var refreshed = Hub.refresh(queue.holder(), now, leaseBudget);
             write(transaction, before, repositoryKey, new RepositoryQueue(refreshed, queue.waiting()));
             return Optional.of(refreshed);
         }
@@ -446,10 +472,10 @@ public final class MergeMutex {
      * @return the recorded interruption
      */
     public Interruption interrupt(String repositoryKey, LeaseOwner owner, Fate fate, Instant now) {
-        Objects.requireNonNull(repositoryKey, "repositoryKey");
-        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(repositoryKey, REPOSITORY_KEY);
+        Objects.requireNonNull(owner, OWNER);
         Objects.requireNonNull(fate, "fate");
-        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(now, NOW);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
@@ -488,7 +514,7 @@ public final class MergeMutex {
      * @return the queue of that repository, as the snapshot reads it
      */
     public RepositoryQueue snapshot(String repositoryKey) {
-        Objects.requireNonNull(repositoryKey, "repositoryKey");
+        Objects.requireNonNull(repositoryKey, REPOSITORY_KEY);
         return snapshot().repositories().getOrDefault(repositoryKey, RepositoryQueue.empty());
     }
 
@@ -537,7 +563,7 @@ public final class MergeMutex {
         private Hub() {
         }
 
-        static Holder refresh(Holder current, LeaseOwner owner, Instant now, Duration leaseBudget) {
+        static Holder refresh(Holder current, Instant now, Duration leaseBudget) {
             return new Holder(current.owner(), current.acquiredAt(), now, now.plus(leaseBudget));
         }
     }

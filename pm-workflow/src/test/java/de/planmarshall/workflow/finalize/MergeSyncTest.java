@@ -42,7 +42,6 @@ class MergeSyncTest {
     private static final String HEAD = "a".repeat(40);
     private static final String REMOTE = "b".repeat(40);
     private static final String LAST = "c".repeat(40);
-    private static final String BASE = "d".repeat(40);
 
     @Test
     @DisplayName("every probe state maps to its push decision")

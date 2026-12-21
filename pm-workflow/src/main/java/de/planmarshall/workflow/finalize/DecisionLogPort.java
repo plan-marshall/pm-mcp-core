@@ -51,7 +51,7 @@ public interface DecisionLogPort {
     /**
      * Appends one base-retarget record to the decision log.
      *
-     * @param record the record naming both bases
+     * @param entry the record naming both bases
      */
-    void appendBaseRetarget(BaseRetarget record);
+    void appendBaseRetarget(BaseRetarget entry);
 }
