@@ -127,25 +127,23 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
-        @DisplayName("a template key list is read in a stable order")
+        @DisplayName("template keys stay sorted when the recorded map is a HashMap, catching a TreeMap removal")
         void templateKeysAreReadInStableOrder() {
-            var canonical = new LinkedHashMap<String, Argv>();
-            canonical.put("z-verb", Argv.of("z"));
-            canonical.put("a-verb", Argv.of("a"));
-            canonical.put("m-verb", Argv.of("m"));
-            var discovery = new LinkedHashMap<String, Argv>();
-            discovery.put("z-template", Argv.of("z"));
-            discovery.put("a-template", Argv.of("a"));
-            discovery.put("m-template", Argv.of("m"));
+            var canonical = new java.util.HashMap<String, Argv>();
+            var discovery = new java.util.HashMap<String, Argv>();
+            for (var index = 0; index < 12; index++) {
+                canonical.put("verb-%02d".formatted(11 - index), Argv.of("v"));
+                discovery.put("template-%02d".formatted(11 - index), Argv.of("t"));
+            }
             var buildSystem = BuildSystemRecord.builder().buildSystemId("maven").servedDomain("maven")
                     .classifyGlobs(List.of()).wrappers(List.of()).canonicalTemplates(canonical)
                     .discoveryTemplates(discovery).discovery("maven").logParser("maven").enabled(true).build();
 
             assertAll(
-                    () -> assertEquals(List.of("a-verb", "m-verb", "z-verb"),
+                    () -> assertEquals(canonical.keySet().stream().sorted().toList(),
                             List.copyOf(buildSystem.canonicalTemplates().keySet()),
                             "Canonical templates are in sorted key order"),
-                    () -> assertEquals(List.of("a-template", "m-template", "z-template"),
+                    () -> assertEquals(discovery.keySet().stream().sorted().toList(),
                             List.copyOf(buildSystem.discoveryTemplates().keySet()),
                             "Discovery templates are in sorted key order"));
         }
@@ -166,15 +164,30 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
-        @DisplayName("the canonical verbs are the effective configuration build verbs")
-        void canonicalVerbsAreTheConfigurationBuildVerbs() {
-            var key = EffectiveConfigKeys.find("workflow.plan.phase-5-execute.per_deliverable_verbs")
-                    .orElseThrow();
-            var list = (ConfigValueDomain.ListOf) key.domain();
-            var verbs = Set.copyOf(((ConfigValueDomain.Enumeration) list.element()).values());
+        @DisplayName("the canonical verbs are the specification's canonical build verb list read by path")
+        void canonicalVerbsAreTheSpecificationList() throws Exception {
+            var verbs = new java.util.TreeSet<String>();
+            var state = 0;
+            for (var line : java.nio.file.Files.readAllLines(
+                    java.nio.file.Path.of("../doc/specification/job-runtime/02-confinement-and-environment.adoc"))) {
+                if (state == 0 && line.contains("[#canonical-build-verbs]")) {
+                    state = 1;
+                } else if (state == 1 && line.strip().equals("|===")) {
+                    state = 2;
+                } else if (state == 2 && line.startsWith("|`")) {
+                    var end = line.indexOf('`', 2);
+                    if (end > 2) {
+                        verbs.add(line.substring(2, end));
+                    }
+                } else if (state == 2 && line.strip().equals("|===")) {
+                    break;
+                }
+            }
 
-            assertEquals(BuildSystemRecordValidator.CANONICAL_VERBS, verbs,
-                    "The canonical verbs are the configuration's build verbs");
+            assertAll(
+                    () -> assertFalse(verbs.isEmpty(), "The specification's verb table was read"),
+                    () -> assertEquals(verbs, new java.util.TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
+                            "The canonical verbs are the specification's list"));
         }
     }
 

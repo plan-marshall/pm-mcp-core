@@ -560,7 +560,7 @@ class DomainDescriptorValidatorTest {
         var document = """
                 {
                   "format_version": 1,
-                  "domain_id": "catalogue-demo",
+                  "domain_id": "java",
                   "display_name": "Catalogue demo",
                   "enabled": false,
                   "provides_file_globs": ["**/*.demo"],
@@ -584,7 +584,7 @@ class DomainDescriptorValidatorTest {
                 }
                 """;
 
-        var descriptor = validate(document, "catalogue-demo.json");
+        var descriptor = validate(document, "java.json");
 
         assertAll(
                 () -> assertFalse(descriptor.active(), "The descriptor is reported switched off"),
@@ -911,6 +911,34 @@ class DomainDescriptorValidatorTest {
         var catalogue = DomainCatalog.of(List.of(disabled));
 
         assertTrue(catalogue.domains().isEmpty(), "The disabled descriptor is not in the catalogue");
+    }
+
+    @Test
+    @DisplayName("an orphan kit.skills entry whose short name another domain lists is refused")
+    void orphanKitSkillSharingAnotherDomainsShortNameRefused() {
+        var listed = mutated(JAVA, "\"defaults\": [\"skill://pm/domain/java/java-core\"]",
+                "\"defaults\": [\"skill://pm/domain/java/java-core\", \"skill://pm/domain/full/core\"]");
+        var document = listed.replace("\"java-cdi\": {\"technology\": \"java-cdi\"}",
+                "\"java-cdi\": {\"technology\": \"java-cdi\"}, \"core\": {\"technology\": \"java-cdi\"}");
+
+        var refusal = refused(document, "java.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The orphan kit skill record of another domain is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("core"),
+                        "The refusal names the orphan kit skill record"));
+    }
+
+    @Test
+    @DisplayName("an enabled child of a disabled additive parent is switched off with it")
+    void childOfDisabledParentIsSwitchedOff() {
+        var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
+        var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
+
+        var catalogue = DomainCatalog.of(List.of(disabledParent, child));
+
+        assertTrue(catalogue.domains().isEmpty(), "The child is switched off with its disabled parent");
     }
 
     @Test

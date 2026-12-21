@@ -50,13 +50,32 @@ public final class DomainCatalog {
      * @throws IllegalArgumentException if two descriptors share an id, a parent is not held, or the parents cycle
      */
     public static DomainCatalog of(Iterable<DomainDescriptor> descriptors) {
-        var byId = new TreeMap<String, DeclarativeDomainAxisA>();
+        var omitted = new LinkedHashSet<String>();
+        var active = new ArrayList<DomainDescriptor>();
         for (var descriptor : descriptors) {
             var checked = Objects.requireNonNull(descriptor, "descriptor");
-            if (!checked.active()) {
-                continue;
+            if (checked.active()) {
+                active.add(checked);
+            } else {
+                omitted.add(checked.domainId());
             }
-            var axis = new DeclarativeDomainAxisA(checked);
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (var iterator = active.iterator(); iterator.hasNext();) {
+                var descriptor = iterator.next();
+                var parent = descriptor.parentDomain().orElse(null);
+                if (parent != null && omitted.contains(parent)) {
+                    omitted.add(descriptor.domainId());
+                    iterator.remove();
+                    changed = true;
+                }
+            }
+        }
+        var byId = new TreeMap<String, DeclarativeDomainAxisA>();
+        for (var descriptor : active) {
+            var axis = new DeclarativeDomainAxisA(descriptor);
             if (byId.put(axis.domainId(), axis) != null) {
                 throw new IllegalArgumentException("The domain id occurs twice: " + axis.domainId());
             }

@@ -1392,6 +1392,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The end-to-end scenario matrix (hold after acknowledgement, resume in a new generation, each fallback reason, missing acknowledgement, token budget while holding, restart with a suspended task, hold outside the budget) cannot be built in this repository because `pm-workflow` and `pm-runtime` may not depend on each other and the `tests` jars are the assembly's. The assembly starts the resumed generation from the stored session and its transport calls `TaskProtocol.checkResume`, `TaskProtocol.restartSweep`, `TaskProtocol.resumeUnacknowledged` and `QuestionContinuation.afterBudget`; no production caller of the gate, the sweep, `resumeUnacknowledged` or `afterBudget` exists in this repository.
 |`plan-marshall-mcp` (the assembly; `pm-mcp-server`)
 |none
+
+|The language-server ids handed to the domain descriptor validator
+|PLAN-AR-26 deliverable 2(c)
+|The language-server catalogue lives in `pm-runtime` (`LanguageServerRecords`) and cannot be read from `pm-core` tests; the assembly `plan-marshall-mcp` holds the `language_servers` ids it passes to `DomainDescriptorRegistries.compiled(skills, languageServers)` and is the side that ties them to the shipped catalogue.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`
