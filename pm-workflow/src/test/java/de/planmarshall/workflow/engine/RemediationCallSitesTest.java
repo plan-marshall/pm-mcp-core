@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -84,7 +86,7 @@ class RemediationCallSitesTest {
 
         assertAll("the call-state table",
                 () -> assertEquals(expected.keySet(), RemediationCallSites.callSites().stream()
-                        .map(RemediationCallSites.CallSite::callSite).collect(java.util.stream.Collectors.toSet()),
+                                .map(RemediationCallSites.CallSite::callSite).collect(Collectors.toSet()),
                         "every call state of the table is declared"),
                 () -> RemediationCallSites.callSites().forEach(site -> {
                     assertEquals(expected.get(site.callSite()).get(0), site.defaultRetryBudget(),

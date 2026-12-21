@@ -17,6 +17,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.CallValue;
@@ -31,7 +34,6 @@ import de.planmarshall.workflow.engine.RemediationAction;
 import de.planmarshall.workflow.engine.RemediationOutcome;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
-import lombok.experimental.UtilityClass;
 
 /**
  * The invariants of the remediation units and their call sites, {@code INV-REM-1} to {@code INV-REM-7} (PM-IMPL-5,
@@ -234,8 +236,8 @@ final class RemediationInvariants {
         var expectedClass = outcome != null ? TERMINALS.get(outcome.id()) : null;
         var admitted = outcome == null ? Optional.<Boolean>empty()
                 : RemediationOutcome.fromWireName(outcome.id())
-                        .flatMap(value -> RemediationOutcome.admittedBy(unitId)
-                                .map(values -> values.contains(value)));
+                .flatMap(value -> RemediationOutcome.admittedBy(unitId)
+                        .map(values -> values.contains(value)));
         if (outcome == null || expectedClass == null || expectedClass != outcome.outcomeClass()) {
             context.reportState(id, state, "the terminal '%s' of '%s' is none of resolved, waived, exhausted and"
                     .formatted(state.id(), unitId) + " fix_requested with its class");

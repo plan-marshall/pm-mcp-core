@@ -21,6 +21,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.BooleanNode;
@@ -29,7 +32,6 @@ import de.planmarshall.workflow.plan.HeaderJson.NumberNode;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
 import de.planmarshall.workflow.plan.HeaderJson.StringNode;
 import de.planmarshall.workflow.verify.CompiledInvariants;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The composition rule file (PM-IMPL-5, PM-EXT-7): the declarative rules that map a plan fact or an effective

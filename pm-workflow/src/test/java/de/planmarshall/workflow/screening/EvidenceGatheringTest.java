@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -126,14 +127,12 @@ class EvidenceGatheringTest {
                 () -> assertEquals("evidence_missing", gathered.envelopes().getFirst().kind(),
                         "missing evidence carries its kind"),
                 () -> assertEquals("inline", gathered.envelopes().get(1).kind(), "the finding kind is kept"),
-                () -> assertEquals(true, gathered.envelopes().get(1).waivable(),
-                        "a non-security review finding is waivable"));
+                () -> assertTrue(gathered.envelopes().get(1).waivable(), "a non-security review finding is waivable"));
 
         var security = EvidenceGathering.gatherReview(GATHER_STATE, null, RECORDED_AT,
                 ReviewInput.builder().reviewer("coderabbit").findings(List.of(ReviewFinding.builder().id("F-2")
                         .kind("inline").author("reviewer").text("security finding").security(true).build())).build());
-        assertEquals(false, security.envelopes().getFirst().waivable(),
-                "a security review finding is never waivable");
+        assertFalse(security.envelopes().getFirst().waivable(), "a security review finding is never waivable");
     }
 
     @Test
@@ -153,10 +152,8 @@ class EvidenceGatheringTest {
                 () -> assertEquals(FailureClass.MERGE_CONFLICT, gathered.envelopes().getFirst().failureClass(),
                         "the envelope is of class merge_conflict"),
                 () -> assertEquals("C.java", gathered.envelopes().getFirst().file(), "the conflicted path is file"),
-                () -> assertEquals(true, gathered.envelopes().getFirst().message().contains("base commit abc"),
-                        "the base commit that touched the path reaches the envelope"),
-                () -> assertEquals(false, gathered.envelopes().getFirst().waivable(),
-                        "a merge conflict is never waivable"));
+                () -> assertTrue(gathered.envelopes().getFirst().message().contains("base commit abc"), "the base commit that touched the path reaches the envelope"),
+                () -> assertFalse(gathered.envelopes().getFirst().waivable(), "a merge conflict is never waivable"));
 
         var clean = EvidenceGathering.gatherMergeConflict(GATHER_STATE, null, RECORDED_AT,
                 MergeConflictInput.builder().baseSha("base").remoteSha("remote").rebaseClean(true).conflicts(List.of())
@@ -251,7 +248,7 @@ class EvidenceGatheringTest {
                 () -> assertEquals(2, screened.size(), "both items are screened"),
                 () -> assertFalse(screened.getFirst().withheld(), "the clean item is delivered"),
                 () -> assertTrue(screened.get(1).withheld(), "the suspicious item is withheld"),
-                () -> assertEquals(Verdict.CLEAN.wireName(), "clean", "the clean wire name is contract"));
+                () -> assertEquals("clean", Verdict.CLEAN.wireName(), "the clean wire name is contract"));
     }
 
     @Test

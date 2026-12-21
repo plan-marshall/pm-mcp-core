@@ -9,15 +9,18 @@
  */
 package de.planmarshall.workflow.engine;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.PolicyCounter;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The accounting of loop-backs and remediation budgets in the status of a plan (PM-WF-7: every budget is persisted and
@@ -235,7 +238,7 @@ public final class LoopBackBudget {
     private static WorkflowStatus.PolicyCounter chargeFix(WorkflowStatus.PolicyCounter counter, List<String> findings,
             @Nullable String fixCommit) {
         var round = counter.fixUsed() + 1;
-        var rounds = new java.util.ArrayList<>(counter.rounds());
+        var rounds = new ArrayList<>(counter.rounds());
         rounds.add(new WorkflowStatus.RoundRecord(round, findings, fixCommit));
         return WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed())
                 .fixUsed(round).renewedFrom(counter.renewedFrom()).lastRetry(counter.lastRetry())

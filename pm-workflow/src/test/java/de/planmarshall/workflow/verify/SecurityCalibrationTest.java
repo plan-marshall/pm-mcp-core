@@ -89,7 +89,7 @@ class SecurityCalibrationTest {
             List<PlanBuildJob> jobs, boolean bound) {
         var rounds = bound
                 ? List.of(new WorkflowStatus.RoundRecord(1, List.of(finding.findingId()),
-                        "0123456789abcdef0123456789abcdef01234567"))
+                "0123456789abcdef0123456789abcdef01234567"))
                 : List.<WorkflowStatus.RoundRecord>of();
         return SecurityCalibration.calibrate(finding, caps, jobs, rounds);
     }

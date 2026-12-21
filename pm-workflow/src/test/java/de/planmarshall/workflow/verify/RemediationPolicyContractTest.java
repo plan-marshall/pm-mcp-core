@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -70,10 +71,10 @@ class RemediationPolicyContractTest {
     void unitRowsMatchTheSpecificationTable(String unitId, Set<String> actions, Set<String> outcomes) {
         assertAll("the table row",
                 () -> assertEquals(actions, RemediationAction.admittedBy(unitId).orElseThrow()
-                        .stream().map(RemediationAction::wireName).collect(Collectors.toSet()),
+                                .stream().map(RemediationAction::wireName).collect(Collectors.toSet()),
                         "the admitted actions match the specification table"),
                 () -> assertEquals(outcomes, RemediationOutcome.admittedBy(unitId).orElseThrow()
-                        .stream().map(RemediationOutcome::wireName).collect(Collectors.toSet()),
+                                .stream().map(RemediationOutcome::wireName).collect(Collectors.toSet()),
                         "the admitted outcomes match the specification table"));
     }
 
@@ -84,7 +85,7 @@ class RemediationPolicyContractTest {
                 () -> assertEquals(List.of("retry", "fix", "loop_back", "request_waiver"),
                         List.of(RemediationAction.values()).stream().map(RemediationAction::wireName).toList(),
                         "the closed action set is complete and ordered"),
-                () -> assertEquals(Set.of("flaky", "infra", "timeout"), RemediationAction.RETRY_REASONS,
+                () -> assertEquals(RemediationAction.RETRY_REASONS, Set.of("flaky", "infra", "timeout"),
                         "the retry reasons are the closed enumeration"),
                 () -> assertEquals(Set.of("resolved", "waived", "exhausted", "fix_requested"),
                         List.of(RemediationOutcome.values()).stream().map(RemediationOutcome::wireName)
@@ -230,7 +231,7 @@ class RemediationPolicyContractTest {
     private static List<InvariantViolation> check(WorkflowDefinition unit) {
         var entityKinds = MERGE_FILE.equals(fileOf(unit))
                 ? InvariantFixtures.entityKinds()
-                        .with(new EntityKind("remediation-decision", null, "test.evaluate-merge-decision"))
+                .with(new EntityKind("remediation-decision", null, "test.evaluate-merge-decision"))
                 : InvariantFixtures.entityKinds();
         var rules = InvariantFixtures.validator(entityKinds).verify(unit);
         var invariants = InvariantFixtures.invariants(List.of(unit), CompiledInvariants.Subject.PROJECT_REPLACEMENT);
@@ -238,7 +239,7 @@ class RemediationPolicyContractTest {
     }
 
     private static String fileOf(WorkflowDefinition unit) {
-        return unit.id().equals("remediation.merge-conflict") ? MERGE_FILE : CI_FILE;
+        return "remediation.merge-conflict".equals(unit.id()) ? MERGE_FILE : CI_FILE;
     }
 
     private static List<InvariantViolation> qgateMutated(String find, String replace) {

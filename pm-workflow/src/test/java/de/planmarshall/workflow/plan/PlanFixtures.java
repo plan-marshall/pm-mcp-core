@@ -26,6 +26,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -37,7 +40,6 @@ import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
 import de.planmarshall.workflow.verify.SchemaRegistry;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The inputs of the composer tests: the plan template {@code plan/plan-template-fixture.pmwf}, written for these

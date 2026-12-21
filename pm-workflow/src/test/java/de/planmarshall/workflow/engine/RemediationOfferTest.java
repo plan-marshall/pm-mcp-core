@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import java.util.Set;
 
+
 import org.easymock.Capture;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -131,7 +133,7 @@ class RemediationOfferTest {
         replay(log);
 
         RemediationOffer.appendChoose(UNIT, CALL_SITE, RemediationAction.FIX, "a summary", 85,
-                java.util.Map.of("failure", "compile"), log);
+                Map.of("failure", "compile"), log);
 
         verify(log);
         assertAll("the choose record",
@@ -172,7 +174,7 @@ class RemediationOfferTest {
     @DisplayName("a unit without the retry action ends exhausted in the conservative fallback")
     void conservativeWithoutRetry() {
         DecisionLog log = createMock(DecisionLog.class);
-        log.append(org.easymock.EasyMock.anyObject(DecisionRecord.class));
+        log.append(EasyMock.anyObject(DecisionRecord.class));
         expectLastCall().once();
         replay(log);
 

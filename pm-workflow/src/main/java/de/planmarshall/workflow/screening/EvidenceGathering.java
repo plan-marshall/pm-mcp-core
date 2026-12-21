@@ -15,14 +15,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.findings.CheckResults;
-import de.planmarshall.core.findings.CheckResults.CheckResult;
 import de.planmarshall.core.findings.CheckResults.Status;
 import de.planmarshall.core.store.FailureEnvelope;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The pure in-repo evidence gathering of the five remediation facts classes {@code ci}, {@code analysis},
@@ -161,7 +162,7 @@ public class EvidenceGathering {
      * @param message the provider message
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record ProviderFinding(String ruleId, @Nullable String file, @Nullable Integer line, String message) {
     }
 
@@ -174,7 +175,7 @@ public class EvidenceGathering {
      * @param findings            the new findings
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record AnalysisInput(String provider, boolean undecidable, List<String> failedGateConditions,
     List<ProviderFinding> findings) {
 
@@ -197,7 +198,7 @@ public class EvidenceGathering {
      * @param security whether the finding is a security finding, which is never waivable
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record ReviewFinding(String id, String kind, String author, @Nullable String file,
     @Nullable Integer line, String text, boolean security) {
     }
@@ -212,7 +213,7 @@ public class EvidenceGathering {
      * @param findings        the open review findings
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record ReviewInput(String reviewer, boolean notWired, boolean evidenceMissing, boolean refusedHard,
     List<ReviewFinding> findings) {
 
@@ -230,7 +231,7 @@ public class EvidenceGathering {
      * @param message    the conflict message
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record ConflictedPath(String path, @Nullable String baseCommit, String message) {
     }
 
@@ -243,7 +244,7 @@ public class EvidenceGathering {
      * @param conflicts  the conflicted paths
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record MergeConflictInput(String baseSha, String remoteSha, boolean rebaseClean,
     List<ConflictedPath> conflicts) {
 
@@ -262,7 +263,7 @@ public class EvidenceGathering {
      * @param message the finding message
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record QGateFinding(String ruleId, @Nullable String file, @Nullable Integer line, String message) {
     }
 
@@ -274,7 +275,7 @@ public class EvidenceGathering {
      * @param findings        the blocking findings
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record QGateInput(String phase, boolean evidenceMissing, List<QGateFinding> findings) {
 
         /** @throws NullPointerException if the findings list is {@code null} */
