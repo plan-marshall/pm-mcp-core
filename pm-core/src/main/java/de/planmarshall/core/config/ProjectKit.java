@@ -79,6 +79,13 @@ Map<String, String> replacements) {
     }
 
     /**
+     * @return the closed member names of a {@code kit} object
+     */
+    static Set<String> members() {
+        return MEMBERS;
+    }
+
+    /**
      * Reads one {@code kit} member of {@code local-config.json} into the typed value, applying the closed schema's
      * shape and the cross-member rules the schema cannot express.
      *

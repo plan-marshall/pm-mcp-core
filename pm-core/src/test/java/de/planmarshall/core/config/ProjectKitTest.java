@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -72,9 +73,11 @@ class ProjectKitTest {
         var item = CoreGenerators.lowerCaseWords(2, 10).next();
         var server = CoreGenerators.lowerCaseWords(2, 10).next();
         var tool = CoreGenerators.lowerCaseWords(2, 10).next();
+        var shippedOff = CoreGenerators.lowerCaseWords(2, 10).next();
+        var shipped = CoreGenerators.lowerCaseWords(2, 10).next();
         var document = localConfig("""
-                {"items":["%s","%s"],"tools":{"%s":["%s"]},"switched_off":["shipped-x"],\
-                "replacements":{"shipped-y":"%s"}}""".formatted(item, server, server, tool, item));
+                {"items":["%s","%s"],"tools":{"%s":["%s"]},"switched_off":["%s"],\
+                "replacements":{"%s":"%s"}}""".formatted(item, server, server, tool, shippedOff, shipped, item));
 
         var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG, document);
         var kit = ConfigFileReader.projectKit(reading);
@@ -86,10 +89,23 @@ class ProjectKitTest {
                         "the switched-on items should be read"),
                 () -> assertEquals(Map.of(server, Set.of(tool)), kit.orElseThrow().tools(),
                         "the server tools should be read"),
-                () -> assertEquals(Set.of("shipped-x"), kit.orElseThrow().switchedOff(),
+                () -> assertEquals(Set.of(shippedOff), kit.orElseThrow().switchedOff(),
                         "the switched-off shipped items should be read"),
-                () -> assertEquals(Map.of("shipped-y", item), kit.orElseThrow().replacements(),
+                () -> assertEquals(Map.of(shipped, item), kit.orElseThrow().replacements(),
                         "the shipped replacements should be read"));
+    }
+
+    @Test
+    @DisplayName("the typed member set is the schema's kit member set")
+    void membersMatchSchema() {
+        var schema = SchemaResource.load(SCHEMA);
+        var kit = SchemaResource.object(SchemaResource.object(schema.get("properties")).get("kit"));
+        var properties = SchemaResource.object(kit.get("properties"));
+        var declared = new HashSet<String>();
+        properties.keySet().forEach(name -> declared.add(String.valueOf(name)));
+
+        assertEquals(declared, ProjectKit.members(),
+                "the typed members should equal the schema kit members");
     }
 
     @Test

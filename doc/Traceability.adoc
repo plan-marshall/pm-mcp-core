@@ -3195,8 +3195,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigura
 link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machine_s_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
-link:../pm-core/doc/developer/core-config.adoc#_the_project_s_kit[`core.config` Developer Guide § The Project's Kit],
+Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
+link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
 link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
 link:../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-68[PM-WATCH-STORE-68]
@@ -6575,8 +6575,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigura
 link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigKeysSchemaParityTest.java[EffectiveConfigKeysSchemaParityTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machine_s_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
-link:../pm-core/doc/developer/core-config.adoc#_the_project_s_kit[`core.config` Developer Guide § The Project's Kit],
+Documentation: link:../pm-runtime/doc/developer/runtime-config.adoc#_the_machines_ecosystems[Runtime Configuration Developer Guide § The Machine's Ecosystems],
+link:../pm-core/doc/developer/core-config.adoc#_the_projects_kit[`core.config` Developer Guide § The Project's Kit],
 link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc[ADR runtime-config/012],
 link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016]
 

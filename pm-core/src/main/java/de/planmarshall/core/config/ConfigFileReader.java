@@ -358,12 +358,14 @@ public class ConfigFileReader {
         if (key.startsWith("local-config.integrations.") && key.endsWith(".credential_key")) {
             return Optional.of(value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches());
         }
+        if ("local-config.epic.parallelization_scope".equals(key) && value.isInteger()
+                && value.integerValue().orElseThrow() > Integer.MAX_VALUE) {
+            return Optional.of(false);
+        }
         return switch (key) {
             case "project.ci_provider" -> Optional.of(
                     value.isString() && PROVIDER_ID.matcher(value.text().orElse("")).matches());
             case "project.integrations.github-code-scanning.tools" -> Optional.of(isCodeScanningTools(value));
-            case "local-config.epic.parallelization_scope" -> Optional.of(!value.isInteger()
-                    || value.integerValue().orElseThrow() <= Integer.MAX_VALUE);
             default -> Optional.empty();
         };
     }
