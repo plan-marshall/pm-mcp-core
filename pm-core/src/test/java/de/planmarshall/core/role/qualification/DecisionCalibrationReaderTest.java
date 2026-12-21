@@ -35,6 +35,7 @@ import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.Declara
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The reader of a decision calibration record (Store Schemas § Decision Calibration Record; Model Work § Quorum
@@ -177,7 +178,8 @@ class DecisionCalibrationReaderTest {
     }
 
     private static DecisionCalibrationRecord calibration(String digest) {
-        var role = new RoleConfig("review-code", RoleForm.FRESH, digest(), "opencode",
+        var role = new RoleConfig("role-" + CoreGenerators.lowerCaseWords(2, 8).next(), RoleForm.FRESH, digest(),
+                "harness-" + CoreGenerators.lowerCaseWords(2, 8).next(),
                 "model-" + Generators.integers(1_000, 999_999).next());
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, digest,
                 new Declaration(List.of(role.role()), Generators.integers(50, 100).next()), List.of(role),

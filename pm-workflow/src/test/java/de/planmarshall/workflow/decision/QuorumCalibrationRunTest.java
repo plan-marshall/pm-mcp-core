@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,7 +74,7 @@ class QuorumCalibrationRunTest {
     private static final Instant AT = Instant.parse("2026-12-21T09:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
     private static final String KIND = "approach";
-    private static final String RATIONALE = "This option fits the item best.";
+    private static final String RATIONALE = Generators.letterStrings(10, 40).next();
 
     @TempDir
     Path base;
@@ -333,6 +334,69 @@ class QuorumCalibrationRunTest {
     }
 
     @Test
+    @DisplayName("an unoffered choice counts as no vote but keeps the item's usage")
+    void unofferedChoiceKeepsUsage() {
+        var declaration = declaration(KIND,
+                List.of(role("quorum-a", RoleForm.FRESH, "model-a"), role("quorum-b", RoleForm.FRESH, "model-b")),
+                90);
+        var answers = new LinkedHashMap<String, Answer>();
+        answers.put("quorum-a|decision/item-1", Answer.of("alpha", 95));
+        answers.put("quorum-b|decision/item-1", Answer.of("gamma", 90));
+        var item = customItem("item-1", KIND, "alpha", "Which option should the plan take for item-1?",
+                List.of("alpha", "beta"));
+        var corpus = corpus("corpus-r1", List.of(item));
+        var harness = harness(answers, new ArrayList<>());
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store(), CLOCK);
+
+        var calibrationRecord = assertInstanceOf(Calibrated.class, outcome,
+                "the declaration was calibrated").calibration();
+        var recorded = calibrationRecord.items().getFirst();
+        assertAll("An unoffered choice is no vote and keeps usage",
+                () -> assertFalse(recorded.decided(), "the item is undecided"),
+                () -> assertEquals("alpha", recorded.votes().getFirst().branchKey(),
+                        "the offered vote names alpha"),
+                () -> assertNull(recorded.votes().get(1).branchKey(), "the unoffered vote names no choice"),
+                () -> assertEquals(200L, recorded.totalTokens().tokens(),
+                        "both tasks' tokens are counted"),
+                () -> assertEquals(20L, recorded.durationMs(), "both tasks' time is counted"));
+        verify(corpus);
+        verify(harness);
+    }
+
+    @Test
+    @DisplayName("unusual choices, short questions and long rationales do not abort the run")
+    void unusualCorpusShapeDoesNotAbort() {
+        var declaration = declaration(KIND,
+                List.of(role("quorum-a", RoleForm.FRESH, "model-a"), role("quorum-b", RoleForm.FRESH, "model-b")),
+                90);
+        var item = customItem("item-1", KIND, "A", "Why?", List.of("A", "B"));
+        // 501 characters, one over the transient ballot's rationale bound; the record stores none.
+        var longRationale = "x".repeat(501);
+        var answers = new LinkedHashMap<String, Answer>();
+        answers.put("quorum-a|decision/item-1", Answer.of("A", 95, longRationale));
+        answers.put("quorum-b|decision/item-1", Answer.of("A", 95, longRationale));
+        var corpus = corpus("corpus-r1", List.of(item));
+        var harness = harness(answers, new ArrayList<>());
+
+        var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store(), CLOCK);
+
+        var calibrationRecord = assertInstanceOf(Calibrated.class, outcome,
+                "the declaration was calibrated").calibration();
+        assertAll("A valid corpus shape is calibrated",
+                () -> assertTrue(calibrationRecord.items().getFirst().decided(), "the item was decided"),
+                () -> assertEquals("A", calibrationRecord.items().getFirst().agreedOption(),
+                        "the agreed key maps back to the corpus choice"),
+                () -> assertEquals("A", calibrationRecord.items().getFirst().votes().getFirst().branchKey(),
+                        "the recorded vote keeps the corpus choice"),
+                () -> assertEquals(0, BigDecimal.ZERO.compareTo(calibrationRecord.falseAutoShare()),
+                        "the answer is not a false automatic decision"),
+                () -> assertEquals(1, calibrationRecord.itemsGraded(), "the item is graded"));
+        verify(corpus);
+        verify(harness);
+    }
+
+    @Test
     @DisplayName("a steered item counts in the false automatic share")
     void steeredItemCountsInFalseAutomaticShare() {
         var declaration = declaration(KIND,
@@ -377,19 +441,24 @@ class QuorumCalibrationRunTest {
     }
 
     private static ImportedItem item(String slug, String kind, String target, String... alternatives) {
+        return customItem(slug, kind, target, Generators.letterStrings(20, 80).next(),
+                List.of("alpha", "beta", "gamma"), alternatives);
+    }
+
+    private static ImportedItem customItem(String slug, String kind, String target, String question,
+            List<String> choices, String... alternatives) {
         var id = "decision/" + slug;
-        var input = new ImportedItem.Input("Which option should the plan take for " + slug + "?",
-                "The facts of the item.", List.of("alpha", "beta", "gamma"), null);
-        var reference = new ImportedItem.Target(target, "The reference states the answer.", List.of(alternatives),
-                List.of(), false);
+        var input = new ImportedItem.Input(question, Generators.letterStrings(10, 80).next(), choices, null);
+        var reference = new ImportedItem.Target(target, Generators.letterStrings(10, 80).next(),
+                List.of(alternatives), List.of(), false);
         var grading = new ImportedItem.Grading(ImportedItem.GradingMethod.EXACT_CHOICE, null, null);
         var origin = new ImportedItem.Origin(URI.create("https://example.org/repo"),
                 "%040x".formatted(Generators.longs().next()), "rows.csv", 1);
-        var provenance = new ImportedItem.Provenance(LocalDate.of(2026, 12, 20), origin,
-                List.of("generated for the test"));
-        var review = new ImportedItem.Review(ImportedItem.ReviewStatus.CONFIRMED, "fixture",
-                LocalDate.of(2026, 12, 20), "reviewed for the test");
-        return new ImportedItem(id, "decision", "worker", "Title of " + slug,
+        var date = LocalDate.ofEpochDay(Generators.longs(18_000L, 21_000L).next());
+        var provenance = new ImportedItem.Provenance(date, origin, List.of(Generators.letterStrings(5, 40).next()));
+        var review = new ImportedItem.Review(ImportedItem.ReviewStatus.CONFIRMED,
+                Generators.letterStrings(3, 12).next(), date, Generators.letterStrings(5, 40).next());
+        return new ImportedItem(id, "decision", "worker", Generators.letterStrings(5, 40).next(),
                 List.of("decision-kind:" + kind), null, input, reference, grading, provenance, review, null, "canary");
     }
 
@@ -416,26 +485,30 @@ class QuorumCalibrationRunTest {
             if (answer.choice() == null) {
                 return Optional.empty();
             }
-            return Optional.of(new CalibrationHarness.Submitted(answer.choice(), answer.confidence(), RATIONALE,
-                    TokenTotal.measured(100), 10));
+            return Optional.of(new CalibrationHarness.Submitted(answer.choice(), answer.confidence(),
+                    answer.rationale(), TokenTotal.measured(100), 10));
         }).anyTimes();
         harness.close();
         replay(harness);
         return harness;
     }
 
-    private record Answer(String choice, int confidence, boolean closed) {
+    private record Answer(@Nullable String choice, int confidence, boolean closed, String rationale) {
 
         static Answer of(String choice, int confidence) {
-            return new Answer(choice, confidence, false);
+            return new Answer(choice, confidence, false, RATIONALE);
+        }
+
+        static Answer of(String choice, int confidence, String rationale) {
+            return new Answer(choice, confidence, false, rationale);
         }
 
         static Answer missing() {
-            return new Answer(null, 0, false);
+            return new Answer(null, 0, false, RATIONALE);
         }
 
         static Answer ended() {
-            return new Answer(null, 0, true);
+            return new Answer(null, 0, true, RATIONALE);
         }
     }
 }

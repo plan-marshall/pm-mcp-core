@@ -15,19 +15,19 @@ The quorum calibration (Model Work § Quorum Calibration) takes the corpus items
 closed answer, offers one vote task per listed role in the role's form, applies the decision rule of `QuorumRule` with
 the declared score and stores the measurements in `DecisionCalibrationRecord`. The record, its codec, its store, the
 declaration digest and the calibration reader live in `pm-core` (`core.role.qualification`); `QuorumRule`,
-`DeclarationBounds`, `AdjudicationUnit` and the adjudication record live in `pm-workflow`
-(`de.planmarshall.workflow.decision`). `pm-workflow` depends on `pm-core` and not the reverse. The validity check and
-the live-correction demotion read the same record beside the adjudication's calibration gate.
+`AdjudicationUnit` and the adjudication record live in `pm-workflow` (`de.planmarshall.workflow.decision`) and
+`DeclarationBounds` in `de.planmarshall.workflow.verify`. `pm-workflow` depends on `pm-core` and not the reverse. The
+validity check and the live-correction demotion read the same record beside the adjudication's calibration gate.
 
 == Decision
 
 `QuorumCalibrationRun` and `QuorumCalibrationValidity` live in `pm-workflow`
-(`de.planmarshall.workflow.decision`) beside `QuorumRule`, `DeclarationBounds` and the adjudication unit; the run
-applies `QuorumRule.decide`, and the validity reads the compiled bounds and the qualification margin of
-`core.role.qualification`. The corpus port `CalibrationCorpus` and the vote-task port `CalibrationHarness` stay in
-`pm-core` (`core.role.qualification`) with the record, its codec, its store and its reader, as ADR `core-role/013`
-records. The live-correction window and the calibration gate sit in the same package and read the decision logs through
-a port (ADR `workflow-decision/010`).
+(`de.planmarshall.workflow.decision`) beside `QuorumRule` and the adjudication unit; the run applies `QuorumRule.decide`,
+and the validity reads the compiled bounds of `DeclarationBounds` in `de.planmarshall.workflow.verify` and the
+qualification margin of `core.role.qualification`. The corpus port `CalibrationCorpus` and the vote-task port
+`CalibrationHarness` stay in `pm-core` (`core.role.qualification`) with the record, its codec, its store and its reader,
+as ADR `core-role/013` records. The live-correction window and the calibration gate sit in the same package and read the
+decision logs through a port (ADR `workflow-decision/010`).
 
 == Alternatives Considered
 

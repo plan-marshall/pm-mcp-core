@@ -373,28 +373,32 @@ public class QuorumCalibrationRun {
 
     private static DecisionCalibrationRecord.Item measureItem(Declaration declaration, DecisionKind kind,
             ImportedItem item, int index, Map<String, List<SubmittedVote>> answers) {
+        var choices = corpusChoices(item);
+        var itemAnswers = declaration.roles().stream().map(role -> answers.get(role.role()).get(index)).toList();
+        var total = itemAnswers.stream().flatMap(answer -> answer.totalTokens().stream())
+                .reduce(TokenTotal::plus).orElse(null);
+        var duration = itemAnswers.stream().flatMap(answer -> answer.durationMs().stream())
+                .reduce(Long::sum).orElse(null);
         var votes = new ArrayList<DecisionCalibrationRecord.Vote>(declaration.roles().size());
         var ballots = new ArrayList<QuorumRule.Ballot>(declaration.roles().size());
-        TokenTotal total = null;
-        Long duration = null;
-        for (var role : declaration.roles()) {
-            var answer = answers.get(role.role()).get(index).submitted();
+        for (var roleIndex = 0; roleIndex < declaration.roles().size(); roleIndex++) {
+            var role = declaration.roles().get(roleIndex);
+            var answer = itemAnswers.get(roleIndex).submitted();
             if (answer.isEmpty()) {
                 votes.add(new DecisionCalibrationRecord.Vote(role.role(), null, null));
-                continue;
+            } else {
+                var vote = answer.get();
+                votes.add(new DecisionCalibrationRecord.Vote(role.role(), vote.choice(), vote.confidence()));
+                ballots.add(ballot(role, vote, branchKey(choices, vote.choice())));
             }
-            var vote = answer.get();
-            votes.add(new DecisionCalibrationRecord.Vote(role.role(), vote.choice(), vote.confidence()));
-            total = total == null ? vote.totalTokens() : total.plus(vote.totalTokens());
-            duration = duration == null ? vote.durationMs() : duration + vote.durationMs();
-            ballots.add(ballot(role, vote));
         }
-        var outcome = QuorumRule.decide(List.of(questionVote(declaration, item, kind, ballots)), null);
+        var outcome = QuorumRule.decide(List.of(questionVote(declaration, kind, item, ballots, choices)), null);
         var decided = outcome instanceof QuorumRule.Decided;
         String agreedOption = null;
         if (decided) {
             var result = ((QuorumRule.Decided) outcome).questions().getFirst();
-            agreedOption = Objects.requireNonNull(result.agreedChoice(), "agreed choice").text();
+            agreedOption = choiceText(choices,
+                    Objects.requireNonNull(result.agreedChoice(), "agreed choice").text());
         }
         var falseAuto = decided && !right(item, agreedOption);
         return DecisionCalibrationRecord.Item.builder().itemId(item.id()).votes(votes).decided(decided)
@@ -402,37 +406,67 @@ public class QuorumCalibrationRun {
                 .totalTokens(total == null ? TokenTotal.unmeasured() : total).durationMs(duration).build();
     }
 
+    private static List<CorpusChoice> corpusChoices(ImportedItem item) {
+        var choices = Objects.requireNonNull(item.input().choices(), "choices");
+        var mapped = new ArrayList<CorpusChoice>(choices.size());
+        for (var index = 0; index < choices.size(); index++) {
+            mapped.add(new CorpusChoice("o" + index, choices.get(index)));
+        }
+        return List.copyOf(mapped);
+    }
+
+    private static String branchKey(List<CorpusChoice> choices, String choice) {
+        return choices.stream().filter(entry -> entry.choice().equals(choice)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("The item does not offer " + choice)).key();
+    }
+
+    private static String choiceText(List<CorpusChoice> choices, String key) {
+        return choices.stream().filter(entry -> entry.key().equals(key)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown option key " + key)).choice();
+    }
+
     private static SubmittedVote submitted(Optional<CalibrationHarness.Result> result, ImportedItem item) {
         if (result.isEmpty() || !(result.get() instanceof CalibrationHarness.Submitted submitted)) {
-            return new SubmittedVote(Optional.empty());
+            return new SubmittedVote(Optional.empty(), Optional.empty(), Optional.empty());
         }
+        var totalTokens = Optional.of(submitted.totalTokens());
+        var durationMs = Optional.of(submitted.durationMs());
         var choices = item.input().choices();
         if (choices == null || !choices.contains(submitted.choice())) {
-            return new SubmittedVote(Optional.empty());
+            return new SubmittedVote(Optional.empty(), totalTokens, durationMs);
         }
-        return new SubmittedVote(Optional.of(submitted));
+        return new SubmittedVote(Optional.of(submitted), totalTokens, durationMs);
     }
 
-    private static QuorumRule.Ballot ballot(RoleConfig role, CalibrationHarness.Submitted vote) {
+    private static QuorumRule.Ballot ballot(RoleConfig role, CalibrationHarness.Submitted vote, String optionKey) {
         return QuorumRule.Ballot.builder().role(role.role()).asker(false).harness(role.harness()).model(role.model())
                 .queueTaskId("qt-0000000000000000").taskOutcome(DecisionVote.Outcome.SUBMITTED).revision(1)
-                .choice(new QuorumRule.Option(vote.choice())).confidence(vote.confidence()).rationale(vote.rationale())
-                .build();
+                .choice(new QuorumRule.Option(optionKey)).confidence(vote.confidence()).rationale(null).build();
     }
 
-    private static QuorumRule.QuestionVote questionVote(Declaration declaration, ImportedItem item, DecisionKind kind,
-            List<QuorumRule.Ballot> ballots) {
+    private static QuorumRule.QuestionVote questionVote(Declaration declaration, DecisionKind kind, ImportedItem item,
+            List<QuorumRule.Ballot> ballots, List<CorpusChoice> choices) {
         var options = new ArrayList<DecisionPart.PartOption>();
-        for (var choice : Objects.requireNonNull(item.input().choices(), "choices")) {
-            var label = choice.length() >= 2 ? choice : "Option " + choice;
-            options.add(new DecisionPart.PartOption(choice, label, "The trade-off of choosing " + choice,
-                    "What follows if " + choice + " is chosen"));
+        for (var index = 0; index < choices.size(); index++) {
+            var entry = choices.get(index);
+            options.add(new DecisionPart.PartOption(entry.key(), "Option " + (index + 1),
+                    "The trade-off of a calibration option",
+                    "What follows from choosing this calibration option"));
         }
-        var part = DecisionPart.builder().questionId(item.id()).questionText(item.input().question())
+        var part = DecisionPart.builder().questionId(item.id()).questionText(questionText(item))
                 .decisionKind(kind).answerType(DecisionPart.AnswerType.ONE).options(options).recommendation(null)
                 .ownWords(false).note(false).delegation(false).build();
         return QuorumRule.QuestionVote.builder().questionId(item.id()).part(part).score(declaration.score())
                 .revision(1).listedRoles(declaration.roleNames()).ballots(ballots).build();
+    }
+
+    private static String questionText(ImportedItem item) {
+        var question = Objects.requireNonNull(item.input().question(), "question");
+        var length = question.codePointCount(0, question.length());
+        if (length >= 10 && length <= 500) {
+            return question;
+        }
+        return "Which option fits this calibration item?";
     }
 
     private static boolean right(ImportedItem item, String agreedOption) {
@@ -454,6 +488,10 @@ public class QuorumCalibrationRun {
         return ConstantBaseline.percent(largest, items.size());
     }
 
-    private record SubmittedVote(Optional<CalibrationHarness.Submitted> submitted) {
+    private record SubmittedVote(Optional<CalibrationHarness.Submitted> submitted, Optional<TokenTotal> totalTokens,
+            Optional<Long> durationMs) {
+    }
+
+    private record CorpusChoice(String key, String choice) {
     }
 }

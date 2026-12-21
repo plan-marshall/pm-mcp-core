@@ -125,7 +125,8 @@ item the votes, the summed tokens and time, never a pass flag. An unknown kind (
 declaration from a `quorum` declaration of the unit and its resolved listed roles.
 `QuorumCalibrationValidity`:: The validity of a record at every check (ADR 009): `check(record, digest, corpusRevision,
 maxFalseAutoPercent)` answers a `Verdict` with the reason `uncalibrated` (no record for the digest, or a record naming
-another digest), `stale_corpus`, `no_items_graded`, `false_auto_above_level` (the false automatic share is at most the
+another digest), `stale_corpus`, `no_items_graded`, `no_auto_decisions` (no automatically decided item was observed),
+`false_auto_above_level` (the false automatic share is at most the
 level) or `below_constant_baseline` (the agreement, `100` minus the false share, reaches the record's constant baseline
 by `QualificationCheck.MARGIN`, `10`). A valid record is calibrated and names no reason. The level is read from the
 adjudication unit at every check (`maxFalseAutoPercent(unit)`, `DeclarationBounds.MAX_FALSE_AUTO_PERCENT`, bounds `0` to
@@ -143,7 +144,9 @@ workspace log, live plans under `plans/`, archived plans under `archive/` and ep
 `CalibrationCheck`:: The `AdjudicationUnit.CalibrationGate` that composes them (ADR 009, 010): it resolves the listed
 roles, builds the declaration digest, reads the record through `DecisionCalibrationReader`, checks `QuorumCalibrationValidity`
 and `LiveCorrections` at the level its supplier reads at every check and answers `CALIBRATION_FAILED` (no record or an
-invalid record or an unresolved listed role), `LIVE_CORRECTIONS` (a demoted valid record) or `CALIBRATED`.
+invalid record, an unresolved listed role, an incomplete or unreadable decision-log history), `LIVE_CORRECTIONS` (a
+demoted valid record) or `CALIBRATED`. When the adjudication check supplies its resolved listed roles, the gate uses that
+same snapshot instead of resolving again.
 
 == How to Use It
 

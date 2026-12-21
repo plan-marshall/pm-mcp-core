@@ -9,7 +9,9 @@
  */
 package de.planmarshall.workflow.decision;
 
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.IntSupplier;
 
@@ -30,7 +32,9 @@ import de.planmarshall.workflow.ast.DecisionDeclaration;
  * <p>
  * The calibration level is read through the supplied supplier at every check, so a changed level applies to the
  * existing record and the existing decision logs at once. A listed role that cannot be resolved has no digest and
- * therefore no record, which is reported as {@code calibration_failed}.
+ * therefore no record, which is reported as {@code calibration_failed}. A listed role resolution supplied by the
+ * adjudication check is used as is, and an incomplete or unreadable decision-log history fails closed as
+ * {@code calibration_failed}.
  *
  * @since 0.1
  */
@@ -72,7 +76,16 @@ public final class CalibrationCheck implements AdjudicationUnit.CalibrationGate 
             }
             listed.add(new QuorumAvailability.ListedRole(name, role));
         }
-        var built = QuorumCalibrationRun.declaration(decisionKind, declaration, listed);
+        return calibration(decisionKind, declaration, listed);
+    }
+
+    @Override
+    public AdjudicationUnit.Calibration calibration(String decisionKind, DecisionDeclaration.Quorum declaration,
+            List<QuorumAvailability.ListedRole> listedRoles) {
+        Objects.requireNonNull(decisionKind, "decisionKind");
+        Objects.requireNonNull(declaration, "declaration");
+        Objects.requireNonNull(listedRoles, "listedRoles");
+        var built = QuorumCalibrationRun.declaration(decisionKind, declaration, listedRoles);
         if (built.isEmpty()) {
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
@@ -87,9 +100,16 @@ public final class CalibrationCheck implements AdjudicationUnit.CalibrationGate 
         if (!verdict.valid()) {
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
-        var figure = LiveCorrections.check(logs, digest,
-                Objects.requireNonNull(calibration, "record").gradedAt(), level);
-        return figure.demoted() ? AdjudicationUnit.Calibration.LIVE_CORRECTIONS
-                : AdjudicationUnit.Calibration.CALIBRATED;
+        try {
+            var figure = LiveCorrections.check(logs, digest,
+                    Objects.requireNonNull(calibration, "record").gradedAt(), level);
+            if (figure.incomplete()) {
+                return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
+            }
+            return figure.demoted() ? AdjudicationUnit.Calibration.LIVE_CORRECTIONS
+                    : AdjudicationUnit.Calibration.CALIBRATED;
+        } catch (UncheckedIOException e) {
+            return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
+        }
     }
 }

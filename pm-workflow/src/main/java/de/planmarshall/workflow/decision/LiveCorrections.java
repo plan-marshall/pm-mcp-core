@@ -39,7 +39,8 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * choice, and an escalated record is outside the window. Corrections fold within one scope log: decision identifiers
  * repeat across scopes. When more records of the window are corrected than the calibration level, read at every check,
  * the declaration is demoted to {@code live_corrections}; a new calibration record lifts the demotion because the
- * window counts only the decisions after its {@code graded_at}.
+ * window counts only the decisions after its {@code graded_at}. A log marked incomplete (refused lines, a torn tail or an
+ * unreadable file) marks the result incomplete, and the calibration gate fails closed on it.
  *
  * @since 0.1
  */
@@ -60,11 +61,13 @@ public class LiveCorrections {
      * @param corrected      how many of them are corrected
      * @param correctedShare the corrected share in percent, rounded to two decimals
      * @param demoted        whether the corrected share is above the calibration level
+     * @param incomplete     whether a log was incomplete (refused lines, torn tail or an unreadable log)
      * @param reason         the corrected share with its window, stating the calibration level
      * @since 0.1
      */
     @Builder
-    public record Result(int windowSize, int corrected, BigDecimal correctedShare, boolean demoted, String reason) {
+    public record Result(int windowSize, int corrected, BigDecimal correctedShare, boolean demoted,
+    boolean incomplete, String reason) {
 
         /**
          * @throws NullPointerException     if the share or the reason is {@code null}
@@ -110,8 +113,10 @@ public class LiveCorrections {
                     maxFalseAutoPercent));
         }
         var candidates = new ArrayList<Candidate>();
+        var incomplete = false;
         for (var log : logs.logs()) {
             Objects.requireNonNull(log, "log");
+            incomplete |= log.incomplete();
             var corrected = correctedDecisions(log.records());
             for (var line : log.records()) {
                 if (line.event() == DecisionRecord.Event.DECIDED
@@ -136,7 +141,7 @@ public class LiveCorrections {
         var reason = "%d of the last %d automatic decisions were corrected (%s%%), %s the level %d%%"
                 .formatted(correctedCount, windowSize, share.toPlainString(), relation, maxFalseAutoPercent);
         return Result.builder().windowSize(windowSize).corrected(correctedCount).correctedShare(share)
-                .demoted(demoted).reason(reason).build();
+                .demoted(demoted).incomplete(incomplete).reason(reason).build();
     }
 
     private static HashSet<String> correctedDecisions(List<DecisionRecord> records) {

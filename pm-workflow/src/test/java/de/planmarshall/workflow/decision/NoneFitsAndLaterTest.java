@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -72,7 +73,7 @@ class NoneFitsAndLaterTest {
 
     private static final Instant AT = Instant.parse("2026-12-18T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
-    private static final String RATIONALE = "This choice answers the question.";
+    private static final String RATIONALE = Generators.letterStrings(10, 40).next();
     private static final List<String> ROLES = List.of("quorum-a", "quorum-b");
 
     @TempDir
@@ -265,14 +266,19 @@ class NoneFitsAndLaterTest {
 
     private static void seedAdjudicationDecision(JournalScope scope) {
         var part = QuorumFixtures.onePart("Q-001", "alpha");
-        var listed = List.of(
-                new ListedRole("quorum-a", QuorumFixtures.readOnly("quorum-a", "model-a")),
-                new ListedRole("quorum-b", QuorumFixtures.readOnly("quorum-b", "model-b")));
+        var listed = new ArrayList<ListedRole>();
+        var ballots = new ArrayList<Ballot>();
+        for (var index = 0; index < ROLES.size(); index++) {
+            var name = ROLES.get(index);
+            var model = "model-" + CoreGenerators.lowerCaseWords(2, 8).next();
+            listed.add(new ListedRole(name, QuorumFixtures.readOnly(name, model)));
+            ballots.add(ballot(name, model, index + 1));
+        }
         var declaration = new AppliedDeclaration("Q-001", part,
-                QuorumFixtures.quorum(ROLES, 90), DeclarationSource.compiled("adjudicate.decisions"), listed);
+                QuorumFixtures.quorum(ROLES, 90), DeclarationSource.compiled("adjudicate.decisions"),
+                List.copyOf(listed));
         var outcome = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder().questionId("Q-001").part(part)
-                .score(90).revision(1).listedRoles(ROLES)
-                .ballots(List.of(ballot("quorum-a", "model-a", 1), ballot("quorum-b", "model-b", 2))).build()), null);
+                .score(90).revision(1).listedRoles(ROLES).ballots(List.copyOf(ballots)).build()), null);
         var request = AdjudicationRecord.Request.builder().questionSet("Q-001").revision(1)
                 .declarations(List.of(declaration)).outcome(outcome).factsDigest("a".repeat(64))
                 .evidenceUris(List.of()).build();

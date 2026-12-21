@@ -28,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -49,6 +51,7 @@ import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.decision.AdjudicationUnit.AppliedDeclaration;
@@ -417,56 +420,38 @@ class AdjudicationRecordTest {
                             "the same choice adds no correction"));
         }
 
-        @Test
-        @DisplayName("a revisit is compared once per set for the first part only")
-        void revisitComparesFirstPartOnly() {
-            var journal = seedTwoQuestionRevisit("record-revisit-set");
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "first part only, alpha, beta, 0",
+                "first question different, beta, alpha, 1",
+                "both questions different, beta, beta, 1"
+        })
+        @DisplayName("a revisit is judged once per set, for the first part only")
+        void revisitJudgedOncePerSet(String variant, String firstChoice, String secondChoice, int expectedCorrections) {
+            var journal = seedTwoQuestionRevisit(CoreGenerators.lowerCaseWords(3, 10).next());
 
-            var result = adjudicateTwo(journal, "alpha", "beta");
-            var decisions = new DecisionLog(journal).read().records();
+            var result = adjudicateTwo(journal, firstChoice, secondChoice);
+            var records = new DecisionLog(journal).read().records();
+            var corrections = records.stream()
+                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
+            var correction = corrections.isEmpty() ? null : corrections.getFirst();
 
-            assertAll("A revisit compares only the first part",
+            assertAll("The revisit is judged once per set",
                     () -> assertTrue(result.recorded(), "the set is recorded in the log"),
-                    () -> assertTrue(decisions.stream().noneMatch(line -> line.event() == DecisionRecord.Event.CORRECTED),
-                            "no answered_differently correction is added"),
-                    () -> assertEquals(2, decisions.stream()
+                    () -> assertEquals(2, records.stream()
                             .filter(line -> line.event() == DecisionRecord.Event.DECIDED
                                     && "question.adjudicate".equals(line.decisionPoint()))
-                            .count(), "the set records two decided lines"));
-        }
-
-        @Test
-        @DisplayName("a set whose first question is decided differently adds exactly one correction")
-        void firstQuestionDifferentAddsOneCorrection() {
-            var journal = seedTwoQuestionRevisit("record-revisit-first");
-
-            var result = adjudicateTwo(journal, "beta", "alpha");
-            var corrections = new DecisionLog(journal).read().records().stream()
-                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
-
-            assertAll("The first differing question adds one correction",
-                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
-                    () -> assertEquals(1, corrections.size(), "exactly one correction is appended"),
-                    () -> assertEquals("D-0001", corrections.getFirst().decisionId(),
+                            .count(), "the set records two decided lines"),
+                    () -> assertEquals(expectedCorrections, corrections.size(), "the correction count matches the set"),
+                    () -> assertEquals(expectedCorrections == 0 ? null : "D-0001",
+                            correction == null ? null : correction.decisionId(),
                             "the correction names the revisited decision"),
-                    () -> assertEquals(Cause.ANSWERED_DIFFERENTLY, corrections.getFirst().cause(),
+                    () -> assertEquals(expectedCorrections == 0 ? null : Cause.ANSWERED_DIFFERENTLY,
+                            correction == null ? null : correction.cause(),
                             "the cause is answered_differently"),
-                    () -> assertEquals("beta", corrections.getFirst().choice(),
+                    () -> assertEquals(expectedCorrections == 0 ? null : firstChoice,
+                            correction == null ? null : correction.choice(),
                             "the correction carries the first part's choice"));
-        }
-
-        @Test
-        @DisplayName("a set where both questions differ adds exactly one correction")
-        void bothQuestionsDifferentAddOneCorrection() {
-            var journal = seedTwoQuestionRevisit("record-revisit-both");
-
-            var result = adjudicateTwo(journal, "beta", "beta");
-            var corrections = new DecisionLog(journal).read().records().stream()
-                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
-
-            assertAll("Both differing questions add one correction",
-                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
-                    () -> assertEquals(1, corrections.size(), "exactly one correction is appended"));
         }
 
         @Test

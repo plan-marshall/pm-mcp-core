@@ -53,7 +53,7 @@ import de.planmarshall.workflow.decision.DecisionLogs.Log;
 @DisplayName("Live corrections")
 class LiveCorrectionsTest {
 
-    private static final Instant GRADED_AT = Instant.parse("2026-12-21T09:00:00Z");
+    private Instant gradedAt;
 
     private String digest;
 
@@ -63,6 +63,7 @@ class LiveCorrectionsTest {
     @BeforeEach
     void reseedFixtures() {
         digest = "%064x".formatted(Generators.longs().next());
+        gradedAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
     }
 
     @Test
@@ -71,11 +72,11 @@ class LiveCorrectionsTest {
         var records = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 19; index++) {
             var id = "D-%04d".formatted(index + 1);
-            records.add(decided(id, digest, GRADED_AT.plusSeconds(index + 1L), "agreement", "adjudicate.decided"));
+            records.add(decided(id, digest, gradedAt.plusSeconds(index + 1L), "agreement", "adjudicate.decided"));
         }
-        records.add(corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(100)));
+        records.add(corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(100)));
 
-        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("One correction among nineteen decisions demotes",
                 () -> assertEquals(19, result.windowSize(), "the window holds all nineteen decisions"),
@@ -91,18 +92,18 @@ class LiveCorrectionsTest {
         var twoCorrected = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 20; index++) {
             twoCorrected.add(decided("D-%04d".formatted(index + 1), digest,
-                    GRADED_AT.plusSeconds(index + 1L), "agreement", "adjudicate.decided"));
+                    gradedAt.plusSeconds(index + 1L), "agreement", "adjudicate.decided"));
         }
-        twoCorrected.add(corrected("D-0001", Cause.REVERTED, GRADED_AT.plusSeconds(100)));
-        twoCorrected.add(corrected("D-0020", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(101)));
+        twoCorrected.add(corrected("D-0001", Cause.REVERTED, gradedAt.plusSeconds(100)));
+        twoCorrected.add(corrected("D-0020", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(101)));
 
         var oneCorrected = twoCorrected.stream()
                 .filter(line -> !(line.event() == DecisionRecord.Event.CORRECTED
                         && line.cause() == Cause.ANSWERED_DIFFERENTLY))
                 .toList();
 
-        var two = LiveCorrections.check(logsOf(twoCorrected), digest, GRADED_AT, 5);
-        var one = LiveCorrections.check(logsOf(oneCorrected), digest, GRADED_AT, 5);
+        var two = LiveCorrections.check(logsOf(twoCorrected), digest, gradedAt, 5);
+        var one = LiveCorrections.check(logsOf(oneCorrected), digest, gradedAt, 5);
 
         assertAll("The last twenty decisions have their share",
                 () -> assertEquals(20, two.windowSize(), "the window holds twenty decisions"),
@@ -121,13 +122,13 @@ class LiveCorrectionsTest {
     void replannedAndOverriddenDoNotCount() {
         var records = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 20; index++) {
-            records.add(decided("D-%04d".formatted(index + 1), digest, GRADED_AT.plusSeconds(index + 1L), "agreement",
+            records.add(decided("D-%04d".formatted(index + 1), digest, gradedAt.plusSeconds(index + 1L), "agreement",
                     "adjudicate.decided"));
         }
-        records.add(corrected("D-0001", Cause.REPLANNED, GRADED_AT.plusSeconds(100)));
-        records.add(corrected("D-0002", Cause.OVERRIDDEN, GRADED_AT.plusSeconds(101)));
+        records.add(corrected("D-0001", Cause.REPLANNED, gradedAt.plusSeconds(100)));
+        records.add(corrected("D-0002", Cause.OVERRIDDEN, gradedAt.plusSeconds(101)));
 
-        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("Only reverted and answered_differently count",
                 () -> assertEquals(0, result.corrected(), "no correction is counted"),
@@ -139,15 +140,15 @@ class LiveCorrectionsTest {
     void decisionsOutsideWindowDoNotCount() {
         var otherDigest = otherDigest(digest);
         var records = List.of(
-                decided("D-0001", digest, GRADED_AT.minusSeconds(1), "agreement", "adjudicate.decided"),
-                decided("D-0002", digest, GRADED_AT, "agreement", "adjudicate.decided"),
-                decided("D-0003", otherDigest, GRADED_AT.plusSeconds(1), "agreement", "adjudicate.decided"),
-                decided("D-0004", digest, GRADED_AT.plusSeconds(2), "disagreement", "adjudicate.escalated"),
-                decided("D-0005", digest, GRADED_AT.plusSeconds(3), "agreement", "adjudicate.decided"),
-                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(10)),
-                corrected("D-0003", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(11)));
+                decided("D-0001", digest, gradedAt.minusSeconds(1), "agreement", "adjudicate.decided"),
+                decided("D-0002", digest, gradedAt, "agreement", "adjudicate.decided"),
+                decided("D-0003", otherDigest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"),
+                decided("D-0004", digest, gradedAt.plusSeconds(2), "disagreement", "adjudicate.escalated"),
+                decided("D-0005", digest, gradedAt.plusSeconds(3), "agreement", "adjudicate.decided"),
+                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(10)),
+                corrected("D-0003", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(11)));
 
-        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("Decisions outside the window do not count",
                 () -> assertEquals(1, result.windowSize(), "only the qualifying decision is in the window"),
@@ -165,12 +166,12 @@ class LiveCorrectionsTest {
                 .decisionKind(DecisionRecord.DecisionKind.APPROACH)
                 .decider(Decider.builder().kind(DeciderKind.QUORUM).build())
                 .evidence(new Evidence(null, List.of())).measurements(List.of())
-                .choice(null).reason("agreement").at(GRADED_AT.plusSeconds(2)).build();
+                .choice(null).reason("agreement").at(gradedAt.plusSeconds(2)).build();
         var records = List.of(
-                decided("D-0002", digest, GRADED_AT.plusSeconds(1), "agreement", "adjudicate.decided"),
+                decided("D-0002", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"),
                 advisory);
 
-        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("An escalated advisory record counts nothing",
                 () -> assertEquals(1, result.windowSize(), "only the deciding record is in the window"),
@@ -183,14 +184,14 @@ class LiveCorrectionsTest {
     void lastTwentyDecisionsOnly() {
         var records = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 21; index++) {
-            records.add(decided("D-%04d".formatted(index + 1), digest, GRADED_AT.plusSeconds(index + 1L), "agreement",
+            records.add(decided("D-%04d".formatted(index + 1), digest, gradedAt.plusSeconds(index + 1L), "agreement",
                     "adjudicate.decided"));
         }
-        records.add(corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(100)));
-        var oldestCorrected = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        records.add(corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(100)));
+        var oldestCorrected = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
-        records.add(corrected("D-0021", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(101)));
-        var lastCorrected = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        records.add(corrected("D-0021", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(101)));
+        var lastCorrected = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("The window is the last twenty decisions",
                 () -> assertEquals(20, oldestCorrected.windowSize(), "the window holds twenty decisions"),
@@ -203,12 +204,12 @@ class LiveCorrectionsTest {
     @Test
     @DisplayName("a correction in one log does not conflate a decision of the same id in another log")
     void foldingStaysWithinEachLog() {
-        var live = List.of(decided("D-0001", digest, GRADED_AT.plusSeconds(1), "agreement", "adjudicate.decided"));
-        var other = List.of(decided("D-0001", digest, GRADED_AT.plusSeconds(2), "agreement", "adjudicate.decided"),
-                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(3)));
+        var live = List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"));
+        var other = List.of(decided("D-0001", digest, gradedAt.plusSeconds(2), "agreement", "adjudicate.decided"),
+                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(3)));
 
         var result = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", live), new Log("plan:b", other)),
-                digest, GRADED_AT, 5);
+                digest, gradedAt, 5);
 
         assertAll("Corrections fold in their own log",
                 () -> assertEquals(2, result.windowSize(), "both decisions are in the window"),
@@ -219,14 +220,14 @@ class LiveCorrectionsTest {
     @DisplayName("a new calibration record lifts the demotion")
     void newCalibrationLiftsDemotion() {
         var records = List.of(
-                decided("D-0001", digest, GRADED_AT.plusSeconds(1), "agreement", "adjudicate.decided"),
-                decided("D-0002", digest, GRADED_AT.plusSeconds(2), "agreement", "adjudicate.decided"),
-                decided("D-0003", digest, GRADED_AT.plusSeconds(3), "agreement", "adjudicate.decided"),
-                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(4)));
+                decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"),
+                decided("D-0002", digest, gradedAt.plusSeconds(2), "agreement", "adjudicate.decided"),
+                decided("D-0003", digest, gradedAt.plusSeconds(3), "agreement", "adjudicate.decided"),
+                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(4)));
         var logs = logsOf(records);
 
-        var before = LiveCorrections.check(logs, digest, GRADED_AT, 5);
-        var after = LiveCorrections.check(logs, digest, GRADED_AT.plusSeconds(10), 5);
+        var before = LiveCorrections.check(logs, digest, gradedAt, 5);
+        var after = LiveCorrections.check(logs, digest, gradedAt.plusSeconds(10), 5);
 
         assertAll("A new calibration lifts the demotion",
                 () -> assertTrue(before.demoted(), "the old record is demoted"),
@@ -240,24 +241,24 @@ class LiveCorrectionsTest {
         var project = base.resolve("projects/project-a");
         var liveDecisions = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 4; index++) {
-            liveDecisions.add(decided("D-%04d".formatted(index + 1), digest, GRADED_AT.plusSeconds(index + 1L),
+            liveDecisions.add(decided("D-%04d".formatted(index + 1), digest, gradedAt.plusSeconds(index + 1L),
                     "agreement", "adjudicate.decided"));
         }
         writeLog(project.resolve("plans/plan-live/decision-log.jsonl"), liveDecisions);
         writeLog(project.resolve("workspace/decision-log.jsonl"), List.of(
-                decided("D-0001", digest, GRADED_AT.plusSeconds(10), "agreement", "adjudicate.decided"),
-                decided("D-0002", digest, GRADED_AT.plusSeconds(11), "agreement", "adjudicate.decided")));
+                decided("D-0001", digest, gradedAt.plusSeconds(10), "agreement", "adjudicate.decided"),
+                decided("D-0002", digest, gradedAt.plusSeconds(11), "agreement", "adjudicate.decided")));
         writeLog(project.resolve("epics/epic-one/decision-log.jsonl"), List.of(
-                decided("D-0001", digest, GRADED_AT.plusSeconds(20), "agreement", "adjudicate.decided"),
-                decided("D-0002", digest, GRADED_AT.plusSeconds(21), "agreement", "adjudicate.decided"),
-                decided("D-0003", digest, GRADED_AT.plusSeconds(22), "agreement", "adjudicate.decided")));
+                decided("D-0001", digest, gradedAt.plusSeconds(20), "agreement", "adjudicate.decided"),
+                decided("D-0002", digest, gradedAt.plusSeconds(21), "agreement", "adjudicate.decided"),
+                decided("D-0003", digest, gradedAt.plusSeconds(22), "agreement", "adjudicate.decided")));
         // The archived plan repeats D-0001, as every scope log numbers from D-0001; its own correction folds there.
         writeLog(project.resolve("archive/plan-archived/decision-log.jsonl"), List.of(
-                decided("D-0001", digest, GRADED_AT.plusSeconds(30), "agreement", "adjudicate.decided"),
-                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(31))));
+                decided("D-0001", digest, gradedAt.plusSeconds(30), "agreement", "adjudicate.decided"),
+                corrected("D-0001", Cause.ANSWERED_DIFFERENTLY, gradedAt.plusSeconds(31))));
 
         var logs = DecisionLogs.project(base, "project-a");
-        var result = LiveCorrections.check(logs, digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logs, digest, gradedAt, 5);
 
         assertAll("An archived plan's log counts",
                 () -> assertTrue(logs.logs().stream().anyMatch(log -> "archive:plan-archived".equals(log.scope())),
@@ -270,16 +271,67 @@ class LiveCorrectionsTest {
     }
 
     @Test
+    @DisplayName("a plan counted in both plans and archive counts once")
+    void duplicatePlanAcrossLocationsCountsOnce() throws IOException {
+        var project = base.resolve("projects/project-a");
+        writeLog(project.resolve("plans/plan-shared/decision-log.jsonl"),
+                List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided")));
+        writeLog(project.resolve("archive/plan-shared/decision-log.jsonl"),
+                List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided")));
+
+        var logs = DecisionLogs.project(base, "project-a");
+        var result = LiveCorrections.check(logs, digest, gradedAt, 5);
+
+        assertAll("One logical plan contributes one log",
+                () -> assertTrue(logs.logs().stream().noneMatch(log -> log.scope().startsWith("archive:")),
+                        "the duplicate archive copy is not read"),
+                () -> assertEquals(1, result.windowSize(), "the decision counts once"));
+    }
+
+    @Test
+    @DisplayName("a refused line or an unreadable log marks the project log incomplete")
+    void incompleteProjectLogMarked() throws IOException {
+        var project = base.resolve("projects/project-a");
+        var refusedFile = project.resolve("plans/plan-refused/decision-log.jsonl");
+        Files.createDirectories(refusedFile.getParent());
+        Files.writeString(refusedFile, "not-json\n{\"partial\":", UTF_8);
+        var unreadable = project.resolve("plans/plan-unreadable/decision-log.jsonl");
+        Files.createDirectories(unreadable);
+
+        var logs = DecisionLogs.project(base, "project-a");
+
+        assertAll("Incomplete project logs are marked",
+                () -> assertTrue(logs.logs().stream()
+                                .anyMatch(log -> "plan:plan-refused".equals(log.scope()) && log.incomplete()),
+                        "a refused line marks its log incomplete"),
+                () -> assertTrue(logs.logs().stream()
+                                .anyMatch(log -> "plan:plan-unreadable".equals(log.scope()) && log.incomplete()),
+                        "an unreadable log is marked incomplete"));
+    }
+
+    @Test
+    @DisplayName("an incomplete log is reported on the result")
+    void incompleteLogReported() {
+        var records = List.of(decided("D-0001", digest, gradedAt.plusSeconds(1), "agreement", "adjudicate.decided"));
+        var complete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", false, records)), digest, gradedAt, 5);
+        var incomplete = LiveCorrections.check(DecisionLogs.of(new Log("plan:a", true, records)), digest, gradedAt, 5);
+
+        assertAll("Incompleteness travels with the result",
+                () -> assertFalse(complete.incomplete(), "a complete log is not marked incomplete"),
+                () -> assertTrue(incomplete.incomplete(), "an incomplete log is marked incomplete"));
+    }
+
+    @Test
     @DisplayName("the result reports the window size and the corrected share even when not demoted")
     void figureReportsWindowAndShare() {
         var records = new ArrayList<DecisionRecord>();
         for (var index = 0; index < 4; index++) {
-            records.add(decided("D-%04d".formatted(index + 1), digest, GRADED_AT.plusSeconds(index + 1L), "agreement",
+            records.add(decided("D-%04d".formatted(index + 1), digest, gradedAt.plusSeconds(index + 1L), "agreement",
                     "adjudicate.decided"));
         }
-        records.add(corrected("D-0001", Cause.REVERTED, GRADED_AT.plusSeconds(10)));
+        records.add(corrected("D-0001", Cause.REVERTED, gradedAt.plusSeconds(10)));
 
-        var result = LiveCorrections.check(logsOf(records), digest, GRADED_AT, 5);
+        var result = LiveCorrections.check(logsOf(records), digest, gradedAt, 5);
 
         assertAll("The figure is the corrected share with its window",
                 () -> assertEquals(4, result.windowSize(), "the window size is four"),

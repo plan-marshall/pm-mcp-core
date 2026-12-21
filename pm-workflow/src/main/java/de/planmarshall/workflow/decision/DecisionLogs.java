@@ -36,12 +36,21 @@ public interface DecisionLogs {
     /**
      * One scope's decision log.
      *
-     * @param scope   the log's scope, for example {@code plan:<plan_id>}, {@code archive:<plan_id>},
-     *                {@code epic:<epic_id>} or {@code workspace}
-     * @param records the readable records of the log, in log order
+     * @param scope      the log's scope, for example {@code plan:<plan_id>}, {@code archive:<plan_id>},
+     *                   {@code epic:<epic_id>} or {@code workspace}
+     * @param incomplete whether the log holds refused lines, a torn tail or could not be read completely
+     * @param records    the readable records of the log, in log order
      * @since 0.1
      */
-    record Log(String scope, List<DecisionRecord> records) {
+    record Log(String scope, boolean incomplete, List<DecisionRecord> records) {
+
+        /**
+         * @param scope   the log's scope
+         * @param records the readable records of the log
+         */
+        public Log(String scope, List<DecisionRecord> records) {
+            this(scope, false, records);
+        }
 
         /**
          * @throws NullPointerException     if a component is {@code null}

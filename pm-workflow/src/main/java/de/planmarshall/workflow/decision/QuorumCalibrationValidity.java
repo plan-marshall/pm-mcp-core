@@ -28,9 +28,9 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
 /**
  * The validity of a decision calibration, read at every check (Model Work § Quorum Calibration; ADR
  * {@code workflow-decision/009}): a quorum declaration decides only while its record exists for the declaration's
- * digest, its corpus revision equals the current corpus revision, at least one item was graded, its false automatic
- * share is at most the calibration level and its agreement on the automatically decided items ({@code 100} minus the
- * false automatic share) reaches the record's constant baseline by the qualification margin.
+ * digest, its corpus revision equals the current corpus revision, at least one item was graded and decided automatically,
+ * its false automatic share is at most the calibration level and its agreement on the automatically decided items
+ * ({@code 100} minus the false automatic share) reaches the record's constant baseline by the qualification margin.
  * <p>
  * The calibration level is read from the adjudication unit at every check, so a changed level applies to the existing
  * record at once; the record stores measurements and no pass flag. A changed declaration or a changed qualification
@@ -63,6 +63,8 @@ public class QuorumCalibrationValidity {
         STALE_CORPUS("stale_corpus"),
         /** The record graded no item. */
         NO_ITEMS_GRADED("no_items_graded"),
+        /** The record observed no automatically decided item. */
+        NO_AUTO_DECISIONS("no_auto_decisions"),
         /** The false automatic share exceeds the calibration level. */
         FALSE_AUTO_ABOVE_LEVEL("false_auto_above_level"),
         /** The agreement does not reach the constant baseline by the qualification margin. */
@@ -154,6 +156,9 @@ public class QuorumCalibrationValidity {
         }
         if (calibration.itemsGraded() < 1) {
             return Verdict.failed(Reason.NO_ITEMS_GRADED, "the record graded no item");
+        }
+        if (calibration.autoShare().signum() == 0) {
+            return Verdict.failed(Reason.NO_AUTO_DECISIONS, "the record observed no automatically decided item");
         }
         if (calibration.falseAutoShare().compareTo(BigDecimal.valueOf(maxFalseAutoPercent)) > 0) {
             return Verdict.failed(Reason.FALSE_AUTO_ABOVE_LEVEL,

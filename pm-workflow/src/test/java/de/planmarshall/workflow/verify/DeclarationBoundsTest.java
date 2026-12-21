@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
@@ -209,22 +210,24 @@ class DeclarationBoundsTest {
         @DisplayName("a fixture copy of the default unit's table passes the compiled bounds")
         void defaultUnitTablePassesCompiledBounds() {
             var unit = InvariantFixtures.parse("default-table.pmwf", DEFAULT_UNIT_TABLE, UnitOrigin.DEFAULT);
-            var quorumKinds = List.of("interpretation", "approach", "granularity", "placement", "test_strategy");
-            var askKinds = List.of("scope", "product_behaviour", "assurance", "external_fact");
 
             assertAll("The shipped decision table passes the compiled bounds",
+                    () -> assertEquals(Set.copyOf(DecisionDeclaration.DECISION_KINDS), unit.decisions().keySet(),
+                            "the fixture declares exactly the authoritative decision kinds"),
                     () -> assertEquals(List.of(), DeclarationBounds.check(unit),
                             "the shipped declarations have no finding"),
-                    () -> quorumKinds.forEach(kind -> {
-                        var quorum = assertInstanceOf(DecisionDeclaration.Quorum.class,
-                                unit.decisions().get(kind), "the kind is declared a quorum");
-                        assertAll(kind,
-                                () -> assertEquals(List.of("quorum-a", "quorum-b"), quorum.roles(),
-                                        "the quorum lists quorum-a and quorum-b"),
-                                () -> assertEquals(90, quorum.score(), "the quorum score is 90"));
-                    }),
-                    () -> askKinds.forEach(kind -> assertInstanceOf(DecisionDeclaration.Ask.class,
-                            unit.decisions().get(kind), "the kind is declared ask")));
+                    () -> DecisionDeclaration.DECISION_KINDS.forEach(kind -> {
+                        var declaration = unit.decisions().get(kind);
+                        if (declaration instanceof DecisionDeclaration.Quorum quorum) {
+                            assertAll(kind,
+                                    () -> assertEquals(List.of("quorum-a", "quorum-b"), quorum.roles(),
+                                            "the quorum lists quorum-a and quorum-b"),
+                                    () -> assertEquals(90, quorum.score(), "the quorum score is 90"));
+                        } else {
+                            assertInstanceOf(DecisionDeclaration.Ask.class, declaration,
+                                    "the kind is declared ask");
+                        }
+                    }));
         }
 
         @Test

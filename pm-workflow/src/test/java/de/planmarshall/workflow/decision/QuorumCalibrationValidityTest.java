@@ -39,6 +39,7 @@ import de.planmarshall.core.role.qualification.DecisionCalibrationStore;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.decision.QuorumCalibrationValidity.Reason;
@@ -48,9 +49,10 @@ import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
  * The validity of a decision calibration read at every check (Model Work § Quorum Calibration): a record for the
- * declaration's digest, its corpus revision equal to the current one, at least one graded item, a false automatic share
- * at most the calibration level read from the unit at every check, and an agreement on the automatically decided items
- * that reaches the record's constant baseline by the qualification margin.
+ * declaration's digest, its corpus revision equal to the current one, at least one graded item, at least one
+ * automatically decided item, a false automatic share at most the calibration level read from the unit at every check,
+ * and an agreement on the automatically decided items that reaches the record's constant baseline by the qualification
+ * margin.
  */
 @EnableGeneratorController
 @DisplayName("Quorum calibration validity")
@@ -159,6 +161,19 @@ class QuorumCalibrationValidityTest {
     }
 
     @Test
+    @DisplayName("a record that observed no automatic decision is not calibrated")
+    void noAutomaticDecisionNotCalibrated() {
+        var entry = calibration(digest, CORPUS, 1, BigDecimal.ZERO, "0", "0");
+
+        var verdict = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
+
+        assertAll("No automatic decision is not measured agreement",
+                () -> assertFalse(verdict.valid(), "the record is not valid"),
+                () -> assertEquals(Reason.NO_AUTO_DECISIONS, verdict.reason(),
+                        "the reason names the missing automatic decisions"));
+    }
+
+    @Test
     @DisplayName("the false automatic share compares at most with the calibration level read at each check")
     void falseAutomaticShareEdge() {
         var atEdge = calibration(digest, CORPUS, 1, "5", "70");
@@ -251,11 +266,15 @@ class QuorumCalibrationValidityTest {
 
     private static DecisionCalibrationRecord calibration(String declarationDigest, String corpusRevision, int graded,
             String falseShare, String baseline) {
+        return calibration(declarationDigest, corpusRevision, graded, BigDecimal.valueOf(50), falseShare, baseline);
+    }
+
+    private static DecisionCalibrationRecord calibration(String declarationDigest, String corpusRevision, int graded,
+            BigDecimal autoShare, String falseShare, String baseline) {
+        var generated = CoreGenerators.decisionCalibrationRecords().next();
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, declarationDigest,
-                new Declaration(List.of("quorum-a", "quorum-b"), 90),
-                List.of(role("quorum-a", "one"), role("quorum-b", "two")), corpusRevision, graded,
-                BigDecimal.valueOf(50), new BigDecimal(falseShare), new BigDecimal(baseline),
-                Instant.parse("2026-12-21T09:00:00Z"), List.of());
+                new Declaration(generated.declaration().roles(), 90), generated.roles(), corpusRevision, graded,
+                autoShare, new BigDecimal(falseShare), new BigDecimal(baseline), generated.gradedAt(), List.of());
     }
 
     private static RoleConfig role(String name, String seed) {

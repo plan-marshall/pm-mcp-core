@@ -15,8 +15,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 
 import de.planmarshall.core.store.DecisionLog;
@@ -31,7 +33,8 @@ import de.planmarshall.core.store.ProjectStore;
  * the workspace log, the logs of every live plan under {@code plans/}, of every archived plan under {@code archive/}
  * (including a tombstoned archive entry, which holds no decision log) and of every epic under {@code epics/}. Each
  * log is read through {@link DecisionLog} without a lock, so the store's own decoder and confinement apply; a
- * directory that does not exist holds no log.
+ * directory that does not exist holds no log; a log counts once per plan id across {@code plans/} and {@code archive/},
+ * and a log with refused lines, a torn tail or an unreadable file is marked incomplete.
  *
  * @since 0.1
  */
@@ -56,24 +59,29 @@ final class ProjectDecisionLogs implements DecisionLogs {
     public List<Log> logs() {
         var store = new ProjectStore(base, projectId);
         var logs = new ArrayList<Log>();
-        add(logs, WORKSPACE, new DecisionLog(JournalScope.workspace(base, projectId)).read().records());
+        logs.add(readLog(WORKSPACE, new DecisionLog(JournalScope.workspace(base, projectId))));
+        var seenPlans = new HashSet<String>();
         readDirectory(logs, store.directory(ProjectStore.Directory.PLANS), "plan",
-                planId -> JournalScope.plan(base, projectId, planId));
+                planId -> JournalScope.plan(base, projectId, planId), seenPlans);
         readDirectory(logs, store.directory(ProjectStore.Directory.ARCHIVE), "archive",
-                planId -> archivedScope(store, planId));
+                planId -> archivedScope(store, planId), seenPlans);
         readDirectory(logs, store.directory(ProjectStore.Directory.EPICS), "epic",
-                epicId -> JournalScope.epic(base, projectId, epicId));
+                epicId -> JournalScope.epic(base, projectId, epicId), new HashSet<>());
         return List.copyOf(logs);
     }
 
-    private static void add(List<Log> logs, String scope, List<DecisionRecord> records) {
-        if (!records.isEmpty()) {
-            logs.add(new Log(scope, records));
+    private static Log readLog(String scope, DecisionLog decisionLog) {
+        try {
+            var lines = decisionLog.read();
+            var incomplete = !lines.refused().isEmpty() || lines.tornTailOffset() != null;
+            return new Log(scope, incomplete, lines.records());
+        } catch (UncheckedIOException e) {
+            return new Log(scope, true, List.of());
         }
     }
 
     private static void readDirectory(List<Log> logs, Path root, String prefix,
-            Function<String, JournalScope> scopes) {
+            Function<String, JournalScope> scopes, Set<String> seen) {
         if (!Files.isDirectory(root)) {
             return;
         }
@@ -82,10 +90,12 @@ final class ProjectDecisionLogs implements DecisionLogs {
                     .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
             for (var directory : directories) {
                 var id = directory.getFileName().toString();
-                add(logs, prefix + ":" + id, new DecisionLog(scopes.apply(id)).read().records());
+                if (seen.add(id)) {
+                    logs.add(readLog(prefix + ":" + id, new DecisionLog(scopes.apply(id))));
+                }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("The decision-log directory '%s' cannot be listed".formatted(root), e);
+            logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
         }
     }
 
