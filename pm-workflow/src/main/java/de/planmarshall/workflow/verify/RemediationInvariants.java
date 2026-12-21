@@ -30,6 +30,8 @@ import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.engine.RemediationAction;
+import de.planmarshall.workflow.engine.RemediationOutcome;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
 
@@ -39,11 +41,11 @@ import de.planmarshall.workflow.verify.CompiledInvariants.Context;
  * their last segment ({@code gather}, {@code budget-check}, {@code decide}, ...).
  * <ul>
  * <li>{@link InvariantId#INV_REM_1}: the unit declares {@code retry_budget} and {@code fix_budget} as
- * {@code int[0..5]}, {@code waiver_wait_seconds} as {@code int[0..86400]} and {@code actions} as a
- * {@code list<enum[...]>} of the default unit's actions, a subset of {@code retry}, {@code fix} and {@code loop_back},
- * and no other input; its terminals are among
- * {@code resolved} ({@code success}), {@code waived} ({@code success}, only for a class with a {@code met}-waivable
- * gate), {@code exhausted} ({@code failure}) and {@code fix_requested} ({@code unsettled}), each reachable.</li>
+ * {@code int[0..5]} and {@code actions} as a {@code list<enum[...]>} of the closed action set's bindable actions, and
+ * no other input; its terminals are the class-admitted subset of {@code resolved} ({@code success}), {@code waived}
+ * ({@code success}, only for a class with a {@code met}-waivable gate), {@code exhausted} ({@code failure}) and
+ * {@code fix_requested} ({@code unsettled}), each reachable; {@code request_waiver} is admitted only for a class with
+ * a waivable gate.</li>
  * <li>{@link InvariantId#INV_REM_2}: {@code budget-check} is the only state that enters {@code decide};
  * {@code choose} and {@code apply-fix} route {@code lost} and {@code infeasible} to {@code conservative}, which is an
  * {@code auto} state entering only {@code rerun} or the {@code exhausted} terminal; {@code screen} routes {@code lost}
@@ -51,8 +53,8 @@ import de.planmarshall.workflow.verify.CompiledInvariants.Context;
  * offered remedies and the budgets left are computed by {@code remediation.offer-actions} at runtime.</li>
  * <li>{@link InvariantId#INV_REM_3}: the {@code waived} terminal is entered only on {@code all_waived} of
  * {@code gather} or on {@code waived} of {@code waiver-wait}; {@code waiver-wait} is a {@code composite_job}, the only
- * state whose primitive awaits {@code OPERATOR_WAIVER}, and is entered only on {@code exhausted_wait} of
- * {@code budget-check}, on {@code request_waiver} of {@code choose}, or from itself.</li>
+ * state whose primitive awaits {@code OPERATOR_WAIVER}, is entered only on {@code request_waiver} of {@code choose},
+ * and routes {@code declined} and {@code cancelled} to the {@code exhausted} terminal.</li>
  * <li>{@link InvariantId#INV_REM_4}: a call of {@code git.commit_and_push} in the unit routes {@code stepped_out} and a
  * {@code done} without a commit ({@code guard not result.commit}, or an unguarded {@code done}) to
  * {@code budget-check}. The charging in the transaction of the fix task's submit is the primitive's.</li>
@@ -61,7 +63,7 @@ import de.planmarshall.workflow.verify.CompiledInvariants.Context;
  * it as well, or, from Phase 5 outside the {@code land} lane and from Phase 6 before the merge, to a call of the
  * re-planning unit {@code replan}; routes {@code waived} and
  * {@code fix_requested} as the default unit does at the same call; and binds {@code retry_budget} and
- * {@code fix_budget} at most 5 and {@code waiver_wait_seconds} at most 86400.</li>
+ * {@code fix_budget} at most 5.</li>
  * <li>{@link InvariantId#INV_REM_6}, tree part: no unit but a remediation unit runs a primitive of the
  * {@code remediation.} namespace, and a remediation unit runs none that its default unit does not run. The rest is the
  * named hook of the invariant.</li>
@@ -89,33 +91,22 @@ final class RemediationInvariants {
     /** The input of the fix budget. */
     static final String FIX_BUDGET = "fix_budget";
 
-    /** The input of the waiver wait. */
-    static final String WAIVER_WAIT = "waiver_wait_seconds";
-
     /** The input of the bound actions. */
     static final String ACTIONS = "actions";
 
     /** The hard cap of the retry and the fix budget. */
     static final int BUDGET_CAP = 5;
 
-    /** The hard cap of the waiver wait in seconds. */
-    static final int WAIVER_WAIT_CAP = 86400;
-
     /**
      * The bounded inputs of the remediation schema with their hard caps: the two budgets {@code INV-REM-1} requires as
-     * required, call-bound values, and the operator wait. The one definition of them, which
-     * {@link CompiledInvariants#remediationBudgetParameters()} publishes.
-     * <p>
-     * {@code waiver_wait_seconds} sits here for its cap only: the specification states it as a bounded input of the unit
-     * template ({@code int[0..86400]}), not as one of the two budgets the invariant requires, and it bounds the value a
-     * call may set, not the wait — the operator wait has no time limit. A unit may therefore leave it to a default while
-     * {@code retry_budget} and {@code fix_budget} must be bound at the call.
+     * required, call-bound values. The one definition of them, which
+     * {@link CompiledInvariants#remediationBudgetParameters()} publishes. The remediation template has no input
+     * {@code waiver_wait_seconds}: the operator wait has no time limit and no input of its own (INV-REM-3).
      */
-    static final Map<String, Integer> BUDGET_CAPS = Map.of(RETRY_BUDGET, BUDGET_CAP, FIX_BUDGET, BUDGET_CAP,
-            WAIVER_WAIT, WAIVER_WAIT_CAP);
+    static final Map<String, Integer> BUDGET_CAPS = Map.of(RETRY_BUDGET, BUDGET_CAP, FIX_BUDGET, BUDGET_CAP);
 
-    /** The closed action set of the remediation units. */
-    static final Set<String> ACTION_SET = Set.of("retry", "fix", ExecuteInvariants.LOOP_BACK);
+    /** The actions a unit's {@code actions} input may bind. */
+    static final Set<String> BINDABLE_ACTIONS = RemediationAction.BINDABLE;
 
     /** The primitive of {@code decide}. */
     static final String OFFER_ACTIONS = "remediation.offer-actions";
@@ -149,7 +140,6 @@ final class RemediationInvariants {
     private static final String HAND_BACK_OUTCOME = "handed_back";
 
     private static final InputType BUDGET_TYPE = new InputType.IntRange(0, BUDGET_CAP);
-    private static final InputType WAIT_TYPE = new InputType.IntRange(0, WAIVER_WAIT_CAP);
 
     private static final Map<String, OutcomeClass> TERMINALS = Map.of("resolved", OutcomeClass.SUCCESS,
             GeneralInvariants.WAIVED, OutcomeClass.SUCCESS, EXHAUSTED, OutcomeClass.FAILURE, FIX_REQUESTED_OUTCOME,
@@ -188,7 +178,6 @@ final class RemediationInvariants {
      */
     private static Map<String, InputType> expectedParams() {
         var expected = new LinkedHashMap<String, InputType>();
-        expected.put(WAIVER_WAIT, WAIT_TYPE);
         expected.put(RETRY_BUDGET, BUDGET_TYPE);
         expected.put(FIX_BUDGET, BUDGET_TYPE);
         return expected;
@@ -207,17 +196,17 @@ final class RemediationInvariants {
         }
         var type = expected.get(param.name());
         if (type == null) {
-            context.report(id, unitId, param.location(), "the input '%s' is not part of the contract"
-                    .formatted(param.name()));
+            context.report(id, unitId, param.location(), "the unit '%s' declares the input '%s', which is not part of"
+                    .formatted(unitId, param.name()) + " the contract");
         } else if (!type.equals(param.type())) {
-            context.report(id, unitId, param.location(), "the input '%s' is not declared as %s"
-                    .formatted(param.name(), describe(type)));
+            context.report(id, unitId, param.location(), "the unit '%s' declares the input '%s' as %s, not %s"
+                    .formatted(unitId, param.name(), param.type().sourceText(), describe(type)));
         } else if ((RETRY_BUDGET.equals(param.name()) || FIX_BUDGET.equals(param.name()))
                 && (!param.required() || param.defaultValue() != null)) {
             context.report(id, unitId, param.location(),
-                    ("the input '%s' must be a required, call-bound budget: INV-REM-1 requires only retry_budget and"
-                            + " fix_budget, waiver_wait_seconds being the template's bounded operator wait")
-                            .formatted(param.name()));
+                    "the input '%s' of unit '%s' must be a required, call-bound budget: INV-REM-1 requires only"
+                            .formatted(param.name(), unitId)
+                            + " retry_budget and fix_budget, the remediation template having no other budget input");
         }
     }
 
@@ -245,9 +234,13 @@ final class RemediationInvariants {
         var unitId = context.unit().id();
         var outcome = state.terminalOutcome();
         var expectedClass = outcome != null ? TERMINALS.get(outcome.id()) : null;
+        var admitted = outcome == null || isAdmittedOutcome(unitId, outcome.id());
         if (outcome == null || expectedClass == null || expectedClass != outcome.outcomeClass()) {
-            context.reportState(id, state, "the terminal '%s' is none of resolved, waived, exhausted and"
-                    .formatted(state.id()) + " fix_requested with its class");
+            context.reportState(id, state, "the terminal '%s' of '%s' is none of resolved, waived, exhausted and"
+                    .formatted(state.id(), unitId) + " fix_requested with its class");
+        } else if (!admitted) {
+            context.reportState(id, state, "the unit '%s' does not admit the outcome '%s'"
+                    .formatted(unitId, outcome.id()));
         } else if (GeneralInvariants.WAIVED.equals(outcome.id()) && !WAIVABLE_UNITS.contains(unitId)) {
             context.reportState(id, state, "the class of '%s' has no waivable gate, so it ends nothing waived"
                     .formatted(unitId));
@@ -257,12 +250,22 @@ final class RemediationInvariants {
         }
     }
 
+    /** Whether the unit's class admits the outcome, or the outcome is not a domain outcome at all. */
+    private static boolean isAdmittedOutcome(String unitId, String outcomeId) {
+        return RemediationOutcome.fromWireName(outcomeId)
+                .flatMap(value -> RemediationOutcome.admittedBy(unitId)
+                        .map(values -> values.contains(value)))
+                .orElse(true);
+    }
+
     private static void checkActions(Context context, InputType type, SourceLocation location) {
         var id = InvariantId.INV_REM_1;
         var actions = actionsOf(type);
-        if (actions.isEmpty() || !ACTION_SET.containsAll(actions.get())) {
-            context.report(id, context.unit().id(), location, "the input '%s' is not a list of the actions %s"
-                    .formatted(ACTIONS, Context.sorted(ACTION_SET)));
+        if (actions.isEmpty() || !BINDABLE_ACTIONS.containsAll(actions.get())) {
+            context.report(id, context.unit().id(), location,
+                    "the unit '%s' declares the input '%s' as %s, whose actions it does not admit; the bindable"
+                            .formatted(context.unit().id(), ACTIONS, Context.sorted(actions.orElse(Set.of())))
+                            + " actions are " + Context.sorted(BINDABLE_ACTIONS));
             return;
         }
         var referenceActions = actionsOf(context.reference());
@@ -357,9 +360,35 @@ final class RemediationInvariants {
         for (var edge : context.allEdges()) {
             checkWaivedEntry(context, edge.source(), edge.transition());
             checkWaiverWaitEntry(context, edge.source(), edge.transition());
+            checkOfferedAction(context, edge.source(), edge.transition());
         }
         for (var state : context.states()) {
             checkWaiverWait(context, state);
+        }
+    }
+
+    /**
+     * A decision offers {@code request_waiver} only for a class with a waivable gate; an action outside the closed
+     * action set is refused with the unit named.
+     */
+    private static final Set<String> DECISION_OUTCOMES = Set.of("retry", "fix", ExecuteInvariants.LOOP_BACK,
+            RemediationAction.REQUEST_WAIVER.wireName(), "choice", "none", INFEASIBLE, CompiledInvariants.LOST);
+
+    private static void checkOfferedAction(Context context, StateNode source, OutcomeTransition transition) {
+        var unitId = context.unit().id();
+        var outcome = transition.outcomeName();
+        if (!hasSuffix(source.id(), CHOOSE) && !hasSuffix(source.id(), DECIDE)) {
+            return;
+        }
+        if (!DECISION_OUTCOMES.contains(outcome)) {
+            context.reportTransition(InvariantId.INV_REM_1, source, transition,
+                    "the unit '%s' routes the action outcome '%s' outside the closed action set"
+                            .formatted(unitId, outcome));
+        } else if (RemediationAction.REQUEST_WAIVER.wireName().equals(outcome)
+                && !WAIVABLE_UNITS.contains(unitId)) {
+            context.reportTransition(InvariantId.INV_REM_1, source, transition,
+                    "the unit '%s' offers '%s', which its class does not admit"
+                            .formatted(unitId, RemediationAction.REQUEST_WAIVER.wireName()));
         }
     }
 
@@ -380,17 +409,17 @@ final class RemediationInvariants {
     }
 
     /**
-     * A transition enters {@code waiver-wait} only from itself, on {@code exhausted_wait} of {@code budget-check} or
-     * on {@code request_waiver} of {@code choose}.
+     * A transition enters {@code waiver-wait} only on {@code request_waiver} of the decision task {@code choose}.
      */
     private static void checkWaiverWaitEntry(Context context, StateNode source, OutcomeTransition transition) {
         var entersWait = hasSuffix(transition.targetStateId(), WAIVER_WAIT_STATE);
-        var admittedEntry = hasSuffix(source.id(), WAIVER_WAIT_STATE)
-                || hasSuffix(source.id(), BUDGET_CHECK) && "exhausted_wait".equals(transition.outcomeName())
-                || hasSuffix(source.id(), CHOOSE) && "request_waiver".equals(transition.outcomeName());
+        var admittedEntry = hasSuffix(source.id(), CHOOSE) && "request_waiver".equals(transition.outcomeName());
         if (entersWait && !admittedEntry) {
             context.reportTransition(InvariantId.INV_REM_3, source, transition,
-                    "'%s' enters the waiver wait on '%s'".formatted(source.id(), transition.outcomeName()));
+                    "the unit '%s' enters the waiver wait '%s' from '%s' on '%s', not from the decision task on"
+                            .formatted(context.unit().id(), transition.targetStateId(), source.id(),
+                                    transition.outcomeName())
+                            + " 'request_waiver'");
         }
     }
 
@@ -408,6 +437,36 @@ final class RemediationInvariants {
         }
         if (isWait && !(state.behavior() instanceof StateBehavior.JobStep job && job.composite())) {
             context.reportState(id, state, "the waiver wait '%s' is not a composite_job".formatted(state.id()));
+        }
+        if (isWait) {
+            checkWaiverWaitRoutes(context, id, state);
+        }
+    }
+
+    private static void checkWaiverWaitRoutes(Context context, InvariantId id, StateNode state) {
+        var routed = new LinkedHashSet<String>();
+        for (var transition : Context.transitions(state)) {
+            if (!"declined".equals(transition.outcomeName()) && !"cancelled".equals(transition.outcomeName())) {
+                continue;
+            }
+            routed.add(transition.outcomeName());
+            var exhausted = context.state(transition.targetStateId())
+                    .filter(Context::isTerminal)
+                    .filter(target -> Context.reports(target, EXHAUSTED))
+                    .isPresent();
+            if (!exhausted) {
+                context.reportTransition(id, state, transition,
+                        "the waiver wait '%s' of '%s' routes '%s' to '%s', not to the exhausted terminal"
+                                .formatted(state.id(), context.unit().id(), transition.outcomeName(),
+                                        transition.targetStateId()));
+            }
+        }
+        for (var required : List.of("declined", "cancelled")) {
+            if (!routed.contains(required)) {
+                context.reportState(id, state,
+                        "the waiver wait '%s' of '%s' has no '%s' route to the exhausted terminal"
+                                .formatted(state.id(), context.unit().id(), required));
+            }
         }
     }
 

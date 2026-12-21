@@ -387,24 +387,21 @@ Source:: plan-marshall lessons 2026-09-22-07-002 and 2026-09-24-09-004; plan-mar
 PLAN-PR-074 D8 amendment, PLAN-PR-030 (the self-review loop's three invisible bounds).
 
 [#PM-WATCH-PHASE-13]
-=== PM-WATCH-PHASE-13: Finalize loops converge or take the fallback
+=== PM-WATCH-PHASE-13: Remaining: the finalize wait-region scenario of the remediation budgets and the fallback
 
 Anchor:: link:../specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#loop-back-bounds[Workflow DSL § Worktree-Constrained Loop-Back & Iteration Bounds],
 link:../specification/workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL § Remediation Policy Units],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
-Hazard:: A verification layer without a bound on its repetitions consumed 81% of a 13.9M-token run: self-review ran 19 times and
-all 17 loop-backs were exhausted without converging; adversarial re-reviews of fixes drew further rounds on the
-fixes' own gaps.
-Guard:: Every repeated model-invoking step is bounded by a count budget, never by a token limit; per-step token
-usage is recorded and reported; the record of each loop-back iteration is PM-WATCH-PHASE-63's, and the fix budget
-stays the loop's automatic bound. Every repeated remedy runs inside a remediation unit whose per-plan, per-class budgets bound it: a scenario test drives a
-finding class until its budgets are spent and asserts that the unit returns `exhausted` and the plan enters the
-phase's re-planning call state (`execute.replan` or `finalize.replan`, trigger `ceiling`; a `land` plan hands back
-through `land.handed-back`) instead of looping, and that with the `ceiling` evidence already judged (or a
-re-planning that decides `hand_back`) it enters `finalize.hand-back` (`handed_back`, gap `cause: exhausted` with the
-spent budget), with no operator question on the way.
+Hazard:: A verification layer without a bound on its repetitions consumed 81% of a 13.9M-token run.
+Remainder:: The call-site default budgets, the effective ceiling with its source and hard cap, the wait-region order,
+and the exhausted exit of every call state (including a `land` plan handing back through the shipped `land-lane` rule)
+are covered by `RemediationCallSitesTest`; `LoopBackBudgetTest` covers the spent budget and the renewal. Still owed: the
+shipped finalize unit text and the end-to-end scenario that drives a finding class until its budgets are spent and
+asserts the phase's re-planning call state (`execute.replan` or `finalize.replan`, trigger `ceiling`) and
+`finalize.hand-back` on the ceiling evidence, owned to `plan-marshall-mcp` and the finalize wait-region plans
+(`PLAN-CL-54` to `PLAN-CL-57`).
 Fixture:: PLAN-TRUTH-089 (13.9M tokens, 81%, self-review ×19, 17 loop-backs); PLAN-PR-046 (6.77M tokens, 48.5%).
-Source:: plan-marshall defect instrumentation-substrate PLAN-01 deliverable 6; plan-marshall lesson 2026-09-23-07-001.
+Source:: plan-marshall defect instrumentation-substrate PLAN-01 deliverable 6; plan-marshall lesson 2026-09-23-07-001; remaining scope recorded by PLAN-CL-41.
 
 [#PM-WATCH-PHASE-14]
 === PM-WATCH-PHASE-14: Triage keeps remedies inside the declared scope and records the rest

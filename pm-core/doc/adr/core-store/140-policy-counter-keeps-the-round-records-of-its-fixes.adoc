@@ -1,0 +1,49 @@
+= ADR 140: The Policy Counter Keeps the Round Records of Its Charged Fixes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+A remediation class's budget is counted in `policy_counters.<class>.fix_used` and renewed at a re-planning through
+`renewed_from`; nothing recorded which findings a round carried or which fix commit landed it, so a consumer counting
+`findings_cleared` or binding a reproduced test to a finding had no record to read (`PLAN-CL-85` D3; `PLAN-CL-96`
+D6). The list lives with the existing counter and changes no format version (R13: format versions stay 1).
+
+== Decision
+
+`WorkflowStatus.PolicyCounter` gains `rounds`, a list of `RoundRecord` values (`round`, `findings`, `fix_commit`);
+`round` is the `fix_used` value the charged fix reached, `findings` the ids of the findings the round's fix task
+carried (an explicit empty list when none), and `fix_commit` the fix commit where it exists (`null` otherwise).
+`LoopBackBudget.policyLoopBack` and `LoopBackBudget.policyFix` append one record in the status the charging
+transaction writes; a `REFUSED_UNCHANGED` fix appends none and charges nothing; `LoopBackBudget.renew` records
+`renewed_from` and keeps `rounds` unchanged. `WorkflowStatusCodec` reads and writes `rounds` in schema position (absent
+reads as empty, an empty list is not written), `policy-counter.schema.json` declares it, and
+`PolicyCounterSchemaParityTest` pins the parity; `policy-counter.schema.json` leaves the codec-less list of
+`UnreadSchemaFilesTest` for the codec-backed set.
+
+== Alternatives Considered
+
+1. *A separate round-record log.*
+_Rejected_: the round is keyed by the class's `fix_used` value and must be written in the transaction that charges
+the fix; a separate log would split the one atomic write.
+2. *A version bump of the counter.*
+_Rejected_: R13 keeps format version 1 in place.
+
+== Consequences
+
+`PLAN-CL-85` D3 reads the round records for `findings_cleared`; `SecurityCalibration` binds a reproduced test to a
+finding only when the finding is carried by a round record with a fix commit. The records survive a renewal and are
+append-only.
+
+== Source
+
+* link:../../../../doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc#policy-counter[Store Schemas § Remediation Budget Accounting]
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution]
+* `doc/plans/remediation-units.adoc` task 5; PLAN-CL-41 deliverable 5.

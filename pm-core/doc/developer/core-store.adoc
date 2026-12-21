@@ -187,6 +187,17 @@ on exhaustion; that unit text and its wiring are owed to `plan-marshall-mcp` and
 scope's member, 0 on the other scopes, and the count survives a restart through the status document;
 `WorkflowStatusCodecTest` round-trips it and `OutlineReviewRevisionsTest` pins its accounting.
 
+=== Policy Counter Round Records
+
+`policy_counters` keeps, per remediation policy class, `retry_used`, `fix_used`, `renewed_from`, `last_retry` and the
+append-only list `rounds` (PM-WF-7; Store Schemas § Remediation Budget Accounting). Each `RoundRecord` carries the
+`round` (the `fix_used` value the charged fix reached), the `findings` ids the round's fix task carried (an explicit
+empty list when none) and the `fix_commit` where one exists (`null` otherwise). `LoopBackBudget.policyLoopBack` and
+`LoopBackBudget.policyFix` append one record in the status the transaction charges; `LoopBackBudget.policyFix` with
+`REFUSED_UNCHANGED` appends none; `LoopBackBudget.renew` records `renewed_from` and keeps the list unchanged. The codec
+reads and writes the list in schema position; `PolicyCounterSchemaParityTest` pins the schema and the round record's
+bounds (link:../adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140]).
+
 === The CI-Wait Record
 
 `ci_waits` is the typed top-level member of the workflow state store that holds the CI-wait record of each wait, keyed

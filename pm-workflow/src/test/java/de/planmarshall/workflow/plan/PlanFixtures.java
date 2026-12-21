@@ -549,7 +549,7 @@ final class PlanFixtures {
                     done -> questions-only.remediate
 
             state questions-only.remediate
-                call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, waiver_wait_seconds = 3600, actions = [retry, fix])
+                call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, actions = [retry, fix])
                     resolved -> questions-only.done
                     waived -> questions-only.done
                     exhausted -> questions-only.returned
