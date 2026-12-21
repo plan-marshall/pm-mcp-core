@@ -218,7 +218,10 @@ class DeclarationBoundsTest {
                             "the shipped declarations have no finding"),
                     () -> DecisionDeclaration.DECISION_KINDS.forEach(kind -> {
                         var declaration = unit.decisions().get(kind);
-                        if (declaration instanceof DecisionDeclaration.Quorum quorum) {
+                        // The shipped table declares the first five kinds quorum and the last four ask.
+                        if (DecisionDeclaration.DECISION_KINDS.indexOf(kind) < 5) {
+                            var quorum = assertInstanceOf(DecisionDeclaration.Quorum.class, declaration,
+                                    "the kind is declared quorum");
                             assertAll(kind,
                                     () -> assertEquals(List.of("quorum-a", "quorum-b"), quorum.roles(),
                                             "the quorum lists quorum-a and quorum-b"),

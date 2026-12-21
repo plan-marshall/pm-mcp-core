@@ -157,7 +157,8 @@ public class QuorumCalibrationValidity {
         if (calibration.itemsGraded() < 1) {
             return Verdict.failed(Reason.NO_ITEMS_GRADED, "the record graded no item");
         }
-        if (calibration.autoShare().signum() == 0) {
+        if (calibration.autoShare().signum() == 0
+                && calibration.items().stream().noneMatch(DecisionCalibrationRecord.Item::decided)) {
             return Verdict.failed(Reason.NO_AUTO_DECISIONS, "the record observed no automatically decided item");
         }
         if (calibration.falseAutoShare().compareTo(BigDecimal.valueOf(maxFalseAutoPercent)) > 0) {

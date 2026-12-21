@@ -37,6 +37,7 @@ import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.Declara
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
 import de.planmarshall.core.role.qualification.DecisionCalibrationStore;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
+import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.testing.generators.CoreGenerators;
@@ -171,6 +172,23 @@ class QuorumCalibrationValidityTest {
                 () -> assertFalse(verdict.valid(), "the record is not valid"),
                 () -> assertEquals(Reason.NO_AUTO_DECISIONS, verdict.reason(),
                         "the reason names the missing automatic decisions"));
+    }
+
+    @Test
+    @DisplayName("a rounded-zero automatic share with a decided item is calibrated")
+    void roundedZeroAutoShareWithDecidedItemValid() {
+        var generated = CoreGenerators.decisionCalibrationRecords().next();
+        var item = new DecisionCalibrationRecord.Item("item-1", List.of(), true, "alpha", false,
+                TokenTotal.unmeasured(), 1L);
+        var entry = new DecisionCalibrationRecord(DecisionKind.APPROACH, digest, generated.declaration(),
+                generated.roles(), CORPUS, 20_001, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("70"),
+                generated.gradedAt(), List.of(item));
+
+        var verdict = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
+
+        assertAll("A rounded-zero share with a decided item is measured agreement",
+                () -> assertTrue(verdict.valid(), "the rounded record is valid"),
+                () -> assertNull(verdict.reason(), "no reason is raised by it"));
     }
 
     @Test

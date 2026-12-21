@@ -18,8 +18,10 @@ import java.util.function.IntSupplier;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.qualification.DecisionCalibrationReader;
+import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
 import de.planmarshall.core.store.DecisionPart.DecisionKind;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 
 /**
@@ -94,7 +96,12 @@ public final class CalibrationCheck implements AdjudicationUnit.CalibrationGate 
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
         var digest = DeclarationDigest.of(kind.get(), built.get().roles(), declaration.score());
-        var calibration = records.lookup(digest).orElse(null);
+        DecisionCalibrationRecord calibration;
+        try {
+            calibration = records.lookup(digest).orElse(null);
+        } catch (StoreRefusal | UncheckedIOException _) {
+            return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
+        }
         var level = maxFalseAutoPercent.getAsInt();
         var verdict = QuorumCalibrationValidity.check(calibration, digest, corpusRevision, level);
         if (!verdict.valid()) {

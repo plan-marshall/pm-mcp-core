@@ -12,12 +12,15 @@ package de.planmarshall.workflow.decision;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -58,7 +61,7 @@ final class ProjectDecisionLogs implements DecisionLogs {
     public List<Log> logs() {
         var store = new ProjectStore(base, projectId);
         var logs = new ArrayList<Log>();
-        logs.add(readLog(WORKSPACE, new DecisionLog(JournalScope.workspace(base, projectId))));
+        readIfPresent(WORKSPACE, new DecisionLog(JournalScope.workspace(base, projectId))).ifPresent(logs::add);
         var seenPlans = new HashSet<String>();
         readDirectory(logs, store.directory(ProjectStore.Directory.PLANS), "plan",
                 planId -> JournalScope.plan(base, projectId, planId), seenPlans);
@@ -69,32 +72,60 @@ final class ProjectDecisionLogs implements DecisionLogs {
         return List.copyOf(logs);
     }
 
-    private static Log readLog(String scope, DecisionLog decisionLog) {
+    private static Optional<Log> readIfPresent(String scope, DecisionLog decisionLog) {
         try {
             var lines = decisionLog.read();
+            if (!Files.exists(decisionLog.store())) {
+                return Optional.empty();
+            }
             var incomplete = !lines.refused().isEmpty() || lines.tornTailOffset() != null;
-            return new Log(scope, incomplete, lines.records());
+            return Optional.of(new Log(scope, incomplete, lines.records()));
         } catch (UncheckedIOException _) {
-            return new Log(scope, true, List.of());
+            return Optional.of(new Log(scope, true, List.of()));
         }
     }
 
     private static void readDirectory(List<Log> logs, Path root, String prefix,
             Function<String, JournalScope> scopes, Set<String> seen) {
-        if (!Files.isDirectory(root)) {
+        try {
+            if (!Files.readAttributes(root, BasicFileAttributes.class).isDirectory()) {
+                return;
+            }
+        } catch (NoSuchFileException _) {
+            return;
+        } catch (IOException _) {
+            logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
             return;
         }
         try (var entries = Files.list(root)) {
-            var directories = entries.filter(Files::isDirectory)
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
-            for (var directory : directories) {
-                var id = directory.getFileName().toString();
-                if (seen.add(id)) {
-                    logs.add(readLog(prefix + ":" + id, new DecisionLog(scopes.apply(id))));
-                }
+            var children = entries.sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
+            for (var child : children) {
+                readChild(logs, child, child.getFileName().toString(), prefix, scopes, seen);
             }
         } catch (IOException _) {
             logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
+        }
+    }
+
+    private static void readChild(List<Log> logs, Path child, String id, String prefix,
+            Function<String, JournalScope> scopes, Set<String> seen) {
+        try {
+            if (!Files.readAttributes(child, BasicFileAttributes.class).isDirectory()) {
+                return;
+            }
+        } catch (NoSuchFileException _) {
+            return;
+        } catch (IOException _) {
+            logs.add(new Log(prefix + ":" + id, true, List.of()));
+            return;
+        }
+        if (seen.contains(id)) {
+            return;
+        }
+        var log = readIfPresent(prefix + ":" + id, new DecisionLog(scopes.apply(id)));
+        if (log.isPresent()) {
+            logs.add(log.get());
+            seen.add(id);
         }
     }
 

@@ -83,8 +83,8 @@ class CalibrationCheckTest {
 
     @BeforeEach
     void reseedFixtures() {
-        roleAName = "role-" + CoreGenerators.lowerCaseWords(2, 8).next();
-        roleBName = "role-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        roleAName = "role-a-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        roleBName = "role-b-" + CoreGenerators.lowerCaseWords(2, 8).next();
         corpus = "corpus-" + Generators.integers(1, 99).next();
         at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         roleA = QuorumFixtures.role(roleAName, RoleClass.READ_ONLY, RoleForm.FRESH,
@@ -153,6 +153,18 @@ class CalibrationCheckTest {
         assertEquals(Calibration.CALIBRATION_FAILED, state, "an unreadable log fails closed");
         verify(reader);
         verify(logs);
+    }
+
+    @Test
+    @DisplayName("a refused or unreadable record answers calibration_failed")
+    void refusedRecordCalibrationFailed() {
+        DecisionCalibrationReader reader = createMock(DecisionCalibrationReader.class);
+        expect(reader.lookup(digest)).andThrow(new UncheckedIOException(new IOException("unreadable")));
+        replay(reader);
+        var state = check(reader, DecisionLogs.of()).calibration("approach", quorum);
+
+        assertEquals(Calibration.CALIBRATION_FAILED, state, "an unreadable record fails closed");
+        verify(reader);
     }
 
     @Test
