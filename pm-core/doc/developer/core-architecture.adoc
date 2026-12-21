@@ -270,10 +270,21 @@ keyword it ignores (`minLength`, `pattern`, `minItems`) or a keyword/type combin
 `unreadable_document`, `outside_project_root`, `subject_mismatch`, `invalid_module_id` and `invalid_path`. The
 `modules/{module_id}` query of `ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its
 answer and answers the module without its enrichment; an absent file is no refusal and leaves both members unset
-(PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other class accesses the enrichment directory or schema
+(PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other `pm-core` main class accesses the enrichment directory or schema
 constants or calls `relativePath`, that `ArchitectureQueries` is the one caller of `read` and `ImpactClosure` the one
-caller of `repositoryWideTestModuleOverride` (each in a closed caller list with a negative control); a class that builds
-the enrichment path from its own literal string is not seen by the guard.
+caller of `repositoryWideTestModuleOverride` (each in a closed caller list with a negative control, and verified to carry
+no stale entry), and does not cover test classes or other modules (if another module — `pm-workflow`, `pm-runtime`,
+`pm-corpus`, a provider module or the assembly `plan-marshall-mcp` — reads the enrichment file, it needs its own guard;
+none reads it today); a class that builds the enrichment path from its own literal string is not seen by the guard.
+
+The nesting bound of the enrichment document is the default `StreamReadConstraints` maximum nesting depth of the
+`JsonFactory` behind `StrictJson.factory()` — **1000** levels in `jackson-core` 2.21.7 (managed by `pm-mcp-parent`
+0.1.2), a third-party default rather than a constant of `EnrichmentFile`. A document exceeding that bound is refused as
+`malformed_document`; its detail comes from the `catch (IOException)` branch of `JsonValue.parse`
+(`JsonValue.java:150-152`), which formats `"the document cannot be read: " + e.getMessage()`. For a
+non-`JsonParseException` failure such as `StreamConstraintsException`, that `getMessage()` text may carry a location and,
+in some Jackson versions, an excerpt of the source. `EnrichmentFileTest.refusesADeeplyNestedDocument` pins the
+`malformed_document` refusal without pinning Jackson's message text.
 
 == Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the

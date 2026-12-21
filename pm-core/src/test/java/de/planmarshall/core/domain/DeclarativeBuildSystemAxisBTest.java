@@ -23,12 +23,15 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.discovery.AxisBPrivateCopyOtherPackageFixture;
+import de.planmarshall.core.discovery.BuildMapEntry;
+import de.planmarshall.core.discovery.RoutePrecedence;
 
 /**
  * Axis B as the declarative implementation classifies it (Domain Extensions § Sealed Java Interfaces for Axes A–D,
@@ -217,6 +220,8 @@ class DeclarativeBuildSystemAxisBTest {
                         "A literal profile argument stays literal"));
     }
 
+    private static final String ROOT_PACKAGE = "de.planmarshall.core";
+
     private static final ArchCondition<JavaClass> USES_ONLY_THE_SHARED_ROUTE_RULE =
             new ArchCondition<>("use the shared RoutePrecedenceRule and keep no private copy of the rule") {
                 @Override
@@ -232,7 +237,9 @@ class DeclarativeBuildSystemAxisBTest {
                                     javaClass.getName() + " does not call RoutePrecedenceRule.claiming"));
                         }
                     }
-                    if (RoutePrecedenceRule.class.getName().equals(javaClass.getName())) {
+                    // RoutePrecedenceRule owns the precedence rule; BuildMapEntry.claims delegates the route match.
+                    if (RoutePrecedenceRule.class.getName().equals(javaClass.getName())
+                            || BuildMapEntry.class.getName().equals(javaClass.getName())) {
                         return;
                     }
                     calls.stream()
@@ -242,31 +249,37 @@ class DeclarativeBuildSystemAxisBTest {
                             .forEach(call -> events.add(SimpleConditionEvent.violated(call,
                                     javaClass.getName() + " keeps a private copy of the route rule: "
                                             + call.getDescription())));
+                    javaClass.getMethodReferencesFromSelf().stream()
+                            .filter(reference -> BuildMapRoute.class.getName()
+                                    .equals(reference.getTarget().getOwner().getName()))
+                            .filter(reference -> "claims".equals(reference.getTarget().getName()))
+                            .forEach(reference -> events.add(SimpleConditionEvent.violated(reference,
+                                    javaClass.getName() + " keeps a private copy of the route rule: "
+                                            + reference)));
                 }
             };
 
     private static ArchRule usesOnlyTheSharedRule() {
-        var axisPackages = Arrays.stream(BuildRoutingAxis.class.getPermittedSubclasses())
-                .map(type -> type.getPackageName() + "..")
-                .distinct()
-                .toArray(String[]::new);
-        return classes().that().resideInAnyPackage(axisPackages)
+        return classes().that().resideInAPackage(ROOT_PACKAGE + "..")
                 .should(USES_ONLY_THE_SHARED_ROUTE_RULE);
     }
 
     @Test
-    @DisplayName("the axis package calls the shared route precedence rule and keeps no copy (structural guard)")
+    @DisplayName("pm-core calls the shared route precedence rule and keeps no copy (structural guard)")
     void callsTheSharedRoutePrecedenceRule() {
-        var axisClasses = new ClassFileImporter()
+        var mainClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages(BuildRoutingAxis.class.getPackageName());
+                .importPackages(ROOT_PACKAGE);
 
-        var result = usesOnlyTheSharedRule().evaluate(axisClasses);
+        var result = usesOnlyTheSharedRule().evaluate(mainClasses);
 
-        assertAll("The axis package uses the shared rule only",
-                () -> assertTrue(axisClasses.contain(DeclarativeBuildSystemAxisB.class),
+        assertAll("pm-core uses the shared rule only",
+                () -> assertTrue(mainClasses.contain(DeclarativeBuildSystemAxisB.class),
                         "The import contains Axis B"),
-                () -> assertFalse(result.hasViolation(), "The axis package uses the shared route rule"));
+                () -> assertTrue(mainClasses.contain(RoutePrecedence.class),
+                        "The import contains cross-domain RoutePrecedence"),
+                () -> assertFalse(result.hasViolation(),
+                        "pm-core uses the shared route rule: " + result.getFailureReport().getDetails()));
     }
 
     @Test
@@ -299,6 +312,51 @@ class DeclarativeBuildSystemAxisBTest {
                 () -> assertTrue(result.getFailureReport().getDetails().stream()
                                 .anyMatch(detail -> detail.contains("BuildMapRoute.claims")),
                         "The failure names the private rule call in the helper"));
+    }
+
+    @Test
+    @DisplayName("the structural guard fails on a method reference to BuildMapRoute.claims")
+    void failsOnAMethodReferenceToClaims() {
+        var fixture = new ClassFileImporter().importClasses(AxisBPrivateCopyMethodRefFixture.class);
+
+        var result = usesOnlyTheSharedRule().evaluate(fixture);
+
+        assertAll("The method-reference negative control fails the guard",
+                () -> assertTrue(result.hasViolation(),
+                        "A method reference to BuildMapRoute.claims is refused"),
+                () -> assertTrue(result.getFailureReport().getDetails().stream()
+                                .anyMatch(detail -> detail.contains("claims")),
+                        "The failure names the claims method reference"));
+    }
+
+    @Test
+    @DisplayName("the structural guard fails on a private copy in another package of pm-core")
+    void failsOnAPrivateCopyInAnotherPackage() {
+        var fixture = new ClassFileImporter().importClasses(AxisBPrivateCopyOtherPackageFixture.class);
+
+        var result = usesOnlyTheSharedRule().evaluate(fixture);
+
+        assertAll("The cross-package negative control fails the guard",
+                () -> assertTrue(result.hasViolation(),
+                        "A private copy in core.discovery is refused"),
+                () -> assertTrue(result.getFailureReport().getDetails().stream()
+                                .anyMatch(detail -> detail.contains("BuildMapRoute.claims")),
+                        "The failure names the private rule call across packages"));
+    }
+
+    @Test
+    @DisplayName("the structural guard fails on a stream pipeline copy in a helper class")
+    void failsOnAStreamPipelineCopyInAHelper() {
+        var fixture = new ClassFileImporter().importClasses(AxisBPrivateCopyStreamHelperFixture.class);
+
+        var result = usesOnlyTheSharedRule().evaluate(fixture);
+
+        assertAll("The stream-helper negative control fails the guard",
+                () -> assertTrue(result.hasViolation(),
+                        "A stream-pipeline private copy is refused"),
+                () -> assertTrue(result.getFailureReport().getDetails().stream()
+                                .anyMatch(detail -> detail.contains("claims")),
+                        "The failure names the private rule call in the stream"));
     }
 
     @Test

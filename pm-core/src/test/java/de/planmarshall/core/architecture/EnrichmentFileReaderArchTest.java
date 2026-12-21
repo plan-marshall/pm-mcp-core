@@ -23,6 +23,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.EvaluationResult;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
@@ -34,13 +36,14 @@ import de.planmarshall.core.discovery.ImpactClosure;
 
 /**
  * Guards that {@link EnrichmentFile} is the one reader of the architecture enrichment file (Domain Extensions §
- * Configuration File Kinds, Architecture enrichment; ADR core-architecture/007): no other class of {@code pm-core}
- * accesses the enrichment directory or schema constants, calls {@code relativePath}, or calls {@code read} or
- * {@code repositoryWideTestModuleOverride} outside the closed caller lists ({@code ArchitectureQueries} for
- * {@code read}, {@code ImpactClosure} for the override). The class-level rule replaces the source-text scan; the
- * fixture controls prove it fails on a second reader and on an override caller outside the closed list, and the
- * main-class control proves it is silent on the sanctioned reader and its two callers. A class that builds the
- * enrichment path from its own literal string is not seen by the guard (the guide states the limit).
+ * Configuration File Kinds, Architecture enrichment; ADR core-architecture/007): no other main class of {@code pm-core}
+ * accesses the enrichment directory or schema constants, calls {@code relativePath}, or calls or method-references
+ * {@code read} or {@code repositoryWideTestModuleOverride} outside the closed caller lists ({@code ArchitectureQueries}
+ * for {@code read}, {@code ImpactClosure} for the override). The class-level rule replaces the source-text scan; the
+ * fixture controls prove it fails on a second reader and on a direct call or method reference to the override outside
+ * the closed list, the staleness check verifies every listed allowed caller still calls its operation (with a negative
+ * control), and the main-class control proves it is silent on the sanctioned reader and its two callers. A class that
+ * builds the enrichment path from its own literal string is not seen by the guard (the guide states the limit).
  */
 @DisplayName("The enrichment file has one reader")
 class EnrichmentFileReaderArchTest {
@@ -168,5 +171,48 @@ class EnrichmentFileReaderArchTest {
         var result = evaluate(EnrichmentFile.class, ArchitectureQueries.class, ImpactClosure.class);
 
         assertFalse(result.hasViolation(), "The reader and its two callers pass the guard");
+    }
+
+    private static List<String> staleAllowedCallers(Map<String, Set<String>> allowed, JavaClasses classes) {
+        var stale = new ArrayList<String>();
+        allowed.forEach((operation, callers) -> callers.forEach(callerName -> {
+            if (!classes.contain(callerName)) {
+                stale.add(callerName + " is absent for " + operation);
+                return;
+            }
+            var caller = classes.get(callerName);
+            var called = caller.getMethodCallsFromSelf().stream()
+                    .anyMatch(call -> ENRICHMENT_FILE.equals(call.getTarget().getOwner().getName())
+                            && operation.equals(call.getTarget().getName()));
+            var referenced = caller.getMethodReferencesFromSelf().stream()
+                    .anyMatch(reference -> ENRICHMENT_FILE.equals(reference.getTarget().getOwner().getName())
+                            && operation.equals(reference.getTarget().getName()));
+            if (!called && !referenced) {
+                stale.add(callerName + " no longer calls " + operation);
+            }
+        }));
+        return stale;
+    }
+
+    @Test
+    @DisplayName("every entry in the closed allowed-caller lists still calls its operation")
+    void allowedCallerListsCarryNoStaleEntry() {
+        var stale = staleAllowedCallers(ALLOWED_CALLERS, mainClasses);
+
+        assertTrue(stale.isEmpty(), "No allowed-caller list entry is stale: " + stale);
+    }
+
+    @Test
+    @DisplayName("reports a stale allowed-caller entry when a class does not call the operation")
+    void detectsAStaleAllowedCallerEntry() {
+        var fixtureClasses = new ClassFileImporter().importClasses(EnrichmentFileReaderArchTest.class);
+        var staleList = Map.of("read", Set.of(EnrichmentFileReaderArchTest.class.getName()));
+
+        var stale = staleAllowedCallers(staleList, fixtureClasses);
+
+        assertAll("The staleness check catches an unused entry",
+                () -> assertFalse(stale.isEmpty(), "The unused allowed-caller entry is reported"),
+                () -> assertTrue(stale.getFirst().contains("no longer calls read"),
+                        "The report names the unused caller and operation"));
     }
 }
