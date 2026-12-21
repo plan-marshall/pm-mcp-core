@@ -23,6 +23,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.EvaluationResult;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
@@ -168,5 +170,48 @@ class EnrichmentFileReaderArchTest {
         var result = evaluate(EnrichmentFile.class, ArchitectureQueries.class, ImpactClosure.class);
 
         assertFalse(result.hasViolation(), "The reader and its two callers pass the guard");
+    }
+
+    private static List<String> staleAllowedCallers(Map<String, Set<String>> allowed, JavaClasses classes) {
+        var stale = new ArrayList<String>();
+        allowed.forEach((operation, callers) -> callers.forEach(callerName -> {
+            if (!classes.contain(callerName)) {
+                stale.add(callerName + " is absent for " + operation);
+                return;
+            }
+            var caller = classes.get(callerName);
+            var called = caller.getMethodCallsFromSelf().stream()
+                    .anyMatch(call -> ENRICHMENT_FILE.equals(call.getTarget().getOwner().getName())
+                            && operation.equals(call.getTarget().getName()));
+            var referenced = caller.getMethodReferencesFromSelf().stream()
+                    .anyMatch(reference -> ENRICHMENT_FILE.equals(reference.getTarget().getOwner().getName())
+                            && operation.equals(reference.getTarget().getName()));
+            if (!called && !referenced) {
+                stale.add(callerName + " no longer calls " + operation);
+            }
+        }));
+        return stale;
+    }
+
+    @Test
+    @DisplayName("every entry in the closed allowed-caller lists still calls its operation")
+    void allowedCallerListsCarryNoStaleEntry() {
+        var stale = staleAllowedCallers(ALLOWED_CALLERS, mainClasses);
+
+        assertTrue(stale.isEmpty(), "No allowed-caller list entry is stale: " + stale);
+    }
+
+    @Test
+    @DisplayName("reports a stale allowed-caller entry when a class does not call the operation")
+    void detectsAStaleAllowedCallerEntry() {
+        var fixtureClasses = new ClassFileImporter().importClasses(EnrichmentFileReaderArchTest.class);
+        var staleList = Map.of("read", Set.of(EnrichmentFileReaderArchTest.class.getName()));
+
+        var stale = staleAllowedCallers(staleList, fixtureClasses);
+
+        assertAll("The staleness check catches an unused entry",
+                () -> assertFalse(stale.isEmpty(), "The unused allowed-caller entry is reported"),
+                () -> assertTrue(stale.getFirst().contains("no longer calls read"),
+                        "The report names the unused caller and operation"));
     }
 }

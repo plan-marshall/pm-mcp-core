@@ -270,10 +270,12 @@ keyword it ignores (`minLength`, `pattern`, `minItems`) or a keyword/type combin
 `unreadable_document`, `outside_project_root`, `subject_mismatch`, `invalid_module_id` and `invalid_path`. The
 `modules/{module_id}` query of `ArchitectureQueries` carries the refusal as the typed `enrichmentRefusal` member of its
 answer and answers the module without its enrichment; an absent file is no refusal and leaves both members unset
-(PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other class accesses the enrichment directory or schema
+(PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other `pm-core` main class accesses the enrichment directory or schema
 constants or calls `relativePath`, that `ArchitectureQueries` is the one caller of `read` and `ImpactClosure` the one
-caller of `repositoryWideTestModuleOverride` (each in a closed caller list with a negative control); a class that builds
-the enrichment path from its own literal string is not seen by the guard.
+caller of `repositoryWideTestModuleOverride` (each in a closed caller list with a negative control, and verified to carry
+no stale entry), and does not cover test classes or other modules (if another module — `pm-workflow`, `pm-runtime`, a
+provider module or the assembly `plan-marshall-mcp` — reads the enrichment file, it needs its own guard; none reads it
+today); a class that builds the enrichment path from its own literal string is not seen by the guard.
 
 == Invariants and Failure Modes
 * *Tokens, never money*: no type of the package holds or renders a currency amount, and a cost line always ends in the
