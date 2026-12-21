@@ -356,7 +356,7 @@ Hazard:: Loop-backs were spent on findings whose cited passage was already gone.
 Guard:: A scenario with findings whose cited passage no longer exists yields no loop-back.
 Remaining:: The stale-finding re-anchor before a remediation unit offers its `fix` (re-reading every open finding of its
 class against `HEAD` and resolving a vanished passage as `stale`) is not built here; the typed step records and
-completion rules (`StepRecordTest`, `StepCompletionTest`) leave this rule to the remediation-unit remediation path.
+completion rules (`StepRecordTest`, `PhaseExitCompletenessTest`) leave this rule to the remediation-unit remediation path.
 Fixture:: 5 findings (`087589`, `a79fd5`, `4f314a`, `67f697`, `934b8d`) resolved "cited passage no longer present";
 self-review 13×, 10 loop-backs, `loop_back_iteration: 11`.
 Source:: plan-marshall lesson 2026-09-22-07-003.
@@ -566,19 +566,6 @@ Source:: Article analysis `software-engineering-in-2027` of plan-marshall-docume
 
 == Phase 6 Finalize Step Ordering Bands & Descriptor Contract
 
-[#PM-WATCH-PHASE-18]
-=== PM-WATCH-PHASE-18: Sync-baseline skips a base that is already an ancestor
-
-Anchor:: link:../specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows § Normative Step Catalogue] (`sync-baseline`, order 3),
-link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (item 3)
-Hazard:: A branch that had absorbed the base through merge commits (behind 0) was rebased and linearized anyway and
-conflicted on content already upstream.
-Guard:: Regression scenario: branch ahead 9 and behind 0 via merges → sync-baseline is a no-op, and `finalize.merge-sync`
-returns `not_required` for the same branch (the merge path rebases only when the base changed a path of the plan's
-realized footprint or the provider reports the branch behind).
-Fixture:: ahead 9 / behind 0; conflict on `a5ebeef6d`, already on main via #1605.
-Source:: plan-marshall lesson 2026-09-24-05-001.
-
 [#PM-WATCH-PHASE-19]
 === PM-WATCH-PHASE-19: A stale local base never false-blocks
 
@@ -661,7 +648,7 @@ from the path taken; a step with pending findings cannot record `done` unless th
 step's `head_at_completion` equals the head of its last firing; the archive firing is written before or with the
 move. The step's facts publish per-bot yield. The review chain has a terminus: exactly one self-review pass over
 the residual delta since the last reviewed head, whose findings are filed, not fixed.
-Remaining:: `StepRecordTest` covers the typed record and its codec round trip, and `StepCompletionTest` covers one
+Remaining:: `StepRecordTest` covers the typed record and its codec round trip, and `PhaseExitCompletenessTest` covers one
 completion per firing, the current firing's settled outcome, the server-derived anchor and the step-level head cleared
 on re-fire/open and moved with the last settled firing; the findings-ledger outcome derivation, the per-bot yield facts,
 the review-chain terminus and the archive firing order are not built here.
@@ -682,7 +669,7 @@ Guard:: A step recorded `done`, re-fired by `RE_FIRE`, that ends `failed` has th
 flag exists), and the Phase 6 exit with that step refuses; a re-fire is additive (every firing recorded) and a
 refused outcome change never silently keeps the prior outcome. Negative control: a re-fire ending `done` on the new
 `HEAD` passes.
-Remaining:: `StepCompletionTest` covers the re-fire outcome `unverified`, the additive second firing, the refusal of a
+Remaining:: `PhaseExitCompletenessTest` covers the re-fire outcome `unverified`, the additive second firing, the refusal of a
 second completion per firing, the stale lower-order `done` blocking the position, a re-fire ending `failed` blocking the
 next order and the negative control of a re-fire ending `done` at the new head passing; appending a refused outcome
 change as a firing is not built here.
@@ -1082,29 +1069,15 @@ Fixture:: create-pr recorded #1612; merged as #1616 (squash `93f5d7dbd`); stampe
 Source:: plan-marshall lesson 2026-09-24-16-001; plan-marshall defect truthful-signals PLAN-TRUTH-170.
 
 [#PM-WATCH-PHASE-44]
-=== PM-WATCH-PHASE-44: A merge call's return is not a merge
+=== PM-WATCH-PHASE-44: A merge call's return is not a merge (remainder)
 
 Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue],
 link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (items 6, 7)
 Hazard:: A merge call returned `merged: true` and deleted the branch while the PR was not merged.
-Guard:: CI stub test (sandboxed provider) where the merge call reports success but the PR stays open or queued: the
-workflow stays in its wait state and then reports ejected or timed out, never stamps merged. A merge-queue enqueue
-counts only on an observed read of this PR's own queue membership, never on the command's success or on the existence
-of a queue rule. The merge and enqueue calls carry the expected head SHA: a stub whose head moved between barrier and
-dispatch answers `head_moved`, and the plan re-enters `finalize.merge-gate` instead of merging, the re-entry charged
-to the server-rule retry budget (a head that keeps moving ends the budget and hands the plan back, gap
-`budget: server_rule_retry`). The bound of the queue wait is PM-WATCH-PHASE-78's.
-Fixture:: `ci pr merge` → `merged: true`, branch deleted, PR not merged; PR #1480: 11 checks green, 2 × 30-min
-windows merged nothing.
+Guard:: `MergeRefusalRoutingTest` covers the `head_moved` retry budget and the dispatch choice; the observed merge
+counts only from the provider observation in the assembly (`plan-marshall-mcp`), and the CI stub test with a moving
+head is owed to the provider and assembly adapters.
 Source:: plan-marshall defects orchestrator-refactor PLAN-10 D3; truthful-signals (quality-aspect) PLAN-220 D3.
-
-[#PM-WATCH-PHASE-45]
-=== PM-WATCH-PHASE-45: The merge-mutex waiter path is exercised
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue]
-Hazard:: A waiter re-requesting the lease could be enqueued twice; the tests only exercised the holder path.
-Guard:: The idempotent-enqueue test drives the waiter path and fails if that path is not reached.
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-153 D1.
 
 [#PM-WATCH-PHASE-47]
 === PM-WATCH-PHASE-47: Plans without an admission record form their own population
@@ -1316,27 +1289,15 @@ an executed push (`git.push` outcome `pushed`) and refreshes `branch_pushed_at`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-74]
-=== PM-WATCH-PHASE-74: The push lease is the explicit remote SHA, never the tracking ref
+=== PM-WATCH-PHASE-74: The push lease is the explicit remote SHA, never the tracking ref (remainder)
 
 Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract of `git.commit_and_push`],
 link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path]
 Hazard:: A lease taken from the local tracking ref passes after a fetch moved that ref, and the forced push
 overwrites a remote commit the plan never saw.
-Guard:: Fixture: the remote is observed at `A`, a concurrent push moves it to `B`, a fetch moves the tracking ref to
-`B`, then the forced push runs: it names `A` as the expected remote SHA and is rejected (`rejected_lease` ->
-`git.sync-required`, where the server fetches and rebases onto the observed remote head, keeping `B`, within the
-attempt cap and otherwise steps out); every retry re-verifies with `ls-remote` first; a test shows the
-same in both variants. In `finalize.merge-sync` the same rejection resets the branch to the pre-rebase `HEAD` and
-calls `remediation.merge-conflict`, whose gather first rebases onto the observed remote head (a clean rebase ends the
-unit `resolved` without a task); on a conflict the server takes `fix` without a decision task (an `implement` task) and
-continues the integration in `remediation.continue-integration` onto the observed remote head, keeping the foreign
-commits and never force-pushing over them. `finalize.merge-sync` also compares the head of the pull request that
-`ci.pr-observe` reports with the local `HEAD`: a head the plan has not pushed ends the sync `foreign_head` and calls
-`remediation.merge-conflict` before the barrier, as a lease rejection does; matched controls: a head equal to the
-last recorded push of the plan ends the sync as before, and a remote head the plan's `HEAD` contains (the foreign head a
-remediation rebased onto) is no foreign head: the sync pushes with the lease on that head instead of ending
-`foreign_head` again.
-
+Guard:: `MergeSyncTest` covers the explicit lease (last recorded push, or the integrated foreign head, never a
+tracking ref), `rewritten_by_rebase`, `foreign_head` and the push decision per probe state. The git transport's
+`rejected_lease` integration and the provider observation wiring are owed to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-75]
@@ -1354,38 +1315,6 @@ open pull request is never closed by the plan and archives with `merge_outcome: 
 `merge_state: not_applicable`. Retry fixture: the hand-back fails after the gap comment was posted; the retry finds the comment's
 hidden `plan_id` marker and posts no second comment; an unobservable pull request at archive retries within the
 condition budget and then archives with `merge_state: unknown`, counted in `missing_facts`.
-Source:: design review.
-
-[#PM-WATCH-PHASE-78]
-=== PM-WATCH-PHASE-78: The merge-queue wait is bounded by stall, not by a deadline
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#merge-queue-wait[Timeouts & Budgets § Merge-Queue Landing Wait]
-Hazard:: A stall clock that is not restarted on observed progress times out a long queue that is still moving; a
-queue whose check-response timeout cannot be read gets no bound at all.
-Guard:: Simulated queue on a test clock with `check_response_timeout` 30 minutes: position changes every 20 minutes
-for 3 hours end without `timed_out`; 60 minutes without progress end `timed_out`; with an unreadable timeout the
-compiled fallback `3600` s applies; a `timed_out` landing records no merge verdict. An enqueue whose membership is
-unobservable (`enqueued_indeterminate`) enters the same wait with the lease released and, without observed progress,
-ends `timed_out` in `finalize.merge-queue-exit`, never as `merged` or `ejected`.
-Source:: design review.
-
-[#PM-WATCH-PHASE-79]
-=== PM-WATCH-PHASE-79: The merge gate and the step selector share one completeness evaluator
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (item 1),
-link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_records_re_fire_loop_back_rules[Phase Workflows § Step Records, Re-Fire & Loop-Back Rules] (Phase-Exit Completeness)
-Hazard:: `merge.gate-entry` and `finalize.next-step` evaluate Phase-Exit Completeness with two implementations that
-drift, so the selector enters the merge path while the gate finds a step unmet (or the reverse), and the plan cycles
-between the two states or merges with a missing step.
-Guard:: Both states resolve the same `PhaseExitCompleteness` instance (an architecture test forbids a second
-implementation); scenario: a step of order `20` made stale by a new commit makes `merge.gate-entry` end
-`incomplete{missing_steps: [..20]}` and `finalize.next-step` re-fire step `20`, never order `70`; property test over
-generated step records: `finalize.next-step` never selects order `70` while a lower-order step is unmet.
-Remaining:: `StepCompletionTest` covers the one shared `StepCompletion.shared()` instance and the stale lower-order
-`done` blocking the position; the `merge.gate-entry` and `finalize.next-step` call-site wiring, the architecture test
-forbidding a second implementation and the property test over generated records are owned by `PLAN-CL-55` deliverable
-4(b), which deletes this item.
 Source:: design review.
 
 [#PM-WATCH-PHASE-80]
@@ -1420,42 +1349,6 @@ form (barrier passed while the plan's asking variant leaves the merge to the ope
 the reason `merge_by_operator`): the open pull request is not a draft and archives with
 `merge_outcome: awaiting_human_merge`, and `default:branch-cleanup` completes `done`; matched control: with an
 asking variant that lets the plan merge itself the same plan merges.
-Source:: design review.
-
-[#PM-WATCH-PHASE-83]
-=== PM-WATCH-PHASE-83: A provider refusal offers no merging path
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (items 1, 4 and 6),
-link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue] (item 5)
-Hazard:: A `not_mergeable` refusal is bypassed by an administrator merge (`plan-marshall`'s `--admin`), or a
-`behind`/`conflict` refusal re-enters the gate, the next sync sees no reason to rebase, and the dispatch is refused
-again until the retry budget is spent, or a `checks_pending` refusal re-enters the gate, whose barrier does not wait
-for a pending check, and is refused again until the budget is spent while the checks still run; a pull request that
-someone else closed or merged after the plan began is dispatched against as an open one.
-Guard:: Scenario per `facts.reason` value: the `auto` state `finalize.merge-refused` offers no link; `behind`,
-`conflict`, `queue_required`, and `checks_failed` re-enter `finalize.merge-gate` within the retry budget (after
-`queue_required` the next `merge.dispatch` is `ci.enqueue`), the first `checks_pending` refusal at a `HEAD` enters
-`finalize.merge-evidence-wait` over the same `HEAD` without charging the retry budget and re-enters the gate on
-`all_green`, a `checks_pending` refusal that repeats at the same `HEAD` after the wait ended `all_green` is a re-entry
-charged to the retry budget and, with the budget spent, hands the plan back with a gap that names the checks the
-provider called pending and states that every observed check was complete, a `checks_failed` whose red check carries
-only a non-blocking finding makes it blocking and enters `finalize.remediate-barrier-ci`, `closed` (the pull request
-was closed after the plan began) enters `finalize.hand-back` with gap `cause: pr_closed`, `merged` (the pull request
-was merged after the plan began) takes the route of the observed `merged` outcome of `finalize.merge-dispatch` when the merged `head_sha` is the plan's `HEAD` and otherwise enters `finalize.hand-back` with gap `cause: pr_merged`, and
-`review_required`, `blocked`, `draft`, `method_not_allowed`, `unknown`, and a spent budget enter `finalize.hand-back`
-with gap `cause: provider_refused`; at gate entry a pull request observed `closed` (`pr_closed`) hands the plan back
-with gap `cause: pr_closed` and one observed `merged` (`pr_merged`) takes the `merged` route when its `head_sha` is the plan's `HEAD` (`pr_merged_unlanded` hands back with gap `cause: pr_merged`), an observation that
-cannot be made decides neither (the dispatch observes again at the act), and a pull request whose
-`base_branch` differs from the plan's is followed as `finalize.adopt-pr` follows a retargeted one (the observed base
-written as `base_branch` with a decision-log record naming both bases, `main_sha` stamped from it, the next
-`finalize.merge-sync` rebasing onto it); a separate hand-back fixture per remaining gap cause asserts its own value,
-never `provider_refused`: `pr_closed`, `stepped_out` with `step_out_cause: push_state_unknown` (a `git.commit_and_push` parity state
-`remote_absent_unverified` or an unrecognised state) and `local_only` (no push remote: recorded, not a failure); no link,
-waiver, or verb sends a merge request with an administrative flag (request log of the recorded provider); for
-`behind` the next `finalize.merge-sync` rebases because the last dispatch was refused `behind`, and for `conflict`
-because the base changed a path of the realized footprint; matched control: after `checks_failed` on a branch the
-provider does not report behind and whose footprint the base did not change, the next `finalize.merge-sync` ends
-`not_required`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-85]

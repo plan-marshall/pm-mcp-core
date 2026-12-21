@@ -1,0 +1,45 @@
+= ADR provider-git-primitive 016: The Branch-Sync-State Probe Reads the Git Contract
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The push barrier asks `git.branch-sync-state` to classify the plan's recorded branch against the remote branch, fetching
+the remote ref first (Workflow DSL § Six-Stage Execution Contract, Stage 6; State Catalogue §
+`git.check-branch-parity`). The probe belongs to the provider module because it calls the git contract, which
+`pm-workflow` must not see.
+
+== Decision
+
+`GitBranchSyncStatePrimitive` implements the primitive over `GitOperations`: it fetches the recorded branch to its
+remote-tracking ref (`git.fetch`), resolves the local branch and the fetched remote branch (`git.log`), compares them
+with `git.mergeBase` and answers the closed states `synced`, `ahead`, `behind`, `diverged`, `never_pushed`,
+`remote_absent_unverified` and `remote_absent_landed`, or `failed` with the closed reasons `fetch_failed`,
+`resolve_failed` and `merge_base_failed`. It classifies the recorded branch name, never the ambient `HEAD`, and the
+provider evidence for a landed absent branch enters as a value.
+
+== Alternatives Considered
+
+1. *Read the remote-tracking ref without fetching.* _Rejected_: a classification without a fetch in the same
+   transaction is unverified (Workflow DSL § Stage 6).
+2. *Resolve the branch ancestry with a new git operation.* _Rejected_: `git.mergeBase` of `PLAN-PV-01` already
+   answers the ancestry.
+
+== Consequences
+
+* The probe is pure over `GitOperations` and tested through an EasyMock double per state.
+* A branch the provider cannot resolve ends `failed` rather than a guessed state.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3, deliverable 2.
+* Specification: link:../../../../../doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_stage_execution_contract_of_git_commit_and_push[Workflow DSL § Six-Stage Execution Contract],
+  link:../../../../../doc/specification/state-catalogue/05-git-commit-and-push.adoc#state-git.check-branch-parity[State Catalogue § `git.check-branch-parity`].
+* Developer guide: link:../../developer/provider-git-primitive.adoc[Primitive Developer Guide].

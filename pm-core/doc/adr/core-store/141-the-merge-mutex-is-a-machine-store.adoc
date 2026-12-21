@@ -1,0 +1,51 @@
+= ADR core-store 141: The Merge Mutex Is a Machine Store Under Its Own Lock
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+`default:branch-cleanup` serializes concurrent plans' rebase-to-merge critical sections through the cross-plan merge
+mutex and its FIFO admission queue (Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue; Store Schemas §
+Machine Lease Stores). The lease lives in `state/merge-queue.json` under `locks/merge.lock`, and nothing in this
+repository implemented it at `820d9a5c`.
+
+== Decision
+
+`MergeMutex` in `de.planmarshall.core.store` owns the machine-store document over `AtomicStoreFile` and
+`LockKey.mergeQueue`, with `MergeQueueCodec` and `merge-queue.schema.json` as its strict wire shape. Every update is one
+short transaction: enqueue is idempotent per owning scope, a plan at the head of the FIFO queue takes the holder slot
+only when the slot is free, releasing while an asynchronous wait is open keeps the queued entry and its position, a
+dead or expired holder is reclaimed inside the admission transaction, and an interruption records the closed fate
+(`timed_out` as `no_verdict`) and the FIFO position. The wait slice of reason `merge_mutex` is opened on the FIFO entry
+and closed on the holder slot through `WaitSlicePort`.
+
+== Alternatives Considered
+
+1. *Put the mutex in `pm-workflow` beside the merge decisions.* _Rejected_: it is a machine lease store with a lock key
+   of `core.store` (`LockKey.mergeQueue`) and the machine-store transaction rules of `LeaseStore`.
+2. *A dedicated merge-queue manager class beside the store.* _Rejected_: the decisions are small and pure over the
+   document; one store class and one codec keep the lock transaction in one place.
+3. *Drop the queue entry on grant and re-add it on a position-keeping release.* _Rejected_: keeping the head entry
+   until the release pops it makes the position preservation a state the store already holds.
+
+== Consequences
+
+* The lease follows the machine lease store rules (owner by scope, holder instance for liveness, orphaned or expired
+  reclamation) and is not an OS lock.
+* The daemon wiring of the file and its plan-liveness read are owed to `plan-marshall-mcp`.
+* `MergeMutexTest` proves FIFO admission, the idempotent waiter, the position-keeping release, dead and expired holder
+  reclamation, concurrent enqueue survival, interruption outcomes, the `merge_mutex` slice pair and the strict codec.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3, deliverable 1.
+* Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue],
+  link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores].
+* Developer guide: link:../../developer/core-store.adoc[`core.store` Developer Guide].
