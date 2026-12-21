@@ -116,6 +116,32 @@ class AsciidocFormatterTest {
                 "* item\n+\nattached paragraph\nline two\n* next\n");
     }
 
+    static Stream<Arguments> kmpSeparatorCases() {
+        return Stream.of(
+                Arguments.of("single-backoff",
+                        "[cols=\"a,d\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n", 1),
+                Arguments.of("backoff-then-second", """
+                        [cols="d,a"]
+                        [separator="aab"]
+                        |===
+                        aaabfirst aabsecond
+                        paragraph
+                        * item
+                        |===
+                        """, 1),
+                Arguments.of("three-matches",
+                        "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n", 1),
+                Arguments.of("two-matches-control", """
+                        [cols="d,d,a"]
+                        [separator="aab"]
+                        |===
+                        aaaabaab
+                        paragraph
+                        * item
+                        |===
+                        """, 0));
+    }
+
     static Stream<Arguments> nonParagraphLines() {
         var lines = new ArrayList<Arguments>();
         lines.add(Arguments.of("|===\n2+|A |B", "|===\n"));
@@ -684,6 +710,109 @@ class AsciidocFormatterTest {
             assertAll("The hostile table separator",
                     () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
                             "The sentinel paragraph keeps its list blank line"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.domain.documentation.AsciidocFormatterTest#kmpSeparatorCases")
+        @DisplayName("splits cells accurately when KMP separator matching needs failure-link backoff")
+        void kmpTableSeparatorBackoffMatchesAccurately(String name, String source, int expectedBlanks) {
+            // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
+            var result = AsciidocFormatter.format(source, name + ".adoc");
+            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+
+            assertAll("The KMP positive-match case " + name,
+                    () -> assertEquals(expectedBlanks, blanks.size(),
+                            "The cell split selects the expected column style"),
+                    () -> assertEquals(expectedBlanks == 1, result.text().contains("paragraph\n\n* item"),
+                            "The blank line matches the selected column style"));
+        }
+
+        @Test
+        @DisplayName("bounds many small tables sharing one document work budget")
+        void manySmallTablesShareDocumentWorkBudget() {
+            var table = "|===\n1000000*|x\n|===\n";
+            var manyTables = table.repeat(49_900);
+            var singleBase = "|===\n" + "1000000*|x\n".repeat(49_900);
+            var padding = "// " + "p".repeat(manyTables.length() - singleBase.length() - "|===\n".length() - 4) + "\n";
+            var singleTable = singleBase + padding + "|===\n";
+            var sentinel = "Sentinel paragraph.\n* sentinel item\n";
+
+            var controlStart = System.nanoTime();
+            var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(singleTable + sentinel, "single-table-control.adoc"),
+                    "The single-table control finishes within the bound");
+            var controlMillis = (System.nanoTime() - controlStart) / 1_000_000L;
+
+            var manyStart = System.nanoTime();
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(manyTables + sentinel, "many-small-tables.adoc"),
+                    "The many-tables document finishes within the bound");
+            var manyMillis = (System.nanoTime() - manyStart) / 1_000_000L;
+
+            assertAll("The many-tables document budget (control " + controlMillis + " ms, many " + manyMillis + " ms)",
+                    () -> assertEquals(manyTables.length(), singleTable.length(),
+                            "The control table matches the many-tables byte size"),
+                    () -> assertTrue(control.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The single-table control keeps its sentinel blank line"),
+                    () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The many-tables document keeps its sentinel blank line"));
+        }
+
+        @Test
+        @DisplayName("caps the shared tracker table work budget at one pass limit across many tables")
+        void trackerWorkBudgetIsSharedAcrossTables() {
+            var tracker = new BlockTracker();
+            for (int table = 0; table < 50; table++) {
+                tracker.toggled("|===");
+                tracker.toggled("1000000*|x");
+                tracker.toggled("|===");
+            }
+
+            assertTrue(tracker.tableWorkSpent() <= BlockTracker.TABLE_WORK_BUDGET,
+                    "The tracker budget is shared across all tables in one pass");
+        }
+
+        @Test
+        @DisplayName("scans a hostile backslash separator on a one-mebibyte backslash line linearly")
+        void hostileBackslashSeparatorIsLinear() {
+            var huge = "\\".repeat(1_048_576);
+            var controlText = "x".repeat(1_048_576);
+            var sentinel = "\n|===\nSentinel paragraph.\n* sentinel item\n";
+            var source = "[separator=\"\\\"]\n|===\n" + huge + sentinel;
+            var controlSource = "[separator=\"\\\"]\n|===\n" + controlText + sentinel;
+
+            var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(controlSource, "backslash-control.adoc"),
+                    "The backslash-separator control finishes in time");
+            var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                    () -> AsciidocFormatter.format(source, "hostile-backslash-separator.adoc"),
+                    "The hostile backslash separator finishes in time");
+
+            assertAll("The hostile backslash separator",
+                    () -> assertTrue(control.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The control keeps its sentinel blank line"),
+                    () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
+                            "The hostile line keeps its sentinel blank line"));
+        }
+
+        @Test
+        @DisplayName("tracks backslash escaping accurately for a backslash separator")
+        void backslashSeparatorEscapingTracksRunParity() {
+            var escapedPair = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\\\y\nparagraph\n* item\n|===\n";
+            var resetOnNonBackslash = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\y\nparagraph\n* item\n|===\n";
+
+            var pairResult = AsciidocFormatter.format(escapedPair, "backslash-parity.adoc");
+            var resetResult = AsciidocFormatter.format(resetOnNonBackslash, "backslash-reset.adoc");
+
+            assertAll("The backslash separator run parity",
+                    () -> assertEquals(1, findingsWithRule(pairResult.findings(), "format.blank-line").size(),
+                            "The second unescaped separator selects column a"),
+                    () -> assertTrue(pairResult.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc cell"),
+                    () -> assertEquals(1, findingsWithRule(resetResult.findings(), "format.blank-line").size(),
+                            "Non-backslash resets the run before the second hit"),
+                    () -> assertTrue(resetResult.text().contains("paragraph\n\n* item"),
+                            "The reset case inserts the AsciiDoc blank line"));
         }
 
         @Test

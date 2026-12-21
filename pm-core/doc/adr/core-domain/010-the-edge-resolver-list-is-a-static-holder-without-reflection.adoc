@@ -1,0 +1,52 @@
+= ADR core-domain/010: The Edge-Resolver List Is a Static Holder Without Reflection
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+`EdgeDerivationAxis.all()` returns one instance of each of the eight permitted Axis-C resolvers in resolver-id order.
+PLAN-AR-18 originally built that list reflectively from `EdgeDerivationAxis.class.getPermittedSubclasses()`. In a
+GraalVM native image, reflective constructor invocation requires explicit `reflect-config.json` metadata. PLAN-AR-25
+replaced the reflective construction with the explicitly listed static holder `EdgeDerivationAxisResolvers.ALL`, which
+left no ADR recording the decision against the metadata alternative.
+
+== Decision
+
+`EdgeDerivationAxis.all()` returns `EdgeDerivationAxisResolvers.ALL`, an unmodifiable `List.of(...)` containing one
+instance of each of the eight sealed permits of `EdgeDerivationAxis` in resolver-id order. `EdgeDerivationAxisResolvers`
+is a package-private Lombok `@UtilityClass` holder in `de.planmarshall.core.domain`.
+
+Completeness and ordering are guarded by `EdgeDerivationAxisTest.listsEveryPermittedResolver()`, which compares the
+classes returned by `EdgeDerivationAxis.all()` against `EdgeDerivationAxis.class.getPermittedSubclasses()`, checks for
+duplicates and unique resolver ids, and asserts sorted resolver-id order.
+
+== Alternatives Considered
+
+* *Keep reflective construction and register the resolvers in `reflect-config.json`*: not taken. It keeps runtime
+  reflection and requires native-image reachability metadata to stay synchronized with the `permits` clause, whereas a
+  direct `List.of(...)` holder needs no metadata and fails at compile time if a resolver constructor changes.
+* *Construct resolver instances per query or per module*: not taken. All eight resolvers are stateless, so constructing
+  them once in a static holder avoids repeated allocations while keeping `EdgeDerivationAxis.all()` returning the same
+  list instance (`EdgeDerivationAxisTest.buildsTheResolverListOnce()`).
+
+== Consequences
+
+* `EdgeDerivationAxis.all()` uses no reflection and requires no `reflect-config.json` entry.
+* Adding or removing a permitted subclass of `EdgeDerivationAxis` without updating `EdgeDerivationAxisResolvers.ALL`
+  fails `EdgeDerivationAxisTest.listsEveryPermittedResolver()` in the build.
+* The native build of `pm-mcpd` against the listed holder remains owed to `plan-marshall/plan-marshall-mcp` (R24), as
+  recorded in link:../../../../doc/plans/owed-outside.adoc[`doc/plans/owed-outside.adoc`].
+
+== Source
+
+PLAN-AR-25 deliverable 1(c) (PR #1111, merge `77d48b3d4a05547b344d55e39e924e108a9b9151`); PLAN-AR-27 deliverable 3(a);
+link:004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004];
+link:../../../../doc/specification/domain-extensions/01-four-axis-architecture.adoc#_sealed_java_interfaces_for_axes_ad[Domain
+Extensions § Sealed Java Interfaces for Axes A–D].

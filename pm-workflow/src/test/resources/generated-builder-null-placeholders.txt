@@ -12,3 +12,4 @@ de.planmarshall.workflow.primitive.StartSources$StoreOutcome$Failed=detail and r
 de.planmarshall.workflow.task.TaskProtocol$NextAnswerKey=scope has no placeholder and null is accepted
 de.planmarshall.workflow.unit.BuildingBlockCatalogue$TemplateContext=context has no placeholder and null is accepted
 de.planmarshall.workflow.decision.QuorumRule$Evaluated=agreed has no placeholder and is nullable
+de.planmarshall.workflow.finalize.WaiverLookup$Result=consumption has no placeholder and null is accepted

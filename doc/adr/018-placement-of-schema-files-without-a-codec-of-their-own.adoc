@@ -14,7 +14,9 @@ numbers at the decision date, and the decision is unchanged); amended 2026-12-03
 Consequences now also covers the schema files of `pm-runtime` that no codec and no parity test reads, which
 `UnreadRuntimeSchemaFilesTest` pins, and the file store's deviation from `credential-file.schema.json`, which
 `CredentialFileSchemaDeviationTest` pins); amended 2026-12-12 (PLAN-CL-36: `decision-calibration-record.schema.json`
-gained `DecisionCalibrationRecordCodec` and its parity test, so eight of the 26 files have no codec of their own)
+gained `DecisionCalibrationRecordCodec` and its parity test, so eight of the 26 files have no codec of their own);
+amended 2026-12-21 (PLAN-CL-56: `review-participation.schema.json` gained `ReviewParticipationCodec` and its parity
+test, so seven of the 26 files have no codec of their own)
 
 == Context
 
@@ -60,7 +62,7 @@ The placement of the 26 files, which this decision rests on:
 |03 |`owed-item.schema.json` |none (member `owed[]` of `status`) |`pm-core` `de/planmarshall/core/store/`
 |03 |`finding-record.schema.json` |`Finding` (findings ledger) |`pm-core` `de/planmarshall/core/findings/`
 |03 |`analysis-result.schema.json` (no `$id`) |`AnalysisResultCodec` |`pm-core` `de/planmarshall/core/analysis/`
-|03 |`review-participation.schema.json` |none (review record) |`pm-core` `de/planmarshall/core/findings/`
+|03 |`review-participation.schema.json` |`ReviewParticipationCodec` |`pm-core` `de/planmarshall/core/findings/`
 |03 |`review-bot-registry.schema.json` |none (review record) |`pm-core` `de/planmarshall/core/findings/`
 |09 |`derived-facts.schema.json` |`DerivedFactsCodec` |`pm-core` `de/planmarshall/core/store/`
 |09 |`fact-module-discovery.schema.json` |none (value schema of a fact kind) |`pm-core` `de/planmarshall/core/store/`

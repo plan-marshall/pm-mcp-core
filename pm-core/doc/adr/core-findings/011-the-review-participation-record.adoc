@@ -1,0 +1,48 @@
+= ADR core-findings 011: The Review Participation Record
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+Store Schemas § Review Participation Record fixes the schema `review-participation.schema.json` in
+`de.planmarshall.core.findings`, beside the findings ledger, but no Java type or codec existed. Predicate 2 of the
+Pre-Merge Review Barrier reads the participation records of every required bot, and the plan family requires
+generated test data from the module that owns the type.
+
+== Decision
+
+1. *The record lives in `core.findings`.* `ReviewParticipationRecord` carries the schema members in schema order, with
+   nested `Evidence` and `Refusal` records and the closed enumerations `State`, `RosterClass`, `RosterProvenance` and
+   `ShaSource`. `sha_source` is set exactly when `covered_commit_sha` names a commit.
+2. *The codec is strict.* `ReviewParticipationCodec` writes every schema member in schema order and reads only the
+   declared members, the required members, the declared types and wire names and RFC 3339 instants.
+3. *The generator is in the owner module's artifact.* `ReviewParticipationRecordGenerator` lives in the `pm-core:tests`
+   generator artifact and is registered by `CoreGenerators`.
+4. *The record carries no store access.* No file or store is read or written by the record or the codec.
+
+== Alternatives Considered
+
+1. *A map-based parse in `workflow.finalize`.* Rejected: the schema and the findings ledger live in `core.findings`.
+2. *A record in `workflow.finalize`.* Rejected for the same ownership reason and because the owner module's generator
+   artifact must carry its generator.
+3. *A lenient reader.* Rejected: the strict codec is the one shape of a stored line.
+
+== Consequences
+
+The record format stays at `format_version` 1 (R13). `ReviewParticipationCodecTest` pins the codec to
+`review-participation.schema.json`. The writer of `review-participation.jsonl` (`automatic-review`) is owed to
+`plan-marshall-mcp`. The schema placement record of ADR 018 is amended for this schema's codec.
+
+== Source
+
+* The plan `PLAN-CL-56` (`cl-56-finalize-pre-merge-barrier`), deliverable 2
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#review-participation[Store Schemas § Review Participation Record]
+* link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_two_fail_closed_barrier_predicates[Phase Workflows § Two Fail-Closed Barrier Predicates]
+* link:../../../../doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]

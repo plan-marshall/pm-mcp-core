@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-05",
+  "slug": "kit-selection-data",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-05-kit-selection-data",
+  "pr": "1137",
+  "landing": "landings/PLAN-KIT-05.md",
+  "seq": 5
+}

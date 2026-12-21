@@ -10,12 +10,14 @@
 package de.planmarshall.core.domain;
 
 import java.util.List;
+import lombok.experimental.UtilityClass;
 
 /**
  * The holder of the eight Axis-C resolver instances: one instance per sealed permit of {@link EdgeDerivationAxis},
  * listed once in resolver-id order without reflection, so no query constructs the resolvers again.
  */
-final class EdgeDerivationAxisResolvers {
+@UtilityClass
+class EdgeDerivationAxisResolvers {
 
     static final List<EdgeDerivationAxis> ALL = List.of(
             new DocumentationCrossRefResolver(),
@@ -26,7 +28,4 @@ final class EdgeDerivationAxisResolvers {
             new NpmEdgeResolver(),
             new ProjectScriptEdgeResolver(),
             new PyprojectEdgeResolver());
-
-    private EdgeDerivationAxisResolvers() {
-    }
 }

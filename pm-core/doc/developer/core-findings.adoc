@@ -16,8 +16,8 @@ findings implements: what a finding is, what a scope is asked about, under which
 finding is answered on its provider. The provider modules are where the calls belong; no module of this repository
 implements these contracts, and the store and the workflow own recording what is observed.
 
-The package holds declarations, validation, lookup and the strict JSON codec `FindingCodec`: it makes no HTTP call,
-writes no file or store and depends on no store class. Why the contract lives in the foundation and not in a provider
+The package holds declarations, validation, lookup and the strict JSON codecs `FindingCodec` and
+`ReviewParticipationCodec`: it makes no HTTP call, writes no file or store and depends on no store class. Why the contract lives in the foundation and not in a provider
 module is stated in
 link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure § Findings &
 Code-Analysis Contracts].
@@ -121,6 +121,15 @@ records `classpath:/catalogues/review-bots.json`, the descriptor and the validat
 trigger verb answers `FullReviewRemedy(botKind, trigger)`, and a bot without one resolves `refused` with mode
 `no_unreviewed_commit`; a bot whose effective `trigger_semantics` is `auto_on_push` has no trigger remedy either and
 resolves the same refusal. This remedy is the only production selector of the full verb in the module (ADR 008).
+
+|link:{src}/ReviewParticipationRecord.java[`ReviewParticipationRecord`],
+link:{src}/ReviewParticipationCodec.java[`ReviewParticipationCodec`]
+|The record and strict codec of `review-participation.jsonl` over `review-participation.schema.json` (Store Schemas §
+Review Participation Record): one record per `(pr_number, round, bot_kind)` with the nested `Evidence` and `Refusal`
+records, the closed enumerations `State`, `RosterClass`, `RosterProvenance` and `ShaSource`, and
+`sha_source` set exactly when `covered_commit_sha` names a commit. `ReviewParticipationCodec` writes every schema
+member in schema order and reads only the declared members and wire names; its `ReviewParticipationRecordGenerator`
+lives in the `pm-core:tests` artifact (ADR 011).
 |===
 
 [#scope-and-key]
@@ -243,6 +252,10 @@ dependency.
 link:{test}/ReviewBotRemedyTest.java[`ReviewBotRemedyTest`]:: the coderabbit full verb as the no-new-commits remedy,
 sourcery's refusal with mode `no_unreviewed_commit`, a record with only an incremental verb, and the shared reader's
 failure on an unregistered token.
+link:{test}/ReviewParticipationCodecTest.java[`ReviewParticipationCodecTest`]:: the round trip of every member, the
+member and required lists in schema order, the written document valid against the schema, a required-only document
+reading optional members as absent, the strict refusals and the record's grammar rules (`sha_source` bound to
+`covered_commit_sha`).
 
 == Pitfalls
 
@@ -270,5 +283,7 @@ failure on an unregistered token.
   link:../adr/core-findings/007-the-finding-responder-answers-its-transmission.adoc[ADR 007] the responder answers its
   transmission,
   link:../adr/core-findings/008-the-full-verb-is-selected-only-as-the-no-new-commits-remedy.adoc[ADR 008] the full
-  trigger verb is selected only as the no-new-commits remedy
+  trigger verb is selected only as the no-new-commits remedy,
+  link:../adr/core-findings/011-the-review-participation-record.adoc[ADR 011] the review participation record and its
+  strict codec live beside the findings ledger
 * The analysis contract: link:core-analysis.adoc[`core.analysis`]
