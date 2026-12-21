@@ -133,23 +133,23 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         private Optional<WorkflowStatus> status() {
             return new WorkflowStatusStore(planScope).read();
         }
-    }
 
-    private static List<QuestionRecord> readableRecords(JournalScope scope) {
-        var lines = new QuestionLog(scope).read();
-        if (!lines.refused().isEmpty()) {
-            throw new UncheckedIOException(
-                    new IOException("The question log holds refused lines: " + lines.store()));
+        private static List<QuestionRecord> readableRecords(JournalScope scope) {
+            var lines = new QuestionLog(scope).read();
+            if (!lines.refused().isEmpty()) {
+                throw new UncheckedIOException(
+                        new IOException("The question log holds refused lines: " + lines.store()));
+            }
+            return lines.records();
         }
-        return lines.records();
-    }
 
-    private static String planIdOf(JournalScope scope) {
-        return Objects.requireNonNull(scope.scopeId(), "scopeId");
-    }
+        private static String planIdOf(JournalScope scope) {
+            return Objects.requireNonNull(scope.scopeId(), "scopeId");
+        }
 
-    private static String projectIdOf(JournalScope workspaceScope) {
-        return Objects.requireNonNull(workspaceScope.pathBase().getFileName(), "workspace project id").toString();
+        private static String projectIdOf(JournalScope workspaceScope) {
+            return Objects.requireNonNull(workspaceScope.pathBase().getFileName(), "workspace project id").toString();
+        }
     }
 
     private static final List<Kind> OWNED_KINDS = List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT,
