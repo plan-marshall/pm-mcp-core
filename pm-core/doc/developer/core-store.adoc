@@ -4901,8 +4901,11 @@ depth-first path `TASK-A -> ... -> TASK-A`). `OutlineRecord` already refuses a d
 dependency, and `task-record.schema.json` keeps `depends_on` unique.
 
 `PlanTaskWriter.writeBatch(transaction, existing, created)` and `amend(transaction, existing, amended)` run the check
-over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` replace
-target through the plan's `ScopeTransaction`; a refusal stages nothing, so no task file is written. The codec
+over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` create
+target for `writeBatch` or replace target for `amend` through the plan's `ScopeTransaction`; a refusal stages
+nothing, so no task file is written. Edges of terminal tasks (`completed`, `infeasible`, `removed`) are historical
+and ignored by the check, so a loop-back that removes every task of a deliverable is accepted while an active task
+depending on a `removed` or `infeasible` task is refused. The codec
 `PlanTaskCodec` remains the one strict reader and writer of the record. The derivation's batch and additive
 loop-back derivation call these entries. `TaskGraphValidatorTest` covers the Kahn order with its tie rule, a two-task,
 three-task and self cycle, an unresolved dependency, the removed and infeasible dependency refusals with the matched

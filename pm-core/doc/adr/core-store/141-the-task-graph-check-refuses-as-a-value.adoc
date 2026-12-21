@@ -23,16 +23,19 @@ that runs before any task file is written and refuses an invalid graph with `inv
 
 `TaskGraphValidator.validate(List<PlanTaskRecord>)` is a pure class in `pm-core` `core.store`, beside `PlanTaskRecord`.
 It returns a sealed `Result`: `Accepted(order)` carries Kahn's topological order with ties broken by `task_id`, and
-`Refused(detail, tasks, message)` carries the refusal detail, the tasks named and the sentence. A dependency on a task
-the plan does not hold, or on a task in status `removed` or `infeasible`, yields the detail
-`task_dependency_unresolved`; every cycle, including a self-dependency, yields `task_dependency_cycle` with the
-depth-first path `TASK-A -> ... -> TASK-A` in `tasks`. The validator never throws for a refused graph; a duplicate task
-id in the input list remains a programming fault (`IllegalArgumentException`).
+`Refused(detail, tasks, message)` carries the refusal detail, the tasks named and the sentence. A dependency of an
+active (non-terminal) task on a task the plan does not hold, or on a task in status `removed` or `infeasible`, yields
+the detail `task_dependency_unresolved`; every cycle of active tasks, including a self-dependency, yields
+`task_dependency_cycle` with the depth-first path `TASK-A -> ... -> TASK-A` in `tasks`. Outgoing edges of terminal
+tasks (`completed`, `infeasible`, `removed`) are historical and ignored, so removing all tasks of a deliverable does
+not make their internal chain self-refusing. The validator never throws for a refused graph; a duplicate task id in
+the input list remains a programming fault (`IllegalArgumentException`).
 
 `PlanTaskWriter` runs the check over the complete graph (the existing tasks plus the written ones) before staging any
-`tasks/TASK-NNN.json` replace target through the plan's `ScopeTransaction`; a refused graph stages nothing. The
-deliverable-level refusals `OutlineRecord` already holds (duplicate, unknown and self deliverable dependencies) and the
-schema's unique `depends_on` are reported as held, not rebuilt.
+`tasks/TASK-NNN.json` create target for a batch or replace target for an amendment through the plan's
+`ScopeTransaction`; a refused graph stages nothing. The deliverable-level refusals `OutlineRecord` already holds
+(duplicate, unknown and self deliverable dependencies) and the schema's unique `depends_on` are reported as held, not
+rebuilt.
 
 == Alternatives Considered
 

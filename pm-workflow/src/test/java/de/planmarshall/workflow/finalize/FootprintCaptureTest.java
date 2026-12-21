@@ -172,11 +172,16 @@ class FootprintCaptureTest {
         replay(git);
         var head = FootprintCapture.capture(git, "main", "not-a-sha", AT);
 
+        var baseNumstat = "2147483647\t0\tx\n2147483647\t0\tx\n";
+        var overflow = FootprintCapture.capture(
+                port("", List.of(), "", baseNumstat, Result.of(BASE_REF)), "main", HEAD, AT);
         assertAll("The malformed inputs",
                 () -> assertInstanceOf(FootprintCapture.Failed.class, numstat,
                         "Malformed numstat is a failure"),
                 () -> assertTrue(((FootprintCapture.Failed) numstat).reason().contains("numstat_unparseable"),
                         "The failure names malformed numstat"),
+                () -> assertInstanceOf(FootprintCapture.Failed.class, overflow,
+                        "An overflowing numstat total is a failure"),
                 () -> assertInstanceOf(FootprintCapture.Failed.class, head,
                         "An invalid head is a failure"),
                 () -> assertTrue(((FootprintCapture.Failed) head).reason().contains("head_invalid"),

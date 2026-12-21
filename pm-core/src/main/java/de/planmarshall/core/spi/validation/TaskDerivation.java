@@ -355,8 +355,7 @@ public class TaskDerivation {
         for (var entry : existingByDeliverable.entrySet()) {
             tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
         }
-        var created = new ArrayList<PlanTaskRecord>();
-        var createdPlanned = new ArrayList<Planned>();
+        var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
             var presentProfiles = new LinkedHashSet<OutlineRecord.Profile>();
             for (var task : existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of())) {
@@ -388,29 +387,34 @@ public class TaskDerivation {
                         allCommands, criteria, skillsForTask, paths));
             }
             if (!deliverablePlanned.isEmpty()) {
-                createdPlanned.addAll(deliverablePlanned);
-            }
-            if (!deliverablePlanned.isEmpty()) {
-                var previousId = lastTaskOf(existingByDeliverable.get("D" + deliverable.number())).orElse(null);
-                for (var plannedTask : deliverablePlanned) {
-                    var dependsOn = new ArrayList<String>();
-                    if (previousId != null) {
-                        dependsOn.add(previousId);
-                    } else {
-                        for (var prerequisite : deliverable.depends()) {
-                            var tail = tails.get(prerequisite);
-                            if (tail == null) {
-                                return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
-                                        + ": deliverable %d depends on %d, which has no task"
-                                        .formatted(deliverable.number(), prerequisite));
-                            }
-                            dependsOn.add(tail);
-                        }
-                    }
-                    created.add(toRecord(plannedTask, dependsOn));
-                    previousId = plannedTask.id();
-                }
+                createdByDeliverable.put(deliverable.number(), deliverablePlanned);
                 tails.put(deliverable.number(), deliverablePlanned.getLast().id());
+            }
+        }
+        var created = new ArrayList<PlanTaskRecord>();
+        for (var deliverable : revised.deliverables()) {
+            var deliverablePlanned = createdByDeliverable.get(deliverable.number());
+            if (deliverablePlanned == null) {
+                continue;
+            }
+            var previousId = lastTaskOf(existingByDeliverable.get("D" + deliverable.number())).orElse(null);
+            for (var plannedTask : deliverablePlanned) {
+                var dependsOn = new ArrayList<String>();
+                if (previousId != null) {
+                    dependsOn.add(previousId);
+                } else {
+                    for (var prerequisite : deliverable.depends()) {
+                        var tail = tails.get(prerequisite);
+                        if (tail == null) {
+                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                                    + ": deliverable %d depends on %d, which has no task"
+                                    .formatted(deliverable.number(), prerequisite));
+                        }
+                        dependsOn.add(tail);
+                    }
+                }
+                created.add(toRecord(plannedTask, dependsOn));
+                previousId = plannedTask.id();
             }
         }
         var finalTasks = new ArrayList<>(kept);

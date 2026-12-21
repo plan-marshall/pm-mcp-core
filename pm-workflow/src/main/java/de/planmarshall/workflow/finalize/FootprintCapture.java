@@ -160,7 +160,7 @@ public final class FootprintCapture {
         final ChangeSize size;
         try {
             size = ChangeSize.fromNumstat(numstatResult.value(), head);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | ArithmeticException e) {
             return new Failed("numstat_unparseable: " + e.getMessage());
         }
         var state = size.applyTo(RealizedState.builder()

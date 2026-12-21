@@ -161,9 +161,17 @@ It carries `head`, the commit the size measured, and the three totals `files_tot
 `ChangeSize.fromNumstat(numstat, head)` parses the standard output of `git diff --numstat -M <base_ref>...HEAD`, the one job the specification names as the source: every non-empty line names one file, and a rename reported as one line counts once. A binary file, printed as `-<tab>-`, counts as a file and adds no lines. An empty output is the measured size of an unchanged diff, `0` files and no lines; it is a measurement, never an absent size. A line ending `CRLF` is read like one ending `LF` (the twin fixture of `ChangeSizeTest`). A count that is not a number, a half-binary line and a head that is not forty lowercase hex digits are refused as `IllegalArgumentException`.
 
 `ChangeSize.unmeasured()` is the size of `unresolved` and `not_captured`: every member is `null`.
-`applyTo(realizedState)` writes the four members into the `realized_state` object of `references.json` and copies the object's other members unchanged; it returns a new, unmodifiable map and never modifies its input. The update refuses a size that disagrees with the object's `state`, and an object that names no state, so the "head is null unless `state == measured`" rule of the schema is the writer's rule as well.
+`applyTo(ReferencesRecord.RealizedState)` writes the four members into the typed `realized_state` and copies its other
+members (`state`, `cause`, `base_ref`, `base_commits_behind`, `captured_at`) unchanged; it returns a new typed
+`RealizedState` and never modifies its input. The update refuses a size that disagrees with the state (`measured`
+requires a whole size, `unmeasured()` is refused against `measured`, and `measured()` is refused against an
+unmeasured state); the schema permits a measured state without a size, while this writer always writes a whole size
+into a measured state. The decision is
+link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR workflow-finalize/016]
+and link:../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142].
 
-The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller runs the job and hands the output over (link:../adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR 005]).
+The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller
+runs the job and hands the output over (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR 016]).
 The seam is the assembly's job runner, or a `GitOperations` read of `pm-provider-git`; both live outside this module.
 
 == The Size in the Store

@@ -135,6 +135,9 @@ public class TaskGraphValidator {
             Map<String, PlanTaskRecord> byId) {
         for (var id : ids) {
             var task = byId.get(id);
+            if (task.status().terminal()) {
+                continue;
+            }
             for (var dependencyId : task.dependsOn()) {
                 var dependency = byId.get(dependencyId);
                 if (dependency == null) {
@@ -146,6 +149,9 @@ public class TaskGraphValidator {
         }
         for (var id : ids) {
             var task = byId.get(id);
+            if (task.status().terminal()) {
+                continue;
+            }
             for (var dependencyId : task.dependsOn()) {
                 var dependency = byId.get(dependencyId);
                 if (dependency.status() == Status.REMOVED || dependency.status() == Status.INFEASIBLE) {
@@ -160,6 +166,10 @@ public class TaskGraphValidator {
 
     private static @Nullable List<String> detectCycle(String id, Map<String, PlanTaskRecord> byId,
             Map<String, Integer> marks, List<String> stack) {
+        if (byId.get(id).status().terminal()) {
+            marks.put(id, 2);
+            return null;
+        }
         var mark = marks.getOrDefault(id, 0);
         if (mark == 2) {
             return null;
@@ -186,9 +196,12 @@ public class TaskGraphValidator {
         var indegree = new HashMap<String, Integer>();
         var dependents = new HashMap<String, List<String>>();
         for (var task : byId.values()) {
-            indegree.put(task.taskId(), task.dependsOn().size());
-            for (var dependency : task.dependsOn()) {
-                dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
+            var terminal = task.status().terminal();
+            indegree.put(task.taskId(), terminal ? 0 : task.dependsOn().size());
+            if (!terminal) {
+                for (var dependency : task.dependsOn()) {
+                    dependents.computeIfAbsent(dependency, _ -> new ArrayList<>()).add(task.taskId());
+                }
             }
         }
         var ready = new PriorityQueue<String>();

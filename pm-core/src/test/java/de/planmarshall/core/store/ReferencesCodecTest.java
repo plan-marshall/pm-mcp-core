@@ -182,6 +182,20 @@ class ReferencesCodecTest {
     }
 
     @Test
+    @DisplayName("refuses an undeclared nested member")
+    void refusesUndeclaredNestedMember() {
+        var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);
+        var nested = document.replaceFirst("\"realized_state\":\\{", "\"realized_state\":{\"unexpected\":1,");
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> ReferencesCodec.read(FILE, nested.getBytes(StandardCharsets.UTF_8)),
+                "An undeclared nested member is refused");
+
+        assertTrue(refused.getMessage().contains("undeclared field 'unexpected'"),
+                "The refusal names the nested member");
+    }
+
+    @Test
     @DisplayName("refuses an undeclared member")
     void refusesUndeclaredMember() {
         var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);

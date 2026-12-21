@@ -465,6 +465,79 @@ class TaskDerivationTest {
         }
 
         @Test
+        @DisplayName("drops every non-completed task of a multi-task deliverable")
+        void dropsMultiTaskDeliverable() {
+            var dropped = deliverable(1, "The gloss of the multi-task deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING),
+                    List.of("pm-core/src/main/java/A.java"), List.of());
+            var kept = deliverable(2, "The gloss of the kept deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var initial = derive(dropped, kept);
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                applied = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(kept), MethodVariant.TEST_FIRST,
+                                skills, port(), clock.instant()), "The multi-task deliverable is dropped").tasks();
+                write.commit();
+            }
+
+            assertAll("The dropped multi-task deliverable",
+                    () -> assertEquals(Status.REMOVED, task(applied, "TASK-001").status(),
+                            "The first dropped task is removed"),
+                    () -> assertEquals(Status.REMOVED, task(applied, "TASK-002").status(),
+                            "The second dropped task is removed"),
+                    () -> assertEquals(Status.PENDING, task(applied, "TASK-003").status(),
+                            "The kept deliverable task stays pending"),
+                    () -> assertTrue(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-001"))),
+                            "The first removed task file is written"),
+                    () -> assertTrue(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-002"))),
+                            "The second removed task file is written"));
+        }
+
+        @Test
+        @DisplayName("derives re-added prerequisites regardless of the revised outline order")
+        void readdedPrerequisiteOutOfOrder() {
+            var one = deliverable(1, "The gloss of deliverable one", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of deliverable two", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var three = deliverable(3, "The gloss of deliverable three", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/C.java"), List.of());
+            var initial = derive(one, two, three);
+            List<PlanTaskRecord> afterDrop;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, initial, outline(three),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                        "The first two deliverables are dropped").tasks();
+                write.commit();
+            }
+            List<PlanTaskRecord> afterReadd;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(three, two, one),
+                                MethodVariant.TEST_FIRST, skills, port(), clock.instant().plusSeconds(60)),
+                        "The dropped deliverables are re-added").tasks();
+                write.commit();
+            }
+            var freshTwo = afterReadd.stream().filter(task -> "D2".equals(task.deliverableId())
+                    && task.status() == Status.PENDING).findFirst().orElseThrow();
+            var freshOne = afterReadd.stream().filter(task -> "D1".equals(task.deliverableId())
+                    && task.status() == Status.PENDING).findFirst().orElseThrow();
+
+            assertAll("The re-added deliverables",
+                    () -> assertEquals(List.of(freshOne.taskId()), freshTwo.dependsOn(),
+                            "The re-added dependent depends on its re-added prerequisite"),
+                    () -> assertEquals(List.of(), freshOne.dependsOn(), "The prerequisite has no dependency"));
+        }
+
+        @Test
         @DisplayName("stages nothing when the loop-back graph is refused")
         void refusedLoopBackStagesNothing() {
             var one = deliverable(1, "The gloss of the kept deliverable", List.of(),

@@ -159,6 +159,22 @@ class TaskGraphValidatorTest {
             assertEquals(List.of("TASK-001", "TASK-002"), ordered,
                     "A completed dependency should be accepted");
         }
+
+        @Test
+        @DisplayName("ignores the historical dependencies of terminal tasks")
+        void terminalDependenciesAreIgnored() {
+            var removed = task("TASK-001", "D1", PlanTaskRecord.Status.REMOVED, List.of());
+            var removedDependent = task("TASK-002", "D1", PlanTaskRecord.Status.REMOVED, List.of("TASK-001"));
+            var completed = task("TASK-003", "D1", PlanTaskRecord.Status.COMPLETED, List.of("TASK-002"));
+            var infeasible = task("TASK-004", "D1", PlanTaskRecord.Status.INFEASIBLE, List.of("TASK-001"));
+            var pending = pending("TASK-005", "D2", List.of("TASK-003"));
+
+            var ordered = ids(TaskGraphValidator.validate(
+                    List.of(pending, infeasible, completed, removedDependent, removed)));
+
+            assertEquals(List.of("TASK-001", "TASK-002", "TASK-003", "TASK-004", "TASK-005"), ordered,
+                    "A terminal task's historical dependencies are ignored");
+        }
     }
 
     @Nested

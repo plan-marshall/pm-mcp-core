@@ -77,7 +77,6 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
      * @param readOnlyReferences        the files read for context
      * @since 0.1
      */
-    @Builder
     public record Derived(List<String> expectedModifications, List<String> conditionalModifications,
     List<String> readOnlyReferences) {
 
