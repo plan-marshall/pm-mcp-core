@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -265,6 +266,14 @@ class EvidenceGatheringTest {
         var baseDoesNotShow = new BaseVerdict(Map.of());
         var baseOtherCheck = new BaseVerdict(Map.of("ci/other", Set.of(failure.fingerprint())));
 
+        var mutableFingerprints = new LinkedHashSet<>(Set.of(failure.fingerprint()));
+        var copiedVerdict = new BaseVerdict(Map.of(failure.source(), mutableFingerprints));
+        mutableFingerprints.clear();
+        var resultsWithSecret = CheckResults.builder().headSha("head").source("ci")
+                .checks(List.of(CheckResult.builder().name("build").status(Status.FAILURE).kind("compile")
+                        .message("token=secret-value").build()))
+                .build();
+
         assertAll("the base routing",
                 () -> assertEquals(Route.BASELINE_RED,
                         EvidenceGathering.route(gathered.envelopes(), baseShowsRed),
@@ -275,8 +284,14 @@ class EvidenceGatheringTest {
                 () -> assertEquals(Route.DECIDE,
                         EvidenceGathering.route(gathered.envelopes(), baseOtherCheck),
                         "a base red in another check does not match the new red"),
+                () -> assertEquals(Route.BASELINE_RED,
+                        EvidenceGathering.route(gathered.envelopes(), copiedVerdict),
+                        "the verdict keeps a copy of the fingerprint set"),
                 () -> assertEquals(Route.RESOLVED, EvidenceGathering.route(List.of(), baseShowsRed),
-                        "no failure resolves to the resolved route"));
+                        "no failure resolves to the resolved route"),
+                () -> assertFalse(EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, resultsWithSecret, null)
+                        .envelopes().getFirst().message().contains("secret-value"),
+                        "gathered message secrets are redacted"));
 
         var gatheredWithBase = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseShowsRed);
         var gatheredWithOther = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, baseOtherCheck);

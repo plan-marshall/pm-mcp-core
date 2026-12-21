@@ -80,17 +80,17 @@ window. `answerAt`, `answersAt` and `progressFrames` are pure over the start and
 `ConnectionSettings`:: The three `connection` values of a harness profile a wait needs, with the profile-validation
 bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `ModelCall`:: The closed set of calls a model holds open: `PM_WAIT` and `PM_BUILD`.
-`RemediationAction`:: The closed action set of the remediation units (`retry`, `fix`, `loop_back`, `request_waiver`)
-  with the closed retry reasons and the per-class admission table.
-`RemediationOutcome`:: The domain outcomes (`resolved`, `waived`, `exhausted`, `fix_requested`) and their per-class
-  admission table.
+`RemediationAction`:: The closed action set of the remediation units with the closed retry reasons and the per-class
+  admission table; the enum is the single definition of its wire values.
+`RemediationOutcome`:: The domain outcomes and their per-class admission table; the enum is the single definition of
+  its wire values.
 `RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the conservative fallback
   (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.
 `RemediationChoice`:: The validation of a model's remediation choice, naming the field of a refusal and the
   `fix_unchanged` and `retry_not_applicable` codes.
 `RemediationCallSites`:: The call-state table, the default retry and fix budgets, the effective ceiling with its source
-  capped at the hard limit 5, the wait-region order (CI, analysis, review findings) and the exhausted exit per call
-  state.
+  capped at the hard limit 5, the wait-region order (`RemediationCallSites.WAIT_REGION_ORDER`) and the exhausted exit
+  per call state.
 
 [source]
 ----

@@ -11,6 +11,7 @@ package de.planmarshall.workflow.screening;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.findings.CheckResults;
 import de.planmarshall.core.findings.CheckResults.Status;
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.FailureEnvelope;
 import de.planmarshall.core.store.FailureEnvelope.FailureClass;
 
@@ -116,11 +118,11 @@ public class EvidenceGathering {
 
         /** @throws NullPointerException if the map, a key, a set or an element is {@code null} */
         public BaseVerdict {
-            bySource = Map.copyOf(Objects.requireNonNull(bySource, "bySource"));
-            bySource.forEach((source, fingerprints) -> {
-                Objects.requireNonNull(source, "source");
-                Set.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"));
-            });
+            var copied = new LinkedHashMap<String, Set<String>>();
+            Objects.requireNonNull(bySource, "bySource").forEach((source, fingerprints) -> copied.put(
+                    Objects.requireNonNull(source, "source"),
+                    Set.copyOf(Objects.requireNonNull(fingerprints, "fingerprints"))));
+            bySource = Map.copyOf(copied);
         }
 
         /**
@@ -543,7 +545,7 @@ public class EvidenceGathering {
 
     private static FailureEnvelope envelope(String gatherStateId, @Nullable String gatherJobId, Instant recordedAt,
             EnvelopeSpec spec, int[] nextId) {
-        var message = line(spec.rawMessage());
+        var message = line(SecretRedactor.redactText(spec.rawMessage()).orElseThrow());
         var failureClass = spec.failureClass();
         var kind = spec.kind();
         var fingerprint = FailureFingerprint.of(failureClass.wireName(), kind, spec.file(), message);
