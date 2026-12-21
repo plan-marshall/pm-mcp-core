@@ -65,19 +65,23 @@ class EvidenceGatheringTest {
                         CheckResult.builder().name("build").status(Status.FAILURE).kind("compile")
                                 .message("compilation failed").build(),
                         CheckResult.builder().name("tests").status(Status.TIMED_OUT).build(),
+                        CheckResult.builder().name("cancelled").status(Status.CANCELLED).build(),
                         CheckResult.builder().name("lint").status(Status.SUCCESS).build()))
                 .build();
 
         var gathered = EvidenceGathering.gatherCi(GATHER_STATE, null, RECORDED_AT, results, null);
 
         assertAll("the CI gather",
-                () -> assertEquals(2, gathered.envelopes().size(), "only failing and timed-out checks are gathered"),
+                () -> assertEquals(3, gathered.envelopes().size(),
+                        "failing, timed-out and cancelled checks are gathered"),
                 () -> assertEquals("infra", gathered.noVerdictKind(), "the CI no-verdict kind is infra"),
                 () -> assertEquals(FailureClass.CI, gathered.envelopes().getFirst().failureClass(),
                         "the first envelope is of class ci"),
                 () -> assertEquals("compile", gathered.envelopes().getFirst().kind(), "the check kind is kept"),
                 () -> assertEquals("timed_out", gathered.envelopes().get(1).kind(),
                         "a timed-out check carries kind timed_out"),
+                () -> assertEquals("infra", gathered.envelopes().get(2).kind(),
+                        "an unsettled constituent carries the infra no-verdict kind"),
                 () -> assertEquals(FailureFingerprint.of("ci", "compile", null, "compilation failed"),
                         gathered.envelopes().getFirst().fingerprint(), "the fingerprint is the shared function's"));
     }
@@ -121,7 +125,15 @@ class EvidenceGatheringTest {
                         "the review no-verdict kind is evidence_missing"),
                 () -> assertEquals("evidence_missing", gathered.envelopes().getFirst().kind(),
                         "missing evidence carries its kind"),
-                () -> assertEquals("inline", gathered.envelopes().get(1).kind(), "the finding kind is kept"));
+                () -> assertEquals("inline", gathered.envelopes().get(1).kind(), "the finding kind is kept"),
+                () -> assertEquals(true, gathered.envelopes().get(1).waivable(),
+                        "a non-security review finding is waivable"));
+
+        var security = EvidenceGathering.gatherReview(GATHER_STATE, null, RECORDED_AT,
+                ReviewInput.builder().reviewer("coderabbit").findings(List.of(ReviewFinding.builder().id("F-2")
+                        .kind("inline").author("reviewer").text("security finding").security(true).build())).build());
+        assertEquals(false, security.envelopes().getFirst().waivable(),
+                "a security review finding is never waivable");
     }
 
     @Test
@@ -140,7 +152,9 @@ class EvidenceGatheringTest {
                 () -> assertEquals("undecidable", gathered.noVerdictKind(), "the no-verdict kind is undecidable"),
                 () -> assertEquals(FailureClass.MERGE_CONFLICT, gathered.envelopes().getFirst().failureClass(),
                         "the envelope is of class merge_conflict"),
-                () -> assertEquals("C.java", gathered.envelopes().getFirst().file(), "the conflicted path is file"));
+                () -> assertEquals("C.java", gathered.envelopes().getFirst().file(), "the conflicted path is file"),
+                () -> assertEquals(false, gathered.envelopes().getFirst().waivable(),
+                        "a merge conflict is never waivable"));
 
         var clean = EvidenceGathering.gatherMergeConflict(GATHER_STATE, null, RECORDED_AT,
                 MergeConflictInput.builder().baseSha("base").remoteSha("remote").rebaseClean(true).conflicts(List.of())

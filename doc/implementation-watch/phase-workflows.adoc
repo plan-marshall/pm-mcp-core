@@ -394,8 +394,8 @@ link:../specification/workflow-dsl/08-remediation-units.adoc#remediation-units[W
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 Hazard:: A verification layer without a bound on its repetitions consumed 81% of a 13.9M-token run.
 Remainder:: The call-site default budgets, the effective ceiling with its source and hard cap, the wait-region order,
-and the exhausted exit per call state (including a `land` plan handing back through the shipped `land-lane` rule) are
-covered by `RemediationCallSitesTest`; `LoopBackBudgetTest` covers the spent budget and the renewal. Still owed: the
+and the exhausted exit of every call state (including a `land` plan handing back through the shipped `land-lane` rule)
+are covered by `RemediationCallSitesTest`; `LoopBackBudgetTest` covers the spent budget and the renewal. Still owed: the
 shipped finalize unit text and the end-to-end scenario that drives a finding class until its budgets are spent and
 asserts the phase's re-planning call state (`execute.replan` or `finalize.replan`, trigger `ceiling`) and
 `finalize.hand-back` on the ceiling evidence, owned to `plan-marshall-mcp` and the finalize wait-region plans

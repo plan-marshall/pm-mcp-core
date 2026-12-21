@@ -221,6 +221,7 @@ public final class LoopBackBudget {
         requirePlan(status);
         requireBudget(fixBudget);
         var counter = counterOf(status, policyClass);
+        new WorkflowStatus.RoundRecord(1, findings, fixCommit);
         if (counter.fixUsed() >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
@@ -289,10 +290,11 @@ public final class LoopBackBudget {
         Objects.requireNonNull(attempt, "attempt");
         requirePlan(status);
         requireBudget(fixBudget);
+        var counter = counterOf(status, policyClass);
+        new WorkflowStatus.RoundRecord(1, findings, fixCommit);
         if (attempt == FixAttempt.REFUSED_UNCHANGED) {
             return new Charge.Granted(status);
         }
-        var counter = counterOf(status, policyClass);
         if (counter.fixUsed() >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }

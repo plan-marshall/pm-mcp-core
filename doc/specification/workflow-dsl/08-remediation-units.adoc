@@ -106,7 +106,7 @@ In the finalize wait region one unit runs at a time, in the fixed order CI -> an
 
 [#unit-template]
 === Unit Template
-_Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-30[PM-WATCH-DSL-30], link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-31[PM-WATCH-DSL-31], link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-35[PM-WATCH-DSL-35]_
+_Implementation watch: link:../../implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-30[PM-WATCH-DSL-30]_
 
 Every unit follows one state template; the unit's own states are named `remediation-<class>.<state>`. No state of a unit is a link state: the server moves the unit, and a model acts in it only through the tasks of its task states. Every unit with an action set declares the full template (`INV-REM-7`): `gather`, `budget-check`, `decide`, `choose`, `conservative`, and the remedy states its class needs. No unit hard-wires who decides: whether `decide` creates a decision task follows at runtime from the remedies the call binds, the budgets left, and whether a waiver can be requested. With the shipped bindings the calls of `remediation.merge-conflict` bind only `fix`, and a merge conflict is not waivable, so the server takes `fix` without a task; the calls of `remediation.qgate-findings` bind only `fix` too, but the Q-Gate findings are waivable, so `decide` offers `fix` and `request_waiver` and the unit's decision task chooses; a unit copy that binds a second remedy gets the decision task without any change to the unit.
 

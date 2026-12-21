@@ -64,6 +64,23 @@ class RemediationCallSitesTest {
                 Map.entry("finalize.remediate-sync-conflict", List.of(0, 2)),
                 Map.entry("finalize.remediate-merge-conflict", List.of(0, 2)),
                 Map.entry("replan.resolve-conflict", List.of(0, 2)));
+        var expectedExits = Map.ofEntries(
+                Map.entry("refine.remediate-qgate", "plan.return"),
+                Map.entry("outline.remediate-qgate", "plan.return"),
+                Map.entry("plan.remediate-qgate", "plan.return"),
+                Map.entry("execute.remediate-build", "execute.replan"),
+                Map.entry("land.remediate-build", "land.handed-back"),
+                Map.entry("finalize.remediate-build", "finalize.replan"),
+                Map.entry("finalize.remediate-ci", "finalize.replan"),
+                Map.entry("finalize.remediate-barrier-ci", "finalize.replan"),
+                Map.entry("finalize.remediate-analysis", "finalize.replan"),
+                Map.entry("finalize.remediate-review", "finalize.replan"),
+                Map.entry("finalize.remediate-barrier", "finalize.replan"),
+                Map.entry("finalize.remediate-self-review", "finalize.replan"),
+                Map.entry("finalize.remediate-security-audit", "finalize.replan"),
+                Map.entry("finalize.remediate-sync-conflict", "finalize.replan"),
+                Map.entry("finalize.remediate-merge-conflict", "finalize.replan"),
+                Map.entry("replan.resolve-conflict", "replan.hand-back"));
 
         assertAll("the call-state table",
                 () -> assertEquals(expected.keySet(), RemediationCallSites.callSites().stream()
@@ -82,7 +99,9 @@ class RemediationCallSitesTest {
                             () -> assertEquals(site.defaultRetryBudget(), retry.value(),
                                     "the retry ceiling keeps the call argument"),
                             () -> assertEquals(CeilingSource.CALL_ARGUMENT, fix.source(),
-                                    "the fix ceiling comes from the call argument"));
+                                    "the fix ceiling comes from the call argument"),
+                            () -> assertEquals(expectedExits.get(site.callSite()), site.exhaustedExit().state(),
+                                    "the exhausted exit of " + site.callSite() + " follows the table"));
                 }));
     }
 

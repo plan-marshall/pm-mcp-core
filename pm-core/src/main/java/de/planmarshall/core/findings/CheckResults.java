@@ -11,6 +11,7 @@ package de.planmarshall.core.findings;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -58,9 +59,14 @@ public record CheckResults(String headSha, String source, List<CheckResult> chec
     public record CheckResult(String name, Status status, @Nullable String kind, @Nullable String message,
     @Nullable String excerptUri) {
 
+        /** The closed failure kinds of a CI check. */
+        private static final Set<String> KINDS = Set.of("compile", "test", "lint", "policy", "unknown");
+
         /**
          * @throws NullPointerException     if the name or status is {@code null}
-         * @throws IllegalArgumentException if the name is blank or a present kind, message or excerpt URI is blank
+         * @throws IllegalArgumentException if the name is blank, a present kind lies outside the closed CI failure kinds
+         *                                  ({@code compile}, {@code test}, {@code lint}, {@code policy}, {@code unknown})
+         *                                  or a present message or excerpt URI is blank
          */
         public CheckResult {
             Objects.requireNonNull(name, "name");
@@ -68,8 +74,8 @@ public record CheckResults(String headSha, String source, List<CheckResult> chec
             if (name.isBlank()) {
                 throw new IllegalArgumentException("name must not be blank");
             }
-            if (kind != null && kind.isBlank()) {
-                throw new IllegalArgumentException("kind must not be blank when present");
+            if (kind != null && !KINDS.contains(kind)) {
+                throw new IllegalArgumentException("kind must be one of " + KINDS + ": " + kind);
             }
             if (message != null && message.isBlank()) {
                 throw new IllegalArgumentException("message must not be blank when present");

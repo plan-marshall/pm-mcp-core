@@ -122,6 +122,27 @@ class RemediationOfferTest {
     }
 
     @Test
+    @DisplayName("the choose record carries the accepted action, detail, confidence and facts")
+    void chooseRecordCarriesConfidence() {
+        DecisionLog log = createMock(DecisionLog.class);
+        Capture<DecisionRecord> record = newCapture();
+        log.append(capture(record));
+        expectLastCall().once();
+        replay(log);
+
+        RemediationOffer.appendChoose(UNIT, CALL_SITE, RemediationAction.FIX, "a summary", 85,
+                java.util.Map.of("failure", "compile"), log);
+
+        verify(log);
+        assertAll("the choose record",
+                () -> assertEquals("remediation.choose", record.getValue().point(), "the decision point is choose"),
+                () -> assertEquals("fix", record.getValue().chosen(), "the accepted action is recorded"),
+                () -> assertEquals("a summary", record.getValue().reason(), "the accepted detail is recorded"),
+                () -> assertEquals(85, record.getValue().confidence(), "the decision confidence is recorded"),
+                () -> assertEquals("compile", record.getValue().facts().get("failure"), "the facts snapshot is kept"));
+    }
+
+    @Test
     @DisplayName("the conservative fallback takes the bound retry once per unit instance with its reason")
     void conservativeRetryOnceWithReason() {
         DecisionLog log = createMock(DecisionLog.class);

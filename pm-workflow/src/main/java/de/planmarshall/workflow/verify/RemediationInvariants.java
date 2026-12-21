@@ -258,17 +258,11 @@ final class RemediationInvariants {
     private static void checkActions(Context context, InputType type, SourceLocation location) {
         var id = InvariantId.INV_REM_1;
         var actions = actionsOf(type);
-        if (actions.isEmpty() || !ACTION_SET.containsAll(actions.get())) {
+        if (actions.isEmpty() || !BINDABLE_ACTIONS.containsAll(actions.get())) {
             context.report(id, context.unit().id(), location,
-                    "the unit '%s' declares the input '%s' as %s, not a list of the closed action set %s"
-                            .formatted(context.unit().id(), ACTIONS, Context.sorted(actions.orElse(Set.of())),
-                                    Context.sorted(ACTION_SET)));
-            return;
-        }
-        if (actions.get().contains(RemediationAction.REQUEST_WAIVER.wireName())
-                && !WAIVABLE_UNITS.contains(context.unit().id())) {
-            context.report(id, context.unit().id(), location, "the unit '%s' binds '%s', which its class does not admit"
-                    .formatted(context.unit().id(), RemediationAction.REQUEST_WAIVER.wireName()));
+                    "the unit '%s' declares the input '%s' as %s, whose actions it does not admit; the bindable"
+                            .formatted(context.unit().id(), ACTIONS, Context.sorted(actions.orElse(Set.of())))
+                            + " actions are " + Context.sorted(BINDABLE_ACTIONS));
             return;
         }
         var referenceActions = actionsOf(context.reference());
@@ -374,21 +368,21 @@ final class RemediationInvariants {
      * A decision offers {@code request_waiver} only for a class with a waivable gate; an action outside the closed
      * action set is refused with the unit named.
      */
+    private static final Set<String> DECISION_OUTCOMES = Set.of("retry", "fix", ExecuteInvariants.LOOP_BACK,
+            RemediationAction.REQUEST_WAIVER.wireName(), "choice", "none", INFEASIBLE, CompiledInvariants.LOST);
+
     private static void checkOfferedAction(Context context, StateNode source, OutcomeTransition transition) {
         var unitId = context.unit().id();
         var outcome = transition.outcomeName();
-        if (RemediationAction.fromWireName(outcome).isEmpty()) {
-            return;
-        }
         if (!hasSuffix(source.id(), CHOOSE) && !hasSuffix(source.id(), DECIDE)) {
             return;
         }
-        if (!ACTION_SET.contains(outcome)) {
+        if (!DECISION_OUTCOMES.contains(outcome)) {
             context.reportTransition(InvariantId.INV_REM_1, source, transition,
-                    "the unit '%s' offers the action '%s' outside the closed action set".formatted(unitId, outcome));
+                    "the unit '%s' routes the action outcome '%s' outside the closed action set"
+                            .formatted(unitId, outcome));
         } else if (RemediationAction.REQUEST_WAIVER.wireName().equals(outcome)
-                && !WAIVABLE_UNITS.contains(unitId)
-                && hasSuffix(transition.targetStateId(), WAIVER_WAIT_STATE)) {
+                && !WAIVABLE_UNITS.contains(unitId)) {
             context.reportTransition(InvariantId.INV_REM_1, source, transition,
                     "the unit '%s' offers '%s', which its class does not admit"
                             .formatted(unitId, RemediationAction.REQUEST_WAIVER.wireName()));
@@ -442,10 +436,12 @@ final class RemediationInvariants {
             context.reportState(id, state, "the waiver wait '%s' is not a composite_job".formatted(state.id()));
         }
         if (isWait) {
+            var routed = new LinkedHashSet<String>();
             for (var transition : Context.transitions(state)) {
                 if (!"declined".equals(transition.outcomeName()) && !"cancelled".equals(transition.outcomeName())) {
                     continue;
                 }
+                routed.add(transition.outcomeName());
                 var exhausted = context.state(transition.targetStateId())
                         .filter(Context::isTerminal)
                         .filter(target -> Context.reports(target, EXHAUSTED))
@@ -455,6 +451,13 @@ final class RemediationInvariants {
                             "the waiver wait '%s' of '%s' routes '%s' to '%s', not to the exhausted terminal"
                                     .formatted(state.id(), context.unit().id(), transition.outcomeName(),
                                             transition.targetStateId()));
+                }
+            }
+            for (var required : List.of("declined", "cancelled")) {
+                if (!routed.contains(required)) {
+                    context.reportState(id, state,
+                            "the waiver wait '%s' of '%s' has no '%s' route to the exhausted terminal"
+                                    .formatted(state.id(), context.unit().id(), required));
                 }
             }
         }

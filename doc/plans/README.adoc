@@ -315,7 +315,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]
-|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam. Tasks 1 to 5 are built by PLAN-CL-41 and PLAN-CL-51; task 6's adapters and wiring remain owed to `plan-marshall-mcp`
+|The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam. Tasks 1 to 4 and the per-round record are built by PLAN-CL-41; task 5 (the compiled invariants) was already present; task 6's seam was built in part by PLAN-CL-51, its adapters and wiring remain owed to `plan-marshall-mcp`
 |`open`
 |`decision-engine`; `phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 8 and 10

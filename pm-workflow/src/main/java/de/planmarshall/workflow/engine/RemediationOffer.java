@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.engine;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -100,7 +101,13 @@ public class RemediationOffer {
 
         /** @throws NullPointerException if the offered set is {@code null} */
         public Outcome {
-            offered = Set.copyOf(Objects.requireNonNull(offered, "offered"));
+            var ordered = new LinkedHashSet<RemediationAction>();
+            for (var value : RemediationAction.values()) {
+                if (Objects.requireNonNull(offered, "offered").contains(value)) {
+                    ordered.add(value);
+                }
+            }
+            offered = Collections.unmodifiableSet(ordered);
         }
 
         /**
@@ -127,13 +134,15 @@ public class RemediationOffer {
      * @param callSite the calling state
      * @param counters the counters of the bound actions against their effective ceilings
      * @param chosen   the remedy taken or accepted, or {@code null} when several were offered
-     * @param reason   the task's reason on the conservative fallback or the retry reason, or {@code null}
-     * @param facts    the facts snapshot of a choice, empty when none
+     * @param reason     the task's reason on the conservative fallback or the retry reason, or {@code null}
+     * @param confidence the decision confidence of a choice, 0 to 100, or {@code null} where none applies
+     * @param facts      the facts snapshot of a choice, empty when none
      * @since 0.1
      */
     @Builder
     public record DecisionRecord(String point, String unitId, String callSite,
-    Map<String, Counter> counters, @Nullable String chosen, @Nullable String reason, Map<String, String> facts) {
+    Map<String, Counter> counters, @Nullable String chosen, @Nullable String reason,
+    @Nullable Integer confidence, Map<String, String> facts) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public DecisionRecord {
@@ -142,6 +151,9 @@ public class RemediationOffer {
             Objects.requireNonNull(callSite, "callSite");
             counters = Map.copyOf(Objects.requireNonNull(counters, "counters"));
             facts = Map.copyOf(Objects.requireNonNull(facts, "facts"));
+            if (confidence != null && (confidence < 0 || confidence > 100)) {
+                throw new IllegalArgumentException("confidence must be 0 to 100: " + confidence);
+            }
         }
     }
 
@@ -188,8 +200,8 @@ public class RemediationOffer {
         Objects.requireNonNull(boundActions, "boundActions");
         Objects.requireNonNull(counters, "counters");
         var offered = new LinkedHashSet<RemediationAction>();
-        for (var action : boundActions) {
-            if (action == RemediationAction.REQUEST_WAIVER) {
+        for (var action : RemediationAction.values()) {
+            if (!boundActions.contains(action) || action == RemediationAction.REQUEST_WAIVER) {
                 continue;
             }
             if (action == RemediationAction.LOOP_BACK && !inWorktree) {
@@ -235,7 +247,8 @@ public class RemediationOffer {
                 .callSite(callSite)
                 .counters(recordedCounters)
                 .chosen(outcome.single() == null ? null : outcome.single().wireName())
-                .reason(null)
+                .reason(outcome.single() == null && !outcome.exhausted() ? "several_offered" : null)
+                .confidence(null)
                 .facts(Map.of())
                 .build());
         return outcome;
@@ -244,16 +257,18 @@ public class RemediationOffer {
     /**
      * Appends the {@code remediation.choose} record of an accepted model choice.
      *
-     * @param unitId   the remediation unit
-     * @param callSite the calling state
-     * @param action   the accepted action
-     * @param detail   the accepted detail (reason, summary or rationale), or {@code null}
-     * @param facts    the facts snapshot the choice rested on
-     * @param log      the decision-log port
-     * @throws NullPointerException if an argument is {@code null}
+     * @param unitId     the remediation unit
+     * @param callSite   the calling state
+     * @param action     the accepted action
+     * @param detail     the accepted detail (reason, summary or rationale), or {@code null}
+     * @param confidence the decision confidence, 0 to 100
+     * @param facts      the facts snapshot the choice rested on
+     * @param log        the decision-log port
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the confidence lies outside 0 to 100
      */
     public static void appendChoose(String unitId, String callSite, RemediationAction action,
-            @Nullable String detail, Map<String, String> facts, DecisionLog log) {
+            @Nullable String detail, int confidence, Map<String, String> facts, DecisionLog log) {
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(log, "log");
@@ -264,6 +279,7 @@ public class RemediationOffer {
                 .counters(Map.of())
                 .chosen(action.wireName())
                 .reason(detail)
+                .confidence(confidence)
                 .facts(facts)
                 .build());
     }
@@ -298,6 +314,7 @@ public class RemediationOffer {
                 .counters(counters)
                 .chosen(takeRetry ? RemediationAction.RETRY.wireName() : "exhausted")
                 .reason(taskReason)
+                .confidence(null)
                 .facts(Map.of())
                 .build());
         return takeRetry ? Conservative.RETRY : Conservative.EXHAUSTED;
