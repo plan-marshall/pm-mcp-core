@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -144,5 +145,16 @@ class EpicLedgerWriteLocationTest {
                         "the landing control writes in the primary checkout"),
                 () -> assertFalse(Files.exists(worktreeEpics.resolve("epic.json")),
                         "the pre-switch control writes no file in the worktree"));
+    }
+
+    @Test
+    @DisplayName("the resolver refuses the primary checkout and accepts only the shared epic worktree")
+    void resolverRefusesPrimaryCheckout() {
+        assertAll("the resolver location guard",
+                () -> assertThrows(IllegalArgumentException.class, () -> new EpicLedgerResolver(primary),
+                        "the primary checkout is never handed to the resolver"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new EpicLedgerResolver(temp.resolve("plain-checkout")),
+                        "a plain checkout root is refused"));
     }
 }

@@ -33,22 +33,4 @@ public interface CaptureRefPort {
      * @param snapshotSha the snapshot commit id
      */
     void write(String planId, String snapshotSha);
-
-    /**
-     * The request of one capture-ref write.
-     *
-     * @param planId      the plan id
-     * @param snapshotSha the snapshot commit id
-     * @since 0.1
-     */
-    record WriteRequest(String planId, String snapshotSha) {
-
-        /**
-         * @throws NullPointerException if a component is {@code null}
-         */
-        public WriteRequest {
-            Objects.requireNonNull(planId, "planId");
-            Objects.requireNonNull(snapshotSha, "snapshotSha");
-        }
-    }
 }

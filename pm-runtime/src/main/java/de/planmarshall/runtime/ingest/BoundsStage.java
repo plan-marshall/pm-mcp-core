@@ -144,7 +144,9 @@ public final class BoundsStage {
         }
         var clampedItems = new ArrayList<String>();
         for (var item : bounded) {
-            clampedItems.add(clampText(field, item, bounds).text());
+            var itemResult = clampText(field, item, bounds);
+            clampedItems.add(itemResult.text());
+            clamps.addAll(itemResult.clamps());
         }
         return new ItemsResult(clampedItems, clamps);
     }

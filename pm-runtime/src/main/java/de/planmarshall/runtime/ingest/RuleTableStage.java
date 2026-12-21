@@ -171,11 +171,11 @@ public final class RuleTableStage {
         var matcher = BASE64_RUN.matcher(nfkcDetectionCopy);
         var runs = 0;
         while (matcher.find() && runs < MAX_BASE64_RUNS) {
-            runs++;
             var decoded = decodeUtf8(matcher.group());
             if (decoded == null) {
                 continue;
             }
+            runs++;
             for (var rule : Rule.values()) {
                 var ruleMatcher = rule.pattern.matcher(decoded);
                 if (ruleMatcher.find()) {

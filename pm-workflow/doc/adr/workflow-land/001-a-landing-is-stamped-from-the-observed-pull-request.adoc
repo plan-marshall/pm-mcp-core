@@ -19,11 +19,12 @@ landings of `PLAN-CL-82` need the same stamping rule, so the type is shared in a
 
 == Decision
 
-`LandingOutcome` (in `de.planmarshall.workflow.land`) holds the observed states `open`, `merged`, `ejected`, `closed`
-and `timed_out` and the exits `succeeded` and `failed`. `LandingOutcome.stamp(mergeCommandSucceeded, observation)`
-records what the merge command reported and decides `landed` only from the observation: `merged` with a merge commit
-on the base branch is landed with exit `succeeded`; `ejected`, `closed` and `timed_out` are not landed and have exit
-`failed`; `open` and a `merged` without a merge commit are not landed and have no exit yet.
+`LandingOutcome` (in `de.planmarshall.workflow.land`) holds the observed states `open`, `merged`, `ejected`, `closed`,
+`cancelled` and `timed_out` and the exits `succeeded` and `failed`. `LandingOutcome.stamp(mergeCommandSucceeded,
+observation)` records what the merge command reported and decides `landed` only from the observation: `merged` with a
+merge commit on the base branch is landed with exit `succeeded`; `ejected`, `closed`, `cancelled` and `timed_out` are
+not landed and have exit `failed`; `open` is not landed and has no exit yet; a `merged` observation without its merge
+commit is refused (PLAN-CL-82 deliverable 6).
 
 == Alternatives Considered
 

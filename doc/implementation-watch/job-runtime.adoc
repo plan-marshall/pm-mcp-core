@@ -711,7 +711,7 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#ingestion-v
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A single Unicode pass leaves smuggled characters that a removal exposes (nested tag sequences, an ANSI escape
 split by a removed code point); a silently dropped span hides what the validator did from the screener and the audit.
-Guard:: Owed: the property, fuzz and corpus tests over the `cui-http` attack generators and the garak and promptfoo corpora, the server-derived allowlist origins and the review-bot catalogue's `footer_patterns`. Built: `UnicodeStage`, `BoundsStage`, `RuleTableStage`, `SpotlightStage` and the cleaning mode of `IngestionValidator`, with their unit tests (`IngestionValidatorStagesTest`, `RuleTableStageTest`, `SpotlightStageTest`).
+Guard:: Owed: the property, fuzz and corpus tests over the `cui-http` attack generators and the garak and promptfoo corpora, the server-derived allowlist origins, the review-bot catalogue's `footer_patterns` and the closed rule list (the specification names the rule families and lists no patterns; `RuleTableStage` holds this plan's seven compiled patterns). Built: `UnicodeStage`, `BoundsStage`, `RuleTableStage`, `SpotlightStage` and the cleaning mode of `IngestionValidator`, with their unit tests (`IngestionValidatorStagesTest`, `RuleTableStageTest`, `SpotlightStageTest`).
 Source:: design review; article analyses `ai-dfir-toolkit` and `argus` of plan-marshall-documentation.
 
 [#PM-WATCH-JOB-29]

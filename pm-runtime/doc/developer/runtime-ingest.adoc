@@ -16,9 +16,13 @@ five stages that clean and bound external text before it reaches a store or a mo
 risk signals handed to the screener.
 
 Stages 1 to 5 are built: `UnicodeStage` (stage 1), `IngestionValidator` (stage 2 in refusing and cleaning mode),
-`BoundsStage` (stage 3), `RuleTableStage` (stage 4) and `SpotlightStage` (stage 5). What remains owed to the assembly
-is the corpus, fuzz and bot-catalogue wiring (the footer patterns and allowlist origins are server-derived).
-The decision is link:../adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001].
+`BoundsStage` (stage 3), `RuleTableStage` (stage 4) and `SpotlightStage` (stage 5). Owed outside to the assembly or
+the specification list: the server-derived allowlist origins and the review-bot catalogue's `footer_patterns` (the
+compiled footer patterns of stage 2 are a placeholder, not the catalogue), the per-field bounds of each ingested
+record's closed schema (stage 3 takes the bounds as input), the closed rule list (the specification names the rule
+families and lists no patterns; the seven patterns in `RuleTableStage` are this plan's compiled table) and the
+corpus/fuzz tests. The decision is
+link:../adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001].
 
 == Main Types
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_

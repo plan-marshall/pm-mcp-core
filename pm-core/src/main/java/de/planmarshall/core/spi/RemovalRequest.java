@@ -27,13 +27,15 @@ public record RemovalRequest(List<String> paths) {
      * @throws IllegalArgumentException if a path is blank, absolute, carries a {@code ..} segment or a backslash
      */
     public RemovalRequest {
-        paths = List.copyOf(Objects.requireNonNull(paths, "paths"));
-        for (var path : paths) {
+        var sorted = new java.util.TreeSet<String>();
+        for (var path : Objects.requireNonNull(paths, "paths")) {
             Objects.requireNonNull(path, "path");
             if (path.isBlank() || path.startsWith("/") || path.contains("\\") || hasParentSegment(path)) {
                 throw new IllegalArgumentException("Not a confined repository-relative removal path: " + path);
             }
+            sorted.add(path);
         }
+        paths = List.copyOf(sorted);
     }
 
     private static boolean hasParentSegment(String path) {

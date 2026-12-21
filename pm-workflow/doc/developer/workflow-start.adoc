@@ -1,5 +1,7 @@
 = The Start Package Developer Guide
-_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
+:spec: ../../../doc/specification
+:docs: ../../../../plan-marshall-documentation/doc
+_Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
 :nofooter:
 
 Package `de.planmarshall.workflow.start` is reserved for the `start.create-scope` write order and its reconcilers.

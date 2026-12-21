@@ -63,7 +63,9 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
      */
     public EpicLedgerResolver {
         worktreeRoot = Objects.requireNonNull(worktreeRoot, "worktreeRoot").toAbsolutePath().normalize();
-        if (!worktreeRoot.toString().replace('\\', '/').contains("/.marshall/local/worktrees/")) {
+        var parent = worktreeRoot.getParent();
+        if (parent == null || !"_epics".equals(worktreeRoot.getFileName().toString())
+                || !parent.toString().replace('\\', '/').endsWith("/.marshall/local/worktrees")) {
             throw new IllegalArgumentException(
                     "EpicLedgerResolver takes the shared epic worktree, not the primary checkout: " + worktreeRoot);
         }
@@ -199,6 +201,8 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
      * @param epicId the epic
      * @return the archived directory, or empty when no readable archived header names the epic
      * @throws IllegalArgumentException if the epic id is not an identifier, or the archived root leaves the worktree
+     * @throws IllegalStateException    if an archived header could not be read, so the lookup is indeterminate and
+     *                                  never "no epic"
      */
     @Override
     public Optional<Path> existingArchivedDirectory(String epicId) {

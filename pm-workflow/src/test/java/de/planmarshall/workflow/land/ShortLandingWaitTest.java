@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.land;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -23,9 +27,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.workflow.land.ShortLandingWait.Failed;
+import de.planmarshall.workflow.land.ShortLandingWait.GiveUpRefused;
 import de.planmarshall.workflow.land.ShortLandingWait.GivenUp;
 import de.planmarshall.workflow.land.ShortLandingWait.Landed;
 import de.planmarshall.workflow.land.ShortLandingWait.Pending;
@@ -98,7 +104,7 @@ class ShortLandingWaitTest {
                 () -> assertEquals("ejected", ejected.cause(), "the cause is ejected"),
                 () -> assertEquals("closed", closed.cause(), "the failure cause is closed"),
                 () -> assertEquals("timed_out", timedOut.cause(), "the cause is timed_out"),
-                () -> assertFalse(cancelled.cause().isBlank(), "the cancelled cause is named"),
+                () -> assertEquals("closed", cancelled.cause(), "the cancelled landing maps to closed"),
                 () -> assertEquals("merge_refused", mergeRefused.cause(), "the cause is merge_refused"),
                 () -> assertEquals("push_refused", pushRefused.cause(), "the cause is push_refused"),
                 () -> assertEquals(List.of("retry", "give_up"), ejected.acts(),
@@ -116,7 +122,21 @@ class ShortLandingWaitTest {
         assertAll("give_up",
                 () -> assertInstanceOf(GivenUp.class, removalGivenUp, "removal can be given up"),
                 () -> assertInstanceOf(GivenUp.class, setupGivenUp, "setup can be given up"),
-                () -> assertInstanceOf(Failed.class, unitRefused, "unit cannot be given up"));
+                () -> assertInstanceOf(GiveUpRefused.class, unitRefused, "unit cannot be given up"));
+    }
+
+    @Test
+    @DisplayName("the wait dispatches the merge through EpicLandingPort for the head and base branch")
+    void dispatchThroughEpicLandingPort() {
+        EpicLandingPort port = createMock(EpicLandingPort.class);
+        expect(port.dispatch(new EpicLandingPort.DispatchRequest(HEAD, "main", true)))
+                .andReturn(EpicLandingPort.Dispatch.CI_ENQUEUE);
+        replay(port);
+
+        var dispatch = ShortLandingWait.dispatch(HEAD, "main", true, port);
+        verify(port);
+
+        assertEquals(EpicLandingPort.Dispatch.CI_ENQUEUE, dispatch, "the merge dispatch comes from the port");
     }
 
     @Test

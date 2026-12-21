@@ -21,9 +21,10 @@ import de.planmarshall.core.spi.InFlightLandingStatePort;
 /**
  * The in-flight landing state of a project's short landings (State Catalogue § Short Landings): exposes the landing
  * from prepare until {@code landed}, {@code left}, {@code failed} or {@code given-up}, and not after. In production
- * the source is the short-landing instances hosted by the project's workspace scope; this implementation holds the
- * state those instances report, in memory, so a reader sees it while the landing runs and never a second durable
- * record.
+ * the source is the short-landing instances hosted by the project's workspace scope; that hosting and the callers that
+ * report a landing's state are owed outside to {@code plan-marshall-mcp}. Until they are wired this holder is the
+ * framework-free view the tests drive and the assembly binds; it is not a durable record and does not survive a
+ * restart on its own.
  *
  * @since 0.1
  */

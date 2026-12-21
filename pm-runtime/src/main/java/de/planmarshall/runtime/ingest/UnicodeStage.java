@@ -55,7 +55,7 @@ public final class UnicodeStage {
      */
     @Builder
     public record Result(String cleaned, String nfkcDetectionCopy, List<Removal> removals,
-    Map<String, Integer> removalsByKind, boolean hadHiddenCharacters) {
+    Map<String, Integer> removalsByKind, boolean hadHiddenCharacters, boolean changed) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -65,11 +65,6 @@ public final class UnicodeStage {
             Objects.requireNonNull(nfkcDetectionCopy, "nfkcDetectionCopy");
             removals = List.copyOf(Objects.requireNonNull(removals, "removals"));
             removalsByKind = Map.copyOf(Objects.requireNonNull(removalsByKind, "removalsByKind"));
-        }
-
-        /** @return whether the stage changed the text */
-        public boolean changed() {
-            return hadHiddenCharacters || !removals.isEmpty();
         }
     }
 
@@ -94,6 +89,6 @@ public final class UnicodeStage {
         var withoutHidden = HiddenCharacters.remove(text);
         var cleaned = Normalizer.normalize(withoutHidden, Normalizer.Form.NFC);
         var nfkc = Normalizer.normalize(cleaned, Normalizer.Form.NFKC);
-        return new Result(cleaned, nfkc, removals, counts, !removals.isEmpty());
+        return new Result(cleaned, nfkc, removals, counts, !removals.isEmpty(), !cleaned.equals(text));
     }
 }

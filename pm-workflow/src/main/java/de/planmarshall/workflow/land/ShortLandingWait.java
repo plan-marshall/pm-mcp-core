@@ -17,6 +17,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.ShortLandingKind;
 
 /**
@@ -98,8 +99,25 @@ public class ShortLandingWait {
         }
     }
 
+    /**
+     * Dispatches the landing's merge through {@code EpicLandingPort} and answers the dispatch to run.
+     *
+     * @param head               the head the landing is for
+     * @param baseBranch         the base branch of the landing pull request
+     * @param mergeQueueRequired whether the observation requires the merge queue
+     * @param port               the epic landing port
+     * @return the dispatch to run
+     */
+    public static EpicLandingPort.Dispatch dispatch(String head, String baseBranch, boolean mergeQueueRequired,
+            EpicLandingPort port) {
+        Objects.requireNonNull(head, "head");
+        Objects.requireNonNull(baseBranch, "baseBranch");
+        Objects.requireNonNull(port, "port");
+        return port.dispatch(new EpicLandingPort.DispatchRequest(head, baseBranch, mergeQueueRequired));
+    }
+
     /** The closed result of a wait. */
-    public sealed interface Result permits Landed, Pending, Left, Failed, GivenUp {
+    public sealed interface Result permits Landed, Pending, Left, Failed, GivenUp, GiveUpRefused {
     }
 
     /** The landing landed with its merge commit. */
@@ -138,6 +156,11 @@ public class ShortLandingWait {
     public record GivenUp() implements Result {
     }
 
+    /** {@code give_up} is not offered for the kind; the landing keeps its hold. */
+    @Builder
+    public record GiveUpRefused(String reason) implements Result {
+    }
+
     /** The retry decision of a failed landing. */
     public sealed interface RetryDecision permits RetryAllowed, RetryBlocked {
     }
@@ -163,10 +186,6 @@ public class ShortLandingWait {
      */
     public static Result settle(WaitInput input) {
         Objects.requireNonNull(input, "input");
-        if (input.kind() == ShortLandingKind.REMOVAL || input.kind() == ShortLandingKind.UNIT
-                || input.kind() == ShortLandingKind.SETUP) {
-            // every kind settles through the observation
-        }
         if (input.pushRefused()) {
             return failed(input, CAUSE_PUSH_REFUSED);
         }
@@ -175,13 +194,10 @@ public class ShortLandingWait {
         }
         var stamped = LandingOutcome.stamp(input.mergeCommandSucceeded(), input.observation());
         return switch (input.observation().observed()) {
-            case MERGED -> stamped.landed()
-                    ? new Landed(Objects.requireNonNull(stamped.mergeCommitSha(), "mergeCommitSha"))
-                    : new Failed(LANDING_FAILED_HOLD, CAUSE_MERGE_REFUSED, input.head(), acts(input.kind()));
+            case MERGED -> new Landed(Objects.requireNonNull(stamped.mergeCommitSha(), "mergeCommitSha"));
             case EJECTED -> failed(input, CAUSE_EJECTED);
-            case CLOSED -> failed(input, CAUSE_CLOSED);
+            case CLOSED, CANCELLED -> failed(input, CAUSE_CLOSED);
             case TIMED_OUT -> failed(input, CAUSE_TIMED_OUT);
-            case CANCELLED -> failed(input, CAUSE_MERGE_REFUSED);
             case OPEN -> new Pending();
         };
     }
@@ -223,7 +239,7 @@ public class ShortLandingWait {
     public static Result giveUp(ShortLandingKind kind) {
         Objects.requireNonNull(kind, "kind");
         if (kind == ShortLandingKind.UNIT) {
-            return new Failed(LANDING_FAILED_HOLD, GIVE_UP_REFUSED, "", List.of(ACT_RETRY));
+            return new GiveUpRefused(GIVE_UP_REFUSED);
         }
         return new GivenUp();
     }

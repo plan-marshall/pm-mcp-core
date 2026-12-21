@@ -110,14 +110,16 @@ public final class EpicWorktree {
     }
 
     /**
-     * Ensures the shared epic worktree exists on the fixed branch: an existing worktree is reused as it is, a missing
-     * one is checked out at the existing branch and one without a branch is created off {@code origin/<default
-     * branch>}. A prunable administration entry of a deleted directory is cleared first, so the branch is recreated
-     * from its commits rather than from the default branch.
+     * Ensures the shared epic worktree exists on the fixed branch: the stranded-change guard of the primary checkout
+     * runs first and refuses with {@value #STRANDED_REFUSAL} while any uncommitted or unpushed epic-ledger change
+     * exists; an existing worktree is reused as it is, a missing one is checked out at the existing branch and one
+     * without a branch is created off {@code origin/<default branch>}. A prunable administration entry of a deleted
+     * directory is cleared first, so the branch is recreated from its commits rather than from the default branch.
      *
      * @return whether the worktree was created or reused, with its path
-     * @throws IllegalStateException if the worktree list is unreadable, a live worktree is on another branch, a stale
-     *                               entry cannot be cleared or the worktree cannot be added
+     * @throws IllegalStateException if a stranded ledger change blocks the first write, the worktree list is
+     *                               unreadable, a live worktree is on another branch, a stale entry cannot be cleared
+     *                               or the worktree cannot be added
      */
     public EnsureOutcome ensure() {
         var verdict = guardStrandedChanges();

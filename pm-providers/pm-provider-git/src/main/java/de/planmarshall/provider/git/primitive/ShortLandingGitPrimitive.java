@@ -147,6 +147,9 @@ public final class ShortLandingGitPrimitive
         if (request.paths().isEmpty()) {
             return refused(NOTHING_TO_LAND, null);
         }
+        if (request.kind() == ShortLandingKind.UNIT && request.paths().size() != 1) {
+            return refused(PATH_OUTSIDE_SET, request.paths().getLast());
+        }
         for (var path : request.paths()) {
             if (!admitted(request.kind(), path)) {
                 return refused(PATH_OUTSIDE_SET, path);
