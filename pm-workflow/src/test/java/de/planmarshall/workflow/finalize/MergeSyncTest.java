@@ -86,6 +86,7 @@ class MergeSyncTest {
     @DisplayName("the sync decisions cover every rebase reason, the push, a foreign head and the control")
     void syncDecisions() {
         var behind = sync().refusedBehind(true).build();
+        var providerBehind = sync().providerReportsBehind(true).build();
         var footprint = sync().baseChangedPaths(Set.of("src/A.java")).build();
         var unresolvable = sync().baseChangedPaths(Set.of("src/A.java"))
                 .realizedFootprint(RealizedFootprint.unresolvable()).build();
@@ -99,6 +100,8 @@ class MergeSyncTest {
         assertAll("sync decisions",
                 () -> assertEquals(new SyncDecision(SyncKind.REBASE, RebaseReason.BEHIND_REFUSAL),
                         MergeSync.decideSync(behind), "a behind refusal rebases"),
+                () -> assertEquals(new SyncDecision(SyncKind.REBASE, RebaseReason.PROVIDER_BEHIND),
+                        MergeSync.decideSync(providerBehind), "a provider behind report rebases"),
                 () -> assertEquals(new SyncDecision(SyncKind.REBASE, RebaseReason.FOOTPRINT_CHANGED),
                         MergeSync.decideSync(footprint), "a footprint change rebases"),
                 () -> assertEquals(new SyncDecision(SyncKind.REBASE, RebaseReason.FOOTPRINT_CHANGED),

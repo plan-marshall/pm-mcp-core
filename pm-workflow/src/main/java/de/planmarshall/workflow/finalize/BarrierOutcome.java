@@ -78,8 +78,8 @@ List<LateAccept> lateAccepts) {
         public OperatorPathMatch {
             Objects.requireNonNull(path, "path");
             Objects.requireNonNull(operatorPath, "operatorPath");
-            if (path.isBlank() || operatorPath.isBlank()) {
-                throw new IllegalArgumentException("a matched path and its operator path must not be blank");
+            if (path.isEmpty() || operatorPath.isBlank()) {
+                throw new IllegalArgumentException("a matched path and its operator path must not be empty or blank");
             }
         }
     }

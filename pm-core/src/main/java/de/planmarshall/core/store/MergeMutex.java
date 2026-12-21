@@ -96,10 +96,12 @@ public final class MergeMutex {
      *
      * @param owner      the owning scope of the waiting plan
      * @param enqueuedAt the instant the plan entered the queue
+     * @param released   whether the plan released the holder slot for an asynchronous wait and so is not eligible for
+     *                   admission while it keeps its FIFO position; {@code false} for an ordinary waiter
      * @since 0.1
      */
     @Builder
-    public record Waiting(LeaseOwner owner, Instant enqueuedAt) {
+    public record Waiting(LeaseOwner owner, Instant enqueuedAt, boolean released) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -107,6 +109,14 @@ public final class MergeMutex {
         public Waiting {
             Objects.requireNonNull(owner, OWNER);
             Objects.requireNonNull(enqueuedAt, "enqueued_at");
+        }
+
+        /**
+         * @param owner      the owning scope of the waiting plan
+         * @param enqueuedAt the instant the plan entered the queue
+         */
+        public Waiting(LeaseOwner owner, Instant enqueuedAt) {
+            this(owner, enqueuedAt, false);
         }
     }
 
@@ -303,66 +313,86 @@ public final class MergeMutex {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
             var queue = before.repositories().getOrDefault(repositoryKey, RepositoryQueue.empty());
+            var context = new AdmissionContext(transaction, before, repositoryKey, now, leaseBudget);
             var holder = queue.holder();
             var waiting = new ArrayList<>(queue.waiting());
-            var reclaimedOwner = reclaim(holder, waiting, now, planLive);
-            if (reclaimedOwner) {
+            var changed = pruneDeadWaiters(context, waiting, planLive);
+            if (holder != null && (!planLive.test(holder.owner()) || !holder.leaseExpiresAt().isAfter(now))) {
+                var deadOwner = holder.owner();
+                waiting.removeIf(entry -> sameScope(entry.owner(), deadOwner));
                 holder = null;
+                changed = true;
             }
-            var context = new AdmissionContext(transaction, before, repositoryKey, now, leaseBudget);
             if (holder != null && sameScope(holder.owner(), owner)) {
                 return reentrant(context, holder, waiting, owner);
             }
-            return admit(context, holder, waiting, owner, reclaimedOwner);
+            return admit(context, holder, waiting, owner, changed);
         }
     }
 
-    private static boolean reclaim(@Nullable Holder holder, List<Waiting> waiting, Instant now,
+    private boolean pruneDeadWaiters(AdmissionContext context, List<Waiting> waiting,
             Predicate<LeaseOwner> planLive) {
-        if (holder == null || (planLive.test(holder.owner()) && holder.leaseExpiresAt().isAfter(now))) {
-            return false;
+        var removed = new ArrayList<Waiting>();
+        waiting.removeIf(entry -> {
+            if (planLive.test(entry.owner())) {
+                return false;
+            }
+            removed.add(entry);
+            return true;
+        });
+        for (var entry : removed) {
+            waitSlices.close(sliceId(context.repositoryKey, entry), context.now);
         }
-        var deadOwner = holder.owner();
-        waiting.removeIf(entry -> sameScope(entry.owner(), deadOwner));
-        return true;
+        return !removed.isEmpty();
     }
 
     private Admission reentrant(AdmissionContext context, Holder holder, List<Waiting> waiting, LeaseOwner owner) {
-        var refreshed = Hub.refresh(holder, context.now, context.leaseBudget);
+        var refreshed = Hub.refresh(holder, owner, context.now, context.leaseBudget);
         write(context, new RepositoryQueue(refreshed, waiting));
-        return new Admission(AdmissionOutcome.GRANTED, refreshed, positionOf(waiting, owner));
+        var index = indexOf(waiting, owner);
+        if (index >= 0) {
+            waitSlices.close(sliceId(context.repositoryKey, waiting.get(index)), context.now);
+        }
+        return new Admission(AdmissionOutcome.GRANTED, refreshed, index + 1);
     }
 
     private Admission admit(AdmissionContext context, @Nullable Holder holder, List<Waiting> waiting,
-            LeaseOwner owner, boolean reclaimedOwner) {
+            LeaseOwner owner, boolean changed) {
         var index = indexOf(waiting, owner);
         var opened = index < 0;
         if (opened) {
             waiting.add(new Waiting(owner, context.now));
             index = waiting.size() - 1;
+        } else if (waiting.get(index).released()) {
+            waiting.set(index, new Waiting(owner, waiting.get(index).enqueuedAt(), false));
+            changed = true;
         }
-        if (holder == null && index == 0) {
-            return grant(context, waiting, owner, opened);
+        var entry = waiting.get(index);
+        if (holder == null && firstEligibleIndex(waiting) == index) {
+            return grant(context, waiting, entry, owner);
         }
-        if (opened || reclaimedOwner) {
+        if (opened || changed) {
             write(context, new RepositoryQueue(holder, waiting));
         }
-        if (opened) {
-            var entry = waiting.get(index);
-            waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
-        }
+        waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
         return new Admission(AdmissionOutcome.WAITING, holder, index + 1);
     }
 
-    private Admission grant(AdmissionContext context, List<Waiting> waiting, LeaseOwner owner, boolean opened) {
-        var entry = waiting.get(0);
+    private Admission grant(AdmissionContext context, List<Waiting> waiting, Waiting entry, LeaseOwner owner) {
         var granted = new Holder(owner, context.now, context.now, context.now.plus(context.leaseBudget));
         write(context, new RepositoryQueue(granted, waiting));
-        if (opened) {
-            waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
-        }
+        waitSlices.open(sliceId(context.repositoryKey, entry), WaitReason.MERGE_MUTEX, entry.enqueuedAt());
         waitSlices.close(sliceId(context.repositoryKey, entry), context.now);
-        return new Admission(AdmissionOutcome.GRANTED, granted, 1);
+        return new Admission(AdmissionOutcome.GRANTED, granted, indexOf(waiting, owner) + 1);
+    }
+
+    private static int firstEligibleIndex(List<Waiting> waiting) {
+        for (var index = 0; index < waiting.size(); index++) {
+            if (!waiting.get(index).released()) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     private void write(AdmissionContext context, RepositoryQueue queue) {
@@ -440,17 +470,45 @@ public final class MergeMutex {
             var waiting = new ArrayList<>(queue.waiting());
             var holder = queue.holder();
             var released = false;
-            if (holder != null && sameScope(holder.owner(), owner)) {
+            var wasHolder = holder != null && sameScope(holder.owner(), owner);
+            if (wasHolder) {
                 holder = null;
                 released = true;
+                if (!pop) {
+                    markReleased(waiting, owner);
+                }
             }
             if (pop) {
-                released |= waiting.removeIf(entry -> sameScope(entry.owner(), owner));
+                var removed = new ArrayList<Waiting>();
+                waiting.removeIf(entry -> {
+                    if (!sameScope(entry.owner(), owner)) {
+                        return false;
+                    }
+                    removed.add(entry);
+                    return true;
+                });
+                if (!removed.isEmpty()) {
+                    released = true;
+                    if (!wasHolder) {
+                        for (var entry : removed) {
+                            waitSlices.close(sliceId(repositoryKey, entry), now);
+                        }
+                    }
+                }
             }
             if (released) {
                 write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
             }
             return released;
+        }
+    }
+
+    private static void markReleased(List<Waiting> waiting, LeaseOwner owner) {
+        for (var index = 0; index < waiting.size(); index++) {
+            var entry = waiting.get(index);
+            if (sameScope(entry.owner(), owner) && !entry.released()) {
+                waiting.set(index, new Waiting(entry.owner(), entry.enqueuedAt(), true));
+            }
         }
     }
 
@@ -475,7 +533,7 @@ public final class MergeMutex {
             if (queue == null || queue.holder() == null || !sameScope(queue.holder().owner(), owner)) {
                 return Optional.empty();
             }
-            var refreshed = Hub.refresh(queue.holder(), now, leaseBudget);
+            var refreshed = Hub.refresh(queue.holder(), owner, now, leaseBudget);
             write(transaction, before, repositoryKey, new RepositoryQueue(refreshed, queue.waiting()));
             return Optional.of(refreshed);
         }
@@ -503,15 +561,27 @@ public final class MergeMutex {
             var queue = before.repositories().getOrDefault(repositoryKey, RepositoryQueue.empty());
             var waiting = new ArrayList<>(queue.waiting());
             var holder = queue.holder();
-            var released = false;
-            if (holder != null && sameScope(holder.owner(), owner)) {
+            var wasHolder = holder != null && sameScope(holder.owner(), owner);
+            var released = wasHolder;
+            if (wasHolder) {
                 holder = null;
-                released = true;
             }
+            var removed = new ArrayList<Waiting>();
             if (fate == Fate.CANCELLED) {
-                waiting.removeIf(entry -> sameScope(entry.owner(), owner));
+                waiting.removeIf(entry -> {
+                    if (!sameScope(entry.owner(), owner)) {
+                        return false;
+                    }
+                    removed.add(entry);
+                    return true;
+                });
+                if (!wasHolder) {
+                    for (var entry : removed) {
+                        waitSlices.close(sliceId(repositoryKey, entry), now);
+                    }
+                }
             }
-            if (released || fate == Fate.CANCELLED) {
+            if (released || !removed.isEmpty()) {
                 write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
             }
             var position = indexOf(waiting, owner) + 1;
@@ -584,8 +654,9 @@ public final class MergeMutex {
         private Hub() {
         }
 
-        static Holder refresh(Holder current, Instant now, Duration leaseBudget) {
-            return new Holder(current.owner(), current.acquiredAt(), now, now.plus(leaseBudget));
+        static Holder refresh(Holder current, LeaseOwner caller, Instant now, Duration leaseBudget) {
+            var adopted = current.owner().adoptedBy(caller.holderInstance());
+            return new Holder(adopted, current.acquiredAt(), now, now.plus(leaseBudget));
         }
     }
 }

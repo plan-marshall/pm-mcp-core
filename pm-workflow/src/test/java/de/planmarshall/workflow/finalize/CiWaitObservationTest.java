@@ -52,13 +52,13 @@ class CiWaitObservationTest {
                 eq(WaitReason.PROVIDER_RATE_LIMIT), eq(T0.plusSeconds(60)));
         expectLastCall();
         port.close(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(60).toEpochMilli()),
-                eq(deferral));
+                eq(T0.plusSeconds(90)));
         expectLastCall();
         port.open(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(90).toEpochMilli()),
                 eq(WaitReason.PROVIDER_RATE_LIMIT), eq(T0.plusSeconds(90)));
         expectLastCall();
         port.close(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(90).toEpochMilli()),
-                eq(T0.plusSeconds(90).plus(CiWaitObservation.MERGE_QUEUE_STALL_FALLBACK)));
+                eq(T0.plusSeconds(120)));
         expectLastCall();
         replay(port);
 
@@ -68,6 +68,7 @@ class CiWaitObservationTest {
         var deferred = CiWaitObservation.observe(unchanged, T0.plusSeconds(60), false, deferral, "w", port);
         var capped = CiWaitObservation.observe(deferred, T0.plusSeconds(90), false,
                 T0.plusSeconds(10_000), "w", port);
+        CiWaitObservation.closeDeferral("w", capped, T0.plusSeconds(120), port);
 
         assertAll("CI wait record",
                 () -> assertEquals(T0, opened.since(), "the record opens at the wait's beginning"),
@@ -144,7 +145,6 @@ class CiWaitObservationTest {
                 () -> assertTrue(timedOut.timedOut(), "no progress for twice the timeout times out"),
                 () -> assertEquals(CiWaitObservation.MERGE_QUEUE_EXIT_STATE, timedOut.targetState(),
                         "timed_out enters finalize.merge-queue-exit"),
-                () -> assertFalse(timedOut.recordsMergeVerdict(), "a timed_out landing records no merge verdict"),
                 () -> assertFalse(stillWaiting.timedOut(), "a wait within the deadline stays"),
                 () -> assertEquals(CiWaitObservation.MERGE_QUEUE_WAIT_STATE, stillWaiting.targetState(),
                         "the wait stays in finalize.merge-queue-wait"),
@@ -183,9 +183,12 @@ class CiWaitObservationTest {
     }
 
     @Test
-    @DisplayName("MergeQueueWait reports whether it records a merge verdict")
-    void mergeQueueWaitVerdict() {
+    @DisplayName("a running merge-queue wait stays in its wait state and is not timed out")
+    void mergeQueueWaitRunning() {
         var wait = new MergeQueueWait(false, CiWaitObservation.MERGE_QUEUE_WAIT_STATE, T0, T0.plusSeconds(60));
-        assertTrue(wait.recordsMergeVerdict(), "a running wait is no timed-out landing");
+        assertAll("running wait",
+                () -> assertFalse(wait.timedOut(), "a running wait is not timed out"),
+                () -> assertEquals(CiWaitObservation.MERGE_QUEUE_WAIT_STATE, wait.targetState(),
+                        "a running wait stays in the wait state"));
     }
 }

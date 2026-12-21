@@ -113,44 +113,56 @@ public final class GitBranchSyncStatePrimitive
             return failed(Reason.FETCH_FAILED, Map.of(GIT_OUTCOME_FACT, fetched.outcome().name()));
         }
         var local = headOf(root, REF_HEADS + branch);
-        if (local.isEmpty()) {
+        if (local.failed() || local.head() == null) {
             return failed(Reason.RESOLVE_FAILED, Map.of("revision", REF_HEADS + branch));
         }
+        var localHead = local.head();
         if (parameters.branchPushedAtSha() == null) {
-            return state(Outcome.NEVER_PUSHED, local.get(), null);
+            return state(Outcome.NEVER_PUSHED, localHead, null);
         }
         var remoteHead = headOf(root, REF_REMOTES + remote + "/" + branch);
-        if (remoteHead.isEmpty()) {
+        if (remoteHead.failed()) {
+            return failed(Reason.RESOLVE_FAILED, Map.of("revision", REF_REMOTES + remote + "/" + branch));
+        }
+        if (remoteHead.head() == null) {
             var outcome = parameters.landedEvidence() ? Outcome.REMOTE_ABSENT_LANDED
                     : Outcome.REMOTE_ABSENT_UNVERIFIED;
-            return state(outcome, local.get(), null);
+            return state(outcome, localHead, null);
         }
-        if (local.get().equals(remoteHead.get())) {
-            return state(Outcome.SYNCED, local.get(), remoteHead.get());
+        var remoteHeadSha = remoteHead.head();
+        if (localHead.equals(remoteHeadSha)) {
+            return state(Outcome.SYNCED, localHead, remoteHeadSha);
         }
-        var base = git.mergeBase(new MergeBaseInput(root, local.get(), remoteHead.get()));
+        var base = git.mergeBase(new MergeBaseInput(root, localHead, remoteHeadSha));
         if (base.outcome() != GitOutcome.OK) {
             if (base.outcome() == GitOutcome.CONFLICT) {
-                return state(Outcome.DIVERGED, local.get(), remoteHead.get());
+                return state(Outcome.DIVERGED, localHead, remoteHeadSha);
             }
             return failed(Reason.MERGE_BASE_FAILED, Map.of(GIT_OUTCOME_FACT, base.outcome().name()));
         }
         var mergeBase = base.value();
-        if (Objects.equals(mergeBase, remoteHead.get())) {
-            return state(Outcome.AHEAD, local.get(), remoteHead.get());
+        if (Objects.equals(mergeBase, remoteHeadSha)) {
+            return state(Outcome.AHEAD, localHead, remoteHeadSha);
         }
-        if (Objects.equals(mergeBase, local.get())) {
-            return state(Outcome.BEHIND, local.get(), remoteHead.get());
+        if (Objects.equals(mergeBase, localHead)) {
+            return state(Outcome.BEHIND, localHead, remoteHeadSha);
         }
-        return state(Outcome.DIVERGED, local.get(), remoteHead.get());
+        return state(Outcome.DIVERGED, localHead, remoteHeadSha);
     }
 
-    private Optional<String> headOf(Path root, String revision) {
+    private Lookup headOf(Path root, String revision) {
         GitResult<List<CommitInfo>> log = git.log(root, revision, 1);
-        if (log.outcome() != GitOutcome.OK || log.value() == null || log.value().isEmpty()) {
-            return Optional.empty();
+        if (log.outcome() == GitOutcome.OK && log.value() != null && !log.value().isEmpty()) {
+            return new Lookup(false, log.value().getFirst().id());
         }
-        return Optional.of(log.value().getFirst().id());
+        if (log.outcome() == GitOutcome.NOT_FOUND) {
+            return new Lookup(false, null);
+        }
+        return new Lookup(true, null);
+    }
+
+    /** The outcome of one revision lookup: a read failure is kept apart from a confirmed absent revision. */
+    private record Lookup(boolean failed, @Nullable String head) {
     }
 
     private static PrimitiveResult<Outcome> state(Outcome outcome, String headSha, @Nullable String remoteSha) {

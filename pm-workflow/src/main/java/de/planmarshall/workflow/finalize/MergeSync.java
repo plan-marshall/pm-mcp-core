@@ -130,6 +130,8 @@ public class MergeSync {
     public enum RebaseReason {
         /** The last dispatch was refused {@code behind}. */
         BEHIND_REFUSAL("behind"),
+        /** The provider currently reports the branch behind. */
+        PROVIDER_BEHIND("provider_behind"),
         /** The base changed a path of the plan's realized footprint. */
         FOOTPRINT_CHANGED("footprint_changed"),
         /** The gate entry followed a base that is no ancestor of {@code HEAD}. */
@@ -182,6 +184,7 @@ public class MergeSync {
      * The inputs of the {@code merge.sync-base} decision.
      *
      * @param refusedBehind          whether the last dispatch was refused {@code behind}
+     * @param providerReportsBehind  whether the provider currently reports the branch behind
      * @param baseChangedPaths       the paths the base changed since the merge base
      * @param realizedFootprint      the realized footprint, or {@code unresolvable}
      * @param followedBaseNotAncestor whether the gate entry followed a base that is no ancestor of {@code HEAD}
@@ -195,9 +198,10 @@ public class MergeSync {
      * @since 0.1
      */
     @Builder
-    public record SyncInput(boolean refusedBehind, Set<String> baseChangedPaths, RealizedFootprint realizedFootprint,
-    boolean followedBaseNotAncestor, boolean baselineCleared, boolean baseIsAncestorOfHead, String headSha,
-    @Nullable String lastRecordedPushSha, @Nullable String remoteHeadSha, boolean remoteHeadIsAncestor) {
+    public record SyncInput(boolean refusedBehind, boolean providerReportsBehind, Set<String> baseChangedPaths,
+    RealizedFootprint realizedFootprint, boolean followedBaseNotAncestor, boolean baselineCleared,
+    boolean baseIsAncestorOfHead, String headSha, @Nullable String lastRecordedPushSha,
+    @Nullable String remoteHeadSha, boolean remoteHeadIsAncestor) {
 
         /**
          * @throws NullPointerException if a required component is null
@@ -272,6 +276,9 @@ public class MergeSync {
         if (!input.baseIsAncestorOfHead()) {
             if (input.refusedBehind()) {
                 return new SyncDecision(SyncKind.REBASE, RebaseReason.BEHIND_REFUSAL);
+            }
+            if (input.providerReportsBehind()) {
+                return new SyncDecision(SyncKind.REBASE, RebaseReason.PROVIDER_BEHIND);
             }
             if (touchesFootprint(input)) {
                 return new SyncDecision(SyncKind.REBASE, RebaseReason.FOOTPRINT_CHANGED);

@@ -32,8 +32,9 @@ import de.planmarshall.core.store.WaitReason;
  * {@link #observe(CiWaitRecord, Instant, boolean, Instant, String, WaitSlicePort)} writes each observed change of the
  * head's check runs, or of the provider's analysis, as the record's last observed change, leaves it as it was on an
  * unchanged observation, and records a stated {@code Retry-After} or rate-limit reset as a deferral honoured up to the
- * cap {@value de.planmarshall.core.store.CiWaitRecord#RETRY_AFTER_CAP} seconds. The deferred time is handed to the
- * {@link WaitSlicePort} as a {@link WaitReason#PROVIDER_RATE_LIMIT} slice.
+ * cap {@link CiWaitRecord#RETRY_AFTER_CAP}, which is 3600 seconds. The deferred time is handed to the
+ * {@link WaitSlicePort} as a {@link WaitReason#PROVIDER_RATE_LIMIT} slice that stays open until the next observation
+ * or the end of the wait closes it.
  * <p>
  * The CI and analysis waits keep no deadline and their route unchanged ({@link WaitKind#CI}, {@link WaitKind#ANALYSIS});
  * the merge-queue landing wait keeps its stall-based deadline ({@link #mergeQueueWait}) and enters
@@ -119,11 +120,6 @@ public class CiWaitObservation {
             Objects.requireNonNull(lastProgressAt, "lastProgressAt");
             Objects.requireNonNull(stallDeadline, "stallDeadline");
         }
-
-        /** @return whether the wait records a merge verdict: a {@code timed_out} wait records none */
-        public boolean recordsMergeVerdict() {
-            return !timedOut;
-        }
     }
 
     /**
@@ -160,14 +156,40 @@ public class CiWaitObservation {
         Objects.requireNonNull(slicePrefix, "slicePrefix");
         Objects.requireNonNull(port, "port");
         var next = current.observe(observedAt, changed, statedRetryAfter);
+        var priorDeferral = current.deferral();
+        if (priorDeferral.isPresent()) {
+            var endedAt = priorDeferral.get().isBefore(observedAt) ? priorDeferral.get() : observedAt;
+            port.close(deferralSliceId(slicePrefix, current.observedAt()), endedAt);
+        }
         var deferral = next.deferral();
         if (deferral.isPresent() && deferral.get().isAfter(observedAt)) {
-            var sliceId = slicePrefix + ":" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@"
-                    + observedAt.toEpochMilli();
-            port.open(sliceId, WaitReason.PROVIDER_RATE_LIMIT, observedAt);
-            port.close(sliceId, deferral.get());
+            port.open(deferralSliceId(slicePrefix, observedAt), WaitReason.PROVIDER_RATE_LIMIT, observedAt);
         }
         return next;
+    }
+
+    /**
+     * Closes an open deferral slice when the wait ends before polling resumes.
+     *
+     * @param slicePrefix the prefix of the wait's slice id
+     * @param record      the current CI-wait record; closes nothing when no deferral is in force
+     * @param endedAt     the instant the wait ended
+     * @param port        the wait-slice port
+     */
+    public static void closeDeferral(String slicePrefix, CiWaitRecord record, Instant endedAt, WaitSlicePort port) {
+        Objects.requireNonNull(slicePrefix, "slicePrefix");
+        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(endedAt, "endedAt");
+        Objects.requireNonNull(port, "port");
+        var deferral = record.deferral();
+        if (deferral.isPresent()) {
+            var closeAt = deferral.get().isBefore(endedAt) ? deferral.get() : endedAt;
+            port.close(deferralSliceId(slicePrefix, record.observedAt()), closeAt);
+        }
+    }
+
+    private static String deferralSliceId(String slicePrefix, Instant statedAt) {
+        return slicePrefix + ":" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + statedAt.toEpochMilli();
     }
 
     /**

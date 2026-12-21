@@ -188,6 +188,24 @@ class GitBranchSyncStatePrimitiveTest {
     }
 
     @Test
+    @DisplayName("a failed remote lookup ends the probe failed instead of asserting absence")
+    void failedRemoteLookup() {
+        var git = mocked();
+        expect(git.fetch(anyObject(RemoteInput.class))).andReturn(GitResult.ok(List.of()));
+        expect(git.log(ROOT, "refs/heads/" + BRANCH, 1)).andReturn(okCommits(HEAD));
+        expect(git.log(ROOT, "refs/remotes/" + REMOTE + "/" + BRANCH, 1))
+                .andReturn(GitResult.of(GitOutcome.FAILED, "unreadable ref"));
+        replay(git);
+
+        var result = new GitBranchSyncStatePrimitive(git).execute(context(), params(HEAD, true));
+
+        assertAll("failed remote lookup",
+                () -> assertEquals(Outcome.FAILED, result.outcome(), "a read failure fails the probe"),
+                () -> assertEquals("resolve_failed", result.reason().wireName(), "the reason is resolve_failed"));
+        verify(git);
+    }
+
+    @Test
     @DisplayName("a failed fetch ends the probe failed")
     void failedFetch() {
         var git = mocked();

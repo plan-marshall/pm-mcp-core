@@ -189,6 +189,7 @@ class MergeGateEntryTest {
 
         assertAll("closed gate-entry outcomes",
                 () -> assertEquals(Outcome.LOCAL_ONLY, localOnly.outcome(), "no push remote is local_only"),
+                () -> assertEquals("local_only", localOnly.gapCause(), "local_only names its gap cause"),
                 () -> assertEquals(MergeGateEntry.HAND_BACK, localOnly.targetState(),
                         "local_only enters the local hand-back"),
                 () -> assertEquals(Outcome.TERMINUS_REVIEW_OWED, terminus.outcome(),

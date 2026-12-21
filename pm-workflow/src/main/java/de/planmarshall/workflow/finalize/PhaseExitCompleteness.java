@@ -489,6 +489,9 @@ public final class PhaseExitCompleteness {
             return false;
         }
         var firing = current.get();
+        if (firing.loopBackIteration() < context.remediationRound()) {
+            return false;
+        }
         var outcome = stepRecord.outcome();
         if (outcome == StepRecord.Outcome.WAIVED) {
             return firing.outcome() == Firing.Outcome.WAIVED && stepRecord.waiverRef() != null;
@@ -498,9 +501,6 @@ public final class PhaseExitCompleteness {
         }
         var expected = outcome == StepRecord.Outcome.DONE ? Firing.Outcome.DONE : Firing.Outcome.SKIPPED;
         if (firing.outcome() != expected) {
-            return false;
-        }
-        if (firing.loopBackIteration() < context.remediationRound()) {
             return false;
         }
         if (!step.headDependent()) {

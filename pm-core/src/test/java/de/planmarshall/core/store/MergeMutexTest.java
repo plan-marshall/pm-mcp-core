@@ -134,6 +134,56 @@ class MergeMutexTest {
     }
 
     @Test
+    @DisplayName("a released holder keeps its position while a ready sibling is admitted")
+    void releasedHolderKeepsPositionWhileSiblingRuns() {
+        var store = store(WaitSlicePort.noop());
+        var first = owner("plan-a-" + identifier(2, 5));
+        var second = owner("plan-b-" + identifier(2, 5));
+        store.request(REPO, first, NOW, LEASE);
+        store.request(REPO, second, NOW.plusSeconds(1), LEASE);
+
+        store.releaseKeepingPosition(REPO, first, NOW.plusSeconds(2));
+        var sibling = store.request(REPO, second, NOW.plusSeconds(3), LEASE);
+
+        assertAll("released holder",
+                () -> assertEquals(AdmissionOutcome.GRANTED, sibling.outcome(),
+                        "the ready sibling is admitted while the first plan waits"),
+                () -> assertEquals(second.projectId(), sibling.holder().owner().projectId(),
+                        "the sibling holds the slot"));
+        store.releaseAndPop(REPO, second, NOW.plusSeconds(4));
+        var returning = store.request(REPO, first, NOW.plusSeconds(5), LEASE);
+        assertAll("returning holder",
+                () -> assertEquals(AdmissionOutcome.GRANTED, returning.outcome(),
+                        "the returning plan is admitted at its kept position"),
+                () -> assertEquals(1, returning.queuePosition(),
+                        "the position was preserved across the wait"));
+    }
+
+    @Test
+    @DisplayName("a dead waiter at the head is reclaimed so the next live waiter is admitted")
+    void deadWaiterReclaimed() {
+        var store = store(WaitSlicePort.noop());
+        var holder = owner("plan-a-" + identifier(2, 5));
+        var dead = owner("plan-b-" + identifier(2, 5));
+        var live = owner("plan-c-" + identifier(2, 5));
+        store.request(REPO, holder, NOW, LEASE);
+        store.request(REPO, dead, NOW.plusSeconds(1), LEASE);
+        store.request(REPO, live, NOW.plusSeconds(2), LEASE);
+        store.releaseAndPop(REPO, holder, NOW.plusSeconds(3));
+
+        var admission = store.request(REPO, live, NOW.plusSeconds(4), LEASE,
+                candidate -> !candidate.scopeId().equals(dead.scopeId()));
+
+        assertAll("dead waiter",
+                () -> assertEquals(AdmissionOutcome.GRANTED, admission.outcome(),
+                        "the live waiter is admitted past the dead head"),
+                () -> assertEquals(live.projectId(), admission.holder().owner().projectId(),
+                        "the live waiter holds the slot"),
+                () -> assertEquals(1, store.snapshot(REPO).waiting().size(),
+                        "the dead waiter's entry is removed"));
+    }
+
+    @Test
     @DisplayName("a dead holder is reclaimed by the next admission transaction")
     void deadHolderReclaimed() {
         var store = store(WaitSlicePort.noop());
@@ -142,7 +192,8 @@ class MergeMutexTest {
         store.request(REPO, dead, NOW, LEASE);
         store.request(REPO, live, NOW.plusSeconds(1), LEASE);
 
-        var admission = store.request(REPO, live, NOW.plusSeconds(2), LEASE, candidate -> false);
+        var admission = store.request(REPO, live, NOW.plusSeconds(2), LEASE,
+                candidate -> !candidate.scopeId().equals(dead.scopeId()));
 
         assertAll("the dead holder is reclaimed",
                 () -> assertEquals(AdmissionOutcome.GRANTED, admission.outcome(), "the live plan takes the slot"),
@@ -203,6 +254,8 @@ class MergeMutexTest {
         port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
         expectLastCall();
         port.close(eq(firstId), eq(NOW));
+        expectLastCall();
+        port.open(eq(secondId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(1)));
         expectLastCall();
         port.open(eq(secondId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(1)));
         expectLastCall();

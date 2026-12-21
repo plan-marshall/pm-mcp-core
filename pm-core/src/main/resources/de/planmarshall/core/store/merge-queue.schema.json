@@ -36,7 +36,8 @@
               "additionalProperties": false,
               "properties": {
                 "owner": { "$ref": "lease-owner.schema.json" },
-                "enqueued_at": { "type": "string", "format": "date-time" }
+                "enqueued_at": { "type": "string", "format": "date-time" },
+                "released": { "type": "boolean", "description": "True when the plan released the holder slot for an asynchronous wait and keeps its FIFO position but is not eligible for admission until it requests again." }
               }
             }
           }

@@ -73,6 +73,9 @@ public class MergeGateEntry {
     /** The gap cause of a pull request merged without the plan's head. */
     public static final String PR_MERGED_CAUSE = "pr_merged";
 
+    /** The gap cause of a local-only plan without a push remote. */
+    public static final String LOCAL_ONLY_CAUSE = "local_only";
+
     private static final String PLAN_ID = "planId";
     private static final String OBSERVATION = "observation";
     private static final String STEPPED_OUT = "stepped_out";
@@ -282,7 +285,8 @@ public class MergeGateEntry {
         }
         var retransmittedCopy = List.copyOf(retransmitted);
         if (!input.hasPushRemote()) {
-            return new Decision(Outcome.LOCAL_ONLY, HAND_BACK, retarget, retransmittedCopy, List.of(), null, null);
+            return new Decision(Outcome.LOCAL_ONLY, HAND_BACK, retarget, retransmittedCopy, List.of(),
+                    LOCAL_ONLY_CAUSE, null);
         }
         if (input.terminusReviewOwed()) {
             return new Decision(Outcome.TERMINUS_REVIEW_OWED, SELF_REVIEW, retarget, retransmittedCopy, List.of(),

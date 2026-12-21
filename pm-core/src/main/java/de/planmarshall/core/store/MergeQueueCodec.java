@@ -66,6 +66,7 @@ public class MergeQueueCodec {
     private static final String FIELD_HEARTBEAT_AT = "heartbeat_at";
     private static final String FIELD_LEASE_EXPIRES_AT = "lease_expires_at";
     private static final String FIELD_ENQUEUED_AT = "enqueued_at";
+    private static final String FIELD_RELEASED = "released";
     private static final String FIELD_PROJECT_ID = "project_id";
     private static final String FIELD_SCOPE_TYPE = "scope_type";
     private static final String FIELD_SCOPE_ID = "scope_id";
@@ -125,6 +126,9 @@ public class MergeQueueCodec {
             generator.writeFieldName(FIELD_OWNER);
             writeOwner(generator, entry.owner());
             writeInstant(generator, FIELD_ENQUEUED_AT, entry.enqueuedAt());
+            if (entry.released()) {
+                generator.writeBooleanField(FIELD_RELEASED, true);
+            }
             generator.writeEndObject();
         }
         generator.writeEndArray();
@@ -226,7 +230,7 @@ public class MergeQueueCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_OWNER -> owner = LeaseCodec.readOwner(parser, true);
+                case FIELD_OWNER -> owner = LeaseCodec.readOwner(parser, false);
                 case FIELD_ACQUIRED_AT -> acquiredAt = instant(parser, field);
                 case FIELD_HEARTBEAT_AT -> heartbeatAt = instant(parser, field);
                 case FIELD_LEASE_EXPIRES_AT -> leaseExpiresAt = instant(parser, field);
@@ -251,12 +255,14 @@ public class MergeQueueCodec {
             requireObject(parser, FIELD_WAITING);
             @Nullable LeaseOwner owner = null;
             @Nullable Instant enqueuedAt = null;
+            var released = false;
             var seen = new HashSet<String>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
                 switch (field) {
-                    case FIELD_OWNER -> owner = LeaseCodec.readOwner(parser, true);
+                    case FIELD_OWNER -> owner = LeaseCodec.readOwner(parser, false);
                     case FIELD_ENQUEUED_AT -> enqueuedAt = instant(parser, field);
+                    case FIELD_RELEASED -> released = StrictJson.bool(parser, field);
                     default -> throw undeclared(field);
                 }
             }
@@ -270,7 +276,7 @@ public class MergeQueueCodec {
             }
             seenOwners.add(entryOwner);
             try {
-                waiting.add(new Waiting(entryOwner, enqueuedAt));
+                waiting.add(new Waiting(entryOwner, enqueuedAt, released));
             } catch (IllegalArgumentException e) {
                 throw unreadable(e.getMessage(), e);
             }
