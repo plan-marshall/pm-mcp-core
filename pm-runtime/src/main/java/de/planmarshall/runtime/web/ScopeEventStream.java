@@ -29,9 +29,10 @@ import org.jspecify.annotations.Nullable;
  * while its event is in the buffer and the same runtime produced it. A resume whose id is no longer held, or that
  * names a previous runtime, answers one {@code reset} event; a reset does not consume a published sequence number and
  * carries the last published sequence (0 before the first event), so events published around a resume stay
- * consecutive. A closed stream carries its reason, appends its {@value #STREAM_CLOSED} event to the buffer and
- * refuses a further publish with an {@link IllegalStateException}. Publish, resume and close are synchronized, so
- * concurrent publishers and resumers see one serialised sequence per stream.
+ * consecutive. The latest reset id resumes at the position it carried. A closed stream carries its reason, appends its
+ * {@value #STREAM_CLOSED} event to the buffer and refuses a further publish with an {@link IllegalStateException}.
+ * Publish, resume and close are synchronized, so concurrent publishers and resumers see one serialised sequence per
+ * stream.
  *
  * @since 0.1
  */
@@ -50,7 +51,7 @@ public final class ScopeEventStream {
     private final Set<String> catalogue;
     private final ArrayDeque<ScopeEvent> buffer = new ArrayDeque<>(BUFFER_CAPACITY);
     private long lastSeq;
-    private long lastResetSeq;
+    private long lastResetSeq = -1;
     private @Nullable String closedReason;
 
     /**

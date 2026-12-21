@@ -19,18 +19,22 @@ import java.util.Objects;
  * not depend on each other; the summary composer is the consumer and merges the contributions by kind in the closed
  * order of {@link Kind}.
  * <p>
- * A source contributes one {@link Entry} for each kind for which it has work and no entry for a kind whose count is
- * zero. The kinds no source of the running product owns yet contribute their empty state at the composer, never an
- * entry here. This port is declared by the plan that first needed it for a kind that lives in the workflow engine
- * ({@code findings}, Epic Review) so that the composer of the overview plan can add the remaining producers without an
- * edge between the modules.
+ * A source contributes one {@link Entry} for each kind and address group for which it has work and no entry for a
+ * kind whose count is zero; a kind may carry more than one entry when its items have distinct addresses, as the plan
+ * source's own setups and the workspace setups do. The composer merges counts per kind and address with
+ * {@code Math::max}, so entries of one address count once and entries of distinct addresses sum. The kinds no source
+ * of the running product owns yet contribute their empty state at the composer, never an entry here. This port is
+ * declared by the plan that first needed it for a kind that lives in the workflow engine ({@code findings}, Epic
+ * Review) so that the composer of the overview plan can add the remaining producers without an edge between the
+ * modules.
  *
  * @since 0.1
  */
 public interface NeedsOperatorSource {
 
     /**
-     * @return one entry for each kind this source has item(s) waiting for, in any order; empty when nothing waits
+     * @return one entry for each kind and address group this source has item(s) waiting for, in any order; empty when
+     *         nothing waits
      */
     List<Entry> contributions();
 

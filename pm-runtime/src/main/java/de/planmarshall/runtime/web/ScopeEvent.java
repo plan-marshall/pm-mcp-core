@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 @Builder
 public record ScopeEvent(String name, Scope scope, long seq, Instant at, Map<String, Object> data) {
 
-    /** @throws NullPointerException if a required component is {@code null}; a blank name or negative seq fails */
+    /** @throws NullPointerException if a required component is {@code null}; a blank name fails */
     public ScopeEvent {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(scope, "scope");
@@ -41,8 +41,8 @@ public record ScopeEvent(String name, Scope scope, long seq, Instant at, Map<Str
         if (name.isBlank()) {
             throw new IllegalArgumentException("An event name is not blank");
         }
-        if (seq < 0) {
-            throw new IllegalArgumentException("An event sequence is at least 0: " + seq);
+        if (seq < 0 || (seq == 0 && !ScopeEventStream.RESET.equals(name))) {
+            throw new IllegalArgumentException("Only a reset may carry sequence 0: " + seq);
         }
     }
 

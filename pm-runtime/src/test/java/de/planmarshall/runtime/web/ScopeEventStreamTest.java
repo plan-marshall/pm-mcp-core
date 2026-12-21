@@ -137,6 +137,32 @@ class ScopeEventStreamTest {
     }
 
     @Test
+    @DisplayName("unknown zero id on a fresh stream yields one reset event")
+    void unknownZeroIdOnFreshStreamYieldsReset() {
+        var stream = stream();
+
+        var resumed = stream.resume(RUNTIME + ":0");
+
+        assertAll("an unknown zero sequence names no held event",
+                () -> assertEquals(1, resumed.size(), "the unknown zero id yields one reset event"),
+                () -> assertEquals(ScopeEventStream.RESET, resumed.getFirst().name(), "the answer is a reset event"));
+    }
+
+    @Test
+    @DisplayName("only a reset event may carry sequence zero")
+    void zeroSequenceIsReservedForReset() {
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> new ScopeEvent("state.entered", SCOPE, 0, AT, Map.of()),
+                "a published event at sequence zero is refused");
+        var reset = new ScopeEvent(ScopeEventStream.RESET, new ScopeEvent.Scope("stream", RUNTIME, null), 0, AT,
+                Map.of());
+
+        assertAll("sequence zero belongs to the reset envelope alone",
+                () -> assertTrue(refusal.getMessage().contains("Only a reset"), "the refusal names the reset rule"),
+                () -> assertEquals(0L, reset.seq(), "the reset event carries sequence zero"));
+    }
+
+    @Test
     @DisplayName("a closed stream carries its reason and refuses a further publish")
     void closedStreamCarriesReason() {
         var stream = stream();

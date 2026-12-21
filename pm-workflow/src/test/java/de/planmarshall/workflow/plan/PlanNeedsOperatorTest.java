@@ -279,8 +279,9 @@ class PlanNeedsOperatorTest {
         var workspaceScope = JournalScope.workspace(base, projectId);
         writeLines(workspaceScope.resolve("workspace/questions.jsonl"),
                 List.of(asked(questionId, QuestionRecord.QuestionClass.SETUP)));
-        var first = new PlanNeedsOperator(newPlanId(),
-                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, newPlanId()), workspaceScope));
+        var planId = newPlanId();
+        var first = new PlanNeedsOperator(planId,
+                PlanNeedsOperator.storeRecords(JournalScope.plan(base, projectId, planId), workspaceScope));
 
         var summary = NeedsOperator.summarize(ScopeType.PROJECT, List.of(first));
 
