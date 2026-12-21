@@ -46,9 +46,10 @@ sequence that no published event ever carried.
 
 * A reset issued before any published event carries sequence 0 and id `{runtimeId}:0`; only the latest reset id is
   recognised, so while no later reset has replaced it a resume from it receives the events after 0 while they are
-  still held. A reset issued after published events carries the last published sequence; resuming from it behaves as
-  resuming from the last published event, or resets again when that position has been evicted from the buffer. An
-  older reset id is treated as the published position it names.
+  still held. A reset issued after published events carries the last published sequence; resuming from it returns
+  the events after that position while they are retained, or resets again when an event published after it is no
+  longer retained (eviction of the reset position alone does not cause another reset). An older reset id is treated
+  as the published position it names.
 * The published sequence has no gaps: every positive sequence number in the buffer belongs to an actual published
   event or the `stream.closed` event.
 
