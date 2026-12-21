@@ -1,0 +1,236 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.workflow.envelope.SizeTokenTable;
+
+/**
+ * The pure logic of the Phase 4 state {@code plan.revise-tasks} (State Catalogue § {@code plan.revise-tasks}; Phase
+ * Workflows § Targeted Task Revision).
+ * <p>
+ * {@code revise:TASK-NNN} is offered only for a task that carries a blocking finding (a finding of the findings store
+ * whose resolution is {@code pending}); the revision carries the same free parameters and the same validation as
+ * {@link TaskDescriptionSubmission#describe}, and it changes only the named task, never adding or deleting a task.
+ * {@code revalidate} is refused with {@value #FIX_UNCHANGED} while no task changed since the last verdict.
+ * {@code loop_back_outline} carries a {@code reason} of 1 to 2000 characters and is guarded by the loop-back budget
+ * read as a value.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public final class TaskRevision {
+
+    /** The refusal detail of a {@code revalidate} with no task change. */
+    public static final String FIX_UNCHANGED = "fix_unchanged";
+
+    /** The outcome of an accepted {@code loop_back_outline}. */
+    public static final String LOOP_BACK_OUTLINE = "loop_back_outline";
+
+    /** The detail of a {@code revise} on a task that carries no blocking finding. */
+    public static final String REVISE_NOT_OFFERED = "revise_not_offered";
+
+    /** The refusal detail of a loop-back whose budget is spent. */
+    public static final String LOOP_BACK_BUDGET_EXHAUSTED = "loop_back_budget_exhausted";
+
+    /** The detail of a malformed link argument. */
+    public static final String INVALID_LINK_ARGS = "invalid_link_args";
+
+    /** The compiled loop-back budget of the outline. */
+    public static final int LOOP_BACK_BUDGET = 1;
+
+    /** The bounds of the {@code loop_back_outline} reason. */
+    public static final int REASON_MIN_LENGTH = 1;
+
+    /** The upper bound of the {@code loop_back_outline} reason. */
+    public static final int REASON_MAX_LENGTH = 2000;
+
+    /**
+     * One targeted task revision.
+     *
+     * @param taskId      the task to revise
+     * @param description the new description, copied into the record's title
+     * @param steps       the new steps, at least one
+     * @param targetFiles the new target files
+     * @param dependsOn   the new dependencies
+     * @since 0.1
+     */
+    @Builder
+    public record Revision(String taskId, String description, List<PlanTaskRecord.Step> steps,
+            List<String> targetFiles, List<String> dependsOn) {
+
+        /**
+         * @throws NullPointerException     if a value is {@code null}
+         * @throws IllegalArgumentException if the description is blank or the steps are empty
+         */
+        public Revision {
+            Objects.requireNonNull(taskId, "taskId");
+            Objects.requireNonNull(description, "description");
+            Objects.requireNonNull(steps, "steps");
+            Objects.requireNonNull(targetFiles, "targetFiles");
+            Objects.requireNonNull(dependsOn, "dependsOn");
+            if (description.isBlank()) {
+                throw new IllegalArgumentException("The task description must not be blank");
+            }
+            steps = List.copyOf(steps);
+            if (steps.isEmpty()) {
+                throw new IllegalArgumentException("A task carries at least one step");
+            }
+            targetFiles = List.copyOf(targetFiles);
+            dependsOn = List.copyOf(dependsOn);
+        }
+    }
+
+    /** The result of a revision, a revalidation or a loop-back. */
+    public sealed interface Result permits Done, Refused {
+    }
+
+    /**
+     * An accepted transition.
+     *
+     * @param outcome {@code revised}, {@code revalidated} or {@value #LOOP_BACK_OUTLINE}
+     * @param tasks   the tasks after the transition; empty for a revalidation or a loop-back
+     * @since 0.1
+     */
+    public record Done(String outcome, List<PlanTaskRecord> tasks) implements Result {
+
+        /**
+         * @throws NullPointerException if a value is {@code null}
+         */
+        public Done {
+            Objects.requireNonNull(outcome, "outcome");
+            tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+        }
+    }
+
+    /**
+     * A refused transition.
+     *
+     * @param detail  the refusal detail
+     * @param message the refusal sentence
+     * @since 0.1
+     */
+    public record Refused(String detail, String message) implements Result {
+
+        /**
+         * @throws NullPointerException if a value is {@code null}
+         */
+        public Refused {
+            Objects.requireNonNull(detail, "detail");
+            Objects.requireNonNull(message, "message");
+        }
+    }
+
+    /**
+     * @param findings the findings attributed to a task
+     * @return whether the task carries a pending blocking finding and {@code revise:TASK-NNN} is offered
+     * @throws NullPointerException if the list or an element is {@code null}
+     */
+    public static boolean reviseOffered(List<Finding> findings) {
+        Objects.requireNonNull(findings, "findings");
+        return findings.stream().anyMatch(TaskRevision::blockingPending);
+    }
+
+    private static boolean blockingPending(Finding finding) {
+        return Objects.requireNonNull(finding, "finding").blocking()
+                && finding.resolution() == Resolution.PENDING;
+    }
+
+    /**
+     * Applies a targeted revision to one task.
+     *
+     * @param tasks        the plan's tasks
+     * @param revision     the revision
+     * @param taskFindings the findings attributed to the revised task
+     * @param table        the size-to-token table
+     * @return the revised tasks or the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Result revise(List<PlanTaskRecord> tasks, Revision revision, List<Finding> taskFindings,
+            SizeTokenTable table) {
+        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(revision, "revision");
+        Objects.requireNonNull(taskFindings, "taskFindings");
+        Objects.requireNonNull(table, "table");
+        PlanTaskRecord target = null;
+        var index = -1;
+        for (var position = 0; position < tasks.size(); position++) {
+            if (tasks.get(position).taskId().equals(revision.taskId())) {
+                target = tasks.get(position);
+                index = position;
+                break;
+            }
+        }
+        if (target == null) {
+            return new Refused(INVALID_LINK_ARGS, "task '%s' is not a task of the plan".formatted(revision.taskId()));
+        }
+        if (!reviseOffered(taskFindings)) {
+            return new Refused(REVISE_NOT_OFFERED,
+                    "task '%s' carries no blocking finding, so revise is not offered".formatted(revision.taskId()));
+        }
+        var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
+                revision.steps(), revision.targetFiles(), revision.dependsOn());
+        var revised = TaskDescriptionSubmission.stamped(target, submission, table);
+        var updated = new ArrayList<>(tasks);
+        updated.set(index, revised);
+        var graph = TaskGraphValidator.validate(updated);
+        if (graph instanceof TaskGraphValidator.Refused refused) {
+            return new Refused(refused.detail(), refused.message());
+        }
+        return new Done("revised", updated);
+    }
+
+    /**
+     * Evaluates the closing {@code revalidate} submit.
+     *
+     * @param taskChangedSinceLastVerdict whether a task changed since the last verdict
+     * @return the accepted revalidation or the {@value #FIX_UNCHANGED} refusal
+     */
+    public static Result revalidate(boolean taskChangedSinceLastVerdict) {
+        if (!taskChangedSinceLastVerdict) {
+            return new Refused(FIX_UNCHANGED, "no task changed since the last verdict");
+        }
+        return new Done("revalidated", List.of());
+    }
+
+    /**
+     * Evaluates a {@code loop_back_outline} submit against the loop-back budget read as a value.
+     *
+     * @param reason             the reason, 1 to 2000 characters
+     * @param consumedLoopBacks  the loop-backs consumed so far
+     * @param loopBackBudget     the effective loop-back budget
+     * @return the accepted loop-back or the refusal
+     * @throws IllegalArgumentException if a count is negative
+     */
+    public static Result loopBackOutline(String reason, int consumedLoopBacks, int loopBackBudget) {
+        Objects.requireNonNull(reason, "reason");
+        if (consumedLoopBacks < 0 || loopBackBudget < 0) {
+            throw new IllegalArgumentException("The loop-back counts must not be negative");
+        }
+        if (reason.length() < REASON_MIN_LENGTH || reason.length() > REASON_MAX_LENGTH) {
+            return new Refused(INVALID_LINK_ARGS,
+                    "the loop_back_outline reason is 1 to 2000 characters: " + reason.length());
+        }
+        if (consumedLoopBacks >= loopBackBudget) {
+            return new Refused(LOOP_BACK_BUDGET_EXHAUSTED,
+                    "the loop-back budget %d is spent".formatted(loopBackBudget));
+        }
+        return new Done(LOOP_BACK_OUTLINE, List.of());
+    }
+}

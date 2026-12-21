@@ -1,0 +1,204 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingStatus;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ResolveState;
+import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskRecord.Profile;
+import de.planmarshall.core.store.PlanTaskRecord.Status;
+import de.planmarshall.core.store.PlanTaskRecord.Step;
+import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
+import de.planmarshall.core.store.PlanTaskRecord.Verification;
+import de.planmarshall.workflow.envelope.SizeTokenTable;
+
+/**
+ * The pure logic of {@code plan.revise-tasks} ({@link TaskRevision}): the targeted revision offered only for a task
+ * carrying a blocking finding, never adding or deleting a task, the {@code fix_unchanged} refusal of an unchanged
+ * revalidation and the loop-back budget.
+ */
+@EnableGeneratorController
+@DisplayName("Task revision")
+class TaskRevisionTest {
+
+    private static PlanTaskRecord task(String id, String deliverable, List<String> dependsOn) {
+        return PlanTaskRecord.builder()
+                .taskId(id)
+                .deliverableId(deliverable)
+                .title(Generators.letterStrings(4, 20).next())
+                .profile(Profile.IMPLEMENTATION)
+                .status(Status.PENDING)
+                .dependsOn(dependsOn)
+                .skills(List.of("skill://pm/core/SKILL.md"))
+                .targetFiles(List.of("pm-core/src/main/java/A.java"))
+                .verification(Verification.builder().commands(List.of("mvn test"))
+                        .criteria(List.of("the test is green")).manual(false).build())
+                .steps(List.of(Step.builder().stepNumber(1).description(Generators.letterStrings(4, 20).next())
+                        .status(StepStatus.PENDING).build()))
+                .build();
+    }
+
+    private static Finding finding(boolean blocking, Resolution resolution) {
+        return Finding.builder()
+                .formatVersion(Finding.FORMAT_VERSION)
+                .findingId("F-1")
+                .source(FindingSourceKind.SELF_REVIEW)
+                .severity(Severity.MAJOR)
+                .raisedAtHead("a".repeat(40))
+                .blocking(blocking)
+                .status(FindingStatus.OPEN)
+                .resolution(resolution)
+                .summary("The finding of the task")
+                .transmitOutcome(TransmitOutcome.PENDING)
+                .resolveState(ResolveState.NOT_APPLICABLE)
+                .createdAt(Instant.parse("2026-12-21T00:00:00Z"))
+                .build();
+    }
+
+    private static TaskRevision.Revision revision(String taskId) {
+        return new TaskRevision.Revision(taskId, "The revised description",
+                List.of(Step.builder().stepNumber(1).description(Generators.letterStrings(4, 20).next())
+                        .status(StepStatus.PENDING).build()),
+                List.of("pm-core/src/main/java/B.java"), List.of());
+    }
+
+    @Nested
+    @DisplayName("revise")
+    class Revise {
+
+        private final List<PlanTaskRecord> tasks = List.of(task("TASK-001", "D1", List.of()),
+                task("TASK-002", "D1", List.of("TASK-001")));
+
+        @Test
+        @DisplayName("offers and applies the revision only for a task with a blocking finding")
+        void revisesOnlyWithBlockingFinding() {
+            var result = TaskRevision.revise(tasks, revision("TASK-001"),
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+
+            var done = assertInstanceOf(TaskRevision.Done.class, result, "The revision is accepted");
+            var revised = done.tasks().getFirst();
+            assertAll("The revision",
+                    () -> assertEquals("revised", done.outcome(), "The outcome is revised"),
+                    () -> assertEquals(2, done.tasks().size(), "The task set keeps its size"),
+                    () -> assertEquals("The revised description", revised.title(),
+                            "The task carries the new description"),
+                    () -> assertEquals(List.of("pm-core/src/main/java/B.java"), revised.targetFiles(),
+                            "The task carries the new target files"));
+        }
+
+        @Test
+        @DisplayName("refuses a task without a blocking finding")
+        void refusesWithoutBlockingFinding() {
+            var result = TaskRevision.revise(tasks, revision("TASK-001"),
+                    List.of(finding(false, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "A task without a blocking finding is refused");
+            assertEquals(TaskRevision.REVISE_NOT_OFFERED, refused.detail(),
+                    "The refusal is revise_not_offered");
+        }
+
+        @Test
+        @DisplayName("refuses a revision that would add a task")
+        void refusesAddingTask() {
+            var result = TaskRevision.revise(tasks, revision("TASK-003"),
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "A revision naming a new task is refused");
+            assertEquals(TaskRevision.INVALID_LINK_ARGS, refused.detail(),
+                    "The refusal is invalid_link_args");
+        }
+
+        @Test
+        @DisplayName("refuses a revision closing a cycle")
+        void refusesCycle() {
+            var cyclic = new TaskRevision.Revision("TASK-001", "The cyclic revision",
+                    List.of(Step.builder().stepNumber(1).description("step").status(StepStatus.PENDING).build()),
+                    List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
+
+            var result = TaskRevision.revise(tasks, cyclic, List.of(finding(true, Resolution.PENDING)),
+                    SizeTokenTable.COMPILED_DEFAULTS);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result,
+                    "A revision closing a cycle is refused");
+            assertEquals("task_dependency_cycle", refused.detail(), "The refusal names the cycle");
+        }
+    }
+
+    @Nested
+    @DisplayName("revalidate and loop_back_outline")
+    class ClosingSubmits {
+
+        @Test
+        @DisplayName("refuses revalidate with fix_unchanged when no task changed and accepts a change")
+        void revalidateCurrency() {
+            var unchanged = assertInstanceOf(TaskRevision.Refused.class, TaskRevision.revalidate(false),
+                    "An unchanged revalidate is refused");
+            var changed = assertInstanceOf(TaskRevision.Done.class, TaskRevision.revalidate(true),
+                    "A changed revalidate is accepted");
+
+            assertAll("The revalidate outcomes",
+                    () -> assertEquals(TaskRevision.FIX_UNCHANGED, unchanged.detail(),
+                            "The detail is fix_unchanged"),
+                    () -> assertEquals("revalidated", changed.outcome(), "The outcome is revalidated"));
+        }
+
+        @Test
+        @DisplayName("refuses the loop-back over its budget and accepts it within the budget")
+        void loopBackBudget() {
+            var within = TaskRevision.loopBackOutline("The outline needs a rework", 0,
+                    TaskRevision.LOOP_BACK_BUDGET);
+            var over = TaskRevision.loopBackOutline("The outline needs a rework", 1,
+                    TaskRevision.LOOP_BACK_BUDGET);
+            var badReason = TaskRevision.loopBackOutline("", 0, TaskRevision.LOOP_BACK_BUDGET);
+
+            assertAll("The loop-back outcomes",
+                    () -> assertEquals(TaskRevision.LOOP_BACK_OUTLINE,
+                            assertInstanceOf(TaskRevision.Done.class, within, "Within the budget is accepted")
+                                    .outcome(), "The outcome is loop_back_outline"),
+                    () -> assertEquals(TaskRevision.LOOP_BACK_BUDGET_EXHAUSTED,
+                            assertInstanceOf(TaskRevision.Refused.class, over, "Over the budget is refused")
+                                    .detail(), "The refusal names the exhausted budget"),
+                    () -> assertEquals(TaskRevision.INVALID_LINK_ARGS,
+                            assertInstanceOf(TaskRevision.Refused.class, badReason, "An empty reason is refused")
+                                    .detail(), "The refusal is invalid_link_args"));
+        }
+
+        @Test
+        @DisplayName("accepts a 2000-character reason and refuses a longer one")
+        void loopBackReasonBounds() {
+            var accepted = TaskRevision.loopBackOutline("a".repeat(2000), 0, TaskRevision.LOOP_BACK_BUDGET);
+            var refused = TaskRevision.loopBackOutline("a".repeat(2001), 0, TaskRevision.LOOP_BACK_BUDGET);
+
+            assertAll("The reason bounds",
+                    () -> assertInstanceOf(TaskRevision.Done.class, accepted, "2000 characters are accepted"),
+                    () -> assertInstanceOf(TaskRevision.Refused.class, refused, "2001 characters are refused"));
+        }
+    }
+}

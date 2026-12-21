@@ -1,0 +1,199 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.plan;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskRecord.CostSize;
+import de.planmarshall.core.store.PlanTaskRecord.PredictedCostBasis;
+import de.planmarshall.core.store.PlanTaskRecord.Profile;
+import de.planmarshall.core.store.PlanTaskRecord.Status;
+import de.planmarshall.core.store.PlanTaskRecord.Step;
+import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
+import de.planmarshall.core.store.PlanTaskRecord.Verification;
+import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.workflow.envelope.SizeTokenTable;
+import de.planmarshall.workflow.verify.DeclarationBounds;
+
+/**
+ * The pure logic of {@code plan.order-tasks} and {@code plan.describe-tasks}
+ * ({@link TaskDescriptionSubmission}): the recorded order of each method variant, the pruned other variant, the
+ * accepted description submission with its stamped cost sizing, and the refusals of an out-of-order, unknown or
+ * cycle-closing submission.
+ */
+@EnableGeneratorController
+@DisplayName("Task description submission and method order")
+class TaskDescriptionSubmissionTest {
+
+    private static String text() {
+        return Generators.letterStrings(4, 20).next();
+    }
+
+    private static PlanTaskRecord task(String id, String deliverable, Profile profile, List<String> dependsOn) {
+        return PlanTaskRecord.builder()
+                .taskId(id)
+                .deliverableId(deliverable)
+                .title(text())
+                .profile(profile)
+                .status(Status.PENDING)
+                .dependsOn(dependsOn)
+                .skills(List.of("skill://pm/core/SKILL.md", "skill://java-core/SKILL.md"))
+                .targetFiles(List.of("pm-core/src/main/java/" + text() + ".java"))
+                .verification(Verification.builder().commands(List.of("mvn test"))
+                        .criteria(List.of("the test is green")).manual(false).build())
+                .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()))
+                .build();
+    }
+
+    private static List<PlanTaskRecord> derived() {
+        return List.of(
+                task("TASK-001", "D1", Profile.IMPLEMENTATION, List.of()),
+                task("TASK-002", "D1", Profile.MODULE_TESTING, List.of("TASK-001")),
+                task("TASK-003", "D1", Profile.VERIFICATION, List.of("TASK-002")));
+    }
+
+    private static TaskDescriptionSubmission.Submission submission(String taskId, List<String> dependsOn) {
+        return new TaskDescriptionSubmission.Submission(taskId, "The described task " + taskId,
+                List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()),
+                List.of("pm-core/src/main/java/" + text() + ".java"), dependsOn);
+    }
+
+    @Nested
+    @DisplayName("plan.order-tasks")
+    class Order {
+
+        @Test
+        @DisplayName("orders testing before implementation for test-first and prunes the other variant")
+        void testFirstOrder() {
+            var order = TaskDescriptionSubmission.orderTasks(derived(), DeclarationBounds.METHOD_TEST_FIRST);
+
+            assertAll("The test-first order",
+                    () -> assertEquals(List.of("TASK-002", "TASK-001", "TASK-003"), order.order(),
+                            "Module testing precedes implementation and verification is last"),
+                    () -> assertEquals(1, order.pruned().size(), "The other variant is pruned once"),
+                    () -> assertEquals("plan.order-tasks/" + DeclarationBounds.METHOD_TESTS_AFTER,
+                            order.pruned().getFirst().id(), "The pruned variant is named"),
+                    () -> assertEquals(PruneReason.PLAN_DEFAULT, order.pruned().getFirst().reason(),
+                            "The prune reason is plan_default"));
+        }
+
+        @Test
+        @DisplayName("orders implementation before module testing for tests-after")
+        void testsAfterOrder() {
+            var order = TaskDescriptionSubmission.orderTasks(derived(), DeclarationBounds.METHOD_TESTS_AFTER);
+
+            assertAll("The tests-after order",
+                    () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003"), order.order(),
+                            "Implementation precedes module testing and verification is last"),
+                    () -> assertEquals("plan.order-tasks/" + DeclarationBounds.METHOD_TEST_FIRST,
+                            order.pruned().getFirst().id(), "The test-first variant is pruned"));
+        }
+    }
+
+    @Nested
+    @DisplayName("plan.describe-tasks")
+    class Describe {
+
+        private final SizeTokenTable table = SizeTokenTable.COMPILED_DEFAULTS;
+
+        @Test
+        @DisplayName("accepts the submission in the recorded order and stamps the cost sizing")
+        void acceptsInOrderAndStampsCost() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var submissions = List.of(submission("TASK-002", List.of("TASK-001")),
+                    submission("TASK-001", List.of()), submission("TASK-003", List.of("TASK-002")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                    "The in-order submission is accepted");
+            var implementation = described.tasks().stream()
+                    .filter(task -> task.taskId().equals("TASK-001")).findFirst().orElseThrow();
+            assertAll("The described task",
+                    () -> assertEquals(TaskDescriptionSubmission.DESCRIBED, described.outcome(),
+                            "The outcome is described"),
+                    () -> assertEquals("The described task TASK-001", implementation.title(),
+                            "The description is the task title"),
+                    () -> assertEquals(CostSize.S, implementation.costSize(), "The cost size is stamped"),
+                    () -> assertEquals(25_000L, implementation.predictedCostTokens(),
+                            "The predicted tokens are the table value"),
+                    () -> assertEquals(PredictedCostBasis.UNCALIBRATED, implementation.predictedCostBasis(),
+                            "The basis is the table's uncalibrated basis"));
+        }
+
+        @Test
+        @DisplayName("refuses a submission out of the recorded order and an unknown task")
+        void refusesOrderAndUnknownTask() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var outOfOrder = List.of(submission("TASK-001", List.of()), submission("TASK-002", List.of("TASK-001")),
+                    submission("TASK-003", List.of("TASK-002")));
+            var unknown = List.of(submission("TASK-999", List.of()), submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")));
+
+            var orderRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
+                    TaskDescriptionSubmission.describe(tasks, order, outOfOrder, table),
+                    "An out-of-order submission is refused");
+            var unknownRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
+                    TaskDescriptionSubmission.describe(tasks, order, unknown, table),
+                    "An unknown task is refused");
+
+            assertAll("The refusals",
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, orderRefused.detail(),
+                            "The order refusal is invalid_link_args"),
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, unknownRefused.detail(),
+                            "The unknown task refusal is invalid_link_args"));
+        }
+
+        @Test
+        @DisplayName("refuses a submission that closes a cycle in the dependency graph")
+        void refusesClosingCycle() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var cyclic = List.of(submission("TASK-002", List.of("TASK-001")),
+                    submission("TASK-001", List.of("TASK-002")), submission("TASK-003", List.of("TASK-002")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, cyclic, table);
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
+                    "A cycle-closing submission is refused");
+            assertEquals(TaskGraphValidator.TASK_DEPENDENCY_CYCLE, refused.detail(),
+                    "The refusal carries the graph cycle detail");
+        }
+
+        @Test
+        @DisplayName("accepts a submission that keeps the graph acyclic")
+        void acceptsAcyclicControl() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TESTS_AFTER);
+            var submissions = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")),
+                    submission("TASK-003", List.of("TASK-001", "TASK-002")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+
+            assertTrue(result instanceof TaskDescriptionSubmission.Described,
+                    "An acyclic submission in the recorded order is accepted");
+        }
+    }
+}
