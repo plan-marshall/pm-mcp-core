@@ -100,7 +100,8 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   the shipped-id correction and the plain-name rules in KIT-06, the cut deliverable 3 in KIT-12.
 - 2026-12-21 (orchestrator, confidence 90) — The five "landing incomplete" Open Defects (`total_tokens` and `plugin_version` unknown, KIT-01 to KIT-05) are
   retired as not this repository's: the runbook lane's collector measures neither on the `opencode` harness. No plan here; the facts of each
-  landing are in its record. Reopen only if a later landing carries them and a landing check still fails.
+  landing are in its record. STANDING RULE (operator, 2026-12-21): an unknown `total_tokens` or `plugin_version` is always ignored, here and in
+  every later landing; no Open Defect is written for it.
 - 2026-12-21 (orchestrator, recorded not decided) — Owed outside, not plans of this epic: the assembly's registration of the owner-end listeners, the drain
   participant, the artifact-set record writer and the adaptation to `ModelJob`/`ModelQueue` carrying `Scope`, the model-call adapters of the intake
   ports, the role artifact `kit-labeller` and the prompt `kit-item`, the real labels and short names of the shipped descriptors
