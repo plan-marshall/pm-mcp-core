@@ -1,0 +1,54 @@
+= ADR 143: The Task Record Tracks Derivation-Owned Dependencies
+:nofooter:
+
+== Status
+
+Accepted. Amends the task-record schema of ADR `core-store/135` in place under `format_version: 1`.
+
+== Date
+
+2026-12-21
+
+== Context
+
+Task derivation owns the dependencies it writes from the approved outline: the predecessor chain within a deliverable,
+the head task's dependency on the tail task of each prerequisite deliverable, and the prerequisite completion point
+after completed history. `plan.describe-tasks` accepts a submission whose `depends_on` keeps those dependencies and may
+add task-owned dependencies; `plan.revise-tasks` may remove or add task-owned dependencies but must keep the derivation
+dependencies; and an additive loop-back must retire only superseded derivation edges while preserving task-owned edges.
+A task record that held one undifferentiated `depends_on` list could not distinguish an approved outline edge from a
+drafting-role edge after the record was persisted, so a loop-back or targeted revision could either drop a submitted
+dependency or keep a stale outline edge.
+
+== Decision
+
+`task-record.schema.json` gains the array member `derivation_depends_on` (task-id pattern, unique, default empty) beside
+`depends_on`. `PlanTaskRecord` carries `derivationDependsOn` and `PlanTaskCodec` writes and reads it in schema order, so
+a record written before the member reads it as empty. Task derivation sets it to the edges it owns; `stamped` carries
+it into the described or revised task; `TaskRevision.revise` requires every derivation dependency while allowing a
+revision to change task-owned edges; and `TaskDerivation.deriveAfterLoopBack` removes only the previous derivation
+edges, adds the revised derivation edges, and preserves task-owned edges. The schema change is in place under
+`format_version: 1` per standing rule R13 because no released store carries the previous shape.
+
+== Alternatives Considered
+
+1. **Infer derivation edges from list position at revision time.** *Rejected*: a completed task and a newly derived task
+   share the same deliverable, so position cannot distinguish an approved cross-deliverable prerequisite from a
+   submitted one.
+2. **Keep a side table outside the task record.** *Rejected*: a side table adds another store and transaction target,
+   while the ownership belongs to the task record and must travel with it through the codec.
+3. **Forbid task-owned dependencies.** *Rejected*: the description free parameter `depends_on` and the targeted
+   revision's optional-dependency removal are part of the Phase 4 contract.
+
+== Consequences
+
+* `PlanTaskRecordTest` covers the round trip and `ConfigFileKindPinTest` pins the schema digest with this ADR.
+* `TaskDerivationTest`, `TaskDescriptionSubmissionTest` and `TaskRevisionTest` cover derivation-owned versus task-owned
+  edges across description, revision and loop-back.
+* The task-record schema remains closed; an unknown member is still refused by `PlanTaskCodec`.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#_task_record_schema_taskstask_nnn_json[Task Record Schema]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverables 2 and
+  3 and the operator's R13 rule

@@ -583,7 +583,9 @@ link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-
 link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
 link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
 link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
-link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002]
+link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-adds-no-item.adoc[ADR workflow-plan/041],
+link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
+link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
@@ -941,6 +943,30 @@ link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effec
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-10[PM-WF-10]
 
+Implementation (the Phase 4 remainder of `PLAN-CL-87`: the plan-task graph check and guarded writer, the task
+derivation with its dry-run in `OutlineValidator`, and the pure logic of `plan.order-tasks`, `plan.describe-tasks`,
+`plan.revise-tasks` and `plan.qgate`; the unit text and the gate's evaluation of the dry-run remain owed to
+`plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/store/TaskGraphValidator.java[TaskGraphValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java[TaskGraphValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskRevisionTest.java[TaskRevisionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanQGateVerdictTest.java[PlanQGateVerdictTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_plan_task_graph_check_and_guarded_writer[Scope Stores
+Developer Guide § The Plan-Task Graph Check and Guarded Writer],
+link:../pm-core/doc/developer/core-spi.adoc#_the_task_derivation_and_the_outline_dry_run[Core SPI § The Task Derivation
+and the Outline Dry-Run], link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow Plan §
+The Phase 4 Task Logic],
+link:../pm-core/doc/adr/core-store/141-the-task-graph-check-refuses-as-a-value.adoc[ADR core-store/141],
+link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025]
+
 Implementation (the pending entry of a start in the workspace scope with a freshly allocated `entry_id`, so concurrent
 entries never share a directory, created, replaced, verified and removed in workspace transactions; its directory form
 with the entry's record, source manifest, question and decision stores and chat transcript, its creation into the new
@@ -1045,6 +1071,24 @@ link:../pm-workflow/doc/adr/workflow-plan/037-the-initial-lane-is-routed-from-va
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11]
+
+Implementation (the `PLAN-CL-87` share: the `references.json` record and its strict codec with the unplanned-change
+members and their provenance and phase, the references store with its declared-file immutability and realized
+capture, and the mechanical `plan.qgate` verdict and targeted revision logic): link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesRecord.java[ReferencesRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesCodec.java[ReferencesCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesStore.java[ReferencesStore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesCodecTest.java[ReferencesCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesSchemaParityTest.java[ReferencesSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesStoreTest.java[ReferencesStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanQGateVerdictTest.java[PlanQGateVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskRevisionTest.java[TaskRevisionTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_references_record_codec_and_store[Scope Stores
+Developer Guide § The References Record, Codec and Store],
+link:../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]
 
 Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
 compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
@@ -1196,6 +1240,24 @@ link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
+
+Implementation (the `PLAN-CL-87` share: the worktree-read port, the realized-footprint capture over it with its
+typed size, the one footprint resolver and the pure three-way reconciliation; the engine re-capture triggers remain
+owed to `plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/spi/WorktreeGitRead.java[WorktreeGitRead],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintCapture.java[FootprintCapture],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintResolver.java[FootprintResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintReconciliation.java[FootprintReconciliation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeSize.java[ChangeSize]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintCaptureTest.java[FootprintCaptureTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintResolverTest.java[FootprintResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintReconciliationTest.java[FootprintReconciliationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeTest.java[ChangeSizeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeSchemaParityTest.java[ChangeSizeSchemaParityTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline Developer Guide § The Realized Footprint Capture, Resolver and Reconciliation],
+link:../pm-workflow/doc/adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR workflow-finalize/016],
+link:../pm-workflow/doc/adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR workflow-finalize/017]
 
 Implementation (the CI contract's part of the merge path, as far as the provider modules carry it: the observability
 read `ci.pr-observe` with its closed values — the state, the base branch, the three-valued `behind`, the queue state,
@@ -1465,6 +1527,21 @@ link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[A
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14]
+
+Implementation (the `PLAN-CL-87` share: the task derivation over the outline, the `VerificationDerivation` port, and
+the pure method-axis order and description submission with the cost sizing; the second derivation over
+`target_files`, the envelope packing and the `plan` composition remain owed to `PLAN-CL-44` Deliverable 3):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/VerificationDerivation.java[VerificationDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest]
+
+Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_task_derivation_and_the_outline_dry_run[Core SPI Developer
+Guide § The Task Derivation and the Outline Dry-Run], link:../pm-core/doc/developer/core-spi.adoc#_the_verification_derivation_port[§
+The Verification Derivation Port], link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow
+Plan Developer Guide § The Phase 4 Task Logic], link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025]
 
 Implementation (the part of the third bullet by which usage limits nothing, as far as the library modules carry it: no policy class `spend`, so a status document with `policy_counters.spend` is refused on read and `LoopBackBudget` refuses the class; no remediation unit `remediation.spend`, so the remediation invariants give it no exemption and the plan instance header refuses it as a policy call unit; no `spend_overrun` route of the merge gate checked by `INV-FIN-5`; and the package `workflow.spend` stating the completion of a task and its usage only. The envelopes are traced in the implementation line of the task envelopes below; the model slots and the recording of the usage from the harness output are traced in the second implementation line below): link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java[RemediationInvariants],
@@ -6960,6 +7037,12 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/Server
 
 Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-core/doc/adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
 
+Implementation (PLAN-AR-26's share of PM-EXT-9: the build-system record id attributed to the module facts and reactor members, the pyproject test-root lookup by discovery family across every enabled record id, the closed-id ties to the schema description, the reserved ids and the specification's canonical verb table, the disabled language-server accessors, the technology descriptor kept in the shipped-labels checks, the orphan `kit.skills` check by own domain and short name, the disabled additive parent switched off with its child, and the native-image schema registration derived from `src/main`'s loading sites; the test-only schema registrations removed): link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery], link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainDescriptorValidator.java[DomainDescriptorValidator], link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog], link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck], link:../pm-runtime/src/main/java/de/planmarshall/runtime/lsp/LanguageServerRecords.java[LanguageServerRecords]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryCatalogueTest.java[ModuleDiscoveryCatalogueTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest], link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java[BuildSystemRecordValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/AdrLinkTargetsTest.java[AdrLinkTargetsTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide], link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide], link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide], link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-runtime/doc/developer/runtime-lsp.adoc[Runtime LSP Developer Guide]
+
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 
 [#PM-WORK-1]
@@ -7035,6 +7118,17 @@ link:../pm-core/doc/adr/core-role/002-two-digests-over-the-effective-values.adoc
 link:../pm-workflow/doc/adr/workflow-model/001-model-caller-and-classes-at-use.adoc[ADR workflow-model/001],
 link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003],
 link:../pm-workflow/doc/adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR workflow-decision/004]
+
+Implementation (`PLAN-CL-38`: the calibration reader of a declaration digest — the project role set's record first, else
+the shipped set's `classpath:/roles/qualification/decisions/<declaration-digest>.json`, else absence, with a refused
+shipped record reported as a release fault naming its file and member; and the corpus and vote-task ports of the
+calibration): link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest]
+
+Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide] (§ The Decision Calibration Record), link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013]
 
 Implementation (the writers and the proposal the model caller reads): the machine's and a project's
 `model-catalogue.json` and `role-assignments.json` written under their locks with the revision rule,
@@ -7309,6 +7403,35 @@ link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCa
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ Role Qualification, § The Decision Calibration Record), link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide] (§ The Grading Run and the Qualification Lookup), link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide] (§ The Grading Adapter), link:../pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc[ADR core-role/012], link:../pm-workflow/doc/adr/workflow-model/004-qualification-in-the-machine-scope.adoc[ADR workflow-model/004], link:../pm-core/doc/adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007], link:../pm-core/doc/adr/core-role/009-the-offered-item-task-carries-its-closing-reason.adoc[ADR core-role/009], link:../pm-runtime/doc/adr/runtime-worker/027-the-grading-run-reads-live-generations-and-releases-its-checkouts.adoc[ADR runtime-worker/027], link:../pm-core/doc/adr/core-role/003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003], link:../pm-core/doc/adr/core-role/004-grading-through-ports-not-a-worker-runtime.adoc[ADR core-role/004], link:../pm-core/doc/adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006], link:../pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008], link:../pm-workflow/doc/adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002],
 link:../pm-core/doc/adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010],
 link:../pm-core/doc/adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
+
+The quorum calibration and its live corrections (`PLAN-CL-38`): the calibration run through the corpus and vote ports,
+the validity of a record at every check against the calibration level and the constant baseline, the live-correction
+window over the project's plan, epic and workspace decision logs (archived plans included) and the calibration gate of
+the adjudication check:
+
+Implementation: link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationRun.java[QuorumCalibrationRun],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationValidity.java[QuorumCalibrationValidity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/LiveCorrections.java[LiveCorrections],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionLogs.java[DecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ProjectDecisionLogs.java[ProjectDecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/CalibrationCheck.java[CalibrationCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationRunTest.java[QuorumCalibrationRunTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationValidityTest.java[QuorumCalibrationValidityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/LiveCorrectionsTest.java[LiveCorrectionsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/CalibrationCheckTest.java[CalibrationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
+link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013],
+link:../pm-workflow/doc/adr/workflow-decision/009-the-calibration-run-and-its-validity-sit-beside-the-quorum-rule.adoc[ADR workflow-decision/009],
+link:../pm-workflow/doc/adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR workflow-decision/010]
 
 The qualification digest's binding to the harness profile (PM-WATCH-DISP-88, PLAN-CL-35):
 

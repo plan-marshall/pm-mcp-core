@@ -1,0 +1,66 @@
+= ADR 141: The Task-Graph Check Refuses as a Value
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+Phase 4 derives the task graph of a plan and persists every task with its `depends_on` (Phase Workflows §
+Deterministic Task Derivation, items 1 and 2; Store Schemas § Task Record, Dependencies). `PlanTaskRecord` already
+reads the graph acyclic in its dependency-ordered selection and throws an `IllegalArgumentException` when a cycle or an
+unresolved dependency is met as a corrupt record (`PLAN-CL-46`). The specification additionally demands a graph check
+that runs before any task file is written and refuses an invalid graph with `invalid_link_args`, the detail
+`task_dependency_cycle` or `task_dependency_unresolved`, naming the tasks; it must also refuse a task whose
+`depends_on` names a `removed` or `infeasible` task, and a self-dependency is a cycle of one task.
+
+== Decision
+
+`TaskGraphValidator.validate(List<PlanTaskRecord>)` is a pure class in `pm-core` `core.store`, beside `PlanTaskRecord`.
+It returns a sealed `Result`: `Accepted(order)` carries Kahn's topological order with ties broken by `task_id`, and
+`Refused(detail, tasks, message)` carries the refusal detail, the tasks named and the sentence. A dependency on a task
+the plan does not hold yields the detail `task_dependency_unresolved` for every task; an active (non-terminal) task's
+dependency on a task in status `removed` or `infeasible` yields it too; every cycle of the complete graph, including a
+self-dependency, yields `task_dependency_cycle` with the depth-first path `TASK-A -> ... -> TASK-A` in `tasks`.
+Outgoing edges of terminal tasks (`completed`, `infeasible`, `removed`) are exempt from the status check only, so
+removing all tasks of a deliverable does not make their internal chain self-refusing; they remain in the cycle and
+topological checks, so `TaskGraphValidator` accepts only graphs `PlanTaskRecord.topologicalOrder` also accepts. The validator never
+throws for a refused graph; a duplicate task id in the input list remains a programming fault (`IllegalArgumentException`).
+
+`PlanTaskWriter` runs the check over the complete graph (the existing tasks plus the written ones) before staging any
+`tasks/TASK-NNN.json` create target for a batch or replace target for an amendment through the plan's
+`ScopeTransaction`; a refused graph stages nothing. The deliverable-level refusals `OutlineRecord` already holds
+(duplicate, unknown and self deliverable dependencies) and the schema's unique `depends_on` are reported as held, not
+rebuilt.
+
+== Alternatives Considered
+
+1. **Keep the refusal as an exception from `PlanTaskRecord.topologicalOrder`.** *Rejected*: the writer and the outline
+   dry-run need a value whose detail and named tasks they can report without catching an exception, and the
+   specification's refusal is `invalid_link_args` as a value.
+2. **Report a dependency on a `removed` or `infeasible` task with a third detail.** *Rejected*: the specification
+   names the two detail values `task_dependency_cycle` and `task_dependency_unresolved`; an unsatisfiable dependency is
+   unresolved and names the task and its status in the message.
+3. **Add the check inside `PlanTaskRecord`.** *Rejected*: `PLAN-CL-46` reads the graph as acyclic and refuses a cycle
+   it meets as a corrupt record; the full check is this plan's, in its own type beside the record.
+
+== Consequences
+
+* Every task creation or amendment writes nothing when the complete graph is refused.
+* `TaskGraphValidatorTest` covers the Kahn order and its tie rule, two-task, three-task and self cycles, the
+  unresolved dependency, the removed and infeasible dependency refusals with a completed-dependency control, the held
+  `OutlineRecord` refusals and the writer's refused and accepted amendment and batch.
+* `PlanTaskRecord` and its codec are unchanged.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#_task_record_schema_taskstask_nnn_json[Task Record, Dependencies]
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_deterministic_task_derivation_dag_cycle_detection[Deterministic Task Derivation & DAG Cycle Detection]
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#dynamic-re-planning[Dynamic Re-Planning, Guards]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverable 1 and
+  grilling pass 5, F-7

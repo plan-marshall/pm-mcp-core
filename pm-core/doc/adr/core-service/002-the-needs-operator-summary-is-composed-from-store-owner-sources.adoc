@@ -19,11 +19,14 @@ kind in `pm-runtime`.
 
 == Decision
 
-* The port `NeedsOperatorSource` in `core.service` carries one `Entry` per kind a store owner has work for, with the
-  closed `Kind` list in the specification's order. The port was declared by PLAN-CL-11 with the kind `findings`.
+* The port `NeedsOperatorSource` in `core.service` carries one `Entry` per kind and address group a store owner has
+  work for, with the closed `Kind` list in the specification's order. A kind may carry more than one entry when its
+  items have distinct addresses (the plan source reports its own setups and the workspace setups as two `setup`
+  entries). The port was declared by PLAN-CL-11 with the kind `findings`.
 * `NeedsOperator` composes the sources of one scope into a `Summary` in the closed order, merging counts of the same
-  kind and keeping the first contributor's address. A source that fails to read its store makes the summary
-  `available=false`; a count the store cannot give is `unavailable`, never `0`.
+  kind and address with `Math::max` (so entries sharing an address count once and distinct addresses sum) and keeping
+  the first contributor's address. A source that fails to read its store makes the summary `available=false`; a count
+  the store cannot give is `unavailable`, never `0`.
 * `NeedsOperator.announceChange` emits exactly one `needs_operator.changed` event per change of the summary.
 * `HoldNeedsOperator` answers the five hold kinds of PLAN-CL-17, `PlanNeedsOperator` answers the plan's kinds and the
   setup questions, and `OverdueNeedsOperator` and `EpicRegisters` answer `overdue` and `findings`. A kind with no

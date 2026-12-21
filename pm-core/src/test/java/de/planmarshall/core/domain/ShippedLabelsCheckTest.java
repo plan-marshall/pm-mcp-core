@@ -149,6 +149,7 @@ class ShippedLabelsCheckTest {
         Files.writeString(directory.resolve("clean.json"), Files.readString(fixtures().resolve("clean.json")));
         var conflicting = Files.readString(fixtures().resolve("clean.json"))
                 .replace("\"domain_id\": \"clean\"", "\"domain_id\": \"clean-two\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/clean-two/")
                 .replace("\"ecosystem\": \"java\"", "\"ecosystem\": \"javascript\"")
                 .replace("\"parent\": \"java\"", "\"parent\": \"javascript\"");
         Files.writeString(directory.resolve("clean-two.json"), conflicting);
@@ -278,6 +279,58 @@ class ShippedLabelsCheckTest {
                         "The violation names the descriptor"),
                 () -> assertTrue(violations.getFirst().detail().contains(tooLong),
                         "The violation names the overlong skill plain name"));
+    }
+
+    @Test
+    @DisplayName("a technology descriptor refused for an empty rule list stays in the later label checks")
+    void refusedTechnologyDescriptorStaysForLaterChecks(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("gate.json"), """
+                {
+                  "format_version": 1,
+                  "domain_id": "gate",
+                  "display_name": "Gate without detection rule",
+                  "provides_file_globs": ["**/*.gate"],
+                  "skills_by_profile": {
+                    "core": {"defaults": ["skill://pm/domain/gate/base"], "optionals": []}
+                  },
+                  "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality",
+                    "security", "documentation"],
+                  "applicability_rules": [],
+                  "kit": {
+                    "ecosystem": "java",
+                    "technology": {"name": "shared-tech", "parent": "java", "concerns": []},
+                    "skills": {"base": {"provides": "practice:gate-base"}}
+                  }
+                }
+                """);
+        Files.writeString(directory.resolve("user.json"), """
+                {
+                  "format_version": 1,
+                  "domain_id": "user",
+                  "display_name": "User of the shared technology",
+                  "provides_file_globs": ["**/*.user"],
+                  "skills_by_profile": {
+                    "core": {"defaults": ["skill://pm/domain/user/base"], "optionals": []}
+                  },
+                  "minimal_profiles": ["implementation", "module_testing", "integration_testing", "quality",
+                    "security", "documentation"],
+                  "applicability_rules": [],
+                  "kit": {
+                    "ecosystem": "java",
+                    "skills": {"base": {"technology": "shared-tech", "provides": "practice:user-base"}}
+                  }
+                }
+                """);
+
+        var violations = check(directory);
+        var user = violations.stream().filter(violation -> "user.json".equals(violation.descriptor())).toList();
+
+        assertAll(
+                () -> assertTrue(violations.stream().anyMatch(violation -> "gate.json".equals(violation.descriptor())
+                                && ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE.equals(violation.rule())),
+                        "The refused descriptor reports its missing detection rule"),
+                () -> assertTrue(user.isEmpty(),
+                        "The refused technology prevents cascading violations"));
     }
 
     @Test

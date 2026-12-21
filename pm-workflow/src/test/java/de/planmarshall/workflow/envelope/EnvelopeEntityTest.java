@@ -97,6 +97,7 @@ class EnvelopeEntityTest {
                 .profile(Profile.IMPLEMENTATION)
                 .status(status)
                 .dependsOn(dependsOn)
+                .derivationDependsOn(dependsOn)
                 .skills(List.of())
                 .targetFiles(List.of())
                 .steps(List.of(Step.builder().stepNumber(1).description(title()).status(StepStatus.PENDING).build()));

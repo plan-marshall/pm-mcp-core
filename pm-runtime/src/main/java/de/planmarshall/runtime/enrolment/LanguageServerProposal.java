@@ -148,7 +148,7 @@ public final class LanguageServerProposal {
         Objects.requireNonNull(pathEntries, "pathEntries");
         var proposals = new ArrayList<Proposal>();
         for (var languageId : new TreeSet<>(activeLanguageIds)) {
-            var languageServer = records.find(languageId);
+            var languageServer = records.findIncludingDisabled(languageId);
             if (languageServer.isPresent()) {
                 proposals.add(propose(languageServer.get(), pathEntries));
             } else {

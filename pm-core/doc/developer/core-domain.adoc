@@ -645,3 +645,24 @@ outside to `plan-marshall-mcp`.
 * link:../adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]:
   `RoutePrecedenceRule` states the longest-then-alphabetical route rule once, and Axis B calls it instead of holding a
   copy of its own.
+
+== Closed Id Sets, the Disabled Parent and the Label Checks
+
+The validator's closed id sets are tied to an independent definition: `DOMAIN_VERBS` to the verb list in the schema's
+`domain_verbs` description (`DomainDescriptorSchemaParityTest.domainVerbsAreTheSchemaDescriptionList`),
+`BUILD_SYSTEMS` and `EDGE_RESOLVERS` to the shipped catalogues plus the file-tree systems, and the reserved file-tree
+ids `none`, `documentation` and `marshall-plugin` (`BuildSystemRecordValidator.RESERVED_IDS`) together with the
+catalogue ids to `BUILD_SYSTEMS`. The canonical build verbs are tied to the specification's canonical build verb table
+read by path (`BuildSystemRecordValidatorTest.canonicalVerbsAreTheSpecificationList`). The arch-gate engine ids have
+one definition, the compiled `ArchGateEngine` enum the validator derives its map and its `ARCH_GATE_ENGINES` set from;
+no second literal copy is tied to it.
+
+An enabled domain whose `additive_to` parent is disabled is switched off with that parent: `DomainCatalog.of` omits it
+(and every descendant of the disabled link) instead of refusing the catalogue as naming no held parent. A parent id
+that no descriptor declares at all is still refused.
+
+`ShippedLabelsCheck` keeps a descriptor whose applicability rules are empty while it is a technology descriptor in its
+later checks and reports `technology_detection_rule` itself, so its technology stays known to the ecosystem and
+narrower-technology checks of the other descriptors. `DomainDescriptorValidator.checkKitSkillsListed` matches each
+`kit.skills` key against the listed skill URI of the descriptor's own domain (`skill://pm/domain/<domain_id>/<name>`),
+so a short name another domain lists does not satisfy the entry.

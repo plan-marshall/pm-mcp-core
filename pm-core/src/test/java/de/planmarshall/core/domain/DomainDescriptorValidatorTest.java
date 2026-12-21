@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +43,7 @@ import de.planmarshall.core.profile.JsonNode;
  * The fixture documents are golden files written for the test, and the member names, the enumeration values and the
  * skill URI grammar are the wire format; the mutations below are the contract of the refusal cases.
  */
+@EnableGeneratorController
 @DisplayName("Domain descriptor validation")
 class DomainDescriptorValidatorTest {
 
@@ -560,7 +563,7 @@ class DomainDescriptorValidatorTest {
         var document = """
                 {
                   "format_version": 1,
-                  "domain_id": "catalogue-demo",
+                  "domain_id": "java",
                   "display_name": "Catalogue demo",
                   "enabled": false,
                   "provides_file_globs": ["**/*.demo"],
@@ -584,7 +587,7 @@ class DomainDescriptorValidatorTest {
                 }
                 """;
 
-        var descriptor = validate(document, "catalogue-demo.json");
+        var descriptor = validate(document, "java.json");
 
         assertAll(
                 () -> assertFalse(descriptor.active(), "The descriptor is reported switched off"),
@@ -911,6 +914,50 @@ class DomainDescriptorValidatorTest {
         var catalogue = DomainCatalog.of(List.of(disabled));
 
         assertTrue(catalogue.domains().isEmpty(), "The disabled descriptor is not in the catalogue");
+    }
+
+    @Test
+    @DisplayName("an orphan kit.skills entry whose short name another domain lists is refused")
+    void orphanKitSkillSharingAnotherDomainsShortNameRefused() {
+        var listed = mutated(JAVA, "\"defaults\": [\"skill://pm/domain/java/java-core\"]",
+                "\"defaults\": [\"skill://pm/domain/java/java-core\", \"skill://pm/domain/full/core\"]");
+        var document = listed.replace("\"java-cdi\": {\"technology\": \"java-cdi\"}",
+                "\"java-cdi\": {\"technology\": \"java-cdi\"}, \"core\": {\"technology\": \"java-cdi\"}");
+
+        var refusal = refused(document, "java.json");
+
+        assertAll(
+                () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
+                        "The orphan kit skill record of another domain is invalid"),
+                () -> assertTrue(refusal.getMessage().contains("core"),
+                        "The refusal names the orphan kit skill record"));
+    }
+
+    @Test
+    @DisplayName("a descriptor with the id of an enabled child of a disabled parent is refused")
+    void duplicateIdWithDisabledParentIsRefused() {
+        var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
+        var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
+        var standalone = minimalBuilder().domainId("child").displayName("Other child").build();
+        var descriptors = List.of(disabledParent, child, standalone);
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> DomainCatalog.of(descriptors),
+                "The duplicate enabled id is refused before omission");
+
+        assertTrue(refusal.getMessage().contains("child"), "The refusal names the duplicate id");
+    }
+
+    @Test
+    @DisplayName("an enabled child of a disabled additive parent is switched off with it")
+    void childOfDisabledParentIsSwitchedOff() {
+        var displayName = Generators.letterStrings(3, 10).next();
+        var disabledParent = minimalBuilder().domainId("parent").displayName(displayName).enabled(false).build();
+        var child = minimalBuilder().domainId("child").displayName(displayName).additiveTo("parent").build();
+
+        var catalogue = DomainCatalog.of(List.of(disabledParent, child));
+
+        assertTrue(catalogue.domains().isEmpty(), "The child is switched off with its disabled parent");
     }
 
     @Test

@@ -98,6 +98,7 @@ public final class ModuleDiscovery {
 
     private static final String MAVEN = "maven";
     private static final String GRADLE = "gradle";
+    private static final String PYPROJECT_FAMILY = "pyproject";
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
 
@@ -110,9 +111,6 @@ public final class ModuleDiscovery {
             Objects.requireNonNull(records, "records");
             var descriptors = new LinkedHashMap<String, String>();
             for (var buildSystem : records.records()) {
-                if (!buildSystem.enabled()) {
-                    continue;
-                }
                 for (var classifyGlob : buildSystem.classifyGlobs()) {
                     descriptors.putIfAbsent(classifyGlob.glob(), buildSystem.buildSystemId());
                 }
@@ -135,12 +133,11 @@ public final class ModuleDiscovery {
                     .toList();
         }
 
-        private String idForFamily(String family) {
+        private List<String> idsForFamily(String family) {
             return records.records().stream()
                     .filter(buildSystem -> buildSystem.discovery().equals(family))
                     .map(BuildSystemRecord::buildSystemId)
-                    .findFirst()
-                    .orElse(family);
+                    .toList();
         }
 
         private Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
@@ -563,7 +560,9 @@ public final class ModuleDiscovery {
 
     private static boolean isPyprojectModule(Path root, Path moduleRoot, Map<String, Descriptor> descriptors,
             Readable readable, Reactor reactor, Catalog catalog) {
-        if (reactor.names(catalog.idForFamily(PYPROJECT), repositoryPath(root, moduleRoot))) {
+        var modulePath = repositoryPath(root, moduleRoot);
+        if (catalog.idsForFamily(PYPROJECT_FAMILY).stream()
+                .anyMatch(buildSystem -> reactor.names(buildSystem, modulePath))) {
             return true;
         }
         var path = repositoryPath(root, moduleRoot.resolve(PYPROJECT));
@@ -599,8 +598,8 @@ public final class ModuleDiscovery {
 
     private static boolean isBelowModuleTestRoot(Path root, Path moduleRoot, Path directory, Reactor reactor,
             Map<String, Descriptor> descriptors, Catalog catalog) {
-        if (!isModuleRoot(root, moduleRoot, catalog.idForFamily(MAVEN), reactor, descriptors, catalog)
-                && !isModuleRoot(root, moduleRoot, catalog.idForFamily(GRADLE), reactor, descriptors, catalog)) {
+        if (!isModuleRoot(root, moduleRoot, catalog.idsForFamily(MAVEN), reactor, descriptors, catalog)
+                && !isModuleRoot(root, moduleRoot, catalog.idsForFamily(GRADLE), reactor, descriptors, catalog)) {
             return false;
         }
         var segments = moduleRoot.relativize(directory);
@@ -609,21 +608,29 @@ public final class ModuleDiscovery {
                 && segments.getName(1).toString().regionMatches(true, 0, "test", 0, 4);
     }
 
-    private static boolean isModuleRoot(Path root, Path moduleRoot, String buildSystem, Reactor reactor,
+    private static boolean isModuleRoot(Path root, Path moduleRoot, List<String> buildSystems, Reactor reactor,
             Map<String, Descriptor> descriptors, Catalog catalog) {
-        if (reactor.names(buildSystem, repositoryPath(root, moduleRoot))) {
-            return true;
-        }
-        if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors, catalog)) {
-            return false;
-        }
-        for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
-             ancestor = ancestor.getParent()) {
-            if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors, catalog)) {
-                return false;
+        var modulePath = repositoryPath(root, moduleRoot);
+        for (var buildSystem : buildSystems) {
+            if (reactor.names(buildSystem, modulePath)) {
+                return true;
+            }
+            if (!holdsDescriptor(root, moduleRoot, buildSystem, reactor.unusable(), descriptors, catalog)) {
+                continue;
+            }
+            var ancestorHolds = false;
+            for (var ancestor = moduleRoot.getParent(); ancestor != null && ancestor.startsWith(root);
+                 ancestor = ancestor.getParent()) {
+                if (holdsDescriptor(root, ancestor, buildSystem, reactor.unusable(), descriptors, catalog)) {
+                    ancestorHolds = true;
+                    break;
+                }
+            }
+            if (!ancestorHolds) {
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     private static boolean holdsDescriptor(Path root, Path directory, String buildSystem, Set<String> unusable,

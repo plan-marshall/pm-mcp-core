@@ -29,6 +29,13 @@
       "default": [],
       "description": "Tasks that must be completed before this task is packed into an envelope. Checked by the server at creation: every reference exists and the graph is acyclic."
     },
+    "derivation_depends_on": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^TASK-[0-9]{3,}$" },
+      "uniqueItems": true,
+      "default": [],
+      "description": "Dependencies owned by task derivation: the method-order predecessor and cross-deliverable prerequisite tails. Description submission must preserve them; targeted revision and loop-back preserve them while task-owned dependencies in depends_on may change, and loop-back retires only superseded derivation edges."
+    },
     "disposition": {
       "type": ["object", "null"],
       "description": "Required when status is infeasible or removed; null otherwise.",

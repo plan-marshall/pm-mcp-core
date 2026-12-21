@@ -14,23 +14,28 @@ Accepted
 
 The Kits specification derives an optional skill's technology from the placement: the descriptor's own technology
 when the descriptor is a technology (`kit.technology`, whose applicability rules are that technology's detection
-rule), and otherwise a narrower technology its `kit.skills.<name>` record declares. The earlier wording, "the one
-the applicability rule that promotes it detects", contradicted the specification. The validator already refused an
-optional skill with neither technology; the other clauses of the same paragraph — every technology of a skill
-belongs to the skill's ecosystem, every technology has a detection rule, and a per-skill technology is narrower than
-the descriptor's — were not enforced, the `kit.skills` key grammar disagreed with the skill short-name grammar, and
-`ShippedLabelsCheck` classified a refusal by searching its detail text and took its registries from the descriptors
-under check.
+rule), and otherwise a narrower technology its `kit.skills.<name>` record declares. The specification said before:
+"the one its applicability rule detects when the rule promotes it, or a narrower technology declared beside it".
+PLAN-AR-22 rewrote that looser wording to the placement wording as a clarification of the placement rule, on the
+operator's decision of 2026-12-20 (`handle-open`): the promoting rule is not the technology, and the placement derives
+it; the rewrite stays as a clarification and the code and the statements follow the clarified wording. The validator
+already refused an optional skill with neither technology; the other clauses of the same paragraph — every technology
+of a skill belongs to the skill's ecosystem, every technology has a detection rule, and a per-skill technology is
+narrower than the descriptor's — were not enforced, the `kit.skills` key grammar disagreed with the skill short-name
+grammar, and `ShippedLabelsCheck` classified a refusal by searching its detail text and took its registries from the
+descriptors under check.
 
 == Decision
 
-The placement wording is the rule in the specification, the package file and the guide. `DomainDescriptorValidator`
-refuses a technology descriptor without an applicability rule and a `kit.skills` entry no listed skill names, both
-with a typed `DomainDescriptorRefusal.Reason`, and the `kit.skills` key grammar equals the skill short-name grammar
-`[a-z0-9][a-z0-9-]{0,63}` (a short name may start with a digit; the schema changes in place under version 1 per R13).
-`ShippedLabelsCheck.check(Path, Set<String>, Set<String>)` takes the skill and language-server registries from its
-caller, reports `unknown_implementation` against them, classifies a violated rule by the refusal's typed reason, and
-reports a per-skill technology that is not narrower than its descriptor's technology.
+The clarified placement wording is the rule in the specification, the package file and the guide; the code follows it.
+`DomainDescriptorValidator` refuses a technology descriptor without an applicability rule and a `kit.skills` entry no
+listed skill of the descriptor's own domain names, both with a typed `DomainDescriptorRefusal.Reason`, and the
+`kit.skills` key grammar equals the skill short-name grammar `[a-z0-9][a-z0-9-]{0,63}` (a short name may start with a
+digit; the schema changes in place under version 1 per R13). `ShippedLabelsCheck.check(Path, Set<String>, Set<String>)`
+takes the skill and language-server registries from its caller, reports `unknown_implementation` against them,
+classifies a violated rule by the refusal's typed reason, reports a per-skill technology that is not narrower than its
+descriptor's technology, and keeps a technology descriptor refused for an empty rule list in the later label checks
+while reporting `technology_detection_rule` itself.
 
 == Alternatives considered
 

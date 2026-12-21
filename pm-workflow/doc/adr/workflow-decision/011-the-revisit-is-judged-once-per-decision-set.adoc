@@ -1,0 +1,69 @@
+= ADR 011: A revisit is judged once per decision set
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21
+
+== Context
+
+A question record's decision can carry `revisits`, the standing decision it reopens (`D-` and 4 to 7 digits), on the
+first asked line of its set only. The adjudication record compares a revisiting set's agreed choice against that
+revisited decision's single recorded choice and appends an `answered_differently` correction when they differ. At the
+head before this decision (`e3ce8f650`), `AdjudicationRecord.planQuestion` was called for every question of the set with
+the first question's `revisits` value and compared every question's choice against it, so a revisiting set of more
+than one question appended a correction for each question that differed from a choice that belonged to the first part
+only — two questions both differing produced two corrections, and a differing second question produced a correction
+even when the first agreed.
+
+The `none-fits-and-later` test's decision-log half was also weak: it seeded the decision log with a hand-built
+`DecisionLog.append` record and swallowed the `IllegalStateException` that committing a transaction with no staged
+target throws. The clause about the decision log could therefore not fail when the production path appends a line: the
+argument was never touched and the decision-log bytes could only change through a commit the test swallowed.
+
+== Decision
+
+1. **Once per set, for the first part.** `AdjudicationRecord.planQuestions` passes the first asked line's `revisits`
+   only to the plan of the first declaration of the set; the other questions carry no revisit comparison of their own.
+   A correction is appended at most once per revisited decision and cause: the staged corrections are deduplicated by
+   `decisionId + cause` before they are written in the same transaction. The first question's differing choice
+   appends exactly one `answered_differently` correction naming the revisited decision and the new decision;
+   a second question that differs appends none.
+2. **Assert on the real decision log.** `NoneFitsAndLaterTest` now seeds the scope's decision log through the
+   production path `AdjudicationRecord.write` (a real adjudication of a first question) and leaves a second question
+   open for the `later` and quorum-revision consumption. The decision-log half asserts on the bytes of that
+   production-written log; the swallowed `IllegalStateException` on commit is removed and the empty `later` transaction
+   asserts its expected refusal (`assertThrows(IllegalStateException.class, write::commit)`), while the quorum-revision
+   matched control commits and asserts the decision log bytes unchanged. The clause is asserted on the decision log
+   itself, not restated as a question-log-only clause.
+
+== Alternatives Considered
+
+* *Compare every question against the revisited decision, but deduplicate corrections afterwards.* Refused: the second
+  part was never what the revisited decision answered; suppressing only the duplicate write would still compare a
+  non-revisited part against the first part's choice and would need a rule for which part's choice the correction
+  carries.
+* *Restate the specification and ADR as a clause about the question log only and drop the decision-log assertion.*
+  Refused: the record path's contract is that `later` and a quorum revision change the question log and not the decision
+  log; asserting only the question log would leave that contract untested. The recommendation is asserted on the real
+  log.
+
+== Consequences
+
+* A revisiting set of any size appends at most one `answered_differently` correction per revisiting decision; the
+  existing single-question revisiting behaviour is unchanged.
+* The decision-log half of `NoneFitsAndLaterTest` fails if the production path appends a decision-log line, verified by
+  a mutation of `NoneFitsAndLater.recordOutcome` that appended a correction through `DecisionLog.append` (the matched
+  control and the empty-commit assertion both failed; the mutation was reverted).
+* `AdjudicationRecordTest` covers the two-question revisiting set (first part only, first differing, both differing)
+  and keeps the single-question revisiting and reverted cases.
+
+== Source
+
+Specification `doc/specification/model-work/10-decision-quorum.adoc` § Record, Delivery & Audit and
+`doc/specification/model-work/11-decision-records.adoc` § Corrections; `PLAN-CL-38` deliverable 5 (leftover of
+`PLAN-CL-37`); review of `AdjudicationRecord.java:287-338` and `NoneFitsAndLaterTest.java` at `e3ce8f650`.

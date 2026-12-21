@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 class AdrLinkTargetsTest {
 
     private static final Pattern LINK = Pattern.compile("link:([^\\[\\s]+)\\[");
+    private static final Pattern DOC_CITATION =
+            Pattern.compile("(?<![A-Za-z0-9_./-])(doc/specification/[A-Za-z0-9_./-]+\\.adoc)");
 
     private static Path repositoryRoot() {
         return Path.of("..").toAbsolutePath().normalize();
@@ -67,6 +69,31 @@ class AdrLinkTargetsTest {
             }
         }
         assertEquals(List.of(), broken, "every ADR link resolves to an existing path");
+    }
+
+    @Test
+    @DisplayName("every doc/specification citation in the ADR tree names an existing file")
+    void everyAdrDocPathCitationResolves() throws Exception {
+        var root = repositoryRoot();
+        var broken = new ArrayList<String>();
+        for (var directory : adrDirectories(root)) {
+            try (var files = Files.walk(directory)) {
+                for (var file : files.filter(path -> path.toString().endsWith(".adoc")).toList()) {
+                    var matcher = DOC_CITATION.matcher(Files.readString(file));
+                    while (matcher.find()) {
+                        var cited = matcher.group(1);
+                        // module-structure.adoc lives in the documentation repository, not here.
+                        if ("doc/specification/module-structure.adoc".equals(cited)) {
+                            continue;
+                        }
+                        if (!Files.isRegularFile(root.resolve(cited))) {
+                            broken.add(root.relativize(file) + " -> " + cited);
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), broken, "every doc path citation resolves to a file");
     }
 
     private static void collectBrokenLinks(Path root, Path file, List<String> broken) throws IOException {

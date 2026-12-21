@@ -11,6 +11,7 @@ package de.planmarshall.core.domain;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -50,16 +51,37 @@ public final class DomainCatalog {
      * @throws IllegalArgumentException if two descriptors share an id, a parent is not held, or the parents cycle
      */
     public static DomainCatalog of(Iterable<DomainDescriptor> descriptors) {
-        var byId = new TreeMap<String, DeclarativeDomainAxisA>();
+        var omitted = new LinkedHashSet<String>();
+        var active = new ArrayList<DomainDescriptor>();
+        var seen = new HashSet<String>();
         for (var descriptor : descriptors) {
             var checked = Objects.requireNonNull(descriptor, "descriptor");
-            if (!checked.active()) {
-                continue;
+            if (checked.active()) {
+                if (!seen.add(checked.domainId())) {
+                    throw new IllegalArgumentException("The domain id occurs twice: " + checked.domainId());
+                }
+                active.add(checked);
+            } else {
+                omitted.add(checked.domainId());
             }
-            var axis = new DeclarativeDomainAxisA(checked);
-            if (byId.put(axis.domainId(), axis) != null) {
-                throw new IllegalArgumentException("The domain id occurs twice: " + axis.domainId());
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (var iterator = active.iterator(); iterator.hasNext(); ) {
+                var descriptor = iterator.next();
+                var parent = descriptor.parentDomain().orElse(null);
+                if (parent != null && omitted.contains(parent)) {
+                    omitted.add(descriptor.domainId());
+                    iterator.remove();
+                    changed = true;
+                }
             }
+        }
+        var byId = new TreeMap<String, DeclarativeDomainAxisA>();
+        for (var descriptor : active) {
+            var axis = new DeclarativeDomainAxisA(descriptor);
+            byId.put(axis.domainId(), axis);
         }
         var catalog = new DomainCatalog(new LinkedHashMap<>(byId));
         catalog.chainOfAParent(byId.values());
