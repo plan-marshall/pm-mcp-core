@@ -515,9 +515,15 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 13
 
 |`kit-selection-data`
-|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader; the default whitelist of a project without `kit` is cut at the verify-first because the detected ecosystems and technologies have no typed source yet
-|`done`
+|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader; deliverable 3 (the default whitelist of a project without `kit`, cut at the verify-first) is built by the `kit-levels-engine` row of PLAN-KIT-12
+|`open`
 |nothing
+|Milestone 13
+
+|`kit-levels-engine`
+|The levels of the kit's selection (PLAN-KIT-12): the default whitelist of a project without `kit` (deliverable 3 of `kit-selection-data`), the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
+|`open`
+|`kit-selection-data`
 |Milestone 13
 
 |===
