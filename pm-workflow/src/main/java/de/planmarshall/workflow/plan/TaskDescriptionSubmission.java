@@ -14,7 +14,9 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -253,52 +255,80 @@ public final class TaskDescriptionSubmission {
         Objects.requireNonNull(submissions, "submissions");
         Objects.requireNonNull(table, "table");
         var knownIds = new LinkedHashSet<String>();
-        for (var task : derivedTasks) {
-            Objects.requireNonNull(task, "task");
-            if (!knownIds.add(task.taskId())) {
-                return new Refused(INVALID_LINK_ARGS, "the derived tasks repeat task '%s'".formatted(task.taskId()));
-            }
+        var taskFailure = collectKnownIds(derivedTasks, knownIds);
+        if (taskFailure.isPresent()) {
+            return taskFailure.get();
         }
-        var orderedIds = order.order();
-        if (orderedIds.size() != knownIds.size() || !knownIds.equals(new LinkedHashSet<>(orderedIds))) {
-            return new Refused(INVALID_LINK_ARGS, "the task order does not name every derived task once");
-        }
-        for (var submission : submissions) {
-            Objects.requireNonNull(submission, "submission");
-            if (!knownIds.contains(submission.taskId())) {
-                return new Refused(INVALID_LINK_ARGS,
-                        "task '%s' was not created by the derivation".formatted(submission.taskId()));
-            }
-            if (new LinkedHashSet<>(submission.dependsOn()).size() != submission.dependsOn().size()) {
-                return new Refused(INVALID_LINK_ARGS,
-                        "task '%s' repeats a dependency".formatted(submission.taskId()));
-            }
-        }
-        if (submissions.size() != order.order().size()
-                || !submissions.stream().map(Submission::taskId).toList().equals(order.order())) {
-            return new Refused(INVALID_LINK_ARGS,
-                    "the submission is not in the recorded task order " + order.order());
+        var submissionFailure = validateSubmissions(order, knownIds, submissions);
+        if (submissionFailure.isPresent()) {
+            return submissionFailure.get();
         }
         var byId = new LinkedHashMap<String, PlanTaskRecord>();
         derivedTasks.forEach(task -> byId.put(task.taskId(), task));
         var described = new ArrayList<PlanTaskRecord>();
         for (var submission : submissions) {
-            var task = byId.get(submission.taskId());
-            for (var dependency : task.dependsOn()) {
-                var required = byId.get(dependency);
-                if (required != null && required.deliverableId().equals(task.deliverableId())
-                        && !submission.dependsOn().contains(dependency)) {
-                    return new Refused(INVALID_LINK_ARGS,
-                            "task '%s' omits its method-order predecessor '%s'".formatted(task.taskId(), dependency));
-                }
+            var orderFailure = checkMethodOrder(byId, submission);
+            if (orderFailure.isPresent()) {
+                return orderFailure.get();
             }
-            described.add(stamped(task, submission, table));
+            described.add(stamped(byId.get(submission.taskId()), submission, table));
         }
         var graph = TaskGraphValidator.validate(described);
         if (graph instanceof TaskGraphValidator.Refused refused) {
             return new Refused(refused.detail(), refused.message());
         }
         return new Described(verifyAndPack(described), DESCRIBED);
+    }
+
+    private static Optional<Result> collectKnownIds(List<PlanTaskRecord> derivedTasks,
+            LinkedHashSet<String> knownIds) {
+        for (var task : derivedTasks) {
+            Objects.requireNonNull(task, "task");
+            if (!knownIds.add(task.taskId())) {
+                return Optional.of(new Refused(INVALID_LINK_ARGS,
+                        "the derived tasks repeat task '%s'".formatted(task.taskId())));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Result> validateSubmissions(TaskOrder order, LinkedHashSet<String> knownIds,
+            List<Submission> submissions) {
+        var orderedIds = order.order();
+        if (orderedIds.size() != knownIds.size() || !knownIds.equals(new LinkedHashSet<>(orderedIds))) {
+            return Optional.of(new Refused(INVALID_LINK_ARGS,
+                    "the task order does not name every derived task once"));
+        }
+        for (var submission : submissions) {
+            Objects.requireNonNull(submission, "submission");
+            if (!knownIds.contains(submission.taskId())) {
+                return Optional.of(new Refused(INVALID_LINK_ARGS,
+                        "task '%s' was not created by the derivation".formatted(submission.taskId())));
+            }
+            if (new LinkedHashSet<>(submission.dependsOn()).size() != submission.dependsOn().size()) {
+                return Optional.of(new Refused(INVALID_LINK_ARGS,
+                        "task '%s' repeats a dependency".formatted(submission.taskId())));
+            }
+        }
+        if (submissions.size() != order.order().size()
+                || !submissions.stream().map(Submission::taskId).toList().equals(order.order())) {
+            return Optional.of(new Refused(INVALID_LINK_ARGS,
+                    "the submission is not in the recorded task order " + order.order()));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Result> checkMethodOrder(Map<String, PlanTaskRecord> byId, Submission submission) {
+        var task = byId.get(submission.taskId());
+        for (var dependency : task.dependsOn()) {
+            var required = byId.get(dependency);
+            if (required != null && required.deliverableId().equals(task.deliverableId())
+                    && !submission.dependsOn().contains(dependency)) {
+                return Optional.of(new Refused(INVALID_LINK_ARGS,
+                        "task '%s' omits its method-order predecessor '%s'".formatted(task.taskId(), dependency)));
+            }
+        }
+        return Optional.empty();
     }
 
     /**

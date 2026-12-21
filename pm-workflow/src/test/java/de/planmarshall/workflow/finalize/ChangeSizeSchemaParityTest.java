@@ -137,12 +137,12 @@ class ChangeSizeSchemaParityTest {
                 .baseCommitsBehind(2).capturedAt(Instant.parse("2026-12-21T10:15:30Z")).build();
 
         var updated = ChangeSize.unmeasured().applyTo(state);
-        var record = ReferencesRecord.builder()
+        var references = ReferencesRecord.builder()
                 .declaredFiles(List.of()).derivedFiles(Derived.empty()).unplannedChanges(List.of())
                 .realizedFiles(List.of()).realizedRenames(List.of()).realizedState(updated)
                 .capturedChanges(null).build();
         var document = SchemaResource.object(
-                SchemaResource.parse(new String(ReferencesCodec.write(record), UTF_8)));
+                SchemaResource.parse(new String(ReferencesCodec.write(references), UTF_8)));
         var encoded = SchemaResource.object(document.get("realized_state"));
         var emitted = Set.copyOf(encoded.keySet().stream().map(String::valueOf).toList());
 

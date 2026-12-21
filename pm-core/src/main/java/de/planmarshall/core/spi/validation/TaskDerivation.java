@@ -199,9 +199,10 @@ public class TaskDerivation {
         Objects.requireNonNull(variant, "variant");
         Objects.requireNonNull(skills, "skills");
         Objects.requireNonNull(verification, "verification");
+        var context = new DerivationContext(variant, skills, verification);
         var planning = new Planning(1);
         for (var deliverable : outline.deliverables()) {
-            var failure = planDeliverable(deliverable, variant, skills, verification, planning);
+            var failure = planDeliverable(deliverable, context, planning);
             if (failure.isPresent()) {
                 return failure.get();
             }
@@ -209,17 +210,17 @@ public class TaskDerivation {
         return linkAndValidate(planning.byDeliverable);
     }
 
-    private static Optional<Result> planDeliverable(Deliverable deliverable, MethodVariant variant,
-            SkillResolution skills, VerificationDerivation verification, Planning planning) {
-        var profiles = orderedProfiles(deliverable.profiles(), variant);
+    private static Optional<Result> planDeliverable(Deliverable deliverable, DerivationContext context,
+            Planning planning) {
+        var profiles = orderedProfiles(deliverable.profiles(), context.variant());
         var paths = declaredPaths(deliverable);
         var deliverablePlanned = new ArrayList<Planned>();
         for (var profile : profiles) {
-            var plan = planTask(deliverable, profile, paths, skills, verification, planning.nextId());
-            if (plan instanceof TaskFailed(Result result)) {
+            var plan = planTask(deliverable, profile, paths, context, planning.nextId());
+            if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
-            if (plan instanceof TaskPlanned(Planned task)) {
+            if (plan instanceof TaskPlanned(var task)) {
                 deliverablePlanned.add(task);
             }
         }
@@ -228,8 +229,8 @@ public class TaskDerivation {
     }
 
     private static TaskPlan planTask(Deliverable deliverable, OutlineRecord.Profile profile, List<String> paths,
-            SkillResolution skills, VerificationDerivation verification, String taskId) {
-        var derived = verification.derive(paths);
+            DerivationContext context, String taskId) {
+        var derived = context.verification().derive(paths);
         if (derived instanceof Refused(String refusalReason)) {
             return new TaskFailed(new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refusalReason));
         }
@@ -245,7 +246,7 @@ public class TaskDerivation {
                 .map(OutlineRecord.Verification::criterion).toList();
         var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
                 ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
-                : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
+                : distinct(Objects.requireNonNull(context.skills().resolve(deliverable.domain(), profile),
                 "resolved skills"));
         return new TaskPlanned(new Planned(taskId, deliverable, profile, List.copyOf(allCommands), criteria,
                 skillsForTask, paths));
@@ -352,14 +353,15 @@ public class TaskDerivation {
         if (existing.isEmpty()) {
             return deriveAtEntry(transaction, existing, revised, variant, skills, verification);
         }
+        var context = new DerivationContext(variant, skills, verification);
         var planning = new Planning(nextTaskNumber(existing));
         var state = classifyExisting(existing, revised, now);
         var tails = initialTails(state.byDeliverable());
         var oldTails = new LinkedHashMap<>(tails);
         var createdByDeliverable = new LinkedHashMap<Integer, List<Planned>>();
         for (var deliverable : revised.deliverables()) {
-            var failure = planMissingProfiles(deliverable, variant, skills, verification,
-                    state.byDeliverable(), tails, createdByDeliverable, planning);
+            var failure = planMissingProfiles(deliverable, context, state.byDeliverable(), tails,
+                    createdByDeliverable, planning);
             if (failure.isPresent()) {
                 return failure.get();
             }
@@ -442,18 +444,17 @@ public class TaskDerivation {
         return tails;
     }
 
-    private static Optional<Result> planMissingProfiles(Deliverable deliverable, MethodVariant variant,
-            SkillResolution skills, VerificationDerivation verification,
+    private static Optional<Result> planMissingProfiles(Deliverable deliverable, DerivationContext context,
             Map<String, List<PlanTaskRecord>> existingByDeliverable, Map<Integer, String> tails,
             Map<Integer, List<Planned>> createdByDeliverable, Planning planning) {
         var present = presentProfiles(
                 existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of()));
-        var missing = orderedProfiles(deliverable.profiles(), variant).stream()
+        var missing = orderedProfiles(deliverable.profiles(), context.variant()).stream()
                 .filter(profile -> !present.contains(profile)).toList();
         var paths = declaredPaths(deliverable);
         var deliverablePlanned = new ArrayList<Planned>();
         for (var profile : missing) {
-            var plan = planTask(deliverable, profile, paths, skills, verification, planning.nextId());
+            var plan = planTask(deliverable, profile, paths, context, planning.nextId());
             if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
@@ -610,6 +611,10 @@ public class TaskDerivation {
     Map<String, List<PlanTaskRecord>> byDeliverable) {
     }
 
+    private record DerivationContext(MethodVariant variant, SkillResolution skills,
+    VerificationDerivation verification) {
+    }
+
     private sealed interface TaskPlan permits TaskPlanned, TaskFailed {
     }
 
@@ -708,14 +713,12 @@ public class TaskDerivation {
             }
         }
         for (var profile : profiles) {
-            if (profile == OutlineRecord.Profile.VERIFICATION) {
-                continue;
+            var handled = profile == OutlineRecord.Profile.VERIFICATION
+                    || (testing && (profile == OutlineRecord.Profile.IMPLEMENTATION
+                    || profile == OutlineRecord.Profile.MODULE_TESTING));
+            if (!handled) {
+                ordered.add(profile);
             }
-            if (testing && (profile == OutlineRecord.Profile.IMPLEMENTATION
-                    || profile == OutlineRecord.Profile.MODULE_TESTING)) {
-                continue;
-            }
-            ordered.add(profile);
         }
         if (profiles.contains(OutlineRecord.Profile.VERIFICATION)) {
             ordered.add(OutlineRecord.Profile.VERIFICATION);

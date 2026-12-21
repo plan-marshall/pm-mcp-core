@@ -217,33 +217,38 @@ public final class FootprintCapture {
         }
         var tokens = output.split("\0", -1);
         var index = 0;
-        while (index < tokens.length) {
-            var token = tokens[index];
-            if (token.isEmpty() && index == tokens.length - 1) {
-                break;
-            }
-            if (token.isEmpty()) {
-                throw new IllegalArgumentException("The porcelain status holds an empty entry");
-            }
-            if (token.length() < 4 || token.charAt(2) != ' ') {
-                throw new IllegalArgumentException("Not a porcelain v1 entry: " + token);
-            }
-            var code = token.substring(0, 2);
-            if (!validStatus(code)) {
-                throw new IllegalArgumentException("Not a porcelain v1 status: " + code);
-            }
-            var path = token.substring(3);
-            if (path.isEmpty()) {
-                throw new IllegalArgumentException("A porcelain v1 entry names no path: " + token);
-            }
-            if (code.indexOf('R') >= 0 || code.indexOf('C') >= 0) {
-                index = addRenameEntry(entries, tokens, index, code, path);
-            } else {
-                entries.add(new StatusEntry(code, path, null));
-                index++;
-            }
+        while (index < tokens.length - 1) {
+            index = addEntry(entries, tokens, index);
         }
         return entries;
+    }
+
+    private static int addEntry(List<StatusEntry> entries, String[] tokens, int index) {
+        var token = tokens[index];
+        validateToken(token);
+        var code = token.substring(0, 2);
+        var path = token.substring(3);
+        if (code.indexOf('R') >= 0 || code.indexOf('C') >= 0) {
+            return addRenameEntry(entries, tokens, index, code, path);
+        }
+        entries.add(new StatusEntry(code, path, null));
+        return index + 1;
+    }
+
+    private static void validateToken(String token) {
+        if (token.isEmpty()) {
+            throw new IllegalArgumentException("The porcelain status holds an empty entry");
+        }
+        if (token.length() < 4 || token.charAt(2) != ' ') {
+            throw new IllegalArgumentException("Not a porcelain v1 entry: " + token);
+        }
+        var code = token.substring(0, 2);
+        if (!validStatus(code)) {
+            throw new IllegalArgumentException("Not a porcelain v1 status: " + code);
+        }
+        if (token.substring(3).isEmpty()) {
+            throw new IllegalArgumentException("A porcelain v1 entry names no path: " + token);
+        }
     }
 
     private static int addRenameEntry(List<StatusEntry> entries, String[] tokens, int index, String code,
