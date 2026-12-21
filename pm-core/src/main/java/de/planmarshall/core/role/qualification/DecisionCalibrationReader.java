@@ -100,13 +100,7 @@ public interface DecisionCalibrationReader {
         }
         var fileName = declarationDigest + SUFFIX;
         var resource = SHIPPED_DIRECTORY + "/" + fileName;
-        java.net.URL url;
-        try {
-            url = loader.getResource(resource);
-        } catch (RuntimeException e) {
-            throw new IllegalStateException(
-                    "The shipped decision calibration record '%s' cannot be resolved".formatted(resource), e);
-        }
+        var url = loader.getResource(resource);
         if (url == null) {
             return Optional.empty();
         }

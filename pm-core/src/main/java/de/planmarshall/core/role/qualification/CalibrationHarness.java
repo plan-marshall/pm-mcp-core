@@ -11,11 +11,11 @@ package de.planmarshall.core.role.qualification;
 
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The vote-task port of the quorum calibration (Model Work § Quorum Calibration; ADR {@code core-role/004}, ADR

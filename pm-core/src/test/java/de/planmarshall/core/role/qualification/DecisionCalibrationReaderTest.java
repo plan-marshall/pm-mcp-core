@@ -153,10 +153,10 @@ class DecisionCalibrationReaderTest {
 
             assertAll("an invalid digest is refused",
                     () -> assertThrows(IllegalArgumentException.class, () -> reader.lookup("../escape"),
-                            "a digest outside its grammar is refused by the project lookup"),
+                            "an invalid digest is refused by the project lookup"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> DecisionCalibrationReader.shipped(loader).lookup("../escape"),
-                            "a digest outside its grammar is refused by the shipped lookup"));
+                            "an invalid digest is refused by the shipped lookup"));
         }
     }
 

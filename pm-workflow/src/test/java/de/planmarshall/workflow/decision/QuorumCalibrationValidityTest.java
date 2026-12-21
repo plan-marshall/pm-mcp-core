@@ -71,7 +71,7 @@ class QuorumCalibrationValidityTest {
         var verdict = QuorumCalibrationValidity.check(record, digest, CORPUS, 5);
 
         assertAll("A valid record is calibrated",
-                () -> assertTrue(verdict.valid(), "the record is valid"),
+                () -> assertTrue(verdict.valid(), "the calibration record is valid"),
                 () -> assertNull(verdict.reason(), "a valid record names no reason"));
     }
 

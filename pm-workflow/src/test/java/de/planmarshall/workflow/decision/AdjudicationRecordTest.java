@@ -426,7 +426,7 @@ class AdjudicationRecordTest {
             var decisions = new DecisionLog(journal).read().records();
 
             assertAll("A revisit compares only the first part",
-                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
                     () -> assertTrue(decisions.stream().noneMatch(line -> line.event() == DecisionRecord.Event.CORRECTED),
                             "no answered_differently correction is added"),
                     () -> assertEquals(2, decisions.stream()
@@ -445,7 +445,7 @@ class AdjudicationRecordTest {
                     .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
 
             assertAll("The first differing question adds one correction",
-                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
                     () -> assertEquals(1, corrections.size(), "exactly one correction is appended"),
                     () -> assertEquals("D-0001", corrections.getFirst().decisionId(),
                             "the correction names the revisited decision"),
@@ -465,7 +465,7 @@ class AdjudicationRecordTest {
                     .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
 
             assertAll("Both differing questions add one correction",
-                    () -> assertTrue(result.recorded(), "the set is recorded"),
+                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
                     () -> assertEquals(1, corrections.size(), "exactly one correction is appended"));
         }
 

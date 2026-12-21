@@ -191,3 +191,4 @@ de.planmarshall.core.store.LessonOperatorActs$Accepted=null
 de.planmarshall.core.store.LessonOperatorActs$EditPreview=null
 de.planmarshall.core.store.LessonOperatorActs$Refused=null
 de.planmarshall.core.store.StalledLessons$Entry=null
+de.planmarshall.core.role.qualification.CalibrationHarness$Submitted=validated
