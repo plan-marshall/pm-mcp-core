@@ -174,7 +174,7 @@ class FootprintCaptureTest {
                 () -> assertInstanceOf(FootprintCapture.Failed.class, behindOutcome,
                         "A negative commits-behind count is a failure"),
                 () -> assertTrue(((FootprintCapture.Failed) behindOutcome).reason()
-                        .contains("base_commits_behind_invalid"),
+                                .contains("base_commits_behind_invalid"),
                         "The failure names the negative commits-behind count"));
     }
 
