@@ -80,6 +80,17 @@ window. `answerAt`, `answersAt` and `progressFrames` are pure over the start and
 `ConnectionSettings`:: The three `connection` values of a harness profile a wait needs, with the profile-validation
 bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `ModelCall`:: The closed set of calls a model holds open: `PM_WAIT` and `PM_BUILD`.
+`RemediationAction`:: The closed action set of the remediation units (`retry`, `fix`, `loop_back`, `request_waiver`)
+  with the closed retry reasons and the per-class admission table.
+`RemediationOutcome`:: The domain outcomes (`resolved`, `waived`, `exhausted`, `fix_requested`) and their per-class
+  admission table.
+`RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the conservative fallback
+  (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.
+`RemediationChoice`:: The validation of a model's remediation choice, naming the field of a refusal and the
+  `fix_unchanged` and `retry_not_applicable` codes.
+`RemediationCallSites`:: The call-state table, the default retry and fix budgets, the effective ceiling with its source
+  capped at the hard limit 5, the wait-region order (CI, analysis, review findings) and the exhausted exit per call
+  state.
 
 [source]
 ----
@@ -549,6 +560,22 @@ outline review revisions' budget is also refused above the hard cap. Re-entering
 a policy's unit reads the same counter, because the counter is in the status.
 
 [#_wait_events_and_resumption]
+== Remediation Runtime
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
+
+`RemediationOffer` computes the remedies the call binds whose budgets are left: `loop_back` only in the worktree, and
+`request_waiver` only while the gate is waivable and a bound remedy is offered beside it. One offered remedy is taken
+without a task; several enter `choose`; none ends `exhausted`, never the operator. Every decision appends a
+`RemediationOffer.DecisionRecord` through the `DecisionLog` port (EasyMock in the tests; the assembly wires
+`PLAN-CL-32`'s writer, link:../adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR 031],
+link:../adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032]).
+`RemediationChoice.validate` refuses an invalid choice with the field named and refuses an unchanged artifact with
+`fix_unchanged` and a repeated retry over the same fingerprints with `retry_not_applicable`.
+`RemediationCallSites` holds the call-state table, the effective ceiling with its source (call argument, composition
+rule or raise waiver, capped at 5), the wait-region order and the exhausted exit per call state
+(link:../adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR 033]).
+`LoopBackBudget.policyFix` charges a `NO_CHANGE` fix attempt and leaves a `REFUSED_UNCHANGED` one uncharged.
+
 == Wait Events and Resumption
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-2[PM-WF-2], link:{docs}/Requirements.adoc#PM-ARCH-4[PM-ARCH-4], link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
 

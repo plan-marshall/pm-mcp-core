@@ -15,6 +15,18 @@ An item whose recipient repository has no package for it is listed under *Unowne
 
 *Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; the register records what each package waits on and where its detail lives, and the detailed lines are those plans' to write.
 
+|The remediation evidence gatherings as server jobs
+|PLAN-CL-41 deliverables 2 and 4
+|The registration of the five gather jobs `remediation.gather-ci-evidence`, `-analysis-evidence`, `-review-evidence`, `-conflict-evidence` and `-qgate-evidence` and the fill of their inputs — `CheckResults` from `PLAN-PV-04`'s `ci.checks`, and the analysis, review, merge-conflict and Q-Gate reads — plus the default unit texts of the six remediation units (tasks 1 to 4 of `remediation-units`), the triage skills and the finalize wait-region scenario of the budgets and fallback; the framework-free gathering is `workflow.screening.EvidenceGathering`.
+|`plan-marshall-mcp` (`pm-mcp-server`, `default-units-and-drift-tests`)
+|`remediation-units`
+
+|The three remediation decisions' decision-log writer
+|PLAN-CL-41 deliverable 3
+|The wiring of `RemediationOffer.DecisionLog` to `PLAN-CL-32`'s writer for the `remediation.decide`, `choose` and `conservative` records; the framework-free port and record are `workflow.engine.RemediationOffer`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
 == To `plan-marshall-mcp`
 
 The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` units, the routes and the registration of primitives. This repository builds the framework-free logic; the assembly wires it.

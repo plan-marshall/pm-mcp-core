@@ -1,0 +1,46 @@
+= ADR 052: The Remediation Contract Checks the Closed Action Set, the Class Outcome Subset and the Waiver Wait Entry
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The remediation units share a closed action set and a per-class outcome subset; the unit template's waiver wait is
+entered only from the decision task's `request_waiver`, is a `composite_job`, and routes `declined` and `cancelled`
+to `exhausted`. The remediation template has no input `waiver_wait_seconds` (doc review 2026-12-15, D9, R2-2 and R2-3).
+The verifier previously carried the action set as a string set, admitted `exhausted_wait` of `budget-check` and the
+self-entry into the waiver wait, required no outcome subset and published `waiver_wait_seconds` in the budget cap table.
+
+== Decision
+
+`RemediationAction` and `RemediationOutcome` are typed closed vocabularies of `workflow.engine` with their per-class
+admission tables. `RemediationInvariants` checks the unit's bound actions and offered actions against the closed set
+with the unit named, refuses an offered `request_waiver` for a class without a waivable gate, refuses a terminal
+outcome the unit's class does not admit, enters the waiver wait only on `request_waiver` of `choose` and requires
+`declined` and `cancelled` to target the exhausted terminal. `BUDGET_CAPS` and
+`CompiledInvariants.remediationBudgetParameters()` hold only `retry_budget` and `fix_budget`.
+
+== Alternatives Considered
+
+1. *Keep the string sets in the verifier.*
+_Rejected_: the typed values would duplicate the sets and drift from them.
+2. *Admit `exhausted_wait` of `budget-check` into the waiver wait.*
+_Rejected_: it makes the plan wait for the operator without a decision task's request (2026-12-15 D9/R2-2).
+
+== Consequences
+
+A project copy binding an unknown action, an inadmissible outcome or `request_waiver` for a non-waivable class is
+refused at validation with the unit named; the specification's 2026-12-15 waiver-wait decisions are enforced on every
+load.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#remediation-invariants[Workflow DSL § Compiled Invariants of Remediation Units]
+* link:../../../../doc/specification/state-catalogue/08-remediation-units.adoc#state-remediation.waiver-wait[State Catalogue § waiver-wait]
+* doc review message `doc-review-2026-12-15-001.md` item 14; PLAN-CL-41 deliverables 1 and 4.

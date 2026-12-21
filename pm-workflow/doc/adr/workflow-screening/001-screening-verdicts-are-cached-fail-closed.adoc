@@ -1,0 +1,44 @@
+= ADR 001: Screening Verdicts Are Cached by SHA-256 and Fail Closed
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+External text screened by the `screener` role may be re-gathered; the specification caches a verdict per scope by the
+SHA-256 of the cleaned text, so a re-gather screens only new texts, and a missing or invalid verdict must fail closed:
+a gathered item is withheld like a `suspicious` one and only its structured fields reach a model. A fail-closed verdict
+is never cached.
+
+== Decision
+
+`ScreeningVerdicts` holds the per-scope cache keyed by `sha256(text)` (`ScreeningVerdicts.sha256`), accepts only
+the closed `clean` and `suspicious` wire verdicts (`Verdict.fromWireName`), returns a cached verdict for a repeated
+digest and never re-decides it, and withholds an item with `withheld: flagged by screener` for `suspicious` or
+`withheld: verdict missing` for a missing or invalid verdict; the missing case writes nothing to the cache. A
+`ScreenedItem` carries the structured fields (`author`, `file`, `line`, `kind`) always, the text only when not withheld,
+and the `cached` flag.
+
+== Alternatives Considered
+
+1. *Cache by item id.*
+_Rejected_: the same external text can arrive under another id; the specification caches by the text's digest.
+2. *Treat a missing verdict as `clean`.*
+_Rejected_: a failed screener would let unscreened text reach a model; fail-closed is the specification's rule.
+
+== Consequences
+
+A re-gather reuses a cached verdict by digest; an invalid or missing verdict leaves the cache untouched and the item
+withheld.
+
+== Source
+
+* link:../../../../doc/specification/model-work/07-untrusted-text-screening.adoc#screener[Model Work § Screener]
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template item 2]
+* PLAN-CL-41 deliverable 2.

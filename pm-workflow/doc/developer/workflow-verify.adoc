@@ -581,6 +581,16 @@ of the validate answer is owed outside to `pm-mcp-clients`;
 5. **One vocabulary for the rules**: a new check is a new constant of `VerificationRule`; no message, test or document names a rule by a string of its own.
 6. **Null for an absent member**: a member that may be absent is a `@Nullable` field, parameter or record component, `null` when absent (the entity unit of an `EntityKind`, the lane `CompiledInvariants.check` takes); absence a method returns stays `Optional`.
 
+== Remediation Unit Contract
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
+
+The remediation unit invariants (`INV-REM-1` to `INV-REM-7`) use the typed vocabularies `RemediationAction` and
+`RemediationOutcome` of `workflow.engine` for the closed action set and the per-class outcome subset: a unit binding an
+action outside the set, offering `request_waiver` for a class without a waivable gate, or declaring a terminal outcome
+its class does not admit is refused with the unit named. The waiver wait is a `composite_job` entered only on
+`request_waiver` of `choose`; its `declined` and `cancelled` routes must target the `exhausted` terminal, and the
+remediation template has no input `waiver_wait_seconds` (link:../adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052]).
+
 == Specification Tracing
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/16-model-work.adoc#PM-WORK-4[PM-WORK-4], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-1[PM-WF-1], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25], link:../../../../plan-marshall-documentation/doc/requirements/12-testing.adoc#PM-TEST-3[PM-TEST-3]

@@ -85,6 +85,7 @@ artifact.
 * link:doc/developer/workflow-report.adoc[Operator Reports and the Completion Report (`workflow.report`)]
 * link:doc/developer/workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
+* link:doc/developer/workflow-screening.adoc[Evidence Gathering and Screening (`workflow.screening`)]
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
 * link:doc/developer/workflow-unit.adoc[Workflow Unit Loaders (`workflow.unit`)]
@@ -113,6 +114,8 @@ artifact.
 * link:doc/adr/workflow-question/[`doc/adr/workflow-question/`]: the continuation form of a question and the question
   bound.
 * link:doc/adr/workflow-scenario/[`doc/adr/workflow-scenario/`]: the scenario replay harness.
+* link:doc/adr/workflow-screening/[`doc/adr/workflow-screening/`]: the screening verdicts: cache by text digest and
+  fail-closed withholding.
 * link:doc/adr/workflow-setup/[`doc/adr/workflow-setup/`]: the setup gate the machine's onboarding decides, the start
   that consults it before the checkout, and the derivation of the setup run.
 * link:doc/adr/workflow-task/[`doc/adr/workflow-task/`]: the task protocol: the protocol decides and the runtime

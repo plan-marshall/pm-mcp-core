@@ -1,0 +1,52 @@
+= Workflow Screening (`workflow.screening`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+:dsl: {spec}/workflow-dsl
+
+== Purpose
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7], link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
+
+Package `de.planmarshall.workflow.screening` holds the pure in-repo evidence gathering of the five remediation facts
+classes and the screening verdicts of external text (link:{dsl}/08-remediation-units.adoc#unit-template[Workflow DSL §
+Unit Template] items 1 to 3). The server's job registration and the fill of the inputs from the provider reads are the
+assembly's (`plan-marshall-mcp`); this package names no provider type.
+
+== Main Types
+
+[horizontal]
+`EvidenceGathering`:: The pure gathering of `ci`, `analysis`, `review`, `merge_conflict` and `qgate` over the neutral
+  inputs a gather job hands in. `Gathered` carries the `FailureEnvelope` values (their fingerprints are computed by
+  `FailureFingerprint`, never a second normalisation) and the class's `NoVerdict` kind (`infra` for CI, `undecidable`
+  for analysis and merge conflict, `evidence_missing` for review and Q-Gate). For `ci`, the input is the neutral
+  `de.planmarshall.core.findings.CheckResults` value the job of the assembly fills from the provider read (Operator
+  decision H1 of 2026-12-11). `BaseVerdict` is the caller's handed-in base verdict; `route` returns `RESOLVED` for no
+  failure, `BASELINE_RED` for a red the base verdict shows with the same fingerprints (never reaching `decide`), and
+  `DECIDE` otherwise. `reviewExternalItems` extracts the items a review gather hands to the screener.
+`ScreeningVerdicts`:: The screener verdict cache keyed by the SHA-256 of the cleaned text. A `suspicious` item, and an
+  item whose verdict is missing or outside the closed `clean`/`suspicious` enumeration, is withheld: only its
+  structured fields (`author`, `file`, `line`, `kind`) and the withheld reason reach a model. A fail-closed verdict is
+  never cached; a cached verdict is reused by digest, never re-decided
+  (link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]).
+
+== Invariants
+
+* The gather is pure: the same inputs and instant yield the same envelopes and fingerprints.
+* The fingerprint of every envelope is `FailureFingerprint.of` over the class, kind, file and prepared message.
+* A withheld item carries no text; a missing verdict writes nothing to the cache.
+
+== Failure Modes
+
+* A missing or invalid screener verdict is withheld fail-closed, never read as `clean`.
+* A base verdict the caller hands in decides only `baseline_red` routing; this package computes and fetches no base
+  result.
+
+== Specification Tracing
+
+* Specification: link:{dsl}/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template],
+  link:{spec}/model-work/07-untrusted-text-screening.adoc#screener[Model Work § Screener],
+  link:{spec}/store-schemas/14-plan-instance-waivers-questions.adoc#evidence-directory[Store Schemas § Evidence Directory]
+* Decisions: link:../adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]

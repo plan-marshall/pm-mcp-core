@@ -796,6 +796,27 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngine
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide]
 
+Implementation (PLAN-CL-41 deliverables 1, 3 and 4: the closed remediation action set and per-class outcome
+vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationInvariants` with the unit named; the
+server's offered remedies and conservative fallback in `RemediationOffer` with the `DecisionLog` port; the model choice
+validation in `RemediationChoice`; the call-site defaults, effective ceiling with its source, wait-region order and
+exhausted exits in `RemediationCallSites`; and the charging of every fix attempt including a no-change fix in
+`LoopBackBudget.policyFix`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOutcome.java[RemediationOutcome],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java[RemediationChoice],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RemediationPolicyContractTest.java[RemediationPolicyContractTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationOfferTest.java[RemediationOfferTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationChoiceTest.java[RemediationChoiceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediation_runtime[Workflow Engine Developer Guide § Remediation Runtime],
+link:../pm-workflow/doc/adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR workflow-engine/031],
+link:../pm-workflow/doc/adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR workflow-engine/032],
+link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
+
 [#PM-WF-8]
 === PM-WF-8: Asynchronous Job Links & Wait Transitions
 
@@ -892,6 +913,12 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide § The Composite Wait Evaluator],
 link:../pm-workflow/doc/adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011]
+
+Implementation (PLAN-CL-41 deliverable 4: the finalize wait region's one-at-a-time order of CI, analysis and review
+findings, `RemediationCallSites.nextWaitRegionClass`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediation_runtime[Workflow Engine Developer Guide § Remediation Runtime],
+link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
 
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
@@ -2094,6 +2121,23 @@ link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-th
 link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
 link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
+
+Implementation (PLAN-CL-41 deliverables 1, 2 and 4: the remediation unit contract in `RemediationInvariants` over the
+typed `RemediationAction` and `RemediationOutcome` vocabularies; the pure gathering of the five failure classes in
+`EvidenceGathering` over the neutral `CheckResults` value; the screening verdict cache in `ScreeningVerdicts`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java[RemediationInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/EvidenceGathering.java[EvidenceGathering],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreeningVerdicts.java[ScreeningVerdicts],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/CheckResults.java[CheckResults]
+
+Verified by (PLAN-CL-41): link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RemediationPolicyContractTest.java[RemediationPolicyContractTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/EvidenceGatheringTest.java[EvidenceGatheringTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest]
+
+Documentation (PLAN-CL-41): link:../pm-workflow/doc/developer/workflow-screening.adoc[Evidence Gathering and Screening Developer Guide],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
+link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
+link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
 
 [#PM-WF-17]
 === PM-WF-17: Dynamic Re-Planning of a Running Plan
