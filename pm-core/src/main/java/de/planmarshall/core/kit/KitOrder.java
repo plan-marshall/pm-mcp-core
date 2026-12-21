@@ -44,6 +44,17 @@ public class KitOrder {
      */
     public static List<KitItem> order(Collection<KitItem> items) {
         Objects.requireNonNull(items, "items");
+        var byId = index(items);
+        var prerequisites = prerequisites(byId);
+        var dependents = dependents(prerequisites);
+        var ordered = sort(byId, prerequisites, dependents);
+        if (ordered.size() != byId.size()) {
+            throw new IllegalArgumentException("The layer and refine constraints of the kit items form a cycle");
+        }
+        return Collections.unmodifiableList(ordered);
+    }
+
+    private static Map<String, KitItem> index(Collection<KitItem> items) {
         var byId = new TreeMap<String, KitItem>();
         for (var item : items) {
             Objects.requireNonNull(item, "item");
@@ -51,26 +62,39 @@ public class KitOrder {
                 throw new IllegalArgumentException("Two kit items name the id '%s'".formatted(item.id()));
             }
         }
+        return byId;
+    }
+
+    private static Map<String, Set<String>> prerequisites(Map<String, KitItem> byId) {
         var prerequisites = new LinkedHashMap<String, Set<String>>();
-        var dependents = new LinkedHashMap<String, Set<String>>();
         for (var id : byId.keySet()) {
             prerequisites.put(id, new LinkedHashSet<>());
-            dependents.put(id, new TreeSet<>());
         }
         addLayerOrder(byId, prerequisites);
         addRefineOrder(byId, prerequisites);
+        return prerequisites;
+    }
+
+    private static Map<String, Set<String>> dependents(Map<String, Set<String>> prerequisites) {
+        var dependents = new LinkedHashMap<String, Set<String>>();
+        prerequisites.keySet().forEach(id -> dependents.put(id, new TreeSet<>()));
         for (var entry : prerequisites.entrySet()) {
             for (var prerequisite : entry.getValue()) {
                 dependents.get(prerequisite).add(entry.getKey());
             }
         }
+        return dependents;
+    }
+
+    private static List<KitItem> sort(Map<String, KitItem> byId, Map<String, Set<String>> prerequisites,
+            Map<String, Set<String>> dependents) {
         var ready = new PriorityQueue<>(Comparator.comparingInt((String id) -> byId.get(id).layer().ordinal())
                 .thenComparing(Comparator.naturalOrder()));
-        for (var entry : prerequisites.entrySet()) {
-            if (entry.getValue().isEmpty()) {
-                ready.add(entry.getKey());
+        prerequisites.forEach((id, required) -> {
+            if (required.isEmpty()) {
+                ready.add(id);
             }
-        }
+        });
         var ordered = new ArrayList<KitItem>(byId.size());
         while (!ready.isEmpty()) {
             var id = ready.poll();
@@ -83,10 +107,7 @@ public class KitOrder {
                 }
             }
         }
-        if (ordered.size() != byId.size()) {
-            throw new IllegalArgumentException("The layer and refine constraints of the kit items form a cycle");
-        }
-        return Collections.unmodifiableList(ordered);
+        return ordered;
     }
 
     private static void addLayerOrder(Map<String, KitItem> byId, Map<String, Set<String>> prerequisites) {

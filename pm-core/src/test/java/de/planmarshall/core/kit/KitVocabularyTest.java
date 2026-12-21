@@ -82,11 +82,12 @@ class KitVocabularyTest {
     @Test
     @DisplayName("a label on two axes is refused and the matched control is accepted")
     void labelOnTwoAxesIsRefused() {
+        var seed = KitVocabulary.seed();
+        var operators = List.of(technology("ui", "java", "java", Set.of(), rule("kit-ui")));
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.seed().withOperatorTechnologies(
-                        List.of(technology("ui", "java", "java", Set.of(), rule("kit-ui"))), Map.of()),
+                () -> seed.withOperatorTechnologies(operators, Map.of()),
                 "The operator technology on the concern label is refused");
-        var control = KitVocabulary.seed().withOperatorTechnologies(
+        var control = seed.withOperatorTechnologies(
                 List.of(technology("kotlin", "java", "java", Set.of(), rule("kit-kotlin"))), Map.of());
 
         assertAll("the label on two axes",
@@ -100,11 +101,10 @@ class KitVocabularyTest {
     @DisplayName("a technology of two ecosystems is refused and distinct technologies are accepted")
     void technologyOfTwoEcosystemsIsRefused() {
         var rules = Map.of("shared-tech", rule("kit-shared"));
+        var declarations = List.of(declaration("java", "shared-tech", "java", Set.of()),
+                declaration("docs", "shared-tech", "docs", Set.of()));
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.compiled(
-                        List.of(declaration("java", "shared-tech", "java", Set.of()),
-                                declaration("docs", "shared-tech", "docs", Set.of())),
-                        rules, Map.of(), List.of(), Map.of()),
+                () -> KitVocabulary.compiled(declarations, rules, Map.of(), List.of(), Map.of()),
                 "One technology in two ecosystems is refused");
         var control = KitVocabulary.compiled(
                 List.of(declaration("java", "java-tech", "java", Set.of()),
@@ -122,11 +122,12 @@ class KitVocabularyTest {
     @Test
     @DisplayName("a parent outside the ecosystem is refused and a same-ecosystem parent is accepted")
     void parentOutsideEcosystemIsRefused() {
+        var seed = KitVocabulary.seed();
+        var operators = List.of(technology("kotlin", "java", "svelte", Set.of(), rule("kit-kotlin")));
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.seed().withOperatorTechnologies(
-                        List.of(technology("kotlin", "java", "svelte", Set.of(), rule("kit-kotlin"))), Map.of()),
+                () -> seed.withOperatorTechnologies(operators, Map.of()),
                 "A parent of another ecosystem is refused");
-        var control = KitVocabulary.seed().withOperatorTechnologies(
+        var control = seed.withOperatorTechnologies(
                 List.of(technology("kotlin", "java", "java", Set.of(), rule("kit-kotlin"))), Map.of());
 
         assertAll("the parent outside the ecosystem",
@@ -139,11 +140,12 @@ class KitVocabularyTest {
     @Test
     @DisplayName("a technology without a detection rule is refused and the matched control is accepted")
     void technologyWithoutDetectionRuleIsRefused() {
+        var seed = KitVocabulary.seed();
+        var operators = List.of(technology("kotlin", "java", "java", Set.of(), null));
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.seed().withOperatorTechnologies(
-                        List.of(technology("kotlin", "java", "java", Set.of(), null)), Map.of()),
+                () -> seed.withOperatorTechnologies(operators, Map.of()),
                 "A technology without a detection rule is refused");
-        var control = KitVocabulary.seed().withOperatorTechnologies(
+        var control = seed.withOperatorTechnologies(
                 List.of(technology("kotlin", "java", "java", Set.of(), rule("kit-kotlin"))), Map.of());
 
         assertAll("the technology without a rule",
@@ -156,10 +158,12 @@ class KitVocabularyTest {
     @Test
     @DisplayName("an alias that is a second label is refused and a free alias is accepted")
     void aliasThatIsALabelIsRefused() {
+        var seed = KitVocabulary.seed();
+        var aliases = Map.of("ui", "asciidoc");
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.seed().withOperatorTechnologies(List.of(), Map.of("ui", "asciidoc")),
+                () -> seed.withOperatorTechnologies(List.of(), aliases),
                 "An alias naming an existing label is refused");
-        var control = KitVocabulary.seed().withOperatorTechnologies(List.of(), Map.of("adoc", "asciidoc"));
+        var control = seed.withOperatorTechnologies(List.of(), Map.of("adoc", "asciidoc"));
 
         assertAll("the alias that is a label",
                 () -> assertEquals(KitVocabularyRefusal.Reason.ALIAS_IS_A_LABEL, refusal.reason(),
@@ -173,11 +177,12 @@ class KitVocabularyTest {
     @Test
     @DisplayName("an operator technology shadowing a compiled one is refused and a new one is accepted")
     void operatorTechnologyShadowingCompiledIsRefused() {
+        var seed = KitVocabulary.seed();
+        var operators = List.of(technology("asciidoc", "docs", "docs", Set.of(), rule("kit-asciidoc")));
         var refusal = assertThrows(KitVocabularyRefusal.class,
-                () -> KitVocabulary.seed().withOperatorTechnologies(
-                        List.of(technology("asciidoc", "docs", "docs", Set.of(), rule("kit-asciidoc"))), Map.of()),
+                () -> seed.withOperatorTechnologies(operators, Map.of()),
                 "An operator technology shadowing a compiled name is refused");
-        var control = KitVocabulary.seed().withOperatorTechnologies(
+        var control = seed.withOperatorTechnologies(
                 List.of(technology("kotlin", "java", "java", Set.of(), rule("kit-kotlin"))), Map.of());
 
         assertAll("the shadowing operator technology",

@@ -23,7 +23,7 @@ import java.util.Objects;
 public record ProvidesConflict(String provides, String holder, String other) {
 
     /** The refusal reason of a {@code provides} conflict. */
-    public static final String REASON = ProvidesCheck.PROVIDES_CONFLICT;
+    public static final String CONFLICT_REASON = ProvidesCheck.PROVIDES_CONFLICT;
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -39,11 +39,12 @@ public record ProvidesConflict(String provides, String holder, String other) {
 
     /** @return the closed refusal reason, {@code provides_conflict} */
     public String reason() {
-        return REASON;
+        return CONFLICT_REASON;
     }
 
     /** @return the human-readable refusal naming the other holder */
     public String message() {
-        return "%s: the provides '%s' of '%s' is already held by '%s'".formatted(REASON, provides, other, holder);
+        return "%s: the provides '%s' of '%s' is already held by '%s'".formatted(CONFLICT_REASON, provides, other,
+                holder);
     }
 }
