@@ -95,22 +95,26 @@ class LandingMessageTest {
                             "the refusal code is invalid_link_args"),
                     () -> assertEquals("input.commit-message", refused.detail(),
                             "the detail names the validator rule"),
-                    () -> assertTrue(refused.slotValue().isEmpty(), "a refused submission fills no slot"));
+                    () -> assertFalse(result instanceof Written, "a refused submission fills no slot"));
         }
 
         @Test
         @DisplayName("a message carrying Co-Authored-By is refused")
         void coAuthoredByRefused() {
-            var message = "feat(finalize): " + word() + "\n\nCo-Authored-By: someone <someone@example.invalid>";
+            var subject = "feat(finalize): " + word();
+            var message = subject + "\n\nCo-Authored-By: someone <someone@example.invalid>";
 
             var result = LandingMessage.submit(message);
+            var positiveControl = LandingMessage.submit(subject);
 
             var refused = assertInstanceOf(Refused.class, result, "a Co-Authored-By line is refused");
             assertAll("Co-Authored-By refusal",
                     () -> assertEquals("invalid_link_args", refused.code(),
                             "the refusal code is invalid_link_args"),
                     () -> assertEquals("input.commit-message", refused.detail(),
-                            "the Conventional Commit rule refused the trailer"));
+                            "the Conventional Commit rule refused the trailer"),
+                    () -> assertInstanceOf(Written.class, positiveControl,
+                            "the same subject without the trailer is accepted"));
         }
 
         @Test

@@ -45,7 +45,7 @@ public final class VerdictCurrencyEvaluator {
     /** The refusal code of a {@code done} of a head-dependent step without a valid {@code head_at_completion}. */
     public static final String MISSING_HEAD_AT_COMPLETION = "missing_head_at_completion";
 
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
+    private static final Pattern HEAD = de.planmarshall.core.store.CommitIdFormat.FULL_COMMIT_ID;
 
     private final BuildNeutralPort buildNeutral;
 
@@ -147,6 +147,15 @@ public final class VerdictCurrencyEvaluator {
             if (value != null) {
                 requireHead(value, name);
             }
+        }
+
+        /**
+         * @return the persisted skip basis of the step record, the one converter between the evaluator's value and
+         *         the status document's member
+         */
+        public de.planmarshall.core.store.StepRecord.SkipBasis toPersisted() {
+            return new de.planmarshall.core.store.StepRecord.SkipBasis(verdict.name(), hRec, hCur, changedPathsCount,
+                    inputsTouched);
         }
     }
 

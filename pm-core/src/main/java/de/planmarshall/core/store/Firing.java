@@ -48,9 +48,9 @@ public record Firing(Instant firedAt, Cause cause, long loopBackIteration, @Null
 List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @Nullable Boolean productive,
 @Nullable String refused, List<Proposal> proposals) {
 
-    private static final Pattern JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
-    private static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
+    static final Pattern JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
+    static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
+    static final Pattern HEAD = CommitIdFormat.FULL_COMMIT_ID;
 
     /**
      * @throws NullPointerException     if a required component or element is {@code null}
@@ -164,9 +164,9 @@ List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @
     public record Proposal(String proposalId, String file, String change, String rationale,
     Disposition disposition) {
 
-        private static final Pattern PROPOSAL_ID = Pattern.compile("^SP-\\d+$");
-        private static final int MAX_CHANGE = 4000;
-        private static final int MAX_RATIONALE = 2000;
+        static final Pattern PROPOSAL_ID = Pattern.compile("^SP-[0-9]+$");
+        static final int MAX_CHANGE = 4000;
+        static final int MAX_RATIONALE = 2000;
 
         /**
          * @throws NullPointerException     if a component is {@code null}

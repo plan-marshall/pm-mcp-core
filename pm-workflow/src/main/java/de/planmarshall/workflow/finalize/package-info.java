@@ -21,7 +21,7 @@
  * <p>
  * {@link de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator} decides with
  * {@link de.planmarshall.workflow.finalize.CurrencyVerdict} whether a recorded verdict is current and writes one
- * {@code SkipBasis} for every decision; {@link de.planmarshall.workflow.finalize.StepCompletion} holds the firing
+ * {@code SkipBasis} for every decision; {@link de.planmarshall.workflow.finalize.PhaseExitCompleteness} holds the firing
  * rules and the shared Phase-Exit Completeness evaluator; {@link de.planmarshall.workflow.finalize.CompositeWaitEvaluator}
  * settles the composite wait's short-circuit matrix and its closed per-bot state table; and
  * {@link de.planmarshall.workflow.finalize.LandingMessage} builds the landing-message facts and validates its

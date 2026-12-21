@@ -190,6 +190,11 @@
  * {@link de.planmarshall.core.queue.QueueTaskRecord}), read and written strictly in schema order by
  * {@link de.planmarshall.core.store.PlanTaskCodec}, with the status transitions and the dependency-ordered runnable
  * selection.</li>
+ * <li><em>The cross-plan merge mutex</em> (PM-WF-15): {@link de.planmarshall.core.store.MergeMutex} owns the machine
+ * store {@code state/merge-queue.json} under {@code locks/merge.lock} with its FIFO admission queue, its holder lease
+ * and its wait slice of reason {@code merge_mutex}, read and written strictly by
+ * {@link de.planmarshall.core.store.MergeQueueCodec}; {@link de.planmarshall.core.store.CommitIdFormat} is the one
+ * full commit-id pattern of the status schema.</li>
  * <li><em>The mailbox's delivery</em> (PM-WF-15): {@link de.planmarshall.core.store.MailboxDelivery} writes only into an
  * existing queue row's child plan of the named epic, reads the plan's own mailbox fail-open and acknowledges a message
  * under the leaf lock; and {@link de.planmarshall.core.store.ResumeAnchor} renders {@code resume_anchor.md} from the
