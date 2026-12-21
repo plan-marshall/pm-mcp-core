@@ -25,7 +25,7 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 - OBSERVED: `origin/chore/cl-38-pre-commit-rewrites` is not merged into `origin/main` at `2e4b02acc` and its head commit message is "apply the pre-commit rewrites to files outside PLAN-CL-38" — `git log` of the branch.
 - OBSERVED: about 275 of the 279 files of `0fd791d86` are also in `495e2f7cd` — by name comparison of the two commits.
 - HYPOTHESIS: the KIT-05 291-file rewrite and the ADR 035 line are not in that branch — not shown by reading.
-- Verify-first clause: the first step is the gate run at the then-current head; its result decides the content.
+- Verify-first clause: the first step is the gate run at the then-current head; its result decides the content. OPERATOR DECISION 2026-12-21: the plan stays, it no longer waits for the closure branch (its rewrite landed as #1144, `0395cddc2`, one file), and it is closed without a commit, recorded as already clean, if the gate rewrites nothing; it still runs alone.
 
 ## Expected Surface
 
