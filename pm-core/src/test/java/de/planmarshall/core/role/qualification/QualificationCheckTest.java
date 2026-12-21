@@ -181,7 +181,7 @@ class QualificationCheckTest {
 
     private static QualificationRecord kitItemRecord(String scenario) {
         var qualifying = BigDecimal.valueOf(Generators.integers(85, 90).next());
-        var belowLevel = BigDecimal.valueOf(Generators.integers(0, 79).next());
+        var belowLevel = BigDecimal.valueOf(Generators.integers(QualificationCheck.MARGIN, 79).next());
         return switch (scenario) {
             case "complete record" -> QualificationFixtures.qualification(
                     Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, qualifying));
