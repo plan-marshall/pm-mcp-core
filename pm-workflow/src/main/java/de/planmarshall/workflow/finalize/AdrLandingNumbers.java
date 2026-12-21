@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -387,7 +388,7 @@ public class AdrLandingNumbers {
         if (stems.isEmpty()) {
             return original;
         }
-        var alternation = stems.stream().map(Pattern::quote).collect(java.util.stream.Collectors.joining("|"));
+        var alternation = stems.stream().map(Pattern::quote).collect(Collectors.joining("|"));
         var pattern = Pattern.compile("(?<![A-Za-z0-9-])(?:" + alternation + ")(?![A-Za-z0-9-])");
         var matcher = pattern.matcher(original);
         var replaced = new StringBuffer();
@@ -452,7 +453,7 @@ public class AdrLandingNumbers {
         }
         var segments = new ArrayList<String>();
         for (var segment : prefix.substring(start).split("/")) {
-            if (!segment.isEmpty() && !segment.equals(".") && !segment.equals("..")) {
+            if (!segment.isEmpty() && !".".equals(segment) && !"..".equals(segment)) {
                 segments.add(segment);
             }
         }

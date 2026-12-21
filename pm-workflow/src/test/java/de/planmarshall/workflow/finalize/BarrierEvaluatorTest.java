@@ -294,8 +294,8 @@ class BarrierEvaluatorTest {
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head)
                     .required(new RequiredRoster(List.of(
-                            new RequiredBot(first, author, ReviewedShaCarrier.STRUCTURED),
-                            new RequiredBot(second, author, ReviewedShaCarrier.STRUCTURED)),
+                                    new RequiredBot(first, author, ReviewedShaCarrier.STRUCTURED),
+                                    new RequiredBot(second, author, ReviewedShaCarrier.STRUCTURED)),
                             RosterProvenance.ANSWERED))
                     .waiverLines(List.of(met(id, "review_evidence"))).build());
 
