@@ -1398,6 +1398,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The language-server catalogue lives in `pm-runtime` (`LanguageServerRecords`) and cannot be read from `pm-core` tests; the assembly `plan-marshall-mcp` holds the `language_servers` ids it passes to `DomainDescriptorRegistries.compiled(skills, languageServers)` and is the side that ties them to the shipped catalogue.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The assembly callers of the `LanguageServerProposal` sealed proposals
+|PLAN-AR-26 deliverable 5(e)
+|`LanguageServerProposal.Proposal` gained the permits `Disabled` and `MissingRecord` and ADR `runtime-enrolment/008` says callers switch exhaustively; the grep over this repository finds no production consumer of `LanguageServerProposal` (only the class, its tests and the docs), so the assembly `plan-marshall-mcp` holds the callers and must switch over `Found`, `Disabled`, `MissingRecord` and `NotFound`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

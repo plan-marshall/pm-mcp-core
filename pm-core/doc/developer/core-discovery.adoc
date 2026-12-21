@@ -87,7 +87,13 @@ directory present on disk is discovered whether or not a snapshot already names 
 
 The crawl merges the facts of one module path across every build system that attributes it: a directory that carries
 both a `pom.xml` and a `package.json` is one module attributed both `maven` and `npm`, as `pm-dev-frontend-cui`'s
-`javascript-cui` needs.
+`javascript-cui` needs. The attribution key is the build-system record id, not the compiled parser id: the compiled
+parser receives the id of the record whose `classify_globs` matched the descriptor and files the module facts,
+coordinates and reactor members under it (`mvnd` for an operator launcher record), and a disabled record contributes
+no descriptor name and no module. The descriptor name of the test-root rule is looked up by the record's `discovery`
+family, across every enabled record of that family, so a `pyproject.toml` member of a uv workspace keeps its declared
+pytest test roots and a nested fixture below them is excluded with a test-root diagnostic
+(`ModuleDiscoveryCatalogueTest`).
 
 == The Descriptor Parsers
 
