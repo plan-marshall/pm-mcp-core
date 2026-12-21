@@ -22,6 +22,7 @@ import java.util.function.Function;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.store.WorkflowStatus.RoundRecord;
 import de.planmarshall.workflow.ast.CallValue;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -31,11 +32,14 @@ import org.jspecify.annotations.Nullable;
  * evidence level a finding earns and the severity its calibration facts allow. The caller that applies it to a finding
  * at filing is owed to {@code plan-marshall-mcp}.
  * <p>
- * The calibration is pure: the finding, the cap table and the plan's build jobs arrive as values. Only a
- * {@code security_audit} finding is calibrated; every other finding keeps its mapped severity unchanged.
- * {@code test_reproduced} is accepted only when the finding's {@code evidence.ref} names a build job of the plan's
- * run that failed at least one test; otherwise the recorded level is {@code reasoned}. The effective level then
- * decides which caps of the table hold.
+ * The calibration is pure: the finding, the cap table, the plan's build jobs and the policy counter's round records
+ * arrive as values. Only a {@code security_audit} finding is calibrated; every other finding keeps its mapped severity
+ * unchanged. {@code test_reproduced} is accepted only when the finding's {@code evidence.ref} names a build job of the
+ * plan's run that failed the named reproducing test AND the finding is bound to that test through the per-round record
+ * of the policy counter: a {@link RoundRecord} carries the finding's id and a fix commit. A model-named
+ * {@code reproduced_test} that merely appears in a red job's failed tests is not bound to the finding and records
+ * {@code reasoned} (PLAN-CL-96 D6 / PLAN-CL-41 deliverable 6). Otherwise the recorded level is {@code reasoned}. The
+ * effective level then decides which caps of the table hold.
  * <p>
  * The severity is the lowest of the submitted severity and every cap whose condition holds. Calibration runs on the
  * finding as submitted: the submitted value is {@code submitted_severity} when already set, and its {@code severity}
@@ -205,15 +209,19 @@ public class SecurityCalibration {
      * @param finding       the finding as submitted
      * @param caps          the cap table in declaration order
      * @param planBuildJobs the build jobs of the plan's run
+     * @param rounds        the policy counter's per-round records; the reproduced test is bound to the finding only
+     *                      through a record that carries the finding's id and a fix commit
      * @return the calibrated finding; a finding of another source than {@code security_audit} is returned unchanged
      * @throws NullPointerException     if an argument, an element or the security facts of a security-audit finding is
      *                                  {@code null}
      * @throws IllegalArgumentException if a security-audit finding carries no security facts
      */
-    public static Finding calibrate(Finding finding, List<Cap> caps, List<PlanBuildJob> planBuildJobs) {
+    public static Finding calibrate(Finding finding, List<Cap> caps, List<PlanBuildJob> planBuildJobs,
+            List<RoundRecord> rounds) {
         Objects.requireNonNull(finding, "finding");
         var table = List.copyOf(Objects.requireNonNull(caps, "caps"));
         var buildJobs = List.copyOf(Objects.requireNonNull(planBuildJobs, "planBuildJobs"));
+        var roundRecords = List.copyOf(Objects.requireNonNull(rounds, "rounds"));
         if (finding.source() != FindingSourceKind.SECURITY_AUDIT) {
             return finding;
         }
@@ -221,7 +229,7 @@ public class SecurityCalibration {
         if (security == null) {
             throw new IllegalArgumentException("a security_audit finding carries its security facts");
         }
-        var level = effectiveEvidenceLevel(finding, security.evidenceLevel(), buildJobs);
+        var level = effectiveEvidenceLevel(finding, security.evidenceLevel(), buildJobs, roundRecords);
         var facts = securityWith(security, level, security.capRule());
         var submitted = finding.submittedSeverity() != null ? finding.submittedSeverity() : finding.severity();
         var severity = submitted;
@@ -261,7 +269,7 @@ public class SecurityCalibration {
     }
 
     private static Finding.Security.EvidenceLevel effectiveEvidenceLevel(Finding finding,
-            Finding.Security.EvidenceLevel submitted, List<PlanBuildJob> planBuildJobs) {
+            Finding.Security.EvidenceLevel submitted, List<PlanBuildJob> planBuildJobs, List<RoundRecord> rounds) {
         if (submitted != Finding.Security.EvidenceLevel.TEST_REPRODUCED) {
             return submitted;
         }
@@ -270,10 +278,13 @@ public class SecurityCalibration {
             return Finding.Security.EvidenceLevel.REASONED;
         }
         var ref = evidence.ref();
-        var reproduced = planBuildJobs.stream()
-                .anyMatch(job -> job.jobId().equals(ref)
-                        && job.failedTests().contains(finding.security().reproducedTest()));
-        return reproduced ? Finding.Security.EvidenceLevel.TEST_REPRODUCED : Finding.Security.EvidenceLevel.REASONED;
+        var reproducedTest = finding.security().reproducedTest();
+        var reproduced = reproducedTest != null && planBuildJobs.stream()
+                .anyMatch(job -> job.jobId().equals(ref) && job.failedTests().contains(reproducedTest));
+        var bound = rounds.stream()
+                .anyMatch(round -> round.fixCommit() != null && round.findings().contains(finding.findingId()));
+        return reproduced && bound ? Finding.Security.EvidenceLevel.TEST_REPRODUCED
+                : Finding.Security.EvidenceLevel.REASONED;
     }
 
     private static Finding.Security securityWith(Finding.Security security,

@@ -1298,14 +1298,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`cleanup`
 
 |The filing caller of `SecurityCalibration.calibrate`
-|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
-|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
+|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a); round-record binding by PLAN-CL-41 deliverable 6
+|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests), the build jobs of the plan's run and the policy counters' round records (from which the reproduced test is bound to the finding), so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
 |`plan-marshall-mcp` (the findings filing route)
 |none
 
 |The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
-|staged `PLAN-CL-41` (deliverable 5), read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
-|The per-round record of the archived plan's machine store: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; until the writer lands, no round record reaches `ArchivedFindingsStoreReader`, the removed-guard check files nothing and the history states the commit unknown.
+|PLAN-CL-41 deliverable 5 (built: `WorkflowStatus.PolicyCounter.rounds` and `LoopBackBudget`); read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
+|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; the workflow-side record is written by `LoopBackBudget` in the charging transaction.
 |`plan-marshall-mcp` (`remediation-units`)
 |`remediation-units`
 
