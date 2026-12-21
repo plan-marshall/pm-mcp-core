@@ -50,7 +50,11 @@ A refusal always names the repository-relative file and the closed rule it broke
 `missing_format_version`, `unknown_format_version`, `wrong_member_type`, `missing_member`, `invalid_value`,
 `empty_document`, `oversized_document`, `not_regular_file`, `malformed_document`, `unreadable_document`,
 `outside_project_root`, `subject_mismatch`, `invalid_module_id`, `invalid_path`). An absent file is `Absent`, never a
-refusal.
+refusal. The nesting bound is not a constant of `EnrichmentFile`: it is the default `StreamReadConstraints` maximum
+nesting depth of `jackson-core` 2.21.7 (managed by `pm-mcp-parent` 0.1.2), 1000 levels, enforced by the `JsonFactory`
+behind `StrictJson.factory()`. A document exceeding it is refused as `malformed_document`, and `JsonValue.parse`'s
+`catch (IOException)` branch (`JsonValue.java:150-152`) passes `e.getMessage()`, which for a non-`JsonParseException`
+depth failure (`StreamConstraintsException`) may carry a location and, in some Jackson versions, a source excerpt.
 
 **The document rules are read from the schema; the differential test pins the agreement.** The reader parses the
 schema resource at class-load time and validates against its declared properties, types, `const` (the format version
@@ -90,4 +94,5 @@ link:../../../../doc/plans/domain-extensions-and-architecture.adoc[`domain-exten
 link:../../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Domain Extensions §
 Configuration File Kinds]; PM-WATCH-EXT-43; handle-open decisions of 2026-12-16 (placement and typed member) and of
 2026-12-19 (required members, PLAN-AR-18 deliverable 2(a)); PLAN-AR-18 deliverable 1 (secure read and schema-derived
-validation) and deliverable 2(b) (the repository-wide test override).
+validation) and deliverable 2(b) (the repository-wide test override); PLAN-AR-27 deliverable 3(e) (nesting bound and
+`JsonValue.parse` detail statement).
