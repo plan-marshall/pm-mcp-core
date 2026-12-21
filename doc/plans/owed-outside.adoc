@@ -1416,6 +1416,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`LanguageServerProposal.Proposal` gained the permits `Disabled` and `MissingRecord` and ADR `runtime-enrolment/008` says callers switch exhaustively; the grep over this repository finds no production consumer of `LanguageServerProposal` (only the class, its tests and the docs), so the assembly `plan-marshall-mcp` holds the callers and must switch over `Found`, `Disabled`, `MissingRecord` and `NotFound`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|A workspace-scope `NeedsOperatorSource` that reports the project-owned workspace setups without a plan
+|PLAN-CL-100 deliverable 1(d) (ADR `workflow-plan/041` Alternatives item 1)
+|The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
+|`plan-marshall-mcp` (the assembly)
+|`process-and-overview`
 |===
 
 == To `pm-mcp-clients`

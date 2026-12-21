@@ -557,7 +557,8 @@ link:../pm-runtime/doc/adr/runtime-metrics/002-the-snapshot-is-complete-and-the-
 Implementation (the operator's resources of the overview: the `needs_operator` summary composed from store-owner
 sources with the plan and hold producers, the running work of the enrolled projects and the project detail, the scope
 event stream with its envelope, injected catalogue and bounded resume buffer, and ended work read from the archive and
-the epic status; the routes, transport and client types are owed outside):
+the epic status; a paused plan contributes its open items as a running plan does; the routes, transport, client types
+and the workspace-scope `NeedsOperatorSource` of a project with no plan are owed outside):
 link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java[NeedsOperator],
 link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldNeedsOperator.java[HoldNeedsOperator],
@@ -583,7 +584,7 @@ link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-
 link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
 link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
 link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
-link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-adds-no-item.adoc[ADR workflow-plan/041],
+link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-keeps-contributing.adoc[ADR workflow-plan/041],
 link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
 link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
