@@ -16,11 +16,13 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -49,11 +51,11 @@ class RunningWorkTest {
             List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001")), List.of());
 
     private static String newPlanId() {
-        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static String newProjectId() {
-        return "project-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return "project-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static RunningWork.PlanFacts plan(String planId, String phase, Instant createdAt,
@@ -179,8 +181,7 @@ class RunningWorkTest {
         assertAll("a port failure is a named refusal",
                 () -> assertEquals(RunningWork.PORT_UNREADABLE, refused.reasonCode(),
                         "the refusal names the unreadable in-flight port"),
-                () -> assertTrue(refused.getCause() instanceof IllegalStateException,
-                        "the port failure is the cause"));
+                () -> assertInstanceOf(IllegalStateException.class, refused.getCause(), "the port failure is the cause"));
     }
 
     @Test

@@ -238,8 +238,8 @@ class WorkerEgressProxyTest {
     @DisplayName("a throwing activity sink leaves the audit record and the 403 written")
     void throwingActivitySinkKeepsAuditAnd403() throws Exception {
         try (var proxy = WorkerEgressProxy.start(generation, List.of(endpoint()), _ -> {
-            throw new IllegalStateException("activity sink failed");
-        }, audit::add)) {
+                 throw new IllegalStateException("activity sink failed");
+             }, audit::add)) {
             var destination = name() + ":443";
             var status = rawStatus(proxy.port(),
                     "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n");
@@ -282,7 +282,7 @@ class WorkerEgressProxyTest {
         var destination = name() + ":443";
         var connections = new WorkerEgressProxy.Connections(resolver(PUBLIC_IP), noOpConnector());
         try (var proxy = WorkerEgressProxy.startForBuild(generation, List.of(), activity::add, audit::add, true,
-                admitted::add, connections)) {
+                     admitted::add, connections)) {
             var request = "CONNECT " + destination + " HTTP/1.1\r\nHost: " + destination + "\r\n\r\n";
             var first = rawStatus(proxy.port(), request);
             var second = rawStatus(proxy.port(), request);

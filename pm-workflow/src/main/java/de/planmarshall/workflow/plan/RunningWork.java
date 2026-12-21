@@ -21,7 +21,6 @@ import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 import de.planmarshall.core.store.WorkflowStatus;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Running work of the enrolled projects (Runtime &amp; Interaction Model § The Overview Resource and Its Events): the
@@ -214,7 +213,9 @@ public final class RunningWork {
         List<InFlightLanding> inFlight;
         try {
             inFlight = List.copyOf(port.inFlight());
-        } catch (RuntimeException failure) {
+        }
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
+        catch (RuntimeException failure) {
             throw new PortRefused(failure);
         }
         var entries = new ArrayList<ProjectEntry>();

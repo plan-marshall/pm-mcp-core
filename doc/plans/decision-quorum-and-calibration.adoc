@@ -12,11 +12,6 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The declarations*, their unit declarations, compiled bounds, availability and validation (with the model identity): link:../specification/model-work/10-decision-quorum.adoc#decision-declarations[Model Work § Decision Declarations], without the form `shadow`.
-. *The adjudication unit* `adjudicate.decisions`: its check, vote tasks, end and vote-wait bound: link:../specification/model-work/10-decision-quorum.adoc#adjudication[Model Work § The Adjudication]; link:../specification/state-catalogue/13-question-adjudication.adoc#state-catalogue-adjudicate[State Catalogue § Unit `adjudicate.decisions`].
-. *Blind input and the vote link*: link:../specification/model-work/10-decision-quorum.adoc#blind-input[Model Work § Blind Input].
-. *The decision rule*: link:../specification/model-work/10-decision-quorum.adoc#decision-rule[Model Work § Decision Rule].
-. *The record, the delivery with the votes, and the audit*: link:../specification/model-work/10-decision-quorum.adoc#adjudication-record[Model Work § Record, Delivery & Audit].
 . *The shipped quorum roles* with their skills, configurations and qualification records: § Decision Declarations, _Shipped unit_.
 . *The quorum calibration* with its run, measurements, validity, record and shipped calibration: link:../specification/model-work/10-decision-quorum.adoc#quorum-calibration[Model Work § Quorum Calibration].
 . *Live corrections*: link:../specification/model-work/10-decision-quorum.adoc#live-corrections[Model Work § Live Corrections].
@@ -33,5 +28,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-45[PM-WATCH-DISP-45], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-52[PM-WATCH-DISP-52], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-67[PM-WATCH-DISP-67], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-69[PM-WATCH-DISP-69].
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-69[PM-WATCH-DISP-69].
 * Tests: declaration parsing and each refusal; one fixture per escalation reason; a vote task's facts; refused vote items; a vote at the vote wait; agreement, disagreement, below score and missing vote; a mixed set delivered whole; decided and escalated records; the pull-request and landing listing; a calibration run and its record with the token split; the validity cases of a calibration record; a shared record across units; the live-corrections window at its edge and its lift.

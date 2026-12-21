@@ -123,6 +123,8 @@ class CoreLogMessagesTest {
                 Arguments.of(CoreLogMessages.WARN.ENROLMENT_PAIR_DISCARDED, "PM_CORE-101",
                         "Incomplete staged write of the enrolment of project '%s' discarded, "
                                 + "the enrolment is as it was before the write: %s"),
+                Arguments.of(CoreLogMessages.WARN.AFTER_COMMIT_ACTION_FAILED, "PM_CORE-103",
+                        "After-commit action of transaction '%s' failed after the commit: %s"),
                 Arguments.of(CoreLogMessages.ERROR.TEMPLATE_DEFECT, "PM_CORE-201",
                         "Template '%s' refused at '%s': %s"));
     }

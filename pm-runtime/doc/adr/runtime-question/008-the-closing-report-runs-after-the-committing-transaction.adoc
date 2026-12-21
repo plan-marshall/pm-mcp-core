@@ -1,0 +1,63 @@
+= ADR 008: The Closing Report Runs after the Committing Transaction
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+When a decision is answered, withdrawn or cancelled, the runtime announces its closing with the channel that closed it so
+every client withdraws what it showed (Model Work § Delivery to the Operator; Store Schemas § Question Record; the
+report `decision.closed_elsewhere`). The report is a hand-off through the `ReportSink` port (`PLAN-CL-20`), which never
+belongs to the closing transaction: a report written inside the transaction would announce a closing a rollback
+erased, and a report lost before the commit would be owed with no durable intent. `DecisionAnswerEndpoint` stages the
+answered lines into the caller's `ScopeTransaction` and returns; the caller commits. At `5e1cef34` the only closing
+site with a production path is that answer transaction; `QuestionLog.withdraw` and `QuestionLog.cancel` have no
+production caller.
+
+== Decision
+
+`ScopeTransaction` gains `afterCommit(Runnable)`: the action is held by the transaction and runs once after the commit
+applied its targets, wrote the digests and handed over the owed audit records. Where a sink refused an owed record the
+journal stays for the recovery and the action still runs, because the data is already committed; the callback
+therefore reconciles against the stores rather than assuming the journal is closed. A transaction that is not
+committed runs no action. An action throwing `UncheckedIOException` is caught, logged as `PM_CORE-103` and contained,
+so it neither masks the commit nor stops later actions; any other runtime failure is not caught. A null action is
+refused and an action registered after the commit is refused.
+
+`DecisionAnswerEndpoint` takes an optional `ReportSink` (the three-argument constructor keeps `null` for callers that
+write no report). On an accepted answer it registers one report per answered question on the caller's transaction: after
+the commit, `ReportSink.report` receives `ReportKind.DECISION_CLOSED_ELSEWHERE`, the scope's `ReportFrom` (plan, epic or
+project for the workspace and its entries), the subject arguments `question_id` and `scope_id`, the body arguments
+`question_id`, `channel` (the closing question record's channel) and `scope_type`, and no detail. Each report is
+isolated against the port's `UncheckedIOException`: a failure is caught and logged as `PM_RUNTIME-168` and the
+remaining questions' reports still run; any other runtime failure is not caught. A refused
+answer registers no report. The callers of `QuestionLog.withdraw` and `QuestionLog.cancel` that would write the report
+for a withdrawn or cancelled closing are owed outside with the plan that builds their production site.
+
+== Alternatives Considered
+
+Writing the report before the commit was rejected: a rollback would announce a closing that did not happen. Calling the
+sink directly from the endpoint was rejected: the endpoint does not commit, so the report could precede or race the
+commit. Making `ReportSink` part of the transaction's durable targets was rejected: the port is the assembly's report
+journal and the transaction owns only scope stores; the after-commit action keeps the port boundary.
+
+== Consequences
+
+`DecisionAnswerEndpointTest` proves one `decision.closed_elsewhere` report per closing after the commit, its channel
+and scope arguments, the per-question isolation of a report throwing `UncheckedIOException`, and none for a refused
+answer; `ScopeTransactionTest` proves the after-commit action runs only for a committed transaction, contains and logs
+an action throwing `UncheckedIOException` so later actions still run, and refuses invalid registration. The answered
+closing site writes its report; the withdrawn and cancelled sites stay listed as owed outside with the plan that adds
+their production caller.
+
+== Source
+
+`PLAN-CL-37` deliverable 5; `doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Delivery to the
+Operator; `doc/specification/store-schemas/14-plan-instance-waivers-questions.adoc` § Question Record;
+`doc/specification/store-schemas/18-decision-records.adoc` § Report.

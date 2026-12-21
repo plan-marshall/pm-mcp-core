@@ -1,0 +1,60 @@
+= ADR 004: Quorum Availability Is Read per Declaration at Check Time
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+A quorum declaration lists one to three roles and a score (Model Work § Decision Declarations). The composition checks
+the listed roles against the effective role set (`workflow-model/003`), but a role artifact may change after the
+composition and before a question set is adjudicated: the role may become undefined, leave `read_only`, lose its
+qualification record, sit on a harness that is not yet eligible for workers, or have its start-failure guard hold. The
+adjudication checks the declarations of its set's kinds again at the time of the check (Model Work § The Adjudication,
+step Check) and escalates the set with the first reason that holds.
+
+== Decision
+
+`QuorumAvailability` in `workflow.decision` checks one decision declaration against the existing role, qualification and
+availability ports and returns a value:
+
+* validation first: a role that is undefined for a reason other than harness eligibility or enrolment, or is not
+  `read_only`, is `quorum_invalid`; two listed roles that name one model by `ModelIdentity` are `quorum_not_diverse`;
+* then availability: a role whose harness is not eligible or unknown, or whose start-failure guard holds, is
+  `role_unavailable`;
+* last qualification: a role without a valid qualification record for its qualification digest is `role_unqualified`.
+
+A role whose artifact fails only with `harness_not_eligible` or `harness_unknown` is unavailable, not invalid: it
+stays unavailable until the harness is eligible. `inspect` exposes the validation, availability and qualification stages
+apart, so `AdjudicationUnit` places the calibration gate's `calibration_failed` and `live_corrections` between
+validation and availability in the specification's check order. Every refusal names the declaration as the unit writes
+it and the offending role.
+
+`DeclarationBounds.checkQuorum` also enforces the role-name grammar of `RoleName`, so a role name outside the grammar
+is refused `declaration_invalid` beside the role-count and score bounds.
+
+== Alternatives Considered
+
+Checking availability only at composition was rejected: a role artifact or its harness can change before the question
+set is adjudicated, and the specification requires the declaration to be checked again at that point. Treating every
+undefined role as `quorum_invalid` was rejected: an eligible harness is an environmental condition, not an invalid
+artifact, and the specification singles out `harness_not_eligible` and `harness_unknown` as availability. Reusing
+`CompositionRefusal` as the value was rejected: the adjudication escalates a value on its set and never throws the
+composition exception.
+
+== Consequences
+
+`QuorumAvailabilityTest` covers the passing control and ask declaration, every refusal with its declaration named, the
+refusal order, and the model-identity table including router prefixes, variants, case, local tags and equal weights
+identities (`PM-WATCH-DISP-67`). `AdjudicationUnit` applies the stages in the specification's order; `PLAN-CL-38` supplies
+the calibration gate that sits between validation and availability.
+
+== Source
+
+`PLAN-CL-37` deliverable 1; `doc/specification/model-work/10-decision-quorum.adoc` § Decision Declarations, § The
+Adjudication; `doc/specification/state-catalogue/13-question-adjudication.adoc` § Unit `adjudicate.decisions`.

@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -82,8 +84,8 @@ class ConfinementSelfCheckTest {
         var home = FakePmExec.installSelfCheck(temp.resolve("home"));
         var launcherPath = new PmExecLauncher(home).launcher();
         Files.writeString(launcherPath, "#!/bin/sh\nsleep 10\n");
-        Files.setPosixFilePermissions(launcherPath, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
-        var runner = new ConfinementSelfCheck(new PmExecLauncher(home), java.time.Duration.ofMillis(150));
+        Files.setPosixFilePermissions(launcherPath, PosixFilePermissions.fromString("rwx------"));
+        var runner = new ConfinementSelfCheck(new PmExecLauncher(home), Duration.ofMillis(150));
         var run = temp.resolve("run");
         var started = System.nanoTime();
 
@@ -92,7 +94,7 @@ class ConfinementSelfCheckTest {
 
         assertAll("the self-check budget is enforced",
                 () -> assertTrue(refused.getMessage().contains("budget"), "the refusal names the budget"),
-                () -> assertTrue(java.time.Duration.ofNanos(System.nanoTime() - started).toMillis() < 5_000,
+                () -> assertTrue(Duration.ofNanos(System.nanoTime() - started).toMillis() < 5_000,
                         "the run ends within the configured budget"));
     }
 

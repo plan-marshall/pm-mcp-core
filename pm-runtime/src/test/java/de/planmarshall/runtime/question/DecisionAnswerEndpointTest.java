@@ -9,6 +9,10 @@
  */
 package de.planmarshall.runtime.question;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -18,7 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionLog;
@@ -57,9 +67,12 @@ import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.store.QuestionRecord.QuestionClass;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.question.AnswerOutcome.Reason;
 
 /**
@@ -68,6 +81,7 @@ import de.planmarshall.runtime.question.AnswerOutcome.Reason;
  * names and the envelopes are the contract of the store and of the specification.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Decision answer endpoint")
 class DecisionAnswerEndpointTest {
 
@@ -968,5 +982,95 @@ class DecisionAnswerEndpointTest {
                         "the entry decision blocks the entry"),
                 () -> assertFalse(decisions.stream().anyMatch(decision -> decision.structure().blocks()
                         == DecisionBlocks.PLAN), "no entry decision holds a plan"));
+    }
+
+    @Test
+    @DisplayName("an accepted answer reports decision.closed_elsewhere once per closing after the commit")
+    void acceptedAnswerReportsClosedElsewhereAfterCommit() {
+        DecisionStore.append(locks, plan, DecisionStore.asked(SET, SET, DecisionStore.LANE_PART),
+                DecisionStore.delivered(SET, 1));
+        ReportSink reports = createMock(ReportSink.class);
+        var reported = new AtomicBoolean();
+        expect(reports.report(ReportKind.DECISION_CLOSED_ELSEWHERE, ReportFrom.plan(DecisionStore.PROJECT, PLAN),
+                Map.of("question_id", SET, "scope_id", PLAN),
+                Map.of("question_id", SET, "channel", "cli", "scope_type", "plan"), null))
+                .andAnswer(() -> {
+                    reported.set(true);
+                    return null;
+                });
+        replay(reports);
+        var reporting = new DecisionAnswerEndpoint(base, DecisionStore.PROJECT, DecisionStore.CLOCK, reports);
+        var scope = reporting.resolve(PLAN).orElseThrow();
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = reporting.answer(scope, transaction, request(1, Map.of(SET, chosen("light"))));
+            assertAll("The report waits for the closing transaction",
+                    () -> assertTrue(outcome.accepted(), "the answer should be accepted"),
+                    () -> assertFalse(reported.get(), "no report is written before the commit"));
+            transaction.commit();
+        }
+
+        assertTrue(reported.get(), "the report is written once the transaction committed");
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a failing report is logged and the reports of the remaining answered questions still run")
+    void failingReportIsContainedPerQuestion() {
+        askTwoParts(true);
+        ReportSink reports = createMock(ReportSink.class);
+        expect(reports.report(ReportKind.DECISION_CLOSED_ELSEWHERE, ReportFrom.plan(DecisionStore.PROJECT, PLAN),
+                Map.of("question_id", SET, "scope_id", PLAN),
+                Map.of("question_id", SET, "channel", "cli", "scope_type", "plan"), null))
+                .andThrow(new UncheckedIOException(new IOException("the first report could not be written")));
+        expect(reports.report(ReportKind.DECISION_CLOSED_ELSEWHERE, ReportFrom.plan(DecisionStore.PROJECT, PLAN),
+                Map.of("question_id", SECOND, "scope_id", PLAN),
+                Map.of("question_id", SECOND, "channel", "cli", "scope_type", "plan"), null)).andReturn(null);
+        replay(reports);
+        var reporting = new DecisionAnswerEndpoint(base, DecisionStore.PROJECT, DecisionStore.CLOCK, reports);
+        var scope = reporting.resolve(PLAN).orElseThrow();
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = reporting.answer(scope, transaction,
+                    request(1, Map.of(SET, chosen("light"), SECOND, chosen("narrow"))));
+            assertTrue(outcome.accepted(), "the answer should be accepted");
+            transaction.commit();
+        }
+
+        assertAll("A failing report is contained",
+                () -> assertEquals(QuestionEvent.ANSWERED, log().read().current(SET).orElseThrow().event(),
+                        "the answer stays closed after the report failure"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.DECISION_CLOSING_REPORT_FAILED.resolveIdentifierString()));
+        verify(reports);
+    }
+
+    @Test
+    @DisplayName("a refused answer writes no decision.closed_elsewhere report")
+    void refusedAnswerWritesNoClosingReport() {
+        DecisionStore.append(locks, plan, DecisionStore.asked(SET, SET, DecisionStore.LANE_PART),
+                DecisionStore.delivered(SET, 1));
+        ReportSink reports = createMock(ReportSink.class);
+        replay(reports);
+        var reporting = new DecisionAnswerEndpoint(base, DecisionStore.PROJECT, DecisionStore.CLOCK, reports);
+        var scope = reporting.resolve(PLAN).orElseThrow();
+
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(plan.lockKey());
+            var transaction = ScopeTransaction.open(lock, plan, event -> {
+            }, DecisionStore.CLOCK);
+            var outcome = reporting.answer(scope, transaction, request(1, Map.of(SET, chosen("maybe"))));
+            assertFalse(outcome.accepted(), "an unknown option should be refused");
+            assertThrows(IllegalStateException.class, transaction::commit,
+                    "a refused answer stages no transaction target");
+        }
+
+        verify(reports);
     }
 }

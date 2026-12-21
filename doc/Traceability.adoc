@@ -2131,15 +2131,33 @@ their compiled bounds, the decision kinds one closed set shared by the parser an
 default except its declarations (`INV-ADJ-1`); and the vote as the support per option is derived from it — the role, the
 asker flag, the harness, the model, the queue task and its outcome, the chosen option, the confidence and the rationale
 of one vote, and the support of one option as the count, the roles and models, the confidence band and the dissent with
-its rationale, derived and never stored, together with the option keys the persisted part envelope holds. Not implemented
-yet: the recommendation of a question, the adjudication, the blind quorum, the calibration, the live corrections and the
-adjudication record): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/DecisionDeclaration.java[DecisionDeclaration],
+its rationale, derived and never stored, together with the option keys the persisted part envelope holds): link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/DecisionDeclaration.java[DecisionDeclaration],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SubWorkflowInvariants.java[SubWorkflowInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java[InvariantId],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionVote.java[DecisionVote],
 link:../pm-core/src/main/java/de/planmarshall/core/store/OptionSupport.java[OptionSupport],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionSupport.java[DecisionSupport]
+
+Implementation (`PLAN-CL-37`: the adjudication, its blind quorum and its record in `pm-workflow` and `pm-runtime` — the
+per-declaration availability and validation check `quorum_invalid`, `quorum_not_diverse`, `role_unavailable`,
+`role_unqualified`; the adjudication unit's check, one vote task per listed role other than the asking role, the
+declared vote-wait bound and the
+end on the last vote or the bound; the blind facts sorted by `branch_key` with no recommendation, confidence, score or
+other vote, the one `submit:vote` link and its refusals; the decision rule with `agreement`, `role_unavailable`,
+`disagreement` and `below_score`, a missing vote never counting as agreement; the decision-log record pair with the
+declaration digest and measured score and agreeing votes, the `quorum` amendment, the `answered_differently` and
+`reverted` corrections, the `adjudicate` lines, the `quorum` channel answers and the `decision.closed_elsewhere` report
+after the answer transaction; and the support per option in `OpenDecisions` derived from the votes logged in the
+decision log. Not built by this plan: the quorum calibration, its records and the live corrections (`PLAN-CL-38`), and
+the unit text, vote roles, routes and clients): link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumAvailability.java[QuorumAvailability],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationUnit.java[AdjudicationUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/BlindVoteInput.java[BlindVoteInput],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/VoteTask.java[VoteTask],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumRule.java[QuorumRule],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationRecord.java[AdjudicationRecord],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java[OpenDecisions],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint]
 
 Implementation (the decision unit's part in `pm-workflow`: the interpreting task's facts exclude the recommendation and
 the votes, and _none fits_ on a quorum's decision prepares the new revision the quorum votes on, the revision written as
@@ -2150,13 +2168,25 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/D
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest] (a vote wait below its bound refused with `INV-ADJ-1`),
 link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionSupportTest.java[DecisionSupportTest] (the count, the roles and models, the band and the dissent of fixture votes; a missing vote counts for no option),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/OwnWordsInterpretationTest.java[OwnWordsInterpretationTest] (the task facts exclude the recommendation),
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest] (the new revision of a quorum decision is written)
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/NoneFitsAndLaterTest.java[NoneFitsAndLaterTest] (the new revision of a quorum decision is written, and the record path consuming later leaves both logs unchanged),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumAvailabilityTest.java[QuorumAvailabilityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/AdjudicationUnitTest.java[AdjudicationUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/BlindVoteInputTest.java[BlindVoteInputTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/VoteTaskTest.java[VoteTaskTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumRuleTest.java[QuorumRuleTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/AdjudicationRecordTest.java[AdjudicationRecordTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java[OpenDecisionsTest] (the support per option from logged votes),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest] (the closing report after commit)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_declaration_bounds[Workflow Verification Developer Guide § Declaration Bounds],
 link:../pm-core/doc/developer/core-store.adoc#_the_decision_as_the_operator_meets_it[Scope Stores Developer Guide § The Decision as the Operator Meets It],
 link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
 link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-verify.adoc[ADR workflow-verify/020],
-link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001]
+link:../pm-workflow/doc/adr/workflow-decision/001-the-engine-logic-is-pinned-to-the-catalogue-state-ids.adoc[ADR workflow-decision/001],
+link:../pm-workflow/doc/adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR workflow-decision/004],
+link:../pm-workflow/doc/adr/workflow-decision/005-the-adjudication-runs-on-the-engine-with-a-declared-vote-wait.adoc[ADR workflow-decision/005],
+link:../pm-workflow/doc/adr/workflow-decision/006-blind-vote-facts-sort-options-and-one-vote-link.adoc[ADR workflow-decision/006],
+link:../pm-workflow/doc/adr/workflow-decision/007-the-adjudication-record-and-corrections-are-one-transaction.adoc[ADR workflow-decision/007]
 
 [#PM-WF-19]
 === PM-WF-19: Uniform Decision Log &amp; Corpus Export
@@ -2213,6 +2243,30 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decision_log_a
 link:../pm-core/doc/adr/core-store/126-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/126],
 link:../pm-core/doc/adr/core-store/127-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/127],
 link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007]
+
+Implementation (`PLAN-CL-37`: the `question.adjudicate` records written in the deciding transaction — one decided record
+per question of the set with its outcome `agreement` or escalation reason, the declaration applied with its source and
+the quorum declaration digest, measured declared score and agreeing votes, every vote with its role, harness, model,
+task identity, outcome, option, confidence and rationale, the `corrected` lines of cause `answered_differently` and
+`reverted`, the `adjudicated` lines, the `quorum` amendment and the `quorum` channel answers; the escalated decision's
+support per option in `OpenDecisions` derived from the logged votes through `DecisionSupport.derive`; and the
+`decision.closed_elsewhere` report after the answer transaction committed through `ReportSink` and the new
+`ScopeTransaction.afterCommit`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationRecord.java[AdjudicationRecord],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/OpenDecisions.java[OpenDecisions],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ScopeTransaction.java[ScopeTransaction]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/AdjudicationRecordTest.java[AdjudicationRecordTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/OpenDecisionsTest.java[OpenDecisionsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ScopeTransactionTest.java[ScopeTransactionTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-runtime/doc/developer/runtime-question.adoc[Question Side of the Operator Decisions Developer Guide],
+link:../pm-workflow/doc/adr/workflow-decision/007-the-adjudication-record-and-corrections-are-one-transaction.adoc[ADR workflow-decision/007],
+link:../pm-runtime/doc/adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR runtime-question/006],
+link:../pm-runtime/doc/adr/runtime-question/008-the-closing-report-runs-after-the-committing-transaction.adoc[ADR runtime-question/008]
 
 [#PM-WF-20]
 === PM-WF-20: Waiting for the Operator
@@ -6684,7 +6738,26 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.jav
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleComposition.java[RoleComposition],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelIdentity.java[ModelIdentity]
 
+Implementation (`PLAN-CL-37`: the per-declaration availability and validation check of a quorum — a listed role that is
+undefined for a reason other than harness eligibility or enrolment or is not `read_only` as `quorum_invalid`, two listed
+roles of one model by model identity as `quorum_not_diverse`, a role on a harness that is not eligible or unknown or
+whose start-failure guard holds as `role_unavailable`, a role without a valid qualification record for its qualification
+digest as `role_unqualified`; the role-name grammar of a quorum declaration in the compiled bounds; and the
+`adjudicate.decisions` unit's check, vote plans, declared vote-wait bound, blind vote facts and record):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumAvailability.java[QuorumAvailability],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationUnit.java[AdjudicationUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/BlindVoteInput.java[BlindVoteInput],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/VoteTask.java[VoteTask],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumRule.java[QuorumRule],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationRecord.java[AdjudicationRecord]
+
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/RoleArtifactValidatorTest.java[RoleArtifactValidatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumAvailabilityTest.java[QuorumAvailabilityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/AdjudicationUnitTest.java[AdjudicationUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/BlindVoteInputTest.java[BlindVoteInputTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/VoteTaskTest.java[VoteTaskTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumRuleTest.java[QuorumRuleTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/AdjudicationRecordTest.java[AdjudicationRecordTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/RoleSetLoaderTest.java[RoleSetLoaderTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/ShippedRolesTest.java[ShippedRolesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/role/RoleValidationTableTest.java[RoleValidationTableTest],
@@ -6699,7 +6772,8 @@ link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Devel
 link:../pm-core/doc/adr/core-role/001-role-sets-and-the-effective-configuration.adoc[ADR core-role/001],
 link:../pm-core/doc/adr/core-role/002-two-digests-over-the-effective-values.adoc[ADR core-role/002],
 link:../pm-workflow/doc/adr/workflow-model/001-model-caller-and-classes-at-use.adoc[ADR workflow-model/001],
-link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003]
+link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003],
+link:../pm-workflow/doc/adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR workflow-decision/004]
 
 Implementation (the writers and the proposal the model caller reads): the machine's and a project's
 `model-catalogue.json` and `role-assignments.json` written under their locks with the revision rule,

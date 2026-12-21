@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,9 +26,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.DecisionBlocks;
+import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.OptionSupport.Dissent;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.runtime.lock.FileLockManager;
@@ -188,5 +191,69 @@ class OpenDecisionsTest {
 
         assertEquals(DecisionBlocks.TASK, decisions.getFirst().structure().blocks(),
                 "a waiting asking task should block the task");
+    }
+
+    @Test
+    @DisplayName("the delivered support per option is derived from the votes logged in the decision log")
+    void derivesSupportFromLoggedVotes() {
+        var scope = plan(PLAN);
+        askAndDeliver(scope);
+        var firstModel = "model-" + Generators.letterStrings(3, 12).next();
+        var secondModel = "model-" + Generators.letterStrings(3, 12).next();
+        var firstRationale = Generators.letterStrings(10, 40).next();
+        var secondRationale = Generators.letterStrings(10, 40).next();
+        DecisionStore.appendAdjudication(locks, scope, SET, List.of(
+                        DecisionVote.builder().role("quorum-a").asker(false).harness("opencode").model(firstModel)
+                                .queueTaskId("qt-0000000000000001").taskOutcome(DecisionVote.Outcome.SUBMITTED)
+                                .branchKey("light").confidence(95).rationale(firstRationale).build(),
+                        DecisionVote.builder().role("quorum-b").asker(false).harness("opencode").model(secondModel)
+                                .queueTaskId("qt-0000000000000002").taskOutcome(DecisionVote.Outcome.SUBMITTED)
+                                .branchKey("deep").confidence(90).rationale(secondRationale).build()),
+                "disagreement");
+
+        var decisions = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet());
+        var support = decisions.getFirst().structure().parts().getFirst().support();
+        var light = support.getFirst();
+        var deep = support.get(1);
+
+        assertAll("The votes of the decision log give each option its support",
+                () -> assertEquals("light", light.branchKey(), "the first option keeps the part's order"),
+                () -> assertEquals(1, light.votes(), "one vote chose light"),
+                () -> assertEquals(List.of("quorum-a"), light.roles(), "the voting role is named"),
+                () -> assertEquals(List.of(firstModel), light.models(), "the voting model is named"),
+                () -> assertEquals(95, light.lowestConfidence(), "the confidence band starts at the vote"),
+                () -> assertEquals(95, light.highestConfidence(), "the confidence band ends at the vote"),
+                () -> assertEquals(List.of("quorum-b"),
+                        light.dissent().stream().map(Dissent::role).toList(),
+                        "the other role is the dissent"),
+                () -> assertEquals("deep", light.dissent().getFirst().branchKey(),
+                        "the dissent names the option it chose"),
+                () -> assertEquals(1, deep.votes(), "one vote chose the deep option"));
+    }
+
+    @Test
+    @DisplayName("a later adjudication without votes clears the support an earlier quorum vote showed")
+    void latestAdjudicationWithoutVotesClearsSupport() {
+        var scope = plan(PLAN);
+        askAndDeliver(scope);
+        DecisionStore.appendAdjudication(locks, scope, SET, List.of(
+                        DecisionVote.builder().role("quorum-a").asker(false).harness("opencode")
+                                .model(Generators.letterStrings(5, 20).next())
+                                .queueTaskId("qt-0000000000000001").taskOutcome(DecisionVote.Outcome.SUBMITTED)
+                                .branchKey("light").confidence(95)
+                                .rationale(Generators.letterStrings(10, 40).next()).build()),
+                "disagreement");
+        DecisionStore.appendCheckAdjudication(locks, scope, SET, "role_unavailable");
+
+        var support = new OpenDecisions(base, DecisionStore.PROJECT).list(DecisionStore.quiet())
+                .getFirst().structure().parts().getFirst().support();
+
+        assertAll("A newer record without votes clears the old support",
+                () -> assertTrue(support.stream().allMatch(option -> option.votes() == 0),
+                        "no current option carries an earlier vote"),
+                () -> assertTrue(support.stream().allMatch(option -> option.roles().isEmpty()),
+                        "no current option names an earlier voting role"),
+                () -> assertTrue(support.stream().allMatch(option -> option.dissent().isEmpty()),
+                        "no current option shows earlier dissent"));
     }
 }

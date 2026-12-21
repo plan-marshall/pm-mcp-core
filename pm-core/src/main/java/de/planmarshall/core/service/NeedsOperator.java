@@ -12,6 +12,7 @@ package de.planmarshall.core.service;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,7 +144,7 @@ public final class NeedsOperator {
         var firstAddresses = new EnumMap<NeedsOperatorSource.Kind, String>(NeedsOperatorSource.Kind.class);
         var countsByAddress = new EnumMap<NeedsOperatorSource.Kind, Map<String, Long>>(
                 NeedsOperatorSource.Kind.class);
-        var unavailable = java.util.EnumSet.noneOf(NeedsOperatorSource.Kind.class);
+        var unavailable = EnumSet.noneOf(NeedsOperatorSource.Kind.class);
         for (var source : sources) {
             Objects.requireNonNull(source, "sources[]");
             var contributions = contributionsOf(source);
@@ -164,7 +165,7 @@ public final class NeedsOperator {
         return new Summary(entries, List.copyOf(unavailable));
     }
 
-    private static void addUnavailable(java.util.EnumSet<NeedsOperatorSource.Kind> unavailable,
+    private static void addUnavailable(EnumSet<NeedsOperatorSource.Kind> unavailable,
             List<NeedsOperatorSource.Kind> ownedKinds, @Nullable ScopeType scope) {
         Objects.requireNonNull(ownedKinds, "ownedKinds");
         for (var kind : ownedKinds) {
