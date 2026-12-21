@@ -17,6 +17,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
+
+import lombok.Builder;
+
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.CompletionReview;
@@ -25,7 +28,6 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
-import lombok.Builder;
 
 /**
  * Whether an epic is through and what the epic's mode does then (Model Work § Epic Workflow, _Next work_): every row is

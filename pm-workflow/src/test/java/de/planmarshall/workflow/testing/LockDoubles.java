@@ -14,9 +14,11 @@ import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.LockKey;
-import lombok.experimental.UtilityClass;
 
 /**
  * The EasyMock doubles of the lock seam (ADR 026: a factory that returns an EasyMock mock is not a hand-written double).

@@ -15,8 +15,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import de.planmarshall.core.role.RoleClass;
+
 import lombok.Builder;
+
+import de.planmarshall.core.role.RoleClass;
 
 /**
  * One role a composed unit names, with the classes its use admits (PM-WORK-1, Composition Check).

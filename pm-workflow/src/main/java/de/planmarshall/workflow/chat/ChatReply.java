@@ -17,6 +17,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.TurnId;
@@ -28,7 +31,6 @@ import de.planmarshall.core.spi.ChatReplyStopPort.StopRequest;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.ChatTurn;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The role's reply written into its turn while the {@code chat.reply} job runs (State Catalogue § The Reply as It Is

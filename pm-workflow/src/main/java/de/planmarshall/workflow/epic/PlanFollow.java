@@ -11,9 +11,11 @@ package de.planmarshall.workflow.epic;
 
 import java.time.Instant;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The seam through which the plan acts tell the epic of an operator act or outcome (Model Work § The Epic Is Told).

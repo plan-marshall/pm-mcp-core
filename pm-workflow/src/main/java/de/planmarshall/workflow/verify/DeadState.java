@@ -14,8 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import de.planmarshall.workflow.ast.SourceLocation;
+
 import lombok.Builder;
+
+import de.planmarshall.workflow.ast.SourceLocation;
 
 /**
  * A non-terminal state that {@link TransitionFuzzer} reached and that has no exit under the drawn assignment of the

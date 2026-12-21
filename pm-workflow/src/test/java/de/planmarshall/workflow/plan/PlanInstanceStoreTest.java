@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -59,7 +60,6 @@ import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.InvariantFixtures;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The store of the plan instance (PM-IMPL-5, PM-WF-1): in a temporary machine store, every version file is written

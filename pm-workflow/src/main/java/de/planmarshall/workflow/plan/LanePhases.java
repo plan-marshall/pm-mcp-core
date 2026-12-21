@@ -12,9 +12,11 @@ package de.planmarshall.workflow.plan;
 import java.util.Arrays;
 import java.util.List;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
-import lombok.experimental.UtilityClass;
 
 /**
  * The plan unit's choice of phases, per lane (PM-IMPL-5, PM-WF-16): a lane is the plan unit's choice of the phases it
