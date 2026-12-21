@@ -141,8 +141,10 @@ class PlanCountersTest {
                         .attempt(RetryCounters.RetryRule.SYNC_FAILED, "s")
                         .attempt(RetryCounters.RetryRule.CONDITION_BUDGET, "c"))
                 .policyCounters(Map.of(
-                        "ci-failure", WorkflowStatus.PolicyCounter.builder().retryUsed(1).fixUsed(2).build(),
-                        "analysis", WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).build()))
+                        "ci-failure", WorkflowStatus.PolicyCounter.builder().retryUsed(1).fixUsed(2).rounds(List.of())
+                                .build(),
+                        "analysis", WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).rounds(List.of())
+                                .build()))
                 .outlineLoopBacks(1)
                 .watchRestarts(2)
                 .waiverRequests(List.of())

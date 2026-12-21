@@ -254,9 +254,10 @@ class WorkflowStatusBuilderContractTest {
     @Test
     @DisplayName("the builder builds the constructor's policy counter")
     void builderBuildsPolicyCounter() {
-        var canonical = new PolicyCounter(1, 2, null, null);
+        var canonical = new PolicyCounter(1, 2, null, null, List.of());
 
         var built = PolicyCounter.builder().retryUsed(canonical.retryUsed()).fixUsed(canonical.fixUsed())
+                .rounds(canonical.rounds())
                 .renewedFrom(canonical.renewedFrom()).lastRetry(canonical.lastRetry()).build();
 
         assertEquals(canonical, built, "the builder builds the constructor's value");

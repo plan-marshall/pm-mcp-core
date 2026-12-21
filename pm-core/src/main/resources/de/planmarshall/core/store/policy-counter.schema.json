@@ -18,6 +18,20 @@
         "reason": { "type": "string", "enum": ["flaky", "infra", "timeout"] },
         "fingerprints": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
       }
+    },
+    "rounds": {
+      "type": "array",
+      "description": "The per-round records of the charged fixes, append-only and kept across a renewal (renewed_from); one record per charged fix, carrying the round (the fix_used value the fix charged), the ids of the findings the round's fix task carried, and the fix commit where it exists.",
+      "items": {
+        "type": "object",
+        "required": ["round", "findings", "fix_commit"],
+        "additionalProperties": false,
+        "properties": {
+          "round": { "type": "integer", "minimum": 1 },
+          "findings": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "fix_commit": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" }
+        }
+      }
     }
   }
 }
