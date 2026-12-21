@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
@@ -473,7 +474,7 @@ class AsciidocLinkCheckerTest {
     class Conformance {
 
         @Test
-        @DisplayName("keeps the nested records' nullable members and no Optional component")
+        @DisplayName("keeps every nested record's declared nullable members and no Optional component")
         void internalRecordsCarryNullableMembers() {
             var records = Arrays.stream(AsciidocLinkChecker.class.getDeclaredClasses())
                     .filter(Class::isRecord)
@@ -485,40 +486,31 @@ class AsciidocLinkCheckerTest {
             var nullableComponents = components.stream()
                     .filter(Conformance::isNullable)
                     .toList();
+            // Exact set of nullable components across all nested records; removing @Nullable from any one
+            // (including Resolution.failure, which the former componentNamed pin missed) fails this test.
+            var expectedNullable = Set.of(
+                    "AnchorLookup.failure", // absent when the anchor target was read cleanly
+                    "MacroScan.macro", // absent when scanning found no inline macro at this colon
+                    "MacroStep.target", // absent when the candidate prefix is no valid macro target
+                    "Resolution.failure", // absent unless canonicalization failed with an I/O reason
+                    "Resolution.path", // absent when confinement rejected the target
+                    "Resolution.reason"); // absent when confinement succeeded
+            var actualNullable = nullableComponents.stream()
+                    .map(component -> component.getDeclaringRecord().getSimpleName() + "." + component.getName())
+                    .collect(Collectors.toSet());
 
             assertAll("The internal record components",
                     () -> assertFalse(records.isEmpty(), "The checker declares nested record types"),
                     () -> assertFalse(components.isEmpty(), "The checker declares record components"),
                     () -> assertTrue(components.stream().noneMatch(component -> component.getType() == Optional.class),
                             "No record component is an Optional"),
-                    () -> assertFalse(nullableComponents.isEmpty(), "The nested records declare nullable members"),
-                    () -> assertTrue(nullableComponents.stream().noneMatch(
-                                    component -> component.getType() == Optional.class),
-                            "Every nullable member avoids Optional returns"),
+                    () -> assertEquals(expectedNullable, actualNullable,
+                            "Every nested record nullable member matches the contract"),
                     () -> assertTrue(nullableComponents.stream().noneMatch(
                                     component -> component.getType().isPrimitive()),
                             "Every nullable member is a reference type"),
                     () -> assertTrue(nullableComponents.stream().allMatch(Conformance::accessorIsNullable),
-                            "Every nullable member marks its accessor"),
-                    () -> assertEquals(Path.class, componentNamed(components, "path").getType(),
-                            "The resolution path is a Path, not an Optional"),
-                    () -> assertEquals(String.class, componentNamed(components, "failure").getType(),
-                            "The anchor failure is a String"),
-                    () -> assertTrue(isNullable(componentNamed(components, "path")),
-                            "The resolution path component carries @Nullable"),
-                    () -> assertTrue(isNullable(componentNamed(components, "reason")),
-                            "The resolution reason component carries @Nullable"),
-                    () -> assertTrue(isNullable(componentNamed(components, "failure")),
-                            "The failure component carries @Nullable"),
-                    () -> assertTrue(isNullable(componentNamed(components, "macro")),
-                            "The inline macro component carries @Nullable"),
-                    () -> assertTrue(isNullable(componentNamed(components, "target")),
-                            "The macro step target carries @Nullable"));
-        }
-
-        private static RecordComponent componentNamed(List<RecordComponent> components, String name) {
-            return components.stream().filter(component -> name.equals(component.getName())).findFirst()
-                    .orElseThrow();
+                            "Every nullable member marks its accessor"));
         }
 
         private static boolean isNullable(RecordComponent component) {
@@ -1010,7 +1002,7 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
-        @DisplayName("classifies a target of tens of thousands of components in linear time")
+        @DisplayName("finishes an over-long target path end-to-end (probe count verified in PathConfinementTest)")
         void longTargetPathIsClassifiedLinearly(@TempDir Path root) throws Exception {
             Files.createDirectories(root);
             var huge = "a/".repeat(50_000) + "x";

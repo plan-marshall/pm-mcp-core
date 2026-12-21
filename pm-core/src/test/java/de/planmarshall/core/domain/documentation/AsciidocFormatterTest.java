@@ -687,6 +687,37 @@ class AsciidocFormatterTest {
         }
 
         @Test
+        @DisplayName("splits cells accurately when KMP separator matching needs failure-link backoff")
+        void kmpTableSeparatorBackoffMatchesAccurately() {
+            // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
+            var singleBackoff = "[cols=\"d,a\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n";
+            var backoffThenSecond = "[cols=\"d,a\"]\n[separator=\"aab\"]\n|===\naaabfirst aabsecond\n"
+                    + "paragraph\n* item\n|===\n";
+            var threeMatches = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n";
+            var twoMatchesControl = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaab\n"
+                    + "paragraph\n* item\n|===\n";
+
+            var singleResult = AsciidocFormatter.format(singleBackoff, "kmp-single.adoc");
+            var secondResult = AsciidocFormatter.format(backoffThenSecond, "kmp-second.adoc");
+            var threeResult = AsciidocFormatter.format(threeMatches, "kmp-three.adoc");
+            var twoResult = AsciidocFormatter.format(twoMatchesControl, "kmp-two-control.adoc");
+
+            assertAll("The KMP positive-match backoff and multi-match cases",
+                    () -> assertTrue(findingsWithRule(singleResult.findings(), "format.blank-line").isEmpty(),
+                            "One backoff match selects column d with no blank line"),
+                    () -> assertEquals(1, findingsWithRule(secondResult.findings(), "format.blank-line").size(),
+                            "Two matches with backoff select column a"),
+                    () -> assertTrue(secondResult.text().contains("paragraph\n\n* item"),
+                            "The second match lands in the AsciiDoc column"),
+                    () -> assertEquals(1, findingsWithRule(threeResult.findings(), "format.blank-line").size(),
+                            "Three matches on one line select column a"),
+                    () -> assertTrue(threeResult.text().contains("paragraph\n\n* item"),
+                            "The third match inserts the AsciiDoc blank line"),
+                    () -> assertTrue(findingsWithRule(twoResult.findings(), "format.blank-line").isEmpty(),
+                            "Two-match control stays in default column d"));
+        }
+
+        @Test
         @DisplayName("bounds many small tables sharing one document work budget")
         void manySmallTablesShareDocumentWorkBudget() {
             var table = "|===\n1000000*|x\n|===\n";
