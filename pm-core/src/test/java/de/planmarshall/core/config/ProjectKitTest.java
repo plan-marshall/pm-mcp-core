@@ -157,7 +157,8 @@ class ProjectKitTest {
                 Arguments.of("replacement-not-id.json", true),
                 Arguments.of("unknown-member.json", true),
                 Arguments.of("replacement-unknown.json", false),
-                Arguments.of("server-not-switched-on.json", false));
+                Arguments.of("server-not-switched-on.json", false),
+                Arguments.of("switched-off-and-replaced.json", false));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -193,5 +194,20 @@ class ProjectKitTest {
 
         assertThrows(IllegalArgumentException.class, () -> ProjectKit.from(node),
                 "an undeclared member should be refused by the typed reader");
+    }
+
+    @Test
+    @DisplayName("an unknown kit member is reported as unknown_config_key at its pointer")
+    void unknownKitMemberReportedAtPointer() {
+        var reading = ConfigFileReader.read(ConfigFileReader.Kind.LOCAL_CONFIG,
+                localConfig("{\"items\":[],\"mystery\":true}"));
+
+        assertAll("the unknown kit member",
+                () -> assertEquals(ConfigFileReader.Status.INVALID, reading.status(),
+                        "an unknown kit member should invalidate the file"),
+                () -> assertEquals(ConfigFinding.Code.UNKNOWN_CONFIG_KEY, reading.findings().getFirst().code(),
+                        "the finding should be unknown_config_key"),
+                () -> assertEquals("/kit/mystery", reading.findings().getFirst().pointer(),
+                        "the finding should name the member's pointer"));
     }
 }

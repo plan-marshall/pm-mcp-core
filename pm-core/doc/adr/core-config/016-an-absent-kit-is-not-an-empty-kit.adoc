@@ -57,7 +57,7 @@ by effective key; no typed value carried the whitelist.
 == Consequences
 
 * `ProjectKitTest` covers the typed read, the absent `Optional.empty()` against the present empty whitelist, a valid
-  document against the schema, and one refusing fixture per rule under
+  document against the schema, and a refusing fixture for each schema and cross-member rule under
   `pm-core/src/test/resources/de/planmarshall/core/config/kit/`.
 * `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR.
 * `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist function

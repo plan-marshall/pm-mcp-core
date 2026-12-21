@@ -32,9 +32,10 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 /**
  * {@link MachineConfigurationCodec} keeps parity with the schema of Store Schemas § Machine Configuration Store: a
  * document the codec creates carries exactly the members the schema requires, in schema order, its provider keys and
- * variant values are the schema's closed lists, and its two defaults and its format version are the schema's. The codec
- * owns {@code providers}, {@code sources.documents_mode} and {@code cleanup} and copies every other member through, so
- * the parity is stated over the document it creates, not over the members the owner may add. The schema is the file
+ * variant values are the schema's closed lists, and its defaults and its format version are the schema's. The codec
+ * owns {@code providers}, {@code sources.documents_mode}, {@code cleanup}, {@code plan_defaults}, {@code transcribe}
+ * and {@code ecosystems} and copies every other member through, so the parity is stated over the document it creates,
+ * not over the members the owner may add. The schema is the file
  * {@code machine-config.schema.json} beside the codec in
  * {@code pm-runtime/src/main/resources/de/planmarshall/runtime/config/}, read from the class path through
  * {@link SchemaResource}.
@@ -112,6 +113,12 @@ class MachineConfigurationSchemaParityTest {
                         "the optional ecosystems member is no required one"));
     }
 
+    /**
+     * The schema closes the document with {@code additionalProperties: false} and carries no member the section does
+     * not name. This module's test scope carries no JSON-schema validator (CLAUDE.md forbids adding the dependency), so
+     * the refusal of an undeclared key is asserted structurally here; the codec's acceptance of one is the named
+     * deviation below.
+     */
     @Test
     @DisplayName("the closed schema carries ecosystems and an unnamed key stays outside it")
     void undeclaredKeyIsNotACarriedMember() {

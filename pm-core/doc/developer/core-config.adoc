@@ -203,7 +203,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-EXT-6[PM-EXT-6]_
 
 `EffectiveConfigKeys` is the compiled table of the keys the effective configuration resolves
 (link:{spec}/store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas § Effective Configuration
-and Sources]). It holds 102 keys: 18 of `project.json`, 20 of `workflow.json` and 64 of `local-config.json`. Each is an
+and Sources]). It holds 109 keys: 18 of `project.json`, 20 of `workflow.json` and 71 of `local-config.json`. Each is an
 `EffectiveConfigKey` — the key, its `ConfigValueDomain` and whether the configuration compiles a default for it.
 
 *The grammar.* An effective key is `stem "." segment {"." segment}`. The stems are `project`, `workflow` and

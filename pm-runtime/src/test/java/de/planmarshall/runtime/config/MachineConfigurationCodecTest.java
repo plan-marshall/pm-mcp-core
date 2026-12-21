@@ -283,13 +283,14 @@ class MachineConfigurationCodecTest {
         var omitted = MachineConfigurationCodec.read(file, omittedBytes);
 
         assertAll(
-                () -> assertEquals(Set.of("general"), empty.ecosystems(), "an empty array reads general alone"),
+                () -> assertEquals(Set.of("general"), empty.ecosystems(),
+                        "an empty write reads back as general alone"),
                 () -> assertEquals(Set.of("general", other), omitted.ecosystems(),
                         "a write omitting general stores it"),
                 () -> assertEquals(absent.ecosystems(), empty.ecosystems(),
                         "absent and empty read as the same set"),
                 () -> assertTrue(new String(emptyBytes, UTF_8).contains("\"ecosystems\":[\"general\"]"),
-                        "the empty array is stored as general"));
+                        "the empty write is stored as general"));
     }
 
     @Test
@@ -332,6 +333,10 @@ class MachineConfigurationCodecTest {
         var written = writeRefused(document);
 
         assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "an invalid ecosystem entry is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, written.outcome(),
+                        "a write refuses the invalid entry as unreadable"),
                 () -> assertTrue(read.getMessage().contains("'ecosystems' entry is no ecosystem id"),
                         "the refusal names the entry grammar"),
                 () -> assertTrue(written.getMessage().contains("'ecosystems' entry is no ecosystem id"),
@@ -347,6 +352,10 @@ class MachineConfigurationCodecTest {
         var written = writeRefused(document);
 
         assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "a duplicate ecosystem entry is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, written.outcome(),
+                        "a write refuses the duplicate as unreadable"),
                 () -> assertTrue(read.getMessage().contains("'ecosystems' lists 'general' more than once"),
                         "the read refusal names the duplicate"),
                 () -> assertTrue(written.getMessage().contains("'ecosystems' lists 'general' more than once"),

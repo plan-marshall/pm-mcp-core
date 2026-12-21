@@ -26,9 +26,11 @@ import de.planmarshall.core.profile.JsonNode;
  * Configuration; Kits Specification § The Levels): the ids of the registry items the project switched on, per server
  * the tools it allows, the shipped items it switched off and the replacement of each shipped item it replaced.
  * <p>
- * The value is built from a closed {@code kit} object only: an undeclared member, an item id or tool name outside its
- * grammar, a duplicate id, a placeholder that names no item and a server entry for an item that is not switched on
- * are refused. An absent {@code kit} is not an empty whitelist: the first is answered by {@code Optional.empty()} from
+ * {@link #from(JsonNode)} reads a closed {@code kit} object: an undeclared member, an item id or tool name outside
+ * its grammar, a duplicate id, a replacement that names no switched-on item, a server entry for an item that is not
+ * switched on and an item both switched off and replaced are refused. The canonical constructor copies the given
+ * collections without applying those document rules; {@code from} is the validating entry point. An absent
+ * {@code kit} is not an empty whitelist: the first is answered by {@code Optional.empty()} from
  * {@link ConfigFileReader#projectKit(ConfigFileReader.Reading)} and means the default of the onboarding's proposal,
  * while a present {@code kit} with an empty {@code items} list is the operator's choice of no item.
  * <p>
@@ -96,13 +98,35 @@ Map<String, String> replacements) {
      *                                  breaks a grammar, uniqueness, membership or replacement rule
      */
     public static ProjectKit from(JsonNode node) {
+        return read(node, false);
+    }
+
+    /**
+     * @param node a parsed {@code kit} value
+     * @return whether the known members of the node satisfy the typed value's rules; an undeclared member is left to
+     *         the configuration reader's key table, which reports it at its own pointer
+     * @throws NullPointerException if the node is {@code null}
+     */
+    static boolean admits(JsonNode node) {
+        Objects.requireNonNull(node, "node");
+        try {
+            read(node, true);
+            return true;
+        } catch (IllegalArgumentException _) {
+            return false;
+        }
+    }
+
+    private static ProjectKit read(JsonNode node, boolean unknownMembersAllowed) {
         Objects.requireNonNull(node, "node");
         if (!node.isObject()) {
             throw new IllegalArgumentException("'kit' must be an object");
         }
-        for (var member : node.members().keySet()) {
-            if (!MEMBERS.contains(member)) {
-                throw new IllegalArgumentException("'kit' carries no member '%s'".formatted(member));
+        if (!unknownMembersAllowed) {
+            for (var member : node.members().keySet()) {
+                if (!MEMBERS.contains(member)) {
+                    throw new IllegalArgumentException("'kit' carries no member '%s'".formatted(member));
+                }
             }
         }
         var items = strings(node.member(MEMBER_ITEMS).orElse(null), MEMBER_ITEMS, "kit item id");
@@ -110,21 +134,6 @@ Map<String, String> replacements) {
                 "kit item id");
         return new ProjectKit(items, tools(node.member(MEMBER_TOOLS).orElse(null), items), switchedOff,
                 replacements(node.member(MEMBER_REPLACEMENTS).orElse(null), items, switchedOff));
-    }
-
-    /**
-     * @param node a parsed {@code kit} value
-     * @return whether {@link #from(JsonNode)} accepts the node
-     * @throws NullPointerException if the node is {@code null}
-     */
-    static boolean admits(JsonNode node) {
-        Objects.requireNonNull(node, "node");
-        try {
-            from(node);
-            return true;
-        } catch (IllegalArgumentException _) {
-            return false;
-        }
     }
 
     private static Set<String> strings(@Nullable JsonNode node, String member, String what) {
