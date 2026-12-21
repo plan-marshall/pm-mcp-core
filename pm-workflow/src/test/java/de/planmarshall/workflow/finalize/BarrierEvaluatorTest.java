@@ -242,8 +242,8 @@ class BarrierEvaluatorTest {
             assertAll("Operator double star",
                     () -> assertEquals(Kind.PASS_HAND_BACK, outcome.kind(), "the barrier should hand back"),
                     () -> assertEquals(List.of(
-                            new BarrierOutcome.OperatorPathMatch(direct, "src/**/Writer.java"),
-                            new BarrierOutcome.OperatorPathMatch(nested, "src/**/Writer.java")),
+                                    new BarrierOutcome.OperatorPathMatch(direct, "src/**/Writer.java"),
+                                    new BarrierOutcome.OperatorPathMatch(nested, "src/**/Writer.java")),
                             outcome.operatorPathsMatched(), "both the direct and the nested child match"));
         }
 

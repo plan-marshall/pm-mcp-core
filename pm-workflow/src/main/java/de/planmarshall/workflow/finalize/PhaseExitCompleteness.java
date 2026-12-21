@@ -25,6 +25,7 @@ import java.util.function.Supplier;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.CommitIdFormat;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.AnchorRefused;
@@ -272,7 +273,7 @@ public final class PhaseExitCompleteness {
         var completed = completeFiring(stepRecord, outcome, null);
         if (outcome == Firing.Outcome.SKIPPED && step.headDependent()) {
             var derived = serverHead.get();
-            if (de.planmarshall.core.store.CommitIdFormat.isValid(derived)) {
+            if (CommitIdFormat.isValid(derived)) {
                 completed = withHead(completed, derived);
             }
         }

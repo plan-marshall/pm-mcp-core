@@ -12,6 +12,9 @@ package de.planmarshall.workflow.finalize;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+
+
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -104,7 +107,7 @@ public class CiWaitObservation {
      * @param stallDeadline  the instant the stall deadline is reached
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record MergeQueueWait(boolean timedOut, String targetState, Instant lastProgressAt,
     Instant stallDeadline) {
 

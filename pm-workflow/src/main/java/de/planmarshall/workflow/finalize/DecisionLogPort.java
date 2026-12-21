@@ -10,6 +10,9 @@
 package de.planmarshall.workflow.finalize;
 
 import java.util.Objects;
+
+
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,7 +35,7 @@ public interface DecisionLogPort {
      * @param mainSha       the base head stamped as {@code main_sha}; {@code null} when not read
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     record BaseRetarget(String planId, String oldBaseBranch, String newBaseBranch, @Nullable String mainSha) {
 
         /**

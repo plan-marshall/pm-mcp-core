@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.AwaitedEvent;
@@ -174,7 +175,7 @@ public final class GitBranchSyncStatePrimitive
      *                          head branch); only consulted when the remote branch is absent
      * @since 0.1
      */
-    @lombok.Builder
+    @Builder
     public record Params(Path root, String remote, String branchName, @Nullable String branchPushedAtSha,
     boolean landedEvidence) {
 
