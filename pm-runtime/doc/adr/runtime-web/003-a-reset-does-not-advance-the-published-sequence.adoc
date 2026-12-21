@@ -1,0 +1,60 @@
+= ADR 003: A Reset Does Not Advance the Published Sequence
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The runtime streams events per scope with one envelope and the resume rule of Runtime Model
+`01-processes-and-transport.adoc` § Events per Scope: a client reconnects with `Last-Event-ID` and receives the events
+after it that the runtime still holds, otherwise one `reset` event that tells it to read the scope's resources again.
+`ScopeEventStream` keeps the last 1000 events per stream and encodes ids as `{runtimeId}:{seq}`.
+
+At the head before PLAN-CL-99, `ScopeEventStream.resetEvent` did `lastResetSeq = ++lastSeq`, so answering a resume
+with `reset` consumed a sequence number that published events would otherwise receive. Two events published around a
+resume therefore carried 1 and 3 instead of consecutive sequence numbers, and a resume from the reset id relied on a
+sequence that no published event ever carried.
+
+== Decision
+
+* Published events and the `stream.closed` event take increasing sequence numbers from 1 through the stream's single
+  published sequence.
+* A `reset` event never increments that sequence: it carries the last published sequence (0 before the first published
+  event), so two events published around a `resume()` carry consecutive sequence numbers. Ids remain
+  `{runtimeId}:{seq}`, and `ScopeEvent` accepts the sequence 0 for a reset before the first published event.
+* Resuming from the latest reset id returns the events after the published sequence the reset carried, or one reset
+  when those events are no longer held.
+* `ScopeEventStream` is thread-safe through synchronized `publish`, `resume` and `close`; a closed stream appends its
+  `stream.closed` event, rejects a close reason outside the injected catalogue and refuses a further publish with an
+  `IllegalStateException`. `runtime-web.adoc` and the class Javadoc state these rules.
+
+== Alternatives Considered
+
+1. *Give resets their own counter in a separate id namespace.* Rejected: ids would no longer all be
+   `{runtimeId}:{seq}`, and a reset's resume position would still have to map to a published sequence. Carrying the
+   last published sequence keeps one id rule and makes the reset a plain position in the published sequence.
+2. *Keep the reset consuming a sequence number and document it.* Rejected: the specification forbids the reset
+   spending a published sequence, and a client cannot tell a spent gap from a missing event.
+
+== Consequences
+
+* A reset issued before any published event carries sequence 0 and id `{runtimeId}:0`; a resume from it receives the
+  events after 0 while they are still held.
+* A reset issued after published events carries the last published sequence; resuming from it behaves as resuming
+  from the last published event, or resets again when that position has been evicted from the buffer.
+* The published sequence has no gaps: every positive sequence number in the buffer belongs to an actual published
+  event or the `stream.closed` event.
+
+== Source
+
+* Spec of PLAN-CL-99 deliverable 1(d)
+* Runtime Model `01-processes-and-transport.adoc` § Events per Scope
+* `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEventStream.java`,
+  `pm-runtime/src/main/java/de/planmarshall/runtime/web/ScopeEvent.java`,
+  `pm-runtime/src/test/java/de/planmarshall/runtime/web/ScopeEventStreamTest.java`

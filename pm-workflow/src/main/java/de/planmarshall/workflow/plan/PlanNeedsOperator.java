@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.JournalScope;
@@ -37,6 +38,11 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * question of class {@link QuestionRecord.QuestionClass#ASK} is the kind {@code operator_wait}; an open question of
  * class {@link QuestionRecord.QuestionClass#SETUP} is the kind {@code setup}; every other open question is the kind
  * {@code decision}. A waiver request without an {@code outcome} is the kind {@code waiver_request}.
+ * <p>
+ * A paused plan contributes no item: pausing is the operator's own choice and shows by the plan's activity. Otherwise
+ * the plan's own setups are reported under the address of its own first setup and the workspace setups once, under
+ * the workspace address, as separate {@code setup} entries, so the composer's same-address merge counts a shared
+ * workspace setup once however many plans a project has.
  *
  * @since 0.1
  */
@@ -89,34 +95,44 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
     public static Records storeRecords(JournalScope planScope, JournalScope workspaceScope) {
         Objects.requireNonNull(planScope, "planScope");
         Objects.requireNonNull(workspaceScope, "workspaceScope");
-        return new Records() {
-            @Override
-            public String scopePath() {
-                return "/api/v1/plans/" + planIdOf(planScope);
-            }
+        return new StoredRecords(planScope, workspaceScope);
+    }
 
-            @Override
-            public String workspacePath() {
-                return "/api/v1/projects/" + projectIdOf(workspaceScope) + "/workspace";
-            }
+    private record StoredRecords(JournalScope planScope, JournalScope workspaceScope) implements Records {
 
-            @Override
-            public List<QuestionRecord> planQuestions() {
-                return readableRecords(planScope);
-            }
+        @Override
+        public String scopePath() {
+            return "/api/v1/plans/" + planIdOf(planScope);
+        }
 
-            @Override
-            public List<WaiverRequest> waiverRequests() {
-                return new WorkflowStatusStore(planScope).read()
-                        .map(WorkflowStatus::waiverRequests)
-                        .orElse(List.of());
-            }
+        @Override
+        public String workspacePath() {
+            return "/api/v1/projects/" + projectIdOf(workspaceScope) + "/workspace";
+        }
 
-            @Override
-            public List<QuestionRecord> workspaceQuestions() {
-                return readableRecords(workspaceScope);
-            }
-        };
+        @Override
+        public List<QuestionRecord> planQuestions() {
+            return readableRecords(planScope);
+        }
+
+        @Override
+        public List<WaiverRequest> waiverRequests() {
+            return status().map(WorkflowStatus::waiverRequests).orElse(List.of());
+        }
+
+        @Override
+        public List<QuestionRecord> workspaceQuestions() {
+            return readableRecords(workspaceScope);
+        }
+
+        private boolean paused() {
+            return status().flatMap(WorkflowStatus::activity)
+                    .filter(activity -> activity == WorkflowStatus.Activity.PAUSED).isPresent();
+        }
+
+        private Optional<WorkflowStatus> status() {
+            return new WorkflowStatusStore(planScope).read();
+        }
     }
 
     private static List<QuestionRecord> readableRecords(JournalScope scope) {
@@ -146,10 +162,14 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
 
     @Override
     public List<Entry> contributions() {
+        if (records instanceof StoredRecords stored && stored.paused()) {
+            return List.of();
+        }
         var path = records.scopePath();
         var grouped = new EnumMap<Kind, List<String>>(Kind.class);
         classifyPlan(records.planQuestions(), path, grouped);
-        classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), grouped);
+        var workspaceSetups = new ArrayList<String>();
+        classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), workspaceSetups);
         for (var request : records.waiverRequests()) {
             if (request.outcome() == null) {
                 add(grouped, Kind.WAIVER_REQUEST, path + "/waiver-requests/" + request.requestId());
@@ -160,6 +180,9 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
             var addresses = grouped.get(kind);
             if (addresses != null && !addresses.isEmpty()) {
                 entries.add(new Entry(kind, addresses.size(), addresses.getFirst()));
+            }
+            if (kind == Kind.SETUP && !workspaceSetups.isEmpty()) {
+                entries.add(new Entry(Kind.SETUP, workspaceSetups.size(), workspaceSetups.getFirst()));
             }
         }
         return List.copyOf(entries);
@@ -180,13 +203,12 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         }
     }
 
-    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath,
-            Map<Kind, List<String>> grouped) {
+    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath, List<String> setups) {
         var current = currentQuestions(records);
         var asked = askedClasses(records);
         for (var entry : current.entrySet()) {
             if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
-                add(grouped, Kind.SETUP, workspacePath + "/setup/" + entry.getKey());
+                setups.add(workspacePath + "/setup/" + entry.getKey());
             }
         }
     }

@@ -583,7 +583,9 @@ link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-
 link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
 link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
 link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
-link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002]
+link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-adds-no-item.adoc[ADR workflow-plan/041],
+link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
+link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)

@@ -17,12 +17,14 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One event of a scope's stream: the closed envelope of the runtime's events (Runtime &amp; Interaction Model § Events
- * per Scope): the catalogue name, the scope the event belongs to, the sequence id that increases within the stream, the
- * instant it happened and the payload data the catalogue names.
+ * per Scope): the catalogue name, the scope the event belongs to, the sequence id within the stream, the instant it
+ * happened and the payload data the catalogue names. A reset event carries the last published sequence (0 before the
+ * first published event) and never consumes one.
  *
  * @param name  the catalogue name of the event
  * @param scope the scope the event belongs to
- * @param seq   the sequence id within the stream, from 1
+ * @param seq   the event's sequence id within the stream, from 1; a reset event carries the last published sequence, 0
+ *              before any event
  * @param at    when the event happened
  * @param data  the payload, never a model-facing representation and never a secret
  * @since 0.1
@@ -30,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 @Builder
 public record ScopeEvent(String name, Scope scope, long seq, Instant at, Map<String, Object> data) {
 
-    /** @throws NullPointerException if a required component is {@code null}; a blank name or non-positive seq fails */
+    /** @throws NullPointerException if a required component is {@code null}; a blank name or negative seq fails */
     public ScopeEvent {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(scope, "scope");
@@ -39,8 +41,8 @@ public record ScopeEvent(String name, Scope scope, long seq, Instant at, Map<Str
         if (name.isBlank()) {
             throw new IllegalArgumentException("An event name is not blank");
         }
-        if (seq < 1) {
-            throw new IllegalArgumentException("An event sequence is at least 1: " + seq);
+        if (seq < 0) {
+            throw new IllegalArgumentException("An event sequence is at least 0: " + seq);
         }
     }
 

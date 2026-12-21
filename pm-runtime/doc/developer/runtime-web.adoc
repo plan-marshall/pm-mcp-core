@@ -121,8 +121,14 @@ directory is `0700` with the key file `0600`.
 `ScopeEventStream` treats event names as opaque and checks each against the injected closed set the assembly composes;
 it refuses a name outside it. It keeps the last 1000 events per stream, encodes ids as `{runtimeId}:{seq}`, answers a
 resume with the missed events or one `reset` event when the id is older than the buffer, unknown, or from a previous
-runtime, and a closed stream carries its reason (`device_revoked`, `device_expired` and the others of the catalogue)
-and refuses a further publish (link:../adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR 002]).
+runtime. `publish`, `resume` and `close` are `synchronized`, so concurrent publishers and resumers see one serialised
+sequence per stream. A closed stream carries its reason (`device_revoked`, `device_expired` and the others of the
+catalogue), appends the `stream.closed` event to the buffer, rejects a close reason outside the injected catalogue and
+refuses a further publish with `IllegalStateException`. A reset does not consume a published sequence number: published
+events take 1, 2, ... and the `stream.closed` event takes the next number, while a `reset` event carries the last
+published sequence, 0 before the first event, so two events published around a `resume()` carry consecutive sequence
+numbers (link:../adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR 002];
+link:../adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR 003]).
 
 == Specification Tracing
 
