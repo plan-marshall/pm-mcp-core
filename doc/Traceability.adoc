@@ -943,6 +943,30 @@ link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effec
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-10[PM-WF-10]
 
+Implementation (the Phase 4 remainder of `PLAN-CL-87`: the plan-task graph check and guarded writer, the task
+derivation with its dry-run in `OutlineValidator`, and the pure logic of `plan.order-tasks`, `plan.describe-tasks`,
+`plan.revise-tasks` and `plan.qgate`; the unit text and the gate's evaluation of the dry-run remain owed to
+`plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/store/TaskGraphValidator.java[TaskGraphValidator],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java[TaskGraphValidatorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskRevisionTest.java[TaskRevisionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanQGateVerdictTest.java[PlanQGateVerdictTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_plan_task_graph_check_and_guarded_writer[Scope Stores
+Developer Guide § The Plan-Task Graph Check and Guarded Writer],
+link:../pm-core/doc/developer/core-spi.adoc#_the_task_derivation_and_the_outline_dry_run[Core SPI § The Task Derivation
+and the Outline Dry-Run], link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow Plan §
+The Phase 4 Task Logic],
+link:../pm-core/doc/adr/core-store/141-the-task-graph-check-refuses-as-a-value.adoc[ADR core-store/141],
+link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025]
+
 Implementation (the pending entry of a start in the workspace scope with a freshly allocated `entry_id`, so concurrent
 entries never share a directory, created, replaced, verified and removed in workspace transactions; its directory form
 with the entry's record, source manifest, question and decision stores and chat transcript, its creation into the new
@@ -1047,6 +1071,24 @@ link:../pm-workflow/doc/adr/workflow-plan/037-the-initial-lane-is-routed-from-va
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11]
+
+Implementation (the `PLAN-CL-87` share: the `references.json` record and its strict codec with the unplanned-change
+members and their provenance and phase, the references store with its declared-file immutability and realized
+capture, and the mechanical `plan.qgate` verdict and targeted revision logic): link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesRecord.java[ReferencesRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesCodec.java[ReferencesCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesStore.java[ReferencesStore],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesCodecTest.java[ReferencesCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesSchemaParityTest.java[ReferencesSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesStoreTest.java[ReferencesStoreTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanQGateVerdictTest.java[PlanQGateVerdictTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskRevisionTest.java[TaskRevisionTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_references_record_codec_and_store[Scope Stores
+Developer Guide § The References Record, Codec and Store],
+link:../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]
 
 Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
 compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
@@ -1198,6 +1240,24 @@ link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-13[PM-WF-13]
+
+Implementation (the `PLAN-CL-87` share: the worktree-read port, the realized-footprint capture over it with its
+typed size, the one footprint resolver and the pure three-way reconciliation; the engine re-capture triggers remain
+owed to `plan-marshall-mcp`): link:../pm-core/src/main/java/de/planmarshall/core/spi/WorktreeGitRead.java[WorktreeGitRead],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintCapture.java[FootprintCapture],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintResolver.java[FootprintResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintReconciliation.java[FootprintReconciliation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeSize.java[ChangeSize]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintCaptureTest.java[FootprintCaptureTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintResolverTest.java[FootprintResolverTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/FootprintReconciliationTest.java[FootprintReconciliationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeTest.java[ChangeSizeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeSizeSchemaParityTest.java[ChangeSizeSchemaParityTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline Developer Guide § The Realized Footprint Capture, Resolver and Reconciliation],
+link:../pm-workflow/doc/adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR workflow-finalize/016],
+link:../pm-workflow/doc/adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR workflow-finalize/017]
 
 Implementation (the CI contract's part of the merge path, as far as the provider modules carry it: the observability
 read `ci.pr-observe` with its closed values — the state, the base branch, the three-valued `behind`, the queue state,
@@ -1467,6 +1527,21 @@ link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[A
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14]
+
+Implementation (the `PLAN-CL-87` share: the task derivation over the outline, the `VerificationDerivation` port, and
+the pure method-axis order and description submission with the cost sizing; the second derivation over
+`target_files`, the envelope packing and the `plan` composition remain owed to `PLAN-CL-44` Deliverable 3):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/VerificationDerivation.java[VerificationDerivation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest]
+
+Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_task_derivation_and_the_outline_dry_run[Core SPI Developer
+Guide § The Task Derivation and the Outline Dry-Run], link:../pm-core/doc/developer/core-spi.adoc#_the_verification_derivation_port[§
+The Verification Derivation Port], link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow
+Plan Developer Guide § The Phase 4 Task Logic], link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025]
 
 Implementation (the part of the third bullet by which usage limits nothing, as far as the library modules carry it: no policy class `spend`, so a status document with `policy_counters.spend` is refused on read and `LoopBackBudget` refuses the class; no remediation unit `remediation.spend`, so the remediation invariants give it no exemption and the plan instance header refuses it as a policy call unit; no `spend_overrun` route of the merge gate checked by `INV-FIN-5`; and the package `workflow.spend` stating the completion of a task and its usage only. The envelopes are traced in the implementation line of the task envelopes below; the model slots and the recording of the usage from the harness output are traced in the second implementation line below): link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java[RemediationInvariants],

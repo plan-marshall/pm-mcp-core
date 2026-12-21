@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Superseded by ADR `workflow-finalize/016` and ADR `core-store/142`.
 
 == Date
 

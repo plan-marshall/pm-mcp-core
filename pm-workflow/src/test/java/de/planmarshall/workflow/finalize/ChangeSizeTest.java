@@ -23,12 +23,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -36,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
@@ -48,6 +46,7 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
  * git; only this test runs the {@code git} job whose output a caller would hand over.
  */
 @EnableGeneratorController
+@SuppressWarnings("java:S5778")
 @DisplayName("ChangeSize")
 class ChangeSizeTest {
 
@@ -206,71 +205,59 @@ class ChangeSizeTest {
         @Test
         @DisplayName("writes the four members and leaves the capture's members alone")
         void keepsTheCaptureMembers() {
-            var captured = capturedState(ChangeSize.MEASURED_STATE);
+            var captured = capturedState();
             var size = new ChangeSize(aCommit(), 4, 12, 3);
 
             var updated = size.applyTo(captured);
 
             assertAll(
-                    () -> assertEquals(captured.get("cause"), updated.get("cause"),
+                    () -> assertEquals(captured.cause(), updated.cause(),
                             "the cause is left as captured"),
-                    () -> assertEquals(captured.get("base_ref"), updated.get("base_ref"),
+                    () -> assertEquals(captured.baseRef(), updated.baseRef(),
                             "the base reference is left as captured"),
-                    () -> assertEquals(captured.get("base_commits_behind"), updated.get("base_commits_behind"),
+                    () -> assertEquals(captured.baseCommitsBehind(), updated.baseCommitsBehind(),
                             "the commits behind are left as captured"),
-                    () -> assertEquals(captured.get("captured_at"), updated.get("captured_at"),
+                    () -> assertEquals(captured.capturedAt(), updated.capturedAt(),
                             "the capture instant is left as captured"),
-                    () -> assertEquals(ChangeSize.MEASURED_STATE, updated.get(ChangeSize.MEMBER_STATE),
+                    () -> assertEquals(captured.state(), updated.state(),
                             "the state is left as captured"),
-                    () -> assertTrue(updated.containsKey("cause"), "the cause member survives the update"),
-                    () -> assertEquals(size.head(), updated.get(ChangeSize.MEMBER_HEAD),
+                    () -> assertEquals(size.head(), updated.head(),
                             "the head is the measured commit"),
-                    () -> assertEquals(4, updated.get(ChangeSize.MEMBER_FILES_TOTAL),
+                    () -> assertEquals(4, updated.filesTotal(),
                             "the file count is written"),
-                    () -> assertEquals(12, updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL),
+                    () -> assertEquals(12, updated.insertionsTotal(),
                             "the insertions are written"),
-                    () -> assertEquals(3, updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL),
+                    () -> assertEquals(3, updated.deletionsTotal(),
                             "the deletions are written"));
-        }
-
-        @Test
-        @DisplayName("appends the four members in the schema's order")
-        void appendsTheMembersInSchemaOrder() {
-            var size = new ChangeSize(aCommit(), 2, 5, 1);
-
-            var updated = size.applyTo(capturedState(ChangeSize.MEASURED_STATE));
-
-            assertEquals(ChangeSize.SIZE_MEMBERS, List.copyOf(updated.keySet())
-                            .subList(updated.size() - ChangeSize.SIZE_MEMBERS.size(), updated.size()),
-                    "the size members are the last four, in schema order");
         }
 
         @Test
         @DisplayName("writes no size for unresolved and not_captured")
         void writesNoSizeForAnUnmeasuredState() {
-            for (var state : List.of("unresolved", "not_captured")) {
-                var updated = ChangeSize.unmeasured().applyTo(capturedState(state));
+            for (var state : List.of(ReferencesRecord.RealizedState.unresolvedPending(),
+                    ReferencesRecord.RealizedState.notCaptured())) {
+                var updated = ChangeSize.unmeasured().applyTo(state);
 
                 assertAll(
-                        () -> assertNull(updated.get(ChangeSize.MEMBER_HEAD), "the head stays absent"),
-                        () -> assertNull(updated.get(ChangeSize.MEMBER_FILES_TOTAL), "the files stay absent"),
-                        () -> assertNull(updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), "the insertions stay absent"),
-                        () -> assertNull(updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL), "the deletions stay absent"));
+                        () -> assertNull(updated.head(), "the head stays absent"),
+                        () -> assertNull(updated.filesTotal(), "the files stay absent"),
+                        () -> assertNull(updated.insertionsTotal(), "the insertions stay absent"),
+                        () -> assertNull(updated.deletionsTotal(), "the deletions stay absent"));
             }
         }
 
         @Test
         @DisplayName("replaces a size an earlier capture wrote")
         void replacesAnEarlierSize() {
-            var earlier = capturedState(ChangeSize.MEASURED_STATE);
-            earlier.put(ChangeSize.MEMBER_HEAD, aCommit());
-            earlier.put(ChangeSize.MEMBER_FILES_TOTAL, 9);
+            var earlier = capturedState();
+            var earlierSize = new ChangeSize(aCommit(), 9, 30, 10);
+            earlier = earlierSize.applyTo(earlier);
             var size = new ChangeSize(aCommit(), 1, 1, 1);
 
             var updated = size.applyTo(earlier);
 
-            assertEquals(List.of(1, 1, 1), List.of(updated.get(ChangeSize.MEMBER_FILES_TOTAL),
-                            updated.get(ChangeSize.MEMBER_INSERTIONS_TOTAL), updated.get(ChangeSize.MEMBER_DELETIONS_TOTAL)),
+            assertEquals(List.of(1, 1, 1), List.of(updated.filesTotal(),
+                            updated.insertionsTotal(), updated.deletionsTotal()),
                     "the new size replaces the earlier one");
         }
 
@@ -278,7 +265,7 @@ class ChangeSizeTest {
         @DisplayName("refuses a measured size written into an unmeasured state")
         void refusesAMeasuredSizeForAnUnmeasuredState() {
             var size = new ChangeSize(aCommit(), 1, 1, 1);
-            var state = capturedState("not_captured");
+            var state = ReferencesRecord.RealizedState.notCaptured();
 
             assertThrows(IllegalArgumentException.class, () -> size.applyTo(state),
                     "a measured size needs the measured state");
@@ -287,38 +274,17 @@ class ChangeSizeTest {
         @Test
         @DisplayName("refuses an absent size written into the measured state")
         void refusesAnAbsentSizeForTheMeasuredState() {
-            var state = capturedState(ChangeSize.MEASURED_STATE);
+            var state = capturedState();
 
-            assertThrows(IllegalArgumentException.class, () -> absent(state),
+            assertThrows(IllegalArgumentException.class, () -> ChangeSize.unmeasured().applyTo(state),
                     "the measured state carries a size");
         }
 
         @Test
-        @DisplayName("refuses an object that names no state")
-        void refusesAnObjectWithoutAState() {
-            var object = new LinkedHashMap<String, @Nullable Object>();
-
-            assertThrows(IllegalArgumentException.class, () -> absent(object),
-                    "an object without a state is refused");
-        }
-
-        @Test
-        @DisplayName("hands out the update as an unmodifiable copy")
-        void handsOutAnUnmodifiableCopy() {
-            var stale = aCommit();
-            var captured = capturedState(ChangeSize.MEASURED_STATE);
-            captured.put(ChangeSize.MEMBER_HEAD, stale);
-            var size = new ChangeSize(aCommit(), 2, 4, 1);
-
-            var updated = size.applyTo(captured);
-
-            assertAll(
-                    () -> assertEquals(stale, captured.get(ChangeSize.MEMBER_HEAD),
-                            "the captured object keeps its head"),
-                    () -> assertEquals(size.head(), updated.get(ChangeSize.MEMBER_HEAD),
-                            "the update carries the new head"),
-                    () -> assertThrows(UnsupportedOperationException.class,
-                            () -> updated.put("extra", "value"), "the update refuses a change"));
+        @DisplayName("refuses null instead of returning an update")
+        void refusesNullState() {
+            assertThrows(NullPointerException.class, () -> ChangeSize.unmeasured().applyTo(null),
+                    "a null realized state is refused");
         }
     }
 
@@ -431,18 +397,13 @@ class ChangeSizeTest {
         return ChangeSize.builder().head(head).build();
     }
 
-    private static Map<String, @Nullable Object> absent(Map<String, @Nullable Object> realizedState) {
-        return ChangeSize.unmeasured().applyTo(realizedState);
-    }
-
-    private static Map<String, @Nullable Object> capturedState(String state) {
-        var captured = new LinkedHashMap<String, @Nullable Object>();
-        captured.put(ChangeSize.MEMBER_STATE, state);
-        captured.put("cause", null);
-        captured.put("base_ref", aCommit());
-        captured.put("base_commits_behind", Generators.integers(0, 40).next());
-        captured.put("captured_at", Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()).toString());
-        return captured;
+    private static ReferencesRecord.RealizedState capturedState() {
+        return ReferencesRecord.RealizedState.builder()
+                .state(ReferencesRecord.State.MEASURED)
+                .baseRef(aCommit())
+                .baseCommitsBehind(Generators.integers(0, 40).next())
+                .capturedAt(Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()))
+                .build();
     }
 
     private static String row(int added, int removed, String path) {
