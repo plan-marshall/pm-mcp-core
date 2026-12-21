@@ -14,10 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionLog;
@@ -26,6 +22,8 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.QuestionBound;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * <em>None fits</em> and <em>later</em> (Model Work § The Decision Structure, <em>None fits</em>; State Catalogue §

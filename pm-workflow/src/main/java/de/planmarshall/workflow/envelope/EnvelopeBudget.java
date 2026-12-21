@@ -11,7 +11,6 @@ package de.planmarshall.workflow.envelope;
 
 import java.util.Objects;
 
-
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;

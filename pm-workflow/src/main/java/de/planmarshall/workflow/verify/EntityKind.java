@@ -11,7 +11,6 @@ package de.planmarshall.workflow.verify;
 
 import java.util.Objects;
 
-
 import org.jspecify.annotations.Nullable;
 
 /**

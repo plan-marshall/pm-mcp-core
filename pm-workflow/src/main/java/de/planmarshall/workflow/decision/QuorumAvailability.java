@@ -16,11 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleResolution;
@@ -30,6 +25,9 @@ import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.model.AvailabilityGuard;
 import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.QualificationLookup;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The per-declaration availability and validation check of a quorum (Model Work § Decision Declarations,

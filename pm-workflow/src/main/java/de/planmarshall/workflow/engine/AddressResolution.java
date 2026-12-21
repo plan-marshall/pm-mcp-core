@@ -11,7 +11,6 @@ package de.planmarshall.workflow.engine;
 
 import java.util.Objects;
 
-
 import org.jspecify.annotations.Nullable;
 
 /**

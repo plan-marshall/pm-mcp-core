@@ -12,12 +12,10 @@ package de.planmarshall.workflow.model;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleForm;
+import lombok.Builder;
 
 /**
  * The task queue the model caller queues into and closes through (PM-WORK-1 Queue and the closed outcomes of

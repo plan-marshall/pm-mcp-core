@@ -18,17 +18,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.ValueSchema;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue.Text;
 import de.planmarshall.core.toon.ToonValue.ToonObject;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A vote task of the adjudication unit (Model Work § Blind Input; State Catalogue § {@code adjudicate.vote}): its

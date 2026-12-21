@@ -17,14 +17,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-
 import com.fasterxml.jackson.core.JsonFactory;
-import lombok.Builder;
-
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.CommandSettlement;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.WorkflowStatus;
+import lombok.Builder;
 
 /**
  * What one advance of the {@link WorkflowEngine} ends in (PM-IMPL-5, PM-WF-16): the scope rests in a state that waits

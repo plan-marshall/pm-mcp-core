@@ -16,10 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.workflow.ast.InputDecl;
 import de.planmarshall.workflow.ast.OutcomeTransition;
@@ -30,6 +26,8 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The general invariants every project unit satisfies, {@code INV-GEN-1} to {@code INV-GEN-5} (PM-IMPL-5).

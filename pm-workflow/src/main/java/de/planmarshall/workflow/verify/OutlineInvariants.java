@@ -12,12 +12,10 @@ package de.planmarshall.workflow.verify;
 import java.util.Map;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import lombok.experimental.UtilityClass;
 
 /**
  * The invariants of the outline phase of the plan unit, {@code INV-OUTLINE-1} and {@code INV-OUTLINE-2} (PM-IMPL-5).

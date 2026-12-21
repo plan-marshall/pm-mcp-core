@@ -22,10 +22,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
@@ -34,6 +30,8 @@ import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Ended work of a project (Runtime &amp; Interaction Model § Ended Work): the plans and epics that ended, newest first

@@ -14,14 +14,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.ConfigurableKey;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.Lane;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Descriptors and rosters written for the finalize tests, never copied from the steps of the product: a builder of one

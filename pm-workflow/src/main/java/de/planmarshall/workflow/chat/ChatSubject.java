@@ -11,11 +11,9 @@ package de.planmarshall.workflow.chat;
 
 import java.util.Objects;
 
-
+import de.planmarshall.core.store.ChatRecord;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
-
-import de.planmarshall.core.store.ChatRecord;
 
 /**
  * The closed set of subjects a chat can be about (state-catalogue.adoc § Chatting with the Planning Role).

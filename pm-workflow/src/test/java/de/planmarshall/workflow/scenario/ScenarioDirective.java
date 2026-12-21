@@ -15,13 +15,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.workflow.engine.EngineEvent;
 import de.planmarshall.workflow.task.TaskRefusal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One step of a scenario script of the replay harness {@code pm-scenario} (PM-TEST-4): a simulated actor action or a

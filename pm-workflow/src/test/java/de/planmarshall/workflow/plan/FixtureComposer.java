@@ -12,12 +12,10 @@ package de.planmarshall.workflow.plan;
 import java.util.Map;
 import java.util.Objects;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.plan.LandingVariantValidation.Project;
 import de.planmarshall.workflow.unit.UnitLoadResult;
 import de.planmarshall.workflow.unit.UnitResolver;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A test fixture around {@link PlanInstanceComposer}: a composition of a request whose units are supplied inline

@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -42,6 +41,7 @@ import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.SecurityHistory.Entry;
 import de.planmarshall.workflow.finalize.SecurityHistory.History;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The security history of the security audit task (Phase Workflows § Security Audit Calibration, item 5): the

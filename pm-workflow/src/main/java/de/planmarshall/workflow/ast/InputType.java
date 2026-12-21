@@ -12,7 +12,6 @@ package de.planmarshall.workflow.ast;
 import java.util.HashSet;
 import java.util.List;
 
-
 import org.jspecify.annotations.Nullable;
 
 /**

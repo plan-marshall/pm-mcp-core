@@ -16,15 +16,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
 import de.planmarshall.core.store.IntentRecord.VerifiedBy;
 import de.planmarshall.core.store.OutlineRecord;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code fix-proof} step of the sanity check over the change ledger (Phase Workflows § Sanity Check, Steps,

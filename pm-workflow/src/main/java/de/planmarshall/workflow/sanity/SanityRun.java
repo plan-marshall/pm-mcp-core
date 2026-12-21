@@ -21,15 +21,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.SanityTeamFiles;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The run engine of the sanity check (Phase Workflows § Sanity Check, Steps; State Catalogue § Sanity Check): runs the

@@ -23,7 +23,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -57,6 +56,7 @@ import de.planmarshall.workflow.decision.QuorumAvailability.ListedRole;
 import de.planmarshall.workflow.decision.QuorumRule.Ballot;
 import de.planmarshall.workflow.decision.QuorumRule.QuestionResult;
 import de.planmarshall.workflow.testing.LockDoubles;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The record of a question set's adjudication (Model Work § Record, Delivery &amp; Audit; deliverable 5): one

@@ -27,10 +27,6 @@ import java.util.StringJoiner;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.InternalFaultException;
@@ -90,6 +86,8 @@ import de.planmarshall.workflow.plan.PlanInstanceComposer;
 import de.planmarshall.workflow.verify.VerificationResult;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 import de.planmarshall.workflow.verify.WorkflowValidator;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The deterministic interpreter of one workflow unit (PM-IMPL-5; PM-WF-1: only verified units run; PM-WF-16: sub-workflow

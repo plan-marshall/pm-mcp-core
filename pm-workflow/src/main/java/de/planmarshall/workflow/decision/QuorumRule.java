@@ -18,16 +18,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.core.store.QuestionRecord.AnswerValue;
 import de.planmarshall.workflow.verify.DeclarationBounds;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The decision rule of a quorum (Model Work § Decision Rule; {@code PM-WATCH-DISP-45}): for each question the votes
