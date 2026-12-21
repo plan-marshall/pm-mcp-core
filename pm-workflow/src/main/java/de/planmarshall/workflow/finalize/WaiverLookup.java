@@ -126,7 +126,8 @@ public final class WaiverLookup {
      * @return whether the gate has a waiver lookup
      */
     public static boolean isWaivableGate(String gate) {
-        return gate != null && parseGate(gate).isPresent();
+        Objects.requireNonNull(gate, "gate");
+        return parseGate(gate).isPresent();
     }
 
     /**
@@ -149,38 +150,47 @@ public final class WaiverLookup {
             return new Result(false, false, List.of(), List.copyOf(items), null, null, null, "gate_not_waivable");
         }
         for (var waiver : currentWaivers) {
-            if (waiver.event() != WaiverRecord.Event.WAIVED || waiver.mode() != WaiverRecord.Mode.MET
-                    || waiver.gate() == null) {
-                continue;
+            var waiverGate = applicableGate(waiver, requested.get(), gate);
+            if (waiverGate.isPresent()) {
+                return evaluateWaiver(gate, requested.get(), waiverGate.get(), waiver, items, head);
             }
-            var waiverGate = parseGate(waiver.gate());
-            if (waiverGate.isEmpty() || !covers(waiverGate.get(), requested.get(), waiver.gate(), gate)) {
-                continue;
-            }
-            var admitted = new ArrayList<String>();
-            var uncovered = new ArrayList<String>();
-            for (var item : items) {
-                Objects.requireNonNull(item, "item");
-                if (admitsItem(waiverGate.get(), requested.get(), item)) {
-                    admitted.add(item);
-                } else {
-                    uncovered.add(item);
-                }
-            }
-            if (uncovered.isEmpty()) {
-                var consumption = WaiverConsumptionRecord.builder().waiverId(waiver.waiverId()).gate(gate).at(at)
-                        .stateId(stateId).headSha(head).covered(admitted).build();
-                ReviewState reviewState = null;
-                if (requested.get().form() == Form.REVIEW_EVIDENCE
-                        || requested.get().form() == Form.REVIEW_EVIDENCE_BOT) {
-                    reviewState = ReviewState.unreviewedByWaiver(waiver.waiverId(), head);
-                }
-                return new Result(true, true, admitted, List.of(), waiver.waiverId(), consumption, reviewState,
-                        "waiver_consumed");
-            }
-            return new Result(true, false, admitted, uncovered, null, null, null, "items_not_covered");
         }
         return new Result(true, false, List.of(), List.copyOf(items), null, null, null, "no_met_waiver");
+    }
+
+    private static Optional<Gate> applicableGate(WaiverRecord waiver, Gate requested, String gate) {
+        if (waiver.event() != WaiverRecord.Event.WAIVED || waiver.mode() != WaiverRecord.Mode.MET
+                || waiver.gate() == null) {
+            return Optional.empty();
+        }
+        var waiverGate = parseGate(waiver.gate());
+        return waiverGate.filter(candidate -> covers(candidate, requested, waiver.gate(), gate));
+    }
+
+    private Result evaluateWaiver(String gate, Gate requested, Gate waiverGate, WaiverRecord waiver,
+            List<String> items, String head) {
+        var admitted = new ArrayList<String>();
+        var uncovered = new ArrayList<String>();
+        for (var item : items) {
+            Objects.requireNonNull(item, "item");
+            if (admitsItem(waiverGate, item)) {
+                admitted.add(item);
+            } else {
+                uncovered.add(item);
+            }
+        }
+        if (!uncovered.isEmpty()) {
+            return new Result(true, false, admitted, uncovered, null, null, null, "items_not_covered");
+        }
+        var consumption = WaiverConsumptionRecord.builder().waiverId(waiver.waiverId()).gate(gate).at(at)
+                .stateId(stateId).headSha(head).covered(admitted).build();
+        ReviewState reviewState = null;
+        if (requested.form() == Form.REVIEW_EVIDENCE
+                || requested.form() == Form.REVIEW_EVIDENCE_BOT) {
+            reviewState = ReviewState.unreviewedByWaiver(waiver.waiverId(), head);
+        }
+        return new Result(true, true, admitted, List.of(), waiver.waiverId(), consumption, reviewState,
+                "waiver_consumed");
     }
 
     private static boolean covers(Gate waiver, Gate requested, String waiverGate, String requestedGate) {
@@ -191,7 +201,7 @@ public final class WaiverLookup {
                 && (requested.form() == Form.REVIEW_EVIDENCE || requested.form() == Form.REVIEW_EVIDENCE_BOT);
     }
 
-    private static boolean admitsItem(Gate waiver, Gate requested, String item) {
+    private static boolean admitsItem(Gate waiver, String item) {
         return switch (waiver.form()) {
             case REVIEW_EVIDENCE -> true;
             case REVIEW_EVIDENCE_BOT, CI_CHECK, ANALYSIS_GATE -> item.equals(waiver.argument());
@@ -207,35 +217,51 @@ public final class WaiverLookup {
             return Optional.of(new Gate(Form.REVIEW_EVIDENCE, null));
         }
         if (gate.startsWith(REVIEW_EVIDENCE + ":")) {
-            var argument = gate.substring(REVIEW_EVIDENCE.length() + 1);
-            return BOT_KIND.matcher(argument).matches()
-                    ? Optional.of(new Gate(Form.REVIEW_EVIDENCE_BOT, argument))
-                    : Optional.empty();
+            return parseReviewEvidenceBot(gate);
         }
         if (gate.startsWith(FINDINGS)) {
-            var argument = gate.substring(FINDINGS.length());
-            if (SECURITY_AUDIT_SOURCE.equals(argument)) {
-                return Optional.empty();
-            }
-            if (FindingSourceKind.fromWireName(argument).isPresent()) {
-                return Optional.of(new Gate(Form.FINDINGS_CLASS, argument));
-            }
-            return FindingSourceKey.isProviderId(argument)
-                    ? Optional.of(new Gate(Form.FINDINGS_PROVIDER, argument))
-                    : Optional.empty();
+            return parseFindings(gate);
         }
         if (gate.startsWith(CI_CHECK)) {
-            var argument = gate.substring(CI_CHECK.length());
-            return CHECK_NAME.matcher(argument).matches()
-                    ? Optional.of(new Gate(Form.CI_CHECK, argument))
-                    : Optional.empty();
+            return parseDelimitedGate(gate, CI_CHECK, CHECK_NAME, Form.CI_CHECK);
         }
         if (gate.startsWith(ANALYSIS_GATE)) {
-            var argument = gate.substring(ANALYSIS_GATE.length());
-            return FindingSourceKey.isProviderId(argument)
-                    ? Optional.of(new Gate(Form.ANALYSIS_GATE, argument))
-                    : Optional.empty();
+            return parseAnalysisGate(gate);
         }
         return Optional.empty();
+    }
+
+    private static Optional<Gate> parseReviewEvidenceBot(String gate) {
+        var argument = gate.substring(REVIEW_EVIDENCE.length() + 1);
+        return BOT_KIND.matcher(argument).matches()
+                ? Optional.of(new Gate(Form.REVIEW_EVIDENCE_BOT, argument))
+                : Optional.empty();
+    }
+
+    private static Optional<Gate> parseFindings(String gate) {
+        var argument = gate.substring(FINDINGS.length());
+        if (SECURITY_AUDIT_SOURCE.equals(argument)) {
+            return Optional.empty();
+        }
+        if (FindingSourceKind.fromWireName(argument).isPresent()) {
+            return Optional.of(new Gate(Form.FINDINGS_CLASS, argument));
+        }
+        return FindingSourceKey.isProviderId(argument)
+                ? Optional.of(new Gate(Form.FINDINGS_PROVIDER, argument))
+                : Optional.empty();
+    }
+
+    private static Optional<Gate> parseDelimitedGate(String gate, String prefix, Pattern pattern, Form form) {
+        var argument = gate.substring(prefix.length());
+        return pattern.matcher(argument).matches()
+                ? Optional.of(new Gate(form, argument))
+                : Optional.empty();
+    }
+
+    private static Optional<Gate> parseAnalysisGate(String gate) {
+        var argument = gate.substring(ANALYSIS_GATE.length());
+        return FindingSourceKey.isProviderId(argument)
+                ? Optional.of(new Gate(Form.ANALYSIS_GATE, argument))
+                : Optional.empty();
     }
 }

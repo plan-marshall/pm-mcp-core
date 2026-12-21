@@ -100,28 +100,28 @@ public class ReviewParticipationCodec {
             FIELD_OBSERVED_AT);
 
     /**
-     * @param record the participation record to write
+     * @param participation the participation record to write
      * @return its canonical JSON document, UTF-8 encoded, without a trailing line break
      */
-    public static byte[] write(ReviewParticipationRecord record) {
-        Objects.requireNonNull(record, "record");
+    public static byte[] write(ReviewParticipationRecord participation) {
+        Objects.requireNonNull(participation, "participation");
         var out = new ByteArrayOutputStream();
         try (var generator = JSON.createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
-            generator.writeNumberField(FIELD_FORMAT_VERSION, record.formatVersion());
-            generator.writeNumberField(FIELD_PR_NUMBER, record.prNumber());
-            generator.writeNumberField(FIELD_ROUND, record.round());
-            generator.writeStringField(FIELD_BOT_KIND, record.botKind());
-            generator.writeStringField(FIELD_STATE, record.state().wireName());
-            generator.writeStringField(FIELD_ROSTER_CLASS, record.rosterClass().wireName());
-            generator.writeStringField(FIELD_ROSTER_PROVENANCE, record.rosterProvenance().wireName());
-            generator.writeStringField(FIELD_HEAD_AT_OBSERVATION, record.headAtObservation());
-            FindingCodec.writeNullableString(generator, FIELD_COVERED_COMMIT_SHA, record.coveredCommitSha());
-            writeNullableWire(generator, FIELD_SHA_SOURCE, record.shaSource(), ShaSource::wireName);
-            FindingCodec.writeNullableString(generator, FIELD_REVIEWER_LOGIN, record.reviewerLogin());
-            writeEvidence(generator, record.evidence());
-            writeRefusal(generator, record.refusal());
-            FindingCodec.writeInstant(generator, FIELD_OBSERVED_AT, record.observedAt());
+            generator.writeNumberField(FIELD_FORMAT_VERSION, participation.formatVersion());
+            generator.writeNumberField(FIELD_PR_NUMBER, participation.prNumber());
+            generator.writeNumberField(FIELD_ROUND, participation.round());
+            generator.writeStringField(FIELD_BOT_KIND, participation.botKind());
+            generator.writeStringField(FIELD_STATE, participation.state().wireName());
+            generator.writeStringField(FIELD_ROSTER_CLASS, participation.rosterClass().wireName());
+            generator.writeStringField(FIELD_ROSTER_PROVENANCE, participation.rosterProvenance().wireName());
+            generator.writeStringField(FIELD_HEAD_AT_OBSERVATION, participation.headAtObservation());
+            FindingCodec.writeNullableString(generator, FIELD_COVERED_COMMIT_SHA, participation.coveredCommitSha());
+            writeNullableWire(generator, FIELD_SHA_SOURCE, participation.shaSource(), ShaSource::wireName);
+            FindingCodec.writeNullableString(generator, FIELD_REVIEWER_LOGIN, participation.reviewerLogin());
+            writeEvidence(generator, participation.evidence());
+            writeRefusal(generator, participation.refusal());
+            FindingCodec.writeInstant(generator, FIELD_OBSERVED_AT, participation.observedAt());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Review participation record cannot be written", e);
@@ -141,11 +141,11 @@ public class ReviewParticipationCodec {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 throw refused("the document must be a JSON object");
             }
-            var record = readRecord(parser);
+            var participation = readRecord(parser);
             if (parser.nextToken() != null) {
                 throw refused("content after the review participation record");
             }
-            return record;
+            return participation;
         } catch (IOException e) {
             throw refused("the document is not JSON: " + describe(e), e);
         }

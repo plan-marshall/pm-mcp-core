@@ -73,6 +73,10 @@ public class BarrierPredicates {
     private static final Set<Disposition> TERMINAL_DISPOSITIONS = EnumSet.of(Disposition.FIX, Disposition.SUPPRESS,
             Disposition.ACCEPT);
 
+    private static final String FINDING_FIELD = "finding";
+    private static final String FINDING_ID_FIELD = "findingId";
+    private static final String REASON_FIELD = "reason";
+
     /** The three-valued verdict of a predicate. */
     public enum Verdict {
         /** The predicate holds. */
@@ -112,7 +116,7 @@ public class BarrierPredicates {
          */
         public EvaluatedFindings {
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
-            findings.forEach(finding -> Objects.requireNonNull(finding, "finding"));
+            findings.forEach(finding -> Objects.requireNonNull(finding, FINDING_FIELD));
         }
     }
 
@@ -128,7 +132,7 @@ public class BarrierPredicates {
          * @throws IllegalArgumentException if the reason is blank
          */
         public IndeterminateFindings {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON_FIELD);
             if (reason.isBlank()) {
                 throw new IllegalArgumentException("an indeterminate findings read names its reason");
             }
@@ -155,12 +159,12 @@ public class BarrierPredicates {
          * @throws NullPointerException if a required component is {@code null}
          */
         public UnhandledFinding {
-            Objects.requireNonNull(findingId, "findingId");
+            Objects.requireNonNull(findingId, FINDING_ID_FIELD);
             Objects.requireNonNull(source, "source");
             Objects.requireNonNull(severity, "severity");
             Objects.requireNonNull(age, "age");
             Objects.requireNonNull(failingPredicate, "failingPredicate");
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON_FIELD);
         }
     }
 
@@ -177,7 +181,7 @@ public class BarrierPredicates {
          * @throws NullPointerException if a component is {@code null}
          */
         public CoveredFinding {
-            Objects.requireNonNull(findingId, "findingId");
+            Objects.requireNonNull(findingId, FINDING_ID_FIELD);
             Objects.requireNonNull(waiverId, "waiverId");
             Objects.requireNonNull(gate, "gate");
         }
@@ -201,7 +205,7 @@ public class BarrierPredicates {
          * @throws NullPointerException if a required component is {@code null}
          */
         public LateAccept {
-            Objects.requireNonNull(findingId, "findingId");
+            Objects.requireNonNull(findingId, FINDING_ID_FIELD);
             Objects.requireNonNull(resolution, "resolution");
             Objects.requireNonNull(disposition, "disposition");
             Objects.requireNonNull(createdAt, "createdAt");
@@ -324,17 +328,19 @@ public class BarrierPredicates {
          * Reads the required bot from an effective review-bot registry record.
          *
          * @param botKind the review-bot registry key
-         * @param record  the effective record
+         * @param botKind         the review-bot registry key
+         * @param effectiveRecord the effective record
          * @return the required bot
          * @throws IllegalArgumentException if the record lacks {@code author_login} or a known
          *                                  {@code reviewed_sha_carrier}
          */
-        public static RequiredBot fromEffectiveRecord(String botKind, EffectiveRecord record) {
-            Objects.requireNonNull(record, "record");
-            var authorLogin = Optional.ofNullable(record.members().get("author_login")).flatMap(JsonNode::text)
+        public static RequiredBot fromEffectiveRecord(String botKind, EffectiveRecord effectiveRecord) {
+            Objects.requireNonNull(effectiveRecord, "effectiveRecord");
+            var authorLogin = Optional.ofNullable(effectiveRecord.members().get("author_login")).flatMap(JsonNode::text)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "the review-bot record " + botKind + " names no author_login"));
-            var carrier = Optional.ofNullable(record.members().get("reviewed_sha_carrier")).flatMap(JsonNode::text)
+            var carrier = Optional.ofNullable(effectiveRecord.members().get("reviewed_sha_carrier"))
+                    .flatMap(JsonNode::text)
                     .flatMap(ReviewedShaCarrier::fromWireName)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "the review-bot record " + botKind + " names no reviewed_sha_carrier"));
@@ -443,7 +449,7 @@ public class BarrierPredicates {
          */
         public MissingBot {
             Objects.requireNonNull(botKind, "botKind");
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, REASON_FIELD);
         }
     }
 
@@ -537,8 +543,7 @@ public class BarrierPredicates {
         var missing = new ArrayList<MissingBot>();
         for (var bot : required.bots()) {
             if (!hasQualifyingRecord(bot, current, head, currency, branchPushedAt)) {
-                missing.add(new MissingBot(bot.botKind(),
-                        missingReason(bot, current, head, currency, branchPushedAt)));
+                missing.add(new MissingBot(bot.botKind(), missingReason(bot, current)));
             }
         }
         if (missing.isEmpty()) {
@@ -556,21 +561,22 @@ public class BarrierPredicates {
         var byKey = new LinkedHashMap<String, ReviewParticipationRecord>();
         var prNumber = -1;
         var currentRound = 0;
-        for (var record : records) {
-            Objects.requireNonNull(record, "record");
+        for (var participation : records) {
+            Objects.requireNonNull(participation, "participation");
             if (prNumber < 0) {
-                prNumber = record.prNumber();
-            } else if (prNumber != record.prNumber()) {
+                prNumber = participation.prNumber();
+            } else if (prNumber != participation.prNumber()) {
                 throw new IllegalArgumentException(
                         "participation records must belong to one pull request");
             }
-            currentRound = Math.max(currentRound, record.round());
-            byKey.put(record.prNumber() + ":" + record.round() + ":" + record.botKind(), record);
+            currentRound = Math.max(currentRound, participation.round());
+            byKey.put(participation.prNumber() + ":" + participation.round() + ":" + participation.botKind(),
+                    participation);
         }
         var current = new ArrayList<ReviewParticipationRecord>();
-        for (var record : byKey.values()) {
-            if (record.round() == currentRound) {
-                current.add(record);
+        for (var participation : byKey.values()) {
+            if (participation.round() == currentRound) {
+                current.add(participation);
             }
         }
         return List.copyOf(current);
@@ -578,20 +584,20 @@ public class BarrierPredicates {
 
     private static boolean hasQualifyingRecord(RequiredBot bot, List<ReviewParticipationRecord> records, String head,
             ReviewCurrency currency, @Nullable Instant branchPushedAt) {
-        for (var record : records) {
-            if (Objects.equals(record.botKind(), bot.botKind())
-                    && Objects.equals(record.reviewerLogin(), bot.authorLogin())
-                    && isParticipating(record)
-                    && currencyPasses(record, bot.reviewedShaCarrier(), head, currency, branchPushedAt)) {
+        for (var participation : records) {
+            if (Objects.equals(participation.botKind(), bot.botKind())
+                    && Objects.equals(participation.reviewerLogin(), bot.authorLogin())
+                    && isParticipating(participation)
+                    && currencyPasses(participation, bot.reviewedShaCarrier(), head, currency, branchPushedAt)) {
                 return true;
             }
         }
         return false;
     }
 
-    private static String missingReason(RequiredBot bot, List<ReviewParticipationRecord> records, String head,
-            ReviewCurrency currency, @Nullable Instant branchPushedAt) {
-        var forBot = records.stream().filter(record -> Objects.equals(record.botKind(), bot.botKind())).toList();
+    private static String missingReason(RequiredBot bot, List<ReviewParticipationRecord> records) {
+        var forBot = records.stream()
+                .filter(participation -> Objects.equals(participation.botKind(), bot.botKind())).toList();
         if (forBot.isEmpty()) {
             return "no_record";
         }
@@ -600,31 +606,31 @@ public class BarrierPredicates {
             return "state:" + forBot.getFirst().state().wireName();
         }
         var sameAuthor = participating.stream()
-                .filter(record -> Objects.equals(record.reviewerLogin(), bot.authorLogin())).toList();
+                .filter(participation -> Objects.equals(participation.reviewerLogin(), bot.authorLogin())).toList();
         if (sameAuthor.isEmpty()) {
             return "author_mismatch";
         }
         return "stale_evidence";
     }
 
-    private static boolean isParticipating(ReviewParticipationRecord record) {
-        return record.state() == ReviewParticipationRecord.State.PARTICIPATED
-                || record.state() == ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY;
+    private static boolean isParticipating(ReviewParticipationRecord participation) {
+        return participation.state() == ReviewParticipationRecord.State.PARTICIPATED
+                || participation.state() == ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY;
     }
 
-    private static boolean currencyPasses(ReviewParticipationRecord record, ReviewedShaCarrier carrier, String head,
-            ReviewCurrency currency, @Nullable Instant branchPushedAt) {
-        var covered = record.coveredCommitSha();
+    private static boolean currencyPasses(ReviewParticipationRecord participation, ReviewedShaCarrier carrier,
+            String head, ReviewCurrency currency, @Nullable Instant branchPushedAt) {
+        var covered = participation.coveredCommitSha();
         if (covered != null) {
             return covered.equals(head);
         }
         if (currency == ReviewCurrency.EXACT_SHA || carrier != ReviewedShaCarrier.NONE) {
             return false;
         }
-        if (branchPushedAt == null || record.evidence() == null) {
+        if (branchPushedAt == null || participation.evidence() == null) {
             return false;
         }
-        return record.evidence().createdAt().isAfter(branchPushedAt);
+        return participation.evidence().createdAt().isAfter(branchPushedAt);
     }
 
     /**
@@ -653,9 +659,9 @@ public class BarrierPredicates {
         Objects.requireNonNull(findings, "findings");
         Objects.requireNonNull(waivers, "waivers");
         Objects.requireNonNull(evaluatedAt, "evaluatedAt");
-        if (findings instanceof IndeterminateFindings indeterminate) {
+        if (findings instanceof IndeterminateFindings(var reason)) {
             return Result.builder().verdict(Verdict.INDETERMINATE)
-                    .indeterminateReason(indeterminate.reason()).unhandled(List.of()).coveredByWaiver(List.of())
+                    .indeterminateReason(reason).unhandled(List.of()).coveredByWaiver(List.of())
                     .resolutionCounts(statedZeros()).lateAccepts(List.of()).build();
         }
         var evaluated = (EvaluatedFindings) findings;
@@ -673,25 +679,30 @@ public class BarrierPredicates {
                 lateAccepts.add(new LateAccept(finding.findingId(), finding.resolution(), finding.disposition(),
                         finding.dispositionRationale(), finding.createdAt(), finding.updatedAt()));
             }
-            if (!isConsidered(finding)) {
-                continue;
-            }
-            var reason = unhandledReason(finding);
-            if (reason == null) {
-                continue;
-            }
-            var waiver = coveringWaiver(finding, currentWaivers);
-            if (waiver.isPresent()) {
-                var record = waiver.get();
-                covered.add(new CoveredFinding(finding.findingId(), record.waiverId(), record.gate()));
-                continue;
-            }
-            unhandled.add(new UnhandledFinding(finding.findingId(), finding.source().wireName(), finding.provider(),
-                    finding.severity(), ageOf(finding, evaluatedAt), FINDINGS_UNTRIAGED, reason));
+            classifyFinding(finding, currentWaivers, evaluatedAt, covered, unhandled);
         }
         var verdict = unhandled.isEmpty() ? Verdict.SATISFIED : Verdict.UNSATISFIED;
         return Result.builder().verdict(verdict).indeterminateReason(null).unhandled(unhandled)
                 .coveredByWaiver(covered).resolutionCounts(counts).lateAccepts(lateAccepts).build();
+    }
+
+    private static void classifyFinding(Finding finding, List<WaiverRecord> currentWaivers, Instant evaluatedAt,
+            List<CoveredFinding> covered, List<UnhandledFinding> unhandled) {
+        if (!isConsidered(finding)) {
+            return;
+        }
+        var reason = unhandledReason(finding);
+        if (reason == null) {
+            return;
+        }
+        var waiver = coveringWaiver(finding, currentWaivers);
+        if (waiver.isPresent()) {
+            var covering = waiver.get();
+            covered.add(new CoveredFinding(finding.findingId(), covering.waiverId(), covering.gate()));
+            return;
+        }
+        unhandled.add(new UnhandledFinding(finding.findingId(), finding.source().wireName(), finding.provider(),
+                finding.severity(), ageOf(finding, evaluatedAt), FINDINGS_UNTRIAGED, reason));
     }
 
     /**
@@ -714,7 +725,7 @@ public class BarrierPredicates {
      * @return whether Predicate 1 evaluates the finding
      */
     public static boolean isConsidered(Finding finding) {
-        Objects.requireNonNull(finding, "finding");
+        Objects.requireNonNull(finding, FINDING_FIELD);
         return BARRIER_SOURCES.contains(finding.source()) || finding.blocking();
     }
 
@@ -725,7 +736,7 @@ public class BarrierPredicates {
      * @return whether the source is {@code security_audit} or the type is {@code security_guard_removed}
      */
     public static boolean isSecurityFinding(Finding finding) {
-        Objects.requireNonNull(finding, "finding");
+        Objects.requireNonNull(finding, FINDING_FIELD);
         return finding.source() == FindingSourceKind.SECURITY_AUDIT
                 || finding.findingType() == FindingType.SECURITY_GUARD_REMOVED;
     }

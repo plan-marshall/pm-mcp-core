@@ -533,10 +533,10 @@ class BarrierPredicatesTest {
             var bot = botKind();
             var author = login("a");
             var head = head();
-            var record = participation(bot, state, head, author, null);
+            var entry = participation(bot, state, head, author, null);
             var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
 
-            var outcome = BarrierPredicates.botParticipation(required, List.of(record), head,
+            var outcome = BarrierPredicates.botParticipation(required, List.of(entry), head,
                     ReviewCurrency.AFTER_LAST_PUSH, null);
 
             if (state == State.PARTICIPATED || state == State.PARTICIPATED_BUT_EMPTY) {
@@ -561,10 +561,10 @@ class BarrierPredicatesTest {
             var author = login("a");
             var other = login("x");
             var head = head();
-            var record = participation(bot, State.PARTICIPATED, head, other, null);
+            var entry = participation(bot, State.PARTICIPATED, head, other, null);
             var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
 
-            var outcome = BarrierPredicates.botParticipation(required, List.of(record), head,
+            var outcome = BarrierPredicates.botParticipation(required, List.of(entry), head,
                     ReviewCurrency.EXACT_SHA, null);
 
             var missing = assertInstanceOf(ParticipationMissing.class, outcome,
@@ -689,9 +689,10 @@ class BarrierPredicatesTest {
             var second = participation(bot, State.PARTICIPATED, head, author, null).toBuilder()
                     .prNumber(prNumber).build();
             var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+            var mixed = List.of(first, second);
 
             assertThrows(IllegalArgumentException.class,
-                    () -> BarrierPredicates.botParticipation(required, List.of(first, second), head,
+                    () -> BarrierPredicates.botParticipation(required, mixed, head,
                             ReviewCurrency.AFTER_LAST_PUSH, null),
                     "mixed pull-request records are refused");
         }
@@ -713,6 +714,7 @@ class BarrierPredicatesTest {
                     new RequiredRoster(List.of(), RosterProvenance.NEVER_ASKED), List.of(), head,
                     ReviewCurrency.AFTER_LAST_PUSH, null);
             var waiver = ReviewState.unreviewedByWaiver(waiverId(), head);
+            var refusedId = waiverId();
 
             assertAll("Review states",
                     () -> assertEquals(ReviewState.Kind.REVIEWED,
@@ -728,7 +730,7 @@ class BarrierPredicatesTest {
                     () -> assertEquals(head, waiver.uncoveredCommitSha(),
                             "the unreviewed state names the uncovered commit"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ReviewState(ReviewState.Kind.REVIEWED, waiverId(), null),
+                            () -> new ReviewState(ReviewState.Kind.REVIEWED, refusedId, null),
                             "a reviewed state refuses a waiver id"));
         }
 
@@ -760,12 +762,12 @@ class BarrierPredicatesTest {
         void requiredBotFromEffectiveRecord() {
             var bot = botKind();
             var author = login("a");
-            var record = EffectiveRecord.builder().key(bot).enabled(true)
+            var effective = EffectiveRecord.builder().key(bot).enabled(true)
                     .members(Map.of("author_login", JsonNode.string(author),
                             "reviewed_sha_carrier", JsonNode.string("none")))
                     .memberLevels(Map.of()).changedLevels(Set.of()).build();
 
-            var requiredBot = RequiredBot.fromEffectiveRecord(bot, record);
+            var requiredBot = RequiredBot.fromEffectiveRecord(bot, effective);
 
             assertAll("Effective record",
                     () -> assertEquals(bot, requiredBot.botKind(), "the required bot names its kind"),

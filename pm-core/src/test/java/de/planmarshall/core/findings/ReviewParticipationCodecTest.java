@@ -96,22 +96,22 @@ class ReviewParticipationCodecTest {
         return members;
     }
 
-    private static ReviewParticipationRecord record() {
+    private static ReviewParticipationRecord sampleRecord() {
         return CoreGenerators.reviewParticipationRecords().next();
     }
 
-    private static String document(ReviewParticipationRecord record) {
-        return new String(ReviewParticipationCodec.write(record), UTF_8);
+    private static String document(ReviewParticipationRecord participation) {
+        return new String(ReviewParticipationCodec.write(participation), UTF_8);
     }
 
     @Test
     @DisplayName("a record with every member round-trips through the codec")
     void roundTripOfEveryMember() {
-        var record = record();
+        var sample = sampleRecord();
 
-        var read = ReviewParticipationCodec.read(ReviewParticipationCodec.write(record));
+        var read = ReviewParticipationCodec.read(ReviewParticipationCodec.write(sample));
 
-        assertEquals(record, read, "the record round-trips with every member");
+        assertEquals(sample, read, "the record round-trips with every member");
     }
 
     @Test
@@ -129,13 +129,13 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("a written document is valid and writes every member in schema order")
     void writtenDocumentValidatesAndKeepsOrder() {
-        var record = record();
-        var written = document(record);
+        var sample = sampleRecord();
+        var written = document(sample);
 
         assertAll(
                 () -> assertEquals(List.of(), violations(schema, written),
                         "the written document has no schema violation"),
-                () -> assertEquals(ReviewParticipationCodec.MEMBERS, topLevelMembers(ReviewParticipationCodec.write(record)),
+                () -> assertEquals(ReviewParticipationCodec.MEMBERS, topLevelMembers(ReviewParticipationCodec.write(sample)),
                         "the written members are in schema order"));
     }
 
@@ -165,23 +165,23 @@ class ReviewParticipationCodecTest {
     }
 
     static List<Arguments> schemaRefusedDocuments() {
-        var record = record();
-        var json = document(record);
+        var sample = sampleRecord();
+        var json = document(sample);
         List<Arguments> variants = new ArrayList<>();
         variants.add(Arguments.of("unknown member", json.substring(0, json.length() - 1) + ",\"extra\":1}"));
         variants.add(Arguments.of("missing required observed_at",
-                json.replace(",\"observed_at\":\"" + record.observedAt() + "\"", "")));
+                json.replace(",\"observed_at\":\"" + sample.observedAt() + "\"", "")));
         variants.add(Arguments.of("wrong type pr_number",
-                json.replace("\"pr_number\":" + record.prNumber(), "\"pr_number\":\"one\"")));
+                json.replace("\"pr_number\":" + sample.prNumber(), "\"pr_number\":\"one\"")));
         variants.add(Arguments.of("undeclared state",
-                json.replace("\"state\":\"" + record.state().wireName() + "\"", "\"state\":\"dreaming\"")));
+                json.replace("\"state\":\"" + sample.state().wireName() + "\"", "\"state\":\"dreaming\"")));
         variants.add(Arguments.of("malformed bot_kind",
-                json.replace("\"bot_kind\":\"" + record.botKind() + "\"", "\"bot_kind\":\"BAD_KIND\"")));
+                json.replace("\"bot_kind\":\"" + sample.botKind() + "\"", "\"bot_kind\":\"BAD_KIND\"")));
         variants.add(Arguments.of("malformed covered commit",
-                json.replace("\"covered_commit_sha\":\"" + record.coveredCommitSha() + "\"",
+                json.replace("\"covered_commit_sha\":\"" + sample.coveredCommitSha() + "\"",
                         "\"covered_commit_sha\":\"short\"")));
         variants.add(Arguments.of("undeclared sha source",
-                json.replace("\"sha_source\":\"" + record.shaSource().wireName() + "\"", "\"sha_source\":\"guess\"")));
+                json.replace("\"sha_source\":\"" + sample.shaSource().wireName() + "\"", "\"sha_source\":\"guess\"")));
         return variants;
     }
 
@@ -200,11 +200,11 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("a duplicate member, trailing content and malformed JSON are refused")
     void nonCanonicalContentIsRefused() {
-        var record = record();
-        var json = document(record);
+        var sample = sampleRecord();
+        var json = document(sample);
         var duplicate = json.replaceFirst("\\{", "{\"format_version\":1,");
-        var malformedInstant = json.replace(record.observedAt().toString(), "not-an-instant");
-        var impossibleInstant = json.replace(record.observedAt().toString(), "2026-13-45T99:99:99Z");
+        var malformedInstant = json.replace(sample.observedAt().toString(), "not-an-instant");
+        var impossibleInstant = json.replace(sample.observedAt().toString(), "2026-13-45T99:99:99Z");
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
@@ -227,8 +227,8 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("the codec is stricter than the schema on empty nested objects")
     void emptyNestedObjectsAreRefused() {
-        var record = record();
-        var json = document(record);
+        var sample = sampleRecord();
+        var json = document(sample);
         var emptyEvidence = json.replaceFirst("\"evidence\":\\{[^}]*\\}", "\"evidence\":{}");
         var emptyRefusal = json.replaceFirst("\"refusal\":\\{[^}]*\\}", "\"refusal\":{}");
 
@@ -248,7 +248,7 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("the record refuses a sha source without a covered commit and the reverse")
     void shaSourceBindingIsRefused() {
-        var base = record();
+        var base = sampleRecord();
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
@@ -262,7 +262,7 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("the record refuses values outside the schema grammar")
     void recordGrammarIsRefused() {
-        var base = record();
+        var base = sampleRecord();
 
         assertAll("Record grammar",
                 () -> assertThrows(IllegalArgumentException.class,
@@ -285,12 +285,13 @@ class ReviewParticipationCodecTest {
     @Test
     @DisplayName("two records with different members are not equal")
     void differentRecordsAreNotEqual() {
-        var record = record();
-        var changed = record.toBuilder().round(record.round() + 1).build();
+        var sample = sampleRecord();
+        var changed = sample.toBuilder().round(sample.round() + 1).build();
 
         assertAll("Record equality",
-                () -> assertEquals(record, record.toBuilder().build(), "an identical record should be equal"),
-                () -> assertNotEquals(record, changed, "a changed record should not be equal"),
-                () -> assertEquals(record.hashCode(), record.toBuilder().build().hashCode(), "an identical record should share its hash code"));
+                () -> assertEquals(sample, sample.toBuilder().build(), "an identical record should be equal"),
+                () -> assertNotEquals(sample, changed, "a changed record should not be equal"),
+                () -> assertEquals(sample.hashCode(), sample.toBuilder().build().hashCode(),
+                        "an identical record should share its hash code"));
     }
 }

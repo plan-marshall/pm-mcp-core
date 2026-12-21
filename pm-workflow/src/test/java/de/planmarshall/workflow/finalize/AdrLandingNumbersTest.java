@@ -384,7 +384,6 @@ class AdrLandingNumbersTest {
         var dirNameA = "a-" + CoreGenerators.lowerCaseWords(3, 8).next();
         var dirNameB = "b-" + CoreGenerators.lowerCaseWords(3, 8).next();
         var dirA = parent + dirNameA;
-        var dirB = parent + dirNameB;
         var slugNew = slug();
         var pathA = dirA + "/005-" + slugNew + ".adoc";
         var nameA = "005-" + slugNew + ".adoc";

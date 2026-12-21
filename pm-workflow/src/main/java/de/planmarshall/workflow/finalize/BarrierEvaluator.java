@@ -59,6 +59,7 @@ public class BarrierEvaluator {
 
     private static final Pattern COMMIT_SHA = Pattern.compile("^[0-9a-f]{40}$");
     private static final Pattern WORKTREE_SHA = Pattern.compile("^[0-9a-f]{64}$");
+    private static final String WORKTREE_SHA_FIELD = "worktreeSha";
 
     /** The completeness of a check read; a read without completeness never counts as green. */
     public enum CiCompleteness {
@@ -125,7 +126,7 @@ public class BarrierEvaluator {
          */
         public BaselineRow {
             Objects.requireNonNull(checkName, "checkName");
-            Objects.requireNonNull(worktreeSha, "worktreeSha");
+            Objects.requireNonNull(worktreeSha, WORKTREE_SHA_FIELD);
             Objects.requireNonNull(fingerprints, "fingerprints");
             if (checkName.isBlank() || worktreeSha.isBlank()) {
                 throw new IllegalArgumentException("a baseline row names its check and worktree SHA");
@@ -182,7 +183,7 @@ public class BarrierEvaluator {
                 throw new IllegalArgumentException("prNumber must be at least 1: " + prNumber);
             }
             Objects.requireNonNull(headSha, "headSha");
-            Objects.requireNonNull(worktreeSha, "worktreeSha");
+            Objects.requireNonNull(worktreeSha, WORKTREE_SHA_FIELD);
             Objects.requireNonNull(currency, "currency");
             Objects.requireNonNull(ciRead, "ciRead");
             baselineRows = List.copyOf(Objects.requireNonNull(baselineRows, "baselineRows"));
@@ -192,13 +193,25 @@ public class BarrierEvaluator {
             Objects.requireNonNull(realizedFootprint, "realizedFootprint");
             Objects.requireNonNull(evaluatedAt, "evaluatedAt");
             requireSha(headSha, "headSha");
-            requireWorktreeSha(worktreeSha, "worktreeSha");
+            requireWorktreeSha(worktreeSha, WORKTREE_SHA_FIELD);
             requireSha(baseHead, "baseHead");
             for (var glob : operatorPaths) {
                 if (glob == null || glob.isBlank()) {
                     throw new IllegalArgumentException("an operator-path glob must not be blank");
                 }
                 compileOperatorGlob(glob);
+            }
+        }
+
+        private static void requireSha(String value, String name) {
+            if (!COMMIT_SHA.matcher(value).matches()) {
+                throw new IllegalArgumentException(name + " must be a 40-digit commit SHA: " + value);
+            }
+        }
+
+        private static void requireWorktreeSha(String value, String name) {
+            if (!WORKTREE_SHA.matcher(value).matches()) {
+                throw new IllegalArgumentException(name + " must be a 64-digit working-tree SHA: " + value);
             }
         }
     }
@@ -212,172 +225,226 @@ public class BarrierEvaluator {
      */
     public static BarrierOutcome evaluate(Input input) {
         Objects.requireNonNull(input, "input");
-        var lookup = new WaiverLookup(input.waiverLines(), STATE_ID, input.evaluatedAt());
-        var consumptions = new ArrayList<WaiverConsumptionRecord>();
-        var findings = BarrierPredicates.unhandledFindings(input.findingsRead(), input.waiverLines(),
-                input.evaluatedAt(), input.lastEvaluatedAt());
-        var resolutionCounts = findings.resolutionCounts();
-        var lateAccepts = findings.lateAccepts();
-        if (findings.verdict() == Verdict.INDETERMINATE) {
-            return BarrierOutcome.indeterminate("findings_store_indeterminate: " + findings.indeterminateReason(),
-                    List.of(), resolutionCounts, lateAccepts);
+        return new Evaluation(input).run();
+    }
+
+    private static final class Evaluation {
+
+        private final Input input;
+        private final WaiverLookup lookup;
+        private final BarrierPredicates.Result findings;
+        private final List<WaiverConsumptionRecord> consumptions = new ArrayList<>();
+
+        private Evaluation(Input input) {
+            this.input = input;
+            this.lookup = new WaiverLookup(input.waiverLines(), STATE_ID, input.evaluatedAt());
+            this.findings = BarrierPredicates.unhandledFindings(input.findingsRead(), input.waiverLines(),
+                    input.evaluatedAt(), input.lastEvaluatedAt());
         }
-        collectFindingConsumptions(findings.coveredByWaiver(), input, lookup, consumptions);
-        if (findings.verdict() == Verdict.UNSATISFIED) {
-            return BarrierOutcome.findingsUntriaged(findings.unhandled(), consumptions, resolutionCounts,
-                    lateAccepts);
+
+        private BarrierOutcome run() {
+            if (findings.verdict() == Verdict.INDETERMINATE) {
+                return BarrierOutcome.indeterminate("findings_store_indeterminate: " + findings.indeterminateReason(),
+                        List.of(), findings.resolutionCounts(), findings.lateAccepts());
+            }
+            collectFindingConsumptions(findings.coveredByWaiver());
+            if (findings.verdict() == Verdict.UNSATISFIED) {
+                return BarrierOutcome.findingsUntriaged(findings.unhandled(), consumptions,
+                        findings.resolutionCounts(), findings.lateAccepts());
+            }
+            var review = reviewState();
+            if (review.earlyOutcome() != null) {
+                return review.earlyOutcome();
+            }
+            var ci = ciOutcome();
+            if (ci != null) {
+                return ci;
+            }
+            return passOutcome(Objects.requireNonNull(review.state()));
         }
-        var currentPrRecords = input.participationRecords().stream()
-                .filter(record -> record.prNumber() == input.prNumber()).toList();
-        var participation = BarrierPredicates.botParticipation(input.required(), currentPrRecords,
-                input.headSha(), input.currency(), input.branchPushedAt());
-        ReviewState reviewState = null;
-        if (participation instanceof ParticipationSatisfied satisfied) {
-            reviewState = satisfied.reviewState();
-        } else if (participation instanceof ParticipationUnestablished) {
+
+        private void collectFindingConsumptions(List<CoveredFinding> covered) {
+            var byGate = new LinkedHashMap<String, List<String>>();
+            for (var finding : covered) {
+                byGate.computeIfAbsent(finding.gate(), key -> new ArrayList<>()).add(finding.findingId());
+            }
+            for (var entry : byGate.entrySet()) {
+                var result = lookup.lookup(entry.getKey(), entry.getValue(), input.headSha());
+                if (result.admitted()) {
+                    addConsumption(result.consumption());
+                }
+            }
+        }
+
+        private ReviewEvaluation reviewState() {
+            var currentPrRecords = input.participationRecords().stream()
+                    .filter(participation -> participation.prNumber() == input.prNumber()).toList();
+            var participation = BarrierPredicates.botParticipation(input.required(), currentPrRecords,
+                    input.headSha(), input.currency(), input.branchPushedAt());
+            return switch (participation) {
+                case ParticipationSatisfied(var state) -> new ReviewEvaluation(null, state);
+                case ParticipationUnestablished ignored -> unestablishedReview();
+                case ParticipationMissing(var missingBots) -> missingReview(missingBots);
+            };
+        }
+
+        private ReviewEvaluation unestablishedReview() {
             var waiver = lookup.lookup("review_evidence", List.of("required_bots"), input.headSha());
             if (!waiver.admitted()) {
-                return BarrierOutcome.evidenceMissing(List.of(), consumptions, "unestablished", resolutionCounts,
-                        lateAccepts);
+                return new ReviewEvaluation(BarrierOutcome.evidenceMissing(List.of(), consumptions, "unestablished",
+                        findings.resolutionCounts(), findings.lateAccepts()), null);
             }
-            addConsumption(consumptions, waiver.consumption());
-            reviewState = waiver.reviewState();
-        } else if (participation instanceof ParticipationMissing missing) {
-            var missingBots = missing.missing();
+            addConsumption(waiver.consumption());
+            return new ReviewEvaluation(null, waiver.reviewState());
+        }
+
+        private ReviewEvaluation missingReview(List<BarrierPredicates.MissingBot> missingBots) {
             var general = lookup.lookup("review_evidence",
                     missingBots.stream().map(BarrierPredicates.MissingBot::botKind).toList(), input.headSha());
             if (general.admitted()) {
-                addConsumption(consumptions, general.consumption());
-                reviewState = general.reviewState();
-            } else {
-                var stillMissing = new ArrayList<BarrierPredicates.MissingBot>();
-                String firstWaiverId = null;
-                for (var bot : missingBots) {
-                    var waiver = lookup.lookup("review_evidence:" + bot.botKind(), List.of(bot.botKind()),
-                            input.headSha());
-                    if (waiver.admitted()) {
-                        addConsumption(consumptions, waiver.consumption());
-                        if (firstWaiverId == null) {
-                            firstWaiverId = waiver.waiverId();
-                        }
-                    } else {
-                        stillMissing.add(bot);
+                addConsumption(general.consumption());
+                return new ReviewEvaluation(null, general.reviewState());
+            }
+            return individualReviewWaivers(missingBots);
+        }
+
+        private ReviewEvaluation individualReviewWaivers(List<BarrierPredicates.MissingBot> missingBots) {
+            var stillMissing = new ArrayList<BarrierPredicates.MissingBot>();
+            String firstWaiverId = null;
+            for (var bot : missingBots) {
+                var waiver = lookup.lookup("review_evidence:" + bot.botKind(), List.of(bot.botKind()),
+                        input.headSha());
+                if (waiver.admitted()) {
+                    addConsumption(waiver.consumption());
+                    if (firstWaiverId == null) {
+                        firstWaiverId = waiver.waiverId();
                     }
+                } else {
+                    stillMissing.add(bot);
                 }
-                if (!stillMissing.isEmpty()) {
-                    return BarrierOutcome.evidenceMissing(stillMissing, consumptions, null, resolutionCounts,
-                            lateAccepts);
-                }
-                reviewState = ReviewState.unreviewedByWaiver(Objects.requireNonNull(firstWaiverId), input.headSha());
             }
-        }
-        if (input.ciRead().completeness() != CiCompleteness.COMPLETE) {
-            return BarrierOutcome.indeterminate("ci_checks_incomplete", consumptions, resolutionCounts, lateAccepts);
-        }
-        var red = new ArrayList<CheckRun>();
-        for (var check : input.ciRead().checks()) {
-            if (!check.required() || check.green()) {
-                continue;
+            if (!stillMissing.isEmpty()) {
+                return new ReviewEvaluation(BarrierOutcome.evidenceMissing(stillMissing, consumptions, null,
+                        findings.resolutionCounts(), findings.lateAccepts()), null);
             }
-            var waiver = lookup.lookup("ci_check:" + check.name(), List.of(check.name()), input.headSha());
-            if (waiver.admitted()) {
-                addConsumption(consumptions, waiver.consumption());
-            } else {
-                red.add(check);
-            }
+            return new ReviewEvaluation(null, ReviewState.unreviewedByWaiver(
+                    Objects.requireNonNull(firstWaiverId), input.headSha()));
         }
-        if (!red.isEmpty()) {
-            var uncovered = red.stream().filter(check -> !coveredByBaseline(check, input)).toList();
+
+        private @Nullable BarrierOutcome ciOutcome() {
+            if (input.ciRead().completeness() != CiCompleteness.COMPLETE) {
+                return BarrierOutcome.indeterminate("ci_checks_incomplete", consumptions,
+                        findings.resolutionCounts(), findings.lateAccepts());
+            }
+            var red = redChecks();
+            if (red.isEmpty()) {
+                return null;
+            }
+            var uncovered = red.stream().filter(check -> !coveredByBaseline(check)).toList();
             if (!uncovered.isEmpty()) {
                 return BarrierOutcome.ciFailed(uncovered.stream().map(CheckRun::name).toList(), consumptions,
-                        resolutionCounts, lateAccepts);
+                        findings.resolutionCounts(), findings.lateAccepts());
             }
-            var baseGreen = true;
-            for (var check : red) {
-                var result = input.baseResultSource().read(check.name(), input.baseHead());
-                if (result.isEmpty() || !result.get().green()) {
-                    baseGreen = false;
+            return baseOutcome(red);
+        }
+
+        private List<CheckRun> redChecks() {
+            var red = new ArrayList<CheckRun>();
+            for (var check : input.ciRead().checks()) {
+                if (!check.required() || check.green()) {
+                    continue;
+                }
+                var waiver = lookup.lookup("ci_check:" + check.name(), List.of(check.name()), input.headSha());
+                if (waiver.admitted()) {
+                    addConsumption(waiver.consumption());
+                } else {
+                    red.add(check);
                 }
             }
+            return red;
+        }
+
+        private BarrierOutcome baseOutcome(List<CheckRun> red) {
             var redNames = red.stream().map(CheckRun::name).toList();
-            if (!baseGreen) {
-                return BarrierOutcome.baselineRedRequired(redNames, input.baseHead(), consumptions, resolutionCounts,
-                        lateAccepts);
+            if (!red.stream().allMatch(this::greenOnBase)) {
+                return BarrierOutcome.baselineRedRequired(redNames, input.baseHead(), consumptions,
+                        findings.resolutionCounts(), findings.lateAccepts());
             }
             if (input.headContainsBaseHead()) {
-                return BarrierOutcome.ciFailed(redNames, consumptions, resolutionCounts, lateAccepts);
+                return BarrierOutcome.ciFailed(redNames, consumptions, findings.resolutionCounts(),
+                        findings.lateAccepts());
             }
-            return BarrierOutcome.baselineCleared(redNames, input.baseHead(), consumptions, resolutionCounts,
-                    lateAccepts);
+            return BarrierOutcome.baselineCleared(redNames, input.baseHead(), consumptions,
+                    findings.resolutionCounts(), findings.lateAccepts());
         }
-        if (input.realizedFootprint() instanceof RealizedFootprint.Unresolvable
-                && !input.operatorPaths().isEmpty()) {
-            return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.FOOTPRINT_UNMEASURED,
-                    List.of(), consumptions, resolutionCounts, lateAccepts);
-        }
-        var matched = operatorPathsMatched(input);
-        if (!matched.isEmpty()) {
-            return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.OPERATOR_PATH, matched,
-                    consumptions, resolutionCounts, lateAccepts);
-        }
-        if (input.askingVariantLeavesMergeToOperator()) {
-            return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.ASKING_VARIANT, List.of(),
-                    consumptions, resolutionCounts, lateAccepts);
-        }
-        return BarrierOutcome.pass(reviewState, consumptions, resolutionCounts, lateAccepts);
-    }
 
-    private static void collectFindingConsumptions(List<CoveredFinding> covered, Input input, WaiverLookup lookup,
-            List<WaiverConsumptionRecord> consumptions) {
-        var byGate = new LinkedHashMap<String, List<String>>();
-        for (var finding : covered) {
-            byGate.computeIfAbsent(finding.gate(), key -> new ArrayList<>()).add(finding.findingId());
+        private boolean greenOnBase(CheckRun check) {
+            var result = input.baseResultSource().read(check.name(), input.baseHead());
+            return result.isPresent() && result.get().green();
         }
-        for (var entry : byGate.entrySet()) {
-            var result = lookup.lookup(entry.getKey(), entry.getValue(), input.headSha());
-            if (result.admitted()) {
-                addConsumption(consumptions, result.consumption());
+
+        private boolean coveredByBaseline(CheckRun check) {
+            if (check.failureFingerprints().isEmpty()) {
+                return false;
             }
-        }
-    }
-
-    private static void addConsumption(List<WaiverConsumptionRecord> consumptions,
-            @Nullable WaiverConsumptionRecord consumption) {
-        if (consumption != null) {
-            consumptions.add(consumption);
-        }
-    }
-
-    private static boolean coveredByBaseline(CheckRun check, Input input) {
-        if (check.failureFingerprints().isEmpty()) {
-            return false;
-        }
-        var covered = new HashSet<String>();
-        for (var row : input.baselineRows()) {
-            if (row.checkName().equals(check.name()) && row.worktreeSha().equals(input.worktreeSha())) {
-                covered.addAll(row.fingerprints());
-            }
-        }
-        return covered.containsAll(check.failureFingerprints());
-    }
-
-    private static List<String> operatorPathsMatched(Input input) {
-        if (!(input.realizedFootprint() instanceof RealizedFootprint.Resolved resolved)
-                || input.operatorPaths().isEmpty()) {
-            return List.of();
-        }
-        var matched = new ArrayList<String>();
-        for (var path : resolved.paths()) {
-            for (var glob : input.operatorPaths()) {
-                if (matchesGitPathspecGlob(path, glob)) {
-                    if (!matched.contains(path)) {
-                        matched.add(path);
-                    }
-                    break;
+            var covered = new HashSet<String>();
+            for (var row : input.baselineRows()) {
+                if (row.checkName().equals(check.name()) && row.worktreeSha().equals(input.worktreeSha())) {
+                    covered.addAll(row.fingerprints());
                 }
             }
+            return covered.containsAll(check.failureFingerprints());
         }
-        return List.copyOf(matched);
+
+        private BarrierOutcome passOutcome(ReviewState reviewState) {
+            if (input.realizedFootprint() instanceof RealizedFootprint.Unresolvable
+                    && !input.operatorPaths().isEmpty()) {
+                return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.FOOTPRINT_UNMEASURED,
+                        List.of(), consumptions, findings.resolutionCounts(), findings.lateAccepts());
+            }
+            var matched = operatorPathsMatched();
+            if (!matched.isEmpty()) {
+                return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.OPERATOR_PATH, matched,
+                        consumptions, findings.resolutionCounts(), findings.lateAccepts());
+            }
+            if (input.askingVariantLeavesMergeToOperator()) {
+                return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.ASKING_VARIANT,
+                        List.of(), consumptions, findings.resolutionCounts(), findings.lateAccepts());
+            }
+            return BarrierOutcome.pass(reviewState, consumptions, findings.resolutionCounts(), findings.lateAccepts());
+        }
+
+        private List<String> operatorPathsMatched() {
+            if (!(input.realizedFootprint() instanceof RealizedFootprint.Resolved(var paths))
+                    || input.operatorPaths().isEmpty()) {
+                return List.of();
+            }
+            var matched = new ArrayList<String>();
+            for (var path : paths) {
+                if (matchesAnyOperatorGlob(path)) {
+                    matched.add(path);
+                }
+            }
+            return List.copyOf(matched);
+        }
+
+        private boolean matchesAnyOperatorGlob(String path) {
+            for (var glob : input.operatorPaths()) {
+                if (matchesGitPathspecGlob(path, glob)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void addConsumption(@Nullable WaiverConsumptionRecord consumption) {
+            if (consumption != null) {
+                consumptions.add(consumption);
+            }
+        }
+    }
+
+    private record ReviewEvaluation(@Nullable BarrierOutcome earlyOutcome, @Nullable ReviewState state) {
     }
 
     private static boolean matchesGitPathspecGlob(String path, String glob) {
@@ -389,53 +456,62 @@ public class BarrierEvaluator {
         var regex = new StringBuilder();
         var index = 0;
         while (index < glob.length()) {
-            var character = glob.charAt(index);
-            switch (character) {
-                case '*' -> {
-                    var runStart = index;
-                    while (index < glob.length() && glob.charAt(index) == '*') {
-                        index++;
-                    }
-                    var runLength = index - runStart;
-                    var segmentStart = runStart == 0 || glob.charAt(runStart - 1) == '/';
-                    if (runLength >= 2 && segmentStart) {
-                        if (index == glob.length()) {
-                            regex.append(".*");
-                            continue;
-                        }
-                        if (glob.charAt(index) == '/') {
-                            regex.append("(?:[^/]+/)*");
-                            index++;
-                            continue;
-                        }
-                    }
-                    regex.append("[^/]*");
-                }
-                case '?' -> {
-                    regex.append("[^/]");
-                    index++;
-                }
-                case '\\' -> {
-                    if (index + 1 < glob.length()) {
-                        regex.append(Pattern.quote(String.valueOf(glob.charAt(index + 1))));
-                        index += 2;
-                    } else {
-                        regex.append("\\\\");
-                        index++;
-                    }
-                }
-                case '[' -> {
-                    var close = globBracketClose(glob, index);
-                    regex.append(translateGlobBracket(glob, index, close));
-                    index = close + 1;
-                }
-                default -> {
-                    regex.append(Pattern.quote(String.valueOf(character)));
-                    index++;
-                }
-            }
+            index = appendGlobToken(glob, index, regex);
         }
         return Pattern.compile(regex.toString());
+    }
+
+    private static int appendGlobToken(String glob, int index, StringBuilder regex) {
+        var character = glob.charAt(index);
+        return switch (character) {
+            case '*' -> appendStar(glob, index, regex);
+            case '?' -> {
+                regex.append("[^/]");
+                yield index + 1;
+            }
+            case '\\' -> appendEscape(glob, index, regex);
+            case '[' -> appendBracket(glob, index, regex);
+            default -> {
+                regex.append(Pattern.quote(String.valueOf(character)));
+                yield index + 1;
+            }
+        };
+    }
+
+    private static int appendStar(String glob, int index, StringBuilder regex) {
+        var runStart = index;
+        while (index < glob.length() && glob.charAt(index) == '*') {
+            index++;
+        }
+        var runLength = index - runStart;
+        var segmentStart = runStart == 0 || glob.charAt(runStart - 1) == '/';
+        if (runLength >= 2 && segmentStart) {
+            if (index == glob.length()) {
+                regex.append(".*");
+                return index;
+            }
+            if (glob.charAt(index) == '/') {
+                regex.append("(?:[^/]+/)*");
+                return index + 1;
+            }
+        }
+        regex.append("[^/]*");
+        return index;
+    }
+
+    private static int appendEscape(String glob, int index, StringBuilder regex) {
+        if (index + 1 < glob.length()) {
+            regex.append(Pattern.quote(String.valueOf(glob.charAt(index + 1))));
+            return index + 2;
+        }
+        regex.append("\\\\");
+        return index + 1;
+    }
+
+    private static int appendBracket(String glob, int index, StringBuilder regex) {
+        var close = globBracketClose(glob, index);
+        regex.append(translateGlobBracket(glob, index, close));
+        return close + 1;
     }
 
     private static int globBracketClose(String glob, int index) {
@@ -465,36 +541,28 @@ public class BarrierEvaluator {
             at++;
         }
         while (at < close) {
-            var character = glob.charAt(at);
-            if (character == '\\' && at + 1 < close) {
-                var escaped = glob.charAt(at + 1);
-                if (escaped == '\\' || escaped == ']' || escaped == '[' || escaped == '^' || escaped == '-') {
-                    out.append('\\').append(escaped);
-                } else {
-                    out.append(escaped);
-                }
-                at += 2;
-            } else if (character == '\\' || character == '[' || character == ']' || character == '^') {
-                out.append('\\').append(character);
-                at++;
-            } else {
-                out.append(character);
-                at++;
-            }
+            at = appendBracketCharacter(glob, at, close, out);
         }
         out.append(']');
         return out.toString();
     }
 
-    private static void requireSha(String value, String name) {
-        if (!COMMIT_SHA.matcher(value).matches()) {
-            throw new IllegalArgumentException(name + " must be a 40-digit commit SHA: " + value);
+    private static int appendBracketCharacter(String glob, int at, int close, StringBuilder out) {
+        var character = glob.charAt(at);
+        if (character == '\\' && at + 1 < close) {
+            var escaped = glob.charAt(at + 1);
+            if (escaped == '\\' || escaped == ']' || escaped == '[' || escaped == '^' || escaped == '-') {
+                out.append('\\').append(escaped);
+            } else {
+                out.append(escaped);
+            }
+            return at + 2;
         }
-    }
-
-    private static void requireWorktreeSha(String value, String name) {
-        if (!WORKTREE_SHA.matcher(value).matches()) {
-            throw new IllegalArgumentException(name + " must be a 64-digit working-tree SHA: " + value);
+        if (character == '\\' || character == '[' || character == ']' || character == '^') {
+            out.append('\\').append(character);
+        } else {
+            out.append(character);
         }
+        return at + 1;
     }
 }

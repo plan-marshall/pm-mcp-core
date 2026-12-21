@@ -44,6 +44,7 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @UtilityClass
+@SuppressWarnings("java:S1075") // repository-relative ADR paths use '/' as their fixed separator
 public class AdrLandingNumbers {
 
     private static final Pattern ADR_FILE_NAME = Pattern.compile("^(\\d{3})-([a-z0-9][a-z0-9-]*)\\.adoc$");
@@ -221,20 +222,54 @@ public class AdrLandingNumbers {
         Objects.requireNonNull(newAdrs, "newAdrs");
         Objects.requireNonNull(baseNumbers, "baseNumbers");
         Objects.requireNonNull(planNumbers, "planNumbers");
+        var baseByDirectory = baseByDirectory(baseNumbers);
+        var usedByDirectory = usedByDirectory(baseByDirectory);
+        var reservedNewByDirectory = reservedNewByDirectory(newAdrs);
+        var updatedNumbers = updatedNumbers(planNumbers, newAdrs, usedByDirectory);
+        var renumbered = allocateRenumberings(newAdrs, baseByDirectory, usedByDirectory, reservedNewByDirectory);
+        var byPath = new LinkedHashMap<String, Renumbered>();
+        for (var renumbering : renumbered) {
+            byPath.put(renumbering.pathBefore(), renumbering);
+        }
+        var rewrittenFiles = new ArrayList<RewrittenFile>();
+        var unresolved = new ArrayList<UnresolvedReference>();
+        for (var file : planNumbers) {
+            var pathAfter = byPath.containsKey(file.path()) ? byPath.get(file.path()).pathAfter() : file.path();
+            var rewrittenText = rewriteText(file.path(), file.text(), renumbered,
+                    byPath.containsKey(file.path()), unresolved, updatedNumbers);
+            rewrittenFiles.add(new RewrittenFile(file.path(), pathAfter, rewrittenText));
+        }
+        return new Confirmation(renumbered, rewrittenFiles, unresolved);
+    }
+
+    private static Map<String, Map<Integer, String>> baseByDirectory(List<BaseNumber> baseNumbers) {
         var baseByDirectory = new LinkedHashMap<String, Map<Integer, String>>();
         for (var base : baseNumbers) {
             baseByDirectory.computeIfAbsent(base.directory(), key -> new LinkedHashMap<>())
                     .put(base.number(), base.baseCommit());
         }
+        return baseByDirectory;
+    }
+
+    private static Map<String, Set<Integer>> usedByDirectory(Map<String, Map<Integer, String>> baseByDirectory) {
         var usedByDirectory = new LinkedHashMap<String, Set<Integer>>();
         for (var entry : baseByDirectory.entrySet()) {
             usedByDirectory.put(entry.getKey(), new TreeSet<>(entry.getValue().keySet()));
         }
+        return usedByDirectory;
+    }
+
+    private static Map<String, Set<Integer>> reservedNewByDirectory(List<NewAdr> newAdrs) {
         var reservedNewByDirectory = new LinkedHashMap<String, Set<Integer>>();
         for (var adr : newAdrs) {
             reservedNewByDirectory.computeIfAbsent(directory(adr.path()), key -> new TreeSet<>()).add(adr.number());
         }
-        var newPaths = new LinkedHashSet<String>();
+        return reservedNewByDirectory;
+    }
+
+    private static Set<Integer> updatedNumbers(List<PlanFile> planNumbers, List<NewAdr> newAdrs,
+            Map<String, Set<Integer>> usedByDirectory) {
+        var newPaths = new HashSet<String>();
         for (var adr : newAdrs) {
             newPaths.add(adr.path());
         }
@@ -246,6 +281,12 @@ public class AdrLandingNumbers {
                 updatedNumbers.add(file.adrNumber());
             }
         }
+        return updatedNumbers;
+    }
+
+    private static List<Renumbered> allocateRenumberings(List<NewAdr> newAdrs,
+            Map<String, Map<Integer, String>> baseByDirectory, Map<String, Set<Integer>> usedByDirectory,
+            Map<String, Set<Integer>> reservedNewByDirectory) {
         var renumbered = new ArrayList<Renumbered>();
         var orderedNew = new ArrayList<>(newAdrs);
         orderedNew.sort(Comparator.comparing(NewAdr::path));
@@ -253,43 +294,29 @@ public class AdrLandingNumbers {
             var dir = directory(adr.path());
             var baseHeld = baseByDirectory.getOrDefault(dir, Map.of());
             var used = usedByDirectory.computeIfAbsent(dir, key -> new TreeSet<>());
-            var reservedNew = reservedNewByDirectory.getOrDefault(dir, Set.of());
             var number = adr.number();
             if (used.contains(number)) {
-                var next = number + 1;
-                while (next <= MAX_NUMBER && (used.contains(next) || reservedNew.contains(next))) {
-                    next++;
-                }
+                var next = nextFreeNumber(number, used, reservedNewByDirectory.getOrDefault(dir, Set.of()));
                 if (next > MAX_NUMBER) {
                     throw new IllegalArgumentException("no free ADR number above " + number + " in " + dir);
                 }
-                var oldFile = fileName(adr.path());
-                var slug = oldFile.substring(4);
+                var slug = fileName(adr.path()).substring(4);
                 var newPath = dir + "/" + formatNumber(next) + "-" + slug;
-                var renumbering = new Renumbered(adr.path(), newPath, number, next, baseHeld.get(number));
-                renumbered.add(renumbering);
+                renumbered.add(new Renumbered(adr.path(), newPath, number, next, baseHeld.get(number)));
                 used.add(next);
             } else {
                 used.add(number);
             }
         }
-        var byPath = new LinkedHashMap<String, Renumbered>();
-        for (var renumbering : renumbered) {
-            byPath.put(renumbering.pathBefore(), renumbering);
+        return renumbered;
+    }
+
+    private static int nextFreeNumber(int number, Set<Integer> used, Set<Integer> reservedNew) {
+        var next = number + 1;
+        while (next <= MAX_NUMBER && (used.contains(next) || reservedNew.contains(next))) {
+            next++;
         }
-        var rewrittenFiles = new ArrayList<RewrittenFile>();
-        var unresolved = new ArrayList<UnresolvedReference>();
-        for (var file : planNumbers) {
-            var pathAfter = file.path();
-            var isRenumberedAdr = byPath.containsKey(file.path());
-            if (isRenumberedAdr) {
-                pathAfter = byPath.get(file.path()).pathAfter();
-            }
-            var rewrittenText = rewriteText(file.path(), file.text(), renumbered, isRenumberedAdr, unresolved,
-                    updatedNumbers);
-            rewrittenFiles.add(new RewrittenFile(file.path(), pathAfter, rewrittenText));
-        }
-        return new Confirmation(renumbered, rewrittenFiles, unresolved);
+        return next;
     }
 
     private static String rewriteText(String path, String text, List<Renumbered> renumbered, boolean renumberedAdr,
@@ -305,42 +332,27 @@ public class AdrLandingNumbers {
                 out.append('\n');
             }
             var line = lines[index];
-            if (adrFile && index == 0) {
-                var content = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
-                if (ADR_TITLE.matcher(content).matches()) {
-                    out.append(renumberedAdr ? rewriteTitle(path, line, renumbered, unresolved) : line);
-                    continue;
-                }
+            if (adrFile && index == 0 && isTitleLine(line)) {
+                out.append(renumberedAdr ? rewriteTitle(path, line, renumbered) : line);
+            } else {
+                out.append(rewriteLine(path, index + 1, line, renumbered, unresolved, updatedNumbers));
             }
-            out.append(rewriteLine(path, index + 1, line, renumbered, unresolved, updatedNumbers));
         }
         return out.toString();
     }
 
-    private static String rewriteTitle(String path, String line, List<Renumbered> renumbered,
-            List<UnresolvedReference> unresolved) {
+    private static boolean isTitleLine(String line) {
+        var content = line.endsWith("\r") ? line.substring(0, line.length() - 1) : line;
+        return ADR_TITLE.matcher(content).matches();
+    }
+
+    private static String rewriteTitle(String path, String line, List<Renumbered> renumbered) {
         var carriageReturn = line.endsWith("\r");
         var content = carriageReturn ? line.substring(0, line.length() - 1) : line;
         var title = ADR_TITLE.matcher(content);
         title.matches();
         var qualifier = title.group(1);
-        var oldNumber = Integer.parseInt(title.group(2));
-        Integer newNumber = null;
-        for (var r : renumbered) {
-            if (r.pathBefore().equals(path)) {
-                newNumber = r.numberAfter();
-                break;
-            }
-        }
-        if (newNumber == null) {
-            for (var r : renumbered) {
-                if (r.numberBefore() == oldNumber && (qualifier == null
-                        || qualifier.equals(directoryQualifier(r)))) {
-                    newNumber = r.numberAfter();
-                    break;
-                }
-            }
-        }
+        var newNumber = titleNumber(path, Integer.parseInt(title.group(2)), qualifier, renumbered);
         if (newNumber == null) {
             return line;
         }
@@ -349,12 +361,28 @@ public class AdrLandingNumbers {
                 + (carriageReturn ? "\r" : "");
     }
 
+    private static @Nullable Integer titleNumber(String path, int oldNumber, @Nullable String qualifier,
+            List<Renumbered> renumbered) {
+        for (var renumbering : renumbered) {
+            if (renumbering.pathBefore().equals(path)) {
+                return renumbering.numberAfter();
+            }
+        }
+        for (var renumbering : renumbered) {
+            if (renumbering.numberBefore() == oldNumber && (qualifier == null
+                    || qualifier.equals(directoryQualifier(renumbering)))) {
+                return renumbering.numberAfter();
+            }
+        }
+        return null;
+    }
+
     private static String rewriteLine(String path, int lineNumber, String original, List<Renumbered> renumbered,
             List<UnresolvedReference> unresolved, Set<Integer> updatedNumbers) {
+        var context = new RewriteContext(path, lineNumber, original, renumbered, unresolved, updatedNumbers);
         var onLine = new LinkedHashSet<Renumbered>();
-        var rewritten = replaceReferences(path, lineNumber, original, renumbered, unresolved, onLine);
-        rewritten = rewriteAdrIdNumbers(path, lineNumber, original, rewritten, renumbered, unresolved,
-                updatedNumbers);
+        var rewritten = replaceReferences(context, onLine);
+        rewritten = rewriteAdrIdNumbers(context, rewritten);
         var links = linkSpans(rewritten);
         var matcher = ADR_MENTION.matcher(rewritten);
         var replaced = new StringBuffer();
@@ -362,41 +390,7 @@ public class AdrLandingNumbers {
             var digits = matcher.group(4);
             var number = Integer.parseInt(digits);
             var qualifier = matcher.group(2);
-            Integer newNumber = null;
-            var link = linkContaining(links, matcher.start(), matcher.end());
-            if (link != null) {
-                var linked = renumberingForTarget(link.target(), renumbered);
-                if (linked.isPresent() && linked.get().numberBefore() == number) {
-                    newNumber = linked.get().numberAfter();
-                }
-            } else {
-                var candidates = onLine.stream().filter(r -> r.numberBefore() == number)
-                        .filter(r -> qualifier == null || qualifier.equals(directoryQualifier(r))).toList();
-                if (candidates.size() == 1) {
-                    newNumber = candidates.getFirst().numberAfter();
-                } else if (candidates.size() > 1) {
-                    var prefix = rewritten.substring(0, matcher.start());
-                    Renumbered nearest = null;
-                    var nearestIndex = -1;
-                    for (var candidate : candidates) {
-                        var index = prefix.lastIndexOf(stemOf(candidate.pathAfter()));
-                        if (index > nearestIndex) {
-                            nearest = candidate;
-                            nearestIndex = index;
-                        }
-                    }
-                    if (nearest != null && nearestIndex >= 0) {
-                        newNumber = nearest.numberAfter();
-                    }
-                }
-                if (newNumber == null) {
-                    var renumberedAnywhere = renumbered.stream().anyMatch(r -> r.numberBefore() == number
-                            && (qualifier == null || qualifier.equals(directoryQualifier(r))));
-                    if (renumberedAnywhere) {
-                        addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
-                    }
-                }
-            }
+            var newNumber = mentionNewNumber(context, rewritten, matcher, links, onLine, number, qualifier);
             if (newNumber != null) {
                 var qualified = qualifier == null ? "" : matcher.group(1) + qualifier;
                 var replacement = "ADR" + qualified + matcher.group(3) + formatNumberLike(digits, newNumber);
@@ -409,8 +403,56 @@ public class AdrLandingNumbers {
         return replaced.toString();
     }
 
-    private static String replaceReferences(String path, int lineNumber, String original,
-            List<Renumbered> renumbered, List<UnresolvedReference> unresolved, Set<Renumbered> onLine) {
+    private static @Nullable Integer mentionNewNumber(RewriteContext context, String rewritten, Matcher matcher,
+            List<LinkSpan> links, Set<Renumbered> onLine, int number, @Nullable String qualifier) {
+        var link = linkContaining(links, matcher.start(), matcher.end());
+        if (link != null) {
+            return renumberingForTarget(link.target(), context.renumbered())
+                    .filter(renumbering -> renumbering.numberBefore() == number)
+                    .map(Renumbered::numberAfter).orElse(null);
+        }
+        var candidates = onLine.stream().filter(renumbering -> renumbering.numberBefore() == number)
+                .filter(renumbering -> qualifier == null
+                        || qualifier.equals(directoryQualifier(renumbering)))
+                .toList();
+        if (candidates.size() == 1) {
+            return candidates.getFirst().numberAfter();
+        }
+        if (candidates.size() > 1) {
+            var nearest = nearestCandidateNumber(rewritten.substring(0, matcher.start()), candidates);
+            if (nearest != null) {
+                return nearest;
+            }
+        }
+        if (renumberedMatchesNumberAndQualifier(context.renumbered(), number, qualifier)) {
+            addUnresolved(context.unresolved(),
+                    new UnresolvedReference(context.path(), context.lineNumber(), number, context.original()));
+        }
+        return null;
+    }
+
+    private static @Nullable Integer nearestCandidateNumber(String prefix, List<Renumbered> candidates) {
+        Renumbered nearest = null;
+        var nearestIndex = -1;
+        for (var candidate : candidates) {
+            var index = prefix.lastIndexOf(stemOf(candidate.pathAfter()));
+            if (index > nearestIndex) {
+                nearest = candidate;
+                nearestIndex = index;
+            }
+        }
+        return nearest != null && nearestIndex >= 0 ? nearest.numberAfter() : null;
+    }
+
+    private static boolean renumberedMatchesNumberAndQualifier(List<Renumbered> renumbered, int number,
+            @Nullable String qualifier) {
+        return renumbered.stream().anyMatch(renumbering -> renumbering.numberBefore() == number
+                && (qualifier == null || qualifier.equals(directoryQualifier(renumbering))));
+    }
+
+    private static String replaceReferences(RewriteContext context, Set<Renumbered> onLine) {
+        var original = context.original();
+        var renumbered = context.renumbered();
         var stems = renumbered.stream().map(AdrLandingNumbers::stem).distinct().sorted(
                 Comparator.comparingInt(String::length).reversed()).toList();
         if (stems.isEmpty()) {
@@ -425,15 +467,15 @@ public class AdrLandingNumbers {
             var candidates = renumbered.stream().filter(r -> stem(r).equals(oldStem)).toList();
             var prefix = original.substring(0, matcher.start());
             var chosen = selectRenumbering(prefix, candidates);
-            if (chosen.isEmpty()) {
-                if (isAmbiguousReference(prefix, candidates)) {
-                    addUnresolved(unresolved, new UnresolvedReference(path, lineNumber,
-                            candidates.getFirst().numberBefore(), original));
-                }
-                matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
-            } else {
+            if (chosen.isPresent()) {
                 onLine.add(chosen.get());
                 matcher.appendReplacement(replaced, Matcher.quoteReplacement(stemOf(chosen.get().pathAfter())));
+            } else {
+                if (isAmbiguousReference(prefix, candidates)) {
+                    addUnresolved(context.unresolved(), new UnresolvedReference(context.path(),
+                            context.lineNumber(), candidates.getFirst().numberBefore(), original));
+                }
+                matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
             }
         }
         matcher.appendTail(replaced);
@@ -562,19 +604,20 @@ public class AdrLandingNumbers {
         return segments;
     }
 
-    private static String rewriteAdrIdNumbers(String path, int lineNumber, String original, String rewritten,
-            List<Renumbered> renumbered, List<UnresolvedReference> unresolved, Set<Integer> updatedNumbers) {
+    private static String rewriteAdrIdNumbers(RewriteContext context, String rewritten) {
         var matcher = ADR_ID_NUMBER.matcher(rewritten);
         var replaced = new StringBuffer();
         while (matcher.find()) {
             var digits = matcher.group(3);
             var number = Integer.parseInt(digits);
             Integer newNumber = null;
-            var candidates = renumbered.stream().filter(r -> r.numberBefore() == number).toList();
-            if (candidates.size() == 1 && !updatedNumbers.contains(number)) {
+            var candidates = context.renumbered().stream()
+                    .filter(renumbering -> renumbering.numberBefore() == number).toList();
+            if (candidates.size() == 1 && !context.updatedNumbers().contains(number)) {
                 newNumber = candidates.getFirst().numberAfter();
             } else if (!candidates.isEmpty()) {
-                addUnresolved(unresolved, new UnresolvedReference(path, lineNumber, number, original));
+                addUnresolved(context.unresolved(), new UnresolvedReference(context.path(),
+                        context.lineNumber(), number, context.original()));
             }
             if (newNumber != null) {
                 var replacement = "\"adr_id\"" + matcher.group(1) + ":" + matcher.group(2) + "\""
@@ -586,6 +629,11 @@ public class AdrLandingNumbers {
         }
         matcher.appendTail(replaced);
         return replaced.toString();
+    }
+
+    @Builder
+    private record RewriteContext(String path, int lineNumber, String original, List<Renumbered> renumbered,
+    List<UnresolvedReference> unresolved, Set<Integer> updatedNumbers) {
     }
 
     private record LinkSpan(int labelStart, int labelEnd, String target) {
