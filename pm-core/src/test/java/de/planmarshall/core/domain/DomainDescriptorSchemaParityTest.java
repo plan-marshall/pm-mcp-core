@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.DiscoveryParsers;
 
@@ -178,10 +179,6 @@ class DomainDescriptorSchemaParityTest {
         expectedBuildSystems.addAll(Set.of("documentation", "marshall-plugin", "none"));
         var expectedResolvers = new TreeSet<String>(DiscoveryParsers.compiled().ids());
         expectedResolvers.addAll(Set.of("markdown", "documentation", "lsp", "project-script"));
-        var compiledEngines = new TreeSet<String>();
-        for (var engine : ArchGateEngine.values()) {
-            compiledEngines.add(engine.wire());
-        }
 
         assertAll(
                 () -> assertTrue(registry.skills().containsAll(fixtureSkills),
@@ -190,16 +187,42 @@ class DomainDescriptorSchemaParityTest {
                         "The build-system set is the catalogue plus file-tree systems"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(DomainDescriptorValidator.EDGE_RESOLVERS),
                         "The resolver set is discovery plus compiled extras"),
-                () -> assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, registry.domainVerbs(),
-                        "The handed verb registry is the validator's closed set"),
-                () -> assertEquals(compiledEngines, new TreeSet<>(registry.archGateEngines()),
-                        "The arch-gate registry is the compiled enum's set"),
                 () -> assertEquals(Set.of("java", "javascript", "python"), registry.languageServers(),
                         "The language-server registry is the handed fixture set"),
                 () -> assertEquals(expectedBuildSystems, new TreeSet<>(registry.buildSystems()),
                         "The handed build-system registry is the closed set"),
                 () -> assertEquals(expectedResolvers, new TreeSet<>(registry.edgeResolvers()),
                         "The handed resolver registry is the closed set"));
+    }
+
+    @Test
+    @DisplayName("the domain verbs are the schema description's list")
+    void domainVerbsAreTheSchemaDescriptionList() {
+        var verbs = member(properties(), "domain_verbs");
+        var description = String.valueOf(member(verbs, "description"));
+
+        assertEquals(DomainDescriptorValidator.DOMAIN_VERBS, verbsIn(description),
+                "The domain verbs are the schema description's list");
+    }
+
+    private static Set<String> verbsIn(String description) {
+        var verbs = new TreeSet<String>();
+        var matcher = Pattern.compile("[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+")
+                .matcher(description.replaceAll("\\([^)]*\\)", " "));
+        while (matcher.find()) {
+            verbs.add(matcher.group());
+        }
+        return verbs;
+    }
+
+    @Test
+    @DisplayName("the reserved file-tree ids and the catalogue ids complete the build-system set")
+    void reservedIdsAndCatalogueIdsCompleteTheBuildSystemSet() {
+        var expected = new TreeSet<String>(BuildSystemRecords.compiled().ids());
+        expected.addAll(BuildSystemRecordValidator.RESERVED_IDS);
+
+        assertEquals(new TreeSet<>(DomainDescriptorValidator.BUILD_SYSTEMS), expected,
+                "Reserved ids and catalogue ids complete the build-system set");
     }
 
     private static List<String> skillUris(String document) {

@@ -4,9 +4,15 @@
       { "pattern": "\\Qcatalogues/review-bots.json\\E" },
       { "pattern": "\\Qcatalogues/server-templates.json\\E" },
       { "pattern": "\\Qcatalogues/build-systems.json\\E" },
-      { "pattern": "\\Qde/planmarshall/core/buildsystem/build-system-v1.schema.json\\E" },
-      { "pattern": "\\Qde/planmarshall/core/domain/domain-descriptor-v1.schema.json\\E" },
-      { "pattern": "\\Qde/planmarshall/core/store/job-record.schema.json\\E" }
+      { "pattern": "\\Qde/planmarshall/core/architecture/enriched.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/config/config-project.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/config/config-workflow.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/config/local-config.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/role/corpus/imported-item.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/role/corpus/verification-item.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/store/fact-module-discovery.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/store/sanity-dependencies.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/store/sanity-markers.schema.json\\E" }
     ]
   }
 }

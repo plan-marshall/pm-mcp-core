@@ -595,7 +595,10 @@ closed sets, mention patterns and the `ReviewBotWindows` bounds), and the 64/65-
 Remaining:: The publication of the effective catalogue findings into `catalogues[]` of `pm://project/config` and its
 resource-level fixture are owed to `plan-marshall-mcp` / `pm-mcp-server` (`doc/plans/owed-outside.adoc`); the named
 tests cover the in-memory findings, degraded lower record, shipped-implementation equality, schema parity and mention
-bound.
+bound. For the build-system, domain-descriptor and language-server records the parity and closed-set ties are
+`BuildSystemRecordsParityTest`, `DomainDescriptorSchemaParityTest`, `BuildSystemRecordValidatorTest` and
+`LanguageServerRecordValidatorTest` (PLAN-AR-22; the independent ties re-pointed by PLAN-AR-26), and the assembly's
+shipped domain records with `domains.index` remain owed outside to `plan-marshall-mcp`.
 Source:: design review.
 
 [#PM-WATCH-EXT-48]
