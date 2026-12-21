@@ -67,15 +67,15 @@ Map<String, String> replacements) {
      * @throws NullPointerException if the items, tools, switched off set or replacements are {@code null}
      */
     public ProjectKit {
-        items = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(items, "items")));
+        items = Collections.unmodifiableSet(new LinkedHashSet<>(Objects.requireNonNull(items, MEMBER_ITEMS)));
         var toolsCopy = new LinkedHashMap<String, Set<String>>();
-        Objects.requireNonNull(tools, "tools").forEach(
+        Objects.requireNonNull(tools, MEMBER_TOOLS).forEach(
                 (server, names) -> toolsCopy.put(server, Collections.unmodifiableSet(new LinkedHashSet<>(names))));
         tools = Collections.unmodifiableMap(toolsCopy);
         switchedOff = Collections.unmodifiableSet(
                 new LinkedHashSet<>(Objects.requireNonNull(switchedOff, "switchedOff")));
         replacements = Collections.unmodifiableMap(
-                new LinkedHashMap<>(Objects.requireNonNull(replacements, "replacements")));
+                new LinkedHashMap<>(Objects.requireNonNull(replacements, MEMBER_REPLACEMENTS)));
     }
 
     /**
@@ -115,7 +115,7 @@ Map<String, String> replacements) {
         try {
             from(node);
             return true;
-        } catch (IllegalArgumentException refusal) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -151,32 +151,35 @@ Map<String, String> replacements) {
         }
         var tools = new LinkedHashMap<String, Set<String>>();
         for (var entry : node.members().entrySet()) {
-            var server = entry.getKey();
-            if (!ITEM_ID.matcher(server).matches()) {
-                throw new IllegalArgumentException("'kit.tools' names no kit item id: " + server);
-            }
-            if (!items.contains(server)) {
-                throw new IllegalArgumentException(
-                        "'kit.tools' names item '%s' that the project did not switch on".formatted(server));
-            }
-            if (!entry.getValue().isArray()) {
-                throw new IllegalArgumentException("'kit.tools.%s' must be an array".formatted(server));
-            }
-            var allowed = new LinkedHashSet<String>();
-            for (var element : entry.getValue().elements()) {
-                var name = element.text().orElse(null);
-                if (name == null || !TOOL_NAME.matcher(name).matches()) {
-                    throw new IllegalArgumentException(
-                            "'kit.tools.%s' entry is no tool name: %s".formatted(server, element));
-                }
-                if (!allowed.add(name)) {
-                    throw new IllegalArgumentException(
-                            "'kit.tools.%s' lists '%s' more than once".formatted(server, name));
-                }
-            }
-            tools.put(server, allowed);
+            tools.put(entry.getKey(), toolNames(entry.getKey(), entry.getValue(), items));
         }
         return tools;
+    }
+
+    private static Set<String> toolNames(String server, JsonNode node, Set<String> items) {
+        if (!ITEM_ID.matcher(server).matches()) {
+            throw new IllegalArgumentException("'kit.tools' names no kit item id: " + server);
+        }
+        if (!items.contains(server)) {
+            throw new IllegalArgumentException(
+                    "'kit.tools' names item '%s' that the project did not switch on".formatted(server));
+        }
+        if (!node.isArray()) {
+            throw new IllegalArgumentException("'kit.tools.%s' must be an array".formatted(server));
+        }
+        var allowed = new LinkedHashSet<String>();
+        for (var element : node.elements()) {
+            var name = element.text().orElse(null);
+            if (name == null || !TOOL_NAME.matcher(name).matches()) {
+                throw new IllegalArgumentException(
+                        "'kit.tools.%s' entry is no tool name: %s".formatted(server, element));
+            }
+            if (!allowed.add(name)) {
+                throw new IllegalArgumentException(
+                        "'kit.tools.%s' lists '%s' more than once".formatted(server, name));
+            }
+        }
+        return allowed;
     }
 
     private static Map<String, String> replacements(@Nullable JsonNode node, Set<String> items,

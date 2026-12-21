@@ -331,21 +331,9 @@ public class ConfigFileReader {
         if ("local-config.kit".equals(key)) {
             return value.isObject() && ProjectKit.admits(value);
         }
-        if (value.isNull()) {
-            return NULLABLE_KEYS.contains(key);
-        }
-        if ("project.ci_provider".equals(key)) {
-            return value.isString() && PROVIDER_ID.matcher(value.text().orElse("")).matches();
-        }
-        if (key.startsWith("local-config.integrations.") && key.endsWith(".credential_key")) {
-            return value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches();
-        }
-        if ("project.integrations.github-code-scanning.tools".equals(key)) {
-            return isCodeScanningTools(value);
-        }
-        if ("local-config.epic.parallelization_scope".equals(key) && value.isInteger()
-                && value.integerValue().orElseThrow() > Integer.MAX_VALUE) {
-            return false;
+        var special = specialAdmits(key, value);
+        if (special.isPresent()) {
+            return special.orElseThrow();
         }
         return switch (domain) {
             case ConfigValueDomain.Enumeration(var values) -> value.isString()
@@ -360,6 +348,23 @@ public class ConfigFileReader {
             case ConfigValueDomain.Object _ -> value.isObject();
             case ConfigValueDomain.Union(var alternatives) -> alternatives.stream()
                     .anyMatch(alternative -> admits(alternative, value, key));
+        };
+    }
+
+    private static Optional<Boolean> specialAdmits(String key, JsonNode value) {
+        if (value.isNull()) {
+            return Optional.of(NULLABLE_KEYS.contains(key));
+        }
+        if (key.startsWith("local-config.integrations.") && key.endsWith(".credential_key")) {
+            return Optional.of(value.isString() && CREDENTIAL_KEY.matcher(value.text().orElse("")).matches());
+        }
+        return switch (key) {
+            case "project.ci_provider" -> Optional.of(
+                    value.isString() && PROVIDER_ID.matcher(value.text().orElse("")).matches());
+            case "project.integrations.github-code-scanning.tools" -> Optional.of(isCodeScanningTools(value));
+            case "local-config.epic.parallelization_scope" -> Optional.of(!value.isInteger()
+                    || value.integerValue().orElseThrow() <= Integer.MAX_VALUE);
+            default -> Optional.empty();
         };
     }
 

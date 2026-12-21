@@ -135,6 +135,12 @@ public class MachineConfigurationCodec {
     /** The form of a refusal that names the member and the reason. */
     private static final String DETAIL_FORMAT = "%s: %s";
 
+    /** The refusal of an {@code ecosystems} entry that is no ecosystem id. */
+    private static final String ENTRY_NOT_ECOSYSTEM_ID = "'%s' entry is no ecosystem id: %s";
+
+    /** The refusal of a member that is not an array. */
+    private static final String MUST_BE_ARRAY = "'%s' must be an array";
+
     /** The schema default of {@code max_build_slots}. */
     static final int DEFAULT_MAX_BUILD_SLOTS = 2;
 
@@ -172,7 +178,7 @@ public class MachineConfigurationCodec {
         public Document {
             var withGeneral = new LinkedHashSet<String>();
             withGeneral.add(GENERAL_ECOSYSTEM);
-            withGeneral.addAll(Objects.requireNonNull(ecosystems, "ecosystems"));
+            withGeneral.addAll(Objects.requireNonNull(ecosystems, FIELD_ECOSYSTEMS));
             ecosystems = Collections.unmodifiableSet(withGeneral);
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
         }
@@ -491,7 +497,7 @@ public class MachineConfigurationCodec {
         for (var value : values) {
             if (value == null || !ECOSYSTEM_ID.matcher(value).matches()) {
                 throw new IllegalArgumentException(
-                        "'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS, value));
+                        ENTRY_NOT_ECOSYSTEM_ID.formatted(FIELD_ECOSYSTEMS, value));
             }
             if (!seen.add(value)) {
                 throw new IllegalArgumentException(
@@ -1009,7 +1015,7 @@ public class MachineConfigurationCodec {
 
         private static List<String> transcribeMethods(JsonParser parser) throws IOException {
             if (parser.currentToken() != JsonToken.START_ARRAY) {
-                throw unreadable("'%s' must be an array".formatted(FIELD_METHODS));
+                throw unreadable(MUST_BE_ARRAY.formatted(FIELD_METHODS));
             }
             var methods = new ArrayList<String>();
             while (parser.nextToken() != JsonToken.END_ARRAY) {
@@ -1228,7 +1234,7 @@ public class MachineConfigurationCodec {
 
         private static void checks(JsonParser parser, List<VerificationResult.Check> checks) throws IOException {
             if (parser.currentToken() != JsonToken.START_ARRAY) {
-                throw unreadable("'%s' must be an array".formatted(FIELD_CHECKS));
+                throw unreadable(MUST_BE_ARRAY.formatted(FIELD_CHECKS));
             }
             while (parser.nextToken() != JsonToken.END_ARRAY) {
                 if (parser.currentToken() != JsonToken.START_OBJECT) {
@@ -1272,18 +1278,17 @@ public class MachineConfigurationCodec {
         /** Reads the machine's ecosystems and writes the member back, always holding general. */
         private void copyEcosystems(JsonParser parser, JsonGenerator generator) throws IOException {
             if (parser.currentToken() != JsonToken.START_ARRAY) {
-                throw unreadable("'%s' must be an array".formatted(FIELD_ECOSYSTEMS));
+                throw unreadable(MUST_BE_ARRAY.formatted(FIELD_ECOSYSTEMS));
             }
             var seen = new HashSet<String>();
             var values = new ArrayList<String>();
             while (parser.nextToken() != JsonToken.END_ARRAY) {
                 if (parser.currentToken() != JsonToken.VALUE_STRING) {
-                    throw unreadable("'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS,
-                            parser.getText()));
+                    throw unreadable(ENTRY_NOT_ECOSYSTEM_ID.formatted(FIELD_ECOSYSTEMS, parser.getText()));
                 }
                 var value = parser.getText();
                 if (!ECOSYSTEM_ID.matcher(value).matches()) {
-                    throw unreadable("'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS, value));
+                    throw unreadable(ENTRY_NOT_ECOSYSTEM_ID.formatted(FIELD_ECOSYSTEMS, value));
                 }
                 if (!seen.add(value)) {
                     throw unreadable("'%s' lists '%s' more than once".formatted(FIELD_ECOSYSTEMS, value));
