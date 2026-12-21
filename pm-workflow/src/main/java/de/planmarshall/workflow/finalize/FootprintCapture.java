@@ -123,9 +123,15 @@ public final class FootprintCapture {
             return new Failed("merge_base_failed: " + mergeBaseResult.failure());
         }
         var baseRef = mergeBaseResult.value();
+        if (!FULL_SHA.matcher(baseRef).matches()) {
+            return new Failed("base_ref_invalid: not a full commit name");
+        }
         var behindResult = git.commitsBehind(baseBranch);
         if (behindResult.failed()) {
             return new Failed("base_commits_behind_failed: " + behindResult.failure());
+        }
+        if (behindResult.value() < 0) {
+            return new Failed("base_commits_behind_invalid: negative commit count");
         }
         var diffResult = git.diffNameStatus(baseRef);
         if (diffResult.failed()) {

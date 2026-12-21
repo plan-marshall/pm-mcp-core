@@ -247,7 +247,16 @@ public final class TaskDescriptionSubmission {
         Objects.requireNonNull(submissions, "submissions");
         Objects.requireNonNull(table, "table");
         var knownIds = new LinkedHashSet<String>();
-        derivedTasks.forEach(task -> knownIds.add(task.taskId()));
+        for (var task : derivedTasks) {
+            Objects.requireNonNull(task, "task");
+            if (!knownIds.add(task.taskId())) {
+                return new Refused(INVALID_LINK_ARGS, "the derived tasks repeat task '%s'".formatted(task.taskId()));
+            }
+        }
+        var orderedIds = order.order();
+        if (orderedIds.size() != knownIds.size() || !knownIds.equals(new LinkedHashSet<>(orderedIds))) {
+            return new Refused(INVALID_LINK_ARGS, "the task order does not name every derived task once");
+        }
         for (var submission : submissions) {
             Objects.requireNonNull(submission, "submission");
             if (!knownIds.contains(submission.taskId())) {

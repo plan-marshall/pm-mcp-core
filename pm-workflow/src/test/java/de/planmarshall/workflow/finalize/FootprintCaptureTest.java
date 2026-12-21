@@ -153,6 +153,32 @@ class FootprintCaptureTest {
     }
 
     @Test
+    @DisplayName("a malformed merge base and a negative commits-behind count are failed captures")
+    void malformedBaseValuesAreFailed() {
+        WorktreeGitRead badBase = createMock(WorktreeGitRead.class);
+        expect(badBase.mergeBase("main")).andReturn(Result.of("not-a-sha"));
+        replay(badBase);
+        WorktreeGitRead badBehind = createMock(WorktreeGitRead.class);
+        expect(badBehind.mergeBase("main")).andReturn(Result.of(BASE_REF));
+        expect(badBehind.commitsBehind("main")).andReturn(Result.of(-1));
+        replay(badBehind);
+
+        var baseOutcome = FootprintCapture.capture(badBase, "main", HEAD, AT);
+        var behindOutcome = FootprintCapture.capture(badBehind, "main", HEAD, AT);
+
+        assertAll("The malformed base values",
+                () -> assertInstanceOf(FootprintCapture.Failed.class, baseOutcome,
+                        "A malformed merge base is a failure"),
+                () -> assertTrue(((FootprintCapture.Failed) baseOutcome).reason().contains("base_ref_invalid"),
+                        "The failure names the malformed merge base"),
+                () -> assertInstanceOf(FootprintCapture.Failed.class, behindOutcome,
+                        "A negative commits-behind count is a failure"),
+                () -> assertTrue(((FootprintCapture.Failed) behindOutcome).reason()
+                        .contains("base_commits_behind_invalid"),
+                        "The failure names the negative commits-behind count"));
+    }
+
+    @Test
     @DisplayName("a malformed porcelain status read is a failed capture")
     void malformedPorcelainIsFailed() {
         var git = port("", List.of(), "bad", "", Result.of(BASE_REF));

@@ -4895,10 +4895,12 @@ link:../adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-recor
 `TaskGraphValidator.validate(List<PlanTaskRecord>)` is the pure Phase 4 graph check (Phase Workflows § Deterministic
 Task Derivation, item 2) and returns a value, never an exception: `Accepted(List<PlanTaskRecord> order)` in Kahn's
 order with ties broken by `task_id`, or `Refused(detail, tasks, message)` with the detail
-`task_dependency_unresolved` for a dependency on a task the plan does not hold or on a task in status `removed` or
-`infeasible`, and `task_dependency_cycle` for every cycle including a self-dependency (a cycle is named by its
-depth-first path `TASK-A -> ... -> TASK-A`). `OutlineRecord` already refuses a duplicate, unknown or self deliverable
-dependency, and `task-record.schema.json` keeps `depends_on` unique.
+`task_dependency_unresolved` for a dependency on a task the plan does not hold (for every task) or an active task's
+dependency on a task in status `removed` or `infeasible`, and `task_dependency_cycle` for every cycle including a
+self-dependency (a cycle is named by its depth-first path `TASK-A -> ... -> TASK-A`). Outgoing edges of terminal tasks
+(`completed`, `infeasible`, `removed`) are historical and ignored by the status check, so dropping a deliverable with
+several tasks does not self-refuse on their internal chain. `OutlineRecord` already refuses a duplicate, unknown or
+self deliverable dependency, and `task-record.schema.json` keeps `depends_on` unique.
 
 `PlanTaskWriter.writeBatch(transaction, existing, created)` and `amend(transaction, existing, amended)` run the check
 over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` create

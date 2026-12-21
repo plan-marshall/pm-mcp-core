@@ -29,8 +29,11 @@ import de.planmarshall.core.store.PlanTaskRecord.Status;
  * The check is pure over the complete task graph and answers a value: either the task order of Kahn's topological
  * sort, ties broken by {@code task_id}, or the refusal. A refusal is {@code invalid_link_args} with the {@code detail}
  * {@value #TASK_DEPENDENCY_CYCLE} or {@value #TASK_DEPENDENCY_UNRESOLVED} and names the tasks: a dependency naming a
- * task the plan does not hold, a dependency on a task in status {@code removed} or {@code infeasible}, and every cycle
- * including a self-dependency. A cycle is named by the depth-first path {@code TASK-A -> ... -> TASK-A}.
+ * task the plan does not hold (for every task), an active task's dependency on a task in status {@code removed} or
+ * {@code infeasible}, and every cycle including a self-dependency. Historical dependencies of terminal tasks
+ * ({@code completed}, {@code infeasible}, {@code removed}) on {@code removed} or {@code infeasible} tasks are ignored,
+ * so dropping a deliverable with several tasks does not refuse on their internal chain. A cycle is named by the
+ * depth-first path {@code TASK-A -> ... -> TASK-A}.
  * <p>
  * The refusals the records already hold are not rebuilt here: {@link OutlineRecord} refuses a duplicate, an unknown
  * and a self {@code depends} of a deliverable, and {@code task-record.schema.json} keeps {@code depends_on} unique.
@@ -135,9 +138,6 @@ public class TaskGraphValidator {
             Map<String, PlanTaskRecord> byId) {
         for (var id : ids) {
             var task = byId.get(id);
-            if (task.status().terminal()) {
-                continue;
-            }
             for (var dependencyId : task.dependsOn()) {
                 var dependency = byId.get(dependencyId);
                 if (dependency == null) {

@@ -166,6 +166,35 @@ class TaskDescriptionSubmissionTest {
         }
 
         @Test
+        @DisplayName("refuses an incomplete or duplicated task order")
+        void refusesIncompleteAndDuplicatedOrder() {
+            var tasks = derived();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var shortened = TaskDescriptionSubmission.TaskOrder.builder()
+                    .boundVariant(order.boundVariant()).tasks(order.tasks())
+                    .order(List.of("TASK-001")).pruned(order.pruned()).build();
+            var duplicated = TaskDescriptionSubmission.TaskOrder.builder()
+                    .boundVariant(order.boundVariant()).tasks(order.tasks())
+                    .order(List.of("TASK-001", "TASK-001", "TASK-003")).pruned(order.pruned()).build();
+
+            var shortRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
+                    TaskDescriptionSubmission.describe(tasks, shortened,
+                            List.of(submission("TASK-001", List.of())), table),
+                    "A shortened order is refused");
+            var duplicateRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
+                    TaskDescriptionSubmission.describe(tasks, duplicated,
+                            List.of(submission("TASK-001", List.of()), submission("TASK-001", List.of()),
+                                    submission("TASK-003", List.of("TASK-001"))), table),
+                    "A duplicated order is refused");
+
+            assertAll("The task order refusals",
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, shortRefused.detail(),
+                            "The shortened order refusal is invalid_link_args"),
+                    () -> assertEquals(TaskDescriptionSubmission.INVALID_LINK_ARGS, duplicateRefused.detail(),
+                            "The duplicated order refusal is invalid_link_args"));
+        }
+
+        @Test
         @DisplayName("refuses a submission that repeats a dependency")
         void refusesDuplicateDependency() {
             var tasks = derived();

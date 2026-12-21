@@ -235,6 +235,20 @@ class TaskGraphValidatorTest {
         }
 
         @Test
+        @DisplayName("refuses an unknown dependency of a terminal task")
+        void terminalUnknownDependencyRefused() {
+            var dangling = task("TASK-001", "D1", PlanTaskRecord.Status.REMOVED, List.of("TASK-404"));
+
+            var refused = refused(TaskGraphValidator.validate(List.of(dangling)));
+
+            assertAll("The terminal unknown dependency",
+                    () -> assertEquals(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED, refused.detail(),
+                            "The unknown dependency carries the unresolved detail"),
+                    () -> assertEquals(List.of("TASK-001", "TASK-404"), refused.tasks(),
+                            "The refusal names the terminal task and the unknown task"));
+        }
+
+        @Test
         @DisplayName("refuses a dependency on a removed and on an infeasible task")
         void removedAndInfeasibleDependencies() {
             var removed = task("TASK-001", "D1", PlanTaskRecord.Status.REMOVED, List.of());

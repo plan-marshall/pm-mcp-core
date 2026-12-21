@@ -114,6 +114,7 @@ public record ChangeSize(
      * @return the measured size
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if a line is not a numstat line or {@code head} is not a full commit name
+     * @throws ArithmeticException      if a line total overflows an {@code int}
      */
     public static ChangeSize fromNumstat(String numstat, String head) {
         Objects.requireNonNull(numstat, "numstat");
