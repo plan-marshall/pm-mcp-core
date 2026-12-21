@@ -15,9 +15,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.workflow.ast.UnitOrigin;
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.ast.UnitOrigin;
 
 /**
  * One node of a plan's process tree (Runtime &amp; Interaction Model § The Plan's Process as a Structure): a state of

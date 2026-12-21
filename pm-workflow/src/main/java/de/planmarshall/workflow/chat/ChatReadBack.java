@@ -14,14 +14,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.id.TurnId;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatTranscriptLocation;
 import de.planmarshall.core.store.ChatTranscriptStore;
 import de.planmarshall.core.store.ChatTurn;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The chat's read-back state: the operator writing on while a proposal is open (State Catalogue § The Reply as It Is

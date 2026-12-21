@@ -18,8 +18,12 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
 
+
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.PlanLocation;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ReportId;
@@ -27,8 +31,6 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.workflow.engine.EntityAddress;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The representation of one report as the operator's clients read it: the report the journal folded, the addresses of

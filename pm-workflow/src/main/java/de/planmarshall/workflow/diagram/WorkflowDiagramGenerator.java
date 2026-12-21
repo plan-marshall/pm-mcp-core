@@ -13,10 +13,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.plan.PlanInstance;
+
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.plan.PlanInstance;
 
 /**
  * Renders the tree of a unit in the three forms of its documentation (PM-IMPL-5): a Mermaid state diagram, the

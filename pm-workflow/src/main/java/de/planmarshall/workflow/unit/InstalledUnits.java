@@ -20,8 +20,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import de.planmarshall.workflow.dsl.WorkflowPrinter;
+
 import lombok.experimental.UtilityClass;
+
+import de.planmarshall.workflow.dsl.WorkflowPrinter;
 
 /**
  * The installed units as a read model (Workflow DSL § Designing a Process): the designable units of a scope with the

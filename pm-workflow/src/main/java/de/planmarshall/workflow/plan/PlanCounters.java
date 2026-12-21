@@ -17,8 +17,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 
+
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.StrictJson;
@@ -27,8 +31,6 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget;
 import de.planmarshall.workflow.finalize.CompositeWaitEvaluator;
 import de.planmarshall.workflow.sanity.SanityRun;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The plan's counters with their caps and sources (Runtime &amp; Interaction Model § Local API; State Catalogue §
