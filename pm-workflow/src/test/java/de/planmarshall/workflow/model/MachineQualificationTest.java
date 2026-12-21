@@ -1,0 +1,430 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.model;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.role.qualification.GradedConfiguration;
+import de.planmarshall.core.role.qualification.QualificationRecord;
+import de.planmarshall.core.role.qualification.QualificationRecordStore;
+import de.planmarshall.core.role.qualification.RoleTopics;
+import de.planmarshall.core.role.qualification.TokenTotal;
+import de.planmarshall.core.role.qualification.Topic;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The qualification lookup in the machine scope (Model Work § Qualification Records, *In the machine scope*): the
+ * record is looked up in the set of the role's artifact alone and the levels come from {@code machine-config.json}
+ * {@code project_defaults.qualification} and otherwise the compiled defaults, per key; an absent file falls back to the
+ * compiled defaults and an unreadable one is a refusal.
+ */
+@EnableGeneratorController
+@DisplayName("Machine qualification")
+class MachineQualificationTest {
+
+    @TempDir
+    Path base;
+
+    @Test
+    @DisplayName("a record in the set of the artifact alone qualifies the role")
+    void artifactRecordIsSeen() {
+        var artifacts = GraderFixtures.store(artifactDirectory());
+        artifacts.write(freshOnly(90));
+
+        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "the artifact's record qualifies the role");
+    }
+
+    @Test
+    @DisplayName("a record in the project set of some project is not seen")
+    void projectRecordIsNotSeen() {
+        var project = GraderFixtures.store(directory("projects/pm-mcp-core/roles/qualification"));
+        project.write(freshOnly(90));
+        var artifacts = GraderFixtures.store(artifactDirectory());
+
+        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+
+        assertAll(
+                () -> assertTrue(Files.exists(project.file(GraderFixtures.ROLE)),
+                        "the project set's record exists on disk"),
+                () -> assertEquals(Optional.empty(),
+                        lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                        "the project set's record is not consulted"));
+    }
+
+    @Test
+    @DisplayName("an unknown top-level integer beyond long does not refuse")
+    void unknownBigIntegerMemberIsIgnored() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var config = writeConfig("big-member.json", "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
+                + "\"lsp_idle_timeout_seconds\":900,\"extra\":9999999999999999999999999999999999999999}");
+        var lookup = lookup(artifacts, config);
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "an out-of-long unknown member is ignored");
+    }
+
+    @Test
+    @DisplayName("the machine levels are read at every call")
+    void levelsAreReadAtEveryCall() {
+        var artifacts = artifactsWith(freshOnly(85));
+        var config = config("{\"agreement_level\":90}");
+        var lookup = lookup(artifacts, config);
+        var atNinety = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+        writeConfig(validConfig("{\"agreement_level\":80}"));
+        var atEighty = lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH);
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), atNinety,
+                        "the raised machine level refuses the record"),
+                () -> assertEquals(Optional.of(RoleForm.FRESH), atEighty,
+                        "the lowered machine level applies at the next call"));
+    }
+
+    @Test
+    @DisplayName("an absent record qualifies nothing")
+    void absentRecord() {
+        var artifacts = GraderFixtures.store(artifactDirectory());
+
+        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+
+        assertEquals(Optional.empty(),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a role without a record qualifies nothing");
+    }
+
+    @Test
+    @DisplayName("both levels of the machine configuration are read")
+    void bothLevelsRead() {
+        var config = config("{\"agreement_level\":90,\"allowed_gap\":5}");
+
+        var atLevel = lookup(artifactsWith(bothForms(95, 90, 5)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+        var belowLevel = lookup(artifactsWith(bothForms(85, 85, 0)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+
+        assertAll(
+                () -> assertEquals(Optional.of(RoleForm.WARM), atLevel,
+                        "the machine level and gap qualify the warm form"),
+                () -> assertEquals(Optional.empty(), belowLevel,
+                        "an agreement below the machine level fails"));
+    }
+
+    @Test
+    @DisplayName("an agreement level alone leaves the allowed gap at the compiled default")
+    void agreementLevelOnly() {
+        var config = config("{\"agreement_level\":90}");
+
+        var gapAboveDefault = lookup(artifactsWith(bothForms(100, 95, 10)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+        var belowLevel = lookup(artifactsWith(bothForms(85, 85, 0)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+
+        assertAll(
+                () -> assertEquals(Optional.of(RoleForm.FRESH), gapAboveDefault,
+                        "a gap over the default five downgrades to fresh"),
+                () -> assertEquals(Optional.empty(), belowLevel,
+                        "the configured agreement level applies"));
+    }
+
+    @Test
+    @DisplayName("an allowed gap alone leaves the agreement level at the compiled default")
+    void allowedGapOnly() {
+        var config = config("{\"allowed_gap\":10}");
+
+        var wideGap = lookup(artifactsWith(bothForms(90, 80, 10)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+        var belowDefaultLevel = lookup(artifactsWith(bothForms(75, 75, 0)), config)
+                .qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM);
+
+        assertAll(
+                () -> assertEquals(Optional.of(RoleForm.WARM), wideGap,
+                        "a gap of ten is allowed and eighty qualifies"),
+                () -> assertEquals(Optional.empty(), belowDefaultLevel,
+                        "an agreement below the default eighty fails"));
+    }
+
+    @Test
+    @DisplayName("an absent machine configuration falls back to both compiled defaults")
+    void absentConfiguration() {
+        var lookup = lookup(artifactsWith(bothForms(85, 80, 5)), base.resolve("absent/machine-config.json"));
+
+        assertEquals(Optional.of(RoleForm.WARM),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM),
+                "the compiled defaults of eighty and five apply");
+    }
+
+    @Test
+    @DisplayName("an empty qualification block falls back to both compiled defaults")
+    void emptyQualificationBlock() {
+        var config = writeConfig(validConfig("{}"));
+
+        var lookup = lookup(artifactsWith(bothForms(85, 80, 5)), config);
+
+        assertEquals(Optional.of(RoleForm.WARM),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.WARM),
+                "the compiled defaults of eighty and five apply");
+    }
+
+    @Test
+    @DisplayName("an unreadable machine configuration is a refusal, never a silent default")
+    void unreadableConfiguration() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var digest = digest();
+        var notJson = writeConfig("malformed.json", "not json");
+        var malformedLookup = lookup(artifacts, notJson);
+        var anotherVersionLookup = lookup(artifacts, writeConfig("version-2.json",
+                "{\"format_version\":2,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900}"));
+        var invalidValueLookup = lookup(artifacts, writeConfig("invalid-value.json",
+                "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,"
+                        + "\"project_defaults\":{\"qualification\":{\"agreement_level\":101}}}"));
+        var invalidGapLookup = lookup(artifacts,
+                writeConfig("invalid-gap.json", validConfig("{\"allowed_gap\":-1}")));
+        var unknownKeyLookup = lookup(artifacts,
+                writeConfig("unknown-key.json", validConfig("{\"allowedGap\":5}")));
+        var missingVersionLookup = lookup(artifacts, writeConfig("missing-version.json",
+                "{\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900}"));
+        var missingRequiredLookup = lookup(artifacts,
+                writeConfig("missing-required.json", "{\"format_version\":1,\"revision\":1}"));
+        var maxSlotsLookup = lookup(artifacts, writeConfig("max-slots.json",
+                "{\"format_version\":1,\"revision\":1,\"max_build_slots\":17,\"lsp_idle_timeout_seconds\":900}"));
+        var idleTimeoutLookup = lookup(artifacts, writeConfig("idle-timeout.json",
+                "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":59}"));
+
+        var malformed = assertThrows(StoreRefusal.class,
+                () -> malformedLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "malformed machine configuration is refused");
+        var anotherVersion = assertThrows(StoreRefusal.class,
+                () -> anotherVersionLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "another format version is refused");
+        var invalidValue = assertThrows(StoreRefusal.class,
+                () -> invalidValueLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "an out-of-range agreement level is refused");
+        var invalidGap = assertThrows(StoreRefusal.class,
+                () -> invalidGapLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "an out-of-range allowed gap is refused");
+        var unknownKey = assertThrows(StoreRefusal.class,
+                () -> unknownKeyLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "an undeclared qualification member is refused");
+        var missingVersion = assertThrows(StoreRefusal.class,
+                () -> missingVersionLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "a missing format version is refused");
+        var missingRequired = assertThrows(StoreRefusal.class,
+                () -> missingRequiredLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "a missing required top-level member is refused");
+        var maxSlots = assertThrows(StoreRefusal.class,
+                () -> maxSlotsLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "too many build slots is refused");
+        var idleTimeout = assertThrows(StoreRefusal.class,
+                () -> idleTimeoutLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "a too short idle timeout is refused");
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
+                        "malformed JSON is an unreadable refusal"),
+                () -> assertEquals(notJson, malformed.file(), "the refusal names the machine configuration"),
+                () -> assertEquals(StoreRefusal.Outcome.FORMAT_NEWER, anotherVersion.outcome(),
+                        "another format version is refused as newer"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, invalidValue.outcome(),
+                        "an out-of-range value is an unreadable refusal"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, invalidGap.outcome(),
+                        "an out-of-range allowed gap is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, unknownKey.outcome(),
+                        "an undeclared qualification member is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingVersion.outcome(),
+                        "a missing format version is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingRequired.outcome(),
+                        "a missing required member is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, maxSlots.outcome(),
+                        "too many build slots is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, idleTimeout.outcome(),
+                        "a too short idle timeout is unreadable"));
+    }
+
+    @Test
+    @DisplayName("an unreadable machine configuration is refused even without a record")
+    void unreadableConfigurationWithoutRecord() {
+        var artifacts = GraderFixtures.store(artifactDirectory());
+        var digest = digest();
+        var lookup = lookup(artifacts, writeConfig("bad-config.json", "not json"));
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "configuration is validated before a missing record");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(), "the refusal is unreadable");
+    }
+
+    @Test
+    @DisplayName("a valid machine configuration larger than a profile document is read")
+    void largeConfigurationIsAccepted() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var hosts = new LinkedHashSet<String>();
+        while (hosts.size() < 5_000) {
+            hosts.add(CoreGenerators.lowerCaseWords(8, 16).next());
+        }
+        var document = "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
+                + "\"lsp_idle_timeout_seconds\":900,\"proxy\":{\"no_proxy\":["
+                + hosts.stream().map(host -> "\"" + host + "\"").collect(Collectors.joining(","))
+                + "]}}";
+        assertTrue(document.length() > 64 * 1024, "the fixture exceeds the profile size bound");
+        var lookup = lookup(artifacts, writeConfig("large.json", document));
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a large valid configuration is read");
+    }
+
+    @Test
+    @DisplayName("an unreadable machine configuration file is refused, never defaulted")
+    void unreadableFileIsRefused() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var directory = base.resolve("machine-config-dir");
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        var digest = digest();
+        var directoryLookup = lookup(artifacts, directory);
+        var refused = assertThrows(StoreRefusal.class,
+                () -> directoryLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "an unreadable file is refused");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(),
+                "the refusal is unreadable, not a default");
+    }
+
+    @Test
+    @DisplayName("a record the codec refuses counts as no valid record")
+    void refusedRecordCountsAsNoRecord() {
+        var artifacts = GraderFixtures.store(artifactDirectory());
+        try {
+            Files.createDirectories(artifactDirectory());
+            Files.writeString(artifacts.file(GraderFixtures.ROLE), "{}", UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+
+        var lookup = lookup(artifacts, base.resolve("machine-config.json"));
+
+        assertEquals(Optional.empty(),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a refused record leaves the role unqualified");
+    }
+
+    private MachineQualification lookup(QualificationRecordStore artifacts, Path machineConfig) {
+        return new MachineQualification(artifacts, machineConfig, List::of,
+                role -> new RoleTopics(EnumSet.of(Topic.OWN)), GraderFixtures.CORPUS_REVISION);
+    }
+
+    private QualificationRecordStore artifactsWith(QualificationRecord storedRecord) {
+        var store = GraderFixtures.store(artifactDirectory());
+        store.write(storedRecord);
+        return store;
+    }
+
+    private Path artifactDirectory() {
+        return directory("roles/review-code/qualification");
+    }
+
+    private Path directory(String relative) {
+        return base.resolve(relative);
+    }
+
+    private Path config(String qualification) {
+        return writeConfig(validConfig(qualification));
+    }
+
+    private static String validConfig(String qualification) {
+        return "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900,"
+                + "\"project_defaults\":{\"qualification\":" + qualification + "}}";
+    }
+
+    private Path writeConfig(String document) {
+        return writeConfig("machine-config.json", document);
+    }
+
+    private Path writeConfig(String name, String document) {
+        var file = base.resolve(name);
+        try {
+            Files.writeString(file, document, UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return file;
+    }
+
+    private static String digest() {
+        return GraderFixtures.role().qualificationDigest();
+    }
+
+    private static QualificationRecord freshOnly(int agreement) {
+        return qualificationRecord(Map.of(Topic.OWN, BigDecimal.valueOf(agreement)), Map.of(), null);
+    }
+
+    private static QualificationRecord bothForms(int freshAgreement, int warmAgreement, int gap) {
+        return qualificationRecord(Map.of(Topic.OWN, BigDecimal.valueOf(freshAgreement)),
+                Map.of(Topic.OWN, BigDecimal.valueOf(warmAgreement)), BigDecimal.valueOf(gap));
+    }
+
+    private static QualificationRecord qualificationRecord(Map<Topic, BigDecimal> freshAgreements,
+            Map<Topic, BigDecimal> warmAgreements, @Nullable BigDecimal gap) {
+        var forms = new LinkedHashMap<RoleForm, QualificationRecord.FormResult>();
+        forms.put(RoleForm.FRESH, form(freshAgreements));
+        if (!warmAgreements.isEmpty()) {
+            forms.put(RoleForm.WARM, form(warmAgreements));
+        }
+        GradedConfiguration configuration = GradedConfiguration.of(GraderFixtures.role());
+        return new QualificationRecord(GraderFixtures.ROLE, digest(), configuration,
+                GraderFixtures.CORPUS_REVISION, forms, gap, 0, null, GraderFixtures.NOW, List.of());
+    }
+
+    private static QualificationRecord.FormResult form(Map<Topic, BigDecimal> agreements) {
+        var items = Generators.integers(1, 100).next();
+        var totalTokens = Generators.integers(1_000, 10_000).next();
+        var durationMs = Generators.integers(1, 1_000).next();
+        var topics = new LinkedHashMap<Topic, QualificationRecord.TopicResult>();
+        agreements.forEach((topic, agreement) -> topics.put(topic,
+                new QualificationRecord.TopicResult(agreement, BigDecimal.ZERO, items)));
+        return new QualificationRecord.FormResult(topics, items, TokenTotal.measured(totalTokens), durationMs);
+    }
+}

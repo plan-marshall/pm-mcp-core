@@ -12,10 +12,10 @@ package de.planmarshall.workflow.model;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleForm;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The task queue the model caller queues into and closes through (PM-WORK-1 Queue and the closed outcomes of
@@ -40,7 +40,7 @@ public interface ModelQueue {
     /**
      * The task to queue, with the effective configuration the worker generation must have.
      *
-     * @param scopeId             the plan or epic; {@code null} for the workspace scope
+     * @param scope               the task's own scope
      * @param stateId             the creating state
      * @param entityKey           the entity the task works on
      * @param role                the role
@@ -53,11 +53,12 @@ public interface ModelQueue {
      * @since 0.1
      */
     @Builder
-    record Enqueue(@Nullable String scopeId, String stateId, String entityKey, String role, RoleForm form,
+    record Enqueue(QueueTaskRecord.Scope scope, String stateId, String entityKey, String role, RoleForm form,
     String configurationDigest, String harness, String model, EffortValue effort, boolean consultation) {
 
-        /** Rejects {@code null} components other than {@code scopeId}. */
+        /** Rejects {@code null} components. */
         public Enqueue {
+            Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(stateId, "stateId");
             Objects.requireNonNull(entityKey, "entityKey");
             Objects.requireNonNull(role, "role");
@@ -92,7 +93,7 @@ public interface ModelQueue {
     /**
      * The task to close without an attempt.
      *
-     * @param scopeId   the plan or epic; {@code null} for the workspace scope
+     * @param scope     the task's own scope
      * @param stateId   the creating state
      * @param entityKey the entity the task works on
      * @param role      the role
@@ -101,10 +102,11 @@ public interface ModelQueue {
      * @since 0.1
      */
     @Builder
-    record Close(@Nullable String scopeId, String stateId, String entityKey, String role, String reason) {
+    record Close(QueueTaskRecord.Scope scope, String stateId, String entityKey, String role, String reason) {
 
-        /** Rejects {@code null} components other than {@code scopeId}. */
+        /** Rejects {@code null} components. */
         public Close {
+            Objects.requireNonNull(scope, "scope");
             Objects.requireNonNull(stateId, "stateId");
             Objects.requireNonNull(entityKey, "entityKey");
             Objects.requireNonNull(role, "role");

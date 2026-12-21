@@ -12,9 +12,9 @@ package de.planmarshall.workflow.model;
 import java.util.Objects;
 import java.util.Set;
 
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleClass;
 import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The task a {@code job llm} state creates (PM-WF-5, PM-WORK-1): the state, the entity it works on, the role name, and the
@@ -24,7 +24,8 @@ import org.jspecify.annotations.Nullable;
  * for a kind a unit registers with a class set of its own, passed by the caller. Composition and task creation therefore
  * apply one set, never two rules.
  *
- * @param scopeId         the plan or epic the state belongs to; {@code null} for the workspace scope
+ * @param scope           the task's own scope; a plan or epic scope carries its id, the workspace scope carries none, and
+ *                        the machine scope is the one that has no project
  * @param stateId         the state the task is created for
  * @param entityKey       the entity the task works on, the key of the task in {@code active_tasks}
  * @param role            the role the state names
@@ -33,14 +34,15 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 @Builder
-public record ModelJob(@Nullable String scopeId, String stateId, String entityKey, String role, boolean consultation,
+public record ModelJob(QueueTaskRecord.Scope scope, String stateId, String entityKey, String role, boolean consultation,
 Set<RoleClass> acceptedClasses) {
 
     /**
-     * @throws NullPointerException     if a component other than {@code scopeId} is {@code null}
+     * @throws NullPointerException     if a component is {@code null}
      * @throws IllegalArgumentException if a name is blank
      */
     public ModelJob {
+        Objects.requireNonNull(scope, "scope");
         requireNonBlank(stateId, "stateId");
         requireNonBlank(entityKey, "entityKey");
         requireNonBlank(role, "role");
@@ -48,27 +50,27 @@ Set<RoleClass> acceptedClasses) {
     }
 
     /**
-     * @param scopeId    the plan or epic; {@code null} for the workspace scope
+     * @param scope      the task's scope
      * @param stateId    the model state
      * @param entityKey  the entity the task works on
      * @param entityKind the entity kind of the {@code job llm} clause
      * @param role       the role the state names
      * @return the job of a model state
      */
-    public static ModelJob forModelJob(@Nullable String scopeId, String stateId, String entityKey, String entityKind,
+    public static ModelJob forModelJob(QueueTaskRecord.Scope scope, String stateId, String entityKey, String entityKind,
             String role) {
-        return new ModelJob(scopeId, stateId, entityKey, role, false, RoleUse.classesOf(entityKind));
+        return new ModelJob(scope, stateId, entityKey, role, false, RoleUse.classesOf(entityKind));
     }
 
     /**
-     * @param scopeId   the plan or epic; {@code null} for the workspace scope
+     * @param scope     the task's scope
      * @param stateId   the state that consults
      * @param entityKey the entity the task works on
      * @param role      the consulted role
      * @return the job of a consultation
      */
-    public static ModelJob consultation(@Nullable String scopeId, String stateId, String entityKey, String role) {
-        return new ModelJob(scopeId, stateId, entityKey, role, true, RoleUse.CONSULTATION_CLASSES);
+    public static ModelJob consultation(QueueTaskRecord.Scope scope, String stateId, String entityKey, String role) {
+        return new ModelJob(scope, stateId, entityKey, role, true, RoleUse.CONSULTATION_CLASSES);
     }
 
     /**

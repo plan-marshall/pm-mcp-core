@@ -55,15 +55,16 @@ and is scored `0`, counted as not agreeing, not offered again. Matched control: 
 Source:: design review.
 
 [#PM-WATCH-DISP-57]
-=== PM-WATCH-DISP-57: Open: `judge` and `steward` as fixed roles
+=== PM-WATCH-DISP-57: Open: `judge`, `steward` and `kit-labeller` as fixed roles
 
 Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#grading[Model Work § Grading],
 link:../specification/model-work/01-roles-and-configuration.adoc#steward-role[Model Work § Steward Role]
-Hazard:: Undecided: the model caller skips the qualification check for `judge` and `steward`, grading uses "the shipped
-`zero_tool` role `judge`", and the steward's harness and model come from the machine default, while the specification
-states that the server knows no fixed role. A compiled role name breaks roles as configuration. Options: (1) the
-compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys (`qualification.judge_role` and
-one for the steward) with the exemption tied to them. Recommendation: 2.
+Hazard:: Undecided: the model caller skips the qualification check for `judge`, `steward` and `kit-labeller`, grading
+uses "the shipped `zero_tool` role `judge`", and the steward's harness and model come from the machine default, while
+the specification states that the server knows no fixed role. A compiled role name breaks roles as configuration.
+Options: (1) the compiled exceptions (Roles as Configuration Artifacts, `PM-WORK-1`); (2) operator keys
+(`qualification.judge_role`, one for the steward and one for the labeller) with the exemption tied to them.
+Recommendation: 2.
 Guard:: The plan implementing this anchor decides the point with the operator where it changes scope, records the
 result in the specification and requirement, and deletes this item.
 Source:: `model-work/01-roles-and-configuration.adoc` § The Model Caller (*Qualify*), § Default Role Set, § Steward Role, § Grading.
@@ -298,6 +299,22 @@ Guard:: The share of `yield_reason: context` per envelope size over the envelope
 `metrics.json`; above 50% it is a fact for an envelope-sizing review.
 Fixture:: 6 of 10 dispatches `voluntary_checkpoint` (60%); 4 of 5 (80%).
 Source:: PLAN-213.
+
+[#PM-WATCH-DISP-90]
+=== PM-WATCH-DISP-90: No producer supplies a task's `tools[]` yet
+
+Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[Model Work § Deterministic Envelope Packing Algorithm] (Envelope Sharing),
+link:../specification/kits/05-delivery.adoc#kit-delivery[Kits § Delivery]
+Hazard:: `EnvelopePacker` closes an envelope on a different `tools` set and merges only equal ones, but no task record
+in either epic carries `tools[]` yet: every task is packed with an empty set, so tasks that will carry different tools
+share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists. `EnvelopeAllocator`
+passes `Set.of()` for every task today and must carry the task's selected tools once that producer exists.
+Guard:: When the task record carries the field, its producer passes the selected `tools[]` into
+`EnvelopePacker.PlannedTaskSummary` and `EnvelopeAllocator.summary` reads it instead of `Set.of()`; `EnvelopePackerTest`
+pins the set equality (order ignored), the empty set against itself and against a non-empty one, the closure on another
+set, the merge criterion, the over-budget task alone, the order and the ids. Until then the allocator supplies the empty
+set and the plan states that its input is empty.
+Source:: PLAN-KIT-04 deliverable 4; `kits/05-delivery.adoc#kit-delivery`.
 
 == Task Completion, Usage & Spend
 

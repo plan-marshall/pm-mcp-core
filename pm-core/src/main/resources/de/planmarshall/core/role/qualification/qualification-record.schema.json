@@ -79,10 +79,11 @@
           "type": "object",
           "minProperties": 1,
           "additionalProperties": false,
-          "description": "The agreement per topic. The topics of a role, own and generic, are defined by model-work/01, Corpus Topics of a Role; this object holds exactly the topics that definition gives the role and a topic without items is absent. There is no pooled agreement.",
+          "description": "The agreement per topic. The topics of a role, own, generic and the screener's kit-item, are defined by model-work/01, Corpus Topics of a Role; this object holds exactly the topics that definition gives the role and a topic without items is absent. There is no pooled agreement.",
           "properties": {
             "own": { "$ref": "#/$defs/topicResult" },
-            "generic": { "$ref": "#/$defs/topicResult" }
+            "generic": { "$ref": "#/$defs/topicResult" },
+            "kit-item": { "$ref": "#/$defs/topicResult" }
           }
         },
         "items": { "type": "integer", "minimum": 0, "description": "The graded items of all topics of this form." },

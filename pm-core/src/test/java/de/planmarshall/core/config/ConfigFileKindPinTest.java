@@ -91,6 +91,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code format_version: 1} per R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc}, for
  * PLAN-AR-22 deliverable 3(c).</li>
+ * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: adds the {@code kit-item}
+ * topic result in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc} and PLAN-KIT-04 deliverable 3.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -167,8 +170,8 @@ class ConfigFileKindPinTest {
                 n("a judge score is a type plus codec, not a versioned file kind",
                         "79a2fb70f83d4bde520d7157620b1014fe8bf72e4e739a112a24688770879291"));
         pins.put("de/planmarshall/core/role/qualification/qualification-record.schema.json",
-                a("doc/adr/036-corpus-import-in-an-unshipped-module.adoc",
-                        "0c2804948a45c8ff63647ab3562242c2659fae78011a98fb38e4b1f6b8b01f62"));
+                a("pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc",
+                        "89afe47b3477d10b50c6cd0908ac866a0a47307b5df534a54c190c5902b1aa8a"));
         pinStore(pins);
         return Map.copyOf(pins);
     }

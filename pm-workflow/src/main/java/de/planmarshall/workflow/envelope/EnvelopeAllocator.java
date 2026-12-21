@@ -38,8 +38,9 @@ import lombok.experimental.UtilityClass;
  * {@link PlanTaskRecord#runnableTasks}), packs each segment with {@link EnvelopePacker} under the budget and numbers
  * the resulting envelopes after the highest envelope id already assigned to a plan task. Every plan task is placed in
  * exactly one envelope: a task that already carries an envelope id is never allocated again, and a task appears in one
- * packed envelope only. An empty runnable set ends the phase's loop. The allocator declares no submit-link port;
- * {@code PLAN-CL-47} and {@code PLAN-CL-48} extend the submit path directly in this module.
+ * packed envelope only. A plan task record carries no tool names yet, so every summary the allocator hands the packer
+ * carries the empty tools set. An empty runnable set ends the phase's loop. The allocator declares no submit-link
+ * port; {@code PLAN-CL-47} and {@code PLAN-CL-48} extend the submit path directly in this module.
  *
  * @since 0.1
  */
@@ -256,6 +257,7 @@ public class EnvelopeAllocator {
                 .moduleId(placement.moduleId())
                 .role(placement.role())
                 .skillUris(Set.copyOf(task.skills()))
+                .tools(Set.of())
                 .costSize(costSize)
                 .predictedCostTokens(predicted)
                 .dependsOnTaskIds(task.dependsOn())
@@ -269,6 +271,7 @@ public class EnvelopeAllocator {
                 .role(envelope.role())
                 .taskIds(envelope.taskIds())
                 .unionSkillUris(envelope.unionSkillUris())
+                .tools(envelope.tools())
                 .totalPredictedCostTokens(envelope.totalPredictedCostTokens())
                 .build();
     }

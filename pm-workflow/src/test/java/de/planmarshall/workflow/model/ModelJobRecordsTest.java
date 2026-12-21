@@ -20,7 +20,9 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
@@ -33,15 +35,16 @@ class ModelJobRecordsTest {
     @Test
     @DisplayName("ModelJob builder builds the canonical constructor's value")
     void modelJobBuilderEqualsConstructor() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN,
+                "plan-" + CoreGenerators.lowerCaseWords(3, 8).next());
         var stateId = WorkflowGenerators.identifiers(1, 8).next();
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var consultation = Generators.booleans().next();
         var acceptedClasses = Set.of(Generators.enumValues(RoleClass.class).next());
-        var constructed = new ModelJob(scopeId, stateId, entityKey, role, consultation, acceptedClasses);
+        var constructed = new ModelJob(scope, stateId, entityKey, role, consultation, acceptedClasses);
         var built = ModelJob.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .stateId(stateId)
                 .entityKey(entityKey)
                 .role(role)
@@ -55,12 +58,13 @@ class ModelJobRecordsTest {
     @Test
     @DisplayName("ModelJob builder refuses a missing state id")
     void modelJobBuilderRefusesMissingStateId() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN,
+                "plan-" + CoreGenerators.lowerCaseWords(3, 8).next());
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var acceptedClasses = Set.of(Generators.enumValues(RoleClass.class).next());
         var builder = ModelJob.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .entityKey(entityKey)
                 .role(role)
                 .consultation(false)

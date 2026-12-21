@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
@@ -32,7 +34,7 @@ class ModelQueueRecordsTest {
     @Test
     @DisplayName("Enqueue builder builds the canonical constructor's value")
     void enqueueBuilderEqualsConstructor() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = scope();
         var stateId = WorkflowGenerators.identifiers(1, 8).next();
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
@@ -42,10 +44,10 @@ class ModelQueueRecordsTest {
         var model = WorkflowGenerators.identifiers(1, 8).next();
         var effort = new EffortValue(WorkflowGenerators.identifiers(1, 8).next());
         var consultation = Generators.booleans().next();
-        var constructed = new ModelQueue.Enqueue(scopeId, stateId, entityKey, role, form, configurationDigest,
+        var constructed = new ModelQueue.Enqueue(scope, stateId, entityKey, role, form, configurationDigest,
                 harness, model, effort, consultation);
         var built = ModelQueue.Enqueue.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .stateId(stateId)
                 .entityKey(entityKey)
                 .role(role)
@@ -63,7 +65,7 @@ class ModelQueueRecordsTest {
     @Test
     @DisplayName("Enqueue builder refuses a missing state id")
     void enqueueBuilderRefusesMissingStateId() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = scope();
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var form = Generators.enumValues(RoleForm.class).next();
@@ -72,7 +74,7 @@ class ModelQueueRecordsTest {
         var model = WorkflowGenerators.identifiers(1, 8).next();
         var effort = new EffortValue(WorkflowGenerators.identifiers(1, 8).next());
         var builder = ModelQueue.Enqueue.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .entityKey(entityKey)
                 .role(role)
                 .form(form)
@@ -90,14 +92,14 @@ class ModelQueueRecordsTest {
     @Test
     @DisplayName("Close builder builds the canonical constructor's value")
     void closeBuilderEqualsConstructor() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = scope();
         var stateId = WorkflowGenerators.identifiers(1, 8).next();
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var reason = ModelCallResult.ROLE_UNAVAILABLE;
-        var constructed = new ModelQueue.Close(scopeId, stateId, entityKey, role, reason);
+        var constructed = new ModelQueue.Close(scope, stateId, entityKey, role, reason);
         var built = ModelQueue.Close.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .stateId(stateId)
                 .entityKey(entityKey)
                 .role(role)
@@ -110,12 +112,12 @@ class ModelQueueRecordsTest {
     @Test
     @DisplayName("Close builder refuses a missing state id")
     void closeBuilderRefusesMissingStateId() {
-        var scopeId = "plan-" + WorkflowGenerators.identifiers(3, 8).next();
+        var scope = scope();
         var entityKey = WorkflowGenerators.identifiers(1, 8).next();
         var role = "role-" + Generators.strings("abcdefghijklmnopqrstuvwxyz0123456789", 2, 8).next();
         var reason = ModelCallResult.ROLE_UNAVAILABLE;
         var builder = ModelQueue.Close.builder()
-                .scopeId(scopeId)
+                .scope(scope)
                 .entityKey(entityKey)
                 .role(role)
                 .reason(reason);
@@ -123,5 +125,10 @@ class ModelQueueRecordsTest {
                 "the builder names the missing state");
 
         assertEquals("stateId", exception.getMessage(), "the builder names the missing state id");
+    }
+
+    private static QueueTaskRecord.Scope scope() {
+        return new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN,
+                "plan-" + CoreGenerators.lowerCaseWords(3, 8).next());
     }
 }
