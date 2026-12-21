@@ -509,7 +509,7 @@ class JobSettlementTest {
                     () -> assertEquals(List.of(Name.METRICS_ROW, Name.TIMING_OBSERVATION),
                             report.skippedSteps(), "the skipped non-gate steps are named"),
                     () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.CHANGE_LEDGER_ROW),
-                            "the gate step runs regardless of the failed worker queue task"),
+                            "the gate step runs after the failed task"),
                     () -> assertTrue(report.steps().stream().anyMatch(step -> step.name() == Name.SLOT_RELEASE),
                             "the cleanup steps still run"));
         }

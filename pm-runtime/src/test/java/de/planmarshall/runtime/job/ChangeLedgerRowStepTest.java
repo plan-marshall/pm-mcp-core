@@ -64,6 +64,7 @@ import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.discovery.BuildMap;
 import de.planmarshall.core.discovery.BuildMapEntry;
 import de.planmarshall.core.domain.BuildClass;
@@ -449,7 +450,7 @@ class ChangeLedgerRowStepTest {
                 () -> assertFalse(facts.contains(ignoredBuildOutput),
                         "module build output is not recorded as side state"),
                 () -> assertTrue(facts.contains("docs/build/local.cfg"),
-                        "a non-module build directory is recorded as side state for " + family));
+                        "a non-module build directory is recorded as side state"));
     }
 
     @Test
@@ -508,7 +509,7 @@ class ChangeLedgerRowStepTest {
 
         var outcome = step.run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
 
-        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
         assertSame(failure, failed.cause(), "the failed outcome keeps the cause");
     }
 
@@ -523,7 +524,7 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
-        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
         assertAll("derive-facts fault",
                 () -> assertSame(failure, failed.cause(), "the failed outcome keeps the cause"),
                 () -> assertTrue(failed.reason().contains("gate_facts"), "the report names the facts failure"),
@@ -543,7 +544,7 @@ class ChangeLedgerRowStepTest {
 
         var outcome = settle(step(input), Fate.FAILED);
 
-        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step fails");
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
         assertAll("evaluate-verdict fault",
                 () -> assertSame(failure, failed.cause(), "the failed outcome keeps the cause"),
                 () -> assertTrue(failed.reason().contains("change-ledger row"), "the report names the row failure"),
@@ -573,28 +574,25 @@ class ChangeLedgerRowStepTest {
     }
 
     static Stream<Arguments> discoveredBuildSystems() {
-        return Stream.of(
-                Arguments.of("maven", "maven", "pom.xml"),
-                Arguments.of("gradle", "gradle", "build.gradle.kts"),
-                Arguments.of("npm", "npm", "package.json"),
-                Arguments.of("pyproject", "pyproject", "pyproject.toml"));
+        return BuildSystemRecords.compiled().records().stream()
+                .map(record -> Arguments.of(record.buildSystemId(),
+                        record.classifyGlobs().getFirst().glob()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("discoveredBuildSystems")
     @DisplayName("the module-path rule of every build system drops a discovered module's build output")
-    void discoveredModuleSideStateDropsBuildOutputPerBuildSystem(String family, String buildSystem,
-            String descriptor) {
+    void discoveredModuleSideStateDropsBuildOutputPerBuildSystem(String family, String descriptor) {
         var input = inputBuilder(passingBuild())
                 .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml"),
-                        discoveredModule("outside", buildSystem, descriptor)))
+                        discoveredModule("outside", family, descriptor)))
                 .ignoredPaths(List.of("outside/build/secret.txt")).build();
 
         settle(step(input), Fate.TIMED_OUT);
 
         var facts = records.read(job).orElseThrow().gateFacts();
         assertFalse(facts.contains("outside/build/secret.txt"),
-                "build output of a discovered " + family + " module is dropped");
+                "discovered module build output is dropped");
     }
 
     @Test

@@ -2607,7 +2607,7 @@ class SubprocessJobRunnerTest {
             SettlementStep failing = createMock(SettlementStep.class);
             expect(failing.name()).andStubReturn(Name.WORKER_QUEUE_TASK);
             expect(failing.run(anyObject(SettlementStep.Settled.class)))
-                    .andStubReturn(new SettlementStep.Outcome.Failed("queue fault"));
+                    .andStubReturn(new SettlementStep.Outcome.Failed(Generators.nonEmptyStrings().next()));
             replay(failing);
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), environment(),
                     (job, output, cut) -> SUCCESS, request -> Optional.empty(), null,

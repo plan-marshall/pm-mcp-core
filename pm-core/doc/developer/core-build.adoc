@@ -790,10 +790,9 @@ baseline only while an unused base occurrence of its fingerprint can carry it, t
 severe first. A repeat beyond the base's occurrences is plan-caused, and so is a severity the base does not show, while a
 milder repeat is still the base's; the line takes no part, because lines shift. A base run or result that could not be
 obtained or parsed is no evidence: the verdict is `failClosed`, every diagnostic is plan-caused, every coverage failure
-of a module whose main sources changed is `planCausedCoverageFailures`, the unchanged modules' coverage failures remain
-`BaselineDebt`, and its `facts` state the diagnostic and both coverage counts. A coverage threshold failure in a module
-whose main sources the plan did not change is `BaselineDebt` whether or not the base was usable: one non-blocking
-finding of severity `info` per module, never fanned out. Every other
+is `planCausedCoverageFailures`, no `BaselineDebt` is reported, and its `facts` state the diagnostic and coverage counts.
+A coverage threshold failure in a module whose main sources the plan did not change is `BaselineDebt` only when the base
+was usable: one non-blocking finding of severity `info` per module, never fanned out. Every other
 coverage failure is `planCausedCoverageFailures`, so no coverage
 failure is dropped: the caller hands a coverage failure as a `CoverageFailure` and not also as a diagnostic (the
 `BaselineInput` contract), so one shortfall is either plan-caused or debt, never both and never neither.
@@ -913,13 +912,11 @@ written by `GateFactsWriter` in schema order.
 `GateFacts.derive` defaults it to `not_derived` with the closed reason `not_computed`, never a derived empty result;
 the settlement alone replaces it with the join result, passing the staleness flag derived from the coverage report's
 modification time against the job's start and a predicate that requires a report entry only for changed files the build
-map classifies as production or test source (`BuildMapRole`). An unclaimed changed path requires coverage unless it is a
-known non-source file: documentation, configuration or build files (`*.adoc`, `*.md`, `*.txt`, `*.rst`, `*.yml`,
-`*.yaml`, `*.json`, `*.toml`, `*.xml`, `*.properties`, `pom.xml`, `package.json`, `pyproject.toml`, `Dockerfile` or
-`Containerfile`). An unclaimed source file such as `scripts/tool.sh` requires coverage, so the join answers
-`file_not_reported` (degraded), consistent with `FreshnessGate`, which never treats an unclaimed path as build-neutral.
-The competing-path lookup is linear in the changed paths: the suffix counts are built once per join and the second
-row beside `README.md` (`docs/README.md`) stays ambiguous and `file_not_reported` when both require coverage. A
+map classifies as production or test source (`BuildMapRole`). Only a claimed production or test source requires a
+coverage entry; an unclaimed path requires none, and `scripts/tool.sh` therefore derives without a report requirement
+(the build map decides, with no deny-list in the step). The competing-path lookup is linear in the changed paths: the
+suffix counts are built once per join and the second row beside `README.md` (`docs/README.md`) stays ambiguous and
+`file_not_reported` when both require coverage. A
 documentation-only change derives with no uncovered lines; an unreported source file stays `file_not_reported`.
 `FreshnessGate` reads the build row's `modules` scope: a module-scoped row satisfies only a required footprint it
 covers, a whole-tree row every footprint. The Gradle examined label, the skipped-test module label and the footprint

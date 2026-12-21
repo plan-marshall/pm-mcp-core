@@ -94,7 +94,7 @@ line is filed again (`ported/build/maven/maven-trailer-dropped.txt`,
 
 == Consequences
 
-A consumer that compares a `plan-marshall` result with this one sees the five differences listed above and the two input
+A consumer that compares a `plan-marshall` result with this one sees the six differences listed above and the two input
 differences, and no others. A change of any ported behaviour must now either keep its fixture green or change the fixture
 and this record with it.
 
