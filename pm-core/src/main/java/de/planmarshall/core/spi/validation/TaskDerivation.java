@@ -515,20 +515,6 @@ public class TaskDerivation {
         return sequence;
     }
 
-    private static Map<String, String> oldNonterminalPredecessors(List<PlanTaskRecord> oldSequence) {
-        var predecessors = new LinkedHashMap<String, String>();
-        @Nullable PlanTaskRecord previous = null;
-        for (var task : oldSequence) {
-            if (!task.status().terminal()) {
-                if (previous != null) {
-                    predecessors.put(task.taskId(), previous.taskId());
-                }
-                previous = task;
-            }
-        }
-        return predecessors;
-    }
-
     private static List<ChainItem> revisedSequence(Deliverable deliverable, List<PlanTaskRecord> existingTasks,
             List<Planned> plannedTasks, MethodVariant variant) {
         var existingByProfile = new LinkedHashMap<OutlineRecord.Profile, PlanTaskRecord>();
@@ -565,23 +551,6 @@ public class TaskDerivation {
             }
         }
         return sequence;
-    }
-
-    private static Optional<Result> appendPrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
-            int deliverableNumber, LoopContext loop) {
-        for (var prerequisite : deliverable.depends()) {
-            var tail = loop.tail(prerequisite);
-            if (tail.isEmpty()) {
-                return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
-                        + ": deliverable %d depends on %d, which has no task"
-                        .formatted(deliverableNumber, prerequisite)));
-            }
-            var newTail = tail.get();
-            if (!dependsOn.contains(newTail)) {
-                dependsOn.add(newTail);
-            }
-        }
-        return Optional.empty();
     }
 
     private static List<PlanTaskRecord> mergeTasks(List<PlanTaskRecord> kept,
@@ -643,26 +612,6 @@ public class TaskDerivation {
         private String nextId() {
             return "TASK-%03d".formatted(nextNumber++);
         }
-    }
-
-    private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn) {
-        return PlanTaskRecord.builder()
-                .taskId(task.taskId())
-                .deliverableId(task.deliverableId())
-                .title(task.title())
-                .profile(task.profile())
-                .status(task.status())
-                .dependsOn(List.copyOf(dependsOn))
-                .disposition(task.disposition())
-                .costSize(task.costSize())
-                .predictedCostTokens(task.predictedCostTokens())
-                .predictedCostBasis(task.predictedCostBasis())
-                .envelopeId(task.envelopeId())
-                .skills(task.skills())
-                .targetFiles(task.targetFiles())
-                .verification(task.verification())
-                .steps(task.steps())
-                .build();
     }
 
     private static int parseDeliverable(String deliverableId) {
@@ -817,6 +766,26 @@ public class TaskDerivation {
             amendedById.put(task.taskId(), withDependsOn(task, dependsOn));
         }
 
+        private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn) {
+            return PlanTaskRecord.builder()
+                    .taskId(task.taskId())
+                    .deliverableId(task.deliverableId())
+                    .title(task.title())
+                    .profile(task.profile())
+                    .status(task.status())
+                    .dependsOn(List.copyOf(dependsOn))
+                    .disposition(task.disposition())
+                    .costSize(task.costSize())
+                    .predictedCostTokens(task.predictedCostTokens())
+                    .predictedCostBasis(task.predictedCostBasis())
+                    .envelopeId(task.envelopeId())
+                    .skills(task.skills())
+                    .targetFiles(task.targetFiles())
+                    .verification(task.verification())
+                    .steps(task.steps())
+                    .build();
+        }
+
         private void add(PlanTaskRecord task) {
             created.add(task);
         }
@@ -841,6 +810,37 @@ public class TaskDerivation {
             var oldSequence = oldSequence(existingTasks, loop.variant);
             this.oldHeadId = oldSequence.isEmpty() ? null : oldSequence.getFirst().taskId();
             this.oldNonterminalPredecessors = oldNonterminalPredecessors(oldSequence);
+        }
+
+        private static Map<String, String> oldNonterminalPredecessors(List<PlanTaskRecord> oldSequence) {
+            var predecessors = new LinkedHashMap<String, String>();
+            @Nullable PlanTaskRecord previous = null;
+            for (var task : oldSequence) {
+                if (!task.status().terminal()) {
+                    if (previous != null) {
+                        predecessors.put(task.taskId(), previous.taskId());
+                    }
+                    previous = task;
+                }
+            }
+            return predecessors;
+        }
+
+        private static Optional<Result> appendPrerequisiteTails(List<String> dependsOn, Deliverable deliverable,
+                int deliverableNumber, LoopContext loop) {
+            for (var prerequisite : deliverable.depends()) {
+                var tail = loop.tail(prerequisite);
+                if (tail.isEmpty()) {
+                    return Optional.of(new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                            + ": deliverable %d depends on %d, which has no task"
+                            .formatted(deliverableNumber, prerequisite)));
+                }
+                var newTail = tail.get();
+                if (!dependsOn.contains(newTail)) {
+                    dependsOn.add(newTail);
+                }
+            }
+            return Optional.empty();
         }
 
         private Optional<Result> apply(List<ChainItem> sequence) {

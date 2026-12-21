@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -196,8 +197,8 @@ public final class TaskRevision {
         }
         for (var dependency : requiredDependencies(tasks, target)) {
             if (!revision.dependsOn().contains(dependency)) {
-                var required = taskById(tasks, dependency);
-                var label = required != null && required.deliverableId().equals(target.deliverableId())
+                var match = taskById(tasks, dependency);
+                var label = match.isPresent() && match.get().deliverableId().equals(target.deliverableId())
                         ? "method-order predecessor" : "derivation prerequisite";
                 return new Refused(INVALID_LINK_ARGS,
                         "the revision of task '%s' omits its %s '%s'"
@@ -228,8 +229,9 @@ public final class TaskRevision {
             var tails = deliverableTails(tasks);
             for (var dependency : target.dependsOn()) {
                 var requiredTask = taskById(tasks, dependency);
-                if (requiredTask != null && !requiredTask.deliverableId().equals(target.deliverableId())
-                        && dependency.equals(tails.get(requiredTask.deliverableId()))) {
+                if (requiredTask.isPresent()
+                        && !requiredTask.get().deliverableId().equals(target.deliverableId())
+                        && dependency.equals(tails.get(requiredTask.get().deliverableId()))) {
                     required.add(dependency);
                 }
             }
@@ -254,8 +256,8 @@ public final class TaskRevision {
         return tails;
     }
 
-    private static PlanTaskRecord taskById(List<PlanTaskRecord> tasks, String taskId) {
-        return tasks.stream().filter(task -> task.taskId().equals(taskId)).findFirst().orElse(null);
+    private static Optional<PlanTaskRecord> taskById(List<PlanTaskRecord> tasks, String taskId) {
+        return tasks.stream().filter(task -> task.taskId().equals(taskId)).findFirst();
     }
 
     /**
