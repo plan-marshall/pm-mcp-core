@@ -50,15 +50,52 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
             .withZone(ZoneOffset.UTC);
 
+    private static final String WORKTREES_RELATIVE = ".marshall/local/worktrees";
+
     private static final String PARENT = "..";
 
     private static final String EPIC_ID = "epicId";
 
     /**
-     * @throws NullPointerException if the root is {@code null}
+     * @throws NullPointerException     if the root is {@code null}
+     * @throws IllegalArgumentException if the root is not a worktree below {@code .marshall/local/worktrees}, so a
+     *                                  primary checkout can never be handed in
      */
     public EpicLedgerResolver {
         worktreeRoot = Objects.requireNonNull(worktreeRoot, "worktreeRoot").toAbsolutePath().normalize();
+        if (!worktreeRoot.toString().replace('\\', '/').contains("/.marshall/local/worktrees/")) {
+            throw new IllegalArgumentException(
+                    "EpicLedgerResolver takes the shared epic worktree, not the primary checkout: " + worktreeRoot);
+        }
+    }
+
+    /**
+     * The lookup answer of {@link #lookupArchivedDirectory(String)}: a found directory, an answered absence, or an
+     * indeterminate read of an archived header.
+     *
+     * @since 0.1
+     */
+    public sealed interface ArchivedDirectory
+            permits ArchivedDirectory.Found, ArchivedDirectory.Absent, ArchivedDirectory.Indeterminate {
+
+        /**
+         * @param directory the archived directory
+         */
+        record Found(Path directory) implements ArchivedDirectory {
+        }
+
+        /** No readable archived header names the epic. */
+        record Absent() implements ArchivedDirectory {
+        }
+
+        /**
+         * An archived header could not be read, so the read is indeterminate and never "no epic".
+         *
+         * @param directory the unreadable archived directory
+         * @param reason    the failure's message
+         */
+        record Indeterminate(String directory, String reason) implements ArchivedDirectory {
+        }
     }
 
     /** @return the active epic ledger root {@code .marshall/epics/} inside the worktree */
@@ -165,8 +202,26 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
      */
     @Override
     public Optional<Path> existingArchivedDirectory(String epicId) {
+        return switch (lookupArchivedDirectory(epicId)) {
+            case ArchivedDirectory.Found(var directory) -> Optional.of(directory);
+            case ArchivedDirectory.Absent _ -> Optional.empty();
+            case ArchivedDirectory.Indeterminate(var directory, var reason) -> throw new IllegalStateException(
+                    "An archived ledger header is unreadable (" + directory + "): " + reason);
+        };
+    }
+
+    /**
+     * Reads the archived ledger directory that holds the epic's header, as a value: an unreadable header is
+     * indeterminate and never reads as an absent epic.
+     *
+     * @param epicId the epic
+     * @return found, absent, or indeterminate naming the unreadable directory
+     * @throws IllegalArgumentException if the epic id is not an identifier, or the archived root leaves the worktree
+     */
+    public ArchivedDirectory lookupArchivedDirectory(String epicId) {
         var id = LockKey.identifier(epicId, EPIC_ID);
         var archivedRootPath = archivedRoot();
+        ArchivedDirectory.Indeterminate indeterminate = null;
         for (var directory : EpicLinkage.directories(archivedRootPath)) {
             try {
                 var relative = LedgerPaths.ARCHIVED_DIRECTORY + "/" + directory.getFileName() + "/"
@@ -174,13 +229,16 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
                 var headerFile = confine(relative);
                 var content = StoreSnapshot.read(headerFile).content();
                 if (content.isPresent() && EpicHeaderCodec.read(headerFile, content.get()).epicId().equals(id)) {
-                    return Optional.of(directory);
+                    return new ArchivedDirectory.Found(directory);
                 }
-            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException _) {
-                // An unreadable, foreign or escaping header names no epic; the other archived directories stay readable.
+            } catch (StoreRefusal | IllegalArgumentException | UncheckedIOException e) {
+                if (indeterminate == null) {
+                    indeterminate = new ArchivedDirectory.Indeterminate(directory.getFileName().toString(),
+                            e.getMessage());
+                }
             }
         }
-        return Optional.empty();
+        return indeterminate != null ? indeterminate : new ArchivedDirectory.Absent();
     }
 
     /**

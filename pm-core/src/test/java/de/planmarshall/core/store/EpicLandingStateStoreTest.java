@@ -138,4 +138,18 @@ class EpicLandingStateStoreTest {
 
         assertThrows(StoreRefusal.class, store::read, "the unreadable state is refused");
     }
+
+    @Test
+    @DisplayName("the state record refuses a failed landing without a cause and a landed one with a cause")
+    void stateRecordRefusesInconsistentOutcomes() {
+        assertAll("the state record",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION)
+                                .head(head()).outcome(Outcome.FAILED).cause(null).retried(false).updatedAt(now)
+                                .build(), "a failed landing names its cause"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION)
+                                .head(head()).outcome(Outcome.LANDED).cause("timed_out").retried(false).updatedAt(now)
+                                .build(), "a landed state carries no cause"));
+    }
 }

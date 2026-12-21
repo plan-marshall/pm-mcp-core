@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.store;
 
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.Objects;
 import lombok.experimental.UtilityClass;
 
@@ -17,6 +19,10 @@ import lombok.experimental.UtilityClass;
  * repository-relative path belongs to the epic ledger while it lies below {@code .marshall/epics/}, and one below
  * {@code .marshall/archived-epics/} belongs to it only while the epic archives. The landing's diff refusal and the
  * epic staging set of {@code StagingSets} both call this rule, so the two cannot drift apart.
+ * <p>
+ * A path is normalised and confined before the prefix test: an absolute path, a backslash, or a path carrying a
+ * {@code ..} or {@code .} segment is never a ledger path, so {@code .marshall/epics/../config/project.json} cannot pass
+ * as one.
  *
  * @since 0.1
  */
@@ -32,13 +38,38 @@ public class LedgerPaths {
     /**
      * @param path      a repository-relative path
      * @param archiving whether the epic archives; read only below the archived root
-     * @return whether the path is a ledger path: below {@code .marshall/epics/}, or below
+     * @return whether the path, in normal form, is a ledger path: below {@code .marshall/epics/}, or below
      *         {@code .marshall/archived-epics/} while archiving
      * @throws NullPointerException if the path is {@code null}
      */
     public static boolean isLedgerPath(String path, boolean archiving) {
         Objects.requireNonNull(path, "path");
-        return path.startsWith(ACTIVE_DIRECTORY + "/")
-                || archiving && path.startsWith(ARCHIVED_DIRECTORY + "/");
+        var normal = normalForm(path);
+        if (normal == null) {
+            return false;
+        }
+        return normal.startsWith(ACTIVE_DIRECTORY + "/")
+                || archiving && normal.startsWith(ARCHIVED_DIRECTORY + "/");
+    }
+
+    /**
+     * @param path a repository-relative path
+     * @return the path in normal form, or {@code null} when it is absolute, carries a backslash, cannot be parsed,
+     *         or is not already normal
+     */
+    private static String normalForm(String path) {
+        if (path.isEmpty() || path.startsWith("/") || path.contains("\\")) {
+            return null;
+        }
+        Path candidate;
+        try {
+            candidate = Path.of(path);
+        } catch (InvalidPathException _) {
+            return null;
+        }
+        if (candidate.isAbsolute() || !candidate.normalize().equals(candidate)) {
+            return null;
+        }
+        return candidate.toString();
     }
 }

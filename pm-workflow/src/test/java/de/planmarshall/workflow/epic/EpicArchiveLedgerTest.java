@@ -252,7 +252,7 @@ class EpicArchiveLedgerTest {
         @Test
         @DisplayName("a crash after the move resumes already archived with the real resolver and creates no active directory")
         void crashAfterMoveResumesWithRealResolver() throws Exception {
-            var worktree = base.resolve("worktree");
+            var worktree = base.resolve(".marshall/local/worktrees/_epics");
             Files.createDirectories(worktree);
             var resolver = new EpicLedgerResolver(worktree);
             var activeDirectory = resolver.ensureLedgerDirectory(epicId);

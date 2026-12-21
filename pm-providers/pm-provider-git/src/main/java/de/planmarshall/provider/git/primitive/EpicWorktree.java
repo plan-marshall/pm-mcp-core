@@ -101,7 +101,12 @@ public final class EpicWorktree {
      * @return the absolute path of the shared epic worktree below the project root
      */
     public Path worktreePath() {
-        return projectRoot.resolve(WORKTREES_RELATIVE).resolve(ProjectResolution.EPICS_WORKTREE).normalize();
+        var base = projectRoot.resolve(WORKTREES_RELATIVE).normalize();
+        var path = base.resolve(ProjectResolution.EPICS_WORKTREE).normalize();
+        if (!path.startsWith(base)) {
+            throw new IllegalStateException("The shared epic worktree leaves .marshall/local/worktrees: " + path);
+        }
+        return path;
     }
 
     /**
@@ -115,6 +120,10 @@ public final class EpicWorktree {
      *                               entry cannot be cleared or the worktree cannot be added
      */
     public EnsureOutcome ensure() {
+        var verdict = guardStrandedChanges();
+        if (verdict instanceof GuardVerdict.Stranded stranded) {
+            throw new IllegalStateException(STRANDED_REFUSAL + ": " + stranded.paths());
+        }
         var path = worktreePath();
         var listed = git.worktreeList(projectRoot);
         if (!listed.isOk()) {
