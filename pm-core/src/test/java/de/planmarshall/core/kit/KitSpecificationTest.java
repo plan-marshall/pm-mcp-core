@@ -116,7 +116,7 @@ class KitSpecificationTest {
                 () -> assertTrue(owed.contains("shipped_name_not_an_id"),
                         "The register names the new shipped plain-name rule"),
                 () -> assertTrue(owed.contains("cross-repository specification cells"),
-                        "The register carries the cross-repository specification cells"),
+                        "The register carries the cross-repository cells"),
                 () -> assertTrue(owed.contains("PLAN-KIT-06 deliverable 1"),
                         "The register row names the plan deliverable"));
     }
