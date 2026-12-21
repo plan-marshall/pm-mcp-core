@@ -88,7 +88,7 @@ class CatalogueNativeImageTest {
         var reduced = includes.stream().filter(pattern -> !firstPattern.pattern().equals(pattern)).toList();
 
         assertTrue(unregistered(loaded, reduced).contains(first),
-                "A loaded schema whose configuration line is removed is reported");
+                "A loaded schema with no include is reported");
     }
 
     private static List<String> unregistered(List<String> resources, List<String> includes) {
