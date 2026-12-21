@@ -104,12 +104,19 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
   resource directory.
 
-Every module that ships a catalogue resource, or a schema a catalogue validator reads by class path name, registers it
-in its native-image resource configuration (`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`).
-`CatalogueNativeImageTest` of `pm-core` and of `pm-runtime` assert the registration with a matched control: the guard
-fails when a shipped catalogue resource or one of the schemas (`build-system-v1`, `domain-descriptor-v1`,
-`job-record`, `language-server-v1`) is not named, and passes on the registered resource. The native build of `pm-mcpd`
-in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
+Every module that ships a catalogue resource, or a schema its code loads by class path name, registers it in its
+native-image resource configuration (`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`).
+`CatalogueNativeImageTest` of `pm-core` and of `pm-runtime` derives the schema list from the loading sites — a scan of
+`src/main/java` for `*.schema.json` literals resolved against the declaring package — instead of a hand-kept literal,
+and fails when a schema `src/main` names is not registered, with a matched control and a stale-include test that every
+registered pattern names an existing shipped catalogue or schema. `pm-core`'s configuration registers the schemas its
+`src/main` loads by class path: the enrichment schema (`EnrichmentFile`), `fact-module-discovery` (`ModuleDiscoveryFact`),
+the two sanity-team schemas (`SanityTeamFiles`), the three configuration schemas named by `ConfigFileReader` and
+`CompiledDefaults`, and the corpus validator's `verification-item` and `imported-item` schemas. `CompiledDefaults`'s
+`machine-config.schema.json` is `pm-runtime`'s resource and an owner label only, not a resource of `pm-core`. The four
+schemas that are read by tests only (`build-system-v1`, `domain-descriptor-v1`, `job-record`, `language-server-v1`)
+are no longer registered; the module's native-image registration names what its code loads. The native build of
+`pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 
 == Specification and Decisions
 
