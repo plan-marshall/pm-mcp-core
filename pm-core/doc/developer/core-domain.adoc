@@ -348,7 +348,9 @@ one applicability rule (`Reason.TECHNOLOGY_DETECTION_RULE`), every `kit.skills` 
 descriptor (`Reason.ORPHAN_KIT_SKILL`), a skill's technology belongs to the descriptor's ecosystem and, where the
 descriptor is a technology, is that technology or a narrower one (checked over the whole directory by
 `ShippedLabelsCheck`), and the `kit.skills` key grammar equals the skill short-name grammar `[a-z0-9][a-z0-9-]{0,63}`,
-so a short name starting with a digit can carry a record.
+so a descriptor's short name may start with a digit; the shipped-label check's plain-name rules of `core.kit` narrow a
+shipped skill's plain name to the kit item id grammar (`shipped_name_not_an_id`) and make it unique across descriptors
+(`shipped_name_duplicate`; ADR `core-kit/005`).
 
 `ShippedLabelsCheck.check(Path directory, Set<String> skills, Set<String> languageServers)` is the reusable check over a
 directory of descriptor files. It takes the skill and language-server registries from its caller — the assembly's build
@@ -356,11 +358,13 @@ test hands the shipped skill index and the language-server catalogue — never f
 `unknown_implementation` fires on a descriptor that names a skill or language server outside the handed registries. For
 each readable descriptor it runs `DomainDescriptorValidator` and then reports the label violations of the descriptors
 that validated: `provides` present and unique, `refines` naming a shipped `provides`, a technology of its skill's
-ecosystem that is narrower than the descriptor's technology, and no `docs` skill with a testing activity. A descriptor
+ecosystem that is narrower than the descriptor's technology, no `docs` skill with a testing activity, and the
+plain-name rules `shipped_name_not_an_id` and `shipped_name_duplicate` over the listed skills. A descriptor
 that fails validation is reported with that refusal classified by its typed reason (for example a missing
 optional-skill technology before a later `provides` check) and does not undergo the later label checks. The fixture
-directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per rule, exercised
-by `ShippedLabelsCheckTest`; the assembly's build test that points this check at the shipped descriptors and its fixture
+directory `src/test/resources/labels/` holds the clean matched control and one violating descriptor per pre-existing
+rule, exercised by `ShippedLabelsCheckTest`; the plain-name rules are exercised by modifying the clean descriptor in the
+test. The assembly's build test that points this check at the shipped descriptors and its fixture
 projects is still owed to `plan-marshall/plan-marshall-mcp` (R24), not delivered here. The delivery of a skill where
 its technology is detected on a module or introduced by a deliverable is Phase 3's and the assembly's; no code of
 `core.domain` delivers a skill.

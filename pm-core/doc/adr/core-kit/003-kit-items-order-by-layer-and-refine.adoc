@@ -18,11 +18,11 @@ the `provides` of an item of the layer above.
 
 == Decision
 
-`KitItem.layer()` classifies an item into `KitLayer.GENERAL` (the ecosystem `general` and no technology),
-`ECOSYSTEM` (an ecosystem and no technology) or `TECHNOLOGY` (at least one technology). `KitOrder.order` performs a
-deterministic topological order over these layer constraints and the `refines` links between items in the set: a
-refining item follows the item whose `provides` it refines, and all lower layers precede a higher layer. Duplicate
-ids and cycles of the constraints are refused.
+`KitItem.layer()` classifies an item into `KitLayer.GENERAL` (the ecosystem `general` and no technology, or an item
+naming no ecosystem and no technology), `ECOSYSTEM` (an ecosystem and no technology) or `TECHNOLOGY` (at least one
+technology). `KitOrder.order` performs a deterministic topological order over these layer constraints and the
+`refines` links between items in the set: a refining item follows the item whose `provides` it refines, and all lower
+layers precede a higher layer. Duplicate ids and cycles of the constraints are refused.
 
 == Alternatives considered
 

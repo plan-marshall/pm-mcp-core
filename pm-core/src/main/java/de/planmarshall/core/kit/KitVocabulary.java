@@ -30,12 +30,13 @@ import de.planmarshall.core.domain.WhenPredicate;
  * The closed label vocabulary of the kit: the compiled seed built from {@link KitDeclaration}s plus operator
  * technologies and aliases (Kits § The Label Vocabulary).
  * <p>
- * The compiled seed carries the six compiled ecosystems ({@code java}, {@code javascript}, {@code python}, {@code
- * docs}, {@code marshall-plugin}, {@code general}), their seed technologies with a detection rule each, the five
- * concerns and the five activities. A vocabulary build refuses a label claimed on two axes, a technology declared in two
- * ecosystems, a parent outside the technology's ecosystem, a technology without a detection rule, an alias that is a
- * second label, and an operator technology shadowing a compiled one. Aliases resolve one hop to a label of the
- * vocabulary and are never labels themselves.
+ * The compiled seed carries the six compiled ecosystems ({@code KitDeclaration.ECOSYSTEMS}: {@code java}, {@code
+ * javascript}, {@code python}, {@code docs}, {@code marshall-plugin}, {@code general}), their seed technologies with a
+ * detection rule each, the five concerns and the five activities. A vocabulary build refuses a label claimed on two
+ * axes, a technology declared in two ecosystems, a parent outside the technology's ecosystem or a parent cycle, a
+ * technology without a detection rule, an alias that is a second label or names an unknown target, an operator
+ * technology naming an unknown label, and an operator technology shadowing a compiled one. Aliases resolve one hop to
+ * a label of the vocabulary and are never labels themselves.
  *
  * @since 0.1
  */
@@ -421,7 +422,7 @@ public final class KitVocabulary {
 
     private static List<KitDeclaration> seedDeclarations() {
         var declarations = new ArrayList<KitDeclaration>();
-        for (var ecosystem : List.of("java", "javascript", "python", "docs", "marshall-plugin", "general")) {
+        for (var ecosystem : KitDeclaration.ECOSYSTEMS.stream().sorted().toList()) {
             declarations.add(KitDeclaration.builder().ecosystem(ecosystem).skills(Map.of()).build());
         }
         declarations.add(seedTechnology("java", "quarkus", "java", Set.of()));

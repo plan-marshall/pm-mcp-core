@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.config.ProjectKit;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -80,8 +81,8 @@ public class ShippedLabelsCheck {
     /** Rule id: one shipped skill plain name is used by two descriptors. */
     public static final String RULE_SHIPPED_NAME_DUPLICATE = "shipped_name_duplicate";
 
-    /** The kit item id grammar ({@code id-kit-item}): a shipped skill's plain name is its id. */
-    private static final Pattern SHIPPED_NAME = Pattern.compile("^[a-z][a-z0-9-]{1,47}$");
+    /** The kit item id grammar ({@code id-kit-item}), shared with {@link ProjectKit#ITEM_ID_PATTERN}. */
+    private static final Pattern SHIPPED_NAME = Pattern.compile(ProjectKit.ITEM_ID_PATTERN);
 
     /**
      * One violation of the shipped label rules.

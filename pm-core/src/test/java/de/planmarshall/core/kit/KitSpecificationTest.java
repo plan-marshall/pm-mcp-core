@@ -10,6 +10,7 @@
 package de.planmarshall.core.kit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,6 +42,16 @@ class KitSpecificationTest {
         return finish < 0 ? text.substring(begin) : text.substring(begin, finish);
     }
 
+    private static int occurrences(String text, String needle) {
+        var count = 0;
+        var index = 0;
+        while ((index = text.indexOf(needle, index)) >= 0) {
+            count++;
+            index += needle.length();
+        }
+        return count;
+    }
+
     @Test
     @DisplayName("the id-kit-item row gives the plain name as id and the display form")
     void idKitItemRowGivesThePlainName() throws Exception {
@@ -66,16 +77,17 @@ class KitSpecificationTest {
     void levelsAndProjectKitNameThePlainNameMembers() throws Exception {
         var levels = read("specification/kits/04-levels-and-selection.adoc");
         var local = read("specification/store-schemas/08-project-configuration-local.adoc");
+        var projectKit = between(local, "[[project-kit]]", "\n\n");
 
         assertAll("the plain-name members wording",
                 () -> assertTrue(levels.contains("`items`, `switched_off` and `replacements`"),
                         "The levels specification names the three members"),
                 () -> assertTrue(levels.contains("plain-name"),
                         "The levels specification states they hold plain-name ids"),
-                () -> assertTrue(local.contains("[[project-kit]]"),
-                        "The local configuration names the project-kit anchor"),
-                () -> assertTrue(local.contains("plain-name"),
-                        "The local configuration states plain-name ids"));
+                () -> assertTrue(projectKit.contains("`items`, `switched_off` and `replacements`"),
+                        "The project-kit bullet names the three members"),
+                () -> assertTrue(projectKit.contains("plain-name"),
+                        "The project-kit bullet states plain-name ids"));
     }
 
     @Test
@@ -96,14 +108,30 @@ class KitSpecificationTest {
     }
 
     @Test
+    @DisplayName("the owed-outside register carries the cross-repository cells and the assembly row")
+    void owedOutsideRecordsTheCrossRepositoryCells() throws Exception {
+        var owed = read("plans/owed-outside.adoc");
+
+        assertAll("the owed-outside register",
+                () -> assertTrue(owed.contains("shipped_name_not_an_id"),
+                        "The register names the new shipped plain-name rule"),
+                () -> assertTrue(owed.contains("cross-repository specification cells"),
+                        "The register carries the cross-repository specification cells"),
+                () -> assertTrue(owed.contains("PLAN-KIT-06 deliverable 1"),
+                        "The register row names the plan deliverable"));
+    }
+
+    @Test
     @DisplayName("the id grammar and the kit schema patterns are not widened")
     void grammarAndSchemaPatternsAreNotWidened() {
         var schema = SchemaResource.text("de/planmarshall/core/config/local-config.schema.json");
 
         assertAll("the unchanged patterns",
-                () -> assertTrue(schema.contains("\"pattern\": \"^[a-z][a-z0-9-]{1,47}$\""),
-                        "The kit schema keeps the kit item id pattern"),
-                () -> assertFalse(schema.contains("a-z0-9-]{1,63}"),
-                        "The kit schema does not widen the item id pattern"));
+                () -> assertEquals(5, occurrences(schema, "\"pattern\": \"^[a-z][a-z0-9-]{1,47}$\""),
+                        "All five kit item id patterns stay unchanged"),
+                () -> assertTrue(schema.contains("\"pattern\": \"^[A-Za-z][A-Za-z0-9_.-]{0,63}$\""),
+                        "The tool name pattern stays unchanged"),
+                () -> assertFalse(schema.contains("shipped:"),
+                        "The kit schema does not admit the shipped form"));
     }
 }
