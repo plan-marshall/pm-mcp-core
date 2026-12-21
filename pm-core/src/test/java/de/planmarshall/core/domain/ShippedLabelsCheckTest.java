@@ -83,13 +83,17 @@ class ShippedLabelsCheckTest {
         }
         var expected = Map.ofEntries(
                 Map.entry("no-tech.json", Set.of(ShippedLabelsCheck.RULE_OPTIONAL_SKILL_WITHOUT_TECHNOLOGY)),
-                Map.entry("kit-missing.json", Set.of(ShippedLabelsCheck.RULE_KIT_MISSING)),
+                Map.entry("kit-missing.json", Set.of(ShippedLabelsCheck.RULE_KIT_MISSING,
+                        ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)),
                 Map.entry("invalid.json", Set.of(ShippedLabelsCheck.RULE_DESCRIPTOR_INVALID)),
-                Map.entry("no-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_MISSING)),
-                Map.entry("dup-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_DUPLICATE)),
+                Map.entry("no-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_MISSING,
+                        ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)),
+                Map.entry("dup-provides.json", Set.of(ShippedLabelsCheck.RULE_PROVIDES_DUPLICATE,
+                        ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)),
                 Map.entry("bad-refines.json", Set.of(ShippedLabelsCheck.RULE_REFINES_UNKNOWN)),
                 Map.entry("docs-testing.json", Set.of(ShippedLabelsCheck.RULE_DOCS_TESTING_ACTIVITY)),
-                Map.entry("wrong-tech.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM)),
+                Map.entry("wrong-tech.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_ECOSYSTEM,
+                        ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE)),
                 Map.entry("no-rule.json", Set.of(ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE)));
 
         assertAll(
@@ -192,20 +196,88 @@ class ShippedLabelsCheckTest {
     }
 
     @Test
-    @DisplayName("the same skill short name in two domains does not collide")
-    void sameShortNameInTwoDomainsDoesNotCollide(@TempDir Path directory) throws Exception {
+    @DisplayName("a short name shared by two domains is reported as shipped_name_duplicate")
+    void sameShortNameInTwoDomainsIsReported(@TempDir Path directory) throws Exception {
         var base = Files.readString(fixtures().resolve("clean.json"));
         Files.writeString(directory.resolve("clean.json"), base);
-        var two = base.replace("\"domain_id\": \"clean\"", "\"domain_id\": \"clean-two\"")
-                .replace("skill://pm/domain/clean/", "skill://pm/domain/clean-two/")
+        var two = base.replace("\"domain_id\": \"clean\"", "\"domain_id\": \"zz-clean\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/zz-clean/")
                 .replace("practice:base", "practice:two-base")
                 .replace("practice:opt", "practice:two-opt")
                 .replace("practice:test", "practice:two-test");
-        Files.writeString(directory.resolve("clean-two.json"), two);
+        Files.writeString(directory.resolve("zz-clean.json"), two);
+
+        var duplicates = check(directory).stream()
+                .filter(violation -> ShippedLabelsCheck.RULE_SHIPPED_NAME_DUPLICATE.equals(violation.rule()))
+                .toList();
+
+        assertAll("the duplicate plain names are reported",
+                () -> assertEquals(3, duplicates.size(), "Each shared short name is one violation"),
+                () -> assertTrue(duplicates.stream()
+                                .allMatch(violation -> "zz-clean.json".equals(violation.descriptor())),
+                        "The duplicate violations name the second descriptor"),
+                () -> assertTrue(duplicates.stream().anyMatch(violation -> violation.detail().contains("core-base")),
+                        "The duplicate violation names the shared short name"),
+                () -> assertTrue(duplicates.stream().anyMatch(violation -> violation.detail().contains("clean.json")),
+                        "The duplicate violation names the first descriptor"));
+    }
+
+    @Test
+    @DisplayName("matched control: distinct plain names in two domains are clean")
+    void distinctShortNamesInTwoDomainsAreClean(@TempDir Path directory) throws Exception {
+        var base = Files.readString(fixtures().resolve("clean.json"));
+        Files.writeString(directory.resolve("clean.json"), base);
+        var two = base.replace("\"domain_id\": \"clean\"", "\"domain_id\": \"zz-clean\"")
+                .replace("skill://pm/domain/clean/", "skill://pm/domain/zz-clean/")
+                .replace("core-base", "other-base")
+                .replace("\"opt\":", "\"other-opt\":")
+                .replace("/opt\"", "/other-opt\"")
+                .replace("test-base", "other-test")
+                .replace("practice:base", "practice:two-base")
+                .replace("practice:opt", "practice:two-opt")
+                .replace("practice:test", "practice:two-test");
+        Files.writeString(directory.resolve("zz-clean.json"), two);
 
         var violations = check(directory);
 
-        assertTrue(violations.isEmpty(), "The same short name in two domains does not collide: " + violations);
+        assertTrue(violations.isEmpty(), "Distinct plain names of two domains are clean");
+    }
+
+    @Test
+    @DisplayName("a shipped plain name starting with a digit is reported")
+    void shippedNameStartingWithDigitIsReported(@TempDir Path directory) throws Exception {
+        var digit = Files.readString(fixtures().resolve("clean.json")).replace("core-base", "1core");
+        Files.writeString(directory.resolve("clean.json"), digit);
+
+        var violations = check(directory).stream()
+                .filter(violation -> ShippedLabelsCheck.RULE_SHIPPED_NAME_NOT_AN_ID.equals(violation.rule()))
+                .toList();
+
+        assertAll("the digit-start plain name is reported",
+                () -> assertEquals(1, violations.size(), "One not-an-id name is reported"),
+                () -> assertEquals("clean.json", violations.getFirst().descriptor(),
+                        "The violation names the descriptor"),
+                () -> assertTrue(violations.getFirst().detail().contains("1core"),
+                        "The violation names the skill plain name"));
+    }
+
+    @Test
+    @DisplayName("a shipped plain name of 49 characters is reported")
+    void shippedNameOfFortyNineCharactersIsReported(@TempDir Path directory) throws Exception {
+        var tooLong = "a" + "b".repeat(48);
+        var longName = Files.readString(fixtures().resolve("clean.json")).replace("core-base", tooLong);
+        Files.writeString(directory.resolve("clean.json"), longName);
+
+        var violations = check(directory).stream()
+                .filter(violation -> ShippedLabelsCheck.RULE_SHIPPED_NAME_NOT_AN_ID.equals(violation.rule()))
+                .toList();
+
+        assertAll("the 49-character plain name is reported",
+                () -> assertEquals(1, violations.size(), "One overlong name is reported"),
+                () -> assertEquals("clean.json", violations.getFirst().descriptor(),
+                        "The violation names the descriptor"),
+                () -> assertTrue(violations.getFirst().detail().contains(tooLong),
+                        "The violation names the overlong skill plain name"));
     }
 
     @Test
