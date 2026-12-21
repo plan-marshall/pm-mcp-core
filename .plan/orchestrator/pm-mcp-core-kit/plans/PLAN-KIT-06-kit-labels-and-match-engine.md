@@ -48,7 +48,7 @@ A shipped skill's id is its plain name (operator decision 2026-12-21); `shipped:
 - OBSERVED: `ProjectKit.ITEM_ID_PATTERN` equals the id grammar — `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java:52`.
 - OBSERVED: `KitDeclaration` carries ecosystem, optional technology (name, parent, concerns) and per-skill concerns, technology, use, refines, provides — `KitDeclaration.java:34-91`; no `core/kit` package exists at the head.
 - OBSERVED: README row `kit-selection-data` is `done` while naming the cut — `doc/plans/README.adoc:517-521`.
-- HYPOTHESIS: the real shipped short names fit the id grammar and are unique across domains — not shown by reading; the descriptors live in `plan-marshall-mcp`. The new rules decide; the assembly renames on a violation.
+- HYPOTHESIS: the real shipped short names fit the id grammar and are unique across domains — not shown by reading; the descriptors live in `plan-marshall-mcp`. The new rules decide: OPERATOR DECISION 2026-12-21, the build check FAILS on a violation and the assembly renames the skill; the owed-outside row says that the assembly's next build fails if an existing name violates.
 - HYPOTHESIS: the package is `de.planmarshall.core.kit` — confirm at `doc/specification/module-structure.adoc` in the documentation repository (verify-at-outline).
 - Verify-first clause: deliverables 3-5 hold no claim a Done-when rests on as "holds at".
 
