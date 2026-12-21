@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
@@ -227,6 +228,28 @@ public class ConfigFileReader {
                 .values(findings.isEmpty() ? values : Map.of()).findings(findings).build();
     }
 
+    /**
+     * Returns the project's typed kit of a local-configuration reading, or empty when the file records no {@code kit}.
+     * <p>
+     * Absence is distinct from an empty whitelist: a {@code kit} present with an empty {@code items} list is the
+     * operator's choice of no item and is answered as a present {@link ProjectKit}; only an absent member answers
+     * empty.
+     *
+     * @param reading a reading of the local-config file
+     * @return the typed kit, or empty when the file records no {@code kit}
+     * @throws NullPointerException     if the reading is {@code null}
+     * @throws IllegalStateException    if the reading is refused, so it carries no usable value
+     * @throws IllegalArgumentException if the reading's kit breaks the closed shape
+     */
+    public static Optional<ProjectKit> projectKit(Reading reading) {
+        Objects.requireNonNull(reading, "reading");
+        if (reading.status() == Status.INVALID) {
+            throw new IllegalStateException("a refused local-config reading carries no kit");
+        }
+        var kit = reading.values().get("local-config.kit");
+        return kit == null ? Optional.empty() : Optional.of(ProjectKit.from(kit));
+    }
+
     private static Reading invalid(Kind kind, String file, String pointer, String detail) {
         var finding = ConfigFinding.builder().file(file).pointer(pointer).code(ConfigFinding.Code.CONFIG_INVALID)
                 .reason("%s: %s".formatted(ConfigFinding.Code.CONFIG_INVALID.wireName(), detail))
@@ -305,6 +328,9 @@ public class ConfigFileReader {
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
     static boolean admits(ConfigValueDomain domain, JsonNode value, String key) {
+        if ("local-config.kit".equals(key)) {
+            return value.isObject() && ProjectKit.admits(value);
+        }
         if (value.isNull()) {
             return NULLABLE_KEYS.contains(key);
         }

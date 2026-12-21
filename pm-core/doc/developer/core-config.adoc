@@ -443,6 +443,23 @@ of the machine's methods (`chosen`); `TranscribeConfiguration` of `pm-runtime` c
 machine's `transcribe.methods` and computes `allowedMethods` from the remembered consents. See
 link:../adr/core-config/014-the-transcription-methods-consents-and-provider-binding.adoc[ADR core-config/014].
 
+== The project's kit
+
+`ProjectKit` is the typed value of `kit` of `local-config.json` (Store Schemas § Operator Local Configuration; Kits
+Specification § The Levels): `items` (the ids of the registry items the project switched on), `tools` (per server
+item id the allowed tool names), `switchedOff` (the shipped items switched off) and `replacements` (per shipped item
+id its replacement item id). `ConfigFileReader.projectKit(Reading)` returns `Optional<ProjectKit>`: an absent `kit`
+is `Optional.empty()` (the onboarding proposal's default applies) while a present `kit` with an empty `items` list is
+a present `ProjectKit` (the operator chose no item); a refused reading throws `IllegalStateException`.
+
+The closed `local-config.schema.json` declares `kit` with `additionalProperties: false` in place under
+`format_version: 1` and registers its members in `EffectiveConfigKeys`. `ProjectKit.from` additionally refuses the
+cross-member rules JSON Schema cannot express: a server tools entry for an item not switched on, a replacement that
+names no switched-on item, and an item both switched off and replaced. `ConfigFileReader.admits` delegates
+`local-config.kit` to the typed reader, so a fixture that breaks any rule makes the configuration invalid. The
+operator's write of `kit` (`pm-operator kit allow|deny` and the onboarding form) is outside this package. See
+link:../adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016].
+
 == Testing
 
 The stores are tested against `@TempDir` roots with a lock manager that records its keys: the shapes a document accepts

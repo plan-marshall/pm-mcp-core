@@ -59,6 +59,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |none
 
+|The onboarding's writes of `kit` and `ecosystems` and the kit's default units (item 18)
+|PLAN-KIT-05 (Standing Constraints; R24)
+|The operator's act `pm-operator kit allow|deny` and the project's onboarding form that writes `kit` of `local-config.json`, the machine onboarding's aspect `ecosystems` that writes `ecosystems` of `machine-config.json`, the default units and call states of the kit (item 18). The closed schemas, the codecs and the typed `ProjectKit` reader are in this repository (`local-config.schema.json`, `machine-config.schema.json`, `MachineConfigurationCodec`, `ProjectKit`, `ConfigFileReader.projectKit`); the default whitelist of a project without `kit` waits for the module record's detected ecosystems and technologies.
+|`plan-marshall-mcp`
+|none
+
 |The local-config integrations membership check
 |PLAN-CL-93 (deliverable 3, review finding)
 |Wiring `ProviderCatalogue.checkIntegrations` into the local-config read path: `pm-core`'s `ConfigFileReader` cannot depend on `pm-runtime`, so the assembly's local-config read must reject an `integrations` key naming no effective provider record with `unknown_catalogue_record` (the helper is in `pm-runtime`).

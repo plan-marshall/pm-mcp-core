@@ -165,7 +165,14 @@ public final class EffectiveConfigKeys {
             key("local-config.retention.task_records_days", new ConfigValueDomain.IntegerRange(0, null), true),
             key("local-config.retention.retired_lesson_bodies_days", new ConfigValueDomain.IntegerRange(0, null), true),
             key("local-config.retention.arch_constraint_quiet_days", new ConfigValueDomain.IntegerRange(0, null), true),
-            key("local-config.retention.workspace_rows_days", new ConfigValueDomain.IntegerRange(0, null), true));
+            key("local-config.retention.workspace_rows_days", new ConfigValueDomain.IntegerRange(0, null), true),
+            key("local-config.kit", OBJECT, false),
+            key("local-config.kit.items", new ConfigValueDomain.ListOf(TEXT), false),
+            key("local-config.kit.tools", OBJECT, false),
+            key("local-config.kit.tools.*", new ConfigValueDomain.ListOf(TEXT), false),
+            key("local-config.kit.switched_off", new ConfigValueDomain.ListOf(TEXT), false),
+            key("local-config.kit.replacements", OBJECT, false),
+            key("local-config.kit.replacements.*", TEXT, false));
 
     /**
      * @return every key of the table, in stem and schema order, immutable
