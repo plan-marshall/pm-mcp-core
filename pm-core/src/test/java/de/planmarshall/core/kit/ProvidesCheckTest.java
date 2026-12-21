@@ -158,7 +158,7 @@ class ProvidesCheckTest {
         assertAll("the diverged replacement",
                 () -> assertEquals(1, conflicts.size(), "The diverged mapping no longer suppresses the holder"),
                 () -> assertTrue(conflicts.stream().anyMatch(conflict -> "shipped-item".equals(conflict.holder())
-                        || "shipped-item".equals(conflict.other())),
+                                || "shipped-item".equals(conflict.other())),
                         "The conflict names the no-longer-suppressed holder"));
     }
 

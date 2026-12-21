@@ -536,6 +536,6 @@ public final class KitVocabulary {
 
     @Builder
     private record SeedTechnology(String ecosystem, String name, String parent, Set<String> concerns,
-            WhenPredicate when, List<String> globs) {
+    WhenPredicate when, List<String> globs) {
     }
 }
