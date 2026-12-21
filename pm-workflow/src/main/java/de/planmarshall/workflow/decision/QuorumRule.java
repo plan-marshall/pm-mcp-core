@@ -439,11 +439,13 @@ public class QuorumRule {
         var missing = new ArrayList<String>();
         for (var role : question.listedRoles()) {
             var ballot = role.equals(askingRole) ? askerBallot(question.part(), role, question.revision()) : byRole.get(role);
-            if (!counts(ballot, question.revision())) {
-                missing.add(role);
-            }
-            if (ballot != null) {
+            if (counts(ballot, question.revision())) {
                 ordered.add(ballot);
+            } else {
+                missing.add(role);
+                if (ballot != null) {
+                    ordered.add(withoutChoice(ballot));
+                }
             }
         }
         if (!missing.isEmpty()) {
@@ -459,6 +461,11 @@ public class QuorumRule {
         }
         return ballot.asker() || (ballot.revision() == revision
                 && ballot.taskOutcome() == DecisionVote.Outcome.SUBMITTED);
+    }
+
+    private static Ballot withoutChoice(Ballot ballot) {
+        return new Ballot(ballot.role(), ballot.asker(), ballot.harness(), ballot.model(), ballot.queueTaskId(),
+                ballot.taskOutcome(), ballot.revision(), null, ballot.confidence(), ballot.rationale());
     }
 
     private static Evaluated compare(QuestionVote question, List<Ballot> ordered) {

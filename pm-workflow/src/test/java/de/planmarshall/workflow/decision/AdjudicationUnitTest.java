@@ -175,6 +175,10 @@ class AdjudicationUnitTest {
                             assertInstanceOf(QuorumRule.Escalated.class, fromOldOnly,
                                     "old-revision ballots count as missing").reason(),
                             "the old votes are not counted"),
+                    () -> assertTrue(assertInstanceOf(QuorumRule.Escalated.class, fromOldOnly,
+                                    "old-revision ballots count as missing").questions().getFirst().ballots()
+                                    .stream().allMatch(ballot -> ballot.choice() == null),
+                            "old-revision ballots keep no countable choice"),
                     () -> assertInstanceOf(QuorumRule.Decided.class, controlAtOwnRevision,
                             "the same ballots decide their own revision"));
         }

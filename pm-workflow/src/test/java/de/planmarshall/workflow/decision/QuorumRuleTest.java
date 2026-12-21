@@ -158,8 +158,11 @@ class QuorumRuleTest {
 
             var escalated = assertInstanceOf(QuorumRule.Escalated.class, outcome,
                     "a lost task with a retained choice escalates");
-            assertEquals(QuorumRule.ROLE_UNAVAILABLE, escalated.reason(),
-                    "only a submitted task counts as a vote");
+            assertAll("Only a submitted task counts as a vote",
+                    () -> assertEquals(QuorumRule.ROLE_UNAVAILABLE, escalated.reason(),
+                            "only a submitted task counts as a vote"),
+                    () -> assertNull(escalated.questions().getFirst().ballots().get(1).choice(),
+                            "the excluded ballot keeps no countable choice"));
         }
 
         @Test

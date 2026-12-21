@@ -338,7 +338,7 @@ public class AdjudicationRecord {
     }
 
     private static boolean sameAnswer(Choice choice, Answer answer) {
-        if (answer.kind() != AnswerKind.CHOSEN) {
+        if (answer.kind() != AnswerKind.CHOSEN && answer.kind() != AnswerKind.INTERPRETED) {
             return false;
         }
         return switch (choice) {
