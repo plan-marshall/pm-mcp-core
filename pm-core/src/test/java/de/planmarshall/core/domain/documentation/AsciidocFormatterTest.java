@@ -690,7 +690,7 @@ class AsciidocFormatterTest {
         @DisplayName("splits cells accurately when KMP separator matching needs failure-link backoff")
         void kmpTableSeparatorBackoffMatchesAccurately() {
             // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
-            var singleBackoff = "[cols=\"d,a\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n";
+            var singleBackoff = "[cols=\"a,d\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n";
             var backoffThenSecond = "[cols=\"d,a\"]\n[separator=\"aab\"]\n|===\naaabfirst aabsecond\n"
                     + "paragraph\n* item\n|===\n";
             var threeMatches = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n";
@@ -703,8 +703,10 @@ class AsciidocFormatterTest {
             var twoResult = AsciidocFormatter.format(twoMatchesControl, "kmp-two-control.adoc");
 
             assertAll("The KMP positive-match backoff and multi-match cases",
-                    () -> assertTrue(findingsWithRule(singleResult.findings(), "format.blank-line").isEmpty(),
-                            "One backoff match selects column d with no blank line"),
+                    () -> assertEquals(1, findingsWithRule(singleResult.findings(), "format.blank-line").size(),
+                            "One backoff match selects column a with a blank line"),
+                    () -> assertTrue(singleResult.text().contains("paragraph\n\n* item"),
+                            "The backoff match lands in the AsciiDoc column"),
                     () -> assertEquals(1, findingsWithRule(secondResult.findings(), "format.blank-line").size(),
                             "Two matches with backoff select column a"),
                     () -> assertTrue(secondResult.text().contains("paragraph\n\n* item"),
@@ -722,7 +724,9 @@ class AsciidocFormatterTest {
         void manySmallTablesShareDocumentWorkBudget() {
             var table = "|===\n1000000*|x\n|===\n";
             var manyTables = table.repeat(49_900);
-            var singleTable = "|===\n" + "1000000*|x\n".repeat(49_900) + "|===\n";
+            var singleBase = "|===\n" + "1000000*|x\n".repeat(49_900);
+            var padding = "// " + "p".repeat(manyTables.length() - singleBase.length() - "|===\n".length() - 4) + "\n";
+            var singleTable = singleBase + padding + "|===\n";
             var sentinel = "Sentinel paragraph.\n* sentinel item\n";
 
             var controlStart = System.nanoTime();
@@ -734,10 +738,12 @@ class AsciidocFormatterTest {
             var manyStart = System.nanoTime();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
                     () -> AsciidocFormatter.format(manyTables + sentinel, "many-small-tables.adoc"),
-                    "The many-tables document finishes within the bound (control " + controlMillis + " ms)");
+                    "The many-tables document finishes within the bound");
             var manyMillis = (System.nanoTime() - manyStart) / 1_000_000L;
 
             assertAll("The many-tables document budget (control " + controlMillis + " ms, many " + manyMillis + " ms)",
+                    () -> assertEquals(manyTables.length(), singleTable.length(),
+                            "The control table matches the many-tables byte size"),
                     () -> assertTrue(control.text().contains("Sentinel paragraph.\n\n* sentinel item"),
                             "The single-table control keeps its sentinel blank line"),
                     () -> assertTrue(result.text().contains("Sentinel paragraph.\n\n* sentinel item"),
@@ -754,7 +760,7 @@ class AsciidocFormatterTest {
                 tracker.toggled("|===");
             }
 
-            assertTrue(tracker.tableWorkSpent() <= BlockTracker.TABLE_WORK_BUDGET + 1,
+            assertTrue(tracker.tableWorkSpent() <= BlockTracker.TABLE_WORK_BUDGET,
                     "The tracker budget is shared across all tables in one pass");
         }
 
@@ -784,15 +790,21 @@ class AsciidocFormatterTest {
         @Test
         @DisplayName("tracks backslash escaping accurately for a backslash separator")
         void backslashSeparatorEscapingTracksRunParity() {
-            var source = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\\\y\nparagraph\n* item\n|===\n";
+            var escapedPair = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\\\y\nparagraph\n* item\n|===\n";
+            var resetOnNonBackslash = "[cols=\"d,a\"]\n[separator=\"\\\"]\n|===\n\\x\\y\nparagraph\n* item\n|===\n";
 
-            var result = AsciidocFormatter.format(source, "backslash-parity.adoc");
-            var blanks = findingsWithRule(result.findings(), "format.blank-line");
+            var pairResult = AsciidocFormatter.format(escapedPair, "backslash-parity.adoc");
+            var resetResult = AsciidocFormatter.format(resetOnNonBackslash, "backslash-reset.adoc");
 
             assertAll("The backslash separator run parity",
-                    () -> assertEquals(1, blanks.size(), "The second unescaped separator selects column a"),
-                    () -> assertTrue(result.text().contains("paragraph\n\n* item"),
-                            "The blank line is inserted in the AsciiDoc cell"));
+                    () -> assertEquals(1, findingsWithRule(pairResult.findings(), "format.blank-line").size(),
+                            "The second unescaped separator selects column a"),
+                    () -> assertTrue(pairResult.text().contains("paragraph\n\n* item"),
+                            "The blank line is inserted in the AsciiDoc cell"),
+                    () -> assertEquals(1, findingsWithRule(resetResult.findings(), "format.blank-line").size(),
+                            "Non-backslash resets the run before the second hit"),
+                    () -> assertTrue(resetResult.text().contains("paragraph\n\n* item"),
+                            "The reset case inserts the AsciiDoc blank line"));
         }
 
         @Test

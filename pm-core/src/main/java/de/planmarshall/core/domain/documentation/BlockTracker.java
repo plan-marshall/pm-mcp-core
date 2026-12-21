@@ -99,11 +99,12 @@ final class BlockTracker {
         }
 
         private boolean spend() {
-            tableWork++;
-            if (tableWork > TABLE_WORK_BUDGET) {
+            if (tableBudgetExhausted || tableWork >= TABLE_WORK_BUDGET) {
                 tableBudgetExhausted = true;
+                return false;
             }
-            return !tableBudgetExhausted;
+            tableWork++;
+            return true;
         }
 
         private boolean asciiDocCell(CellSpec spec) {
