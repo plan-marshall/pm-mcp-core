@@ -108,19 +108,23 @@ class BlindVoteInputTest {
     }
 
     @Test
-    @DisplayName("a repeated question and an asking-state 'questions' field are refused")
+    @DisplayName("a repeated question and withheld asking-state fields are refused")
     void malformedInputIsRefused() {
         var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
         var repeated = List.of(part, part);
         var state = stateFacts();
         var collidingState = ToonObject.builder().add("questions", new ToonString("mine")).build();
         var facts = BlindVoteInput.facts(List.of(part), collidingState);
+        var leakyState = ToonObject.builder().add("recommendation", new ToonString("alpha")).build();
+        var leakyFacts = BlindVoteInput.facts(List.of(part), leakyState);
 
         assertAll("Malformed blind facts are refused",
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> BlindVoteInput.facts(repeated, state),
                         "a question repeated in one vote task is refused"),
                 () -> assertThrows(IllegalArgumentException.class, facts::toToon,
-                        "the questions owned by the vote facts cannot be overwritten"));
+                        "the questions owned by the vote facts cannot be overwritten"),
+                () -> assertThrows(IllegalArgumentException.class, leakyFacts::toToon,
+                        "a recommendation in state facts is refused"));
     }
 }

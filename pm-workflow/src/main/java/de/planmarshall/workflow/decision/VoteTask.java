@@ -316,6 +316,9 @@ public class VoteTask {
         }
         return switch (part.answerType()) {
             case ONE -> {
+                if (item.value() != null) {
+                    yield Optional.of("the part %s takes no value".formatted(item.questionId()));
+                }
                 if (item.branchKeys().size() != 1) {
                     yield Optional.of("the part %s takes exactly one option".formatted(item.questionId()));
                 }
@@ -325,6 +328,9 @@ public class VoteTask {
                         .formatted(item.questionId(), key));
             }
             case SEVERAL -> {
+                if (item.value() != null) {
+                    yield Optional.of("the part %s takes no value".formatted(item.questionId()));
+                }
                 if (item.branchKeys().isEmpty()) {
                     yield Optional.of("the part %s takes one or more options".formatted(item.questionId()));
                 }
@@ -336,6 +342,9 @@ public class VoteTask {
                         .formatted(item.questionId(), key));
             }
             case VALUE -> {
+                if (!item.branchKeys().isEmpty()) {
+                    yield Optional.of("the part %s takes no branch keys".formatted(item.questionId()));
+                }
                 if (item.value() == null) {
                     yield Optional.of("the part %s takes a value".formatted(item.questionId()));
                 }

@@ -26,15 +26,17 @@ production caller.
 applied its targets, wrote the digests and handed over the owed audit records. Where a sink refused an owed record the
 journal stays for the recovery and the action still runs, because the data is already committed; the callback
 therefore reconciles against the stores rather than assuming the journal is closed. A transaction that is not
-committed runs no action. A failing action is caught, logged as `PM_CORE-103` and contained, so it neither masks the
-commit nor stops later actions. A null action is refused and an action registered after the commit is refused.
+committed runs no action. An action throwing `UncheckedIOException` is caught, logged as `PM_CORE-103` and contained,
+so it neither masks the commit nor stops later actions; any other runtime failure is not caught. A null action is
+refused and an action registered after the commit is refused.
 
 `DecisionAnswerEndpoint` takes an optional `ReportSink` (the three-argument constructor keeps `null` for callers that
 write no report). On an accepted answer it registers one report per answered question on the caller's transaction: after
 the commit, `ReportSink.report` receives `ReportKind.DECISION_CLOSED_ELSEWHERE`, the scope's `ReportFrom` (plan, epic or
 project for the workspace and its entries), the subject arguments `question_id` and `scope_id`, the body arguments
 `question_id`, `channel` (the closing question record's channel) and `scope_type`, and no detail. Each report is
-isolated: a failure is caught and logged as `PM_RUNTIME-168` and the remaining questions' reports still run. A refused
+isolated against the port's `UncheckedIOException`: a failure is caught and logged as `PM_RUNTIME-168` and the
+remaining questions' reports still run; any other runtime failure is not caught. A refused
 answer registers no report. The callers of `QuestionLog.withdraw` and `QuestionLog.cancel` that would write the report
 for a withdrawn or cancelled closing are owed outside with the plan that builds their production site.
 
@@ -48,10 +50,11 @@ journal and the transaction owns only scope stores; the after-commit action keep
 == Consequences
 
 `DecisionAnswerEndpointTest` proves one `decision.closed_elsewhere` report per closing after the commit, its channel
-and scope arguments, the per-question isolation of a failing report, and none for a refused answer;
-`ScopeTransactionTest` proves the after-commit action runs only for a committed transaction, contains and logs a
-failing action so later actions still run, and refuses invalid registration. The answered closing site writes its
-report; the withdrawn and cancelled sites stay listed as owed outside with the plan that adds their production caller.
+and scope arguments, the per-question isolation of a report throwing `UncheckedIOException`, and none for a refused
+answer; `ScopeTransactionTest` proves the after-commit action runs only for a committed transaction, contains and logs
+an action throwing `UncheckedIOException` so later actions still run, and refuses invalid registration. The answered
+closing site writes its report; the withdrawn and cancelled sites stay listed as owed outside with the plan that adds
+their production caller.
 
 == Source
 

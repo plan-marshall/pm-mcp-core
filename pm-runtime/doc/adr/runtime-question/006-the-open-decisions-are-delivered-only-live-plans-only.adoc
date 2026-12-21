@@ -27,8 +27,9 @@ was delivered — a decision asked but never delivered is not listed, because no
 the epics, the pending entries and the workspace scope; a plan is listed only while its `mcp/status.json` exists. What a
 decision blocks is derived per scope from `ScopeActivity`, never stored. The support per option is derived by
 `DecisionStructure` from the votes of the scope's decision log: for each question the last `question.adjudicate` record
-whose subject is the question and whose decider is a quorum contributes its `DecisionVote`s, and `DecisionSupport.derive`
-reads them (`PLAN-CL-37`). A scope whose question log cannot be read, or holds a line refused when read, contributes
+of any decider governs; a `quorum` record contributes its `DecisionVote`s, and `DecisionSupport.derive` reads them,
+while a later record without votes clears the question's support (`PLAN-CL-37`). A scope whose question log cannot be
+read, or holds a line refused when read, contributes
 none of its decisions; a scope whose decision log is absent, unreadable, refused or torn contributes no votes for its
 decisions rather than failing the list.
 
@@ -45,9 +46,9 @@ duplicate the shipped `DecisionVote` and `DecisionSupport`.
 A delivered decision disappears from the list when its first question is answered, withdrawn or cancelled; the decision
 unit closes a dependent part an answer did not take as withdrawn with the reason `dependency_not_taken` in the same
 transaction (`DecisionAnswerEndpoint.withdrawnNotTaken`), so the decision closes whole. The listing shows the support per
-option from the votes logged in the decision log; a decision without a quorum record shows no support, and a scope whose
-decision log is unreadable contributes none. A plan whose state is absent is no live plan and is skipped, so a
-directory a manual copy left behind never appears.
+option from the votes logged in the decision log; a decision whose current adjudication record carries no votes shows no
+support, and a scope whose decision log is unreadable contributes none. A plan whose state is absent is no live plan and
+is skipped, so a directory a manual copy left behind never appears.
 
 == Source
 

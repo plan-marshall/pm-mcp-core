@@ -655,11 +655,13 @@ commits, the second is refused, the first content stays).
 applied, the digests are written and the owed audit records are handed over. Where the audit sink refused an owed
 record, the journal stays for the recovery, and the action still runs because the committed data is already in place;
 an action therefore reconciles against the committed stores rather than assuming the journal is closed. Nothing of the
-action belongs to the transaction, so a transaction that is not committed runs no action; a failing action is caught,
-logged as `PM_CORE-103` and contained, so it neither masks the commit nor stops the later actions. A null action is
-refused, and an action registered after the commit is refused. The runtime answer endpoint registers its
+action belongs to the transaction, so a transaction that is not committed runs no action; an action throwing
+`UncheckedIOException` is caught, logged as `PM_CORE-103` and contained, so it neither masks the commit nor stops the
+later actions, while any other runtime failure is not caught. A null action is refused, and an action registered after
+the commit is refused. The runtime answer endpoint registers its
 `decision.closed_elsewhere` report here so the report is handed over after the closing transaction committed (ADR
-`runtime-question/008`); `ScopeTransactionTest` covers the committed, the rolled-back and the failing-action case.
+`runtime-question/008`); `ScopeTransactionTest` covers the committed, the rolled-back and the failing-action case
+throwing `UncheckedIOException`.
 
 [#_pending_entry_record]
 [#_audit_log]

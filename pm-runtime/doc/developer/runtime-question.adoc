@@ -121,10 +121,10 @@ showed it, and a decision whose log holds a line refused when read is not announ
 
 What a decision blocks is derived per scope from `ScopeActivity`: the runtime answers whether that scope has other
 runnable work, whether the asking task waits, and the value a server-raised class declares. The support per option is
-derived from the votes of the scope's decision log: for each question the last `question.adjudicate` record whose
-subject is the question and whose decider is a quorum contributes its `DecisionVote`s to `DecisionStructure` and
-`DecisionSupport.derive` reads them. A scope whose decision log is absent, unreadable, refused or torn contributes no
-support rather than failing the listing. `OpenDecision` carries the `DecisionStructure` of `core.store`, the scope type
+derived from the votes of the scope's decision log: for each question the last `question.adjudicate` record of any
+decider governs; a `quorum` record contributes its `DecisionVote`s to `DecisionStructure` and `DecisionSupport.derive`
+reads them, while a later record without votes clears the question's support. A scope whose decision log is absent,
+unreadable, refused or torn contributes no support rather than failing the listing. `OpenDecision` carries the `DecisionStructure` of `core.store`, the scope type
 and `since`.
 
 The listing takes no lock and writes nothing; a scope whose log cannot be read contributes nothing rather than failing
@@ -158,9 +158,10 @@ identifier and the amendment. A quorum answer names each part's own adjudication
 and writes no `question.answer` line and no amendment. On an accepted answer with a `ReportSink`, the endpoint registers
 one `decision.closed_elsewhere` report per answered question on the caller's transaction through
 `ScopeTransaction.afterCommit`; each report runs after the transaction committed, carries the closing channel and the
-question and scope ids, and no report is registered for a refused answer. A failing report is caught and logged as
-`PM_RUNTIME-168` and the reports of the answer's other questions still run; the closing itself stays committed and a
-client that missed the report reconciles against the stores. A rolled-back transaction leaves none of these; the
+question and scope ids, and no report is registered for a refused answer. A report throwing `UncheckedIOException` is
+caught and logged as `PM_RUNTIME-168` and the reports of the answer's other questions still run; any other runtime
+failure is not caught. The closing itself stays committed and a client that missed the report reconciles against the
+stores. A rolled-back transaction leaves none of these; the
 caller commits. Every deterministic refusal (the missing follow target, the absent revisited decision, a refused
 decision-log line) is decided before anything is staged. The production callers of `QuestionLog.withdraw` and
 `QuestionLog.cancel` that would report a withdrawn or cancelled closing are owed outside with the plan that builds

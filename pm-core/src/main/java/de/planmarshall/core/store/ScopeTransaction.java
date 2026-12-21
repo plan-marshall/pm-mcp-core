@@ -57,8 +57,9 @@ import de.planmarshall.core.store.TransactionJournal.Target;
  * <li><em>Close</em>: the audit records the transaction owes ({@link #owe(AuditEvent)}) are handed to the audit sink,
  * then, where none stayed owed, the journal is deleted and its directory forced to disk. A refused record keeps the
  * journal for the recovery, which hands it over again. After this step the actions registered through
- * {@link #afterCommit(Runnable)} run; they belong to no transaction, a rollback runs none of them, and a failing
- * action is logged and contained so it neither masks the commit nor stops the later actions. Because a refused audit
+ * {@link #afterCommit(Runnable)} run; they belong to no transaction, a rollback runs none of them, and an action
+ * failing with {@link UncheckedIOException} is caught and logged as {@code PM_CORE-103}, so it neither masks the
+ * commit nor stops the later actions; other runtime failures are not caught. Because a refused audit
  * record keeps the journal, an after-commit action may run while the journal still exists for the recovery; the
  * committed data is already in place, and reconciliation happens against the stores rather than the report alone.</li>
  * </ol>
@@ -332,8 +333,9 @@ public final class ScopeTransaction {
      * written, the owed audit records are handed over and, where none stayed owed, the journal is closed. A refused
      * owed audit record keeps the journal for the recovery, and the actions still run because the data is already
      * committed; an action must therefore reconcile against the committed stores rather than assume the journal is
-     * gone. Nothing of the action belongs to the transaction, so a rolled-back transaction runs it not, and a failing
-     * action is logged and does not undo the commit or stop the actions after it. The close sites that announce a
+     * gone. Nothing of the action belongs to the transaction, so a rolled-back transaction runs it not; an action
+     * throwing {@link UncheckedIOException} is caught and logged as {@code PM_CORE-103}, so it does not undo the
+     * commit or stop the actions after it, while any other runtime failure is not caught. The close sites that announce a
      * committed change through an outside port (for example the {@code decision.closed_elsewhere} report of an answer)
      * register that call here rather than before the commit.
      *

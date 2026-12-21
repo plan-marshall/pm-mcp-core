@@ -171,6 +171,27 @@ class VoteTaskTest {
     }
 
     @Test
+    @DisplayName("an item with a value for an option part or options for a value part is refused")
+    void contradictoryItemShapeRefused() {
+        var oneWithValue = VoteTask.submit(task(), new VoteTask.Submission(List.of(
+                new VoteTask.Item(QuorumFixtures.QUESTION, List.of("alpha"), new AnswerValue.Text("some text"), 95,
+                        RATIONALE),
+                several(List.of("alpha"), 90))), false);
+        var valueWithKeys = VoteTask.submit(VoteTask.task(QuorumFixtures.QUESTION, 1, "quorum-a",
+                        List.of(QuorumFixtures.valuePart(QuorumFixtures.QUESTION)), ToonObject.builder().build()),
+                new VoteTask.Submission(List.of(new VoteTask.Item(QuorumFixtures.QUESTION, List.of("alpha"),
+                        new AnswerValue.Numeric(BigDecimal.valueOf(3)), 90, RATIONALE))), false);
+
+        assertAll("The item matches the part's answer type",
+                () -> assertEquals(VoteTask.INVALID_LINK_ARGS,
+                        assertInstanceOf(VoteTask.Refused.class, oneWithValue, "an option item with a value is refused")
+                                .reason(), "the option item with a value is invalid_link_args"),
+                () -> assertEquals(VoteTask.INVALID_LINK_ARGS,
+                        assertInstanceOf(VoteTask.Refused.class, valueWithKeys, "a value item with keys is refused")
+                                .reason(), "the value item with keys is invalid_link_args"));
+    }
+
+    @Test
     @DisplayName("an item without a rationale is refused invalid_link_args")
     void missingRationaleRefused() {
         var result = VoteTask.submit(task(), new VoteTask.Submission(List.of(one("alpha", 95),

@@ -28,5 +28,5 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-45[PM-WATCH-DISP-45], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-52[PM-WATCH-DISP-52], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-67[PM-WATCH-DISP-67], link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-69[PM-WATCH-DISP-69].
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-69[PM-WATCH-DISP-69].
 * Tests: declaration parsing and each refusal; one fixture per escalation reason; a vote task's facts; refused vote items; a vote at the vote wait; agreement, disagreement, below score and missing vote; a mixed set delivered whole; decided and escalated records; the pull-request and landing listing; a calibration run and its record with the token split; the validity cases of a calibration record; a shared record across units; the live-corrections window at its edge and its lift.

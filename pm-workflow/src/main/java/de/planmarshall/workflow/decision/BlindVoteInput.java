@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.PartOption;
@@ -43,6 +44,8 @@ import lombok.experimental.UtilityClass;
 public class BlindVoteInput {
 
     private static final String FIELD_QUESTIONS = "questions";
+    private static final Set<String> WITHHELD_STATE_FIELDS = Set.of(FIELD_QUESTIONS, "recommendation", "confidence",
+            "score", "votes");
 
     /**
      * One option as the voter sees it.
@@ -135,9 +138,9 @@ public class BlindVoteInput {
             var root = ToonObject.builder();
             root.add(FIELD_QUESTIONS, new ToonArray(questions.stream().map(Facts::questionToToon).toList()));
             for (var field : stateFacts.fields()) {
-                if (FIELD_QUESTIONS.equals(field.key())) {
-                    throw new IllegalArgumentException(
-                            "the asking state's facts carry a 'questions' field, which the vote facts own");
+                if (WITHHELD_STATE_FIELDS.contains(field.key())) {
+                    throw new IllegalArgumentException("the asking state's facts carry '%s', which the vote facts "
+                            .formatted(field.key()) + "withhold");
                 }
                 root.add(field.key(), field.value());
             }

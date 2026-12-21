@@ -33,7 +33,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.store.DecisionPart;
-import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -149,13 +148,6 @@ class AdjudicationUnitTest {
             var secondRevision = eligible(AdjudicationUnit.check(input(2, List.of(part), Map.of("approach", QUORUM),
                     null, resolver(), QuorumFixtures.qualified(), QuorumFixtures.noGuard(),
                     AdjudicationUnit.CalibrationGate.NONE)));
-            var oldBallots = List.of(QuorumRule.Ballot.builder().role("quorum-a").asker(false).harness("opencode")
-                    .model("model-a").queueTaskId("qt-0000000000000001").taskOutcome(
-                    DecisionVote.Outcome.SUBMITTED)
-                    .choice(new QuorumRule.Option("alpha")).confidence(95).rationale("old vote").build());
-            var fromOldOnly = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder()
-                    .questionId(QuorumFixtures.QUESTION).part(part).score(90)
-                    .listedRoles(List.of("quorum-a", "quorum-b")).ballots(List.of()).build()), null);
 
             assertAll("A new revision gets new tasks and leaves the old votes out",
                     () -> assertEquals(2, revisionLines.revision(), "none fits prepares revision two"),
@@ -166,12 +158,11 @@ class AdjudicationUnitTest {
                             "every new task names revision two"),
                     () -> assertEquals(1, firstRevision.tasks().getFirst().revision(),
                             "the old task named revision one"),
-                    () -> assertTrue(oldBallots.stream().noneMatch(ballot -> secondRevision.tasks().stream()
-                                    .anyMatch(task -> task.role().equals(ballot.role())
-                                            && task.revision() == 1)),
-                            "the old ballots are not part of the new revision"),
-                    () -> assertInstanceOf(QuorumRule.Escalated.class, fromOldOnly,
-                            "without new votes the rule escalates"));
+                    () -> assertTrue(secondRevision.tasks().stream().noneMatch(task -> task.revision() == 1),
+                            "no old-revision task plan is reused"),
+                    () -> assertTrue(secondRevision.tasks().stream()
+                                    .allMatch(task -> task.questionIds().equals(List.of(QuorumFixtures.QUESTION))),
+                            "every new task covers the set's question"));
         }
     }
 
