@@ -100,12 +100,11 @@ public interface DecisionCalibrationReader {
         }
         var fileName = declarationDigest + SUFFIX;
         var resource = SHIPPED_DIRECTORY + "/" + fileName;
-        var url = loader.getResource(resource);
-        if (url == null) {
-            return Optional.empty();
-        }
         byte[] bytes;
-        try (var stream = url.openStream()) {
+        try (var stream = loader.getResourceAsStream(resource)) {
+            if (stream == null) {
+                return Optional.empty();
+            }
             bytes = stream.readAllBytes();
         } catch (IOException e) {
             throw new IllegalStateException(
