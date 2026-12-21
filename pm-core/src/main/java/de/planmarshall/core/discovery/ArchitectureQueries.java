@@ -290,7 +290,7 @@ public final class ArchitectureQueries {
         }
         if (!moduleGraph.isEmptyOverMultipleModules()
                 && !ModuleGraph.allEdgesKnown(inputs.modules(), inputs.derivation().resolverReports(),
-                        resolverSource)) {
+                resolverSource)) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
@@ -315,7 +315,7 @@ public final class ArchitectureQueries {
                 .findFirst();
         if (module.isPresent() && !moduleGraph.isEmptyOverMultipleModules()
                 && !ModuleGraph.edgesKnownFor(module.get(), inputs.derivation().resolverReports(),
-                        resolverSource.get())) {
+                resolverSource.get())) {
             return new QueryResult.Indeterminate<>(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                     provenance(EDGES_FACT, DERIVATION_MERGE, RESOLVER_STATUS, DERIVATION_MERGE,
                             MODULES_FACT, MODULE_DISCOVERY),
