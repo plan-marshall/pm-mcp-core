@@ -240,7 +240,9 @@ public final class MachineQualification implements QualificationLookup {
             case START_OBJECT -> readObject(parser);
             case START_ARRAY -> readArray(parser);
             case VALUE_STRING -> JsonNode.string(parser.getText());
-            case VALUE_NUMBER_INT -> JsonNode.integer(parser.getLongValue());
+            case VALUE_NUMBER_INT -> parser.getNumberType() == JsonParser.NumberType.BIG_INTEGER
+                    ? JsonNode.decimal(parser.getDecimalValue())
+                    : JsonNode.integer(parser.getLongValue());
             case VALUE_NUMBER_FLOAT -> JsonNode.decimal(parser.getDecimalValue());
             case VALUE_TRUE -> JsonNode.bool(true);
             case VALUE_FALSE -> JsonNode.bool(false);

@@ -89,6 +89,19 @@ class MachineQualificationTest {
     }
 
     @Test
+    @DisplayName("an unknown top-level integer beyond long does not refuse")
+    void unknownBigIntegerMemberIsIgnored() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var config = writeConfig("big-member.json", "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
+                + "\"lsp_idle_timeout_seconds\":900,\"extra\":9999999999999999999999999999999999999999}");
+        var lookup = lookup(artifacts, config);
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "an out-of-long unknown member is ignored");
+    }
+
+    @Test
     @DisplayName("the machine levels are read at every call")
     void levelsAreReadAtEveryCall() {
         var artifacts = artifactsWith(freshOnly(85));

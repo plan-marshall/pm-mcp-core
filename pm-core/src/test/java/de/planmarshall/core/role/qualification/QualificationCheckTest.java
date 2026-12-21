@@ -188,8 +188,14 @@ class QualificationCheckTest {
             case "missing topic" -> QualificationFixtures.qualification(Map.of(Topic.OWN, qualifying));
             case "below level" -> QualificationFixtures.qualification(
                     Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, belowLevel));
-            case "below baseline" -> QualificationFixtures.recordWithBaseline(
-                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, qualifying), qualifying);
+            case "below baseline" -> {
+                var baseline = BigDecimal.valueOf(Generators.integers(71, 88).next());
+                var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+                yield QualificationFixtures.recordWithBaseline(
+                        Map.of(Topic.OWN, baseline.add(margin),
+                                Topic.KIT_ITEM, baseline.add(margin).subtract(BigDecimal.ONE)),
+                        baseline);
+            }
             default -> throw new IllegalArgumentException("unknown scenario: " + scenario);
         };
     }
@@ -212,12 +218,14 @@ class QualificationCheckTest {
     @DisplayName("the kit-item topic is judged by the compiled margin of ten points")
     void kitItemTopicHonoursTheMargin() {
         var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
-        var baseline = BigDecimal.valueOf(Generators.integers(70, 89).next());
-        var agreement = baseline.add(BigDecimal.valueOf(QualificationCheck.MARGIN));
+        var baseline = BigDecimal.valueOf(Generators.integers(70, 88).next());
+        var margin = BigDecimal.valueOf(QualificationCheck.MARGIN);
+        var ownAgreement = baseline.add(margin).add(BigDecimal.ONE);
+        var kitAgreement = baseline.add(margin);
         var atMargin = QualificationFixtures.recordWithBaseline(
-                Map.of(Topic.OWN, agreement, Topic.KIT_ITEM, agreement), baseline);
+                Map.of(Topic.OWN, ownAgreement, Topic.KIT_ITEM, kitAgreement), baseline);
         var belowMargin = QualificationFixtures.recordWithBaseline(
-                Map.of(Topic.OWN, agreement, Topic.KIT_ITEM, agreement), baseline.add(BigDecimal.ONE));
+                Map.of(Topic.OWN, ownAgreement, Topic.KIT_ITEM, kitAgreement), baseline.add(BigDecimal.ONE));
 
         var atMarginVerdict = check(topics).check(QualificationFixtures.ROLE, atMargin,
                 QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
@@ -226,7 +234,7 @@ class QualificationCheckTest {
 
         assertAll(
                 () -> assertTrue(atMarginVerdict.qualified(), "exactly ten above baseline qualifies"),
-                () -> assertTrue(codes(belowMarginVerdict).contains(Code.BELOW_CONSTANT_BASELINE),
+                () -> assertEquals(List.of(Code.BELOW_CONSTANT_BASELINE), codes(belowMarginVerdict),
                         "one point short of the margin is refused"));
     }
 
