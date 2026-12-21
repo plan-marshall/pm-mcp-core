@@ -14,6 +14,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.LessonFrontMatter;
@@ -21,9 +26,6 @@ import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.setup.SetupGate;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The start gate of {@code start.open} and {@code start-epic.open}, and the re-check of

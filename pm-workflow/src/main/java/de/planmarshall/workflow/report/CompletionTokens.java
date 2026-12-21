@@ -21,6 +21,10 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.function.Function;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.HarnessUsage.UnmeasuredReason;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsRow.CauseClass;
@@ -30,8 +34,6 @@ import de.planmarshall.core.store.UsageAggregate;
 import de.planmarshall.core.store.UsageAggregate.ModelHarness;
 import de.planmarshall.core.store.UsageAggregate.Population;
 import de.planmarshall.workflow.plan.PlanTokens;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The tokens section of a plan's completion report (PM-WF-14, Model Work § Usage Reporting &amp; Spend Classes): every

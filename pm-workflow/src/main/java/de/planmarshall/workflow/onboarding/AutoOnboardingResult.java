@@ -13,8 +13,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.core.config.OnboardingAspect;
+
 import lombok.Builder;
+
+import de.planmarshall.core.config.OnboardingAspect;
 
 /**
  * The automatic run's result, {@code auto.result} (CLI &amp; Security § Automatic Onboarding): every value the run

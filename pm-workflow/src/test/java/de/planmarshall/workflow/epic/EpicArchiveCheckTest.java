@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,6 @@ import de.planmarshall.workflow.epic.EpicArchiveCheck.Refused;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Request;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Through;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.jspecify.annotations.Nullable;
 
 /**
  * {@link EpicArchiveCheck} is {@code epic.check-through} (Model Work § An Epic's Actions): the guard refuses an ended
