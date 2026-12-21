@@ -123,6 +123,9 @@ List<LateAccept> lateAccepts) {
         consumptions = List.copyOf(Objects.requireNonNull(consumptions, "consumptions"));
         var counts = new EnumMap<Resolution, Integer>(Resolution.class);
         counts.putAll(Objects.requireNonNull(resolutionCounts, "resolutionCounts"));
+        for (var resolution : Resolution.values()) {
+            counts.putIfAbsent(resolution, 0);
+        }
         resolutionCounts = Collections.unmodifiableMap(counts);
         lateAccepts = List.copyOf(Objects.requireNonNull(lateAccepts, "lateAccepts"));
         if ((kind == Kind.PASS || kind == Kind.PASS_HAND_BACK) && reviewState == null) {

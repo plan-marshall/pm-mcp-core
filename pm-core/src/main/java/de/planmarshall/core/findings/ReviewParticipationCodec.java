@@ -45,7 +45,9 @@ import de.planmarshall.core.findings.ReviewParticipationRecord.State;
  * present and in schema order; an absent value is written as a JSON {@code null}. The reader accepts one JSON object
  * and nothing else: only the declared members, each at most once, the members the schema requires, each with its one
  * JSON type, every enumeration's declared wire names and an RFC 3339 instant with an offset (normalized to an
- * {@link Instant}). Whatever does not parse is refused as an {@link IllegalArgumentException} naming what is wrong.
+ * {@link Instant}). The nested {@code evidence} and {@code refusal} objects carry their members as the record type
+ * requires them, which is stricter than the schema's optional nested properties. Whatever does not parse is refused
+ * as an {@link IllegalArgumentException} naming what is wrong.
  * <p>
  * No schema validator is consulted at run time: this class is the strict codec, and the test-scope schema check pins it
  * to {@code review-participation.schema.json}.

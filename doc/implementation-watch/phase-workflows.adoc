@@ -772,9 +772,10 @@ PLAN-PR-061 Evidence amendment, PLAN-PR-058 Evidence amendment, epic §#1066.
 record, a refused or other state, an author mismatch, a superseded record and stale evidence fail; `evidence_missing`
 is the outcome). The completion-token ingestion, the scenario fixtures and the review-verdict-object parser of
 `automatic-review` are owed to `plan-marshall-mcp`.
+
 **Remainder (PM-WATCH-PHASE-25, deleted by PLAN-CL-56):** `BarrierPredicatesTest` covers the per-bot currency test
 (a stale review fails beside a current one, both modes with the carrier-less bot, an author mismatch, and a
-quota-refused or other state never satisfying); the remaining ingestion-side clauses (evidence naming another commit
+refused or other state never satisfying); the remaining ingestion-side clauses (evidence naming another commit
 resolving `declined`/`unproven`, a quota-refused trigger leaving no stale credit, and in-progress marker parsing) are
 owed to the `automatic-review` work of `plan-marshall-mcp`.
 

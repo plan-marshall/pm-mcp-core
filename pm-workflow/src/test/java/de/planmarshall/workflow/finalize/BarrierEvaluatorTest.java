@@ -528,6 +528,38 @@ class BarrierEvaluatorTest {
         }
 
         @Test
+        @DisplayName("an earlier waiver consumption survives a baseline_cleared outcome")
+        void consumptionsSurviveBaselineCleared() {
+            var finding = untriagedFinding();
+            var id = waiverId();
+            var check = checkName();
+            var head = head();
+            var baseHead = head();
+            var fingerprint = fingerprint();
+            var red = CheckRun.builder().name(check).required(true).green(false)
+                    .failureFingerprints(Set.of(fingerprint)).build();
+            BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
+            expect(source.read(check, baseHead)).andReturn(Optional.of(BaseResultSource.Result.passed(check, baseHead)));
+            replay(source);
+
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .findingsRead(new EvaluatedFindings(List.of(finding)))
+                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
+                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+
+            assertAll("Baseline cleared consumption",
+                    () -> assertEquals(Kind.BASELINE_CLEARED, outcome.kind(),
+                            "the outcome should be baseline_cleared"),
+                    () -> assertEquals(1, outcome.consumptions().size(),
+                            "the findings waiver consumption is kept"),
+                    () -> assertEquals(List.of(finding.findingId()), outcome.consumptions().getFirst().covered(),
+                            "the consumption names the waived finding"));
+            verify(source);
+        }
+
+        @Test
         @DisplayName("a covered red still red on the base is baseline_red_required")
         void coveredRedStillRedOnBase() {
             var check = checkName();

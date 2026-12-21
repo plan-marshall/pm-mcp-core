@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
@@ -221,6 +222,27 @@ class ReviewParticipationCodecTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> ReviewParticipationCodec.read(impossibleInstant.getBytes(UTF_8)),
                         "an impossible instant should be refused"));
+    }
+
+    @Test
+    @DisplayName("the codec is stricter than the schema on empty nested objects")
+    void emptyNestedObjectsAreRefused() {
+        var record = record();
+        var json = document(record);
+        var emptyEvidence = json.replaceFirst("\"evidence\":\\{[^}]*\\}", "\"evidence\":{}");
+        var emptyRefusal = json.replaceFirst("\"refusal\":\\{[^}]*\\}", "\"refusal\":{}");
+
+        assertAll("Nested strictness",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReviewParticipationCodec.read(emptyEvidence.getBytes(UTF_8)),
+                        "an empty evidence object is refused by the codec"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> ReviewParticipationCodec.read(emptyRefusal.getBytes(UTF_8)),
+                        "an empty refusal object is refused by the codec"),
+                () -> assertTrue(violations(schema, emptyEvidence).isEmpty(),
+                        "the schema accepts the empty evidence object"),
+                () -> assertTrue(violations(schema, emptyRefusal).isEmpty(),
+                        "the schema accepts the empty refusal object"));
     }
 
     @Test

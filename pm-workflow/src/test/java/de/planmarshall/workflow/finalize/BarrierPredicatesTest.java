@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -471,7 +472,8 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a store that cannot be evaluated is indeterminate")
         void indeterminateStore() {
-            var result = BarrierPredicates.unhandledFindings(new IndeterminateFindings("ledger unreadable"),
+            var reason = "ledger " + CoreGenerators.lowerCaseWords(3, 10).next();
+            var result = BarrierPredicates.unhandledFindings(new IndeterminateFindings(reason),
                     List.of(), instant());
 
             assertAll("Indeterminate store",
@@ -479,7 +481,7 @@ class BarrierPredicatesTest {
                             "an unreadable store is indeterminate"),
                     () -> assertFalse(result.satisfied(), "indeterminate is neither a pass"),
                     () -> assertTrue(result.unhandled().isEmpty(), "no facts are listed on indeterminate"),
-                    () -> assertEquals("ledger unreadable", result.indeterminateReason(),
+                    () -> assertEquals(reason, result.indeterminateReason(),
                             "the store reason is carried"));
         }
     }
@@ -676,7 +678,10 @@ class BarrierPredicatesTest {
                     () -> assertEquals(ReviewState.Kind.UNREVIEWED_BY_WAIVER, waiver.kind(),
                             "a review waiver records unreviewed_by_waiver"),
                     () -> assertEquals(head, waiver.uncoveredCommitSha(),
-                            "the unreviewed state names the uncovered commit"));
+                            "the unreviewed state names the uncovered commit"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ReviewState(ReviewState.Kind.REVIEWED, waiverId(), null),
+                            "a reviewed state refuses a waiver id"));
         }
 
         @Test

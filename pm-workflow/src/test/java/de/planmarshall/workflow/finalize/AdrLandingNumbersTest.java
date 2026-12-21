@@ -225,6 +225,32 @@ class AdrLandingNumbersTest {
     }
 
     @Test
+    @DisplayName("a CRLF file keeps its line endings through the reference rewrite")
+    void crlfFileKeepsLineEndings() {
+        var dir = directory();
+        var slug = slug();
+        var path = dir + "/005-" + slug + ".adoc";
+        var docPath = "pm-core/doc/developer/guide.adoc";
+        var name = "005-" + slug + ".adoc";
+        var newName = "006-" + slug + ".adoc";
+        var base = baseCommit();
+        var text = "Line one\r\nSee link:../adr/" + name + "[ADR 005].\r\n";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(path, 5)),
+                List.of(new BaseNumber(dir, 5, base)),
+                List.of(new PlanFile(path, null, "= ADR 005: The decision\r\n"),
+                        new PlanFile(docPath, null, text)));
+
+        assertAll("CRLF twin",
+                () -> assertEquals("= ADR 006: The decision\r\n", rewritten(confirmation, path).text(),
+                        "the CRLF title keeps its line ending"),
+                () -> assertEquals("Line one\r\nSee link:../adr/" + newName + "[ADR 006].\r\n",
+                        rewritten(confirmation, docPath).text(),
+                        "the CRLF reference keeps its line ending"));
+    }
+
+    @Test
     @DisplayName("a clash only among the plan's new ADRs names no base commit")
     void planOnlyClashNamesNoBaseCommit() {
         var dir = directory();

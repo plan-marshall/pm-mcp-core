@@ -254,13 +254,15 @@ class WaiverLookupTest {
         @Test
         @DisplayName("free text and task submissions never authorize a gate")
         void freeTextNeverAuthorizes() {
-            var lookup = lookup(List.of(), instant());
+            var freeTextWaiver = met(waiverId(), "waived by operator");
+            var lookup = lookup(List.of(freeTextWaiver), instant());
 
             var result = lookup.lookup("findings:github_pr", List.of("waived by operator"), head());
 
             assertAll("Free text",
                     () -> assertFalse(result.admitted(), "free text should never admit a failure"),
-                    () -> assertEquals("no_met_waiver", result.reason(), "no waiver record exists"));
+                    () -> assertEquals("no_met_waiver", result.reason(),
+                            "a waiver outside the closed list is ignored"));
         }
 
         @Test

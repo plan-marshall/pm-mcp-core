@@ -396,7 +396,9 @@ public class BarrierPredicates {
         public ReviewState {
             Objects.requireNonNull(kind, "kind");
             var unreviewed = kind == Kind.UNREVIEWED_BY_WAIVER;
-            if (unreviewed != (waiverId != null && uncoveredCommitSha != null)) {
+            var bothSet = waiverId != null && uncoveredCommitSha != null;
+            var neitherSet = waiverId == null && uncoveredCommitSha == null;
+            if (unreviewed ? !bothSet : !neitherSet) {
                 throw new IllegalArgumentException(
                         "the waiver id and uncovered commit are set exactly for unreviewed_by_waiver");
             }
