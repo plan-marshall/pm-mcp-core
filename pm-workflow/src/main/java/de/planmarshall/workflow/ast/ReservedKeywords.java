@@ -11,7 +11,6 @@ package de.planmarshall.workflow.ast;
 
 import java.util.Set;
 
-
 import lombok.experimental.UtilityClass;
 
 /**

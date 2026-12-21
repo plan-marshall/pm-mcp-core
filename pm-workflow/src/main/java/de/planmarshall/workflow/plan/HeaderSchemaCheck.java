@@ -21,10 +21,6 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
@@ -32,6 +28,8 @@ import de.planmarshall.workflow.plan.HeaderJson.NullNode;
 import de.planmarshall.workflow.plan.HeaderJson.NumberNode;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
 import de.planmarshall.workflow.plan.HeaderJson.StringNode;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Checks a plan instance header against every constraint of the {@code PlanInstanceHeader} schema (PM-IMPL-5,

@@ -13,9 +13,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
@@ -24,6 +21,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import lombok.experimental.UtilityClass;
 
 /**
  * The invariants of the execute phase (Phase 5) of the plan unit and its {@code land} lane, {@code INV-EXEC-1} to

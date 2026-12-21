@@ -12,10 +12,8 @@ package de.planmarshall.workflow.engine;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.EntryId;
+import lombok.experimental.UtilityClass;
 
 /**
  * The grammar of an addressed entity identifier and of the forms it takes (PM-ARCH-4, PM-WF-1). This is the only place

@@ -15,9 +15,6 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -37,6 +34,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.MergeSection;
 import de.planmarshall.workflow.engine.WaitSlices;
 import de.planmarshall.workflow.epic.PlanFollow;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's acts on a plan's activity (PM-WF-23; Runtime Lifecycle § Pausing and Starting a Plan): {@code pause}

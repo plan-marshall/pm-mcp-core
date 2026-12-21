@@ -17,11 +17,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.verify.AxisVariants;
+import lombok.experimental.UtilityClass;
 
 /**
  * The closed registry of the designable workflow units (Workflow DSL § Designable Workflow Units, item 1): every unit

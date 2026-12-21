@@ -12,10 +12,8 @@ package de.planmarshall.workflow.consult;
 import java.util.List;
 import java.util.Objects;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What following a consultation link, or recording the answer of a consultation, did: it opened the consultation and

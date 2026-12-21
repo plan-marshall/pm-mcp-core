@@ -11,10 +11,8 @@ package de.planmarshall.workflow.onboarding;
 
 import java.util.Objects;
 
-
-import lombok.Builder;
-
 import de.planmarshall.core.config.OnboardingAspect;
+import lombok.Builder;
 
 /**
  * One value the automatic run decided, or the operator was asked for (CLI &amp; Security § Automatic Onboarding, the

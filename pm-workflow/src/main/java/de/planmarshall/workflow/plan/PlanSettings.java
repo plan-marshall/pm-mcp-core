@@ -20,14 +20,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.config.EffortSetting;
 import de.planmarshall.core.config.RoleAssignmentValue;
 import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A plan's settings read with the origin of each value (PM-WF-25; Workflow DSL § Plan Overrides; Store Schemas § Project

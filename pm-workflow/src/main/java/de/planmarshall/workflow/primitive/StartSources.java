@@ -19,11 +19,6 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.spi.CredentialIdentity;
 import de.planmarshall.core.spi.GrantCheckPort;
 import de.planmarshall.core.spi.IssueView;
@@ -49,6 +44,9 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.store.StoreDigest;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The per-kind logic of a start's sources (State Catalogue § Starting from the Clients and § Source Units; Phase

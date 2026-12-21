@@ -12,12 +12,10 @@ package de.planmarshall.workflow.engine;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.PolicyCounter;
+import lombok.experimental.UtilityClass;
 
 /**
  * The accounting of loop-backs and remediation budgets in the status of a plan (PM-WF-7: every budget is persisted and

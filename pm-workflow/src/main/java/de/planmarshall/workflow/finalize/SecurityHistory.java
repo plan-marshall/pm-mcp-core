@@ -23,17 +23,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.spi.ArchivedFindingsReader;
 import de.planmarshall.core.spi.ArchivedFindingsReader.Plan;
 import de.planmarshall.core.spi.ArchivedFindingsReader.RoundRecord;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The security history the security audit task receives (Phase Workflows § Security Audit Calibration, item 5): for

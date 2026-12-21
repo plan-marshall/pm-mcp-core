@@ -14,12 +14,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One frame of a scope's call stack: the calling state, the sub-workflow it called, the entry of the sub-workflow the

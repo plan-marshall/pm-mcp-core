@@ -13,15 +13,13 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.workflow.task.CallResult;
 import de.planmarshall.workflow.task.TaskCall;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.task.WaitAnswer;
 import de.planmarshall.workflow.task.WaitRequest;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The scripted protocol worker of one role in the replay harness {@code pm-scenario} (PM-TEST-4): the generation the

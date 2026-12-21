@@ -14,10 +14,8 @@ import java.util.ArrayList;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.diagram.WorkflowDiagramGenerator;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The instance resources of a plan (PM-IMPL-5; MCP Tools § Resource URI Templates; Workflow DSL § Display): the DSL

@@ -28,7 +28,6 @@ import java.util.List;
 import java.util.Map;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The writer of the change-size capture (Store Schemas, The Size of a Plan's Change): the parse of a

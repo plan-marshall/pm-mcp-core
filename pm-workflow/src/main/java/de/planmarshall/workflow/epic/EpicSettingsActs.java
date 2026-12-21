@@ -16,9 +16,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.store.EpicHeader;
@@ -26,6 +23,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.StoreRefusal;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's settings acts on an epic (Model Work § An Epic's Actions; PM-WF-23): the automatic toggle, a change of

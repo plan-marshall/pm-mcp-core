@@ -11,11 +11,9 @@ package de.planmarshall.workflow.verify;
 
 import java.util.Map;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import lombok.experimental.UtilityClass;
 
 /**
  * The invariant of the plan phase (Phase 4) of the plan unit, {@code INV-PLAN-1} (PM-IMPL-5).

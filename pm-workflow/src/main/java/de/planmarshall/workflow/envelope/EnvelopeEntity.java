@@ -18,10 +18,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.MetricsRow;
@@ -33,6 +29,8 @@ import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.task.TaskRefusal;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The pure state machine of the envelope entity unit: the states {@code envelope.task.active},

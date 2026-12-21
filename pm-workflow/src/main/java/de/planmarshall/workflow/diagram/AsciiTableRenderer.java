@@ -12,13 +12,11 @@ package de.planmarshall.workflow.diagram;
 import java.util.ArrayList;
 import java.util.List;
 
-
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Renders a unit as a table for terminal output, drawn with Unicode box-drawing characters and aligned on its right

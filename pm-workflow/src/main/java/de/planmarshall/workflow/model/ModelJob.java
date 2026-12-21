@@ -12,11 +12,9 @@ package de.planmarshall.workflow.model;
 import java.util.Objects;
 import java.util.Set;
 
-
-import lombok.Builder;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleClass;
+import lombok.Builder;
 
 /**
  * The task a {@code job llm} state creates (PM-WF-5, PM-WORK-1): the state, the entity it works on, the role name, and the

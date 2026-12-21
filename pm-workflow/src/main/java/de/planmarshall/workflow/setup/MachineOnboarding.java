@@ -17,14 +17,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.store.WorkflowStatus;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The onboarding of the machine as the setup gate reads it from the machine scope's status (PM-WF-26,

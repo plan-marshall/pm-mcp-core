@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -50,6 +49,7 @@ import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun.GitInput;
 import de.planmarshall.workflow.sanity.SanityRun.Input;
 import de.planmarshall.workflow.sanity.SanityRun.LedgerInput;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The {@code fix-proof} step over the change ledger (Phase Workflows § Sanity Check, Steps, {@code fix-proof}): a red

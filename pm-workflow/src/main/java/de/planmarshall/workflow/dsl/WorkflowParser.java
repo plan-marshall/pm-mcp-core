@@ -23,9 +23,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.config.EffectiveConfigKey;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.QuestionRecord;
@@ -55,6 +52,7 @@ import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.ValueDeclaration;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The recursive-descent parser of the workflow language (PM-IMPL-5, PM-WF-16): it reads one unit into the immutable

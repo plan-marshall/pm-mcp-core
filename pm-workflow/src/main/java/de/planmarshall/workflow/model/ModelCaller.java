@@ -11,15 +11,13 @@ package de.planmarshall.workflow.model;
 
 import java.util.Objects;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleCatalog;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.role.RoleValidationReason;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The one model caller (PM-WORK-1, The Model Caller; PM-WF-5): every model step of every workflow goes through it, and no

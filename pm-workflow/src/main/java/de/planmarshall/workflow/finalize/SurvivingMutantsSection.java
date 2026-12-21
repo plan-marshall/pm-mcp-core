@@ -12,7 +12,6 @@ package de.planmarshall.workflow.finalize;
 import java.util.ArrayList;
 import java.util.Optional;
 
-
 import lombok.experimental.UtilityClass;
 
 /**

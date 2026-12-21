@@ -15,11 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-
-import lombok.experimental.UtilityClass;
-
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import lombok.experimental.UtilityClass;
 
 /**
  * The fixtures of the unit-adapter tests: the verified fixture unit {@code diagram/diagram-fixture.pmwf}, the identity

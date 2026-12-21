@@ -18,9 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.LinkRelation;
 import de.planmarshall.workflow.ast.LinkSpec;
@@ -30,6 +27,7 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The edges of a unit and their label parts, shared by the three renderers so that the order of the edges and the

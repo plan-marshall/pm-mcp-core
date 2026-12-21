@@ -19,11 +19,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.store.DecisionPart;
@@ -32,6 +27,9 @@ import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.model.AvailabilityGuard;
 import de.planmarshall.workflow.model.QualificationLookup;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The adjudication unit {@code adjudicate.decisions} (Model Work § The Adjudication; State Catalogue § Unit

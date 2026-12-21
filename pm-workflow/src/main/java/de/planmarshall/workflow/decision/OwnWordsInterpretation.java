@@ -17,11 +17,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.AnswerType;
@@ -33,6 +28,9 @@ import de.planmarshall.core.store.DecisionRecord.Evidence;
 import de.planmarshall.core.store.DecisionRecord.Measurement;
 import de.planmarshall.core.store.DecisionRecord.Subject;
 import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The interpretation of the operator's own words and the clarification bound (Model Work § Answers in the Operator's

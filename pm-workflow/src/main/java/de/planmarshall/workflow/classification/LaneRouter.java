@@ -14,16 +14,14 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
-
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.workflow.classification.LaneRoute.Lane;
 import de.planmarshall.workflow.classification.LaneRoute.Signal;
 import de.planmarshall.workflow.classification.LaneRoute.SignalName;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The initial planning-lane router (Phase Workflows § Initial Planning-Lane Router): computes whether a plan starts on
