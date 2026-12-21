@@ -189,8 +189,7 @@ class LessonOperatorActsTest {
         }
 
         private void assertAcceptedEdit(Accepted accepted, LessonResolution after, String editedBody,
-                byte[] editedBytes, StoreDigest recorded, StoreDigest current) throws Exception {
-
+                byte[] editedBytes, StoreDigest recorded, StoreDigest current) {
             var edit = accepted.edit();
             assertAll("the accepted edit",
                     () -> assertEquals(LessonResolution.State.FOUND, accepted.state(), "the lesson resolves found"),
