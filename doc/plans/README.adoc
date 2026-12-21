@@ -308,10 +308,10 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |
 |Milestone 6
 
-|link:decision-quorum-and-calibration.adoc[`decision-quorum-and-calibration`]
+|`decision-quorum-and-calibration`
 |The decision declarations and the adjudication unit `adjudicate.decisions` with the shipped quorum roles, the decision rule and its record, and the quorum calibration with its records and shipped calibration (without shadow votes, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-38[L-38])
-|`open`
-|`decision-engine`
+|`done`
+|nothing
 |Milestone 8
 
 |link:remediation-units.adoc[`remediation-units`]

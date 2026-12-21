@@ -6995,6 +6995,17 @@ link:../pm-workflow/doc/adr/workflow-model/001-model-caller-and-classes-at-use.a
 link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003],
 link:../pm-workflow/doc/adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR workflow-decision/004]
 
+Implementation (`PLAN-CL-38`: the calibration reader of a declaration digest — the project role set's record first, else
+the shipped set's `classpath:/roles/qualification/decisions/<declaration-digest>.json`, else absence, with a refused
+shipped record reported as a release fault naming its file and member; and the corpus and vote-task ports of the
+calibration): link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest]
+
+Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide] (§ The Decision Calibration Record), link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013]
+
 Implementation (the writers and the proposal the model caller reads): the machine's and a project's
 `model-catalogue.json` and `role-assignments.json` written under their locks with the revision rule,
 `model_not_allowed` refused at the write, the release's default assignment applied to the enrolled harnesses and the
@@ -7268,6 +7279,35 @@ link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCa
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ Role Qualification, § The Decision Calibration Record), link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide] (§ The Grading Run and the Qualification Lookup), link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide] (§ The Grading Adapter), link:../pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc[ADR core-role/012], link:../pm-workflow/doc/adr/workflow-model/004-qualification-in-the-machine-scope.adoc[ADR workflow-model/004], link:../pm-core/doc/adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007], link:../pm-core/doc/adr/core-role/009-the-offered-item-task-carries-its-closing-reason.adoc[ADR core-role/009], link:../pm-runtime/doc/adr/runtime-worker/027-the-grading-run-reads-live-generations-and-releases-its-checkouts.adoc[ADR runtime-worker/027], link:../pm-core/doc/adr/core-role/003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003], link:../pm-core/doc/adr/core-role/004-grading-through-ports-not-a-worker-runtime.adoc[ADR core-role/004], link:../pm-core/doc/adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006], link:../pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008], link:../pm-workflow/doc/adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002],
 link:../pm-core/doc/adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010],
 link:../pm-core/doc/adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
+
+The quorum calibration and its live corrections (`PLAN-CL-38`): the calibration run through the corpus and vote ports,
+the validity of a record at every check against the calibration level and the constant baseline, the live-correction
+window over the project's plan, epic and workspace decision logs (archived plans included) and the calibration gate of
+the adjudication check:
+
+Implementation: link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationRun.java[QuorumCalibrationRun],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationValidity.java[QuorumCalibrationValidity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/LiveCorrections.java[LiveCorrections],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionLogs.java[DecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ProjectDecisionLogs.java[ProjectDecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/CalibrationCheck.java[CalibrationCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationRunTest.java[QuorumCalibrationRunTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationValidityTest.java[QuorumCalibrationValidityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/LiveCorrectionsTest.java[LiveCorrectionsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/CalibrationCheckTest.java[CalibrationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
+link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013],
+link:../pm-workflow/doc/adr/workflow-decision/009-the-calibration-run-and-its-validity-sit-beside-the-quorum-rule.adoc[ADR workflow-decision/009],
+link:../pm-workflow/doc/adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR workflow-decision/010]
 
 The qualification digest's binding to the harness profile (PM-WATCH-DISP-88, PLAN-CL-35):
 

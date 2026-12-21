@@ -302,7 +302,24 @@ measured or `unmeasured`, and a measured pair sums to the total.
 `DecisionCalibrationStore` writes the project set's `qualification/decisions/<declaration-digest>.json` by atomic rename
 under the store's lock, and a lookup reads it. A file whose name is not its record's `declaration_digest` is refused, a
 second write of the same digest replaces the record whole, and the store reads the project set only — the shipped set is
-`PLAN-CL-38`'s (link:../adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]).
+`DecisionCalibrationReader`'s (link:../adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR
+core-role/011]).
+
+`DecisionCalibrationReader` is the lookup seam of a declaration digest: the project set's `DecisionCalibrationStore`
+first, else the shipped set's `classpath:/roles/qualification/decisions/<declaration-digest>.json` (read from the
+assembly's classpath resources as `ShippedRoles` reads its documents), else absence. `firstOf` composes sources in
+lookup order as `QualificationRecords.firstOf` does, and `of(store, loader)` composes the project set before the shipped
+set. A shipped record that the codec refuses is a fault of the release, reported with its file and the member that does
+not fit, never skipped as an absent one.
+
+The calibration reads its inputs through two ports of this package (`CalibrationCorpus`, `CalibrationHarness`;
+link:../adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013]): `CalibrationCorpus.read()`
+answers the corpus revision and its items in corpus order, and `CalibrationHarness.answer(offered)` answers one vote
+task of one listed role — the chosen option, the confidence, the rationale, the tokens and the time, or the closing
+reason, or empty when the task could not run. `close()` ends the warm workers the run still holds. The assembly
+supplies both ports; the engine `QuorumCalibrationRun` that applies the decision rule lives in `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-decision.adoc[`workflow.decision`]) because `pm-core` may not depend on
+it, while the codec, the store, the reader and the ports stay here.
 
 == Invariants and Failure Modes
 
@@ -338,7 +355,9 @@ judge check), `DecisionCalibrationRecordCodecTest` and `DecisionCalibrationRecor
 wire shape, the token split's two forms and the builders), `DeclarationDigestTest` (each sensitivity, the matched control
 of a measurement change, the digest's shape and the declaration form of the digest), `DecisionCalibrationStoreTest` (the
 write and read, the absence, the torn write and the failed write that leave the old record, the unreadable record, the
-renamed file, the replacement and the dangling link) and
+renamed file, the replacement and the dangling link),
+`DecisionCalibrationReaderTest` (the project record winning over the shipped one, the shipped record read when the
+project set holds none, absence, and a refused shipped record naming its file and member) and
 `DecisionCalibrationRecordSchemaParityTest` (the record's members, required members, enumerations, patterns, the digest
 grammar and bounds against the byte-stable schema file).
 
