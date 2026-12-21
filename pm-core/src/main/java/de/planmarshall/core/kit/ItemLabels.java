@@ -12,6 +12,7 @@ package de.planmarshall.core.kit;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -42,8 +43,8 @@ Set<String> activities) {
     }
 
     /** @return the item's ecosystem label; empty where it names none */
-    public java.util.Optional<String> ecosystemLabel() {
-        return java.util.Optional.ofNullable(ecosystem);
+    public Optional<String> ecosystemLabel() {
+        return Optional.ofNullable(ecosystem);
     }
 
     /** @return whether the item carries no label on any axis */

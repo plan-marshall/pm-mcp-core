@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.kit;
 
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Objects;
@@ -63,7 +64,7 @@ Set<String> activities) {
         var closedTechnologies = canonical(vocabulary, KitAxis.TECHNOLOGY, technologies);
         var closedConcerns = canonical(vocabulary, KitAxis.CONCERN, concerns);
         var closedActivities = canonical(vocabulary, KitAxis.ACTIVITY, activities);
-        var pending = new java.util.ArrayDeque<>(closedTechnologies);
+        var pending = new ArrayDeque<>(closedTechnologies);
         while (!pending.isEmpty()) {
             var technology = pending.poll();
             var parent = vocabulary.parentOf(technology).orElse(null);

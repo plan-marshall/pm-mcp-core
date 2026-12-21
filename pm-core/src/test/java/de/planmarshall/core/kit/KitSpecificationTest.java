@@ -56,7 +56,7 @@ class KitSpecificationTest {
                 () -> assertTrue(row.contains("display form"),
                         "The row makes the shipped form a display form only"),
                 () -> assertTrue(row.contains("name_taken"),
-                        "The row states the extension skill refusal for a shipped name"),
+                        "The row states the extension skill name_taken refusal"),
                 () -> assertTrue(extension.contains("name_taken"),
                         "The extension skill name row still states name_taken"));
     }

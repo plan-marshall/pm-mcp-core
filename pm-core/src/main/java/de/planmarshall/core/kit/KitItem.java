@@ -10,6 +10,7 @@
 package de.planmarshall.core.kit;
 
 import java.util.Objects;
+import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -44,12 +45,12 @@ public record KitItem(String id, ItemLabels labels, @Nullable String provides, @
     }
 
     /** @return the job the item provides; empty where it names none */
-    public java.util.Optional<String> providesValue() {
-        return java.util.Optional.ofNullable(provides);
+    public Optional<String> providesValue() {
+        return Optional.ofNullable(provides);
     }
 
     /** @return the {@code provides} the item refines; empty where it refines none */
-    public java.util.Optional<String> refinesValue() {
-        return java.util.Optional.ofNullable(refines);
+    public Optional<String> refinesValue() {
+        return Optional.ofNullable(refines);
     }
 }
