@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-56",
+  "slug": "finalize-pre-merge-barrier",
+  "workstream": "WS-09",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-56-finalize-pre-merge-barrier",
+  "pr": "1133",
+  "landing": "landings/PLAN-CL-56.md",
+  "seq": 56
+}
