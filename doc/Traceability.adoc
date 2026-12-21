@@ -6144,6 +6144,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeBuildSystem
 link:../pm-core/src/main/java/de/planmarshall/core/domain/RoutePrecedenceRule.java[RoutePrecedenceRule],
 link:../pm-core/src/main/java/de/planmarshall/core/architecture/ResolverEnablement.java[ResolverEnablement],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeDerivationAxis.java[EdgeDerivationAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/EdgeDerivationAxisResolvers.java[EdgeDerivationAxisResolvers],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/PathOwnershipAxis.java[PathOwnershipAxis],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisD.java[DeclarativeDomainAxisD],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/ResolverExecutionResult.java[ResolverExecutionResult],
@@ -6171,6 +6172,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveredModuleFactsT
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DiscoveryJobOutputTest.java[DiscoveryJobOutputTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyHelperFixture.java[AxisBPrivateCopyHelperFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyMethodRefFixture.java[AxisBPrivateCopyMethodRefFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyStreamHelperFixture.java[AxisBPrivateCopyStreamHelperFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/AxisBPrivateCopyOtherPackageFixture.java[AxisBPrivateCopyOtherPackageFixture],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/ResolverEnablementTest.java[ResolverEnablementTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeDomainAxisDTest.java[DeclarativeDomainAxisDTest],
 link:../pm-core/src/test/java/de/planmarshall/core/guard/DomainArchitectureDirectionArchTest.java[DomainArchitectureDirectionArchTest],
@@ -6183,6 +6188,7 @@ link:../pm-core/doc/adr/core-domain/001-the-module-record-carries-a-build-system
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-domain/010-the-edge-resolver-list-is-a-static-holder-without-reflection.adoc[ADR core-domain/010],
 link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003],
 link:../pm-core/doc/adr/core-discovery/008-route-precedence-and-the-derived-verification-value.adoc[ADR core-discovery/008]
 
@@ -6305,6 +6311,7 @@ link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer
 link:../pm-core/doc/adr/core-domain/002-a-descriptor-is-validated-fail-closed-before-it-is-used.adoc[ADR core-domain/002],
 link:../pm-core/doc/adr/core-domain/003-axes-a-and-b-are-declarative-over-the-validated-descriptor.adoc[ADR core-domain/003],
 link:../pm-core/doc/adr/core-domain/004-the-edge-derivation-contract-and-its-permits-clause.adoc[ADR core-domain/004],
+link:../pm-core/doc/adr/core-domain/010-the-edge-resolver-list-is-a-static-holder-without-reflection.adoc[ADR core-domain/010],
 link:../pm-core/doc/adr/core-architecture/002-the-merges-report-every-drop-and-never-abort.adoc[ADR core-architecture/002],
 link:../pm-core/doc/adr/core-architecture/003-the-resolvers-are-pure-over-discovery-output.adoc[ADR core-architecture/003]
 
@@ -6400,11 +6407,17 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueries
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ImpactClosureTest.java[ImpactClosureTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/PathAttributionMergeTest.java[PathAttributionMergeTest],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/DeclarativeBuildSystemAxisBTest.java[DeclarativeBuildSystemAxisBTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyHelperFixture.java[AxisBPrivateCopyHelperFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyMethodRefFixture.java[AxisBPrivateCopyMethodRefFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/AxisBPrivateCopyStreamHelperFixture.java[AxisBPrivateCopyStreamHelperFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/AxisBPrivateCopyOtherPackageFixture.java[AxisBPrivateCopyOtherPackageFixture],
 link:../pm-core/src/test/java/de/planmarshall/core/domain/EdgeDerivationAxisTest.java[EdgeDerivationAxisTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileTest.java[EnrichmentFileTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSecureReadTest.java[EnrichmentFileSecureReadTest],
 link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileSchemaParityTest.java[EnrichmentFileSchemaParityTest],
-link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileReaderArchTest.java[EnrichmentFileReaderArchTest]
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentFileReaderArchTest.java[EnrichmentFileReaderArchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentOverrideCallerFixture.java[EnrichmentOverrideCallerFixture],
+link:../pm-core/src/test/java/de/planmarshall/core/architecture/EnrichmentOverrideReferenceFixture.java[EnrichmentOverrideReferenceFixture]
 
 Documentation: link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide],
 link:../pm-core/doc/developer/core-architecture.adoc[Core Architecture Developer Guide],
