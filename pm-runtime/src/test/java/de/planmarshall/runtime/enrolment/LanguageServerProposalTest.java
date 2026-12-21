@@ -287,6 +287,23 @@ class LanguageServerProposalTest {
     }
 
     @Test
+    @DisplayName("a disabled record in the catalogue is still answered as disabled")
+    void disabledCatalogueRecordIsDisabledNotMissing() {
+        var disabled = """
+                {"language_id":"java","executable":"jdtls","args":[],
+                 "install_hint":"Install jdtls on PATH.","file_globs":["**/*.java"],"enabled":false}
+                """;
+        var catalogue = "{\"format_version\":1,\"records\":[" + disabled + "]}";
+        var records = LanguageServerRecords.parse(catalogue.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                "language-servers.json");
+
+        var proposals = LanguageServerProposal.propose(records, Set.of("java"), List.of());
+
+        assertInstanceOf(LanguageServerProposal.Disabled.class, proposals.getFirst(),
+                "The catalogue overload distinguishes disabled from missing");
+    }
+
+    @Test
     @DisplayName("the startsWith guard refuses an executable path escaping its PATH entry")
     void startsWithGuardRefusesEscapingPath(@TempDir Path root) throws Exception {
         executable(root, "jdtls");

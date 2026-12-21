@@ -112,6 +112,15 @@ public final class LanguageServerRecords {
         return Optional.ofNullable(records.get(id)).filter(LanguageServerRecord::enabled);
     }
 
+    /**
+     * @param id the language id
+     * @return the record of that id whether the switch is on or off; the proposal reports a switched-off record as
+     *         {@code Disabled} rather than as absent
+     */
+    public Optional<LanguageServerRecord> findIncludingDisabled(String id) {
+        return Optional.ofNullable(records.get(id));
+    }
+
     /** @return the enabled records, in the catalogue's order */
     public List<LanguageServerRecord> records() {
         return records.values().stream().filter(LanguageServerRecord::enabled).toList();
@@ -120,9 +129,9 @@ public final class LanguageServerRecords {
     /** @return the enabled language ids, in the catalogue's order */
     public Set<String> ids() {
         var ids = new LinkedHashSet<String>();
-        for (var record : records.values()) {
-            if (record.enabled()) {
-                ids.add(record.languageId());
+        for (var languageServer : records.values()) {
+            if (languageServer.enabled()) {
+                ids.add(languageServer.languageId());
             }
         }
         return Collections.unmodifiableSet(ids);

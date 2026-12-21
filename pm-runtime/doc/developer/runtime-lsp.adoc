@@ -87,8 +87,10 @@ The language-server catalogue is the closed `language-server-v1` record (`Langua
 schema's), validated whole by `LanguageServerRecordValidator` against
 `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`.
 `LanguageServerRecords.compiled()` reads the shipped `classpath:/catalogues/language-servers.json`, whose records are
-the one declaration of the shipped languages and executables. `find`, `records` and `ids` omit a record with
-`enabled: false`, so a disabled server never reaches the domain descriptor validator's `languageServers` registry.
+the one declaration of the shipped languages and executables. `records` and `ids` omit a record with `enabled: false`,
+so a disabled server never reaches the domain descriptor validator's `languageServers` registry; the assembly must
+populate that registry from the catalogue's filtered `ids()`, not from unfiltered catalogue keys. `findIncludingDisabled`
+remains for the proposal, which reports a switched-off record as `Disabled` rather than as `MissingRecord`.
 The catalogue is named in `pm-runtime`'s native-image resource configuration; `language-server-v1.schema.json` is read
 by tests only and is not registered, and `CatalogueNativeImageTest` derives the schema list from `src/main`'s loading
 sites and guards the registration with a matched control and a stale-include test. The native build of `pm-mcpd` in

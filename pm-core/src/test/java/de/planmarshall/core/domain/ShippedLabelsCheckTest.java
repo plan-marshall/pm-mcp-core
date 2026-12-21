@@ -258,7 +258,7 @@ class ShippedLabelsCheckTest {
                                 && ShippedLabelsCheck.RULE_TECHNOLOGY_DETECTION_RULE.equals(violation.rule())),
                         "The refused descriptor reports its missing detection rule"),
                 () -> assertTrue(user.isEmpty(),
-                        "The refused descriptor stays in the later checks, with no cascade: " + user));
+                        "The refused technology prevents cascading violations"));
     }
 
     @Test

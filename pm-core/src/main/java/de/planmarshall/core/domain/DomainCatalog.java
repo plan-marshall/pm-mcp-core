@@ -11,6 +11,7 @@ package de.planmarshall.core.domain;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,9 +53,13 @@ public final class DomainCatalog {
     public static DomainCatalog of(Iterable<DomainDescriptor> descriptors) {
         var omitted = new LinkedHashSet<String>();
         var active = new ArrayList<DomainDescriptor>();
+        var seen = new HashSet<String>();
         for (var descriptor : descriptors) {
             var checked = Objects.requireNonNull(descriptor, "descriptor");
             if (checked.active()) {
+                if (!seen.add(checked.domainId())) {
+                    throw new IllegalArgumentException("The domain id occurs twice: " + checked.domainId());
+                }
                 active.add(checked);
             } else {
                 omitted.add(checked.domainId());
@@ -76,9 +81,7 @@ public final class DomainCatalog {
         var byId = new TreeMap<String, DeclarativeDomainAxisA>();
         for (var descriptor : active) {
             var axis = new DeclarativeDomainAxisA(descriptor);
-            if (byId.put(axis.domainId(), axis) != null) {
-                throw new IllegalArgumentException("The domain id occurs twice: " + axis.domainId());
-            }
+            byId.put(axis.domainId(), axis);
         }
         var catalog = new DomainCatalog(new LinkedHashMap<>(byId));
         catalog.chainOfAParent(byId.values());

@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ import de.planmarshall.core.profile.JsonNode;
  * The fixture documents are golden files written for the test, and the member names, the enumeration values and the
  * skill URI grammar are the wire format; the mutations below are the contract of the refusal cases.
  */
+@EnableGeneratorController
 @DisplayName("Domain descriptor validation")
 class DomainDescriptorValidatorTest {
 
@@ -931,10 +934,25 @@ class DomainDescriptorValidatorTest {
     }
 
     @Test
-    @DisplayName("an enabled child of a disabled additive parent is switched off with it")
-    void childOfDisabledParentIsSwitchedOff() {
+    @DisplayName("a descriptor with the id of an enabled child of a disabled parent is refused")
+    void duplicateIdWithDisabledParentIsRefused() {
         var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
         var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
+        var standalone = minimalBuilder().domainId("child").displayName("Other child").build();
+
+        var refusal = assertThrows(IllegalArgumentException.class,
+                () -> DomainCatalog.of(List.of(disabledParent, child, standalone)),
+                "The duplicate enabled id is refused before omission");
+
+        assertTrue(refusal.getMessage().contains("child"), "The refusal names the duplicate id");
+    }
+
+    @Test
+    @DisplayName("an enabled child of a disabled additive parent is switched off with it")
+    void childOfDisabledParentIsSwitchedOff() {
+        var displayName = Generators.letterStrings(3, 10).next();
+        var disabledParent = minimalBuilder().domainId("parent").displayName(displayName).enabled(false).build();
+        var child = minimalBuilder().domainId("child").displayName(displayName).additiveTo("parent").build();
 
         var catalogue = DomainCatalog.of(List.of(disabledParent, child));
 
