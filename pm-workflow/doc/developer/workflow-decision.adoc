@@ -98,7 +98,9 @@ rationale; `already_voted` for a second vote); `choice(part, item)` turns an ite
 `QuorumRule`:: The decision rule. `decide(questions, askingRole)` reads the asking role's recommendation where the
 declaration lists it, takes the other listed roles' ballots, and answers `Decided` when every question has one agreed
 choice (option, set or value) at or above its score, or `Escalated` with `role_unavailable`, `disagreement` or
-`below_score` in that order; a missing vote never counts as agreement and a mixed set escalates whole. `Ballot.toDecisionVote`
+`below_score` in that order; a missing vote never counts as agreement and a mixed set escalates whole. `QuestionVote`
+and each `Ballot` carry the revision; a non-asker ballot from another revision counts as missing, so an earlier
+revision's votes never decide the new one. `Ballot.toDecisionVote`
 turns a ballot into the store's `DecisionVote`; because that shipped schema carries one `branch_key`, a `several` choice
 with more than one key or a `value` choice leaves `branch_key` absent, so per-option support derives only votes that
 name a single option.

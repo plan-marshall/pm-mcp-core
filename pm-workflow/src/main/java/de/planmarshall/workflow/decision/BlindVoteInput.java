@@ -45,7 +45,7 @@ public class BlindVoteInput {
 
     private static final String FIELD_QUESTIONS = "questions";
     private static final Set<String> WITHHELD_STATE_FIELDS = Set.of(FIELD_QUESTIONS, "recommendation", "confidence",
-            "score", "votes");
+            "score", "rationale", "vote", "votes", "answers", "submission");
 
     /**
      * One option as the voter sees it.
@@ -133,18 +133,36 @@ public class BlindVoteInput {
 
         /**
          * @return the facts as the TOON value the task representation serves
+         * @throws IllegalArgumentException if the asking state's facts carry a withheld field, top-level or nested
          */
         public ToonValue toToon() {
+            requireBlind(stateFacts);
             var root = ToonObject.builder();
             root.add(FIELD_QUESTIONS, new ToonArray(questions.stream().map(Facts::questionToToon).toList()));
             for (var field : stateFacts.fields()) {
-                if (WITHHELD_STATE_FIELDS.contains(field.key())) {
-                    throw new IllegalArgumentException("the asking state's facts carry '%s', which the vote facts "
-                            .formatted(field.key()) + "withhold");
-                }
                 root.add(field.key(), field.value());
             }
             return root.build();
+        }
+
+        private static void requireBlind(ToonValue value) {
+            switch (value) {
+                case ToonObject(var fields) -> fields.forEach(field -> {
+                    if (WITHHELD_STATE_FIELDS.contains(field.key())) {
+                        throw withheld(field.key());
+                    }
+                    requireBlind(field.value());
+                });
+                case ToonArray(var elements) -> elements.forEach(Facts::requireBlind);
+                default -> {
+                    // primitives carry no field names
+                }
+            }
+        }
+
+        private static IllegalArgumentException withheld(String key) {
+            return new IllegalArgumentException("the asking state's facts carry '%s', which the vote facts withhold"
+                    .formatted(key));
         }
 
         private static ToonValue questionToToon(Question question) {

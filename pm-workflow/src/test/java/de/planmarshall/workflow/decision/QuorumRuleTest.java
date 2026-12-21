@@ -51,26 +51,26 @@ class QuorumRuleTest {
 
     private static QuorumRule.Ballot ballot(String role, String option, int confidence) {
         return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
-                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED)
+                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED).revision(1)
                 .choice(new QuorumRule.Option(option)).confidence(confidence).rationale(RATIONALE)
                 .build();
     }
 
     private static QuorumRule.Ballot choiceBallot(String role, QuorumRule.Choice choice, int confidence) {
         return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
-                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED).choice(choice)
+                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED).revision(1).choice(choice)
                 .confidence(confidence).rationale(RATIONALE).build();
     }
 
     private static QuorumRule.Ballot lost(String role) {
         return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
-                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.LOST).choice(null).confidence(null)
-                .rationale(null).build();
+                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.LOST).revision(1).choice(null)
+                .confidence(null).rationale(null).build();
     }
 
     private static QuorumRule.QuestionVote question(String questionId, DecisionPart part, int score,
             List<String> roles, QuorumRule.Ballot... ballots) {
-        return QuorumRule.QuestionVote.builder().questionId(questionId).part(part).score(score)
+        return QuorumRule.QuestionVote.builder().questionId(questionId).part(part).score(score).revision(1)
                 .listedRoles(roles).ballots(List.of(ballots)).build();
     }
 
@@ -152,7 +152,7 @@ class QuorumRuleTest {
             var part = QuorumFixtures.onePart(QuorumFixtures.QUESTION, "alpha");
             var retained = QuorumRule.Ballot.builder().role("quorum-b").asker(false).harness("opencode")
                     .model("model-quorum-b").queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.LOST)
-                    .choice(new QuorumRule.Option("beta")).confidence(95).rationale(RATIONALE).build();
+                    .revision(1).choice(new QuorumRule.Option("beta")).confidence(95).rationale(RATIONALE).build();
             var outcome = QuorumRule.decide(List.of(question(part, 90, ballot("quorum-a", "beta", 95), retained)),
                     null);
 
@@ -274,7 +274,7 @@ class QuorumRuleTest {
         void askerSeveralSingletonAgrees() {
             var part = QuorumFixtures.severalPart(QuorumFixtures.QUESTION, "alpha");
             var outcome = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder()
-                    .questionId(QuorumFixtures.QUESTION).part(part).score(90).listedRoles(ROLES)
+                    .questionId(QuorumFixtures.QUESTION).part(part).score(90).revision(1).listedRoles(ROLES)
                     .ballots(List.of(choiceBallot("quorum-b", new QuorumRule.Options(List.of("alpha")), 95)))
                     .build()), "quorum-a");
 

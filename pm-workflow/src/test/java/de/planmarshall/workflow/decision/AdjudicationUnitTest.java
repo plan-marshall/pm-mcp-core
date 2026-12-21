@@ -29,10 +29,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.store.DecisionPart;
+import de.planmarshall.core.store.DecisionVote;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -148,6 +150,15 @@ class AdjudicationUnitTest {
             var secondRevision = eligible(AdjudicationUnit.check(input(2, List.of(part), Map.of("approach", QUORUM),
                     null, resolver(), QuorumFixtures.qualified(), QuorumFixtures.noGuard(),
                     AdjudicationUnit.CalibrationGate.NONE)));
+            var rationale = Generators.letterStrings(10, 40).next();
+            var oldBallots = List.of(oldBallot("quorum-a", DecisionVote.Outcome.SUBMITTED, rationale),
+                    oldBallot("quorum-b", DecisionVote.Outcome.SUBMITTED, rationale));
+            var fromOldOnly = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder()
+                    .questionId(QuorumFixtures.QUESTION).part(part).score(90).revision(2)
+                    .listedRoles(List.of("quorum-a", "quorum-b")).ballots(oldBallots).build()), null);
+            var controlAtOwnRevision = QuorumRule.decide(List.of(QuorumRule.QuestionVote.builder()
+                    .questionId(QuorumFixtures.QUESTION).part(part).score(90).revision(1)
+                    .listedRoles(List.of("quorum-a", "quorum-b")).ballots(oldBallots).build()), null);
 
             assertAll("A new revision gets new tasks and leaves the old votes out",
                     () -> assertEquals(2, revisionLines.revision(), "none fits prepares revision two"),
@@ -158,11 +169,21 @@ class AdjudicationUnitTest {
                             "every new task names revision two"),
                     () -> assertEquals(1, firstRevision.tasks().getFirst().revision(),
                             "the old task named revision one"),
-                    () -> assertTrue(secondRevision.tasks().stream().noneMatch(task -> task.revision() == 1),
-                            "no old-revision task plan is reused"),
-                    () -> assertTrue(secondRevision.tasks().stream()
-                                    .allMatch(task -> task.questionIds().equals(List.of(QuorumFixtures.QUESTION))),
-                            "every new task covers the set's question"));
+                    () -> assertInstanceOf(QuorumRule.Escalated.class, fromOldOnly,
+                            "old-revision ballots do not decide revision two"),
+                    () -> assertEquals(QuorumRule.ROLE_UNAVAILABLE,
+                            assertInstanceOf(QuorumRule.Escalated.class, fromOldOnly,
+                                    "old-revision ballots count as missing").reason(),
+                            "the old votes are not counted"),
+                    () -> assertInstanceOf(QuorumRule.Decided.class, controlAtOwnRevision,
+                            "the same ballots decide their own revision"));
+        }
+
+        private static QuorumRule.Ballot oldBallot(String role, DecisionVote.Outcome outcome, String rationale) {
+            return QuorumRule.Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
+                    .queueTaskId("qt-%016x".formatted(Generators.longs(0, 0xFFFFFFFFFFFFFFFL).next()))
+                    .taskOutcome(outcome).revision(1).choice(new QuorumRule.Option("alpha")).confidence(95)
+                    .rationale(rationale).build();
         }
     }
 

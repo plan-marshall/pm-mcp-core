@@ -117,6 +117,9 @@ class BlindVoteInputTest {
         var facts = BlindVoteInput.facts(List.of(part), collidingState);
         var leakyState = ToonObject.builder().add("recommendation", new ToonString("alpha")).build();
         var leakyFacts = BlindVoteInput.facts(List.of(part), leakyState);
+        var nestedLeak = ToonObject.builder().add("evidence",
+                ToonObject.builder().add("rationale", new ToonString("hidden")).build()).build();
+        var nestedFacts = BlindVoteInput.facts(List.of(part), nestedLeak);
 
         assertAll("Malformed blind facts are refused",
                 () -> assertThrows(IllegalArgumentException.class,
@@ -125,6 +128,8 @@ class BlindVoteInputTest {
                 () -> assertThrows(IllegalArgumentException.class, facts::toToon,
                         "the questions owned by the vote facts cannot be overwritten"),
                 () -> assertThrows(IllegalArgumentException.class, leakyFacts::toToon,
-                        "a recommendation in state facts is refused"));
+                        "a recommendation in state facts is refused"),
+                () -> assertThrows(IllegalArgumentException.class, nestedFacts::toToon,
+                        "a nested withheld field is refused"));
     }
 }

@@ -128,7 +128,7 @@ class AdjudicationRecordTest {
 
     private static Ballot ballot(String role, String option, int confidence) {
         return Ballot.builder().role(role).asker(false).harness("opencode").model("model-" + role)
-                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED)
+                .queueTaskId(nextTaskId()).taskOutcome(DecisionVote.Outcome.SUBMITTED).revision(1)
                 .choice(new QuorumRule.Option(option)).confidence(confidence).rationale(RATIONALE)
                 .build();
     }
@@ -142,7 +142,8 @@ class AdjudicationRecordTest {
 
     private static QuorumRule.QuestionVote vote(String questionId, DecisionPart part, String option, int first,
             int second) {
-        return QuorumRule.QuestionVote.builder().questionId(questionId).part(part).score(90).listedRoles(ROLES)
+        return QuorumRule.QuestionVote.builder().questionId(questionId).part(part).score(90).revision(1)
+                .listedRoles(ROLES)
                 .ballots(List.of(ballot("quorum-a", option, first), ballot("quorum-b", option, second))).build();
     }
 
@@ -486,7 +487,7 @@ class AdjudicationRecordTest {
             var outcome = QuorumRule.decide(List.of(
                     vote(QuorumFixtures.QUESTION, first, "alpha", 95, 96),
                     QuorumRule.QuestionVote.builder().questionId(QuorumFixtures.SECOND_QUESTION).part(second)
-                            .score(90).listedRoles(ROLES)
+                            .score(90).revision(1).listedRoles(ROLES)
                             .ballots(List.of(ballot("quorum-a", "alpha", 95),
                                     ballot("quorum-b", "beta", 95))).build()), null);
             var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)

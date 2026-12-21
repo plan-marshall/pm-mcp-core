@@ -207,6 +207,7 @@ public class QuorumRule {
      * @param model       the model of a vote task; {@code null} for the asking role
      * @param queueTaskId the vote task, {@code qt-} and 16 hex digits; {@code null} for the asking role
      * @param taskOutcome the task outcome; {@code null} for the asking role
+     * @param revision    the revision of the vote task, from 1
      * @param choice      the chosen option, set or value; {@code null} when the vote carries no valid answer
      * @param confidence  the confidence, 0 to 100; {@code null} when the vote carries none
      * @param rationale   the voter's rationale; {@code null} when it gave none
@@ -214,13 +215,13 @@ public class QuorumRule {
      */
     @Builder
     public record Ballot(String role, boolean asker, @Nullable String harness, @Nullable String model,
-    @Nullable String queueTaskId, DecisionVote.@Nullable Outcome taskOutcome, @Nullable Choice choice,
+    @Nullable String queueTaskId, DecisionVote.@Nullable Outcome taskOutcome, int revision, @Nullable Choice choice,
     @Nullable Integer confidence, @Nullable String rationale) {
 
         /**
          * @throws NullPointerException     if the role is {@code null}
-         * @throws IllegalArgumentException if a value breaks its form, the confidence its bounds, or the asker and task
-         *                                  fields disagree
+         * @throws IllegalArgumentException if a value breaks its form, the confidence its bounds, the revision its
+         *                                  bound, or the asker and task fields disagree
          */
         public Ballot {
             Objects.requireNonNull(role, "role");
@@ -229,6 +230,9 @@ public class QuorumRule {
             }
             if (queueTaskId != null && !QUEUE_TASK_ID.matcher(queueTaskId).matches()) {
                 throw new IllegalArgumentException("Not a queue task id: " + queueTaskId);
+            }
+            if (revision < 1) {
+                throw new IllegalArgumentException("A vote task revision counts from 1: " + revision);
             }
             if (confidence != null && (confidence < 0 || confidence > 100)) {
                 throw new IllegalArgumentException("A confidence lies between 0 and 100: " + confidence);
@@ -261,23 +265,27 @@ public class QuorumRule {
      * @param questionId   the question id
      * @param part         the part of the decision
      * @param score        the declared score
+     * @param revision     the revision of the adjudication, from 1
      * @param listedRoles  the declaration's listed roles, in declared order
      * @param ballots      the ballots of the vote tasks, one per role that ended with an outcome when known; the asking
      *                     role's ballot is derived from the part's recommendation and not supplied here
      * @since 0.1
      */
     @Builder
-    public record QuestionVote(String questionId, DecisionPart part, int score, List<String> listedRoles,
+    public record QuestionVote(String questionId, DecisionPart part, int score, int revision, List<String> listedRoles,
     List<Ballot> ballots) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the roles or score lie outside the compiled bounds, a role repeats, or a
-         *                                  ballot names a role twice
+         * @throws IllegalArgumentException if the roles, score or revision lie outside the compiled bounds, a role
+         *                                  repeats, or a ballot names a role twice
          */
         public QuestionVote {
             Objects.requireNonNull(questionId, "questionId");
             Objects.requireNonNull(part, "part");
+            if (revision < 1) {
+                throw new IllegalArgumentException("A revision counts from 1: " + revision);
+            }
             listedRoles = List.copyOf(Objects.requireNonNull(listedRoles, "listedRoles"));
             if (listedRoles.isEmpty() || listedRoles.size() > DeclarationBounds.MAX_QUORUM_ROLES) {
                 throw new IllegalArgumentException("A quorum lists one to three roles: " + listedRoles);
@@ -430,8 +438,8 @@ public class QuorumRule {
         var ordered = new ArrayList<Ballot>(question.listedRoles().size());
         var missing = new ArrayList<String>();
         for (var role : question.listedRoles()) {
-            var ballot = role.equals(askingRole) ? askerBallot(question.part(), role) : byRole.get(role);
-            if (!counts(ballot)) {
+            var ballot = role.equals(askingRole) ? askerBallot(question.part(), role, question.revision()) : byRole.get(role);
+            if (!counts(ballot, question.revision())) {
                 missing.add(role);
             }
             if (ballot != null) {
@@ -445,11 +453,12 @@ public class QuorumRule {
         return compare(question, ordered);
     }
 
-    private static boolean counts(@Nullable Ballot ballot) {
+    private static boolean counts(@Nullable Ballot ballot, int revision) {
         if (ballot == null || ballot.choice() == null || ballot.confidence() == null) {
             return false;
         }
-        return ballot.asker() || ballot.taskOutcome() == DecisionVote.Outcome.SUBMITTED;
+        return ballot.asker() || (ballot.revision() == revision
+                && ballot.taskOutcome() == DecisionVote.Outcome.SUBMITTED);
     }
 
     private static Evaluated compare(QuestionVote question, List<Ballot> ordered) {
@@ -471,17 +480,17 @@ public class QuorumRule {
         return new Evaluated(question.questionId(), List.copyOf(ordered), first, null, null);
     }
 
-    private static Ballot askerBallot(DecisionPart part, String role) {
+    private static Ballot askerBallot(DecisionPart part, String role, int revision) {
         var recommendation = part.recommendation();
         if (recommendation == null) {
-            return Ballot.builder().role(role).asker(true).choice(null).confidence(0).build();
+            return Ballot.builder().role(role).asker(true).revision(revision).choice(null).confidence(0).build();
         }
         Choice choice = switch (part.answerType()) {
             case ONE -> new Option(recommendation.branchKey());
             case SEVERAL -> new Options(List.of(recommendation.branchKey()));
             case VALUE -> new Option(recommendation.branchKey());
         };
-        return Ballot.builder().role(role).asker(true).choice(choice)
+        return Ballot.builder().role(role).asker(true).revision(revision).choice(choice)
                 .confidence(recommendation.confidence()).rationale(recommendation.rationale()).build();
     }
 }
