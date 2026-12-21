@@ -514,6 +514,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 13
 
+|`kit-selection-data`
+|The data of the kit's selection: `ecosystems` in `machine-config.json` with its codec, and `kit` in `local-config.json` with its closed schema and typed `ProjectKit` reader; the default whitelist of a project without `kit` is cut at the verify-first because the detected ecosystems and technologies have no typed source yet
+|`done`
+|nothing
+|Milestone 13
+
 |===
 
 [#how]

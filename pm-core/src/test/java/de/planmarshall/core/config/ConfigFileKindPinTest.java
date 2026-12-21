@@ -94,6 +94,9 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: adds the {@code kit-item}
  * topic result in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc} and PLAN-KIT-04 deliverable 3.</li>
+ * <li>{@code de/planmarshall/core/config/local-config.schema.json}: adds the {@code kit} whitelist in place under
+ * {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc} and PLAN-KIT-05 deliverable 2.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -126,7 +129,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/consents.schema.json",
                 p("44de7f7f2f1f0275a02d105b01851b6208ab746da48ff8ae97eab9989ed43222"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
-                p("81cf413bb4858696685c10f5bfa5dc18ba531701e0fef62a2b75b989ad3b1821"));
+                a("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
+                        "c69c2a50106aa1e55e0fc27016514b1f6313af4d2e870b6923ec0bca8b520610"));
         pins.put("de/planmarshall/core/config/model-catalogue.schema.json",
                 p("f1e9f8bec2b0c1d0143f1342baca89fac784f9acc09b5ed7b5f1495b9227c041"));
         pins.put("de/planmarshall/core/config/role-assignments.schema.json",

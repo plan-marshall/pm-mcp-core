@@ -1,0 +1,62 @@
+= ADR runtime-config/012: The Machine Ecosystems Are a Normalised Set Holding General
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+Store Schemas § Machine Configuration Store names the machine's ecosystems (`ecosystems`) beside its languages and
+transcription value, always holding `general` (Store Schemas § Kit Registry: "`general` is always present"). The
+closed schema `machine-config.schema.json` did not carry the member, and the codec had no field for it, so a write of
+the onboarding's `ecosystems` aspect would have been refused by the schema or dropped by a codec that rewrote the
+document from its own model (`PM-WATCH-STORE-68`). The ecosystems are `id-kit-label` values, the kit label grammar
+`^[a-z][a-z0-9-]{1,31}$` of Identifiers § The Label Vocabulary.
+
+== Decision
+
+* `machine-config.schema.json` gains the optional member `ecosystems`: an array of strings in the kit label grammar,
+  unique, holding at least one entry, `contains` `const: "general"`, with the schema default `["general"]`. The
+  document's closedness (`additionalProperties: false`) and its `format_version` 1 stay in place (R13): nothing is
+  released, so the change replaces version 1 and no reader of an older shape exists.
+* `MachineConfigurationCodec` carries the member as a `Set<String>` on its `Document` and owns it beside the provider
+  defaults, documents mode, cleanup durations, plan defaults and transcription value: the read accepts an absent
+  member, an empty array or an array without `general`, and answers the set with `general` present; the write stores
+  the normalised set with `general` present, an empty set becoming `["general"]` and a set omitting `general` gaining
+  it. Another member's write copies `ecosystems` through normalised, so the stored document always satisfies the
+  schema's `general` clause.
+* A value that is not an array, an entry that is not a string of the ecosystem-id grammar, and a repeated entry each
+  refuse as `StoreRefusal.Outcome.UNREADABLE` naming the member and the rule; `general` is inserted only after those
+  checks, never masking an invalid document.
+* `MachineConfigurationCodec.GENERAL_ECOSYSTEM` and `ECOSYSTEM_ID_PATTERN` are the one spelling of the general value
+  and the grammar; `MachineConfigurationSchemaParityTest` pins the schema's item pattern, `contains` clause, default
+  and unique flag to them and to a written document.
+
+== Alternatives Considered
+
+* *Make `ecosystems` required in the schema*: not taken. Store Schemas says a file without the member is valid and
+  reads as `general`; requiring it would refuse every document written before the member existed, under an
+  unchanged format version.
+* *Refuse an array that omits `general`*: not taken. The consumer-visible value is the same set; normalising an
+  empty array and an array without `general` to the set holding `general` keeps one value in every read path and
+  still writes only schema-valid documents.
+* *Close the member to the six compiled names*: not taken. The specification states the id grammar, and an operator's
+  added ecosystem is a label of that grammar; the closed set is the release vocabulary's concern, not the store's.
+
+== Consequences
+
+* `MachineConfigurationCodecTest` covers the round trip, the absent member, the empty array, a write omitting
+  `general`, the empty/absent consumer equality, and the three refusals; the existing codec tests pass unchanged.
+* `MachineConfigurationSchemaParityTest` pins the schema's shape and the codec's document; the schema digest in
+  `ConfigFileKindPinTest` names this ADR.
+* The onboarding's write of `ecosystems` and the ecosystem filter of the kit selection stay owed outside this
+  repository; `doc/implementation-watch/store-schemas.adoc` records the implemented half of `PM-WATCH-STORE-68`.
+
+== Source
+
+The pull request of PLAN-KIT-05 (`.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-05-kit-selection-data.md`);
+Store Schemas § Machine Configuration Store, § Kit Registry; `PM-WATCH-STORE-68`.
