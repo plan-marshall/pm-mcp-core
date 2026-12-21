@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-05 (kit-selection-data) is SHIPPED as #1137 (D1 and D2; D3 cut and unbuilt). No plan is live or staged in this epic. Waiting on the operator: (1) the shipped-id grammar major of KIT-05 (spec cell identifiers/02:195 vs ProjectKit.ITEM_ID_PATTERN), needed before D3 is re-staged; (2) KIT-02's majors M-A, M-B, M-C; (3) the second decompose (machine registry stores, intake driver, levels engine, per-task selection, technology evidence, D3). Owed cleanup: the dropped 288- and 291-file pre-commit rewrites. Ledger commits from f10b241e3 onward are being landed.
+**Resume anchor**: PLAN-KIT-05 (kit-selection-data) is SHIPPED as #1137 (D1 and D2; D3 cut and unbuilt). No plan is live or staged in this epic. Operator decided 2026-12-21: a shipped skill's plain name is its id (option b), so the merged code stands and the spec wording needs correcting in the second decompose, ahead of D3. Still waiting on the operator: KIT-02's majors M-A, M-B, M-C; the second decompose (machine registry stores, intake driver, levels engine, per-task selection, technology evidence, the spec-wording correction, D3). Owed cleanup: the dropped 288- and 291-file pre-commit rewrites. The ledger was landed as #1145; this decision commit is not yet landed.
 **Phase**: orchestrating
 **Archived**: 5 rows in queue/archive/, 5 files in plans/archive/ and 3 charters in workstreams/archive/
 **Queue** (staged, in order):

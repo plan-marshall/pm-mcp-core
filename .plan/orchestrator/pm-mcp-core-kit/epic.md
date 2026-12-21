@@ -83,6 +83,13 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
   Follow-up named, not staged: a second `decompose` of this epic after PLAN-KIT-01 has landed, because the registry's shape settles
   PLAN-KIT-05 deliverable 3 (shipped items and labels). Until then PLAN-KIT-05 keeps its licence to split deliverable 3 out.
+- 2026-12-21 (analyze of PLAN-KIT-05, decided by the operator, option (b) of two) — The id of a shipped skill is its plain name; `shipped:<domain>/<name>`
+  is a display form only. The kit item id grammar `^[a-z][a-z0-9-]{1,47}$` (`identifiers/02-registry-stores-to-web.adoc:195`) stays, and the merged
+  `ProjectKit.ITEM_ID_PATTERN` and the `kit` schema patterns need no widening. Alternative not taken: widen the grammar to admit the `shipped:`
+  form in `ProjectKit`, the schema and the fixtures. Consequence, named and not staged: the spec cell (and the wording in `kits/04` and
+  `store-schemas/08` that puts shipped ids in the whitelist) must be corrected, and the plain names of shipped skills must not collide with an
+  extension skill name on the same axis (a collision rule belongs to the registry the second `decompose` builds). The correction travels in the
+  second `decompose`, ahead of PLAN-KIT-05 deliverable 3.
 
 ## Open Defects
 
@@ -99,8 +106,9 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2026-12-21, PLAN-KIT-05 landing incomplete: inbox message `rb-kit-05-kit-selection-data-001` carries `total_tokens=unknown` and
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Same lane-side collector gap as
   KIT-01 to KIT-04.
-- 2026-12-21, PLAN-KIT-05 layer-1/3 major (`landings/PLAN-KIT-05.md`, L1-1 / L3-1), reported to the operator at the analyze; nothing staged
-  without the operator's word. `identifiers/02-registry-stores-to-web.adoc:195` fixes the kit item id as `^[a-z][a-z0-9-]{1,47}$` and names a
+- 2026-12-21, PLAN-KIT-05 layer-1/3 major (`landings/PLAN-KIT-05.md`, L1-1 / L3-1), reported to the operator at the analyze; DECIDED the same
+  day (option (b), see `## Decisions`): a shipped skill's plain name is its id, so the merged code stands and only the spec wording needs
+  correcting, in the second `decompose`; nothing staged yet. The original finding follows. `identifiers/02-registry-stores-to-web.adoc:195` fixes the kit item id as `^[a-z][a-z0-9-]{1,47}$` and names a
   shipped skill `shipped:<domain>/<name>` in the same cell, which cannot match. `ProjectKit.ITEM_ID_PATTERN` (`:52`) and the three `kit` schema
   patterns (`local-config.schema.json:61-94`) follow the pattern, so a project cannot hold, switch off or replace a shipped skill as the
   specification words it. Needs a specification decision before D3 is re-staged: widen the grammar to the `shipped:` form, or make the plain
