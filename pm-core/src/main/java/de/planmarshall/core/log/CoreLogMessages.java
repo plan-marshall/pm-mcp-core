@@ -83,6 +83,19 @@ public final class CoreLogMessages {
                 .template("Incomplete staged write of the enrolment of project '%s' discarded, "
                         + "the enrolment is as it was before the write: %s")
                 .build();
+
+        /**
+         * Logged when an action registered through {@code ScopeTransaction.afterCommit(Runnable)} throws an
+         * {@link java.io.UncheckedIOException}; names the committed transaction and the failure. The committed data
+         * stays in place, the later after-commit actions still run, and the caller reconciles against the stores.
+         * <p>
+         * The component is {@code ScopeTransaction}.
+         */
+        public static final LogRecord AFTER_COMMIT_ACTION_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(103)
+                .template("After-commit action of transaction '%s' failed after the commit: %s")
+                .build();
     }
 
     /** ERROR level messages. */

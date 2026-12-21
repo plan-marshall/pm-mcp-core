@@ -11,7 +11,6 @@ link:../../Specification.adoc[Specification] » link:../model-work.adoc[Model Wo
 [#ask-or-quorum]
 == Recommendation Score & Decisions: Ask or Quorum
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-18[PM-WF-18: Question Recommendation Score & Decision Quorum], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-12[PM-WF-12: Question Records vs Operator Overrides], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-20[PM-WF-20: Waiting for the Operator], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6: Role Qualification], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-6[PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)]_
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-45[PM-WATCH-DISP-45]_
 
 Every question carries a recommendation and a score that says how sure the asker is of it. The adjudication unit declares, per decision kind, who decides a question of that kind: `ask` (the operator, in an operator wait) or `quorum(<role>, ..., <score>)` (the listed roles, answering blind, decide only when all of them choose the same option with at least the score). The server adjudicates every question set by these declarations before it is delivered; whether a quorum runs is said only by the declarations, never by an operator key. Question records, decisions, and their delivery to the operator are specified in xref:06-envelopes-questions-deadlines.adoc#question-records[Question Records & Decisions]; this part specifies the score, the decision kinds, the declarations, the adjudication, its record, and the calibration of every quorum. A quorum exists for model diversity: its roles run on different models, so an automatic decision rests on judgments that do not share one model's blind spots. A listed role is a worker of a harness; a role that answers without a worker, with a probability per option, is deferred (link:../../../../plan-marshall-documentation/doc/later-improvements.adoc#L-39[L-39]).
 
@@ -68,7 +67,6 @@ A worker chooses the kind that fits the question best.
 
 [#decision-declarations]
 === Decision Declarations: Role Artifacts & the Adjudication Unit
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-67[PM-WATCH-DISP-67]_
 
 Everything that shapes an automatic decision is configuration that can be read, verified, and changed without a code change, and none of it is an operator key: the *effective configurations* of the listed roles (harness, model, effort, skills; xref:01-roles-and-configuration.adoc#roles[Roles as Configuration Artifacts]) and the *declarations* of the adjudication unit `adjudicate-decisions.pmwf` in force, the project's own unit in `.marshall/config/` (git-tracked, reviewed like code, link:../workflow-dsl/02-units-jobs-decisions.adoc#unit-declarations[Workflow DSL Specification, Unit Declarations]) where the project holds one, else the machine's, else the default unit (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Workflow DSL Specification, Project-Owned Workflow Units]).
 
@@ -143,7 +141,6 @@ A question set is decided automatically only when every question of the set is d
 
 [#blind-input]
 === Blind Input
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-45[PM-WATCH-DISP-45], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-52[PM-WATCH-DISP-52]_
 
 A vote task's entity carries in its `facts`:
 
@@ -154,7 +151,6 @@ It never carries the `recommendation` of a question (its option, confidence, and
 
 [#decision-rule]
 === Decision Rule
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-45[PM-WATCH-DISP-45]_
 
 For each question of the set, the votes are those of its declaration's listed roles: the asking role's recommended option with its recommendation confidence where it is listed, and the answer of every other listed role whose task ended `submitted` with a valid answer. A question is *decided* on a choice when every listed role voted for the same choice (the same option, the same set of options, or the same value), each with a confidence of at least the declared score.
 

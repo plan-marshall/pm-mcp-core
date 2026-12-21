@@ -115,6 +115,21 @@ class DeclarationBoundsTest {
         }
 
         @Test
+        @DisplayName("a quorum at the edges of the role count and score bounds passes")
+        void quorumBoundsAtTheirEdges() {
+            var oneRoleAtLowestScore = new Mutation("a quorum of one role at score 50", ADJUDICATION_FILE,
+                    "quorum(architect, reviewer, 75)", "quorum(architect, 50)").applied();
+            var threeRolesAtHighestScore = new Mutation("a quorum of three roles at score 100", ADJUDICATION_FILE,
+                    "quorum(architect, reviewer, 75)", "quorum(architect, reviewer, auditor, 100)").applied();
+
+            assertAll("The edges of the quorum bounds pass",
+                    () -> assertEquals(List.of(), check(ADJUDICATION_FILE, oneRoleAtLowestScore),
+                            "one role at score 50 should pass the bounds"),
+                    () -> assertEquals(List.of(), check(ADJUDICATION_FILE, threeRolesAtHighestScore),
+                            "three roles at score 100 should pass the bounds"));
+        }
+
+        @Test
         @DisplayName("the finalize unit may lower, raise or remove a cap within the compiled bounds")
         void finalizeCapTableProjectVariantsPass() {
             var lowered = SHIPPED_CAPS.replace("evidence_level-reasoned-major", "evidence_level-reasoned-minor")
@@ -678,6 +693,7 @@ class DeclarationBoundsTest {
                         "declare attempts", "no declaration schema"),
                 quorum("a quorum of four roles", "quorum(architect, reviewer, auditor, tester, 75)"),
                 quorum("a quorum that lists a role twice", "quorum(architect, architect, 75)"),
+                quorum("a quorum that lists a role name outside its grammar", "quorum(architect, reviewer_two, 75)"),
                 quorum("a quorum score of 49", "quorum(architect, reviewer, 49)"),
                 quorum("a quorum score of 101", "quorum(architect, reviewer, 101)"),
                 new BoundCase(new Mutation("a decide line outside the adjudication unit", REPLAN_FILE,
@@ -699,7 +715,10 @@ class DeclarationBoundsTest {
                                 "decide interpretation -> ask", "decide sideways -> ask"), RefusalRule.STRUCTURE,
                         "decide sideways"),
                 new ParserCase(new Mutation("a quorum of no role", ADJUDICATION_FILE,
-                        "quorum(architect, reviewer, 75)", "quorum(75)"), RefusalRule.STRUCTURE, "quorum(75)"));
+                        "quorum(architect, reviewer, 75)", "quorum(75)"), RefusalRule.STRUCTURE, "quorum(75)"),
+                new ParserCase(new Mutation("the dropped form shadow", ADJUDICATION_FILE,
+                                "decide interpretation -> ask", "decide interpretation -> shadow"), RefusalRule.STRUCTURE,
+                        "decide interpretation -> shadow"));
     }
 
     private static BoundCase bound(String description, String file, String find, String replace, String name,

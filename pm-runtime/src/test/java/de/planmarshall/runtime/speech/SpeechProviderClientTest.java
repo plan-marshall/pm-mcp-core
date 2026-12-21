@@ -30,6 +30,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -241,7 +242,7 @@ class SpeechProviderClientTest {
     @DisplayName("a provider that stalls the body ends provider_timeout within the total deadline")
     void stalledBodyTimesOut() {
         var provider = word();
-        routing.on("POST", SpeechProviderClient.PATH, new mockwebserver3.MockResponse.Builder()
+        routing.on("POST", SpeechProviderClient.PATH, new MockResponse.Builder()
                 .code(200).addHeader("Content-Type", "application/json")
                 .body("{\"text\":\"late\"}").bodyDelay(5, TimeUnit.SECONDS).build());
         var deadlineClient = new SpeechProviderClient(Duration.ofMillis(300));

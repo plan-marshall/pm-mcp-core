@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -51,7 +52,7 @@ class EndedWorkTest {
     private static final Instant T0 = Instant.parse("2026-10-29T08:00:00Z");
 
     private static String newPlanId() {
-        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static List<String> newPlanIds(int count) {
@@ -63,7 +64,7 @@ class EndedWorkTest {
     }
 
     private static String newEpicId() {
-        return "epic-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+        return "epic-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
     private static EndedWork.PlanEnd plan(String id, String outcome, Instant endedAt) {
@@ -170,7 +171,7 @@ class EndedWorkTest {
                 () -> assertEquals(List.of(fourthId, thirdId), first.entries().stream()
                         .map(EndedWork.Item::id).toList(), "the first page is newest first"),
                 () -> assertEquals(List.of(secondId, firstId), second.entries().stream()
-                        .map(EndedWork.Item::id).toList(),
+                                .map(EndedWork.Item::id).toList(),
                         "the second page returns the remaining ended plans"));
     }
 
@@ -258,7 +259,7 @@ class EndedWorkTest {
     @DisplayName("an invalid epic directory name is wrapped as a read failure")
     void invalidEpicDirectoryNameIsWrapped(@TempDir Path base) throws Exception {
         var projectId = "project-" + WorkflowGenerators.identifiers(4, 12).next()
-                .toLowerCase(java.util.Locale.ROOT);
+                .toLowerCase(Locale.ROOT);
         var store = new ProjectStore(base, projectId);
         Files.createDirectories(store.directory(ProjectStore.Directory.EPICS).resolve("bad name"));
 

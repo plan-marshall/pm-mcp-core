@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
@@ -290,6 +291,16 @@ public final class DeclarationBounds {
                     .bound(QUORUM_BOUND)
                     .message("the quorum lists a role twice: " + roles)
                     .build());
+        }
+        for (var role : roles) {
+            if (!RoleName.matches(role)) {
+                findings.add(Finding.builder()
+                        .name(name)
+                        .location(location)
+                        .bound(QUORUM_BOUND)
+                        .message("the quorum lists '%s', which is not a role name".formatted(role))
+                        .build());
+            }
         }
         if (quorum.score() < MIN_QUORUM_SCORE || quorum.score() > MAX_QUORUM_SCORE) {
             findings.add(Finding.builder()

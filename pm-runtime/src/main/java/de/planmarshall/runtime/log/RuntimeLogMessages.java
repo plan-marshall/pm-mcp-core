@@ -1469,6 +1469,19 @@ public final class RuntimeLogMessages {
                 .identifier(167)
                 .template("The plan.hold_released report of scope '%s' could not be handed over: %s")
                 .build();
+
+        /**
+         * Logged when handing a {@code decision.closed_elsewhere} report of an accepted answer to the report sink
+         * failed, with the question id and the failure; one failure does not stop the reports of the answer's other
+         * questions, and the closing itself is already committed in the stores.
+         * <p>
+         * The component is {@code DecisionAnswerEndpoint}.
+         */
+        public static final LogRecord DECISION_CLOSING_REPORT_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(168)
+                .template("The decision.closed_elsewhere report of question '%s' could not be handed over: %s")
+                .build();
     }
 
     /** ERROR level messages. */

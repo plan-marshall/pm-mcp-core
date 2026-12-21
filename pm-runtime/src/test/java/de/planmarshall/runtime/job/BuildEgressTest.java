@@ -272,8 +272,8 @@ class BuildEgressTest {
     void pointingFlagsBeforeSeparator() throws Exception {
         var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
-        }, false, _ -> {
-        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+             }, false, _ -> {
+             }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             var argv = egress.toolArguments(List.of("/usr/bin/npm", "--", "test"), "npm:test");
 
             var separator = argv.indexOf("--");
@@ -293,8 +293,8 @@ class BuildEgressTest {
     void failureEnvelopeEmptyWithoutRefusal() throws Exception {
         var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), _ -> {
-        }, false, _ -> {
-        }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+             }, false, _ -> {
+             }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             assertTrue(egress.failureEnvelope().isEmpty(), "no refusal yields no failure envelope");
         }
     }
@@ -305,8 +305,8 @@ class BuildEgressTest {
         var jobId = RuntimeGenerators.jobIds(JobId.Kind.BUILD).next();
         var audit = new CopyOnWriteArrayList<AuditEvent>();
         try (var egress = BuildEgress.start(jobId, enrolment(List.of("allowed.example:443"), null), audit::add,
-                false, _ -> {
-                }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
+                     false, _ -> {
+                     }, null, new BuildEgress.Seams(publicResolver(), connector()))) {
             for (var index = 0; index < 65; index++) {
                 assertEquals(403, status(egress, "denied-" + index + ".example:443"),
                         "a denied destination is forbidden");
@@ -322,7 +322,7 @@ class BuildEgressTest {
         var admitted = new CopyOnWriteArrayList<String>();
         var audit = new CopyOnWriteArrayList<AuditEvent>();
         try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
-                new BuildEgress.Seams(publicResolver(), connector()))) {
+                     new BuildEgress.Seams(publicResolver(), connector()))) {
             var all = endpoints(65);
             var recorded = all.subList(0, 64);
             for (var destination : recorded) {
@@ -368,7 +368,7 @@ class BuildEgressTest {
         }).anyTimes();
         replay(connector);
         try (var egress = BuildEgress.start(jobId, enrolment(List.of(), null), audit::add, true, admitted::add, null,
-                new BuildEgress.Seams(publicResolver(), connector))) {
+                     new BuildEgress.Seams(publicResolver(), connector))) {
             var all = endpoints(65);
             var setup = all.subList(0, 63);
             for (var destination : setup) {

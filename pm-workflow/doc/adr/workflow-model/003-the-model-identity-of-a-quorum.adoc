@@ -44,7 +44,7 @@ non-`read_only` one as `quorum_invalid`, and refuses the first pair of one decla
   limits and still be one model; the identity is the weights, not the configuration.
 * *Build it in `decision-quorum-and-calibration`.* Rejected as a sequencing choice: that package is not emitted, and the
   composition of this plan's Done When needs the check. The package reuses `ModelIdentity` instead of building a second
-  comparison, and this plan does not delete `PM-WATCH-DISP-67`, which that package's Done When lists.
+  comparison, and this plan did not delete `PM-WATCH-DISP-67`, which that package's Done When listed.
 
 == Consequences
 
@@ -52,7 +52,7 @@ non-`read_only` one as `quorum_invalid`, and refuses the first pair of one decla
   reports it like every other refusal.
 * The comparison errs towards refusal: `qwen3:32b` and `qwen3:8b` are one model, and a role that names no weights
   identity is compared by its identifier stem, never accepted on the identifier's prefix.
-* `PM-WATCH-DISP-67` stays open for the quorum package; its table test and matched control live in
+* `PM-WATCH-DISP-67` was closed by `PLAN-CL-37`; its table test and matched control live in
   `CompositionChecksTest` beside the composition-level cases.
 
 == Source

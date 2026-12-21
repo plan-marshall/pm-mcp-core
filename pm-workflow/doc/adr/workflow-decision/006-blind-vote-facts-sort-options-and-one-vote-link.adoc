@@ -1,0 +1,53 @@
+= ADR 006: Blind Vote Facts Sort Options and Offer One Vote Link
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-20
+
+== Context
+
+A vote task runs blind (Model Work § Blind Input; `PM-WATCH-DISP-45`, `PM-WATCH-DISP-52`): the voter receives the
+questions with their identity, text, decision kind, answer type and options sorted by `branch_key`, and the facts of
+the asking state with its evidence, composed as for the asking task. It must never carry the question's recommendation
+(option, confidence or rationale), another role's vote or the declaration's score. An asker lists its recommended
+option first in the recorded envelope, so serving the recorded order would leak the recommendation. The entity offers
+one closing link `submit:vote` (relation `submit`, answer schema `vote-answer`), no `ask` and no `consult`; an implicit
+`infeasible` link ends the task without a vote. A vote naming an option the question lacks, a confidence outside 0 to
+100, a value outside the part's value schema, an unknown or missing item or a second vote of the same task is refused
+with its reason.
+
+== Decision
+
+`BlindVoteInput` builds `Facts` from the parts and the asking state's facts: the question fields are the named blind
+fields only, options are sorted by `branch_key` in the compact constructor, and `Facts.toToon` serialises the whole
+document as canonical TOON. `VoteTask` builds the entity key `vote-<question_set>-<role>`, offers exactly one
+`Link("submit:vote", "submit")`, and validates a submission against the task's parts: `invalid_link_args` for an
+unknown or missing or repeated question, an unknown option, a confidence outside 0 to 100, a value outside the schema
+or a malformed rationale; `already_voted` for a second vote. The one choice conversion turns a validated item into the
+quorum rule's option, set or value. A repeated question in the facts and an asking-state field named `questions` are
+refused.
+
+== Alternatives Considered
+
+Sorting options in the representation layer was rejected: the engine's facts must already be blind, and a test over the
+serialised facts has to prove it. Carrying the recommendation for the asking role was rejected: the asking role votes
+its recommendation without a task (`AdjudicationUnit` excludes it), so no vote-task facts need it. Accepting a second
+vote as an overwrite was rejected: the task's one valid submit closes the task, and the protocol refuses later calls.
+
+== Consequences
+
+`BlindVoteInputTest` proves that a recommended option listed first reaches the voter sorted while the recorded
+envelope keeps its order, that the whole serialised facts carry none of the withheld values, and that malformed facts
+are refused. `VoteTaskTest` proves the entity key and the one link, the accepted options, sets and values, and each
+refused vote with its reason.
+
+== Source
+
+`PLAN-CL-37` deliverable 3; `doc/specification/model-work/10-decision-quorum.adoc` § Blind Input;
+`doc/specification/state-catalogue/13-question-adjudication.adoc` § `adjudicate.vote`;
+`doc/specification/hypermedia-format/02-link-grammar.adoc` § `vote-answer`.

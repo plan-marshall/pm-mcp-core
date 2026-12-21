@@ -1369,6 +1369,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (the task record and the kit selection per task); `pm-workflow` (`EnvelopeAllocator.summary`)
 |none
 
+|Copy the envelope's `revisits` member into `QuestionRecord.Decision.revisits`
+|PLAN-CL-37 deliverable 6 (PLAN-CL-34 landing L3 major)
+|`DecisionEnvelopeReader` reads the envelope's `revisits` member, but nothing in `src/main` of this repository copies it into `QuestionRecord.Decision.revisits` when a decision is asked; the assembly must set that member on the asked decision because the `answered_differently` correction of `DecisionAnswerEndpoint` needs it.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`decision-engine`
+
+|The withdrawn and cancelled closing reports
+|PLAN-CL-37 deliverable 5 (Standing Constraints C-19)
+|The callers of `QuestionLog.withdraw` and `QuestionLog.cancel` that write the `decision.closed_elsewhere` report with the closing channel `withdrawn` or `cancelled` through `ReportSink`; the answer endpoint writes the `answered` report after the closing transaction committed, and the other two have no production caller at `5e1cef34`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the question routes)
+|`decision-engine`
+
 |The end-to-end scenario matrix of PLAN-CL-72 deliverables 2 and 3
 |PLAN-CL-46 deliverable 6(e) (from landing PLAN-CL-72)
 |The end-to-end scenario matrix (hold after acknowledgement, resume in a new generation, each fallback reason, missing acknowledgement, token budget while holding, restart with a suspended task, hold outside the budget) cannot be built in this repository because `pm-workflow` and `pm-runtime` may not depend on each other and the `tests` jars are the assembly's. The assembly starts the resumed generation from the stored session and its transport calls `TaskProtocol.checkResume`, `TaskProtocol.restartSweep`, `TaskProtocol.resumeUnacknowledged` and `QuestionContinuation.afterBudget`; no production caller of the gate, the sweep, `resumeUnacknowledged` or `afterBudget` exists in this repository.
