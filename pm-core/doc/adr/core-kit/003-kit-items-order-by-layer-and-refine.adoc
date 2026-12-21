@@ -1,0 +1,43 @@
+= 003: Kit items order by layer and a refiner after its target
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The Kits specification orders the task's kit by layer: general practices first, then the ecosystem layer, then the
+technology layer, and a refining item after the item whose `provides` it refines. A specific item names `refines` as
+the `provides` of an item of the layer above.
+
+== Decision
+
+`KitItem.layer()` classifies an item into `KitLayer.GENERAL` (the ecosystem `general` and no technology),
+`ECOSYSTEM` (an ecosystem and no technology) or `TECHNOLOGY` (at least one technology). `KitOrder.order` performs a
+deterministic topological order over these layer constraints and the `refines` links between items in the set: a
+refining item follows the item whose `provides` it refines, and all lower layers precede a higher layer. Duplicate
+ids and cycles of the constraints are refused.
+
+== Alternatives considered
+
+* Sorting only by layer and then by id: rejected, because two items in the same layer can refine one another, and the
+  more specific item must come after its target.
+* Resolving `refines` only at delivery time: rejected, because the order is a pure function of the set of items and
+  the later selection and explanation read the same order.
+
+== Consequences
+
+The order is deterministic by layer and item id for equal precedence; a set of items whose layer and refine
+constraints conflict is refused rather than silently ordered by one of them.
+
+== Source
+
+* Specification: `doc/specification/kits/03-labels-and-match.adoc` (§ General Practices and Reference Material, § The
+  Match Rule).
+* Plan: `PLAN-KIT-06-kit-labels-and-match-engine`, deliverable 4.

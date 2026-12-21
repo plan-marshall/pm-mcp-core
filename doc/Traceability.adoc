@@ -3290,6 +3290,47 @@ link:../pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-norma
 link:../pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc[ADR core-config/016],
 link:../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-68[PM-WATCH-STORE-68]
 
+Implementation (PLAN-KIT-06's share: the plain-name shipped-label rules in `ShippedLabelsCheck` and the pure
+selection engine of `core.kit` — the closed label vocabulary compiled from `KitDeclaration`s plus operator
+technologies and aliases with its typed refusals, the task labels closure and per-axis match rule with the general,
+unlabelled and universal cases, the layer order with a refining item after its target, and the `provides` check over
+an enabled set with `provides_conflict` naming the other holder, replacement for one level and whole-set re-check; the
+plain-name id correction of the specification in the identifier registry, the levels and project-kit
+specifications. The registry stores, technology detection and the per-task selection stay unbuilt for PLAN-KIT-08,
+09, 12 and 13; the real shipped descriptors and the assembly's build test are owed outside to `plan-marshall-mcp`,
+and the cross-repository specification cells to `plan-marshall-documentation`):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitVocabulary.java[KitVocabulary],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitVocabularyRefusal.java[KitVocabularyRefusal],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitTechnology.java[KitTechnology],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/TaskLabels.java[TaskLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ItemLabels.java[ItemLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitItem.java[KitItem],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitAxis.java[KitAxis],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitLayer.java[KitLayer],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/KitOrder.java[KitOrder],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ProvidesCheck.java[ProvidesCheck],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ProvidesConflict.java[ProvidesConflict],
+link:../pm-core/src/main/java/de/planmarshall/core/kit/ProvidesVerdict.java[ProvidesVerdict],
+link:../doc/specification/identifiers/02-registry-stores-to-web.adoc#id-kit-item[Identifier Registry § id-kit-item],
+link:../doc/specification/kits/04-levels-and-selection.adoc#kit-project[Kits § Project],
+link:../doc/specification/store-schemas/08-project-configuration-local.adoc#project-kit[Store Schemas § `kit`]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/KitVocabularyTest.java[KitVocabularyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskLabelsTest.java[TaskLabelsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/ProvidesCheckTest.java[ProvidesCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/kit/KitSpecificationTest.java[KitSpecificationTest]
+
+Documentation: link:../pm-core/doc/developer/core-kit.adoc[Core Kit Developer Guide],
+link:../pm-core/doc/adr/core-kit/001-the-kit-vocabulary-is-compiled-from-declarations-and-operator-technologies.adoc[ADR core-kit/001],
+link:../pm-core/doc/adr/core-kit/002-task-labels-close-parents-and-implied-concerns.adoc[ADR core-kit/002],
+link:../pm-core/doc/adr/core-kit/003-kit-items-order-by-layer-and-refine.adoc[ADR core-kit/003],
+link:../pm-core/doc/adr/core-kit/004-the-provides-check-runs-per-level-with-replacements.adoc[ADR core-kit/004],
+link:../pm-core/doc/adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26],
+link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-29[PM-WATCH-TOOL-29]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]

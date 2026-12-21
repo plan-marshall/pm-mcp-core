@@ -1,0 +1,45 @@
+= 005: Shipped skill plain names follow the item id grammar and are unique
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The operator decided on 2026-12-21 that a shipped skill's id is its plain name and that `shipped:<domain>/<name>` is
+a display form only; the kit item id grammar and the three `kit` schema patterns stay. `ShippedLabelsCheck` keyed
+skills by the full domain URI, so no build rule stopped a shipped skill's short name that fell outside the id grammar
+or that two domains both shipped.
+
+== Decision
+
+`ShippedLabelsCheck` adds two rules over all listed shipped skills: `shipped_name_not_an_id` when a short name is
+outside `^[a-z][a-z0-9-]{1,47}$`, and `shipped_name_duplicate` when one short name occurs in two descriptors. Each
+violation names the descriptor and the skill. The id row of the identifier registry names the plain name as the id
+and the shipped form as display only, states the extension-skill `name_taken` refusal, and the levels and project-kit
+specifications state that `items`, `switched_off` and `replacements` hold plain-name ids. The schema patterns are not
+widened.
+
+== Alternatives considered
+
+* Widening the id grammar or the schema patterns to admit the `shipped:` form: rejected by the operator's decision;
+  the display form stays display only.
+* Warning first and failing from the next release: rejected by the operator's decision; the check fails the build and
+  the assembly renames a violating skill.
+
+== Consequences
+
+The assembly's next build fails if an existing shipped short name violates either rule and the skill is renamed; the
+real shipped descriptors and the fixture-project build test are owed outside to `plan-marshall-mcp`.
+
+== Source
+
+* Specification: `doc/specification/kits/01-items-and-registry.adoc` (§ Labels of the Shipped Skills);
+  `doc/specification/identifiers/02-registry-stores-to-web.adoc` (`id-kit-item`).
+* Plan: `PLAN-KIT-06-kit-labels-and-match-engine`, deliverables 1 and 2.

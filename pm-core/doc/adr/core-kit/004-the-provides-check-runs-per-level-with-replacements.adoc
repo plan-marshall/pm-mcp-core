@@ -1,0 +1,47 @@
+= 004: The provides check runs per level with replacements
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+Within the enabled set of every level — the registry's active items, a project's whitelist, an epic's selection — each
+`provides` value is held by at most one item. Switching on an item whose `provides` another enabled item holds is
+refused with `provides_conflict`, naming the other, until the operator chooses one of them or marks the new item as
+replacing the other for that level, a shipped skill included. The check runs when an item is switched on and when a
+vocabulary or an item changes, never at run time. Items without `provides` and items with a `refines` never conflict.
+
+== Decision
+
+`ProvidesCheck.switchOn(enabled, candidate, replacements)` returns a `ProvidesVerdict`; a refused verdict carries
+`ProvidesConflict(provides, holder, other)` with the reason `provides_conflict` and a message naming the other
+holder. `ProvidesCheck.check(enabled, replacements)` re-checks a whole enabled set and returns every conflict in
+item-id order. `replacements` maps a replaced item's id (a shipped item included) to the replacing item's id for one
+level; the replaced id holds no `provides` in that enabled set. Items without `provides` and the `refines` field of
+an item are ignored by the conflict check.
+
+== Alternatives considered
+
+* One global enables table instead of per-level replacements: rejected, because a replacement is the operator's act
+  on one level and a lower level may narrow the higher one differently.
+* Treating a replacement as an in-place mutation of the registry: rejected, because the registry keeps a shipped item
+  and a level's replacement is a mapping of that level's enabled set.
+* Counting a `refines` value as a second holder: rejected, because a refining item is no overlap with its target.
+
+== Consequences
+
+The level operations and the intake confirmation of later plans call `ProvidesCheck`; a conflict always names the
+other holder, and a replacement is applied to one level only. The check is linear in the enabled set and deterministic
+in its item-id order.
+
+== Source
+
+* Specification: `doc/specification/kits/03-labels-and-match.adoc` (§ `provides`: One Job, One Item).
+* Plan: `PLAN-KIT-06-kit-labels-and-match-engine`, deliverable 5.

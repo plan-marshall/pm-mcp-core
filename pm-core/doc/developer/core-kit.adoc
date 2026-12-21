@@ -1,0 +1,90 @@
+= Core Kit Developer Guide (`core.kit`)
+:toc: left
+:toclevels: 3
+:sectnums:
+:nofooter:
+
+|===
+|Module |`pm-core`
+|Specification |link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-labels[Kits § Labels: Four Axes, One Question Each],
+link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-match-rule[Kits § The Match Rule],
+link:../../../doc/specification/kits/03-labels-and-match.adoc#kit-provides[Kits § `provides`: One Job, One Item],
+link:../../../doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labels[Kits § Labels of the Shipped Skills]
+|Decisions |link:../adr/core-kit/001-the-kit-vocabulary-is-compiled-from-declarations-and-operator-technologies.adoc[ADR core-kit/001],
+link:../adr/core-kit/002-task-labels-close-parents-and-implied-concerns.adoc[ADR core-kit/002],
+link:../adr/core-kit/003-kit-items-order-by-layer-and-refine.adoc[ADR core-kit/003],
+link:../adr/core-kit/004-the-provides-check-runs-per-level-with-replacements.adoc[ADR core-kit/004],
+link:../adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005]
+|===
+
+== Purpose
+
+`de.planmarshall.core.kit` holds the kit's selection engine as plain values: the closed label vocabulary, the task
+labels closure and match rule, the layer order and the `provides` check over an enabled set. It is framework-free and
+performs no I/O; the registry, level operations, technology detection and per-task selection of the later plans build
+on these values.
+
+== The Label Vocabulary
+
+`KitVocabulary` is the closed vocabulary of `KitAxis` values — `ECOSYSTEM`, `TECHNOLOGY`, `CONCERN` and `ACTIVITY`.
+`KitVocabulary.seed()` is the compiled seed over the six compiled ecosystems (`java`, `javascript`, `python`, `docs`,
+`marshall-plugin`, `general`), their seed `KitTechnology` records with a detection rule each (an `ApplicabilityRule`
+in the predicate grammar of the domain descriptors) and their file globs, the five concerns (`ui`, `api`, `data`,
+`integration`, `infrastructure`) and the five activities (`implementation`, `module-testing`, `integration-testing`,
+`documentation`, `review`).
+
+`KitVocabulary.compiled(declarations, rules, globs, operatorTechnologies, aliases)` builds a vocabulary from the
+`KitDeclaration`s of the shipped descriptors, the detection rules and file globs of their technologies, the operator
+technologies and the aliases. `withOperatorTechnologies(operators, aliases)` merges operator technologies and aliases
+into an existing vocabulary, as the machine's vocabulary store does on read. A vocabulary build throws a typed
+`KitVocabularyRefusal` for each rule: a label claimed on two axes, a technology declared in two ecosystems, a parent
+outside its ecosystem (or a parent cycle), a technology without a detection rule, an alias that is already a label,
+an unknown alias target, an operator technology naming an unknown label, and an operator technology shadowing a
+compiled one. Aliases resolve one hop to a label of the vocabulary through `canonical`; they are never labels
+themselves.
+
+`KitTechnology` carries the technology's name, ecosystem, parent (its ecosystem's name for a top-level technology, or a
+parent technology of the same ecosystem), implied concerns, detection rule and file globs. `KitVocabulary.parentOf`
+returns the parent technology (empty for a top-level technology) and `impliedConcerns` the direct implied concerns.
+
+== Task Labels, the Match Rule and Layer Order
+
+`TaskLabels.close(vocabulary, ecosystems, technologies, concerns, activities)` canonicalises aliases, checks every
+label against its axis and closes the set: technology parents are added and the concerns implied by the resulting
+technologies are added. Nothing implies an ecosystem or a technology. `ItemLabels` is an item's label set: at most one
+ecosystem, technologies, concerns and activities; `unlabelled()` is true when it carries no label, and `universal()`
+when it is an item of `general` without another label.
+
+`TaskLabels.matches(ItemLabels)` evaluates every axis; `matchesOn(KitAxis, ItemLabels)` evaluates one axis. An item
+with no label on an axis passes that axis, an item of the ecosystem `general` passes the ecosystem axis for every task,
+and an unlabelled item matches no task. `KitItem` carries an item's id, labels, `provides` and `refines`.
+`ItemLabels.layer()` and `KitItem.layer()` classify an item into `KitLayer.GENERAL`, `ECOSYSTEM` or `TECHNOLOGY`.
+
+`KitOrder.order(items)` orders items general first, then ecosystem, then technology, with a refining item after the
+item whose `provides` its `refines` names. The order is deterministic by layer and item id; a duplicate id or a cycle
+of the layer and refine constraints is refused.
+
+== The `provides` Check
+
+`ProvidesCheck` enforces one job per enabled set (Kits § `provides`). `switchOn(enabled, candidate, replacements)`
+returns a `ProvidesVerdict`: a candidate whose `provides` an enabled item already holds is refused with the reason
+`provides_conflict`, a `ProvidesConflict` naming the other holder and `message()` with the refusal text. An item
+whose `provides` is absent or blank is always admitted. `check(enabled, replacements)` re-checks a whole enabled set
+and returns every conflict in item-id order. `replacements` maps a replaced item's id — a shipped item included — to
+the replacing item's id for one level; the replaced item no longer holds its `provides` at that level. Items without
+`provides` and an item's `refines` never enter a conflict.
+
+== The Plain-Name Shipped-Label Rules
+
+`ShippedLabelsCheck` in `core.domain` enforces the plain-name rules of the shipped skill ids (Kits § Labels of the
+Shipped Skills): `shipped_name_not_an_id` for a shipped skill's short name outside `^[a-z][a-z0-9-]{1,47}$` and
+`shipped_name_duplicate` for one short name used by two descriptors. Both violations name the descriptor and the
+skill. The id grammar and the three `kit` patterns of `local-config.schema.json` stay unchanged; `shipped:<domain>/<name>`
+is a display form only.
+
+== Build and Test
+
+* Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am"`
+
+The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest` in
+`de.planmarshall.core.kit` and `ShippedLabelsCheckTest` in `de.planmarshall.core.domain`.

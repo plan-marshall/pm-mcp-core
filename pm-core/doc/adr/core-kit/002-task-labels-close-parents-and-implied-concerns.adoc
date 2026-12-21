@@ -1,0 +1,47 @@
+= 002: Task labels close over parents and implied concerns and match per axis
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+A task carries a closed label set: its ecosystems, its technologies with their parents, its concerns with those its
+technologies imply, and its activity. The match rule says an item matches a task when, on every axis, the item has no
+label of that axis or shares one with the task; an item of the ecosystem `general` passes the ecosystem axis for every
+task; an unlabelled item matches no task; and a `general` item without another label is universal. Nothing in the
+closure may imply an ecosystem or a technology.
+
+== Decision
+
+`TaskLabels.close(KitVocabulary, Set<String>, Set<String>, Set<String>, Set<String>)` canonicalises the input labels,
+checks each on its axis, adds same-ecosystem technology parents, and adds the concerns implied by the resulting
+technologies; it never derives an ecosystem or another technology. `TaskLabels.matches(ItemLabels)` evaluates the
+match rule and `matchesOn(KitAxis, ItemLabels)` evaluates one axis. `ItemLabels.universal()` flags a `general` item
+without another label, and `ItemLabels.unlabelled()` identifies an item that matches no task.
+
+== Alternatives considered
+
+* Treating a missing task axis as "any" on the task's side: rejected, because that would let an item of another
+  ecosystem into a task and is the hazard the match rule names.
+* Adding a technology's ecosystem to the task ecosystem set during closure: rejected, because the specification
+  states that nothing implies an ecosystem; the task's ecosystems come from the module record and files.
+* Making universality a property of the task rather than of the item: rejected, because it is a property of a
+  `general` item on the intake and build surfaces.
+
+== Consequences
+
+`TaskLabels` and `ItemLabels` are pure values; the generator-driven property test checks that no matched item comes
+from an ecosystem other than `general` or the task's. Deliverable labels and the per-task selection build on the
+closure and the per-axis match.
+
+== Source
+
+* Specification: `doc/specification/kits/03-labels-and-match.adoc` (§ The Match Rule).
+* Plan: `PLAN-KIT-06-kit-labels-and-match-engine`, deliverable 4.
