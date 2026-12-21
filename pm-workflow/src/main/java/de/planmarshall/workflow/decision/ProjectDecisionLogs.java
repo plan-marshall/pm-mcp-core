@@ -74,7 +74,7 @@ final class ProjectDecisionLogs implements DecisionLogs {
             var lines = decisionLog.read();
             var incomplete = !lines.refused().isEmpty() || lines.tornTailOffset() != null;
             return new Log(scope, incomplete, lines.records());
-        } catch (UncheckedIOException e) {
+        } catch (UncheckedIOException _) {
             return new Log(scope, true, List.of());
         }
     }
@@ -93,7 +93,7 @@ final class ProjectDecisionLogs implements DecisionLogs {
                     logs.add(readLog(prefix + ":" + id, new DecisionLog(scopes.apply(id))));
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             logs.add(new Log(prefix + ":<unreadable>", true, List.of()));
         }
     }

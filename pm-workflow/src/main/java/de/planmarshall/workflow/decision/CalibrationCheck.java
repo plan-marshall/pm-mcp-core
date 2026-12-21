@@ -108,7 +108,7 @@ public final class CalibrationCheck implements AdjudicationUnit.CalibrationGate 
             }
             return figure.demoted() ? AdjudicationUnit.Calibration.LIVE_CORRECTIONS
                     : AdjudicationUnit.Calibration.CALIBRATED;
-        } catch (UncheckedIOException e) {
+        } catch (UncheckedIOException _) {
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
     }
