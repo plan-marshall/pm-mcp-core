@@ -4,30 +4,31 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-06 (kit-labels-and-match-engine) is EMITTED, awaiting the operator's launch confirmation: /plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-06-kit-labels-and-match-engine.md . Say 'KIT-06 is running' to record it. Overlap with PLAN-CL-87 on doc/Traceability.adoc and doc/plans/README.adoc was accepted. After KIT-06 ships: analyze, land, then next admits KIT-07, 10, 14 and (after KIT-06) KIT-08, 09, 19. KIT-16 waits on CL-87 and CL-38, KIT-17 on CL-38, KIT-18 runs alone after CL-38, 41, 87 and 99 have landed. All 8 open questions are decided.
+**Resume anchor**: PLAN-KIT-06 (kit-labels-and-match-engine) is RUNNING (operator-confirmed 2026-12-21), lane runbook, one slot used of N=1. Next: when it lands, say 'analyze, land and emit'. After it has shipped, next admits KIT-07, 10, 14, and KIT-08, 09, 19 (they depend on KIT-06). KIT-16 waits on CL-87 and CL-38, KIT-17 on CL-38, KIT-18 runs alone after CL-38, 41, 87 and 99 have landed. All 8 open questions are decided. The ledger commits e291bf24d (emit) and 8337b5555 (running) are not landed.
 **Phase**: orchestrating
 **Archived**: 5 rows in queue/archive/, 5 files in plans/archive/ and 3 charters in workstreams/archive/
+**Running**:
+- PLAN-KIT-06 (WS-04)
 **Queue** (staged, in order):
-1. PLAN-KIT-06 (WS-04)
-2. PLAN-KIT-07 (WS-05)
-3. PLAN-KIT-08 (WS-04)
-4. PLAN-KIT-09 (WS-05)
-5. PLAN-KIT-10 (WS-07)
-6. PLAN-KIT-11 (WS-05)
-7. PLAN-KIT-12 (WS-04)
-8. PLAN-KIT-13 (WS-04)
-9. PLAN-KIT-14 (WS-07)
-10. PLAN-KIT-15 (WS-07)
-11. PLAN-KIT-16 (WS-06)
-12. PLAN-KIT-17 (WS-06)
-13. PLAN-KIT-18 (WS-07)
-14. PLAN-KIT-19 (WS-06)
+1. PLAN-KIT-07 (WS-05)
+2. PLAN-KIT-08 (WS-04)
+3. PLAN-KIT-09 (WS-05)
+4. PLAN-KIT-10 (WS-07)
+5. PLAN-KIT-11 (WS-05)
+6. PLAN-KIT-12 (WS-04)
+7. PLAN-KIT-13 (WS-04)
+8. PLAN-KIT-14 (WS-07)
+9. PLAN-KIT-15 (WS-07)
+10. PLAN-KIT-16 (WS-06)
+11. PLAN-KIT-17 (WS-06)
+12. PLAN-KIT-18 (WS-07)
+13. PLAN-KIT-19 (WS-06)
 
 ## Ordered Queue
 
 | # | Plan | Workstream | Status | Surface (expected) | Lane |
 |---|------|------------|--------|--------------------|------|
-| 1 | PLAN-KIT-06 | WS-04 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; doc/specification/identifiers/02-registry-stores-to-web.adoc; doc/specification/kits/04-levels-and-selection.adoc; doc/specification/store-schemas/08-project-configuration-local.adoc; pm-core/doc/adr/core-kit/; pm-core/doc/developer/core-kit.adoc; pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java; pm-core/src/main/java/de/planmarshall/core/kit/; pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java; pm-core/src/test/java/de/planmarshall/core/kit/ | plan-marshall |
+| 1 | PLAN-KIT-06 | WS-04 | running | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; doc/specification/identifiers/02-registry-stores-to-web.adoc; doc/specification/kits/04-levels-and-selection.adoc; doc/specification/store-schemas/08-project-configuration-local.adoc; pm-core/doc/adr/core-kit/; pm-core/doc/developer/core-kit.adoc; pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java; pm-core/src/main/java/de/planmarshall/core/kit/; pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java; pm-core/src/test/java/de/planmarshall/core/kit/ | plan-marshall |
 | 2 | PLAN-KIT-07 | WS-05 | staged | doc/LogMessages.adoc; doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-runtime/doc/developer/runtime-kit.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java; pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java; pm-runtime/src/test/java/de/planmarshall/runtime/kit/ | plan-marshall |
 | 3 | PLAN-KIT-08 | WS-04 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-core/doc/adr/core-discovery/; pm-core/doc/developer/core-discovery.adoc; pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java; pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java; pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java; pm-core/src/main/java/de/planmarshall/core/domain/TechnologyDetector.java; pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java; pm-core/src/test/java/de/planmarshall/core/discovery/; pm-core/src/test/java/de/planmarshall/core/domain/ | plan-marshall |
 | 4 | PLAN-KIT-09 | WS-05 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; doc/specification/kits/01-items-and-registry.adoc; pm-runtime/doc/adr/runtime-kit/; pm-runtime/doc/developer/runtime-kit.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/kit/; pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-registry.schema.json; pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-vocabulary.schema.json; pm-runtime/src/test/java/de/planmarshall/runtime/kit/ | plan-marshall |
