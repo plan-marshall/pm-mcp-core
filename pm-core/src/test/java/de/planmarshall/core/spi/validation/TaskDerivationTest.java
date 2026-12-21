@@ -1,0 +1,427 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.spi.validation;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.domain.SkillLoadingAxis;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.VerificationDerivation.Derived;
+import de.planmarshall.core.spi.VerificationDerivation.Refused;
+import de.planmarshall.core.spi.validation.TaskDerivation.Failed;
+import de.planmarshall.core.spi.validation.TaskDerivation.MethodVariant;
+import de.planmarshall.core.spi.validation.TaskDerivation.PreconditionUnmet;
+import de.planmarshall.core.spi.validation.TaskDerivation.SkillResolution;
+import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.IntentRecord.Criterion;
+import de.planmarshall.core.store.IntentRecord.CriterionKind;
+import de.planmarshall.core.store.IntentRecord.VerifiedBy;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.OutlineRecord.AffectedFile;
+import de.planmarshall.core.store.OutlineRecord.ChangeType;
+import de.planmarshall.core.store.OutlineRecord.Deliverable;
+import de.planmarshall.core.store.OutlineRecord.ExecutionMode;
+import de.planmarshall.core.store.OutlineRecord.FileIntent;
+import de.planmarshall.core.store.OutlineRecord.Profile;
+import de.planmarshall.core.store.OutlineRecord.Verification;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskCodec;
+import de.planmarshall.core.store.PlanTaskRecord.Status;
+import de.planmarshall.core.store.PlanTaskWriter;
+import de.planmarshall.core.store.RecordingLockManager;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+
+/**
+ * The task derivation ({@link TaskDerivation}): the profile-to-task mapping in the bound method variant, the
+ * verbatim {@code intent_gloss}, the predecessor chain and cross-deliverable edges, the verification skill and
+ * command rules, the build-map precondition, the non-idempotent batch and the additive loop-back derivation with the
+ * refused graph and the dropped deliverable, and the derivation dry-run in {@link OutlineValidator}.
+ */
+@EnableGeneratorController
+@DisplayName("Task derivation and dry-run")
+class TaskDerivationTest {
+
+    @TempDir
+    Path base;
+
+    private RecordingLockManager locks;
+    private AuditSink audit;
+    private JournalScope scope;
+    private Clock clock;
+
+    private final SkillResolution skills = (domain, profile) -> List.of(
+            "skill://pm/core/SKILL.md", "skill://" + domain + "/" + profile.wireName() + "/SKILL.md");
+
+    @BeforeEach
+    void setUp() throws IOException {
+        ValidationFixtures.reseed();
+        locks = new RecordingLockManager();
+        audit = createNiceMock(AuditSink.class);
+        clock = Clock.fixed(Instant.parse("2026-12-21T10:00:00Z"), ZoneOffset.UTC);
+        scope = JournalScope.plan(base, "project-" + CoreGenerators.lowerCaseWords(2, 10).next(),
+                "plan-" + CoreGenerators.lowerCaseWords(2, 10).next());
+        Files.createDirectories(scope.journalFile().getParent());
+        Files.createDirectories(scope.resolve(PlanTaskWriter.TASKS_DIRECTORY));
+    }
+
+    private static String gloss(int number) {
+        return "Changes the deliverable " + number + " " + Generators.letterStrings(5, 15).next();
+    }
+
+    private static Deliverable deliverable(int number, String gloss, List<Integer> depends,
+            List<Profile> profiles, List<String> paths, List<String> commands) {
+        var files = paths.stream().map(path -> new AffectedFile(path, FileIntent.WRITE_REPLACE, null)).toList();
+        var verification = commands.stream().map(command -> new Verification(command, "the checks are green"))
+                .toList();
+        return Deliverable.builder()
+                .number(number)
+                .title("Deliverable " + number)
+                .intentGloss(gloss)
+                .changeType(ChangeType.FEATURE)
+                .executionMode(ExecutionMode.AUTOMATED)
+                .domain("java-core")
+                .module("pm-core")
+                .depends(depends)
+                .profiles(profiles)
+                .affectedFiles(files)
+                .changePerFile("Changes the behaviour the deliverable describes")
+                .verification(verification)
+                .satisfies(List.of("AC-1"))
+                .build();
+    }
+
+    private static OutlineRecord outline(Deliverable... deliverables) {
+        return new OutlineRecord("A solution summary long enough for the outline rule", null,
+                List.of(deliverables));
+    }
+
+    private static VerificationDerivation port(String... commands) {
+        VerificationDerivation mock = createMock(VerificationDerivation.class);
+        expect(mock.derive(org.easymock.EasyMock.anyObject())).andReturn(new Derived(List.of(commands)))
+                .anyTimes();
+        replay(mock);
+        return mock;
+    }
+
+    private List<PlanTaskRecord> derive(Deliverable... deliverables) {
+        var outcome = TaskDerivation.derive(outline(deliverables), MethodVariant.TEST_FIRST, skills,
+                port("mvn -pl pm-core test"));
+        return assertInstanceOf(TaskDerivation.Applied.class, outcome, "The outline should derive").tasks();
+    }
+
+    private static PlanTaskRecord task(List<PlanTaskRecord> tasks, String id) {
+        return tasks.stream().filter(task -> task.taskId().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Nested
+    @DisplayName("the pure derivation")
+    class Pure {
+
+        @Test
+        @DisplayName("orders the tasks by the bound method variant and chains and links them")
+        void orderWithinAndAcrossDeliverables() {
+            var one = deliverable(1, "The first gloss sentence", List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING, Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The second gloss sentence", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var first = derive(one, two);
+            var after = TaskDerivation.derive(outline(one, two), MethodVariant.TESTS_AFTER, skills,
+                    port("mvn -pl pm-core test"));
+
+            var afterTasks = assertInstanceOf(TaskDerivation.Applied.class, after, "The outline should derive")
+                    .tasks();
+            assertAll("The method order",
+                    () -> assertEquals(List.of(PlanTaskRecord.Profile.MODULE_TESTING,
+                                    PlanTaskRecord.Profile.IMPLEMENTATION, PlanTaskRecord.Profile.VERIFICATION,
+                                    PlanTaskRecord.Profile.IMPLEMENTATION),
+                            first.stream().map(PlanTaskRecord::profile).toList(),
+                            "test-first orders module testing before implementation and verification last"),
+                    () -> assertEquals("TASK-001", task(first, "TASK-001").taskId(),
+                            "The first task has the first id"),
+                    () -> assertEquals(List.of(), task(first, "TASK-001").dependsOn(),
+                            "The head task of a deliverable without prerequisite has no dependency"),
+                    () -> assertEquals(List.of("TASK-001"), task(first, "TASK-002").dependsOn(),
+                            "The second task depends on its predecessor"),
+                    () -> assertEquals(List.of("TASK-002"), task(first, "TASK-003").dependsOn(),
+                            "The verification task follows its predecessor"),
+                    () -> assertEquals(List.of("TASK-003"), task(first, "TASK-004").dependsOn(),
+                            "The dependent deliverable's head depends on the prerequisite's tail"),
+                    () -> assertEquals(List.of(PlanTaskRecord.Profile.IMPLEMENTATION,
+                                    PlanTaskRecord.Profile.MODULE_TESTING, PlanTaskRecord.Profile.VERIFICATION,
+                                    PlanTaskRecord.Profile.IMPLEMENTATION),
+                            afterTasks.stream().map(PlanTaskRecord::profile).toList(),
+                            "tests-after orders implementation before module testing"));
+        }
+
+        @Test
+        @DisplayName("copies the intent gloss verbatim and gives verification the core skill alone")
+        void glossSkillsAndCommands() {
+            var gloss = "Copies this sentence verbatim into the tasks";
+            var one = deliverable(1, gloss, List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.VERIFICATION),
+                    List.of("pm-core/src/main/java/A.java"), List.of("mvn verify"));
+            VerificationDerivation mock = createMock(VerificationDerivation.class);
+            expect(mock.derive(List.of("pm-core/src/main/java/A.java")))
+                    .andReturn(new Derived(List.of("mvn -pl pm-core test"))).times(2);
+            replay(mock);
+
+            var tasks = assertInstanceOf(TaskDerivation.Applied.class,
+                    TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills, mock),
+                    "The outline should derive").tasks();
+
+            var implementation = task(tasks, "TASK-001");
+            var verification = task(tasks, "TASK-002");
+            assertAll("The copied values",
+                    () -> assertEquals(gloss, implementation.title(), "The title copies the gloss"),
+                    () -> assertEquals(gloss, implementation.steps().getFirst().description(),
+                            "The step description copies the gloss"),
+                    () -> assertEquals(List.of("mvn -pl pm-core test", "mvn verify"),
+                            implementation.verification().commands(),
+                            "The derived command comes first and the declared one follows verbatim"),
+                    () -> assertEquals(List.of("mvn -pl pm-core test", "mvn verify"),
+                            verification.verification().commands(),
+                            "The verification task carries both commands too"),
+                    () -> assertEquals(List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI),
+                            verification.skills(), "A verification task carries the core skill alone"),
+                    () -> assertEquals(List.of("skill://pm/core/SKILL.md",
+                                    "skill://java-core/implementation/SKILL.md"),
+                            implementation.skills(), "An implementation task carries both tiers"));
+        }
+
+        @Test
+        @DisplayName("refuses a declared command whose tasks receive none")
+        void failsWithoutDerivedCommands() {
+            var one = deliverable(1, "The gloss of the failing deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of("mvn verify"));
+
+            var outcome = TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills, port());
+
+            var failed = assertInstanceOf(Failed.class, outcome, "The derivation should fail");
+            assertTrue(failed.reason().contains("verification_commands_missing"),
+                    "The failure names the missing verification command");
+        }
+
+        @Test
+        @DisplayName("returns build_map_unseeded as precondition_unmet naming build_map")
+        void buildMapRefusalIsPreconditionUnmet() {
+            VerificationDerivation mock = createMock(VerificationDerivation.class);
+            expect(mock.derive(List.of("pm-core/src/main/java/A.java")))
+                    .andReturn(new Refused(Refused.BUILD_MAP_UNSEEDED));
+            replay(mock);
+            var one = deliverable(1, "The gloss of the unseeded build map", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+
+            var outcome = TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills, mock);
+
+            var unmet = assertInstanceOf(PreconditionUnmet.class, outcome, "The refusal is precondition_unmet");
+            assertAll("The precondition",
+                    () -> assertEquals("build_map", unmet.aspect(), "The aspect is build_map"),
+                    () -> assertEquals(Refused.BUILD_MAP_UNSEEDED, unmet.reason(),
+                            "The reason is the port's refusal"));
+        }
+
+        @Test
+        @DisplayName("refuses the task graph derived from a D1 to D2 to D1 outline")
+        void refusesCycleAcrossDeliverables() {
+            var one = deliverable(1, "The gloss of the first deliverable", List.of(2),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the second deliverable", List.of(1),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var outcome = TaskDerivation.derive(outline(one, two), MethodVariant.TEST_FIRST, skills,
+                    port("mvn test"));
+
+            var failed = assertInstanceOf(Failed.class, outcome, "The cyclic outline should fail");
+            assertTrue(failed.reason().contains("task_dependency_cycle"),
+                    "The refusal names task_dependency_cycle");
+        }
+    }
+
+    @Nested
+    @DisplayName("the dry-run in OutlineValidator")
+    class DryRun {
+
+        @Test
+        @DisplayName("reports a non-derivable outline as the dry-run violation and accepts a derivable one")
+        void dryRunViolationAndControl() {
+            var intent = ValidationFixtures.intent(
+                    new Criterion("AC-1", "WHEN a plan is refined THE system SHALL write the outline record",
+                            CriterionKind.NEW, VerifiedBy.TEST));
+            var notDerivable = outline(deliverable(1, "The gloss of the non-derivable outline", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"),
+                    List.of("mvn verify")));
+            var derivable = outline(deliverable(1, "The gloss of the derivable outline", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of()));
+            var validator = new OutlineValidator(MethodVariant.TEST_FIRST, skills, port());
+
+            var refused = validator.validate(notDerivable, intent);
+            var accepted = validator.validate(derivable, intent);
+
+            assertAll("The dry-run",
+                    () -> assertEquals(1, refused.size(), "The non-derivable outline is refused once"),
+                    () -> assertEquals(OutlineValidator.RULE_TASK_DERIVATION, refused.getFirst().ruleKey(),
+                            "The dry-run carries its own rule id"),
+                    () -> assertTrue(refused.getFirst().message().contains("verification_commands_missing"),
+                            "The violation names the derivation failure"),
+                    () -> assertTrue(accepted.isEmpty(), "The derivable outline is accepted"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the write entries")
+    class Writes {
+
+        @Test
+        @DisplayName("writes nothing at the entry when task files already exist")
+        void writesNothingWhenTasksExist() {
+            var existing = derive(deliverable(1, "The gloss of the existing task", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var outcome = TaskDerivation.deriveAtEntry(write, existing,
+                        outline(deliverable(1, "The gloss of the existing task", List.of(),
+                                List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"),
+                                List.of())),
+                        MethodVariant.TEST_FIRST, skills, port());
+
+                var unchanged = assertInstanceOf(TaskDerivation.Unchanged.class, outcome,
+                        "Existing task files leave the entry unchanged");
+                assertEquals(existing, unchanged.tasks(), "The existing tasks are returned unchanged");
+            }
+            assertFalse(Files.exists(scope.resolve(PlanTaskWriter.storePath("TASK-001"))),
+                    "No task file is written by the unchanged entry");
+        }
+
+        @Test
+        @DisplayName("writes the batch at the entry and adds only the new task after a loop-back")
+        void additiveDerivationAfterLoopBack() {
+            var firstOutline = outline(deliverable(1, "The gloss of the revised deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of()));
+            List<PlanTaskRecord> existing;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var derived = assertInstanceOf(TaskDerivation.Applied.class,
+                        TaskDerivation.deriveAtEntry(write, List.of(), firstOutline, MethodVariant.TEST_FIRST,
+                                skills, port("mvn test")), "The first derivation should be applied");
+                existing = derived.tasks();
+                write.commit();
+            }
+            var revised = outline(deliverable(1, "The gloss of the revised deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION, Profile.MODULE_TESTING),
+                    List.of("pm-core/src/main/java/A.java"), List.of()));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
+                        skills, port("mvn test"), clock.instant());
+                assertInstanceOf(TaskDerivation.Applied.class, outcome, "The loop-back should add the new task");
+                write.commit();
+            }
+
+            var files = List.of(PlanTaskWriter.storePath("TASK-001"), PlanTaskWriter.storePath("TASK-002"));
+            assertAll("The additive derivation",
+                    () -> assertTrue(Files.exists(scope.resolve(files.getFirst())),
+                            "The existing task file stays"),
+                    () -> assertTrue(Files.exists(scope.resolve(files.get(1))),
+                            "The new task file is written"),
+                    () -> assertEquals(List.of("TASK-001"),
+                            PlanTaskCodec.read(scope.resolve(files.get(1)), bytes(files.get(1))).dependsOn(),
+                            "The new task follows the existing task"));
+        }
+
+        @Test
+        @DisplayName("drops the non-completed tasks of a removed deliverable and keeps completed and infeasible")
+        void droppedDeliverableRemovalAndEvidence() {
+            var one = deliverable(1, "The gloss of the kept deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
+            var two = deliverable(2, "The gloss of the dropped pending task", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
+            var three = deliverable(3, "The gloss of the dropped infeasible task", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/C.java"), List.of());
+            var derived = derive(one, two, three);
+            var completed = task(derived, "TASK-001").start().complete();
+            var infeasible = task(derived, "TASK-003").start().infeasible(PlanTaskRecord.Disposition.builder()
+                    .by(PlanTaskRecord.DispositionBy.WORKER).reason("the evidence is missing")
+                    .evidence("the failing log").recordedAt(Instant.parse("2026-12-20T00:00:00Z")).build());
+            var existing = List.of(completed, task(derived, "TASK-002"), infeasible);
+            var revised = outline(one);
+            List<PlanTaskRecord> applied;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, clock);
+                var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
+                        skills, port(), clock.instant());
+                applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
+                        "The loop-back should be applied").tasks();
+                write.commit();
+            }
+
+            var removed = PlanTaskCodec.read(scope.resolve(PlanTaskWriter.storePath("TASK-002")),
+                    bytes(PlanTaskWriter.storePath("TASK-002")));
+            var removedFromApplied = task(applied, "TASK-002");
+            var keptInfeasible = task(applied, "TASK-003");
+            var keptCompleted = task(applied, "TASK-001");
+            assertAll("The dropped deliverable",
+                    () -> assertEquals(Status.REMOVED, removed.status(), "The pending task is removed"),
+                    () -> assertEquals(removed, removedFromApplied, "The applied graph carries the removal"),
+                    () -> assertEquals(PlanTaskRecord.DispositionBy.OUTLINE_GATE, removed.disposition().by(),
+                            "The disposition is recorded as outline_gate"),
+                    () -> assertEquals(clock.instant(), removed.disposition().recordedAt(),
+                            "The disposition records the transition instant"),
+                    () -> assertEquals(Status.INFEASIBLE, keptInfeasible.status(),
+                            "The infeasible task keeps its status"),
+                    () -> assertEquals("the failing log", keptInfeasible.disposition().evidence(),
+                            "The infeasible task keeps its evidence"),
+                    () -> assertEquals(Status.COMPLETED, keptCompleted.status(),
+                            "The completed task keeps its status"));
+        }
+
+        private byte[] bytes(String relative) {
+            try {
+                return Files.readAllBytes(scope.resolve(relative));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+    }
+}

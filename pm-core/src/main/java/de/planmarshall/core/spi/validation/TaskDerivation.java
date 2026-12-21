@@ -1,0 +1,536 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.spi.validation;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.domain.SkillLoadingAxis;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.VerificationDerivation.Derived;
+import de.planmarshall.core.spi.VerificationDerivation.Refused;
+import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.OutlineRecord.Deliverable;
+import de.planmarshall.core.store.PlanTaskCodec;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskRecord.Disposition;
+import de.planmarshall.core.store.PlanTaskRecord.DispositionBy;
+import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.PlanTaskWriter;
+
+/**
+ * The pure task derivation of Phase 4 ({@code plan.derive-tasks}, Phase Workflows § Deterministic Task Derivation,
+ * items 1 and 2; State Catalogue § {@code plan.derive-tasks}), beside {@link OutlineValidator} in
+ * {@code core.spi.validation}.
+ * <p>
+ * For each deliverable of the outline it creates one task per declared profile, the {@code implementation} and
+ * {@code module_testing} tasks in the order of the plan's bound method variant, then {@code verification}; the
+ * deliverable's {@code intent_gloss} is copied verbatim into every task's description, a verification task carries the
+ * universal verification skill alone, and the verification commands come from the {@link VerificationDerivation} port
+ * with the deliverable's own commands following verbatim. The edges are the predecessor chain inside a deliverable and
+ * the head task's dependency on the tail task of every prerequisite deliverable. The derived graph is checked by
+ * {@link TaskGraphValidator}; every failure is a value of {@link Result}.
+ * <p>
+ * {@link OutlineValidator} runs {@link #derive} as its derivation dry-run, writing nothing. At {@code plan.derive-tasks}
+ * {@link #deriveAtEntry} writes all tasks in one atomic batch through {@link PlanTaskWriter} and writes nothing when task
+ * files exist; {@link #deriveAfterLoopBack} adds only the new tasks to a revised outline, keeps the completed and
+ * infeasible tasks, and sets the non-completed tasks of a deliverable the outline dropped to {@code removed} with
+ * {@code disposition.by: outline_gate}. The filing of a derivation failure as a blocking finding and the gate's
+ * evaluation of the dry-run are not built here.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class TaskDerivation {
+
+    /** The bound method variant of the plan, a value of the Phase 4 planning axes. */
+    public enum MethodVariant {
+        /** Testing tasks first, then implementing tasks. */
+        TEST_FIRST("method.test-first"),
+        /** Implementing tasks first, then testing tasks. */
+        TESTS_AFTER("method.tests-after");
+
+        private final String wireName;
+
+        MethodVariant(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the value in the plan's axis binding */
+        public String wireName() {
+            return wireName;
+        }
+
+        /**
+         * @param wireName the value in the plan's axis binding
+         * @return the variant of that value; empty if no variant has it
+         */
+        public static Optional<MethodVariant> fromWireName(String wireName) {
+            return Arrays.stream(values()).filter(value -> value.wireName.equals(wireName)).findFirst();
+        }
+    }
+
+    /**
+     * The two-tier skill resolution the derivation asks for a deliverable's domain and profile. The {@code verification}
+     * task never asks it: it carries the universal core verification skill alone.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface SkillResolution {
+
+        /**
+         * @param domain  the domain of the deliverable
+         * @param profile the task's profile
+         * @return the resolved skills, in order
+         */
+        List<String> resolve(String domain, OutlineRecord.Profile profile);
+    }
+
+    /** The outcome of the derivation or of one of its write entries, a value. */
+    public sealed interface Result permits Applied, Unchanged, Failed, PreconditionUnmet {
+    }
+
+    /**
+     * The derivation passed and produced the tasks.
+     *
+     * @param tasks the derived tasks in id order
+     * @since 0.1
+     */
+    record Applied(List<PlanTaskRecord> tasks) implements Result {
+
+        /**
+         * @throws NullPointerException if the list or a task is {@code null}
+         */
+        Applied {
+            tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+        }
+    }
+
+    /**
+     * The plan already holds task files, so nothing was written.
+     *
+     * @param tasks the existing tasks
+     * @since 0.1
+     */
+    record Unchanged(List<PlanTaskRecord> tasks) implements Result {
+
+        /**
+         * @throws NullPointerException if the list or a task is {@code null}
+         */
+        Unchanged {
+            tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+        }
+    }
+
+    /**
+     * The outline cannot be derived, or its derived task graph is refused.
+     *
+     * @param reason the failure reason, naming the task graph detail or the missing verification command
+     * @since 0.1
+     */
+    record Failed(String reason) implements Result {
+
+        /**
+         * @throws NullPointerException if the reason is {@code null}
+         */
+        Failed {
+            Objects.requireNonNull(reason, "reason");
+        }
+    }
+
+    /**
+     * The build map is not seeded or invalid, so no task can be derived. It is the condition
+     * {@code precondition_unmet} naming the project setup aspect {@code build_map}.
+     *
+     * @param aspect {@value #BUILD_MAP_ASPECT}
+     * @param reason the build map refusal
+     * @since 0.1
+     */
+    record PreconditionUnmet(String aspect, String reason) implements Result {
+
+        /** The project setup aspect that repairs the condition. */
+        public static final String BUILD_MAP_ASPECT = "build_map";
+
+        /**
+         * @throws IllegalArgumentException if the aspect is not {@value #BUILD_MAP_ASPECT}
+         * @throws NullPointerException     if a value is {@code null}
+         */
+        public PreconditionUnmet {
+            Objects.requireNonNull(aspect, "aspect");
+            Objects.requireNonNull(reason, "reason");
+            if (!BUILD_MAP_ASPECT.equals(aspect)) {
+                throw new IllegalArgumentException("Not the build map aspect: " + aspect);
+            }
+        }
+    }
+
+    /**
+     * The pure derivation, also the outline gate's dry-run: it reads no store and writes nothing.
+     *
+     * @param outline      the submitted outline record
+     * @param variant      the plan's bound method variant
+     * @param skills       the skill resolution for an implementing or testing task
+     * @param verification the verification-command derivation port
+     * @return the derived tasks or the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Result derive(OutlineRecord outline, MethodVariant variant, SkillResolution skills,
+            VerificationDerivation verification) {
+        Objects.requireNonNull(outline, "outline");
+        Objects.requireNonNull(variant, "variant");
+        Objects.requireNonNull(skills, "skills");
+        Objects.requireNonNull(verification, "verification");
+        var planned = new ArrayList<Planned>();
+        var byDeliverable = new LinkedHashMap<Integer, List<Planned>>();
+        var nextNumber = 1;
+        for (var deliverable : outline.deliverables()) {
+            var profiles = orderedProfiles(deliverable.profiles(), variant);
+            var paths = declaredPaths(deliverable);
+            var deliverablePlanned = new ArrayList<Planned>();
+            for (var profile : profiles) {
+                var derived = verification.derive(paths);
+                if (derived instanceof Refused refused) {
+                    return new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refused.reason());
+                }
+                var commands = ((Derived) derived).commands();
+                if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
+                    return new Failed("%s: %s declares a verification command but derive-verification returned none"
+                            .formatted("verification_commands_missing", deliverable.number()));
+                }
+                var allCommands = new ArrayList<>(commands);
+                deliverable.verification().forEach(command -> allCommands.add(command.command()));
+                var criteria = deliverable.verification().stream()
+                        .map(OutlineRecord.Verification::criterion).toList();
+                var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
+                        ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
+                        : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
+                                "resolved skills"));
+                var plannedTask = new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
+                        allCommands, criteria, skillsForTask, paths);
+                planned.add(plannedTask);
+                deliverablePlanned.add(plannedTask);
+            }
+            byDeliverable.put(deliverable.number(), deliverablePlanned);
+        }
+        var tails = new LinkedHashMap<Integer, String>();
+        for (var entry : byDeliverable.entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                tails.put(entry.getKey(), entry.getValue().getLast().id());
+            }
+        }
+        var tasks = new ArrayList<PlanTaskRecord>();
+        for (var entry : byDeliverable.entrySet()) {
+            var plannedTasks = entry.getValue();
+            for (var index = 0; index < plannedTasks.size(); index++) {
+                var plannedTask = plannedTasks.get(index);
+                var dependsOn = new ArrayList<String>();
+                if (index > 0) {
+                    dependsOn.add(plannedTasks.get(index - 1).id());
+                } else {
+                    for (var prerequisite : plannedTask.deliverable().depends()) {
+                        var tail = tails.get(prerequisite);
+                        if (tail == null) {
+                            return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                                    + ": deliverable %d depends on %d, which has no derived task"
+                                            .formatted(plannedTask.deliverable().number(), prerequisite));
+                        }
+                        dependsOn.add(tail);
+                    }
+                }
+                tasks.add(toRecord(plannedTask, dependsOn));
+            }
+        }
+        var graph = TaskGraphValidator.validate(tasks);
+        if (graph instanceof TaskGraphValidator.Refused refused) {
+            return new Failed(refused.message());
+        }
+        return new Applied(tasks);
+    }
+
+    /**
+     * The entry of {@code plan.derive-tasks}: with no task files the derivation writes all tasks in one atomic batch
+     * through {@link PlanTaskWriter}; with task files present it writes nothing (task creation is non-idempotent).
+     *
+     * @param transaction  the open transaction of the plan scope
+     * @param existing     the task files the plan holds
+     * @param outline      the accepted outline record
+     * @param variant      the plan's bound method variant
+     * @param skills       the skill resolution
+     * @param verification the verification-command derivation port
+     * @return the result, the unchanged existing tasks or the refusal
+     */
+    public static Result deriveAtEntry(ScopeTransaction transaction, List<PlanTaskRecord> existing,
+            OutlineRecord outline, MethodVariant variant, SkillResolution skills,
+            VerificationDerivation verification) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(existing, "existing");
+        if (!existing.isEmpty()) {
+            return new Unchanged(existing);
+        }
+        var derived = derive(outline, variant, skills, verification);
+        if (!(derived instanceof Applied applied)) {
+            return derived;
+        }
+        var written = PlanTaskWriter.writeBatch(transaction, List.of(), applied.tasks());
+        if (written instanceof TaskGraphValidator.Refused refused) {
+            return new Failed(refused.message());
+        }
+        return applied;
+    }
+
+    /**
+     * The additive derivation after a {@code loop_back_outline}: the revised outline keeps the existing tasks, adds
+     * only the tasks of profiles not yet present, and sets the non-completed tasks of a deliverable the outline dropped
+     * to {@code removed} with {@code disposition.by: outline_gate}; a completed or infeasible task keeps its status
+     * and evidence. Everything is staged in the caller's transaction; a refused graph stages nothing.
+     *
+     * @param transaction  the open transaction of the plan scope
+     * @param existing     the plan's existing tasks
+     * @param revised      the revised outline record
+     * @param variant      the plan's bound method variant
+     * @param skills       the skill resolution
+     * @param verification the verification-command derivation port
+     * @param now          the instant the removal disposition is recorded at
+     * @return the resulting tasks or the refusal
+     */
+    public static Result deriveAfterLoopBack(ScopeTransaction transaction, List<PlanTaskRecord> existing,
+            OutlineRecord revised, MethodVariant variant, SkillResolution skills,
+            VerificationDerivation verification, Instant now) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(existing, "existing");
+        Objects.requireNonNull(revised, "revised");
+        Objects.requireNonNull(verification, "verification");
+        Objects.requireNonNull(now, "now");
+        if (existing.isEmpty()) {
+            return deriveAtEntry(transaction, existing, revised, variant, skills, verification);
+        }
+        var existingByDeliverable = new LinkedHashMap<String, List<PlanTaskRecord>>();
+        var removedTasks = new ArrayList<PlanTaskRecord>();
+        var nextNumber = 1;
+        for (var task : existing) {
+            var number = Integer.parseInt(task.taskId().substring("TASK-".length()));
+            nextNumber = Math.max(nextNumber, number + 1);
+        }
+        var outlineNumbers = new LinkedHashSet<Integer>();
+        for (var deliverable : revised.deliverables()) {
+            outlineNumbers.add(deliverable.number());
+        }
+        var kept = new ArrayList<PlanTaskRecord>();
+        for (var task : existing) {
+            if (!outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
+                if (task.status() == PlanTaskRecord.Status.COMPLETED
+                        || task.status() == PlanTaskRecord.Status.INFEASIBLE) {
+                    kept.add(task);
+                } else {
+                    var removed = removedByOutlineGate(task, now);
+                    kept.add(removed);
+                    removedTasks.add(removed);
+                }
+            } else {
+                kept.add(task);
+                existingByDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
+            }
+        }
+        var tails = new LinkedHashMap<Integer, String>();
+        for (var entry : existingByDeliverable.entrySet()) {
+            tails.put(parseDeliverable(entry.getKey()), entry.getValue().getLast().taskId());
+        }
+        var created = new ArrayList<PlanTaskRecord>();
+        var createdPlanned = new ArrayList<Planned>();
+        for (var deliverable : revised.deliverables()) {
+            var presentProfiles = new LinkedHashSet<OutlineRecord.Profile>();
+            for (var task : existingByDeliverable.getOrDefault("D" + deliverable.number(), List.of())) {
+                presentProfiles.add(profileOf(task.profile()));
+            }
+            var missing = orderedProfiles(deliverable.profiles(), variant).stream()
+                    .filter(profile -> !presentProfiles.contains(profile)).toList();
+            var paths = declaredPaths(deliverable);
+            var deliverablePlanned = new ArrayList<Planned>();
+            for (var profile : missing) {
+                var derived = verification.derive(paths);
+                if (derived instanceof Refused refused) {
+                    return new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refused.reason());
+                }
+                var commands = ((Derived) derived).commands();
+                if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
+                    return new Failed("%s: %s declares a verification command but derive-verification returned none"
+                            .formatted("verification_commands_missing", deliverable.number()));
+                }
+                var allCommands = new ArrayList<>(commands);
+                deliverable.verification().forEach(command -> allCommands.add(command.command()));
+                var criteria = deliverable.verification().stream()
+                        .map(OutlineRecord.Verification::criterion).toList();
+                var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
+                        ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
+                        : distinct(Objects.requireNonNull(skills.resolve(deliverable.domain(), profile),
+                                "resolved skills"));
+                deliverablePlanned.add(new Planned("TASK-%03d".formatted(nextNumber++), deliverable, profile,
+                        allCommands, criteria, skillsForTask, paths));
+            }
+            if (!deliverablePlanned.isEmpty()) {
+                createdPlanned.addAll(deliverablePlanned);
+            }
+            if (!deliverablePlanned.isEmpty()) {
+                var previousId = lastTaskOf(existingByDeliverable.get("D" + deliverable.number())).orElse(null);
+                for (var plannedTask : deliverablePlanned) {
+                    var dependsOn = new ArrayList<String>();
+                    if (previousId != null) {
+                        dependsOn.add(previousId);
+                    } else {
+                        for (var prerequisite : deliverable.depends()) {
+                            var tail = tails.get(prerequisite);
+                            if (tail == null) {
+                                return new Failed(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED
+                                        + ": deliverable %d depends on %d, which has no task"
+                                                .formatted(deliverable.number(), prerequisite));
+                            }
+                            dependsOn.add(tail);
+                        }
+                    }
+                    created.add(toRecord(plannedTask, dependsOn));
+                    previousId = plannedTask.id();
+                }
+                tails.put(deliverable.number(), deliverablePlanned.getLast().id());
+            }
+        }
+        var finalTasks = new ArrayList<>(kept);
+        finalTasks.addAll(created);
+        var graph = TaskGraphValidator.validate(finalTasks);
+        if (graph instanceof TaskGraphValidator.Refused refused) {
+            return new Failed(refused.message());
+        }
+        for (var removed : removedTasks) {
+            transaction.replace(PlanTaskWriter.storePath(removed.taskId()), PlanTaskCodec.write(removed));
+        }
+        if (!created.isEmpty()) {
+            var withoutCreated = finalTasks.stream().filter(task -> !created.contains(task)).toList();
+            var written = PlanTaskWriter.writeBatch(transaction, withoutCreated, created);
+            if (written instanceof TaskGraphValidator.Refused refused) {
+                return new Failed(refused.message());
+            }
+        }
+        return new Applied(finalTasks);
+    }
+
+    private static Optional<String> lastTaskOf(@Nullable List<PlanTaskRecord> tasks) {
+        return tasks == null || tasks.isEmpty() ? Optional.empty() : Optional.of(tasks.getLast().taskId());
+    }
+
+    private static int parseDeliverable(String deliverableId) {
+        return Integer.parseInt(deliverableId.substring(1));
+    }
+
+    private static OutlineRecord.Profile profileOf(PlanTaskRecord.Profile profile) {
+        return switch (profile) {
+            case IMPLEMENTATION -> OutlineRecord.Profile.IMPLEMENTATION;
+            case MODULE_TESTING -> OutlineRecord.Profile.MODULE_TESTING;
+            case INTEGRATION_TESTING -> OutlineRecord.Profile.INTEGRATION_TESTING;
+            case DOCUMENTATION -> throw new IllegalArgumentException("A derived task has no documentation profile");
+            case VERIFICATION -> OutlineRecord.Profile.VERIFICATION;
+        };
+    }
+
+    private static PlanTaskRecord removedByOutlineGate(PlanTaskRecord task, Instant now) {
+        return new PlanTaskRecord(task.taskId(), task.deliverableId(), task.title(), task.profile(),
+                PlanTaskRecord.Status.REMOVED, task.dependsOn(),
+                Disposition.builder().by(DispositionBy.OUTLINE_GATE)
+                        .reason("the deliverable %s is no longer in the outline".formatted(task.deliverableId()))
+                        .recordedAt(now).build(),
+                task.costSize(), task.predictedCostTokens(), task.predictedCostBasis(), task.envelopeId(),
+                task.skills(), task.targetFiles(), task.verification(), task.steps());
+    }
+
+    private static List<String> declaredPaths(Deliverable deliverable) {
+        var paths = new ArrayList<String>();
+        for (var affected : deliverable.affectedFiles()) {
+            paths.add(affected.path());
+        }
+        return distinct(paths);
+    }
+
+    private static List<String> distinct(List<String> values) {
+        return List.copyOf(new LinkedHashSet<>(values));
+    }
+
+    private static List<OutlineRecord.Profile> orderedProfiles(List<OutlineRecord.Profile> profiles,
+            MethodVariant variant) {
+        var ordered = new ArrayList<OutlineRecord.Profile>();
+        var testing = profiles.contains(OutlineRecord.Profile.IMPLEMENTATION)
+                && profiles.contains(OutlineRecord.Profile.MODULE_TESTING);
+        if (testing) {
+            if (variant == MethodVariant.TEST_FIRST) {
+                ordered.add(OutlineRecord.Profile.MODULE_TESTING);
+                ordered.add(OutlineRecord.Profile.IMPLEMENTATION);
+            } else {
+                ordered.add(OutlineRecord.Profile.IMPLEMENTATION);
+                ordered.add(OutlineRecord.Profile.MODULE_TESTING);
+            }
+        }
+        for (var profile : profiles) {
+            if (profile == OutlineRecord.Profile.VERIFICATION) {
+                continue;
+            }
+            if (testing && (profile == OutlineRecord.Profile.IMPLEMENTATION
+                    || profile == OutlineRecord.Profile.MODULE_TESTING)) {
+                continue;
+            }
+            ordered.add(profile);
+        }
+        if (profiles.contains(OutlineRecord.Profile.VERIFICATION)) {
+            ordered.add(OutlineRecord.Profile.VERIFICATION);
+        }
+        return List.copyOf(ordered);
+    }
+
+    private static PlanTaskRecord toRecord(Planned planned, List<String> dependsOn) {
+        var profile = switch (planned.profile()) {
+            case IMPLEMENTATION -> PlanTaskRecord.Profile.IMPLEMENTATION;
+            case MODULE_TESTING -> PlanTaskRecord.Profile.MODULE_TESTING;
+            case INTEGRATION_TESTING -> PlanTaskRecord.Profile.INTEGRATION_TESTING;
+            case VERIFICATION -> PlanTaskRecord.Profile.VERIFICATION;
+        };
+        return PlanTaskRecord.builder()
+                .taskId(planned.id())
+                .deliverableId("D" + planned.deliverable().number())
+                .title(planned.deliverable().intentGloss())
+                .profile(profile)
+                .status(PlanTaskRecord.Status.PENDING)
+                .dependsOn(dependsOn)
+                .skills(planned.skills())
+                .targetFiles(planned.paths())
+                .verification(PlanTaskRecord.Verification.builder()
+                        .commands(planned.commands())
+                        .criteria(planned.criteria())
+                        .manual(planned.deliverable().executionMode()
+                                == OutlineRecord.ExecutionMode.MANUAL)
+                        .build())
+                .steps(List.of(PlanTaskRecord.Step.builder()
+                        .stepNumber(1)
+                        .description(planned.deliverable().intentGloss())
+                        .status(PlanTaskRecord.StepStatus.PENDING)
+                        .build()))
+                .build();
+    }
+
+    private record Planned(String id, Deliverable deliverable, OutlineRecord.Profile profile,
+            List<String> commands, List<String> criteria, List<String> skills, List<String> paths) {
+    }
+}
