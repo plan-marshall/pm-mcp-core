@@ -49,10 +49,11 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   (a breaking record change the assembly must follow) and read by the new `MachineQualification` (ADR `workflow-model/004`); `Topic.KIT_ITEM`
   (ADR `core-role/012`); `EnvelopePacker` closes on a different `tools[]` and `EnvelopeAllocator` passes the empty set until a source exists
   (`PM-WATCH-DISP-90`). No major, no blocker. The lane dropped a 288-file pre-commit rewrite to get under the bots' file limits; it is still owed.
-- PLAN-KIT-05 (WS-03, 3): blocked on PLAN-KIT-01. WAITS OUTSIDE THIS EPIC (R23): deliverable 3 reads the shipped skills of the domain records
-  that PLAN-AR-15 (`pm-mcp-core-architecture`, staged) builds, and a plan id of another epic cannot be a machine-read dependency, so the
-  orchestrator holds the emit until AR-15 has landed or the operator answers otherwise. Deliverables 1 and 2 stand alone. It shares five
-  files with PLAN-CL-74 (`transcribe` half of STORE-68): emit it after CL-74 has landed, or the operator answers the overlap question.
+- PLAN-KIT-05 (WS-03, 3 deliverables): SHIPPED 2026-12-21 as #1137 (`407e64e83`), landing `landings/PLAN-KIT-05.md`. Deliverables 1 and 2 only:
+  `ecosystems` in `machine-config.json` (always holding `general`; ADR `runtime-config/012`) and `kit` in `local-config.json` with the typed
+  `ProjectKit` reader (ADR `core-config/016`). **Deliverable 3 (the default whitelist of a project without `kit`) is cut at the verify-first** and
+  unbuilt: the shipped items have no data at the head and module discovery carries no detections. One major, reported to the operator at the
+  analyze (see `## Open Defects`): the kit item id grammar cannot admit the shipped-skill form.
 - Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`,
   `doc/plans/owed-outside.adoc`), each an append on the KIT side.
 
@@ -95,6 +96,15 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 - 2026-12-21, PLAN-KIT-04 landing incomplete: inbox message `rb-kit-04-kit-model-work-001` carries `total_tokens=unknown` and
   `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code. The same two
   keys were missing for KIT-01 to KIT-04: a lane-side collector gap, not this epic's.
+- 2026-12-21, PLAN-KIT-05 landing incomplete: inbox message `rb-kit-05-kit-selection-data-001` carries `total_tokens=unknown` and
+  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Same lane-side collector gap as
+  KIT-01 to KIT-04.
+- 2026-12-21, PLAN-KIT-05 layer-1/3 major (`landings/PLAN-KIT-05.md`, L1-1 / L3-1), reported to the operator at the analyze; nothing staged
+  without the operator's word. `identifiers/02-registry-stores-to-web.adoc:195` fixes the kit item id as `^[a-z][a-z0-9-]{1,47}$` and names a
+  shipped skill `shipped:<domain>/<name>` in the same cell, which cannot match. `ProjectKit.ITEM_ID_PATTERN` (`:52`) and the three `kit` schema
+  patterns (`local-config.schema.json:61-94`) follow the pattern, so a project cannot hold, switch off or replace a shipped skill as the
+  specification words it. Needs a specification decision before D3 is re-staged: widen the grammar to the `shipped:` form, or make the plain
+  name the id. Also open: D3 itself is unbuilt, and `doc/plans/README.adoc` marks the `kit-selection-data` row `done`.
 - 2026-12-20, PLAN-KIT-02 layer-3 majors (`landings/PLAN-KIT-02.md`, M-A to M-C), reported to the operator at the analyze; none staged without
   the operator's word. M-A: `UpstreamServerRegistry.workerEnded` and `worktreeRemoved` have no caller outside `runtime/upstream`, so a
   `per_worker` instance ends only on drain, stop or `stdin` close and a `shared` one on idle, drain or stop; `owed-outside.adoc` hands the call
@@ -139,6 +149,16 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   order-sensitive packer; L2-3 `generated-builder-refusal-exceptions.txt` grew by three records. Open: the assembly adapting to
   `ModelJob`/`ModelQueue` carrying `Scope`; a task's `tools[]` source (`PM-WATCH-DISP-90`). Owed and unplanned: the 288-file pre-commit rewrite the
   lane dropped (`0fd791d86`), which the next quality-gate run will redo; it belongs in its own cleanup commit.
+- PLAN-KIT-05 minors, kept in `landings/PLAN-KIT-05.md` (default profile: minors stay in the record). Read by the second `decompose`: L1-2 the
+  spec asked the closed schema to refuse cross-member rules JSON Schema cannot express (`ProjectKit.from` does; the spec needs the amendment);
+  L1-3 the D1(b) matched control holds for the schema, not the codec (`undeclaredTopLevelMemberIsAClosedDeviation`); L2-1 to L2-3 an on-disk `[]`
+  and the invalid-set path of `normalizedEcosystems` are unpinned, `assertFalse(containsKey("ecosystems_unlisted"))` cannot fail, `refusingFixture`
+  checks no finding code; L2-4 `ProjectKitTest.java:54` registers the machine schema under `planmarshall-mcp` while the `$ref` says
+  `plan-marshall-mcp`; L2-5 a `pm-core` test reads a `pm-runtime` source path; L3-2 `items`/`switched_off` overlap and self-replacement are
+  accepted, untested; L3-3 grammar constants are not tied to the schema patterns; L3-4 an invalid `ecosystems` member in a file blocks the write
+  that would repair it; L3-5 `IllegalArgumentException` for an invalid set versus `StoreRefusal` for a file; L3-6 a tolerant read leaves a
+  schema-invalid file until a write. Owed and unplanned: the dropped 291-file pre-commit rewrite (with KIT-04's 288), its own cleanup commit.
+  D3 reads shipped item data and detections that do not exist yet (see the GAP and Technology evidence Watches).
 - GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
   (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
   (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,
