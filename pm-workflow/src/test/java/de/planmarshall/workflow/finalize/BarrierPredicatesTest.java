@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.catalogue.EffectiveRecord;
 import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -54,6 +56,7 @@ import de.planmarshall.core.store.WaiverRecord.Channel;
 import de.planmarshall.core.store.WaiverRecord.Event;
 import de.planmarshall.core.store.WaiverRecord.Mode;
 import de.planmarshall.core.store.WaiverRecord.Operator;
+import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.WaiverRecord.ReasonClass;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.BarrierPredicates.EvaluatedFindings;
@@ -448,14 +451,18 @@ class BarrierPredicatesTest {
                     new EvaluatedFindings(List.of(lateFiled, lateAnswered, earlier)), List.of(),
                     lastEvaluation.plusSeconds(120), lastEvaluation);
 
+            var filedFact = result.lateAccepts().stream()
+                    .filter(accept -> accept.findingId().equals(lateFiled.findingId())).findFirst().orElseThrow();
+            var answeredFact = result.lateAccepts().stream()
+                    .filter(accept -> accept.findingId().equals(lateAnswered.findingId())).findFirst().orElseThrow();
             assertAll("Late accept",
                     () -> assertEquals(2, result.lateAccepts().size(), "two late accepts are counted"),
-                    () -> assertTrue(result.lateAccepts().stream()
-                                    .anyMatch(accept -> accept.findingId().equals(lateFiled.findingId())),
-                            "the late filed accept is listed"),
-                    () -> assertTrue(result.lateAccepts().stream()
-                                    .anyMatch(accept -> accept.findingId().equals(lateAnswered.findingId())),
-                            "the late answered accept is listed"),
+                    () -> assertEquals(Resolution.ACCEPTED, filedFact.resolution(),
+                            "the late accept carries its resolution"),
+                    () -> assertEquals(lateFiled.dispositionRationale(), filedFact.rationale(),
+                            "the late accept carries its rationale"),
+                    () -> assertEquals(Resolution.TAKEN_INTO_ACCOUNT, answeredFact.resolution(),
+                            "the late answered accept carries its resolution"),
                     () -> assertFalse(result.lateAccepts().stream()
                                     .anyMatch(accept -> accept.findingId().equals(earlier.findingId())),
                             "an earlier accept is not counted as late"));
@@ -670,6 +677,48 @@ class BarrierPredicatesTest {
                             "a review waiver records unreviewed_by_waiver"),
                     () -> assertEquals(head, waiver.uncoveredCommitSha(),
                             "the unreviewed state names the uncovered commit"));
+        }
+
+        @Test
+        @DisplayName("a later record of the same key supersedes an earlier participating record")
+        void supersededRecordFails() {
+            var bot = botKind();
+            var author = login("a");
+            var head = head();
+            var prNumber = Generators.integers(1, 9_999).next();
+            var round = Generators.integers(1, 9).next();
+            var earlier = participation(bot, State.PARTICIPATED, head, author, null).toBuilder()
+                    .prNumber(prNumber).round(round).build();
+            var later = participation(bot, State.REFUSED, head, author, null).toBuilder()
+                    .prNumber(prNumber).round(round).build();
+            var required = roster(new RequiredBot(bot, author, ReviewedShaCarrier.STRUCTURED));
+
+            var outcome = BarrierPredicates.botParticipation(required, List.of(earlier, later), head,
+                    ReviewCurrency.AFTER_LAST_PUSH, null);
+
+            var missing = assertInstanceOf(ParticipationMissing.class, outcome,
+                    "the later refused record supersedes the earlier one");
+            assertEquals("state:refused", missing.missing().getFirst().reason(),
+                    "the reason names the superseding state");
+        }
+
+        @Test
+        @DisplayName("a required bot reads its author login and carrier from an effective record")
+        void requiredBotFromEffectiveRecord() {
+            var bot = botKind();
+            var author = login("a");
+            var record = EffectiveRecord.builder().key(bot).enabled(true)
+                    .members(Map.of("author_login", JsonNode.string(author),
+                            "reviewed_sha_carrier", JsonNode.string("none")))
+                    .memberLevels(Map.of()).changedLevels(Set.of()).build();
+
+            var requiredBot = RequiredBot.fromEffectiveRecord(bot, record);
+
+            assertAll("Effective record",
+                    () -> assertEquals(bot, requiredBot.botKind(), "the required bot names its kind"),
+                    () -> assertEquals(author, requiredBot.authorLogin(), "the required bot names its login"),
+                    () -> assertEquals(ReviewedShaCarrier.NONE, requiredBot.reviewedShaCarrier(),
+                            "the required bot carries its carrier"));
         }
     }
 }

@@ -153,6 +153,21 @@ class WaiverLookupTest {
         }
 
         @Test
+        @DisplayName("a review_evidence:<bot> waiver never covers another bot")
+        void specificBotWaiverCoversOnlyItsBot() {
+            var first = bot();
+            var second = bot() + "x";
+            var lookup = lookup(List.of(met(waiverId(), "review_evidence:" + first)), instant());
+
+            var other = lookup.lookup("review_evidence:" + second, List.of(second), head());
+
+            assertAll("Specific review waiver",
+                    () -> assertFalse(other.admitted(), "another bot is not admitted"),
+                    () -> assertEquals("no_met_waiver", other.reason(),
+                            "no met waiver matches the other bot"));
+        }
+
+        @Test
         @DisplayName("an analysis_gate waiver covers only its own provider")
         void analysisGateWaiverCoversOnlyItsProvider() {
             var first = provider();

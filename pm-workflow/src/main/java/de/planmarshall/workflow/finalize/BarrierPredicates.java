@@ -400,6 +400,10 @@ public class BarrierPredicates {
                 throw new IllegalArgumentException(
                         "the waiver id and uncovered commit are set exactly for unreviewed_by_waiver");
             }
+            if (unreviewed && (waiverId.isBlank() || uncoveredCommitSha.isBlank())) {
+                throw new IllegalArgumentException(
+                        "the waiver id and uncovered commit of an unreviewed merge are not blank");
+            }
         }
 
         /** @return the reviewed state */
@@ -522,17 +526,31 @@ public class BarrierPredicates {
             }
             return new ParticipationUnestablished();
         }
+        var current = currentRecords(records);
         var missing = new ArrayList<MissingBot>();
         for (var bot : required.bots()) {
-            if (!hasQualifyingRecord(bot, records, head, currency, branchPushedAt)) {
+            if (!hasQualifyingRecord(bot, current, head, currency, branchPushedAt)) {
                 missing.add(new MissingBot(bot.botKind(),
-                        missingReason(bot, records, head, currency, branchPushedAt)));
+                        missingReason(bot, current, head, currency, branchPushedAt)));
             }
         }
         if (missing.isEmpty()) {
             return new ParticipationSatisfied(ReviewState.reviewed());
         }
         return new ParticipationMissing(missing);
+    }
+
+    /**
+     * Folds the participation lines to the current record of each {@code (pr_number, round, bot_kind)} key: the last
+     * readable line of the key supersedes the earlier lines.
+     */
+    private static List<ReviewParticipationRecord> currentRecords(List<ReviewParticipationRecord> records) {
+        var byKey = new LinkedHashMap<String, ReviewParticipationRecord>();
+        for (var record : records) {
+            Objects.requireNonNull(record, "record");
+            byKey.put(record.prNumber() + ":" + record.round() + ":" + record.botKind(), record);
+        }
+        return List.copyOf(byKey.values());
     }
 
     private static boolean hasQualifyingRecord(RequiredBot bot, List<ReviewParticipationRecord> records, String head,
@@ -563,9 +581,7 @@ public class BarrierPredicates {
         if (sameAuthor.isEmpty()) {
             return "author_mismatch";
         }
-        var current = sameAuthor.stream()
-                .anyMatch(record -> currencyPasses(record, bot.reviewedShaCarrier(), head, currency, branchPushedAt));
-        return current ? "not_participating" : "stale_evidence";
+        return "stale_evidence";
     }
 
     private static boolean isParticipating(ReviewParticipationRecord record) {

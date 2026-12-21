@@ -43,6 +43,7 @@ public class AdrLandingNumbers {
     private static final Pattern ADR_FILE_NAME = Pattern.compile("^(\\d{3})-([a-z0-9][a-z0-9-]*)\\.adoc$");
     private static final Pattern ADR_MENTION = Pattern.compile("\\bADR([ -]?)(\\d{1,3})\\b");
     private static final Pattern ADR_TITLE = Pattern.compile("^= ADR (\\d+): (.*)$");
+    private static final Pattern ADR_ID_NUMBER = Pattern.compile("\"adr_id\"(\\s*):(\\s*)\"(\\d{1,3})\"");
     private static final int MAX_NUMBER = 999;
 
     /**
@@ -333,13 +334,21 @@ public class AdrLandingNumbers {
         for (var r : renumbered) {
             var oldName = fileName(r.pathBefore());
             var newName = fileName(r.pathAfter());
-            if (rewritten.contains(oldName) || rewritten.contains(newName)) {
+            var oldStem = oldName.substring(0, oldName.length() - ".adoc".length());
+            var newStem = newName.substring(0, newName.length() - ".adoc".length());
+            if (rewritten.contains(oldName) || rewritten.contains(newName)
+                    || rewritten.contains(oldStem) || rewritten.contains(newStem)) {
                 onLine.add(r);
             }
             if (rewritten.contains(oldName)) {
                 rewritten = rewritten.replace(oldName, newName);
             }
+            var oldStemPattern = Pattern.compile("(?<![A-Za-z0-9-])" + Pattern.quote(oldStem) + "(?![A-Za-z0-9-])");
+            if (oldStemPattern.matcher(rewritten).find()) {
+                rewritten = oldStemPattern.matcher(rewritten).replaceAll(Matcher.quoteReplacement(newStem));
+            }
         }
+        rewritten = rewriteAdrIdNumbers(path, lineNumber, original, rewritten, onLine, renumbered, unresolved);
         var matcher = ADR_MENTION.matcher(rewritten);
         var replaced = new StringBuffer();
         while (matcher.find()) {
@@ -360,6 +369,40 @@ public class AdrLandingNumbers {
                 if (renumberedAnywhere) {
                     unresolved.add(new UnresolvedReference(path, lineNumber, number, original));
                 }
+                matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(replaced);
+        return replaced.toString();
+    }
+
+    private static String rewriteAdrIdNumbers(String path, int lineNumber, String original, String rewritten,
+            Set<Renumbered> onLine, List<Renumbered> renumbered, List<UnresolvedReference> unresolved) {
+        var matcher = ADR_ID_NUMBER.matcher(rewritten);
+        var replaced = new StringBuffer();
+        while (matcher.find()) {
+            var digits = matcher.group(3);
+            var number = Integer.parseInt(digits);
+            Integer newNumber = null;
+            for (var r : onLine) {
+                if (r.numberBefore() == number) {
+                    newNumber = r.numberAfter();
+                    break;
+                }
+            }
+            if (newNumber == null) {
+                var candidates = renumbered.stream().filter(r -> r.numberBefore() == number).toList();
+                if (candidates.size() == 1) {
+                    newNumber = candidates.getFirst().numberAfter();
+                } else if (candidates.size() > 1) {
+                    unresolved.add(new UnresolvedReference(path, lineNumber, number, original));
+                }
+            }
+            if (newNumber != null) {
+                var replacement = "\"adr_id\"" + matcher.group(1) + ":" + matcher.group(2) + "\""
+                        + formatNumberLike(digits, newNumber) + "\"";
+                matcher.appendReplacement(replaced, Matcher.quoteReplacement(replacement));
+            } else {
                 matcher.appendReplacement(replaced, Matcher.quoteReplacement(matcher.group(0)));
             }
         }

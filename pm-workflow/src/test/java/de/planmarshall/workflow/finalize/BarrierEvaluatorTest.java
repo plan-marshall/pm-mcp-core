@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.build.BaseResultSource;
+import de.planmarshall.core.findings.Disposition;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
@@ -97,6 +98,10 @@ class BarrierEvaluatorTest {
 
     private static String waiverId() {
         return "W-" + Generators.integers(1, 99_000).next();
+    }
+
+    private static String fingerprint() {
+        return "fp-" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
     }
 
     private static WaiverRecord met(String id, String gate) {
@@ -273,8 +278,35 @@ class BarrierEvaluatorTest {
             assertAll("Evidence missing",
                     () -> assertEquals(Kind.EVIDENCE_MISSING, outcome.kind(),
                             "the barrier should fail on missing evidence"),
+                    () -> assertFalse(outcome.satisfied(), "missing evidence is never satisfied"),
                     () -> assertEquals(bot, outcome.missingBots().getFirst().botKind(),
                             "the missing bot is listed"));
+        }
+
+        @Test
+        @DisplayName("one general review waiver admits two missing bots in one consumption")
+        void generalReviewWaiverOneConsumption() {
+            var first = botKind();
+            var second = botKind() + "x";
+            var author = login();
+            var id = waiverId();
+            var head = head();
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head)
+                    .required(new RequiredRoster(List.of(
+                            new RequiredBot(first, author, ReviewedShaCarrier.STRUCTURED),
+                            new RequiredBot(second, author, ReviewedShaCarrier.STRUCTURED)),
+                            RosterProvenance.ANSWERED))
+                    .waiverLines(List.of(met(id, "review_evidence"))).build());
+
+            assertAll("General review waiver",
+                    () -> assertEquals(Kind.PASS, outcome.kind(), "the review waiver admits both bots"),
+                    () -> assertEquals(1, outcome.consumptions().size(),
+                            "the evaluation records one consumption per waiver"),
+                    () -> assertEquals(Set.of(first, second), Set.copyOf(outcome.consumptions().getFirst().covered()),
+                            "the consumption covers both bots"),
+                    () -> assertEquals(ReviewState.Kind.UNREVIEWED_BY_WAIVER, outcome.reviewState().kind(),
+                            "the merge is marked unreviewed"));
         }
 
         @Test
@@ -364,14 +396,40 @@ class BarrierEvaluatorTest {
         void redRequiredCheckFails() {
             var check = checkName();
             var red = CheckRun.builder().name(check).required(true).green(false)
-                    .failureFingerprints(Set.of("fp-" + Generators.letterStrings(3, 8).next())).build();
+                    .failureFingerprints(Set.of(fingerprint())).build();
             var outcome = BarrierEvaluator.evaluate(input()
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red))).build());
 
             assertAll("Red required check",
                     () -> assertEquals(Kind.CI_FAILED, outcome.kind(), "the barrier should fail on the red check"),
+                    () -> assertFalse(outcome.satisfied(), "a red required check is never satisfied"),
                     () -> assertEquals(List.of(check), outcome.failedChecks(),
                             "the failing check is listed"));
+        }
+
+        @Test
+        @DisplayName("two baseline rows whose union covers a red check clear it on the base")
+        void baselineRowsUnionCoverCheck() {
+            var check = checkName();
+            var head = head();
+            var baseHead = head();
+            var first = fingerprint();
+            var second = fingerprint();
+            var red = CheckRun.builder().name(check).required(true).green(false)
+                    .failureFingerprints(Set.of(first, second)).build();
+            BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
+            expect(source.read(check, baseHead)).andReturn(Optional.of(BaseResultSource.Result.passed(check, baseHead)));
+            replay(source);
+
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
+                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(first)),
+                            new BaselineRow(check, head, Set.of(second)))).build());
+
+            assertEquals(Kind.BASELINE_CLEARED, outcome.kind(),
+                    "the union of baseline rows covers the red check");
+            verify(source);
         }
 
         @Test
@@ -379,7 +437,7 @@ class BarrierEvaluatorTest {
         void redOptionalCheckIgnored() {
             var check = checkName();
             var red = CheckRun.builder().name(check).required(false).green(false)
-                    .failureFingerprints(Set.of("fp-" + Generators.letterStrings(3, 8).next())).build();
+                    .failureFingerprints(Set.of(fingerprint())).build();
             var outcome = BarrierEvaluator.evaluate(input()
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red))).build());
 
@@ -393,7 +451,7 @@ class BarrierEvaluatorTest {
             var head = head();
             var id = waiverId();
             var red = CheckRun.builder().name(check).required(true).green(false)
-                    .failureFingerprints(Set.of("fp-" + Generators.letterStrings(3, 8).next())).build();
+                    .failureFingerprints(Set.of(fingerprint())).build();
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
@@ -413,7 +471,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
-            var fingerprint = "fp-" + Generators.letterStrings(3, 8).next();
+            var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
             BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
@@ -428,10 +486,44 @@ class BarrierEvaluatorTest {
 
             assertAll("Baseline cleared",
                     () -> assertEquals(Kind.BASELINE_CLEARED, outcome.kind(), "the outcome should be baseline_cleared"),
+                    () -> assertFalse(outcome.satisfied(), "baseline_cleared is never a pass"),
                     () -> assertEquals(baseHead, outcome.baseCommit(), "the facts name the base commit read"),
                     () -> assertEquals(List.of(check), outcome.failedChecks(), "the checks are listed"),
                     () -> assertEquals(Optional.of(RetryCounters.RetryRule.MERGE_BARRIER_INDETERMINATE),
                             outcome.retryCounter(), "baseline_cleared is counted as indeterminate"));
+            verify(source);
+        }
+
+        @Test
+        @DisplayName("an earlier waiver consumption survives a baseline_red_required outcome")
+        void consumptionsSurviveBaselineRedRequired() {
+            var finding = untriagedFinding();
+            var id = waiverId();
+            var check = checkName();
+            var head = head();
+            var baseHead = head();
+            var fingerprint = fingerprint();
+            var red = CheckRun.builder().name(check).required(true).green(false)
+                    .failureFingerprints(Set.of(fingerprint)).build();
+            BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
+            expect(source.read(check, baseHead)).andReturn(Optional.of(new BaseResultSource.Result(check, baseHead,
+                    false, List.of())));
+            replay(source);
+
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head).baseHead(baseHead).baseResultSource(source)
+                    .findingsRead(new EvaluatedFindings(List.of(finding)))
+                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
+                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
+
+            assertAll("Baseline red consumption",
+                    () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
+                            "the outcome should be baseline_red_required"),
+                    () -> assertEquals(1, outcome.consumptions().size(),
+                            "the findings waiver consumption is kept"),
+                    () -> assertEquals(List.of(finding.findingId()), outcome.consumptions().getFirst().covered(),
+                            "the consumption names the waived finding"));
             verify(source);
         }
 
@@ -441,7 +533,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
-            var fingerprint = "fp-" + Generators.letterStrings(3, 8).next();
+            var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
             BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
@@ -457,6 +549,7 @@ class BarrierEvaluatorTest {
             assertAll("Baseline red required",
                     () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
                             "the outcome should be baseline_red_required"),
+                    () -> assertFalse(outcome.satisfied(), "baseline_red_required is never satisfied"),
                     () -> assertEquals(baseHead, outcome.baseCommit(), "the facts name the base commit read"),
                     () -> assertEquals(List.of(check), outcome.failedChecks(), "the checks are listed"),
                     () -> assertEquals(Optional.of("baseline_red"), outcome.gapCause(),
@@ -470,7 +563,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
-            var fingerprint = "fp-" + Generators.letterStrings(3, 8).next();
+            var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
             BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
@@ -482,8 +575,10 @@ class BarrierEvaluatorTest {
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
                     .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprint)))).build());
 
-            assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
-                    "an absent base result leaves baseline_red_required");
+            assertAll("Absent base result",
+                    () -> assertEquals(Kind.BASELINE_RED_REQUIRED, outcome.kind(),
+                            "an absent base result leaves baseline_red_required"),
+                    () -> assertFalse(outcome.satisfied(), "an absent base result is never satisfied"));
             verify(source);
         }
 
@@ -493,7 +588,7 @@ class BarrierEvaluatorTest {
             var check = checkName();
             var head = head();
             var baseHead = head();
-            var fingerprint = "fp-" + Generators.letterStrings(3, 8).next();
+            var fingerprint = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
                     .failureFingerprints(Set.of(fingerprint)).build();
             BaseResultSource source = EasyMock.createMock(BaseResultSource.class);
@@ -518,8 +613,8 @@ class BarrierEvaluatorTest {
             var coveredName = checkName();
             var uncoveredName = checkName() + "x";
             var head = head();
-            var coveredFingerprint = "fp-" + Generators.letterStrings(3, 8).next();
-            var uncoveredFingerprint = "fp-" + Generators.letterStrings(3, 8).next();
+            var coveredFingerprint = fingerprint();
+            var uncoveredFingerprint = fingerprint();
             var covered = CheckRun.builder().name(coveredName).required(true).green(false)
                     .failureFingerprints(Set.of(coveredFingerprint)).build();
             var uncovered = CheckRun.builder().name(uncoveredName).required(true).green(false)
@@ -542,12 +637,14 @@ class BarrierEvaluatorTest {
         void uncoveredFingerprintFails() {
             var check = checkName();
             var head = head();
+            var fingerprintA = fingerprint();
+            var fingerprintB = fingerprint();
             var red = CheckRun.builder().name(check).required(true).green(false)
-                    .failureFingerprints(Set.of("fp-a", "fp-b")).build();
+                    .failureFingerprints(Set.of(fingerprintA, fingerprintB)).build();
 
             var outcome = BarrierEvaluator.evaluate(input().headSha(head)
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
-                    .baselineRows(List.of(new BaselineRow(check, head, Set.of("fp-a")))).build());
+                    .baselineRows(List.of(new BaselineRow(check, head, Set.of(fingerprintA)))).build());
 
             assertAll("Uncovered fingerprint",
                     () -> assertEquals(Kind.CI_FAILED, outcome.kind(), "an uncovered fingerprint fails"),
@@ -581,16 +678,64 @@ class BarrierEvaluatorTest {
         @Test
         @DisplayName("an unevaluable findings store is indeterminate and counted")
         void indeterminateStoreCounted() {
+            var reason = "ledger " + CoreGenerators.lowerCaseWords(3, 10).next();
             var outcome = BarrierEvaluator.evaluate(input()
-                    .findingsRead(new IndeterminateFindings("ledger unreadable")).build());
+                    .findingsRead(new IndeterminateFindings(reason)).build());
 
             assertAll("Indeterminate store",
                     () -> assertEquals(Kind.INDETERMINATE, outcome.kind(), "the barrier should be indeterminate"),
                     () -> assertFalse(outcome.satisfied(), "indeterminate is never a pass"),
-                    () -> assertTrue(outcome.reason().contains("ledger unreadable"),
+                    () -> assertTrue(outcome.reason().contains(reason),
                             "the reason names the store failure"),
                     () -> assertEquals(Optional.of(RetryCounters.RetryRule.MERGE_BARRIER_INDETERMINATE),
-                            outcome.retryCounter(), "the indeterminate outcome is counted"));
+                            outcome.retryCounter(), "the indeterminate outcome is counted"),
+                    () -> assertEquals(6, outcome.resolutionCounts().size(),
+                            "the findings figures are carried on indeterminate"));
+        }
+
+        @Test
+        @DisplayName("waiver consumptions and findings figures survive an incomplete CI read")
+        void consumptionsSurviveIndeterminateCi() {
+            var finding = untriagedFinding();
+            var id = waiverId();
+            var head = head();
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .headSha(head)
+                    .findingsRead(new EvaluatedFindings(List.of(finding)))
+                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .ciRead(new CiRead(null, List.of())).build());
+
+            assertAll("Indeterminate CI figures",
+                    () -> assertEquals(Kind.INDETERMINATE, outcome.kind(), "the incomplete read is indeterminate"),
+                    () -> assertEquals(1, outcome.consumptions().size(),
+                            "the earlier findings waiver consumption is kept"),
+                    () -> assertEquals(1, outcome.consumptions().getFirst().covered().size(),
+                            "the consumption names the waived finding"),
+                    () -> assertEquals(6, outcome.resolutionCounts().size(),
+                            "the resolution figures are carried through"));
+        }
+
+        @Test
+        @DisplayName("a late ACCEPT finding and its figure are carried on a passing outcome")
+        void lateAcceptCarriedOnPass() {
+            var base = CoreGenerators.findings().next();
+            var lastEvaluation = instant();
+            var accepted = base.toBuilder().source(FindingSourceKind.SELF_REVIEW).findingType(null)
+                    .provider(null).security(null).submittedSeverity(null).blocking(false)
+                    .status(FindingStatus.RESOLVED).disposition(Disposition.ACCEPT).suppressReason(null)
+                    .resolution(Resolution.ACCEPTED).createdAt(lastEvaluation.plusSeconds(30))
+                    .updatedAt(lastEvaluation.plusSeconds(30)).build();
+            var outcome = BarrierEvaluator.evaluate(input()
+                    .findingsRead(new EvaluatedFindings(List.of(accepted)))
+                    .evaluatedAt(lastEvaluation.plusSeconds(120)).lastEvaluatedAt(lastEvaluation).build());
+
+            assertAll("Late accept figure",
+                    () -> assertEquals(Kind.PASS, outcome.kind(), "the barrier should pass"),
+                    () -> assertEquals(1, outcome.lateAccepts().size(), "the late accept is carried"),
+                    () -> assertEquals(accepted.findingId(), outcome.lateAccepts().getFirst().findingId(),
+                            "the carried figure names the finding"),
+                    () -> assertEquals(1, outcome.resolutionCounts().get(Resolution.ACCEPTED),
+                            "the resolution figure counts the accept"));
         }
     }
 }

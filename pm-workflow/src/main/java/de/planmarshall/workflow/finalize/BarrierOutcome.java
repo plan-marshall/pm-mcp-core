@@ -9,13 +9,18 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.RetryCounters.RetryRule;
 import de.planmarshall.core.store.WaiverConsumptionRecord;
+import de.planmarshall.workflow.finalize.BarrierPredicates.LateAccept;
 import de.planmarshall.workflow.finalize.BarrierPredicates.MissingBot;
 import de.planmarshall.workflow.finalize.BarrierPredicates.ReviewState;
 import de.planmarshall.workflow.finalize.BarrierPredicates.UnhandledFinding;
@@ -42,13 +47,16 @@ import org.jspecify.annotations.Nullable;
  * @param operatorPathsMatched  the realized-footprint paths that matched an operator path
  * @param consumptions          the waiver consumptions the evaluation produced
  * @param reason                the indeterminate reason or the unestablished-roster detail; {@code null} otherwise
+ * @param resolutionCounts      every {@link Resolution} member tallied over the findings store
+ * @param lateAccepts           the late {@code ACCEPT} findings filed or answered after the last evaluation
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record BarrierOutcome(Kind kind, @Nullable ReviewState reviewState, List<UnhandledFinding> unhandledFindings,
 List<MissingBot> missingBots, List<String> failedChecks, @Nullable String baseCommit,
 @Nullable HandBackReason handBackReason, List<String> operatorPathsMatched,
-List<WaiverConsumptionRecord> consumptions, @Nullable String reason) {
+List<WaiverConsumptionRecord> consumptions, @Nullable String reason, Map<Resolution, Integer> resolutionCounts,
+List<LateAccept> lateAccepts) {
 
     /** The closed barrier outcomes of the state {@code finalize.merge-barrier}. */
     public enum Kind {
@@ -113,6 +121,10 @@ List<WaiverConsumptionRecord> consumptions, @Nullable String reason) {
         failedChecks = List.copyOf(Objects.requireNonNull(failedChecks, "failedChecks"));
         operatorPathsMatched = List.copyOf(Objects.requireNonNull(operatorPathsMatched, "operatorPathsMatched"));
         consumptions = List.copyOf(Objects.requireNonNull(consumptions, "consumptions"));
+        var counts = new EnumMap<Resolution, Integer>(Resolution.class);
+        counts.putAll(Objects.requireNonNull(resolutionCounts, "resolutionCounts"));
+        resolutionCounts = Collections.unmodifiableMap(counts);
+        lateAccepts = List.copyOf(Objects.requireNonNull(lateAccepts, "lateAccepts"));
         if ((kind == Kind.PASS || kind == Kind.PASS_HAND_BACK) && reviewState == null) {
             throw new IllegalArgumentException("a passing barrier carries its review state");
         }
@@ -157,92 +169,125 @@ List<WaiverConsumptionRecord> consumptions, @Nullable String reason) {
     }
 
     /**
-     * @param reviewState  the review state
-     * @param consumptions the waiver consumptions
+     * @param reviewState      the review state
+     * @param consumptions     the waiver consumptions
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the passing outcome
      */
-    public static BarrierOutcome pass(ReviewState reviewState, List<WaiverConsumptionRecord> consumptions) {
+    public static BarrierOutcome pass(ReviewState reviewState, List<WaiverConsumptionRecord> consumptions,
+            Map<Resolution, Integer> resolutionCounts, List<LateAccept> lateAccepts) {
         return builder().kind(Kind.PASS).reviewState(reviewState).unhandledFindings(List.of())
                 .missingBots(List.of()).failedChecks(List.of()).operatorPathsMatched(List.of())
-                .consumptions(consumptions).build();
+                .consumptions(consumptions).resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param reviewState           the review state
-     * @param handBackReason        why the merge is left to the operator
-     * @param operatorPathsMatched  the matched operator paths
-     * @param consumptions          the waiver consumptions
+     * @param reviewState          the review state
+     * @param handBackReason       why the merge is left to the operator
+     * @param operatorPathsMatched the matched operator paths
+     * @param consumptions         the waiver consumptions
+     * @param resolutionCounts     the resolution figures
+     * @param lateAccepts          the late-accept figures
      * @return the passing outcome that hands back to the operator
      */
     public static BarrierOutcome passHandBack(ReviewState reviewState, HandBackReason handBackReason,
-            List<String> operatorPathsMatched, List<WaiverConsumptionRecord> consumptions) {
+            List<String> operatorPathsMatched, List<WaiverConsumptionRecord> consumptions,
+            Map<Resolution, Integer> resolutionCounts, List<LateAccept> lateAccepts) {
         return builder().kind(Kind.PASS_HAND_BACK).reviewState(reviewState).unhandledFindings(List.of())
                 .missingBots(List.of()).failedChecks(List.of()).handBackReason(handBackReason)
-                .operatorPathsMatched(operatorPathsMatched).consumptions(consumptions).build();
+                .operatorPathsMatched(operatorPathsMatched).consumptions(consumptions)
+                .resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
      * @param unhandledFindings the unhandled findings
      * @param consumptions      the waiver consumptions
+     * @param resolutionCounts  the resolution figures
+     * @param lateAccepts       the late-accept figures
      * @return the {@code findings_untriaged} outcome
      */
     public static BarrierOutcome findingsUntriaged(List<UnhandledFinding> unhandledFindings,
-            List<WaiverConsumptionRecord> consumptions) {
+            List<WaiverConsumptionRecord> consumptions, Map<Resolution, Integer> resolutionCounts,
+            List<LateAccept> lateAccepts) {
         return builder().kind(Kind.FINDINGS_UNTRIAGED).unhandledFindings(unhandledFindings).missingBots(List.of())
-                .failedChecks(List.of()).operatorPathsMatched(List.of()).consumptions(consumptions).build();
+                .failedChecks(List.of()).operatorPathsMatched(List.of()).consumptions(consumptions)
+                .resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param missingBots  the required bots without qualifying participation
-     * @param consumptions the waiver consumptions
-     * @param reason       the unestablished-roster detail; {@code null} when bots are missing
+     * @param missingBots      the required bots without qualifying participation
+     * @param consumptions     the waiver consumptions
+     * @param reason           the unestablished-roster detail; {@code null} when bots are missing
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the {@code evidence_missing} outcome
      */
     public static BarrierOutcome evidenceMissing(List<MissingBot> missingBots,
-            List<WaiverConsumptionRecord> consumptions, @Nullable String reason) {
+            List<WaiverConsumptionRecord> consumptions, @Nullable String reason, Map<Resolution, Integer> resolutionCounts,
+            List<LateAccept> lateAccepts) {
         return builder().kind(Kind.EVIDENCE_MISSING).unhandledFindings(List.of()).missingBots(missingBots)
                 .failedChecks(List.of()).operatorPathsMatched(List.of()).consumptions(consumptions).reason(reason)
-                .build();
+                .resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param failedChecks the failing checks that need CI remediation
-     * @param consumptions the waiver consumptions
+     * @param failedChecks     the failing checks that need CI remediation
+     * @param consumptions     the waiver consumptions
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the {@code ci_failed} outcome
      */
-    public static BarrierOutcome ciFailed(List<String> failedChecks, List<WaiverConsumptionRecord> consumptions) {
+    public static BarrierOutcome ciFailed(List<String> failedChecks, List<WaiverConsumptionRecord> consumptions,
+            Map<Resolution, Integer> resolutionCounts, List<LateAccept> lateAccepts) {
         return builder().kind(Kind.CI_FAILED).unhandledFindings(List.of()).missingBots(List.of())
-                .failedChecks(failedChecks).operatorPathsMatched(List.of()).consumptions(consumptions).build();
+                .failedChecks(failedChecks).operatorPathsMatched(List.of()).consumptions(consumptions)
+                .resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param checks     the failing checks green at the current base head
-     * @param baseCommit the base commit the read used
+     * @param checks           the failing checks green at the current base head
+     * @param baseCommit       the base commit the read used
+     * @param consumptions     the waiver consumptions
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the {@code baseline_cleared} outcome
      */
-    public static BarrierOutcome baselineCleared(List<String> checks, String baseCommit) {
+    public static BarrierOutcome baselineCleared(List<String> checks, String baseCommit,
+            List<WaiverConsumptionRecord> consumptions, Map<Resolution, Integer> resolutionCounts,
+            List<LateAccept> lateAccepts) {
         return builder().kind(Kind.BASELINE_CLEARED).unhandledFindings(List.of()).missingBots(List.of())
-                .failedChecks(checks).baseCommit(baseCommit).operatorPathsMatched(List.of()).consumptions(List.of())
-                .build();
+                .failedChecks(checks).baseCommit(baseCommit).operatorPathsMatched(List.of())
+                .consumptions(consumptions).resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param failedChecks the failing checks still red or unreadable at the base head
-     * @param baseCommit   the base commit the read used
+     * @param failedChecks     the failing checks still red or unreadable at the base head
+     * @param baseCommit       the base commit the read used
+     * @param consumptions     the waiver consumptions
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the {@code baseline_red_required} outcome
      */
-    public static BarrierOutcome baselineRedRequired(List<String> failedChecks, String baseCommit) {
+    public static BarrierOutcome baselineRedRequired(List<String> failedChecks, String baseCommit,
+            List<WaiverConsumptionRecord> consumptions, Map<Resolution, Integer> resolutionCounts,
+            List<LateAccept> lateAccepts) {
         return builder().kind(Kind.BASELINE_RED_REQUIRED).unhandledFindings(List.of()).missingBots(List.of())
                 .failedChecks(failedChecks).baseCommit(baseCommit).operatorPathsMatched(List.of())
-                .consumptions(List.of()).build();
+                .consumptions(consumptions).resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 
     /**
-     * @param reason the reason the barrier could not be evaluated
+     * @param reason           the reason the barrier could not be evaluated
+     * @param consumptions     the waiver consumptions
+     * @param resolutionCounts the resolution figures
+     * @param lateAccepts      the late-accept figures
      * @return the {@code indeterminate} outcome
      */
-    public static BarrierOutcome indeterminate(String reason) {
+    public static BarrierOutcome indeterminate(String reason, List<WaiverConsumptionRecord> consumptions,
+            Map<Resolution, Integer> resolutionCounts, List<LateAccept> lateAccepts) {
         return builder().kind(Kind.INDETERMINATE).unhandledFindings(List.of()).missingBots(List.of())
-                .failedChecks(List.of()).operatorPathsMatched(List.of()).consumptions(List.of()).reason(reason).build();
+                .failedChecks(List.of()).operatorPathsMatched(List.of()).consumptions(consumptions).reason(reason)
+                .resolutionCounts(resolutionCounts).lateAccepts(lateAccepts).build();
     }
 }

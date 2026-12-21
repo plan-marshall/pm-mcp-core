@@ -22,10 +22,10 @@ import org.jspecify.annotations.Nullable;
  * Phase Workflows § Predicate 2 — Required-Bot Participation on Current {@code HEAD}): what one review bot did at
  * one round of one pull request, as the schema {@code ReviewParticipationRecord} records it.
  * <p>
- * The record is keyed by {@code (pr_number, round, bot_kind)} and versioned like the findings ledger; the last readable
- * line of the key is current. The compact constructor enforces the schema's member rules, including that
- * {@code covered_commit_sha} is taken only from evidence and that {@code sha_source} is absent exactly when no
- * evidence names a commit.
+ * The store keys the record by {@code (pr_number, round, bot_kind)} and versions it like the findings ledger; a reader
+ * folds the lines of a key to the last readable one. The compact constructor enforces the schema's member rules: the
+ * writer takes {@code covered_commit_sha} from provider evidence only, and {@code sha_source} is absent exactly when
+ * no evidence names a commit.
  *
  * @param formatVersion     the version of the record format; always 1
  * @param prNumber          the pull request number, at least 1

@@ -1535,8 +1535,8 @@ operator's act is the only writer of `waivers.jsonl` and `waiver.lookup` the onl
 is the rule of the callers that run them; the store offers no other write than the append. The Pre-Merge Review
 Barrier's `WaiverLookup` in `pm-workflow` computes the consumption line (the waiver id, the requested gate, the
 instant, the state id, the `HEAD` and the covered items) over the current waiver states; the `waiver.lookup` primitive
-appends it through `WaiverConsumptionLog.append` inside the plan's transaction
-(link:../adr/core-store/136-the-waiver-lookup-computes-the-consumption-line.adoc[ADR 136]).
+(wired in the assembly, owed to `plan-marshall-mcp`) appends it through `WaiverConsumptionLog.append` inside the plan's
+transaction (link:../adr/core-store/136-the-waiver-lookup-computes-the-consumption-line.adoc[ADR 136]).
 
 [#_waiver_requests]
 === The Waiver Requests of a Plan

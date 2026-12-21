@@ -169,7 +169,7 @@ class ReviewParticipationCodecTest {
         List<Arguments> variants = new ArrayList<>();
         variants.add(Arguments.of("unknown member", json.substring(0, json.length() - 1) + ",\"extra\":1}"));
         variants.add(Arguments.of("missing required observed_at",
-                json.replace("\"observed_at\":\"" + record.observedAt() + "\"", "\"unused\":\"x\"")));
+                json.replace(",\"observed_at\":\"" + record.observedAt() + "\"", "")));
         variants.add(Arguments.of("wrong type pr_number",
                 json.replace("\"pr_number\":" + record.prNumber(), "\"pr_number\":\"one\"")));
         variants.add(Arguments.of("undeclared state",

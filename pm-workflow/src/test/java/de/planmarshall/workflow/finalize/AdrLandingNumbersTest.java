@@ -199,6 +199,32 @@ class AdrLandingNumbersTest {
     }
 
     @Test
+    @DisplayName("an intent record adr_id reference to the renumbered ADR is rewritten")
+    void intentRecordAdrIdRewritten() {
+        var dir = directory();
+        var slug = slug();
+        var path = dir + "/005-" + slug + ".adoc";
+        var intentPath = "pm-core/.marshall/plans/a-plan/intent.json";
+        var base = baseCommit();
+        var intent = "{\"decisions\":[{\"adr_id\":\"005-" + slug + "\",\"relation\":\"follows\"},"
+                + "{\"adr_id\":\"005\",\"relation\":\"follows\"}]}";
+        var expected = "{\"decisions\":[{\"adr_id\":\"006-" + slug + "\",\"relation\":\"follows\"},"
+                + "{\"adr_id\":\"006\",\"relation\":\"follows\"}]}";
+
+        var confirmation = AdrLandingNumbers.confirm(
+                List.of(new NewAdr(path, 5)),
+                List.of(new BaseNumber(dir, 5, base)),
+                List.of(new PlanFile(path, null, "= ADR 005: The decision"),
+                        new PlanFile(intentPath, null, intent)));
+
+        assertAll("Intent record",
+                () -> assertEquals(expected, rewritten(confirmation, intentPath).text(),
+                        "the intent adr_id references are rewritten"),
+                () -> assertTrue(confirmation.unresolvedReferences().isEmpty(),
+                        "the intent references are not unresolved"));
+    }
+
+    @Test
     @DisplayName("a clash only among the plan's new ADRs names no base commit")
     void planOnlyClashNamesNoBaseCommit() {
         var dir = directory();

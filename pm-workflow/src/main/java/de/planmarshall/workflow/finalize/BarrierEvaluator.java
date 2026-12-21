@@ -11,6 +11,7 @@ package de.planmarshall.workflow.finalize;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -199,12 +200,16 @@ public class BarrierEvaluator {
         var consumptions = new ArrayList<WaiverConsumptionRecord>();
         var findings = BarrierPredicates.unhandledFindings(input.findingsRead(), input.waiverLines(),
                 input.evaluatedAt(), input.lastEvaluatedAt());
+        var resolutionCounts = findings.resolutionCounts();
+        var lateAccepts = findings.lateAccepts();
         if (findings.verdict() == Verdict.INDETERMINATE) {
-            return BarrierOutcome.indeterminate("findings_store_indeterminate: " + findings.indeterminateReason());
+            return BarrierOutcome.indeterminate("findings_store_indeterminate: " + findings.indeterminateReason(),
+                    List.of(), resolutionCounts, lateAccepts);
         }
         collectFindingConsumptions(findings.coveredByWaiver(), input, lookup, consumptions);
         if (findings.verdict() == Verdict.UNSATISFIED) {
-            return BarrierOutcome.findingsUntriaged(findings.unhandled(), consumptions);
+            return BarrierOutcome.findingsUntriaged(findings.unhandled(), consumptions, resolutionCounts,
+                    lateAccepts);
         }
         var participation = BarrierPredicates.botParticipation(input.required(), input.participationRecords(),
                 input.headSha(), input.currency(), input.branchPushedAt());
@@ -214,32 +219,42 @@ public class BarrierEvaluator {
         } else if (participation instanceof ParticipationUnestablished) {
             var waiver = lookup.lookup("review_evidence", List.of("required_bots"), input.headSha());
             if (!waiver.admitted()) {
-                return BarrierOutcome.evidenceMissing(List.of(), consumptions, "unestablished");
+                return BarrierOutcome.evidenceMissing(List.of(), consumptions, "unestablished", resolutionCounts,
+                        lateAccepts);
             }
             addConsumption(consumptions, waiver.consumption());
             reviewState = waiver.reviewState();
         } else if (participation instanceof ParticipationMissing missing) {
-            var stillMissing = new ArrayList<BarrierPredicates.MissingBot>();
-            String firstWaiverId = null;
-            for (var bot : missing.missing()) {
-                var waiver = lookup.lookup("review_evidence:" + bot.botKind(), List.of(bot.botKind()),
-                        input.headSha());
-                if (waiver.admitted()) {
-                    addConsumption(consumptions, waiver.consumption());
-                    if (firstWaiverId == null) {
-                        firstWaiverId = waiver.waiverId();
+            var missingBots = missing.missing();
+            var general = lookup.lookup("review_evidence",
+                    missingBots.stream().map(BarrierPredicates.MissingBot::botKind).toList(), input.headSha());
+            if (general.admitted()) {
+                addConsumption(consumptions, general.consumption());
+                reviewState = general.reviewState();
+            } else {
+                var stillMissing = new ArrayList<BarrierPredicates.MissingBot>();
+                String firstWaiverId = null;
+                for (var bot : missingBots) {
+                    var waiver = lookup.lookup("review_evidence:" + bot.botKind(), List.of(bot.botKind()),
+                            input.headSha());
+                    if (waiver.admitted()) {
+                        addConsumption(consumptions, waiver.consumption());
+                        if (firstWaiverId == null) {
+                            firstWaiverId = waiver.waiverId();
+                        }
+                    } else {
+                        stillMissing.add(bot);
                     }
-                } else {
-                    stillMissing.add(bot);
                 }
+                if (!stillMissing.isEmpty()) {
+                    return BarrierOutcome.evidenceMissing(stillMissing, consumptions, null, resolutionCounts,
+                            lateAccepts);
+                }
+                reviewState = ReviewState.unreviewedByWaiver(Objects.requireNonNull(firstWaiverId), input.headSha());
             }
-            if (!stillMissing.isEmpty()) {
-                return BarrierOutcome.evidenceMissing(stillMissing, consumptions, null);
-            }
-            reviewState = ReviewState.unreviewedByWaiver(Objects.requireNonNull(firstWaiverId), input.headSha());
         }
         if (input.ciRead().completeness() != CiCompleteness.COMPLETE) {
-            return BarrierOutcome.indeterminate("ci_checks_incomplete");
+            return BarrierOutcome.indeterminate("ci_checks_incomplete", consumptions, resolutionCounts, lateAccepts);
         }
         var red = new ArrayList<CheckRun>();
         for (var check : input.ciRead().checks()) {
@@ -256,7 +271,8 @@ public class BarrierEvaluator {
         if (!red.isEmpty()) {
             var uncovered = red.stream().filter(check -> !coveredByBaseline(check, input)).toList();
             if (!uncovered.isEmpty()) {
-                return BarrierOutcome.ciFailed(uncovered.stream().map(CheckRun::name).toList(), consumptions);
+                return BarrierOutcome.ciFailed(uncovered.stream().map(CheckRun::name).toList(), consumptions,
+                        resolutionCounts, lateAccepts);
             }
             var baseGreen = true;
             for (var check : red) {
@@ -267,28 +283,30 @@ public class BarrierEvaluator {
             }
             var redNames = red.stream().map(CheckRun::name).toList();
             if (!baseGreen) {
-                return BarrierOutcome.baselineRedRequired(redNames, input.baseHead());
+                return BarrierOutcome.baselineRedRequired(redNames, input.baseHead(), consumptions, resolutionCounts,
+                        lateAccepts);
             }
             if (input.headContainsBaseHead()) {
-                return BarrierOutcome.ciFailed(redNames, consumptions);
+                return BarrierOutcome.ciFailed(redNames, consumptions, resolutionCounts, lateAccepts);
             }
-            return BarrierOutcome.baselineCleared(redNames, input.baseHead());
+            return BarrierOutcome.baselineCleared(redNames, input.baseHead(), consumptions, resolutionCounts,
+                    lateAccepts);
         }
         if (input.realizedFootprint() instanceof RealizedFootprint.Unresolvable
                 && !input.operatorPaths().isEmpty()) {
             return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.FOOTPRINT_UNMEASURED,
-                    List.of(), consumptions);
+                    List.of(), consumptions, resolutionCounts, lateAccepts);
         }
         var matched = operatorPathsMatched(input);
         if (!matched.isEmpty()) {
             return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.OPERATOR_PATH, matched,
-                    consumptions);
+                    consumptions, resolutionCounts, lateAccepts);
         }
         if (input.askingVariantLeavesMergeToOperator()) {
             return BarrierOutcome.passHandBack(reviewState, BarrierOutcome.HandBackReason.ASKING_VARIANT, List.of(),
-                    consumptions);
+                    consumptions, resolutionCounts, lateAccepts);
         }
-        return BarrierOutcome.pass(reviewState, consumptions);
+        return BarrierOutcome.pass(reviewState, consumptions, resolutionCounts, lateAccepts);
     }
 
     private static void collectFindingConsumptions(List<CoveredFinding> covered, Input input, WaiverLookup lookup,
@@ -316,10 +334,13 @@ public class BarrierEvaluator {
         if (check.failureFingerprints().isEmpty()) {
             return false;
         }
-        return input.baselineRows().stream()
-                .anyMatch(row -> row.checkName().equals(check.name())
-                        && row.worktreeSha().equals(input.headSha())
-                        && row.fingerprints().containsAll(check.failureFingerprints()));
+        var covered = new HashSet<String>();
+        for (var row : input.baselineRows()) {
+            if (row.checkName().equals(check.name()) && row.worktreeSha().equals(input.headSha())) {
+                covered.addAll(row.fingerprints());
+            }
+        }
+        return covered.containsAll(check.failureFingerprints());
     }
 
     private static List<String> operatorPathsMatched(Input input) {
