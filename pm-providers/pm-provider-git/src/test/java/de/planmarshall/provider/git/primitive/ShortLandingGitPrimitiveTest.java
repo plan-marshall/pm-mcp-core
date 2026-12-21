@@ -1,0 +1,233 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.git.primitive;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.git.document.core.RemotePolicy;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.easymock.EasyMock;
+import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.spi.ShortLandingGitPort;
+import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
+import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
+import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.provider.git.GitOperations.CommitInput;
+import de.planmarshall.provider.git.GitOperations.Identity;
+import de.planmarshall.provider.git.GitOperations.PushInput;
+import de.planmarshall.provider.git.JGitOperations;
+
+/**
+ * The git half of a short landing on a real repository fixture: each kind's change set is staged and committed on a
+ * branch or the base branch, a path outside the kind's set is refused, the worktree is gone after every exit, and the
+ * primary checkout is byte-equal after a pull-request and a main landing.
+ */
+@EnableGeneratorController
+@DisplayName("ShortLandingGitPrimitive")
+class ShortLandingGitPrimitiveTest {
+
+    @TempDir
+    Path temp;
+
+    private JGitOperations git;
+    private Path repo;
+    private Path origin;
+    private Identity author;
+    private Identity committer;
+    private String defaultBranch;
+    private ShortLandingGitPrimitive primitive;
+    private String baseMessage;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        git = new JGitOperations(RemotePolicy.localOnly());
+        origin = temp.resolve("origin.git");
+        assertTrue(git.initCache(origin).isOk(), "the origin repository is initialised");
+        repo = temp.resolve("repo");
+        defaultBranch = "main";
+        assertTrue(git.init(repo, defaultBranch).isOk(), "the working repository is initialised");
+        try (var opened = Git.open(repo.toFile())) {
+            var config = opened.getRepository().getConfig();
+            config.setString("remote", "origin", "url", origin.toUri().toString());
+            config.setString("remote", "origin", "fetch", "+refs/heads/*:refs/remotes/origin/*");
+            config.save();
+        }
+        author = new Identity(Generators.letterStrings(3, 12).next(), "author@example.com");
+        committer = new Identity(Generators.letterStrings(3, 12).next(), "committer@example.com");
+        baseMessage = "chore(init): " + Generators.letterStrings(4, 20).next();
+        Files.writeString(repo.resolve("README.md"), "base\n", StandardCharsets.UTF_8);
+        assertTrue(git.commit(CommitInput.builder().root(repo).message(baseMessage).author(author).committer(committer)
+                .paths(List.of("README.md")).build()).isOk(), "the base commit is recorded");
+        assertTrue(git.push(PushInput.builder().root(repo).remote("origin").localRef("refs/heads/" + defaultBranch)
+                .remoteRef("refs/heads/" + defaultBranch).build()).isOk(), "the base commit is pushed");
+        primitive = new ShortLandingGitPrimitive(git, author, committer);
+    }
+
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent) {
+        return PrepareRequest.builder()
+                .kind(kind)
+                .landing(landing)
+                .primaryCheckout(repo)
+                .baseBranch(defaultBranch)
+                .branch("pm-mcp/land-" + Generators.letterStrings(4, 8).next())
+                .message("chore(config): " + Generators.letterStrings(4, 20).next())
+                .paths(paths)
+                .unitContent(unitContent)
+                .build();
+    }
+
+    private boolean worktreeGone() {
+        var listed = git.worktreeList(repo);
+        return listed.isOk() && listed.value().size() == 1;
+    }
+
+    private byte[] readReadme() throws IOException {
+        return Files.readAllBytes(repo.resolve("README.md"));
+    }
+
+    @Test
+    @DisplayName("setup commits the copied WORKSPACE path on a pull-request branch and removes the worktree")
+    void setupCommitsOnBranch() throws Exception {
+        Files.createDirectories(repo.resolve(".marshall/config"));
+        Files.writeString(repo.resolve(".marshall/config/project.json"), "{\"name\":\"fixture\"}\n",
+                StandardCharsets.UTF_8);
+
+        var request = request(ShortLandingKind.SETUP, "landing.pull-request",
+                List.of(".marshall/config/project.json"), null);
+        var result = primitive.prepare(request);
+
+        assertAll("the setup landing",
+                () -> assertEquals(Outcome.BRANCH_PUSHED, result.outcome(), "the branch is pushed"),
+                () -> assertEquals(request.branch(), result.branch(), "the branch is reported"),
+                () -> assertTrue(result.head() != null && result.head().length() == 40, "the commit is reported"),
+                () -> assertTrue(worktreeGone(), "the short-lived worktree is removed"),
+                () -> assertTrue(git.log(origin, "refs/heads/" + request.branch(), 1).isOk(),
+                        "the branch reached the origin"));
+    }
+
+    @Test
+    @DisplayName("unit writes the unit at its confined path and commits it on the base branch")
+    void unitLandsOnBaseBranch() throws Exception {
+        var path = ".marshall/recipes/unit-" + Generators.letterStrings(4, 8).next() + ".adoc";
+        var content = "# " + Generators.letterStrings(4, 20).next() + "\n";
+
+        var result = primitive.prepare(request(ShortLandingKind.UNIT, "landing.main", List.of(path), content));
+
+        assertAll("the unit landing",
+                () -> assertEquals(Outcome.LANDED, result.outcome(), "the main landing lands"),
+                () -> assertTrue(worktreeGone(), "the short-lived worktree is removed"),
+                () -> assertTrue(git.log(origin, "refs/heads/" + defaultBranch, 1).isOk(), "the base branch moved"));
+    }
+
+    @Test
+    @DisplayName("a path outside the kind's set is refused and a recipes path for setup is refused while unit admits it")
+    void pathOutsideSetRefused() {
+        var refused = primitive.prepare(request(ShortLandingKind.SETUP, "landing.pull-request",
+                List.of(".marshall/recipes/a.adoc"), null));
+        var admitted = ShortLandingGitPrimitive.admitted(ShortLandingKind.UNIT, ".marshall/recipes/a.adoc");
+
+        assertAll("the path rule",
+                () -> assertEquals(Outcome.REFUSED, refused.outcome(), "the outside path is refused"),
+                () -> assertEquals(ShortLandingGitPort.PATH_OUTSIDE_SET, refused.refusal(),
+                        "the cause is path_outside_set"),
+                () -> assertTrue(admitted, "the unit kind admits the recipes path"));
+    }
+
+    @Test
+    @DisplayName("an unchanged copied path commits nothing and still removes the worktree")
+    void unchangedPathLeavesNothingToLand() throws Exception {
+        Files.createDirectories(repo.resolve(".marshall/config"));
+        Files.writeString(repo.resolve(".marshall/config/project.json"), "{\"same\":true}\n", StandardCharsets.UTF_8);
+        assertTrue(git.commit(CommitInput.builder().root(repo).message("chore(config): seed").author(author)
+                        .committer(committer).paths(List.of(".marshall/config/project.json")).build()).isOk(),
+                "the matching base file is committed");
+        assertTrue(git.push(PushInput.builder().root(repo).remote("origin").localRef("refs/heads/" + defaultBranch)
+                .remoteRef("refs/heads/" + defaultBranch).build()).isOk(), "the seed commit is pushed to origin");
+
+        var result = primitive.prepare(request(ShortLandingKind.SETUP, "landing.pull-request",
+                List.of(".marshall/config/project.json"), null));
+
+        assertAll("the nothing-to-land exit",
+                () -> assertEquals(Outcome.REFUSED, result.outcome(), "nothing is committed"),
+                () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, result.refusal(),
+                        "the cause is nothing_to_land"),
+                () -> assertTrue(worktreeGone(), "the worktree is removed after a refusal"));
+    }
+
+    @Test
+    @DisplayName("the primary checkout is byte-equal after a pull-request and a main landing")
+    void primaryCheckoutUntouched() throws Exception {
+        Files.createDirectories(repo.resolve(".marshall/config"));
+        Files.writeString(repo.resolve(".marshall/config/project.json"), "{\"changed\":true}\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("README.md"), "base changed\n", StandardCharsets.UTF_8);
+        var beforeReadme = readReadme();
+        var beforeConfig = Files.readAllBytes(repo.resolve(".marshall/config/project.json"));
+
+        primitive.prepare(request(ShortLandingKind.SETUP, "landing.pull-request",
+                List.of(".marshall/config/project.json"), null));
+        primitive.prepare(request(ShortLandingKind.SETUP, "landing.main",
+                List.of(".marshall/config/project.json"), null));
+
+        assertAll("the primary checkout",
+                () -> assertArrayEquals(beforeReadme, readReadme(), "the README is unchanged"),
+                () -> assertArrayEquals(beforeConfig,
+                        Files.readAllBytes(repo.resolve(".marshall/config/project.json")),
+                        "the configuration is unchanged"));
+    }
+
+    @Test
+    @DisplayName("landing.files deletes the tracked removal paths in the primary checkout and commits nothing")
+    void filesDeletesRemovalPathsInPrimaryCheckout() throws Exception {
+        Files.writeString(repo.resolve("moved.md"), "tracked document\n", StandardCharsets.UTF_8);
+        assertTrue(git.commit(CommitInput.builder().root(repo).message("docs: track the moved document")
+                        .author(author).committer(committer).paths(List.of("moved.md")).build()).isOk(),
+                "the document is tracked");
+
+        var result = primitive.prepare(request(ShortLandingKind.REMOVAL, "landing.files",
+                List.of("moved.md"), null));
+
+        assertAll("the files landing",
+                () -> assertEquals(Outcome.LEFT, result.outcome(), "the change is left uncommitted"),
+                () -> assertFalse(Files.exists(repo.resolve("moved.md")),
+                        "the moved document is deleted in the checkout"));
+    }
+
+    @Test
+    @DisplayName("the primitive reports the landed head and facts through its execute contract")
+    void executeCarriesFacts() {
+        WorkflowExecutionContext context =
+                EasyMock.createMock(WorkflowExecutionContext.class);
+        EasyMock.replay(context);
+        var result = primitive.execute(context, new ShortLandingGitPrimitive.Params(
+                request(ShortLandingKind.REMOVAL, "landing.files", List.of(), null)));
+
+        assertEquals(ShortLandingGitPrimitive.PrimitiveResultOutcome.REFUSED, result.outcome(),
+                "an empty change set is refused by the primitive");
+        assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, result.updatedFacts()
+                .get(ShortLandingGitPrimitive.REFUSAL_FACT), "the refusal cause is a fact");
+    }
+}

@@ -1,0 +1,44 @@
+= ADR provider-git-primitive/016: The Short Landing's Git Half Is One Primitive
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The short landings `git.land-removal`, `git.land-unit` and `git.land-setup` land one project-level change by one
+commit through the project's landing in force (State Catalogue § Short Landings). The git half writes the kind's change
+set, stages exactly its paths, commits with the message the call site resolved, pushes (a branch for
+`landing.pull-request`, onto the base branch for `landing.main`) and removes its short-lived worktree on every exit;
+for `landing.files` it prepares in the primary checkout and commits nothing. The workflow half must stay pure and
+testable without a repository, while the git operations belong beside the other primitive implementations.
+
+== Decision
+
+The git half is one `pm-provider-git` primitive, `git.land-short` (`ShortLandingGitPrimitive`), serving the
+`ShortLandingGitPort` of `pm-core`. It takes the change set as paths from the caller and reads no git status. A path
+outside the kind's set is refused as `path_outside_set` before any git call and an empty set as `nothing_to_land`. The
+primitive returns a closed outcome (`left`, `landed`, `branch_pushed`, `refused`) with the refusal cause and the
+pushed head and branch as facts.
+
+== Alternatives Considered
+
+* *Doing the git work inside `ShortLanding`.* Rejected: `pm-workflow` may depend on neither JGit nor a provider
+  module, and the pure decision sequence is tested with EasyMock over the port.
+* *Reading git status in the primitive.* Rejected: the caller hands the change set in as paths, as `CommitSite`
+  does for `git.stage-and-commit`; the wait on the git status read stays non-holding.
+
+== Consequences
+
+`ShortLanding` and `ShortLandingWait` in `pm-workflow` decide the sequence over `ShortLandingGitPort` and
+`EpicLandingPort`; the assembly wires the primitives. The real-repository fixture of
+`ShortLandingGitPrimitiveTest` proves each kind, the refusal and the worktree removal.
+
+== Source
+
+* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverable 1
+* State Catalogue § Short Landings; requirement PM-WF-16

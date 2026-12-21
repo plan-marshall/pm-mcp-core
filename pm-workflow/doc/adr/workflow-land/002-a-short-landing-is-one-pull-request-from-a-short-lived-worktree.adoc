@@ -1,0 +1,44 @@
+= ADR workflow-land/002: A Short Landing Is One Pull Request from a Short-Lived Worktree
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+A short landing lands one project-level change by one commit through the project's landing in force: a removal from
+git, a unit's placement or removal, or the setup's changed configuration. It must show a failed landing as the hold
+`landing_failed` and survive a crash between the push and the pull-request open. PLAN-CL-84 already declares the
+`EpicLandingPort` and the `LandingOutcome` stamping rule.
+
+== Decision
+
+`ShortLanding` keeps the kind, landing and refusal decisions and the sequence over `ShortLandingGitPort` and the reused
+`EpicLandingPort`: `landing.files` leaves the change uncommitted in the primary checkout (`left`), `landing.main` lands
+on the base branch, and `landing.pull-request` pushes a branch and opens one pull request, reusing the one the provider
+already shows open. `ShortLandingWait` stamps the end through `LandingOutcome` from the observed pull-request state
+only, shows a failure as the hold `landing_failed` with `retry` for every kind and `give_up` for `removal` and `setup`
+only, and blocks a retry of the failed head until the head changes. `ShortLandingStates` implements the
+`InFlightLandingStatePort` from prepare until the landing is terminal. This plan declares no pull-request or merge port
+of its own.
+
+== Alternatives Considered
+
+* *A new pull-request and merge port.* Rejected: `EpicLandingPort` serves both callers and the assembly wires one
+  adapter.
+* *Offering `give_up` for `unit`.* Rejected: a unit placement is a caller-supplied change set that has no uncommitted
+  primary-checkout state to give up.
+
+== Consequences
+
+The short landing is testable with EasyMock over the two ports; compiled sub-workflows, their unit text, the
+registration and the hold rendering are owed to `plan-marshall-mcp`.
+
+== Source
+
+* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverables 1 and 2
+* State Catalogue § Short Landings; requirement PM-WF-16

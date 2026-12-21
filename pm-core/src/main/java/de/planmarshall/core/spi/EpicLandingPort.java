@@ -43,6 +43,39 @@ public interface EpicLandingPort {
     Optional<OpenPullRequest> openPullRequest(String branch);
 
     /**
+     * Opens one pull request of a branch against the base branch (the short landing's pull request).
+     *
+     * @param request the request
+     * @return the opened pull request
+     */
+    OpenPullRequest openPullRequest(OpenRequest request);
+
+    /**
+     * The request to open a pull request.
+     *
+     * @param branch     the head branch
+     * @param baseBranch the base branch
+     * @param head       the head commit
+     * @param title      the title
+     * @param body       the body
+     * @since 0.1
+     */
+    @Builder
+    record OpenRequest(String branch, String baseBranch, String head, String title, String body) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public OpenRequest {
+            Objects.requireNonNull(branch, "branch");
+            Objects.requireNonNull(baseBranch, "baseBranch");
+            Objects.requireNonNull(head, "head");
+            Objects.requireNonNull(title, "title");
+            Objects.requireNonNull(body, "body");
+        }
+    }
+
+    /**
      * Calls the merge dispatch bound to the landing head: {@code ci.enqueue} when the observation requires the merge
      * queue, otherwise {@code ci.merge}.
      *
