@@ -51,7 +51,7 @@ class CatalogueNativeImageTest {
         var missing = unregistered(resources, includes());
 
         assertFalse(resources.isEmpty(), "The shipped catalogue population is not empty");
-        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered: " + missing);
+        assertTrue(missing.isEmpty(), "Every shipped catalogue resource is registered");
     }
 
     @Test
@@ -119,7 +119,7 @@ class CatalogueNativeImageTest {
         var stale = includes().stream().filter(pattern -> resources.stream()
                 .noneMatch(Pattern.compile(pattern).asMatchPredicate())).toList();
 
-        assertTrue(stale.isEmpty(), "Every include matches a shipped catalogue or schema: " + stale);
+        assertTrue(stale.isEmpty(), "Every include matches a shipped resource");
     }
 
     private static List<String> shippedCatalogues() throws IOException {
