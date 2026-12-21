@@ -44,8 +44,8 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record ReferencesRecord(List<String> declaredFiles, Derived derivedFiles,
-        List<UnplannedChange> unplannedChanges, List<String> realizedFiles, List<RealizedRename> realizedRenames,
-        RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
+List<UnplannedChange> unplannedChanges, List<String> realizedFiles, List<RealizedRename> realizedRenames,
+RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
 
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
@@ -79,7 +79,7 @@ public record ReferencesRecord(List<String> declaredFiles, Derived derivedFiles,
      */
     @Builder
     public record Derived(List<String> expectedModifications, List<String> conditionalModifications,
-            List<String> readOnlyReferences) {
+    List<String> readOnlyReferences) {
 
         private static final List<String> EMPTY = List.of();
 
@@ -179,7 +179,7 @@ public record ReferencesRecord(List<String> declaredFiles, Derived derivedFiles,
      */
     @Builder
     public record UnplannedChange(String path, Provenance provenance, @Nullable String taskId,
-            @Nullable Integer loopBackIteration, Phase phase, Instant recordedAt) {
+    @Nullable Integer loopBackIteration, Phase phase, Instant recordedAt) {
 
         private static final Pattern TASK_ID = Pattern.compile("^TASK-[0-9]{3,}$");
 
@@ -239,8 +239,8 @@ public record ReferencesRecord(List<String> declaredFiles, Derived derivedFiles,
      */
     @Builder
     public record RealizedState(State state, @Nullable Cause cause, @Nullable String baseRef,
-            @Nullable Integer baseCommitsBehind, @Nullable Instant capturedAt, @Nullable String head,
-            @Nullable Integer filesTotal, @Nullable Integer insertionsTotal, @Nullable Integer deletionsTotal) {
+    @Nullable Integer baseCommitsBehind, @Nullable Instant capturedAt, @Nullable String head,
+    @Nullable Integer filesTotal, @Nullable Integer insertionsTotal, @Nullable Integer deletionsTotal) {
 
         private static final Pattern FULL_SHA = Pattern.compile("^[0-9a-f]{40}$");
 
@@ -364,7 +364,7 @@ public record ReferencesRecord(List<String> declaredFiles, Derived derivedFiles,
      */
     @Builder
     public record CapturedChanges(Instant capturedAt, String snapshotSha, String baseRef,
-            List<CapturedPath> paths, List<String> commitsAhead) {
+    List<CapturedPath> paths, List<String> commitsAhead) {
 
         private static final Pattern FULL_SHA = Pattern.compile("^[0-9a-f]{40}$");
 

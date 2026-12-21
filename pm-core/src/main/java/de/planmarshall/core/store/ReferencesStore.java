@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -199,7 +200,7 @@ public final class ReferencesStore {
     }
 
     /** @return the store file, absolute and normalized */
-    public java.nio.file.Path store() {
+    public Path store() {
         return scope.resolve(STORE_PATH);
     }
 

@@ -35,6 +35,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -471,7 +473,7 @@ public class ReferencesCodec {
         }
     }
 
-    private static <T> T enumValue(String text, java.util.function.Function<String, java.util.Optional<T>> of,
+    private static <T> T enumValue(String text, Function<String, Optional<T>> of,
             String field) {
         return of.apply(text).orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(field, text)));
     }

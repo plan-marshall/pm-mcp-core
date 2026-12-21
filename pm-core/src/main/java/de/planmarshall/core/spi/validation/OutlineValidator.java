@@ -196,7 +196,7 @@ public final class OutlineValidator implements ContentValidator {
                         "the outline cannot be derived: " + failed.reason()));
                 case TaskDerivation.PreconditionUnmet unmet -> violations.add(new ContentViolation(
                         RULE_TASK_DERIVATION, 0, "the outline cannot be derived: precondition_unmet aspect=%s reason=%s"
-                                .formatted(unmet.aspect(), unmet.reason())));
+                        .formatted(unmet.aspect(), unmet.reason())));
                 case TaskDerivation.Unchanged _ -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
                         "the outline dry-run writes nothing and is never unchanged"));
             }
