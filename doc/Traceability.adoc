@@ -1435,6 +1435,32 @@ link:../pm-workflow/doc/adr/workflow-finalize/009-verdict-currency-is-a-pure-eva
 link:../pm-workflow/doc/adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR workflow-finalize/010],
 link:../pm-core/doc/adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR core-store/130]
 
+Implementation (PLAN-CL-56's share of PM-WF-13: the Pre-Merge Review Barrier's two pure predicates — zero
+unhandled findings over the barrier sources and every blocking finding, with a security finding and a
+`security_guard_removed` finding never waived, the facts listing and the indeterminate store, and the per-bot review
+currency and review state — the review participation record and its strict codec, the closed waivable merge-gate
+waiver lookup with the consumption record and the `unreviewed_by_waiver` marking, the barrier outcome and evaluator
+joining the predicates, the waivers and the CI baseline outcomes over `PLAN-AR-11`'s `BaseResultSource` with an
+incomplete check read never green and `indeterminate` and `baseline_cleared` counted together against
+`merge_barrier_indeterminate`, and the ADR number confirmation at landing):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierPredicates.java[BarrierPredicates],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/WaiverLookup.java[WaiverLookup],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierOutcome.java[BarrierOutcome],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierEvaluator.java[BarrierEvaluator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/AdrLandingNumbers.java[AdrLandingNumbers],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewParticipationRecord.java[ReviewParticipationRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewParticipationCodec.java[ReviewParticipationCodec]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierPredicatesTest.java[BarrierPredicatesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/WaiverLookupTest.java[WaiverLookupTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/AdrLandingNumbersTest.java[AdrLandingNumbersTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewParticipationCodecTest.java[ReviewParticipationCodecTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_pre_merge_review_barrier[Finalize Pipeline Developer Guide § The Pre-Merge Review Barrier],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_adr_number_at_landing[§ The ADR Number at Landing],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide],
+link:../pm-workflow/doc/adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR workflow-finalize/015],
+link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[ADR core-findings/011]
+
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
@@ -4444,6 +4470,18 @@ link:../pm-core/doc/developer/core-store.adoc#_waiver_requests[§ The Waiver Req
 link:../pm-core/doc/adr/core-store/034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR core-store/034],
 link:../pm-core/doc/adr/core-store/035-waiver-requests-typed-in-the-status-document.adoc[ADR core-store/035],
 link:../pm-core/doc/adr/core-store/041-a-waiver-request-is-held-once-and-one-is-pending.adoc[ADR core-store/041]
+
+Implementation (PLAN-CL-56's share of PM-SEC-3: the operator-only waiver lookup of the Pre-Merge Review Barrier over
+the current `met` waiver lines of the plan, admitting only the closed waivable merge gates and naming in the
+consumption record the state, the `HEAD` and the covered items):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/WaiverLookup.java[WaiverLookup]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/WaiverLookupTest.java[WaiverLookupTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_pre_merge_review_barrier[Finalize Pipeline Developer Guide § The Pre-Merge Review Barrier],
+link:../pm-core/doc/adr/core-store/140-the-waiver-lookup-computes-the-consumption-line.adoc[ADR core-store/140]
 
 [#PM-SEC-4]
 === PM-SEC-4: Local Transport Isolation, Operator-Gated Network Exposure & Stream Hygiene

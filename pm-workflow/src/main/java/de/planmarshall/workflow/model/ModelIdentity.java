@@ -15,11 +15,13 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
-import lombok.experimental.UtilityClass;
 
 /**
  * The model identity of two listed roles of one quorum declaration (PM-WORK-1, Model Work § Model Identity; Workflow DSL

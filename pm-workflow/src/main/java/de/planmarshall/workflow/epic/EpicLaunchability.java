@@ -14,11 +14,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
-import de.planmarshall.core.store.EpicQueueRow;
-import de.planmarshall.core.store.EpicSpec;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicSpec;
 
 /**
  * Decides whether one queue row is launchable (Model Work § Server-Started Plans, _Admission_; watch PM-WATCH-DISP-22).

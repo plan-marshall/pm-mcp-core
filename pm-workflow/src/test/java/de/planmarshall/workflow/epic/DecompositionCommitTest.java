@@ -34,6 +34,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,6 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionCommit} writes the agreed intent and decomposition to the ledger in one header write, then the

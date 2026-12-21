@@ -181,8 +181,10 @@ There is no JSON-Schema engine on this module's class path, and by the operator'
 * Specification: link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc[Phase Workflows specification, part 05],
   link:../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#finalize-step-bands[§ Finalize Step Ordering Bands],
   link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]
-* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 014, the latest on the removed guard and the
-  security history; the refined sanity steps link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR 013]
+* Decisions: `pm-workflow/doc/adr/workflow-finalize/` ADRs 001 to 015, the latest on the Pre-Merge Review Barrier
+  deciding over ports and values; the removed-guard decision is
+  link:../adr/workflow-finalize/014-the-removed-guard-fails-closed-and-names-the-fixing-round.adoc[ADR 014] and the
+  refined sanity steps link:../adr/workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR 013]
 
 == The Sanity Check
 
@@ -343,3 +345,70 @@ summary and merge base is owed to `plan-marshall-mcp` (`plan-marshall-mcp`), and
 submit parameter is owed outside; the status schema carries `metadata.pr_title` with `maxLength` 72.
 `LandingMessageTest` covers the facts, the refusals, the bounds and the verbatim recorded title
 (link:../adr/workflow-finalize/012-the-landing-message-facts-enter-as-values.adoc[ADR 012]).
+
+== The Pre-Merge Review Barrier
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+The two fail-closed predicates, the waiver lookup and the barrier evaluation are pure decisions over values
+(link:../adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR 015]):
+
+* `BarrierPredicates.unhandledFindings(findingsRead, waivers, evaluatedAt, lastEvaluatedAt)` evaluates Predicate 1
+  over every finding of a barrier source (`github_pr`, `gitlab_mr`, `analysis`) and every blocking finding of any
+  source. A finding is handled only with a terminal disposition (`FIX`, `SUPPRESS`, `ACCEPT`) on a terminal status
+  whose server-written `resolution` is not `pending`, and a finding with a `provider_ref` also needs
+  `transmit_outcome == sent`. A current `met` waiver of `findings:<class>` or `findings:<provider>` admits the finding
+  except a security finding (`security_audit` source or `security_guard_removed` type). The facts list each unhandled
+  finding with its id, source, provider, severity, age and failing predicate, never a count alone. A findings read that
+  cannot be evaluated is `indeterminate`, neither a pass nor a waivable failure. The result carries every `Resolution`
+  counted with stated zeros and the late `ACCEPT` findings filed or answered after the last evaluation.
+* `BarrierPredicates.botParticipation(required, records, head, currency, branchPushedAt)` evaluates Predicate 2. Each
+  required bot needs a record of state `participated` or `participated_but_empty` whose `reviewer_login` equals the
+  registered `author_login` and that passes the currency test: `exact_sha` requires `covered_commit_sha == head`;
+  `after_last_push` (the default) accepts the head or, for a `reviewed_sha_carrier: none` bot, evidence created after
+  the last push. A SHA match without an author match never satisfies. The records are those of the evaluated pull
+  request; records of more than one pull request are refused, and only the highest round in the set counts, so a later
+  round's refusal supersedes an earlier round's participation. An answered empty roster is `vacuous`, the unanswered
+  one is `unestablished`; a satisfied non-empty roster records `reviewed`.
+* `WaiverLookup` evaluates only the closed waivable merge-gate list (`review_evidence`, `review_evidence:<bot_kind>`,
+  `findings:<class>`, `findings:<provider>`, `ci_check:<check_name>`, `analysis_gate:<provider>`), folds the waiver
+  lines to each waiver's current state, admits only the named items of a current `met` waiver, and returns the
+  `WaiverConsumptionRecord` (waiver id, gate, instant, state id, head, covered items) for the `waiver.lookup` writer.
+  A gate off the list (a provider refusal, `findings:security_audit`) has no lookup; `review_evidence` marks a merge
+  `unreviewed_by_waiver` with the waiver id and the uncovered commit.
+* `BarrierEvaluator.evaluate(input)` joins the predicates, the waivers and the CI baseline outcomes. The input names the
+  evaluated pull request, whose participation records alone enter Predicate 2, and the working-tree digest of the tree
+  at `HEAD`. The check read carries its completeness; a read without completeness is never green and ends
+  `indeterminate`. A red required check is admitted by a `ci_check:<name>` waiver or, when `baseline_red` rows bound to
+  the head's `worktree_sha` cover every failure, read at the current base head through `PLAN-AR-11`'s
+  `BaseResultSource`. Every failing check green there ends `baseline_cleared` when the base head is not contained in the
+  head, or `ci_failed` when it is; a still-red, absent or unreadable result ends `baseline_red_required` with the gap
+  cause `baseline_red` and the base commit. A passing barrier whose realized footprint touches an operator path matched
+  by git pathspec glob semantics, or whose footprint is unresolvable while operator paths are configured
+  (`footprint_unmeasured`), or whose asking variant leaves the merge to the operator, ends `pass_hand_back`.
+  `indeterminate` and `baseline_cleared` count together against `merge_barrier_indeterminate`
+  (`BarrierOutcome.retryCounter()`).
+
+`BarrierPredicatesTest`, `WaiverLookupTest` and `BarrierEvaluatorTest` cover one case per disposition and resolution,
+each record state, both currency modes with the carrier-less bot, the three review states, each gate, a revoked and a
+raise waiver, the consumption record content, each barrier outcome, an incomplete check read and the baseline outcomes
+over an EasyMock `BaseResultSource`. The state `finalize.merge-barrier`, the consumption append and the state routing
+remain owed to the assembly.
+
+== The ADR Number at Landing
+
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+`AdrLandingNumbers.confirm(newAdrs, baseNumbers, planNumbers)` confirms the ADR numbers a plan takes before the merge
+(Phase Workflows § ADR Number at Landing). The base's numbers per ADR directory, the plan's new ADRs and the plan's
+changed files enter as values. A free number is kept and an ADR updated rather than added keeps its number; a taken
+number gets the next free number above it that is neither on the base nor among the plan's other new ADRs, whose
+provisional numbers are reserved first. The renumbered ADR is renamed, its title rewritten (including a qualified
+title such as `= ADR core-store 140: ...`) and every reference in the plan's changed files rewritten, with an AsciiDoc
+link path and an `ADR NNN`, `ADR-NNN` or qualified `ADR <qualifier> NNN` mention handled; each label follows its own
+link target and a path naming another directory's ADR is left alone. A number in prose that names no ADR path is
+listed in `unresolvedReferences` and never blocks, and a clash only among the plan's new ADRs names no base commit.
+The git commit and push of the renaming and the landing record's `adr_renumbered[]` listing are owed to
+`plan-marshall-mcp`; `AdrLandingNumbersTest` covers the free number, the updated ADR, a clash with its references, two
+new ADRs clashing with the base and with each other, the reserved free number, qualified titles and mentions, each
+label's own link target, the unresolved prose reference and locale-neutral number formatting.

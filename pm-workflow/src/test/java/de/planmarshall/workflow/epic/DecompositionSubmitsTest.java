@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,7 +52,6 @@ import de.planmarshall.workflow.epic.DecompositionSubmits.Result;
 import de.planmarshall.workflow.epic.DecompositionSubmits.Stage;
 import de.planmarshall.workflow.sanity.AddedLinesStep;
 import de.planmarshall.workflow.sanity.SanityRun;
-import org.jspecify.annotations.Nullable;
 
 /**
  * {@link DecompositionSubmits} validates every submit of the decompose entity and returns the changed draft, or a

@@ -765,29 +765,16 @@ recall 4 of 123. #1066: "11/11 checks pass" with 8 unresolved (one Major), merge
 size refusal.
 Source:: plan-marshall defects truthful-signals PLAN-TRUTH-154; review-apparatus PLAN-PR-026 (population n=4), PLAN-PR-070 D2,
 PLAN-PR-061 Evidence amendment, PLAN-PR-058 Evidence amendment, epic §#1066.
+**Remainder (PLAN-CL-56):** `BarrierPredicatesTest` and `BarrierEvaluatorTest` cover the Predicate 2 side (a missing
+record, a refused or other state, an author mismatch, a superseded record and stale evidence fail; `evidence_missing`
+is the outcome). The completion-token ingestion, the scenario fixtures and the review-verdict-object parser of
+`automatic-review` are owed to `plan-marshall-mcp`.
 
-[#PM-WATCH-PHASE-25]
-=== PM-WATCH-PHASE-25: Review currency is evaluated per bot
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_two_fail_closed_barrier_predicates[Phase Workflows § Two Fail-Closed Barrier Predicates] (Predicate 2),
-link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#automatic-review[Phase Workflows § Automatic Review: Registry, Participation, Refusals & Ingestion]
-Hazard:: A currency exemption for one bot disabled the currency test for the whole ANDed gate; a quota-declined
-re-trigger left stale credit for an older head (~10.7 h uncovered); "round 4 clean" was reported for a head the
-last review did not cover; valid head evidence was misread and produced false declines.
-Guard:: Currency is evaluated per bot record for every required bot and no registry field exempts a bot: a bot with a stale review fails the predicate beside a current one; a trigger
-refused by quota never lets a participation for an older head satisfy Predicate 2. Head evidence per bot is the
-record's `covered_commit_sha`, taken from provider evidence only: evidence naming the merge candidate proves the
-head, evidence naming another commit resolves `declined`, evidence naming no commit resolves `unproven` under
-`review.currency: exact_sha` (under `after_last_push` when it predates the last push, `branch_pushed_at`); an
-in-progress marker naming the range and "Review updated until commit …" name the covered commit. Matched control:
-under `after_last_push`, a bot with `reviewed_sha_carrier: none` whose evidence names no commit and is created after
-`branch_pushed_at` satisfies the currency test.
-Fixture:: TokenSheriff#682 (~10.7 h uncovered); "round 4 clean" for `1af15958` while the last review covered
-`d75ded9e` (hidden `parse_toon` Major, #1441); API-Sheriff clean review with `coveredCommitId == HEAD` misread as
-never reviewed; PR #1382: 2 false declines in 11 min, CodeRabbit marker `421f6c8a..1574890d` and "Review updated
-until commit …/1574890d".
-Source:: plan-marshall defects review-apparatus PLAN-PR-026 (per-bot currency exemption), PLAN-PR-069 D9, PLAN-PR-053 D1/D2;
-truthful-signals (quality-aspect) PLAN-208 D2.
+**Remainder (PM-WATCH-PHASE-25, deleted by PLAN-CL-56):** `BarrierPredicatesTest` covers the per-bot currency test
+(a stale review fails beside a current one, both modes with the carrier-less bot, an author mismatch, and a
+refused or other state never satisfying); the remaining ingestion-side clauses (evidence naming another commit
+resolving `declined`/`unproven`, a quota-refused trigger leaving no stale credit, and in-progress marker parsing) are
+owed to the `automatic-review` work of `plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-26]
 === PM-WATCH-PHASE-26: Refusals are recognised structurally and captured on sight
@@ -819,6 +806,9 @@ cap): a 515-file plan, both bots refused unrecognised.
 Source:: plan-marshall defects review-apparatus PLAN-PR-058 Evidence amendment, PLAN-PR-069 D2 and D8, PLAN-PR-052 D3,
 PLAN-PR-070 D0, PLAN-PR-048 D0b, PLAN-PR-045 claims; truthful-signals (quality-aspect) PLAN-208 D5, PLAN-209 D8,
 PLAN-219 D5.
+**Remainder (PLAN-CL-56):** `BarrierPredicatesTest` covers that every record state other than `participated` and
+`participated_but_empty` fails Predicate 2, including `refused`. The structural refusal recognition and its wrapper
+rule in the `automatic-review` ingestion are owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-27]
 === PM-WATCH-PHASE-27: Triggers inside a closed rate window extend it
@@ -946,6 +936,9 @@ Fixture:: spend-capped, stale review bot with all other signals green (`phase-ga
 refusal recurred as a suppressed finding in a later run (`phase-gates-011`), and 2 of 2 `[ci_timeout]` findings were
 suppressed after CI settled green (`phase-gates-010`; `plan-marshall` only, PM-MCP re-polls CI).
 Source:: plan-marshall defects process-compliance PLAN-08 § Deliverables (phase-gates-009), PLAN-11 D4.
+**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers `evidence_missing` for a missing bot and a review waiver's
+consumption with `review_state: unreviewed_by_waiver`; the state wiring to `remediation.review-findings` and its
+fallback belongs to the unit text owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-35]
 === PM-WATCH-PHASE-35: Run usage anchors and finalize blow-up fixtures
@@ -1265,6 +1258,11 @@ whose window resets after an hour never times out inside the hour).
 Fixture:: #1371 merged with no review object covering the merge commit; #1367 close/reopen found 5 findings after 5
 internal clean passes; external reviewers found +31.3% after internal clean passes.
 Source:: plan-marshall defects review-apparatus PLAN-PR-026 (a matched pair), PLAN-PR-030 § Claim Labels (+31.3%).
+**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers `review_state: unreviewed_by_waiver` with the waiver id and
+the uncovered commit, and `reviewed` beside it; `WaiverLookupTest` covers the consumption record. The reset-instant
+derivation from the bot's open window, registered interval or compiled floor is built by `ReviewBotWindows`
+(`PLAN-CL-51`); the re-review completion allowance and timeout remain owed to `plan-marshall-mcp`, together with the
+state wiring.
 
 [#PM-WATCH-PHASE-70]
 === PM-WATCH-PHASE-70: A waiver covers only the failures it was consumed for
@@ -1281,6 +1279,10 @@ same failure set reuses the waiver with an identical consumption record.
 Fixture:: an operator-confirmed redirect change, later found to open an SSRF-shaped hole (cui-http consolidation, 52
 lessons, PRs #153–#186).
 Source:: plan-marshall defect post-run-quality PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130).
+**Remainder (PLAN-CL-56):** `WaiverLookupTest` covers the consumption content, a later finding needing a later
+consumption, re-evaluation reusing the waiver identically and a `ci_check` waiver not covering another check;
+`BarrierEvaluatorTest` covers the barrier's consumption. The pull-request body's `## Waivers` rendering is owed to
+`plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-72]
 === PM-WATCH-PHASE-72: The CI failure taxonomy fails closed
@@ -1399,21 +1401,9 @@ Guard:: Scenario per barrier failure (`findings_untriaged`, `evidence_missing`):
 `met` waiver of the failing gate is consumed at the barrier (consumption logged), the unit ends `waived`, and the
 plan re-enters `finalize.merge-gate`.
 Source:: design review.
-
-[#PM-WATCH-PHASE-81]
-=== PM-WATCH-PHASE-81: Only a waiver of the failing gate admits a failure at the barrier
-
-Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (items 1 and 5),
-link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#waiver-lookup[§ Waiver Lookup & Consumption]
-Hazard:: A waiver of one gate (an `analysis_gate` waiver, a `ci_check` waiver) is read as admitting another gate's failure at
-the barrier, so the barrier admits a missing review or red CI the operator never waived.
-Guard:: Table test over the waivable gate grammar: `waiver.lookup` at the barrier admits a failure only through a
-`met` waiver whose gate identifier matches the failing gate (`review_evidence[:<bot_kind>]`, `findings:<class>`); a
-`raise` waiver (`fix_budget:<policy>`, `retry_budget:<policy>`) never admits a failure; a `met` waiver of gate
-`analysis_gate:<provider>` passes only that provider's analysis gate; a `ci_check:<name>` waiver never covers review
-evidence; scenario: with an `analysis_gate` waiver and review evidence still missing, the barrier ends
-`evidence_missing` and calls `remediation.review-findings`.
-Source:: design review.
+**Remainder (PLAN-CL-56):** `BarrierEvaluatorTest` covers that a failing barrier outcome is never satisfied and that
+a `met` waiver of the failing gate is consumed; the routing to `remediation.review-findings`, `finalize.replan` and
+`finalize.hand-back` is unit text owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-82]
 === PM-WATCH-PHASE-82: A handed-back plan records the merge outcome it observed
@@ -1720,6 +1710,10 @@ PLAN-14, ADR-0016 taken twice; `quality-report-remediation-26-09-03` PLAN-04, fo
 the landing records of `plan-marshall-telemetry`.
 Source:: Article analysis `pocock-skills-update` of plan-marshall-documentation (parallel implementers collide on a
 shared registry that no ticket names); plan-marshall's own fix is a landing check on duplicate numbers in `manage-adr`.
+**Remainder (PLAN-CL-56):** `AdrLandingNumbersTest` covers a free number kept, an updated ADR keeping its number, a
+clash renumbered with its title and references, two new ADRs clashing with the base and each other, and an
+unresolved prose reference. The git commit and push of the renaming and the landing-record listing are owed to
+`plan-marshall-mcp`.
 
 [#PM-WATCH-PHASE-116]
 === PM-WATCH-PHASE-116: A fix is counted by what it cleared and what it introduced

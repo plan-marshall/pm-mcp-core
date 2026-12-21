@@ -22,13 +22,15 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.AnchorRefused;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.Anchored;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootprint;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The rules over the typed step records (Phase Workflows § Step Records, Re-Fire &amp; Loop-Back Rules): the lifecycle

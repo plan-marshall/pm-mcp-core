@@ -22,12 +22,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+
 import de.planmarshall.core.config.ConfigUnit;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.plan.UnitReference;
-import lombok.Builder;
 
 /**
  * Resolves every workflow unit by level: the project's copy (or the in-force composition copy) first, then the machine's

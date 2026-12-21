@@ -16,14 +16,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPart.PartOption;
 import de.planmarshall.core.toon.ToonEncoder;
 import de.planmarshall.core.toon.ToonValue;
 import de.planmarshall.core.toon.ToonValue.ToonArray;
 import de.planmarshall.core.toon.ToonValue.ToonObject;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The blind facts a vote task carries (Model Work § Blind Input; {@code PM-WATCH-DISP-45},

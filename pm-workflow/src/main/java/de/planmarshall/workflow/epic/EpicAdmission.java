@@ -18,10 +18,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
-import de.planmarshall.core.store.EpicQueueRow;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.EpicQueueRow;
 
 /**
  * Admits launchable rows in {@code position} order, breaking a tie of two rows sharing a position by {@code plan_id}

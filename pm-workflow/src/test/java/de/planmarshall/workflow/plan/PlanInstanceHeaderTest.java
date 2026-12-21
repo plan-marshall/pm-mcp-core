@@ -34,6 +34,7 @@ import java.util.TreeMap;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,6 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The plan instance header model and its canonical JSON (PM-IMPL-5, PM-EXT-7). The {@code instance} line is one line of
