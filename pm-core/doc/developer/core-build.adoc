@@ -814,8 +814,10 @@ The filter drops every path that matches an entry of the compiled `ArtifactPatte
 `.gradle`, `node_modules`, `__pycache__`, `.pytest_cache`, `.mypy_cache` and `.ruff_cache` — and every path under the
 root `.marshall/`, the runtime's own store (a nested `sub/.marshall/x` is recorded). `target`, `node_modules` and the
 caches drop as a directory at any depth; a file named `target` and capitalised `Target/` or `Node_Modules/` are
-recorded; `build` and `dist` are anchored to the first path segment or directly below a module directory from the
-discovery facts, so `docs/build/local.cfg` and `src/main/dist/seed.json` are recorded. The exclusion and the
+recorded; `build` and `dist` are anchored to the first path segment or directly below a module directory from the discovery facts
+— every discovered module whose build system is an enabled record of `BuildSystemRecords`, so a module outside the
+plan's footprint is still a module and its build output is dropped — so `docs/build/local.cfg` and
+`src/main/dist/seed.json` are recorded and an undiscovered directory's `build/` stays side state. The exclusion and the
 de-duplication read the complete normalised path (a leading `./` and a trailing separator removed, whitespace inside a
 non-blank name preserved, because a git path may begin with a space), so a truncation can never turn a kept path into a
 cache lookalike or merge two distinct paths; only the recorded value is cut at the schema's 1024 characters, without
@@ -973,9 +975,13 @@ root to its root-relative form in both `file` and the message before fingerprint
 with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one
 `FailureFingerprint`. A path outside the root, a root-prefixed sibling and an absolute path that cannot be normalised
 (for example one carrying a NUL character) stay absolute and are counted in `gate_facts.diagnostic_paths_outside_root`,
-so the gate facts say so. The limits that remain are a miss in the safe direction: symlink and real-path spellings and
-drive-letter case are not matched, and a `./x` relative file is kept verbatim; each keeps the failure from matching a
-base path it cannot be proved to be, which attributes it to the plan rather than to the base.
+so the gate facts say so. `rootOf` normalises the supplied root without resolving it against the JVM working directory
+(a relative root matches no absolute path and keeps it outside), the quote-closing scan precomputes the next quote
+position per character so it is linear in the message length, and the helper leaves a blank message unchanged so
+`FailureFingerprint`'s `see build log` fallback applies (a `Diagnostic` itself never carries a blank message). The limits
+that remain are a miss in the safe direction: symlink and real-path spellings and drive-letter case are not matched, and
+a `./x` relative file is kept verbatim; each keeps the failure from matching a base path it cannot be proved to be,
+which attributes it to the plan rather than to the base.
 
 == Specification Tracing
 

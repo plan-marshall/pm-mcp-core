@@ -41,7 +41,9 @@ import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
 import de.planmarshall.core.discovery.RoutePrecedence;
+import de.planmarshall.core.buildsystem.BuildSystemRecords;
 import de.planmarshall.core.domain.BuildMapRole;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.CanonicalBuildVerb;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -90,6 +92,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final Set<String> NON_SOURCE_SUFFIXES = Set.of(".adoc", ".md", ".txt", ".rst", ".yml", ".yaml",
             ".json", ".toml", ".xml", ".properties");
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
+    private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
     private final JobRecordStore records;
     private final LockManager lockManager;
@@ -131,6 +134,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param parsedBuild              the parsed build output of the job
      * @param baseFacts                the gate facts derived before the settlement's own refinements
      * @param footprintModules         the footprint modules whose labels the population check resolves
+     * @param discoveredModules        the discovered modules whose directories anchor the artifact pattern table
      * @param ignoredPaths             the worktree's ignored paths, filtered into the side state
      * @param coverageLineRecords      the line-level coverage records for the uncovered-changes join
      * @param changedLines             the plan's changed lines
@@ -154,6 +158,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     ParsedBuild parsedBuild,
     GateFacts baseFacts,
     List<FootprintLabels.ModuleInput> footprintModules,
+    List<DiscoveredModuleFacts> discoveredModules,
     List<String> ignoredPaths,
     CoverageLineRecords coverageLineRecords,
     ChangedLineSet changedLines,
@@ -177,6 +182,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             Objects.requireNonNull(parsedBuild, "parsedBuild");
             Objects.requireNonNull(baseFacts, "baseFacts");
             footprintModules = List.copyOf(Objects.requireNonNull(footprintModules, "footprintModules"));
+            discoveredModules = List.copyOf(Objects.requireNonNull(discoveredModules, "discoveredModules"));
             ignoredPaths = List.copyOf(Objects.requireNonNull(ignoredPaths, "ignoredPaths"));
             Objects.requireNonNull(coverageLineRecords, "coverageLineRecords");
             Objects.requireNonNull(changedLines, "changedLines");
@@ -310,8 +316,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         Predicate<String> requiresCoverage = path -> requiresCoverage(path, input.routePrecedence());
         var uncovered = UncoveredChanges.join(input.coverageLineRecords(), input.changedLines(),
                 input.worktreeRoot(), staleReport, requiresCoverage);
-        var moduleDirectories = input.footprintModules().stream()
-                .map(FootprintLabels.ModuleInput::modulePath).toList();
+        var moduleDirectories = BUILD_SYSTEMS.moduleDirectories(input.discoveredModules());
         long outsideRoot = input.parsedBuild().diagnostics().stream()
                 .filter(diagnostic -> DiagnosticPaths.relativize(diagnostic, input.worktreeRoot()).pathOutsideRoot())
                 .count();

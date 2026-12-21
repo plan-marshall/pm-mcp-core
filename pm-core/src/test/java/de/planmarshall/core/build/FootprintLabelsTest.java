@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -242,6 +243,18 @@ class FootprintLabelsTest {
         var verdict = FootprintLabels.evaluate(ExaminedPopulation.of(List.of(expectedLabel)), List.of(input)).verdict();
 
         assertEquals(PopulationCheck.Verdict.PASS, verdict, "root sentinel resolves via family label");
+    }
+
+    @Test
+    @DisplayName("the Gradle directory factory keeps the module directory and carries no coordinate")
+    void gradleFactoryTakesModuleDirectory() {
+        var input = ModuleInput.gradle("subprojects/app-core");
+
+        assertAll("Gradle directory factory",
+                () -> assertEquals("subprojects/app-core", input.modulePath(),
+                        "the factory stores the module directory"),
+                () -> assertNull(input.labelSource(),
+                        "a directory factory carries no separate project coordinate"));
     }
 
     @Test

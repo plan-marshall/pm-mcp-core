@@ -64,6 +64,7 @@ import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.discovery.BuildMap;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.InternalFaultException;
@@ -178,11 +179,20 @@ class ChangeLedgerRowStepTest {
                 Severity.ERROR, null);
     }
 
+    private static DiscoveredModuleFacts discoveredModule(String path, String buildSystem, String descriptor) {
+        return DiscoveredModuleFacts.builder().moduleId("mod-" + CoreGenerators.lowerCaseWords(3, 8).next())
+                .path(path).declaredDependencies(List.of()).buildSystems(Set.of(buildSystem))
+                .testDirectoryPresent(true).files(Set.of(descriptor)).coordinates(Map.of())
+                .componentRefs(List.of()).descriptorHash(digest()).build();
+    }
+
     private ChangeLedgerRowStep.GateInput.GateInputBuilder inputBuilder(ParsedBuild parsed) {
         return ChangeLedgerRowStep.GateInput.builder().gateKind(gateKind).worktreeSha(digest())
                 .worktreeRoot(base).proofSource(ProofSource.CI_BASE_RESULT).mergeBase(commit()).baseCommit(commit())
                 .parsedBuild(parsed).baseFacts(baseFacts())
-                .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine"))).ignoredPaths(List.of())
+                .footprintModules(List.of(ModuleInput.maven("mod/core", "Core Engine")))
+                .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml")))
+                .ignoredPaths(List.of())
                 .coverageLineRecords(new CoverageLineRecords(Map.of(), Set.of())).changedLines(ChangedLineSet.empty())
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
                 .coverageFailures(List.of()).derived(derived());
@@ -414,7 +424,15 @@ class ChangeLedgerRowStepTest {
     @MethodSource("moduleFamilies")
     @DisplayName("the side-state filter drops a module build output directory per build system")
     void sideStateDropsBuildOutputPerModuleFamily(String family, ModuleInput module, String ignoredBuildOutput) {
+        var buildSystem = switch (family) {
+            case "maven" -> "maven";
+            case "gradle" -> "gradle";
+            case "jest" -> "npm";
+            default -> "pyproject";
+        };
         var input = inputBuilder(passingBuild()).footprintModules(List.of(module))
+                .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml"),
+                        discoveredModule(module.modulePath(), buildSystem, "descriptor")))
                 .ignoredPaths(List.of(ignoredBuildOutput)).build();
 
         var outcome = settle(step(input), Fate.TIMED_OUT);
@@ -427,19 +445,50 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a build output of a module outside the footprint stays side state")
+    @DisplayName("a build output of a discovered module outside the footprint is side state, an undiscovered directory is recorded")
     void moduleOutsideFootprintBuildOutputIsSideState() {
         var input = inputBuilder(passingBuild())
-                .ignoredPaths(List.of("outside/build/secret.txt", "mod/core/build/dropped.txt")).build();
+                .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml"),
+                        discoveredModule("outside", "gradle", "build.gradle.kts")))
+                .ignoredPaths(List.of("outside/build/secret.txt", "mod/core/build/dropped.txt",
+                        "unknown/build/kept.txt"))
+                .build();
 
         settle(step(input), Fate.TIMED_OUT);
 
         var facts = records.read(job).orElseThrow().gateFacts();
-        assertAll("outside module side state",
-                () -> assertTrue(facts.contains("outside/build/secret.txt"),
-                        "outside module build output is recorded"),
+        assertAll("discovered module side state",
+                () -> assertFalse(facts.contains("outside/build/secret.txt"),
+                        "a discovered module outside the footprint is build output"),
                 () -> assertFalse(facts.contains("mod/core/build/dropped.txt"),
-                        "footprint module build output is dropped"));
+                        "footprint module build output is dropped"),
+                () -> assertTrue(facts.contains("unknown/build/kept.txt"),
+                        "an undiscovered directory's build output stays side state"));
+    }
+
+    static Stream<Arguments> discoveredBuildSystems() {
+        return Stream.of(
+                Arguments.of("maven", "maven", "pom.xml"),
+                Arguments.of("gradle", "gradle", "build.gradle.kts"),
+                Arguments.of("npm", "npm", "package.json"),
+                Arguments.of("pyproject", "pyproject", "pyproject.toml"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("discoveredBuildSystems")
+    @DisplayName("the module-path rule of every build system drops a discovered module's build output")
+    void discoveredModuleSideStateDropsBuildOutputPerBuildSystem(String family, String buildSystem,
+            String descriptor) {
+        var input = inputBuilder(passingBuild())
+                .discoveredModules(List.of(discoveredModule("mod/core", "maven", "pom.xml"),
+                        discoveredModule("outside", buildSystem, descriptor)))
+                .ignoredPaths(List.of("outside/build/secret.txt")).build();
+
+        settle(step(input), Fate.TIMED_OUT);
+
+        var facts = records.read(job).orElseThrow().gateFacts();
+        assertFalse(facts.contains("outside/build/secret.txt"),
+                "build output of a discovered " + family + " module is dropped");
     }
 
     @Test

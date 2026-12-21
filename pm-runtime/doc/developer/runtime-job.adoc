@@ -789,9 +789,10 @@ row, and the recovery append applies when gate inputs are obtained and the appen
 The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
-`gate_facts.diagnostic_paths_outside_root`, and derives the side-state module directories from the footprint's
-`ModuleInput.modulePath`, the discovered repository-relative directory for every build family (a Gradle module's
-`modulePath` is its directory, its coordinate is the label source). It persists the gate facts through
+`gate_facts.diagnostic_paths_outside_root`, and derives the side-state module directories from every discovered module
+whose build system is an enabled record of `BuildSystemRecords` (not the footprint alone), so the build output of any
+discovered module is dropped while an undiscovered directory's `build/` stays side state; a Gradle module's `modulePath`
+is its directory, its coordinate is the label source. It persists the gate facts through
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
 twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a measured
