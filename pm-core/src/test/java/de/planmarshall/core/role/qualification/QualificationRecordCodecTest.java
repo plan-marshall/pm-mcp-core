@@ -456,12 +456,16 @@ class QualificationRecordCodecTest {
     @Test
     @DisplayName("a record with a kit-item topic result is read and written")
     void kitItemTopicRoundTrips() {
+        var ownAgreement = BigDecimal.valueOf(Generators.integers(0, 100).next());
+        var kitAgreement = BigDecimal.valueOf(Generators.integers(0, 100).next());
+        var baseline = BigDecimal.valueOf(Generators.integers(0, 100).next());
+        var items = Generators.integers(1, 100).next();
+        var totalTokens = Generators.integers(1_000, 10_000).next();
+        var durationMs = Generators.integers(1, 1_000).next();
         var fresh = new QualificationRecord.FormResult(
-                Map.of(Topic.OWN, new QualificationRecord.TopicResult(new BigDecimal("90"),
-                                new BigDecimal("10"), 10),
-                        Topic.KIT_ITEM, new QualificationRecord.TopicResult(new BigDecimal("84"),
-                                new BigDecimal("12"), 8)),
-                18, TokenTotal.measured(1_000), 100);
+                Map.of(Topic.OWN, new QualificationRecord.TopicResult(ownAgreement, baseline, items),
+                        Topic.KIT_ITEM, new QualificationRecord.TopicResult(kitAgreement, baseline, items)),
+                items, TokenTotal.measured(totalTokens), durationMs);
         var entry = new QualificationRecord(QualificationFixtures.ROLE, DIGEST,
                 QualificationFixtures.configuration(), CORPUS_REVISION,
                 Map.of(RoleForm.FRESH, fresh), null, 0, null, QualificationFixtures.GRADED_AT, List.of());
@@ -472,7 +476,7 @@ class QualificationRecordCodecTest {
 
         assertAll(
                 () -> assertEquals(entry, read, "the kit-item topic survives the round trip"),
-                () -> assertTrue(text.contains("\"kit-item\":{\"agreement\":84"),
+                () -> assertTrue(text.contains("\"kit-item\":{\"agreement\":" + kitAgreement.toPlainString()),
                         "the written record carries the kit-item topic"),
                 () -> assertTrue(text.contains("\"format_version\":1"),
                         "the record keeps format version one"));

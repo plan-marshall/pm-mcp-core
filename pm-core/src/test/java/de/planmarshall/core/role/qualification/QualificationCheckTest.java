@@ -21,10 +21,15 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleClass;
@@ -166,44 +171,53 @@ class QualificationCheckTest {
                         "the verdict names the absent topics"));
     }
 
-    @Test
-    @DisplayName("the kit-item topic is required and judged like every other topic")
-    void kitItemTopicIsRequiredAndJudged() {
-        var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
-        var complete = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY));
-        var missingKitItem = QualificationFixtures.qualification(Map.of(Topic.OWN, NINETY));
-        var kitItemBelowLevel = QualificationFixtures.qualification(
-                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, new BigDecimal("70")));
-        var kitItemBelowBaseline = QualificationFixtures.recordWithBaseline(
-                Map.of(Topic.OWN, new BigDecimal("100"), Topic.KIT_ITEM, NINETY), new BigDecimal("85"));
+    private static Stream<Arguments> kitItemVerdicts() {
+        return Stream.of(
+                Arguments.of("complete record", true, Set.of()),
+                Arguments.of("missing topic", false, Set.of(Code.MISSING_TOPIC)),
+                Arguments.of("below level", false, Set.of(Code.BELOW_AGREEMENT_LEVEL)),
+                Arguments.of("below baseline", false, Set.of(Code.BELOW_CONSTANT_BASELINE)));
+    }
 
-        var completeVerdict = check(topics).check(QualificationFixtures.ROLE, complete,
-                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
-        var missingVerdict = check(topics).check(QualificationFixtures.ROLE, missingKitItem,
-                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
-        var levelVerdict = check(topics).check(QualificationFixtures.ROLE, kitItemBelowLevel,
-                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
-        var baselineVerdict = check(topics).check(QualificationFixtures.ROLE, kitItemBelowBaseline,
-                QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
+    private static QualificationRecord kitItemRecord(String scenario) {
+        var qualifying = BigDecimal.valueOf(Generators.integers(85, 90).next());
+        var belowLevel = BigDecimal.valueOf(Generators.integers(0, 79).next());
+        return switch (scenario) {
+            case "complete record" -> QualificationFixtures.qualification(
+                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, qualifying));
+            case "missing topic" -> QualificationFixtures.qualification(Map.of(Topic.OWN, qualifying));
+            case "below level" -> QualificationFixtures.qualification(
+                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, belowLevel));
+            case "below baseline" -> QualificationFixtures.recordWithBaseline(
+                    Map.of(Topic.OWN, qualifying, Topic.KIT_ITEM, qualifying), qualifying);
+            default -> throw new IllegalArgumentException("unknown scenario: " + scenario);
+        };
+    }
+
+    @ParameterizedTest
+    @MethodSource("kitItemVerdicts")
+    @DisplayName("the kit-item topic is required and judged like every other topic")
+    void kitItemTopicIsRequiredAndJudged(String scenario, boolean qualified, Set<Code> expectedCodes) {
+        var qualification = kitItemRecord(scenario);
+        var verdict = check(new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM))).check(
+                QualificationFixtures.ROLE, qualification, QualificationFixtures.DIGEST,
+                QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
 
         assertAll(
-                () -> assertTrue(completeVerdict.qualified(), "the complete record qualifies"),
-                () -> assertTrue(codes(missingVerdict).contains(Code.MISSING_TOPIC),
-                        "a missing kit-item topic is refused"),
-                () -> assertTrue(codes(levelVerdict).contains(Code.BELOW_AGREEMENT_LEVEL),
-                        "kit-item is judged by the agreement level"),
-                () -> assertTrue(codes(baselineVerdict).contains(Code.BELOW_CONSTANT_BASELINE),
-                        "kit-item is judged by its constant baseline"));
+                () -> assertEquals(qualified, verdict.qualified(), scenario + " qualification"),
+                () -> assertEquals(expectedCodes, Set.copyOf(codes(verdict)), scenario + " reason codes"));
     }
 
     @Test
     @DisplayName("the kit-item topic is judged by the compiled margin of ten points")
     void kitItemTopicHonoursTheMargin() {
         var topics = new RoleTopics(EnumSet.of(Topic.OWN, Topic.KIT_ITEM));
+        var baseline = BigDecimal.valueOf(Generators.integers(70, 89).next());
+        var agreement = baseline.add(BigDecimal.valueOf(QualificationCheck.MARGIN));
         var atMargin = QualificationFixtures.recordWithBaseline(
-                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY), new BigDecimal("80"));
+                Map.of(Topic.OWN, agreement, Topic.KIT_ITEM, agreement), baseline);
         var belowMargin = QualificationFixtures.recordWithBaseline(
-                Map.of(Topic.OWN, NINETY, Topic.KIT_ITEM, NINETY), new BigDecimal("81"));
+                Map.of(Topic.OWN, agreement, Topic.KIT_ITEM, agreement), baseline.add(BigDecimal.ONE));
 
         var atMarginVerdict = check(topics).check(QualificationFixtures.ROLE, atMargin,
                 QualificationFixtures.DIGEST, QualificationFixtures.CORPUS_REVISION, RoleForm.FRESH);
@@ -222,7 +236,8 @@ class QualificationCheckTest {
         var kitItem = "kit-item/" + CoreGenerators.lowerCaseWords(3, 10).next();
         var topics = RoleTopics.of(QualificationFixtures.ROLE, RoleClass.ZERO_TOOL,
                 List.of(QualificationFixtures.item(kitItem, QualificationFixtures.ROLE, "clean").build()));
-        var qualification = QualificationFixtures.qualification(Map.of(Topic.KIT_ITEM, NINETY));
+        var qualification = QualificationFixtures.qualification(
+                Map.of(Topic.KIT_ITEM, BigDecimal.valueOf(Generators.integers(80, 100).next())));
 
         var verdict = new QualificationCheck(topics, QualificationFixtures.corpus(),
                 QualificationFixtures.settings()).check(QualificationFixtures.ROLE, qualification,

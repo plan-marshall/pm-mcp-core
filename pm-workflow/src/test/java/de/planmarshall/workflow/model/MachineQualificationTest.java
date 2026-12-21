@@ -22,10 +22,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,6 +43,7 @@ import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The qualification lookup in the machine scope (Model Work § Qualification Records, *In the machine scope*): the
@@ -45,6 +51,7 @@ import de.planmarshall.core.store.StoreRefusal;
  * {@code project_defaults.qualification} and otherwise the compiled defaults, per key; an absent file falls back to the
  * compiled defaults and an unreadable one is a refusal.
  */
+@EnableGeneratorController
 @DisplayName("Machine qualification")
 class MachineQualificationTest {
 
@@ -203,6 +210,10 @@ class MachineQualificationTest {
                 "{\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":900}"));
         var missingRequiredLookup = lookup(artifacts,
                 writeConfig("missing-required.json", "{\"format_version\":1,\"revision\":1}"));
+        var maxSlotsLookup = lookup(artifacts, writeConfig("max-slots.json",
+                "{\"format_version\":1,\"revision\":1,\"max_build_slots\":17,\"lsp_idle_timeout_seconds\":900}"));
+        var idleTimeoutLookup = lookup(artifacts, writeConfig("idle-timeout.json",
+                "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,\"lsp_idle_timeout_seconds\":59}"));
 
         var malformed = assertThrows(StoreRefusal.class,
                 () -> malformedLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
@@ -225,6 +236,12 @@ class MachineQualificationTest {
         var missingRequired = assertThrows(StoreRefusal.class,
                 () -> missingRequiredLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
                 "a missing required top-level member is refused");
+        var maxSlots = assertThrows(StoreRefusal.class,
+                () -> maxSlotsLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "too many build slots is refused");
+        var idleTimeout = assertThrows(StoreRefusal.class,
+                () -> idleTimeoutLookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "a too short idle timeout is refused");
 
         assertAll(
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, malformed.outcome(),
@@ -241,7 +258,45 @@ class MachineQualificationTest {
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingVersion.outcome(),
                         "a missing format version is unreadable"),
                 () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, missingRequired.outcome(),
-                        "a missing required member is unreadable"));
+                        "a missing required member is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, maxSlots.outcome(),
+                        "too many build slots is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, idleTimeout.outcome(),
+                        "a too short idle timeout is unreadable"));
+    }
+
+    @Test
+    @DisplayName("an unreadable machine configuration is refused even without a record")
+    void unreadableConfigurationWithoutRecord() {
+        var artifacts = GraderFixtures.store(artifactDirectory());
+        var digest = digest();
+        var lookup = lookup(artifacts, writeConfig("bad-config.json", "not json"));
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "configuration is validated before a missing record");
+
+        assertEquals(StoreRefusal.Outcome.UNREADABLE, refused.outcome(), "the refusal is unreadable");
+    }
+
+    @Test
+    @DisplayName("a valid machine configuration larger than a profile document is read")
+    void largeConfigurationIsAccepted() {
+        var artifacts = artifactsWith(freshOnly(90));
+        var hosts = new LinkedHashSet<String>();
+        while (hosts.size() < 5_000) {
+            hosts.add(CoreGenerators.lowerCaseWords(8, 16).next());
+        }
+        var document = "{\"format_version\":1,\"revision\":1,\"max_build_slots\":2,"
+                + "\"lsp_idle_timeout_seconds\":900,\"proxy\":{\"no_proxy\":["
+                + hosts.stream().map(host -> "\"" + host + "\"").collect(Collectors.joining(","))
+                + "]}}";
+        assertTrue(document.length() > 64 * 1024, "the fixture exceeds the profile size bound");
+        var lookup = lookup(artifacts, writeConfig("large.json", document));
+
+        assertEquals(Optional.of(RoleForm.FRESH),
+                lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                "a large valid configuration is read");
     }
 
     @Test
@@ -339,7 +394,7 @@ class MachineQualificationTest {
     }
 
     private static QualificationRecord qualificationRecord(Map<Topic, BigDecimal> freshAgreements,
-            Map<Topic, BigDecimal> warmAgreements, BigDecimal gap) {
+            Map<Topic, BigDecimal> warmAgreements, @Nullable BigDecimal gap) {
         var forms = new LinkedHashMap<RoleForm, QualificationRecord.FormResult>();
         forms.put(RoleForm.FRESH, form(freshAgreements));
         if (!warmAgreements.isEmpty()) {
@@ -351,9 +406,12 @@ class MachineQualificationTest {
     }
 
     private static QualificationRecord.FormResult form(Map<Topic, BigDecimal> agreements) {
+        var items = Generators.integers(1, 100).next();
+        var totalTokens = Generators.integers(1_000, 10_000).next();
+        var durationMs = Generators.integers(1, 1_000).next();
         var topics = new LinkedHashMap<Topic, QualificationRecord.TopicResult>();
         agreements.forEach((topic, agreement) -> topics.put(topic,
-                new QualificationRecord.TopicResult(agreement, BigDecimal.ZERO, 10)));
-        return new QualificationRecord.FormResult(topics, 10, TokenTotal.measured(1_000), 100);
+                new QualificationRecord.TopicResult(agreement, BigDecimal.ZERO, items)));
+        return new QualificationRecord.FormResult(topics, items, TokenTotal.measured(totalTokens), durationMs);
     }
 }

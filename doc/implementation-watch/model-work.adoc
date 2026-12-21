@@ -307,11 +307,13 @@ Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#
 link:../specification/kits/05-delivery.adoc#kit-delivery[Kits § Delivery]
 Hazard:: `EnvelopePacker` closes an envelope on a different `tools` set and merges only equal ones, but no task record
 in either epic carries `tools[]` yet: every task is packed with an empty set, so tasks that will carry different tools
-share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists.
+share an envelope and the kit's one-set-per-envelope rule stays unenforced until a source exists. `EnvelopeAllocator`
+passes `Set.of()` for every task today and must carry the task's selected tools once that producer exists.
 Guard:: When the task record carries the field, its producer passes the selected `tools[]` into
-`EnvelopePacker.PlannedTaskSummary`; `EnvelopePackerTest` pins the set equality (order ignored), the empty set against
-itself and against a non-empty one, the closure on another set, the merge criterion, the over-budget task alone, the
-order and the ids. Until then the packer adds no caller and the plan states that its input is empty.
+`EnvelopePacker.PlannedTaskSummary` and `EnvelopeAllocator.summary` reads it instead of `Set.of()`; `EnvelopePackerTest`
+pins the set equality (order ignored), the empty set against itself and against a non-empty one, the closure on another
+set, the merge criterion, the over-budget task alone, the order and the ids. Until then the allocator supplies the empty
+set and the plan states that its input is empty.
 Source:: PLAN-KIT-04 deliverable 4; `kits/05-delivery.adoc#kit-delivery`.
 
 == Task Completion, Usage & Spend

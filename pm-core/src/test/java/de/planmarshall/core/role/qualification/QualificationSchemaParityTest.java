@@ -255,8 +255,9 @@ class QualificationSchemaParityTest {
                     () -> assertEquals(wireNames(Topic.values(), Topic::wireName), names,
                             "the schema topics equal the Topic enum's wire names"),
                     () -> assertValid(validator(QUALIFICATION), QualificationRecordCodec.write(
-                            QualificationFixtures.qualification(Map.of(Topic.OWN, BigDecimal.valueOf(90),
-                                    Topic.KIT_ITEM, BigDecimal.valueOf(85))))));
+                            QualificationFixtures.qualification(Map.of(
+                                    Topic.OWN, BigDecimal.valueOf(Generators.integers(0, 100).next()),
+                                    Topic.KIT_ITEM, BigDecimal.valueOf(Generators.integers(0, 100).next()))))));
         }
 
         @Test

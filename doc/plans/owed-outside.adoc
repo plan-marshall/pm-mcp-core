@@ -1287,14 +1287,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit intake's model work content and units (items 15 and 18)
 |PLAN-KIT-04 (Standing Constraints; `PM-WATCH-TOOL-28`)
-|The default units and the call states `project.kit`, `setup.checkout-skills`, `start-epic.kit` and `settings.kit-intake`; the route of `kit-intake.screen` that sends `role_unqualified` to `suspicious`; the shipped role artifact `roles/kit-labeller.json`; the server-fixed prompt `kit-item` and the corpus items naming the prompt `kit-item`; and the wiring of the assembly's `ModelCaller` to the two qualification lookups and of the task's `QueueTaskRecord.Scope`. The engine types are `RoleCatalog.KIT_LABELLER`, `Topic.KIT_ITEM` and `RoleTopics` in `pm-core`, and `MachineQualification`, `ModelCaller`, `ModelJob` and `ModelQueue` in `pm-workflow`.
+|The default units and the call states `project.kit`, `setup.checkout-skills`, `start-epic.kit` and `settings.kit-intake`; the route of `kit-intake.screen` that sends `role_unqualified` to `suspicious`; the shipped role artifact `roles/kit-labeller.json`; the server-fixed prompt `kit-item` and the corpus items naming the prompt `kit-item`; the wiring of the assembly's `ModelCaller` to the two qualification lookups and of the task's `QueueTaskRecord.Scope`; and a requalification workflow that writes the machine-scope record into the role artifact's set, because the documented project grading writes only the project set that machine intake does not read. The engine types are `RoleCatalog.KIT_LABELLER`, `Topic.KIT_ITEM` and `RoleTopics` in `pm-core`, and `MachineQualification`, `ModelCaller`, `ModelJob` and `ModelQueue` in `pm-workflow`.
 |`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`, default units)
 |none
 
 |A producer of a task's `tools[]`
 |PLAN-KIT-04 deliverable 4 (`PM-WATCH-DISP-90`)
-|The per-task selection of the kit's tools that fills a plan task's `tools[]` and passes it into `EnvelopePacker.PlannedTaskSummary`; no task record in either epic carries the field yet, so every task is packed with an empty set and the envelope rule has no production caller until that source exists.
-|`plan-marshall-mcp` (the task record and the kit selection per task)
+|The per-task selection of the kit's tools that fills a plan task's `tools[]` and passes it into `EnvelopePacker.PlannedTaskSummary`; no task record in either epic carries the field yet, so every task is packed with an empty set and the envelope rule has no production caller until that source exists. `EnvelopeAllocator.summary` in `pm-workflow` passes `Set.of()` today and must read the task's selected tools from that producer when it lands; without that change the allocator still groups tasks with different tools together.
+|`plan-marshall-mcp` (the task record and the kit selection per task); `pm-workflow` (`EnvelopeAllocator.summary`)
 |none
 
 |The end-to-end scenario matrix of PLAN-CL-72 deliverables 2 and 3

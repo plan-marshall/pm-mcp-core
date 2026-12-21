@@ -9,8 +9,15 @@
  */
 package de.planmarshall.workflow.model;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -18,9 +25,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
-import de.planmarshall.core.profile.ProfileRefusal;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.QualificationCheck;
@@ -30,6 +35,7 @@ import de.planmarshall.core.role.qualification.RoleTopics;
 import de.planmarshall.core.store.QualificationSettings;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
+import de.planmarshall.core.store.StrictJson;
 
 /**
  * The {@link QualificationLookup} of the machine scope (Model Work § Qualification Records, *In the machine scope*): a
@@ -40,15 +46,19 @@ import de.planmarshall.core.store.StoreSnapshot;
  * The levels are read at every call, so a changed machine configuration applies to an existing record at its next
  * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
- * never a silent default, as an undeclared member of the qualification block or a missing required member is. A record
- * the strict codec refuses counts as no valid record, so the role is re-qualified rather than the lookup failing
- * (ADR {@code core-role/002}).
+ * never a silent default, as an undeclared member of the qualification block or a missing required member is. The
+ * required top-level members are checked against the machine schema's bounds. The document is parsed with the store's
+ * JSON factory, without the profile document's size bound. A record the strict codec refuses counts as no valid record,
+ * so the role is re-qualified rather than the lookup failing (ADR {@code core-role/002}).
  *
  * @since 0.1
  */
 public final class MachineQualification implements QualificationLookup {
 
     private static final int FORMAT_VERSION = 1;
+    private static final int MAX_BUILD_SLOTS = 16;
+    private static final long LSP_IDLE_TIMEOUT_MIN = 60;
+    private static final JsonFactory JSON = StrictJson.factory();
 
     private static final String FIELD_FORMAT_VERSION = "format_version";
     private static final String FIELD_REVISION = "revision";
@@ -93,11 +103,11 @@ public final class MachineQualification implements QualificationLookup {
         Objects.requireNonNull(roleName, "roleName");
         Objects.requireNonNull(qualificationDigest, "qualificationDigest");
         Objects.requireNonNull(artifactForm, "artifactForm");
+        var level = settings();
         var entry = stored(roleName).orElse(null);
         if (entry == null) {
             return Optional.empty();
         }
-        var level = settings();
         var check = new QualificationCheck(topics.apply(roleName), corpus.get(), level);
         return Optional.ofNullable(
                 check.check(roleName, entry, qualificationDigest, corpusRevision, artifactForm).qualifiedForm());
@@ -172,18 +182,22 @@ public final class MachineQualification implements QualificationLookup {
     }
 
     private void requireRequiredMembers(JsonNode root) {
-        requireInteger(root, FIELD_REVISION, 0);
-        requireInteger(root, FIELD_MAX_BUILD_SLOTS, 1);
-        requireInteger(root, FIELD_LSP_IDLE_TIMEOUT, 1);
+        requireInteger(root, FIELD_REVISION, 0, Long.MAX_VALUE);
+        requireInteger(root, FIELD_MAX_BUILD_SLOTS, 1, MAX_BUILD_SLOTS);
+        requireInteger(root, FIELD_LSP_IDLE_TIMEOUT, LSP_IDLE_TIMEOUT_MIN, Integer.MAX_VALUE);
     }
 
-    private void requireInteger(JsonNode root, String field, long minimum) {
+    private void requireInteger(JsonNode root, String field, long minimum, long maximum) {
         var value = root.member(field).orElse(null);
         if (value == null || !value.isInteger()) {
             throw unreadable("'%s' is missing or not an integer".formatted(field));
         }
-        if (value.integerValue().orElseThrow() < minimum) {
+        var read = value.integerValue().orElseThrow();
+        if (read < minimum) {
             throw unreadable("'%s' is below %d".formatted(field, minimum));
+        }
+        if (read > maximum) {
+            throw unreadable("'%s' exceeds %d".formatted(field, maximum));
         }
     }
 
@@ -203,11 +217,65 @@ public final class MachineQualification implements QualificationLookup {
     }
 
     private JsonNode parse(byte[] document) {
-        try {
-            return JsonDocument.parse(document, machineConfig.toString());
-        } catch (ProfileRefusal refusal) {
-            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, refusal.getMessage(), refusal);
+        try (var parser = JSON.createParser(document)) {
+            if (parser.nextToken() == null) {
+                throw unreadable("the document is empty");
+            }
+            var root = readValue(parser);
+            if (parser.nextToken() != null) {
+                throw unreadable("content after the document");
+            }
+            return root;
+        } catch (JsonProcessingException failure) {
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, jsonProblem(failure), failure);
+        } catch (IOException failure) {
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, String.valueOf(failure.getMessage()), failure);
+        } catch (IllegalArgumentException failure) {
+            throw StoreRefusal.unreadable(machineConfig, FORMAT_VERSION, failure.getMessage(), failure);
         }
+    }
+
+    private static JsonNode readValue(JsonParser parser) throws IOException {
+        return switch (parser.currentToken()) {
+            case START_OBJECT -> readObject(parser);
+            case START_ARRAY -> readArray(parser);
+            case VALUE_STRING -> JsonNode.string(parser.getText());
+            case VALUE_NUMBER_INT -> JsonNode.integer(parser.getLongValue());
+            case VALUE_NUMBER_FLOAT -> JsonNode.decimal(parser.getDecimalValue());
+            case VALUE_TRUE -> JsonNode.bool(true);
+            case VALUE_FALSE -> JsonNode.bool(false);
+            case VALUE_NULL -> JsonNode.nullValue();
+            case null, default -> throw new IOException("not a JSON value");
+        };
+    }
+
+    private static JsonNode readObject(JsonParser parser) throws IOException {
+        var members = new LinkedHashMap<String, JsonNode>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var name = parser.currentName();
+            parser.nextToken();
+            if (members.put(name, readValue(parser)) != null) {
+                throw new IllegalArgumentException("member '%s' occurs twice".formatted(name));
+            }
+        }
+        return JsonNode.object(members);
+    }
+
+    private static JsonNode readArray(JsonParser parser) throws IOException {
+        var elements = new ArrayList<JsonNode>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            elements.add(readValue(parser));
+        }
+        return JsonNode.array(elements);
+    }
+
+    private static String jsonProblem(JsonProcessingException failure) {
+        var location = failure.getLocation();
+        if (location == null) {
+            return String.valueOf(failure.getOriginalMessage());
+        }
+        return "%s (line %d, column %d)".formatted(failure.getOriginalMessage(), location.getLineNr(),
+                location.getColumnNr());
     }
 
     private Optional<byte[]> read() {

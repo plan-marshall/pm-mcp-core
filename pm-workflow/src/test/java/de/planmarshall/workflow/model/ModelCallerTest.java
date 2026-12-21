@@ -429,16 +429,18 @@ class ModelCallerTest {
         @DisplayName("a machine task consults the machine qualification lookup")
         void machineTaskUsesMachineLookup() {
             var fixtures = new Fixtures(Map.of(IMPLEMENT,
-                    ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.FRESH)));
-            fixtures.qualifies(IMPLEMENT, RoleForm.FRESH);
-            fixtures.qualifiesOnMachine(IMPLEMENT, RoleForm.WARM);
+                    ModelFixtures.role(IMPLEMENT, RoleClass.WRITER, RoleForm.WARM)));
+            fixtures.qualifies(IMPLEMENT, RoleForm.WARM);
+            fixtures.qualifiesOnMachine(IMPLEMENT, RoleForm.FRESH);
 
             var result = fixtures.caller.call(job(machineScope(), "task", IMPLEMENT, false));
 
             assertAll(
                     () -> assertInstanceOf(ModelCallResult.Queued.class, result, "the machine task is queued"),
-                    () -> assertEquals(RoleForm.WARM, ((ModelCallResult.Queued) result).form(),
+                    () -> assertEquals(RoleForm.FRESH, ((ModelCallResult.Queued) result).form(),
                             "the machine lookup's form is used"),
+                    () -> assertTrue(((ModelCallResult.Queued) result).formDowngraded(),
+                            "the machine lookup downgrades the warm artifact"),
                     () -> assertTrue(fixtures.looked().isEmpty(), "the project lookup is not consulted"),
                     () -> assertEquals(List.of(IMPLEMENT), fixtures.machineLooked(),
                             "the machine lookup is consulted"));

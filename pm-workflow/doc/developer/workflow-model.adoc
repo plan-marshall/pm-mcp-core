@@ -135,13 +135,16 @@ joined the record's `configuration`, for example — counts as no valid record, 
 lookup failing (ADR `core-role/002`).
 
 `MachineQualification` is the `QualificationLookup` of the machine scope (Model Work § Qualification Records, *In the
-machine scope*): a task where no project exists looks its record up in the set of the role's artifact alone, never in a
-project set, and reads `qualification.agreement_level` and `qualification.allowed_gap` from `machine-config.json`
-`project_defaults.qualification`, falling back per key to the compiled defaults (`80` and `5`). An absent
-`machine-config.json` falls back to both compiled defaults; an unreadable one — malformed JSON, another format version,
-a value outside `0` to `100`, an undeclared member of the qualification block or a missing required member — is a
-`StoreRefusal`, never a silent default. A record the strict codec refuses counts
-as no valid record, as it does in `RecordedQualification` (ADR `workflow-model/004`).
+machine scope*): a task where no project exists reads and validates `machine-config.json` at every call, before the
+record lookup, looks its record up in the set of the role's artifact alone, never in a project set, and reads
+`qualification.agreement_level` and `qualification.allowed_gap` from `project_defaults.qualification`, falling back per
+key to the compiled defaults (`80` and `5`). An absent `machine-config.json` falls back to both compiled defaults; an
+unreadable one — malformed JSON, another format version, a value outside `0` to `100`, an undeclared member of the
+qualification block or a missing required member — is a `StoreRefusal`, never a silent default. The required top-level
+members are checked against the machine schema's bounds (`revision` at least `0`, `max_build_slots` in `1` to `16`,
+`lsp_idle_timeout_seconds` at least `60`), and the document is read with the store's JSON factory without the profile
+size bound. A record the strict codec refuses counts as no valid record, as it does in `RecordedQualification` (ADR
+`workflow-model/004`).
 
 == Invariants and Failure Modes
 
