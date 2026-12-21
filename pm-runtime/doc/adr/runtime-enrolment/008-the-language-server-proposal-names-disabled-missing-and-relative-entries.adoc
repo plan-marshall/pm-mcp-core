@@ -45,4 +45,4 @@ sealed proposals.
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 4(b).
 * Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-language-servers`,
-  `doc/specification/job-runtime/04-confinement-and-environment.adoc`.
+  `doc/specification/job-runtime/02-confinement-and-environment.adoc`.

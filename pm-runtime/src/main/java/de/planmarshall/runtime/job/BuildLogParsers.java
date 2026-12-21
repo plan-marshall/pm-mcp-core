@@ -63,9 +63,10 @@ import de.planmarshall.core.build.TypeScriptOutputParser;
  * {@code CountScan}); pyproject a count figure outside the {@code long} range (read as {@code -1}) or a running sum
  * past {@code Integer.MAX_VALUE} ({@link PyprojectOutputParser}, {@code pytestTestCounts}); and TAP a total present in
  * the log that overflows the {@code long} range, or a total that is not the sum of its parts
- * ({@link TapOutputParser}, {@code SummarySum}). The carried population is deliberate: no production code branches on
- * the result's {@code testCounts()} yet, and ADR {@code core-build/011} rejected a tail-only figure no consumer
- * branches on, so the fact is stated rather than added as a field (ADR {@code runtime-job/015}).
+ * ({@link TapOutputParser}, {@code SummarySum}). The carried population is deliberate: `BuildLogParsers` itself (the
+ * contradiction rule and {@code failingTests}) and `ChangeLedgerRowStep` branch on {@code ParsedBuild.testCounts()},
+ * and ADR {@code core-build/011} rejected a tail-only figure no consumer branches on, so the fact is stated rather than
+ * added as a field (ADR {@code runtime-job/015}).
  * <p>
  * The population travels beside the contradiction: the result carries the parser's {@link TestCounts} in its three
  * states, so a consumer tells a log with no count line ({@code null}) from one the parser could not aggregate

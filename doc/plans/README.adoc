@@ -22,7 +22,7 @@ The register of everything this repository owes to, or waits for from, another r
 |`done`
 |nothing
 |Milestone 6
-|link:catalogue-records.adoc[`catalogue-records`]
+|`catalogue-records`
 |The domain, build-system and language-server records, their closed schemas, validators, registries and shipped files,
 and the labels check over the shipped descriptors; owed outside to `plan-marshall-mcp`
 |`done`

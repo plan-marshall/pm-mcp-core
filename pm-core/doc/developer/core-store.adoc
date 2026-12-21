@@ -1145,7 +1145,10 @@ the recovery that reads it live in `runtime.job` and `runtime.start` of `pm-runt
 `project_script` (`p`), `llm` (`l`, a worker) and `probe` (`v`). `random(kind)` draws 16 digits from a `SecureRandom`;
 whether the id is free is decided by the store. `ofRecordFileName` parses the name of a record; a name that does not
 parse is never a job.
-`JobRecord`:: The record in `format_version` 1. Every member this package writes is typed; `worker` (the block a
+`JobRecord`:: The record in `format_version` 1. `JobRecord.BUDGET_KEY_PATTERN` is the one budget-key grammar of the
+store: `BuildTimings.BUDGET_KEY` and `ProjectEnrolment`'s `BUDGET_KEY` compile that same pattern, so a build-system
+record id with a hyphen (the catalogue's id grammar) is a valid `<build_system>:<verb>` budget key throughout.
+Every member this package writes is typed; `worker` (the block a
 supervisor writes) and `gate_facts` (the facts a gate writes) are kept as the raw JSON text they were read with
 (link:../adr/core-store/030-job-record-typed-members-worker-and-gate-facts-verbatim.adoc[ADR 030]). The record parses
 each raw member at construction and refuses a text that is not exactly one JSON value of its type (an object for `worker`
