@@ -841,9 +841,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`domain-extensions-and-architecture`
 
-|The confinement outcome recompile
-|landed `PLAN-AR-20` (documentation-verbs-third-leftovers)
-|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` and the updated documentation-verb behavior; nothing in this repository relies on the enum ordinal (no `.ordinal()` or `switch` over the reasons), so the recompile is a courtesy as far as this repository can establish (the assembly's own switch, if any, is outside this tree).
+|The confinement outcome and `PathConfinement.Detailed` recompile
+|landed `PLAN-AR-20` / `PLAN-AR-21` (documentation-verbs-third-leftovers, fourth-leftovers)
+|The recompile of `plan-marshall-mcp` is owed (R24) for `PLAN-AR-21` widening the public record `PathConfinement.Detailed` from three to four components (`outcome`, `refusedAt`, `failure`, `classification`), a source and binary break for any code that constructs or deconstructs it (a repository grep finds no consumer outside `pm-core`). The same recompile also covers `ConfinementOutcome.Reason.PROBE_DENIED` (no `.ordinal()` or `switch` over the reasons exists in this repository) and the updated documentation-verb behavior.
 |`plan-marshall-mcp`
 |none
 

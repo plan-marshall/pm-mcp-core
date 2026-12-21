@@ -33,3 +33,19 @@ A &eacute; B	_a_b
 A &abc; B	_a_b
 A &notanentity; B	_a_b
 A <em>foo</em> B	_a_emfooem_b
+# Entity boundary runs recorded from real Asciidoctor 2.0.26 on 2026-12-21 (PLAN-AR-24).
+A &#x4A; C	_a_c
+A &#x12345; C	_a_c
+A &#x123456; C	_a_x123456_c
+A &#123456; C	_a_c
+A &#1234567; C	_a_1234567_c
+A &a; C	_a_a_c
+A &ab; C	_a_c
+A &AB; C	_a_c
+A &a1; C	_a_a1_c
+A &ab1; C	_a_c
+A &ab12; C	_a_c
+A &abc12; C	_a_c
+A &ab123; C	_a_ab123_c
+A &a1b; C	_a_a1b_c
+A &abc12a; C	_a_abc12a_c

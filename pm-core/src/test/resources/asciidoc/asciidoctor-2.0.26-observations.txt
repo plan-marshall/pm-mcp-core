@@ -1,0 +1,85 @@
+# Recorded Asciidoctor 2.0.26 outputs (run on 2026-12-21 for PLAN-AR-24).
+# Each input was run standalone with: asciidoctor -e -o - <file>
+
+=== D2(b): two !!! headings in one document ===
+Input:
+= Doc
+
+== !!!
+
+== !!!
+
+Output:
+<div class="sect1">
+<h2 id="">!!!</h2>
+<div class="sectionbody">
+
+</div>
+</div>
+<div class="sect1">
+<h2 id="_2">!!!</h2>
+<div class="sectionbody">
+
+</div>
+</div>
+
+=== D2(c): default table cell without blank line ===
+Input:
+|===
+|Cell start
+cell paragraph
+* item
+|===
+
+Output:
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 100%;">
+</colgroup>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cell start
+cell paragraph
+* item</p></td>
+</tr>
+</tbody>
+</table>
+
+=== D2(c): default table cell with blank line ===
+Input:
+|===
+|Cell start
+cell paragraph
+
+* item
+|===
+
+Output:
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 100%;">
+</colgroup>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cell start
+cell paragraph</p>
+<p class="tableblock">* item</p></td>
+</tr>
+</tbody>
+</table>
+
+=== D2(e): explicit [[id]] across an attribute entry before a heading ===
+Input:
+= Doc
+
+[[id]]
+:foo: bar
+== Heading
+
+Output:
+<div class="sect1">
+<h2 id="id">Heading</h2>
+<div class="sectionbody">
+
+</div>
+</div>

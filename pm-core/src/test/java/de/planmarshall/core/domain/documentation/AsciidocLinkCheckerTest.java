@@ -893,6 +893,25 @@ class AsciidocLinkCheckerTest {
         }
 
         @Test
+        @DisplayName("keeps a pending explicit id across an attribute entry line as Asciidoctor does")
+        void pendingExplicitIdSurvivesAttributeEntry(@TempDir Path root) throws Exception {
+            Files.writeString(root.resolve("target.adoc"), "= Target\n\n[[custom]]\n:foo: bar\n== Heading\n");
+            Files.writeString(root.resolve("source.adoc"), """
+                    xref:target.adoc#custom[explicit]
+                    xref:target.adoc#_heading[generated]
+                    """);
+
+            var findings = findings(root, "source.adoc");
+
+            assertAll("The explicit id across an attribute entry",
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() == 1),
+                            "The explicit id binds to the heading after the entry"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 2).rule(),
+                            "The heading receives no second generated id"));
+        }
+
+        @Test
         @DisplayName("does not generate a section id for the document header")
         void documentHeaderDoesNotReserveGeneratedId(@TempDir Path root) throws Exception {
             Files.writeString(root.resolve("target.adoc"), "= Intro\n\n== Intro\n");

@@ -134,18 +134,21 @@ itself by binary search over its components (O(log N) probes, with no normalisat
 a second walk in the checker; a refusal whose location cannot be classified is the error `asciidoc.target` saying so. A symlink loop or an over-long name (`CANONICALIZATION_FAILED`) names the
 reason (the name or the loop) in its message; inside the roots the error `asciidoc.target` (the `xref:` forms
 `asciidoc.xref`), outside the roots the warning `asciidoc.target-outside-roots`. The anchor id forms the checker accepts are explicit `[#id]`, `[[id]]` and `anchor:id[]`, besides the
-heading-derived id, which it derives as Asciidoctor does: lower case, every character outside letters, marks
+heading-derived id, which it derives for the recorded pure-title cases under Asciidoctor's default id settings
+(Asciidoctor 2.0.26, `section-ids.tsv`): lower case, every character outside letters, marks
 (`\p{M}`), digits, `_`, `-`, space and `.` removed, then space, `.` and `-` translated to the separator `_`, every run
 of `_` squeezed to one, a trailing `_` removed, and the result prefixed with `_` only when it is non-empty and does not
 already begin with `_` (`_private fields` → `_private_fields`, `Pre-1.0 Notes` → `_pre_1_0_notes`,
-`Three-Layer Analysis` → `_three_layer_analysis`; a named entity reference whose name is letters only (`&amp;`,
-`&eacute;`) is dropped, numeric character references of at least two decimal or lower-case hex digits are dropped
-(a single-digit form such as `&#6;` stays literal and contributes its digits), a reference whose name contains digits
-stays literal, inline macros of the
+`Three-Layer Analysis` → `_three_layer_analysis`; a named entity reference of at least two letters followed by zero
+to two digits (`&amp;`, `&eacute;`, `&abc12;`) is dropped, numeric character references of 2–6 decimal digits or
+lower-case `#x` followed by 2–5 hex digits of either case (`&#66;`, `&#123456;`, `&#x42;`, `&#x4A;`, `&#x12345;`) are
+dropped, while shorter or longer forms (`&a;`, `&#6;`, `&#x6;`, `&#1234567;`, `&#x123456;`), upper-case `&#X42;`, and
+named references such as `&a1;` and `&abc123;` stay literal, inline macros of the
 link, xref, mailto, http(s), ftp and image schemes are reduced (an image macro contributes nothing), `(C)`, `(R)` and
 `(TM)` replacements and `--` replacements are applied, and angle brackets are not stripped as tags (the filter keeps
-the tag name), as recorded on 2026-12-17 and 2026-12-18 in `section-ids.tsv`:
-`A &amp; B` → `_a_b`, `A &eacute; B` → `_a_b`, `!!!` → the empty id, `A &#66; C` and `A &#x42; C` → `_a_c`, `A &#6; C` → `_a_6_c`,
+the tag name), as recorded on 2026-12-17, 2026-12-18 and 2026-12-21 in `section-ids.tsv`:
+`A &amp; B` → `_a_b`, `A &eacute; B` → `_a_b`, `!!!` → the empty id, `A &#66; C`, `A &#x42; C`, `A &#x4A; C` and
+`A &abc12; C` → `_a_c`, `A &#6; C` → `_a_6_c`, `A &#1234567; C` → `_a_1234567_c`, `A &a; C` → `_a_a_c`,
 `Use <b> tag` → `_use_b_tag`, `Release (C) notes` → `_release_notes`, `Use image:a.png[alt] here` → `_use_here`,
 `A &abc123; B` → `_a_abc123_b`, `See link&#58;a.html[docs] now` → `_see_docs_now`, `Foo -- bar`
 → `_foobar`, a decomposed accent keeps its mark; a repeated heading takes the next free `_<n>` suffix (`_intro`,

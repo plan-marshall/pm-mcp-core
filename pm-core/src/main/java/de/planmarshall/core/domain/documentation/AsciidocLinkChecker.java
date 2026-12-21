@@ -94,7 +94,7 @@ public final class AsciidocLinkChecker {
     private static final Pattern HEADING = Pattern.compile("^={1,6}\\s+(\\S.*)$");
     private static final Pattern INVALID_SECTION_ID = Pattern.compile("[^\\p{L}\\p{M}\\p{N}_\\-. ]");
     private static final Pattern ENTITY_REFERENCE = Pattern.compile(
-            "&(#x[\\da-fA-F]{2,}|#\\d{2,}|[a-zA-Z]+);");
+            "&(?:#x[\\da-fA-F]{2,5}|#\\d{2,6}|[a-zA-Z]{2,}\\d{0,2});");
     private static final String IMAGE_MACRO_PREFIX = "image:";
     private static final String[] INLINE_MACRO_PREFIXES = {"link:", "xref:", "mailto:", "https:", "http:",
             "ftp:", IMAGE_MACRO_PREFIX};
@@ -708,7 +708,7 @@ public final class AsciidocLinkChecker {
         if (stripped.isEmpty()) {
             return state;
         }
-        if (BlockTracker.isBlockMetadata(stripped)) {
+        if (BlockTracker.isBlockMetadata(stripped) || BlockTracker.isAttributeEntry(stripped)) {
             return new ScanState(state.pendingExplicitId() || explicitBlockId, state.documentTitleSeen());
         }
         return new ScanState(false, state.documentTitleSeen());
@@ -776,11 +776,13 @@ public final class AsciidocLinkChecker {
 
     /**
      * Derives the section id as Asciidoctor does (Asciidoctor {@code Section#generate_id}) for the recorded pure-title
-     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): a named entity reference whose name is letters only
-     * ({@code &amp;}, {@code &eacute;}) is dropped, a numeric character reference of at least two digits in either
-     * the decimal or the lower-case hex
-     * form is dropped (a single-digit reference is left literal and contributes its digits), a reference whose name
-     * contains digits ({@code &abc123;}) stays literal, inline macros of the link, xref, mailto, http(s), ftp and
+     * cases (Asciidoctor 2.0.26, {@code section-ids.tsv}): a named entity reference of at least two letters followed
+     * by zero to two digits ({@code &amp;}, {@code &eacute;}, {@code &abc12;}) is dropped, a numeric character
+     * reference of 2–6 decimal digits ({@code &#66;}, {@code &#123456;}) or lower-case {@code #x} followed by 2–5 hex
+     * digits of either case ({@code &#x42;}, {@code &#x4A;}, {@code &#x12345;}) is dropped, while shorter or longer
+     * forms ({@code &a;}, {@code &#6;}, {@code &#x6;}, {@code &#1234567;}, {@code &#x123456;}), upper-case
+     * {@code &#X42;}, and named references with a single letter plus digits or three digits ({@code &a1;},
+     * {@code &abc123;}) stay literal; inline macros of the link, xref, mailto, http(s), ftp and
      * image schemes are reduced (an image
      * macro contributes nothing, a label contributes the label), the {@code (C)}, {@code (R)} and {@code (TM)}
      * replacements and {@code --} and {@code ...} replacements are applied, and angle brackets are not stripped (the
