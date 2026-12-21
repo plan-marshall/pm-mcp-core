@@ -939,9 +939,10 @@ class DomainDescriptorValidatorTest {
         var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
         var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
         var standalone = minimalBuilder().domainId("child").displayName("Other child").build();
+        var descriptors = List.of(disabledParent, child, standalone);
 
         var refusal = assertThrows(IllegalArgumentException.class,
-                () -> DomainCatalog.of(List.of(disabledParent, child, standalone)),
+                () -> DomainCatalog.of(descriptors),
                 "The duplicate enabled id is refused before omission");
 
         assertTrue(refusal.getMessage().contains("child"), "The refusal names the duplicate id");
