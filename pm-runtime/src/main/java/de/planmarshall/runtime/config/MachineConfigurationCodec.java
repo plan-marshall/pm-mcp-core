@@ -31,11 +31,16 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.crypto.SecretKey;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -44,6 +49,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueLevel;
+import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 
@@ -93,6 +99,7 @@ public class MachineConfigurationCodec {
     private static final String FIELD_UNENROLLED_AFTER_DAYS = "unenrolled_after_days";
     private static final String FIELD_REMIND_AFTER_DAYS = "remind_after_days";
     private static final String FIELD_TRANSCRIBE = "transcribe";
+    private static final String FIELD_ECOSYSTEMS = "ecosystems";
     private static final String FIELD_METHODS = "methods";
     private static final String FIELD_LOCAL_MODEL = "local_model";
     private static final String FIELD_PATH = "path";
@@ -107,6 +114,14 @@ public class MachineConfigurationCodec {
     /** The lowest and highest {@code max_build_slots} the schema admits. */
     static final int MIN_BUILD_SLOTS = 1;
     static final int MAX_BUILD_SLOTS = 16;
+
+    /** The ecosystem every machine configuration holds, whether the document lists it or not. */
+    public static final String GENERAL_ECOSYSTEM = "general";
+
+    /** The ecosystem-id grammar of the kit label vocabulary, the schema's {@code ecosystems.items.pattern}. */
+    public static final String ECOSYSTEM_ID_PATTERN = RoleName.PATTERN.pattern();
+
+    private static final Pattern ECOSYSTEM_ID = RoleName.PATTERN;
 
     /** The lowest {@code lsp_idle_timeout_seconds} the schema admits. */
     static final int MIN_LSP_IDLE_TIMEOUT_SECONDS = 60;
@@ -139,6 +154,7 @@ public class MachineConfigurationCodec {
      *                      {@code plan_defaults} member and {@link PlanDefaults#shipped()} applies
      * @param transcribe    the machine's speech transcription value; {@code null} where the document records no
      *                      {@code transcribe} member and {@link TranscribeConfiguration#off()} applies
+     * @param ecosystems    the machine's ecosystems, always holding {@link #GENERAL_ECOSYSTEM}
      * @param findings      the findings of the read: a provider key that names no effective record is reported
      *                      {@code unknown_catalogue_record} and skipped
      * @param revision      the {@code revision} of the document
@@ -147,10 +163,17 @@ public class MachineConfigurationCodec {
     @Builder
     public record Document(ProviderDefaults providers, @Nullable DocumentsMode documentsMode,
     @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults,
-    @Nullable TranscribeConfiguration transcribe, List<CatalogueFinding> findings, long revision) {
+    @Nullable TranscribeConfiguration transcribe, Set<String> ecosystems, List<CatalogueFinding> findings,
+    long revision) {
 
-        /** @throws NullPointerException if the findings are {@code null} */
+        /**
+         * @throws NullPointerException if the ecosystems or the findings are {@code null}
+         */
         public Document {
+            var withGeneral = new LinkedHashSet<String>();
+            withGeneral.add(GENERAL_ECOSYSTEM);
+            withGeneral.addAll(Objects.requireNonNull(ecosystems, "ecosystems"));
+            ecosystems = Collections.unmodifiableSet(withGeneral);
             findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
         }
     }
@@ -181,7 +204,7 @@ public class MachineConfigurationCodec {
         var pass = new Pass(file, Replacement.NONE, key, sink);
         pass.run(document);
         return new Document(pass.providers, pass.documentsMode, pass.cleanup, pass.planDefaults, pass.transcribe,
-                pass.findings, pass.readRevision);
+                pass.ecosystems, pass.findings, pass.readRevision);
     }
 
     /**
@@ -214,7 +237,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(providers, null, null, null, null, revision), key,
+        var pass = new Pass(file, new Replacement(providers, null, null, null, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -251,7 +274,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, mode, null, null, null, revision), key,
+        var pass = new Pass(file, new Replacement(null, mode, null, null, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -287,7 +310,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(durations, FIELD_CLEANUP);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, durations, null, null, revision), key,
+        var pass = new Pass(file, new Replacement(null, null, durations, null, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -324,7 +347,7 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, null, defaults, null, revision), key,
+        var pass = new Pass(file, new Replacement(null, null, null, defaults, null, null, revision), key,
                 audit);
         pass.run(document);
         return pass.rewritten;
@@ -361,8 +384,44 @@ public class MachineConfigurationCodec {
         Objects.requireNonNull(document, ARG_DOCUMENT);
         Objects.requireNonNull(transcribe, FIELD_TRANSCRIBE);
         StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
-        var pass = new Pass(file, new Replacement(null, null, null, null, transcribe, revision), key,
+        var pass = new Pass(file, new Replacement(null, null, null, null, transcribe, null, revision), key,
                 audit);
+        pass.run(document);
+        return pass.rewritten;
+    }
+
+    /**
+     * Replaces the machine's ecosystems, keeps every other member of the operator's document and writes the given
+     * revision. The value always holds {@link #GENERAL_ECOSYSTEM}, whether the given set lists it or not.
+     *
+     * @param file       the document's file, named by a refusal
+     * @param document   the document, UTF-8 encoded
+     * @param ecosystems the ecosystems to record
+     * @param revision   the revision to write
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeEcosystems(Path file, byte[] document, Set<String> ecosystems, long revision) {
+        return writeEcosystems(file, document, ecosystems, revision, null, CatalogueAudit.NONE);
+    }
+
+    /**
+     * @param file       the document's file, named by a refusal
+     * @param document   the document, UTF-8 encoded
+     * @param ecosystems the ecosystems to record
+     * @param revision   the revision to write
+     * @param key        the enrolment integrity key for the provider catalogue, or {@code null}
+     * @param audit      the sink of a tampered provider catalogue
+     * @return the rewritten document, UTF-8 encoded
+     * @throws StoreRefusal if the document declares another format version or is unreadable
+     */
+    public static byte[] writeEcosystems(Path file, byte[] document, Set<String> ecosystems, long revision,
+            @Nullable SecretKey key, CatalogueAudit audit) {
+        Objects.requireNonNull(file, ARG_FILE);
+        Objects.requireNonNull(document, ARG_DOCUMENT);
+        var normalized = normalizedEcosystems(Objects.requireNonNull(ecosystems, FIELD_ECOSYSTEMS));
+        StrictJson.requireCurrentVersion(file, document, FORMAT_VERSION);
+        var pass = new Pass(file, new Replacement(null, null, null, null, null, normalized, revision), key, audit);
         pass.run(document);
         return pass.rewritten;
     }
@@ -373,7 +432,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] create(ProviderDefaults providers) {
         Objects.requireNonNull(providers, FIELD_PROVIDERS);
-        return create(new Replacement(providers, null, null, null, null, 1));
+        return create(new Replacement(providers, null, null, null, null, null, 1));
     }
 
     /**
@@ -382,7 +441,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createDocumentsMode(DocumentsMode mode) {
         Objects.requireNonNull(mode, FIELD_DOCUMENTS_MODE);
-        return create(new Replacement(null, mode, null, null, null, 1));
+        return create(new Replacement(null, mode, null, null, null, null, 1));
     }
 
     /**
@@ -391,7 +450,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createCleanup(CleanupDurations durations) {
         Objects.requireNonNull(durations, FIELD_CLEANUP);
-        return create(new Replacement(null, null, durations, null, null, 1));
+        return create(new Replacement(null, null, durations, null, null, null, 1));
     }
 
     /**
@@ -400,7 +459,7 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createPlanDefaults(PlanDefaults defaults) {
         Objects.requireNonNull(defaults, FIELD_PLAN_DEFAULTS);
-        return create(new Replacement(null, null, null, defaults, null, 1));
+        return create(new Replacement(null, null, null, defaults, null, null, 1));
     }
 
     /**
@@ -410,7 +469,39 @@ public class MachineConfigurationCodec {
      */
     public static byte[] createTranscribe(TranscribeConfiguration transcribe) {
         Objects.requireNonNull(transcribe, FIELD_TRANSCRIBE);
-        return create(new Replacement(null, null, null, null, transcribe, 1));
+        return create(new Replacement(null, null, null, null, transcribe, null, 1));
+    }
+
+    /**
+     * @param ecosystems the ecosystems of the new document
+     * @return a machine configuration document at revision 1 holding only the required members and the ecosystems,
+     *         always including {@link #GENERAL_ECOSYSTEM}
+     */
+    public static byte[] createEcosystems(Set<String> ecosystems) {
+        var normalized = normalizedEcosystems(Objects.requireNonNull(ecosystems, FIELD_ECOSYSTEMS));
+        return create(new Replacement(null, null, null, null, null, normalized, 1));
+    }
+
+    /**
+     * The ecosystems read back or written always hold {@link #GENERAL_ECOSYSTEM}: the set is unique, every entry is
+     * an ecosystem id of the kit label grammar, and an entry general comes first.
+     */
+    private static Set<String> normalizedEcosystems(Collection<String> values) {
+        var seen = new LinkedHashSet<String>();
+        for (var value : values) {
+            if (value == null || !ECOSYSTEM_ID.matcher(value).matches()) {
+                throw new IllegalArgumentException(
+                        "'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS, value));
+            }
+            if (!seen.add(value)) {
+                throw new IllegalArgumentException(
+                        "'%s' lists '%s' more than once".formatted(FIELD_ECOSYSTEMS, value));
+            }
+        }
+        var normalized = new LinkedHashSet<String>();
+        normalized.add(GENERAL_ECOSYSTEM);
+        normalized.addAll(seen);
+        return Collections.unmodifiableSet(normalized);
     }
 
     private static byte[] create(Replacement replacement) {
@@ -435,6 +526,9 @@ public class MachineConfigurationCodec {
             }
             if (replacement.transcribe() != null) {
                 writeTranscribe(generator, replacement.transcribe());
+            }
+            if (replacement.ecosystems() != null) {
+                writeEcosystems(generator, replacement.ecosystems());
             }
             generator.writeEndObject();
         } catch (IOException e) {
@@ -513,6 +607,14 @@ public class MachineConfigurationCodec {
         generator.writeEndArray();
     }
 
+    private static void writeEcosystems(JsonGenerator generator, Set<String> ecosystems) throws IOException {
+        generator.writeArrayFieldStart(FIELD_ECOSYSTEMS);
+        for (var ecosystem : ecosystems) {
+            generator.writeString(ecosystem);
+        }
+        generator.writeEndArray();
+    }
+
     private static void writeLocalModel(JsonGenerator generator, TranscribeConfiguration.LocalModel model)
             throws IOException {
         generator.writeObjectFieldStart(FIELD_LOCAL_MODEL);
@@ -572,14 +674,15 @@ public class MachineConfigurationCodec {
      * @param cleanup      the cleanup durations to write, or {@code null}
      * @param planDefaults the plan defaults to write, or {@code null}
      * @param transcribe   the transcription value to write, or {@code null}
+     * @param ecosystems   the ecosystems to write, or {@code null}
      * @param revision     the revision to write
      */
     @Builder
     private record Replacement(@Nullable ProviderDefaults providers, @Nullable DocumentsMode mode,
     @Nullable CleanupDurations cleanup, @Nullable PlanDefaults planDefaults,
-    @Nullable TranscribeConfiguration transcribe, long revision) {
+    @Nullable TranscribeConfiguration transcribe, @Nullable Set<String> ecosystems, long revision) {
 
-        static final Replacement NONE = new Replacement(null, null, null, null, null, -1);
+        static final Replacement NONE = new Replacement(null, null, null, null, null, null, -1);
     }
 
     /** One pass over the document: it reads what this codec owns and, when a write is asked for, composes the new one. */
@@ -591,6 +694,7 @@ public class MachineConfigurationCodec {
         private final @Nullable CleanupDurations replacementCleanup;
         private final @Nullable PlanDefaults replacementPlanDefaults;
         private final @Nullable TranscribeConfiguration replacementTranscribe;
+        private final @Nullable Set<String> replacementEcosystems;
         private final long writeRevision;
         private final @Nullable SecretKey integrityKey;
         private final CatalogueAudit audit;
@@ -599,6 +703,7 @@ public class MachineConfigurationCodec {
         private @Nullable CleanupDurations cleanup;
         private @Nullable PlanDefaults planDefaults;
         private @Nullable TranscribeConfiguration transcribe;
+        private Set<String> ecosystems = Set.of(GENERAL_ECOSYSTEM);
         private final List<CatalogueFinding> findings = new ArrayList<>();
         private long readRevision;
         private byte[] source = new byte[0];
@@ -611,6 +716,7 @@ public class MachineConfigurationCodec {
             this.replacementCleanup = replacement.cleanup();
             this.replacementPlanDefaults = replacement.planDefaults();
             this.replacementTranscribe = replacement.transcribe();
+            this.replacementEcosystems = replacement.ecosystems();
             this.writeRevision = replacement.revision();
             this.integrityKey = integrityKey;
             this.audit = audit;
@@ -618,7 +724,8 @@ public class MachineConfigurationCodec {
 
         private boolean writing() {
             return replacement != null || replacementMode != null || replacementCleanup != null
-                    || replacementPlanDefaults != null || replacementTranscribe != null;
+                    || replacementPlanDefaults != null || replacementTranscribe != null
+                    || replacementEcosystems != null;
         }
 
         void run(byte[] document) {
@@ -641,6 +748,7 @@ public class MachineConfigurationCodec {
                             case FIELD_CLEANUP -> copyCleanup(parser, generator);
                             case FIELD_PLAN_DEFAULTS -> copyPlanDefaults(parser, generator);
                             case FIELD_TRANSCRIBE -> copyTranscribe(parser, generator);
+                            case FIELD_ECOSYSTEMS -> copyEcosystems(parser, generator);
                             case FIELD_MAX_BUILD_SLOTS -> copyBoundedInteger(parser, generator, field,
                                     MIN_BUILD_SLOTS, MAX_BUILD_SLOTS);
                             case FIELD_LSP_IDLE_TIMEOUT_SECONDS -> copyBoundedInteger(parser, generator, field,
@@ -680,6 +788,9 @@ public class MachineConfigurationCodec {
             }
             if (replacementTranscribe != null && !seen.contains(FIELD_TRANSCRIBE)) {
                 writeTranscribe(generator, replacementTranscribe);
+            }
+            if (replacementEcosystems != null && !seen.contains(FIELD_ECOSYSTEMS)) {
+                writeEcosystems(generator, replacementEcosystems);
             }
         }
 
@@ -1156,6 +1267,31 @@ public class MachineConfigurationCodec {
             var wireName = string(parser, FIELD_VARIANT);
             return ProviderVariant.of(wireName)
                     .orElseThrow(() -> unreadable("not a provider variant: " + wireName));
+        }
+
+        /** Reads the machine's ecosystems and writes the member back, always holding general. */
+        private void copyEcosystems(JsonParser parser, JsonGenerator generator) throws IOException {
+            if (parser.currentToken() != JsonToken.START_ARRAY) {
+                throw unreadable("'%s' must be an array".formatted(FIELD_ECOSYSTEMS));
+            }
+            var seen = new HashSet<String>();
+            var values = new ArrayList<String>();
+            while (parser.nextToken() != JsonToken.END_ARRAY) {
+                if (parser.currentToken() != JsonToken.VALUE_STRING) {
+                    throw unreadable("'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS,
+                            parser.getText()));
+                }
+                var value = parser.getText();
+                if (!ECOSYSTEM_ID.matcher(value).matches()) {
+                    throw unreadable("'%s' entry is no ecosystem id: %s".formatted(FIELD_ECOSYSTEMS, value));
+                }
+                if (!seen.add(value)) {
+                    throw unreadable("'%s' lists '%s' more than once".formatted(FIELD_ECOSYSTEMS, value));
+                }
+                values.add(value);
+            }
+            ecosystems = normalizedEcosystems(values);
+            writeEcosystems(generator, replacementEcosystems != null ? replacementEcosystems : ecosystems);
         }
 
         private static void copyMember(JsonParser parser, JsonGenerator generator, String field) throws IOException {

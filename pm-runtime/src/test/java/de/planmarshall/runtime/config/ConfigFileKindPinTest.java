@@ -48,7 +48,8 @@ class ConfigFileKindPinTest {
     private static Map<String, Pin> pins() {
         var pins = new LinkedHashMap<String, Pin>();
         pins.put("de/planmarshall/runtime/config/machine-config.schema.json",
-                p("5f460dd4677c573627aef454ed80d043ed127bdf28546ec2bcc8b5a4d7ea59e7"));
+                a("pm-runtime/doc/adr/runtime-config/012-the-machine-ecosystems-are-a-normalised-set-holding-general.adoc",
+                        "4ebb19fc5787d808cd9e7e03ba4c8d95e4e7188559cddba7e5f5b3f47e29513e"));
         pins.put("de/planmarshall/runtime/config/provider-v1.schema.json",
                 n("a provider record is a type plus codec, not a versioned file kind",
                         "a79c2969760db4a1822231c93643a9923eb2ca3a1f912a2a0ec695b5a6a6d573"));
@@ -88,6 +89,10 @@ class ConfigFileKindPinTest {
 
     private static Pin p(String digest) {
         return new Pin(1, digest, null, null);
+    }
+
+    private static Pin a(String adr, String digest) {
+        return new Pin(1, digest, null, adr);
     }
 
     private static Pin n(String reason, String digest) {

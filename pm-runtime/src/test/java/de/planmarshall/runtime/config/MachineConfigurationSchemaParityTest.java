@@ -22,10 +22,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link MachineConfigurationCodec} keeps parity with the schema of Store Schemas § Machine Configuration Store: a
@@ -83,6 +85,46 @@ class MachineConfigurationSchemaParityTest {
                 () -> assertEquals(Boolean.TRUE, written.get("available"), "The provider is recorded available"),
                 () -> assertEquals("cli", written.get("variant"), "The written variant is the cli one"),
                 () -> assertEquals("github", written.get("credential_key"), "The written key names the entry"));
+    }
+
+    @Test
+    @DisplayName("the ecosystems member is the schema's closed array of ecosystem ids")
+    void ecosystemsMember() {
+        var schema = SchemaResource.load(SCHEMA);
+        var properties = SchemaResource.object(schema.get("properties"));
+        var ecosystems = SchemaResource.object(properties.get("ecosystems"));
+        var items = SchemaResource.object(ecosystems.get("items"));
+        var contains = SchemaResource.object(ecosystems.get("contains"));
+        var other = CoreGenerators.lowerCaseWords(2, 10).next();
+        var created = document(MachineConfigurationCodec.createEcosystems(Set.of("general", other)));
+
+        assertAll(
+                () -> assertEquals("array", ecosystems.get("type"), "the ecosystems member is an array"),
+                () -> assertEquals(Boolean.TRUE, ecosystems.get("uniqueItems"), "the ecosystems array is unique"),
+                () -> assertEquals(MachineConfigurationCodec.ECOSYSTEM_ID_PATTERN, items.get("pattern"),
+                        "the ecosystem id grammar is the schema pattern"),
+                () -> assertEquals("general", contains.get("const"), "the array always holds general"),
+                () -> assertEquals(List.of("general"), SchemaResource.array(ecosystems.get("default")),
+                        "the absent member uses general alone"),
+                () -> assertEquals(List.of("general", other), SchemaResource.array(created.get("ecosystems")),
+                        "the codec writes the general ecosystem and the other one"),
+                () -> assertFalse(names(SchemaResource.array(schema.get("required"))).contains("ecosystems"),
+                        "the optional ecosystems member is no required one"));
+    }
+
+    @Test
+    @DisplayName("the closed schema carries ecosystems and an unnamed key stays outside it")
+    void undeclaredKeyIsNotACarriedMember() {
+        var schema = SchemaResource.load(SCHEMA);
+        var properties = SchemaResource.object(schema.get("properties"));
+
+        assertAll(
+                () -> assertTrue(properties.containsKey("ecosystems"),
+                        "the ecosystems member is the schema's"),
+                () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
+                        "the schema closes the document"),
+                () -> assertFalse(properties.containsKey("ecosystems_unlisted"),
+                        "an unnamed key is no schema member"));
     }
 
     @Test
