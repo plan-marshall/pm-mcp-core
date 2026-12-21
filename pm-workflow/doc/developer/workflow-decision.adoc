@@ -119,6 +119,14 @@ agreed option is neither `target.answer` nor an accepted alternative), the const
 item the votes, the summed tokens and time, never a pass flag. An unknown kind (`unknown_kind`), an empty corpus
 (`empty_corpus`) and `external_fact` (`external_fact_not_calibrated`) are refused. `declaration` builds the run's
 declaration from a `quorum` declaration of the unit and its resolved listed roles.
+`QuorumCalibrationValidity`:: The validity of a record at every check (ADR 009): `check(record, digest, corpusRevision,
+maxFalseAutoPercent)` answers a `Verdict` with the reason `uncalibrated` (no record for the digest, or a record naming
+another digest), `stale_corpus`, `no_items_graded`, `false_auto_above_level` (the false automatic share is at most the
+level) or `below_constant_baseline` (the agreement, `100` minus the false share, reaches the record's constant baseline
+by `QualificationCheck.MARGIN`, `10`). A valid record is calibrated and names no reason. The level is read from the
+adjudication unit at every check (`maxFalseAutoPercent(unit)`, `DeclarationBounds.MAX_FALSE_AUTO_PERCENT`, bounds `0` to
+`10`, shipped `5`), so a changed level applies to the existing record at once; `qualification.skip_decisions` never
+makes a declaration valid.
 
 == How to Use It
 
@@ -214,6 +222,10 @@ the ids and the facts digest.
   false automatic share, constant baseline, votes, summed tokens and time), one record per declaration, a missing vote
   counted as undecided, a warm role's corpus order, the unknown-kind, empty-corpus and `external_fact` refusals, and
   the steered item in the false automatic share.
+* `QuorumCalibrationValidityTest` — each condition at its edge and one past it (`uncalibrated`, `stale_corpus`,
+  `no_items_graded`, `false_auto_above_level`, `below_constant_baseline`), the calibration level read from the unit at
+  every check (changed level, missing declaration, out-of-bound level), the changed qualification digest as another
+  declaration without a record, and the record deciding what the most frequent answer would.
 * `DecisionScopesTest` — the stores of each scope, the announcement naming its subject, the block of each scope (never
   a plan for setup or entry), the chat offer and its disabled reasons (`no_planning_role`, `role_unqualified`,
   `role_undefined`), the planning roles of plan, epic and the two entry kinds, and the plan-only intent rule.
