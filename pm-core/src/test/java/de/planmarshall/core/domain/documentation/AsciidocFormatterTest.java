@@ -691,11 +691,25 @@ class AsciidocFormatterTest {
         void kmpTableSeparatorBackoffMatchesAccurately() {
             // Catches a broken KMP failure table or missed multi-match advance on overlapping prefix 'aa'.
             var singleBackoff = "[cols=\"a,d\"]\n[separator=\"aab\"]\n|===\naaabfirst\nparagraph\n* item\n|===\n";
-            var backoffThenSecond = "[cols=\"d,a\"]\n[separator=\"aab\"]\n|===\naaabfirst aabsecond\n"
-                    + "paragraph\n* item\n|===\n";
+            var backoffThenSecond = """
+                    [cols="d,a"]
+                    [separator="aab"]
+                    |===
+                    aaabfirst aabsecond
+                    paragraph
+                    * item
+                    |===
+                    """;
             var threeMatches = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaabaab\nparagraph\n* item\n|===\n";
-            var twoMatchesControl = "[cols=\"d,d,a\"]\n[separator=\"aab\"]\n|===\naaaabaab\n"
-                    + "paragraph\n* item\n|===\n";
+            var twoMatchesControl = """
+                    [cols="d,d,a"]
+                    [separator="aab"]
+                    |===
+                    aaaabaab
+                    paragraph
+                    * item
+                    |===
+                    """;
 
             var singleResult = AsciidocFormatter.format(singleBackoff, "kmp-single.adoc");
             var secondResult = AsciidocFormatter.format(backoffThenSecond, "kmp-second.adoc");

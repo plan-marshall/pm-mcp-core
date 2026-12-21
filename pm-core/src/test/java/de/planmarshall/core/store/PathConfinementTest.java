@@ -672,7 +672,7 @@ class PathConfinementTest {
                             "A linear per-ancestor walk exceeds the probe bound"));
         }
 
-        private int countClassifyProbes(Path existing, int depth) throws IOException {
+        private int countClassifyProbes(Path existing, int depth) {
             var relative = "existing/" + "a/".repeat(depth) + "leaf";
             var fullTarget = root.resolve(relative).normalize();
             var initialFailureThrown = new AtomicBoolean();
