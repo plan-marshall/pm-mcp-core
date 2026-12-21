@@ -20,6 +20,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -42,7 +45,6 @@ import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.text.LedgerTextCheck;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Commits a review draft to the epic's ledger in one write under the epic lock (Model Work § The Review; R14): every

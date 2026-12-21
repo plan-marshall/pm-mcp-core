@@ -63,6 +63,7 @@ de/planmarshall/workflow/verify/InvariantFixtures.java#GateOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#GatherOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#LaneOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#LeasePushOutcome#1
+de/planmarshall/workflow/verify/InvariantFixtures.java#MergeDecisionOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#MergeOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#NextTaskOutcome#1
 de/planmarshall/workflow/verify/InvariantFixtures.java#OfferOutcome#1

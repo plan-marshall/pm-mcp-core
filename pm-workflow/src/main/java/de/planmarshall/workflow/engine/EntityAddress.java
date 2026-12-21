@@ -11,8 +11,10 @@ package de.planmarshall.workflow.engine;
 
 import java.util.Objects;
 
-import de.planmarshall.core.store.JournalScopeType;
+
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.JournalScopeType;
 
 /**
  * The address of an entity within the scope a call addresses (PM-ARCH-4: every stateful call carries its scope and, for

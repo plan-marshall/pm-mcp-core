@@ -432,8 +432,9 @@ without path claims.
   `NullPointerException` aborting it.
 * The build map is read fail-closed: an absent or invalid file is a `BuildMapRefusal`, never an empty verification set,
   and a valid map with an empty `routes` object stays distinguishable from the refusal.
-* `RoutePrecedenceRule` is the one precedence rule: Axis B and `RoutePrecedence` call it, and no class of this package or
-  of `core.domain` restates its comparison.
+* `RoutePrecedenceRule` is the one precedence rule: Axis B and `RoutePrecedence` call it, and no `pm-core` main class
+  outside `RoutePrecedenceRule` and the delegating `BuildMapEntry` calls or method-references `BuildMapRoute.claims`
+  (`DeclarativeBuildSystemAxisBTest`).
 * `derive-verification` reports a path it cannot verify as unverified, never as passed; a build system whose discovery
   job could not run widens its paths to the whole tree instead of deriving a module-scoped command that cannot run.
 * A path that leaves the repository (a `..` segment or an absolute spelling, a leading `/` or a drive letter, a bare

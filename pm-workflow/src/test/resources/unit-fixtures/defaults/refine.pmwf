@@ -29,7 +29,7 @@ state refine.qgate
         blocking -> refine.remediate
 
 state refine.remediate
-    call remediation.qgate-findings(retry_budget = 2, fix_budget = 2, waiver_wait_seconds = 3600, actions = [retry, fix])
+    call remediation.qgate-findings(retry_budget = 2, fix_budget = 2, actions = [retry, fix])
         resolved -> refine.done-exit
         waived -> refine.done-exit
         exhausted -> refine.return-exit

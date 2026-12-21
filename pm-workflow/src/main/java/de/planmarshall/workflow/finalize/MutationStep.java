@@ -18,6 +18,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
@@ -27,9 +32,6 @@ import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.spi.JobStarter;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The opt-in mutation step of the end-of-phase verification sweep (Phase Workflows § Mutation Step): a pure step

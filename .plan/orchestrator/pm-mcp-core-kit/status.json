@@ -3,9 +3,13 @@
   "title": "The kit: registry, intake, ecosystems, levels, local upstream servers and its fetches",
   "phase": "orchestrating",
   "workstreams": [
-    "WS-01-local-upstream-servers",
-    "WS-02-intake-and-model-work",
-    "WS-03-kit-selection-data"
+    "WS-01",
+    "WS-02",
+    "WS-03",
+    "WS-04",
+    "WS-05",
+    "WS-06",
+    "WS-07"
   ],
   "metadata": {
     "parallelization_scope": "1",

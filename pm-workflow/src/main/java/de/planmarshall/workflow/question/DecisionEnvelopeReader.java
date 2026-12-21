@@ -17,16 +17,18 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.DecisionPart;
 import de.planmarshall.core.store.DecisionPartReader;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Reads the decision envelope a worker supplies (Model Work Specification, The Decision Structure; the schema

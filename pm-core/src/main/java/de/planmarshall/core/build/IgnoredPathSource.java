@@ -19,10 +19,9 @@ import java.util.List;
  * reports the ignored directory collapsed as one path in both variants; the native variant's reader is {@code
  * WorktreeStatusReader} of {@code provider-git}, and the CLI variant's call and the differential test are owed to {@code
  * plan-marshall/plan-marshall-mcp}. The listing is repository-relative, so a consumer never has to resolve a worktree
- * path itself: the discovery crawl rebases the listing to a nested project root and drops paths outside it. The
- * production factories {@code of} and {@code unreadable} were removed, a compile-level change for the assembly's
- * adapter (R24); {@link #ignoredPaths()} declares {@code IOException}, and the crawl records a diagnostic and walks
- * every path for an I/O failure, an unchecked exception or a {@code null} result. This package composes no {@code git}
+ * path itself: the discovery crawl rebases the listing to a nested project root and drops paths outside it. The seam
+ * declares no production factory; {@link #ignoredPaths()} declares {@code IOException}, and the crawl records a
+ * diagnostic and walks every path for an I/O failure, an unchecked exception or a {@code null} result. This package composes no {@code git}
  * command and starts no process: {@link SideStateFilter} is a pure function of whatever the seam returns, and a test
  * supplies values.
  *

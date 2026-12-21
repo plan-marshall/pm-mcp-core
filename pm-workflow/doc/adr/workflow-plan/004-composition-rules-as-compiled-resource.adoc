@@ -19,7 +19,7 @@ A rule never adds an element, raises a budget or names a gate, so that the compi
 
 * The shipped rule file is the classpath resource `/de/planmarshall/workflow/plan/composition-rules.json` of `pm-workflow`, beside the classes that read it; it has no project copy and nothing overrides it.
 * `CompositionRules.shipped()` loads it, `CompositionRules.parse(byte[])` checks any bytes; the digest is the SHA-256 of the file bytes.
-* The shape is closed and checked in code; a rule that adds an element (`then.add`), binds `retry_budget`, `fix_budget` or `waiver_wait_seconds`, or names a gate is refused with its own `Refusal` (`ADDS_ELEMENT`, `RAISES_BUDGET`, `NAMES_GATE`).
+* The shape is closed and checked in code; a rule that adds an element (`then.add`), binds `retry_budget` or `fix_budget`, or names a gate is refused with its own `Refusal` (`ADDS_ELEMENT`, `RAISES_BUDGET`, `NAMES_GATE`).
 
 == Alternatives Considered
 

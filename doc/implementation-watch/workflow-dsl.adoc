@@ -262,33 +262,18 @@ re-probe cap of `setup.verify-credentials` with `reprobe_exhausted`, the epic ar
 Source:: design review.
 
 [#PM-WATCH-DSL-30]
-=== PM-WATCH-DSL-30: A gather with one unscreened item never skips the screener
+=== PM-WATCH-DSL-30: Remaining: the shipped gather states route an uncached item into the screener
 
 Anchor:: link:../specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template] (`gather`),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
-Hazard:: A gather outcome that routes to screening or past it by a fact read at the target lets one uncached
-external text reach the triage or decision task unscreened.
-Guard:: Test over `remediation.analysis` and `remediation.review-findings`: a batch with every item cached settles
-`failures_screened`; the same batch with one item whose verdict is not cached settles `failures_unscreened` and
-enters `screen`, never `failures_screened`; a gathering infrastructure failure settles the outcome that needs
-neither screening nor triage. Matched control: the routing is checked by Rule 2 on the compiled units (no outcome of
-a gather state has two targets).
-Source:: design review.
-
-[#PM-WATCH-DSL-31]
-=== PM-WATCH-DSL-31: A waiver wait is entered only from a waiver request and never ends by time
-
-Anchor:: link:../specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template] (`budget-check`, `waiver-wait`),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
-Hazard:: A budget check that sends an exhausted unit into a waiver wait by itself makes the plan wait for the
-operator where no decision task asked for a waiver; a waiver wait with a timer ends by the passing of time.
-Guard:: Test over every remediation unit: `remediation.check-budgets` with no admissible action settles `exhausted`
-and enters the `exhausted` terminal, never the waiver wait; the waiver wait is entered only from the decision task's
-`request_waiver` and has no timer; its outcomes route `raised` -> `budget-check` with the new ceiling, `waived` ->
-`waived`, `declined` -> `exhausted`, and `cancelled` -> `exhausted`; a fixture unit whose waiver wait is reachable
-from `budget-check` fails validation. Matched control: `remediation.check-budgets` of a unit with budget left
-settles `budget_left`.
-Source:: design review.
+Hazard:: A shipped gather outcome that routes past screening by a fact read at the target lets one uncached external
+text reach the triage or decision task unscreened.
+Remainder:: The screening verdict cache and fail-closed withholding are covered by `EvidenceGatheringTest`, and the
+gather inputs of the five classes by `EvidenceGatheringTest`; the shipped default unit texts of
+`remediation.analysis` and `remediation.review-findings` and the test over them are owed to `plan-marshall-mcp`
+(`default-units-and-drift-tests`), where the guard is: a batch with every item cached settles `failures_screened`; one
+uncached item settles `failures_unscreened` and enters `screen`.
+Source:: design review; remaining scope recorded by PLAN-CL-41.
 
 [#PM-WATCH-DSL-32]
 === PM-WATCH-DSL-32: `<state>.asked` is a real AST state, and `asked` never completes a finalize step
@@ -538,21 +523,6 @@ two rejections enter `git.sync-required`; every other failure is `push_failed`, 
 server-rule retry budget takes `retry_spent` into `git.stepped-out` (`cause: push_failed`); matched control: a push
 that succeeds on the retry ends `done` with `pushed: true`.
 Source:: design review.
-
-[#PM-WATCH-DSL-35]
-=== PM-WATCH-DSL-35: Open: a gather failure of the review-findings and merge-conflict units
-
-Anchor:: link:../specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template] (`gather`)
-Hazard:: Undecided: the ci, build, and analysis units map a non-success constituent fate of `gather` to a no-verdict kind
-(`infra`, `unparsed`, `undecidable`); the review unit (`finding|evidence_missing`) and the merge-conflict unit
-(`conflict|remote_moved`) define none, so the unit's route after a failed gather is undefined. Options: (1) a
-no-verdict kind per class, routed like the analysis `undecidable` (retry, then conservative); (2) a general rule:
-a gather constituent failure in these units enters `conservative`. Recommendation: 2, one rule instead of two new
-kinds.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
-the result in the specification and the requirement it touches, and deletes this item.
-Source:: `workflow-dsl/08-remediation-units.adoc:108`, `state-catalogue/08-remediation-units.adoc:271`,
-`state-catalogue/11-remediation-units-merge-qgate-spend.adoc:30`.
 
 [#PM-WATCH-DSL-36]
 === PM-WATCH-DSL-36: A conformance predicate passes on a call that failed or on a red that is not an assertion

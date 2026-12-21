@@ -476,19 +476,6 @@ Hazard:: A store that keeps one current object per decision updates its `choice`
 Guard:: Scenario: a plan whose outline question the operator answers against the asker's recommendation, whose finding group is triaged `ACCEPT` then `FIX`, whose re-planning names the change-type decision in `corrects`, and whose blocking Q-Gate verdict is waived: `decision-log.jsonl` holds every `decided` line byte-identical, one `corrected` line per departure (causes `reverted`, `replanned`, `overridden`); the export takes the operator's `branch_key`, the triage `FIX`, no change-type item (skipped `corrected_without_choice`), and the Q-Gate item with the task's own verdict and the waiver only in `review.notes`; no item's input carries `recommended`, `recommendation_confidence`, the asker's rationale or the choice. Matched control: a decision without a correction is exported with its own choice and an unchanged line. Built here: the record and strict codec, the append-only log with appended `corrected` lines, the decider kinds and the facts snapshot (`DecisionRecordCodecTest`, `DecisionLogTest`, `DecisionFactsTest`, `StatusAmendmentSourceTest`). Remaining (owed to `PLAN-CL-34`, `PLAN-CL-37`, `PLAN-CL-43`, `PLAN-CL-48`, and the corpus export and `pm://plan/{plan_id}/decision-log` binding to `plan-marshall-mcp`): the decision points and their deciders, the producers of the `corrected` lines and the export.
 Source:: design review.
 
-[#PM-WATCH-DISP-69]
-=== PM-WATCH-DISP-69: Live corrections count only the declaration's own decisions since its calibration
-
-Anchor:: link:../specification/model-work/10-decision-quorum.adoc#live-corrections[Model Work § Live Corrections]
-Hazard:: The window is taken over the kind instead of the declaration digest, counts decisions before the calibration
-record or `escalated` records, reads the `decided` lines without folding their corrections, or counts `replanned` and
-`overridden`, so a declaration is demoted for another configuration's errors or never demoted at all.
-Guard:: Table test over decision logs of two plans and the workspace: a correction `answered_differently` among the
-first 19 automatic decisions demotes, one among 20 does not, two among the last 20 do; a decision before the
-calibration's `graded_at`, one of another declaration digest, an `escalated` record, and corrections `replanned` and
-`overridden` count nothing; a new calibration record lifts the demotion.
-Source:: `counting-house`.
-
 == Worker Launch
 
 [#PM-WATCH-DISP-30]

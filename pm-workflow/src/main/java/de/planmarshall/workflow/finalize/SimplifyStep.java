@@ -16,12 +16,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.Lane;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.finalize.ProposalRecord.Disposition;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The {@code default:finalize-step-simplify} step and the two tasks of its firing (Phase Workflows § Finalize Step

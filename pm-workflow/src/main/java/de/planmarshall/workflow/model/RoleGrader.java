@@ -20,6 +20,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
@@ -45,7 +48,6 @@ import de.planmarshall.core.role.qualification.Scoring;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.core.role.qualification.Topic;
 import de.planmarshall.workflow.log.WorkflowLogMessages.WARN;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The grading run of one role's configuration (Model Work § Grading; § Judge Instrument Check; § Corpus Sources).

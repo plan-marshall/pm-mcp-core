@@ -20,7 +20,8 @@ link:../adr/core-domain/005-the-detector-takes-narrative-matches-as-an-input.ado
 link:../adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../adr/core-domain/007-resolver-reads-are-bounded-and-sanitised.adoc[ADR core-domain/007],
 link:../adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
-link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009]
+link:../adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc[ADR core-domain/009],
+link:../adr/core-domain/010-the-edge-resolver-list-is-a-static-holder-without-reflection.adoc[ADR core-domain/010]
 |===
 
 == Purpose
@@ -412,10 +413,13 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
   `java`.
 * `DeclarativeBuildSystemAxisBTest` — the role-to-class defaults, the exact-path override, `none` for an unknown role,
   the production, test and configuration classification with its specificity, the equal-length tie, the refused
-  recursive glob and the argument template's `{module}` rule; its structural guard covers the package of the axis
-  classes, requires the axis implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls
-  `BuildMapRoute.claims` in an axis class or a helper class of that package (with a helper-class negative control). A
-  private copy built through another API, such as reading `BuildMapRoute.glob()` directly, is not detected.
+  recursive glob and the argument template's `{module}` rule; its structural guard covers all `pm-core` main classes
+  (`de.planmarshall.core..`, exempting `RoutePrecedenceRule` and the delegating `BuildMapEntry`), requires the axis
+  implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls or method-references
+  `BuildMapRoute.claims` (with negative-control fixtures for an axis class, a helper class, a `BuildMapRoute::claims`
+  method reference, a `core.discovery` class and a stream-pipeline helper). A private copy built through another API —
+  such as reading `BuildMapRoute.glob()` directly, calling or referencing the delegating alias `BuildMapEntry.claims`,
+  or calling `GlobPattern.buildMapRoute` directly — is not detected.
 * `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
   empty claim set, the permits clause, and the refusal of a null descriptor.
 * `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree; its failure on a fixture
@@ -460,21 +464,23 @@ package and the finding shape and states the alternatives that were not taken.
 `AsciidocLinkChecker.check(roots, document)` is the compiled, line-based `asciidoc.verify-links` checker: it reports
 a cross-reference whose target document does not exist (`asciidoc.xref`), an anchor no target document defines
 (`asciidoc.anchor`, covering explicit `[#id]`, `[[id]]` and `anchor:id[]` anchors and the `_`-prefixed section ids
-Asciidoctor derives through `Section#generate_id`: lower case, every character outside letters, marks (`\p{M}`),
+Asciidoctor derives through `Section#generate_id` for the recorded pure-title cases under default id settings
+(Asciidoctor 2.0.26, `section-ids.tsv`): lower case, every character outside letters, marks (`\p{M}`),
 digits, `_`, `-`, space and `.` removed, space, `.` and `-` translated to `_`, every run of `_` squeezed to one, a
 trailing `_` removed, and the `_` prefix only when the id is non-empty and does not already begin with `_`; a named
-entity reference whose name is letters only (`&amp;`, `&eacute;`) is dropped from the id, a numeric character
-reference of at least two decimal or lower-case hex digits is dropped from the id while a single-digit form
-(`&#6;`, `&#x6;`) stays literal and contributes its digits, a reference whose name contains digits (`&abc123;`) stays
-literal, inline macros of the link, xref, mailto,
+entity reference of at least two letters followed by zero to two digits (`&amp;`, `&eacute;`, `&abc12;`) is dropped from
+the id, a numeric character reference of 2–6 decimal digits (`&#66;`, `&#123456;`) or lower-case `#x` followed by 2–5
+hex digits of either case (`&#x42;`, `&#x4A;`, `&#x12345;`) is dropped from the id, while shorter or longer forms
+(`&a;`, `&#6;`, `&#x6;`, `&#1234567;`, `&#x123456;`), upper-case `&#X42;`, and named references such as `&a1;` and
+`&abc123;` stay literal, inline macros of the link, xref, mailto,
 http(s), ftp and image schemes are reduced (an image macro contributes nothing, a label contributes the label), the
 `(C)`, `(R)` and `(TM)` replacements and `--` contribute the symbol the filter drops, and angle brackets are not
 stripped as tags (the filter removes them and keeps the tag name), as real Asciidoctor 2.0.26 runs recorded on
-2026-12-17 and 2026-12-18 in `pm-core/src/test/resources/asciidoc/section-ids.tsv` confirm,
+2026-12-17, 2026-12-18 and 2026-12-21 in `pm-core/src/test/resources/asciidoc/section-ids.tsv` confirm,
 so `_private fields` gives `_private_fields`, `a__b` gives `_a_b`, `Foo_ Bar` gives `_foo_bar`, `Pre-1.0 Notes`
 gives `_pre_1_0_notes`, `Three-Layer Analysis` gives `_three_layer_analysis`, `Intro.` gives `_intro`, `A &amp; B`
-gives `_a_b`, `A &eacute; B` gives `_a_b`, `!!!` gives the empty id, `A &#66; C` and `A &#x42; C` give `_a_c`,
-`A &#6; C` gives `_a_6_c`,
+gives `_a_b`, `A &eacute; B` gives `_a_b`, `!!!` gives the empty id, `A &#66; C`, `A &#x42; C`, `A &#x4A; C` and
+`A &abc12; C` give `_a_c`, `A &#6; C` gives `_a_6_c`, `A &#1234567; C` gives `_a_1234567_c`, `A &a; C` gives `_a_a_c`,
 `Use <b> tag` gives `_use_b_tag`, `Release (C) notes` gives `_release_notes`, `Use image:a.png[alt] here` gives
 `_use_here`, `A &abc123; B` gives `_a_abc123_b`, `See link&#58;a.html[docs] now` gives `_see_docs_now`, `Foo -- bar` gives
 `_foobar`, a decomposed `e` plus U+0301 keeps its mark (`_cafe` with the mark), `Under_` gives `_under` and `Dash-`
@@ -516,8 +522,10 @@ message matching no known class falls back to `OTHER` with the neutral phrase "t
 |===
 
 `ConfinementOutcome.Reason` has no ordinal contract: no `.ordinal()` or `switch` over the reasons exists in this
-repository; consumers outside this repository in `plan-marshall/plan-marshall-mcp` are owed a recompile only as a
-courtesy (R24). An attribute
+repository; PLAN-AR-21 widened the public record `PathConfinement.Detailed` from three to four components (`outcome`,
+`refusedAt`, `failure`, `classification`), a source and binary break for any code that constructs or deconstructs it,
+with no consumer outside `pm-core` in this repository, so the recompile of `plan-marshall/plan-marshall-mcp` is owed
+(R24). An attribute
 reference neither defined in the document nor a built-in attribute is the warning
 (`asciidoc.attribute`). The
 built-in list follows the Asciidoctor Document Attributes Reference (`blank`, `deg`, `pp` and `cxx` are present;
@@ -533,7 +541,9 @@ a whitespace target and skips an escaped `\xref:`. `BlockTracker` serves the che
 fence is a listing block whose `{attr}` and macros are not checked (four or more backticks open none), and compound
 and table delimiters are tracked in the same grammar the formatter's blank-line rule uses. Block titles and metadata
 lines have one definition in `BlockTracker` (`isBlockTitle`, `isAttributeList`, `isAttributeEntry`,
-`isBlockMetadata`) shared by the formatter, the tracker and the checker; the block-macro name list of
+`isBlockMetadata`) shared by the formatter, the tracker and the checker; the link checker's anchor scan keeps a
+pending explicit id across an attribute entry line as Asciidoctor 2.0.26 does (recorded in
+`pm-core/src/test/resources/asciidoc/asciidoctor-2.0.26-observations.txt`). The block-macro name list of
 `AsciidocFormatter` mirrors Asciidoctor 2.0.26's built-in block macros and conditional directives, and the recorded
 `asciidoctor-block-cases.tsv` asserts both the recorded Asciidoctor class and the formatter's class (its loader test
 fails on an empty file). Every target path is confined through
@@ -560,9 +570,12 @@ line is inserted before the closing delimiter of a compound block (`====`, `****
 between a wrapped list-item continuation line and the next item, and a default table cell receives no blank line
 while an AsciiDoc (`a`) cell does. A repeated cell (`N*|`) with copies of different styles reports a
 `format.blank-line` warning for manual correction and keeps the last copy's style for the continuation line; a blank
-line an earlier AsciiDoc copy needs is inserted manually. A per-scan layout work budget bounds adversarial column
-spans, repeats and rowspans and degrades the remaining cells to default style, discarding any partial cell-style
-result of the degraded scan.
+line an earlier AsciiDoc copy needs is inserted manually. A per-document (per-tracker-pass) layout work budget of
+100,000 units shared across all tables of one `BlockTracker` pass bounds adversarial column spans, repeats and rowspans
+and degrades the remaining cells (and later tables of the pass) to default style, discarding any partial cell-style
+result of the degraded scan; the formatter spends at most 300,000 table-layout units across its three passes, and
+the link checker spends at most 100,000 units per `BlockTracker` pass (one pass for `check` plus one pass per unique
+uncached anchor target document via `extractAnchors`, so at most 200,000 units for a document referencing itself).
 The targeted tests `pendingSeparatorSurvivesBlankLine`,
 `pendingSeparatorSurvivesAttributeEntry`, `pendingSeparatorClearedByParagraph` and
 `repeatedFormatAttributeKeyTakesLastValue` cover pending table metadata across a blank line and an attribute entry
@@ -570,7 +583,8 @@ The targeted tests `pendingSeparatorSurvivesBlankLine`,
 the one table-cell grammar
 (style letters, punctuation and the separator) the formatter asks, takes a cell's effective style from its explicit
 specifier else the `cols` attribute's column style and keeps the last active cell of a multi-cell row, and scans a
-multi-character separator in linear time. `AsciidocFormatter.check(text, file)` is the
+multi-character separator in linear time (KMP) and tracks backslash-escape runs incrementally in linear time, so a
+backslash separator over a 1 MiB line of backslashes stays linear. `AsciidocFormatter.check(text, file)` is the
 `check` form: it returns the findings outcome and no formatted text, and writes nothing.
 
 `AsciidoctorInvocation.prepare(enrolment, file)` builds the `asciidoc.validate` argument vector per file,

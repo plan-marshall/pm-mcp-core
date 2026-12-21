@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -55,7 +56,6 @@ import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.finalize.PipelineViolation;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.InvariantFixtures.Mutation;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The compiled invariants of the project-owned units (PM-IMPL-5, PM-WF-16), over the units of
@@ -284,9 +284,9 @@ class CompiledInvariantsTest {
                     .filter(name -> !RemediationInvariants.ACTIONS.equals(name)).collect(Collectors.toSet());
 
             assertAll(
-                    () -> assertEquals(Set.of("retry_budget", "fix_budget", "waiver_wait_seconds"),
+                    () -> assertEquals(Set.of("retry_budget", "fix_budget"),
                             CompiledInvariants.remediationBudgetParameters(),
-                            "the three budget parameters of the contract"),
+                            "the two budget parameters of the contract"),
                     () -> assertEquals(declared, CompiledInvariants.remediationBudgetParameters(),
                             "the declared inputs are exactly those parameters"),
                     () -> assertEquals(RemediationInvariants.BUDGET_CAPS.keySet(),
@@ -1104,7 +1104,7 @@ class CompiledInvariantsTest {
         @DisplayName("a call of remediation.spend may route exhausted to the re-planning call like any remediation call")
         void spendCallRoutesExhaustedToReplan() {
             var found = checkMutatedPlanUnit(EXECUTE_FILE,
-                    "call remediation.qgate-findings(retry_budget = 3, fix_budget = 3, waiver_wait_seconds = 3600,"
+                    "call remediation.qgate-findings(retry_budget = 3, fix_budget = 3,"
                             + " actions = [retry, fix, loop_back])",
                     "call remediation.spend(waiver_wait_seconds = 3600)");
 
@@ -1146,10 +1146,12 @@ class CompiledInvariantsTest {
             assertAll(
                     () -> assertEquals(Set.of("the unit does not declare the input 'retry_budget'",
                                     "the unit does not declare the input 'fix_budget'",
-                                    "the unit does not declare the input 'actions'"),
+                                    "the unit does not declare the input 'actions'",
+                                    "the unit 'remediation.spend' declares the input 'waiver_wait_seconds', which is"
+                                            + " not part of the contract"),
                             found.stream().filter(violation -> violation.id() == InvariantId.INV_REM_1)
                                     .map(InvariantViolation::message).collect(Collectors.toSet()),
-                            "the unit declares none of the three budget inputs"),
+                            "the contract inputs and foreign input are reported"),
                     () -> assertFalse(found.stream().filter(violation -> violation.id() == InvariantId.INV_REM_7)
                             .toList().isEmpty(), "the unit is no longer exempt from the INV-REM-7 template"));
         }

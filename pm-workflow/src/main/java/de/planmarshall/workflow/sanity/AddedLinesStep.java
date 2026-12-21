@@ -20,9 +20,11 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+
 import de.planmarshall.core.text.HiddenCharacters;
 import de.planmarshall.core.text.LedgerTextCheck;
-import lombok.Builder;
 
 /**
  * The {@code added-lines} step of the sanity check (Phase Workflows § Sanity Check, Steps, {@code added-lines}): the

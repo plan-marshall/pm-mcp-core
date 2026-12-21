@@ -22,6 +22,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.DecompositionDraft;
@@ -38,7 +41,6 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.StoreRefusal;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The return evaluation of {@code epic.recut} (Model Work § The Decomposition Is Reviewed, *Applied without the review*;

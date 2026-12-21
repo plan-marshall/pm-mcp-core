@@ -16,13 +16,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Status;
 import de.planmarshall.core.store.QuestionRecord;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The pure return evaluation {@code execute.evaluate-envelope-return} of the envelope task (Model Work § Return

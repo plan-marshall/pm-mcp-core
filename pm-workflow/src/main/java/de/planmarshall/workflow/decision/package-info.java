@@ -12,8 +12,9 @@
  * its clarification bound, the read-back and the confirmation, <em>none fits</em> and <em>later</em>, and the answer to
  * a waiver request — and the engine logic of the adjudication unit {@code adjudicate.decisions}: the declaration
  * availability check, the check and vote task plan, the blind vote facts and vote link, the decision rule and the
- * adjudication record. The logic is pinned to the state ids of the state catalogue; the unit text and the assembly's
- * wiring are outside this module.
+ * adjudication record, beside the quorum calibration's run, its validity, its live corrections and the calibration gate
+ * (ADR {@code workflow-decision/009}, {@code workflow-decision/010}). The logic is pinned to the state ids of the state
+ * catalogue; the unit text and the assembly's wiring are outside this module.
  * <p>
  * Specification:
  * <ul>

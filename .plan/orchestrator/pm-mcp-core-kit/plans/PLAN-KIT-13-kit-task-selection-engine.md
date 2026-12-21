@@ -1,0 +1,67 @@
+# PLAN-KIT-13: Deliverable labels, task kit resolution, bound and explain
+
+epic: pm-mcp-core-kit
+workstream: WS-04
+
+## Objective
+
+Compute, as pure functions, what a task's kit is: the deliverable's labels from the module record and affected files, the task's closed label set, the match against the bound set with layers general first, `skills[]` and `tools[]` with the reason of each item, the task kit bound as a finding, and the data of `kit explain --task`.
+
+## Deliverables
+
+1. Deliverable labels: ecosystems and technologies derived from the module record (PLAN-KIT-08) and the affected files, concerns implied by them, plus the concerns and the introduced technology the role `outline` adds from an `enum` with a reason; the model never sets an ecosystem or activity and never removes a derived label; the outline gate check (an introduced technology needs the module's build file or a file of its globs) as a finding.
+   - Done when: failing at `2e4b02acc`: each rule has a fixture and a matched control.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. Task resolution: closed label set (the deliverable's labels, the task's profile as activity, `review` for a review state, none for a `verification` task), match against the set the plan bound, order by layer, reference items by section index only, an MCP tool inheriting its server's labels and narrowing them; `skills[]` as `skill://pm/...` URIs and `tools[]` as upstream tool names, deterministic.
+   - Done when: failing at `2e4b02acc`: fixtures of the Kits spec's table rows produce the recorded kits; two runs give equal output.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. Bound check: skill bytes (a reference item counted by its index) plus the resident tool-schema bytes of `tools[]` against the task kit bound, a finding naming the items and asking for a split, never a truncated delivery; the dry-run function returns each task's kit and their union with digests.
+   - Done when: failing at `2e4b02acc`: a kit one byte over and one at the bound.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. Explanation record per item: which label matched and, for a technology label, the evidence of the module record (the coordinate or file) — the data of `kit explain --task`.
+   - Done when: failing at `2e4b02acc`: a wrongly detected technology is traced to its predicate and match in a fixture.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. Fixture-project check: the four fixture projects of the Kits spec (Maven with Quarkus and JUnit, SvelteKit, AsciiDoc tree, all three) as test fixtures over a synthetic catalogue, yielding the recorded kit per task profile; a label change that changes a kit fails until the recorded kit changes in the same PR.
+   - Done when: failing at `2e4b02acc`: the four fixtures with their recorded kits; the real shipped catalogue's test is owed outside.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: module-tester
+
+## Standing Constraints
+
+- Workflow rules: tests first; R10; R13; R11 (`core-kit.adoc` and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Owed outside: Phase 3 and Phase 4 calling these functions, the `outline` role's submission, the outline gate and the plan view (`plan-marshall-mcp`); `pm-operator kit explain` (`pm-mcp-clients`); the shipped catalogue's fixture build test (`plan-marshall-mcp`).
+
+## Claim Labels
+
+- OBSERVED: resolution, explanation and bound rules — `doc/specification/kits/04-levels-and-selection.adoc:61-76`; deliverable labels — `doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc:196-205`; bound `131072` bytes, provisional — `doc/specification/timeouts/03-retention-harness-config.adoc:222`.
+- OBSERVED: no producer of labels or `tools[]` exists — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262` passes `Set.of()`.
+- HYPOTHESIS: the functions live in `de.planmarshall.core.kit` (pure values); the bytes of a skill come in through a value, not a file read — confirm against `pm-workflow` callers at outline.
+- HYPOTHESIS: the synthetic catalogue for deliverable 5 can be built with `KitDeclaration` builders — `KitDeclaration.java:34`.
+
+## Expected Surface
+
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/kit/` (new files: deliverable labels, task kit, bound, explanation)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/kit/` and `pm-core/src/test/resources/de/planmarshall/core/kit/` (new fixtures)
+- HYPOTHESIS: `pm-core/doc/developer/core-kit.adoc` [append], `pm-core/doc/adr/core-kit/` (ADRs)
+- OBSERVED: `doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-KIT-06, PLAN-KIT-08
+- Overlaps with: PLAN-KIT-12 (package `core/kit`, disjoint files, may run in parallel)
+- Adjacent to: `pm-workflow` consumes the result in PLAN-KIT-16.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-13-kit-task-selection-engine.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message, and reports its outcome through its PR and its inbox message.

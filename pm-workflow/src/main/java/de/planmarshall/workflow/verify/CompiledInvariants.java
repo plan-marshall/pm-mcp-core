@@ -28,6 +28,10 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.spi.Primitive;
 import de.planmarshall.core.spi.PrimitiveRegistry;
@@ -40,8 +44,6 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.PipelineViolation;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Checks a project-owned unit against the compiled invariants of {@link InvariantId} (PM-IMPL-5, PM-WF-16).
@@ -297,9 +299,10 @@ public final class CompiledInvariants {
     }
 
     /**
-     * The budget parameters of the remediation schema ({@link InvariantId#INV_REM_1}): {@code retry_budget},
-     * {@code fix_budget} and {@code waiver_wait_seconds}, the parameters whose binding at a call site
-     * {@link InvariantId#INV_REM_5} caps. This is the one definition of the set; a consumer outside the package, such
+     * The budget parameters of the remediation schema ({@link InvariantId#INV_REM_1}): {@code retry_budget} and
+     * {@code fix_budget}, the parameters whose binding at a call site {@link InvariantId#INV_REM_5} caps. The
+     * remediation template has no input {@code waiver_wait_seconds}: the operator wait has no time limit (INV-REM-3).
+     * This is the one definition of the set; a consumer outside the package, such
      * as the check of the composition rule file that refuses a rule binding a budget, reads it here rather than
      * repeating the names, so a budget parameter added to the schema is refused there without a second edit.
      *

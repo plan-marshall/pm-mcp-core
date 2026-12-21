@@ -191,7 +191,6 @@ The calibration grows with the corpus: the real questions of plans, exported wit
 
 [#live-corrections]
 === Live Corrections
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-69[PM-WATCH-DISP-69]_
 
 A calibration measures a declaration on the corpus; what it decides afterwards is measured by the operator's corrections. A calibrated quorum declaration stops deciding when its automatic decisions are corrected more often than its calibration level allows:
 

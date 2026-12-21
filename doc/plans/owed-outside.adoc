@@ -23,6 +23,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
+|The remediation evidence gatherings as server jobs
+|PLAN-CL-41 deliverables 2 and 4
+|The registration of the five gather jobs `remediation.gather-ci-evidence`, `-analysis-evidence`, `-review-evidence`, `-conflict-evidence` and `-qgate-evidence` and the fill of their inputs — `CheckResults` from `PLAN-PV-04`'s `ci.checks`, and the analysis, review, merge-conflict and Q-Gate reads — plus the default unit texts of the six remediation units (tasks 1 to 4 of `remediation-units`), the triage skills and the finalize wait-region scenario of the budgets and fallback; the framework-free gathering is `workflow.screening.EvidenceGathering`.
+|`plan-marshall-mcp` (`pm-mcp-server`, `default-units-and-drift-tests`)
+|`remediation-units`
+
+|The three remediation decisions' decision-log writer
+|PLAN-CL-41 deliverable 3
+|The wiring of `RemediationOffer.DecisionLog` to `PLAN-CL-32`'s writer for the `remediation.decide`, `choose` and `conservative` records; the framework-free port and record are `workflow.engine.RemediationOffer`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`remediation-units`
+
 |The served `catalogues[]` and the catalogue act routes
 |PLAN-CL-93 (deliverable 1)
 |Serving `catalogues[]` in `pm://project/config` and the Local API routes of the catalogue acts; the framework-free mechanism is `core.catalogue`.
@@ -56,6 +68,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The kit's absolute-address flag route and intake units (item 18)
 |PLAN-KIT-03 deliverable 5 (R24; `PM-WATCH-TOOL-31`)
 |The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no caller outside `IntakeVerdict`.
+|`plan-marshall-mcp`
+|none
+
+|The onboarding's writes of `kit` and `ecosystems` and the kit's default units (item 18)
+|PLAN-KIT-05 (Standing Constraints; R24)
+|The operator's act `pm-operator kit allow\|deny` and the project's onboarding form that writes `kit` of `local-config.json`, the machine onboarding's aspect `ecosystems` that writes `ecosystems` of `machine-config.json`, the default units and call states of the kit (item 18). The closed schemas, the codecs and the typed `ProjectKit` reader are in this repository (`local-config.schema.json`, `machine-config.schema.json`, `MachineConfigurationCodec`, `ProjectKit`, `ConfigFileReader.projectKit`); the default whitelist of a project without `kit` waits for the module record's detected ecosystems and technologies.
 |`plan-marshall-mcp`
 |none
 
@@ -841,9 +859,9 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`domain-extensions-and-architecture`
 
-|The confinement outcome recompile
-|landed `PLAN-AR-20` (documentation-verbs-third-leftovers)
-|The recompile of `plan-marshall-mcp` against `ConfinementOutcome.Reason.PROBE_DENIED` and the updated documentation-verb behavior; nothing in this repository relies on the enum ordinal (no `.ordinal()` or `switch` over the reasons), so the recompile is a courtesy as far as this repository can establish (the assembly's own switch, if any, is outside this tree).
+|The confinement outcome and `PathConfinement.Detailed` recompile
+|landed `PLAN-AR-20` / `PLAN-AR-21` (documentation-verbs-third-leftovers, fourth-leftovers)
+|The recompile of `plan-marshall-mcp` is owed (R24) for `PLAN-AR-21` widening the public record `PathConfinement.Detailed` from three to four components (`outcome`, `refusedAt`, `failure`, `classification`), a source and binary break for any code that constructs or deconstructs it (a repository grep finds no consumer outside `pm-core`). The same recompile also covers `ConfinementOutcome.Reason.PROBE_DENIED` (no `.ordinal()` or `switch` over the reasons exists in this repository) and the updated documentation-verb behavior.
 |`plan-marshall-mcp`
 |none
 
@@ -1286,14 +1304,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`cleanup`
 
 |The filing caller of `SecurityCalibration.calibrate`
-|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a)
-|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests) and the build jobs of the plan's run, so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
+|PLAN-CL-58 deliverable 1 and PLAN-CL-96 deliverable 6(a); round-record binding by PLAN-CL-41 deliverable 6
+|The assembly's filing route calls `SecurityCalibration.calibrate` with the finding's security facts (including `reproduced_test` and the cited job's failed tests), the build jobs of the plan's run and the policy counters' round records (from which the reproduced test is bound to the finding), so the calibrated severity and evidence level are written at filing; nothing in this repository calls it.
 |`plan-marshall-mcp` (the findings filing route)
 |none
 
 |The round-record writer that feeds `SecurityGuardRemoved` and `SecurityHistory`
-|staged `PLAN-CL-41` (deliverable 5), read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
-|The per-round record of the archived plan's machine store: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; until the writer lands, no round record reaches `ArchivedFindingsStoreReader`, the removed-guard check files nothing and the history states the commit unknown.
+|PLAN-CL-41 deliverable 5 (built: `WorkflowStatus.PolicyCounter.rounds` and `LoopBackBudget`); read by PLAN-CL-58 deliverable 3/4 and PLAN-CL-96 deliverable 6(b), (c)
+|The adapter in the assembly's archived plan reader from the archived plan's policy counters' `rounds` to the per-round record of `SecurityGuardRemoved` and `SecurityHistory`: each round's carried finding ids and the fix commit of the round that fixed them. `SecurityHistory.fixCommits` takes the highest round that carried a finding and `SecurityGuardRemoved` matches its fix commit; the workflow-side record is written by `LoopBackBudget` in the charging transaction.
 |`plan-marshall-mcp` (`remediation-units`)
 |`remediation-units`
 

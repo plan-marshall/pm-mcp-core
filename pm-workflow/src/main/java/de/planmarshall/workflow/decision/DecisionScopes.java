@@ -14,6 +14,10 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.DecisionBlocks;
 import de.planmarshall.core.store.DecisionLog;
 import de.planmarshall.core.store.EntryId;
@@ -22,8 +26,6 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.chat.ChatRouting;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The scopes in which a decision is asked (Model Work § Question Records &amp; Decisions; Domain Extensions § Setup

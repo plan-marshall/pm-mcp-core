@@ -9,13 +9,18 @@
  */
 package de.planmarshall.workflow.engine;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Objects;
+
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.PolicyCounter;
-import lombok.experimental.UtilityClass;
 
 /**
  * The accounting of loop-backs and remediation budgets in the status of a plan (PM-WF-7: every budget is persisted and
@@ -197,19 +202,130 @@ public final class LoopBackBudget {
      *                                  class, or the budget is negative
      */
     public static Charge policyLoopBack(WorkflowStatus status, String policyClass, long fixBudget) {
+        return policyLoopBack(status, policyClass, fixBudget, List.of(), null);
+    }
+
+    /**
+     * Charges the loop-back of a remediation policy's {@code fix} against the class's fix budget and appends the
+     * round record of the charged fix with its findings and its fix commit where it exists.
+     *
+     * @param status      the status of a plan
+     * @param policyClass the remediation policy class
+     * @param fixBudget   the fix budget the plan instance binds for the class
+     * @param findings    the ids of the findings the round's fix task carried; may be empty
+     * @param fixCommit   the fix commit, or {@code null} when the fix has none yet
+     * @return the granted loop-back, or the exhaustion
+     * @throws NullPointerException     if the findings list or an element is {@code null}
+     * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
+     *                                  class, the budget is negative, or a finding id is blank
+     */
+    public static Charge policyLoopBack(WorkflowStatus status, String policyClass, long fixBudget,
+            List<String> findings, @Nullable String fixCommit) {
         requirePlan(status);
         requireBudget(fixBudget);
         var counter = counterOf(status, policyClass);
+        new WorkflowStatus.RoundRecord(1, findings, fixCommit);
         if (counter.fixUsed() >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
-        var charged = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed())
-                .fixUsed(counter.fixUsed() + 1).renewedFrom(counter.renewedFrom()).lastRetry(counter.lastRetry())
-                .build();
+        var charged = chargeFix(counter, findings, fixCommit);
         return new Charge.Granted(status.toBuilder()
                 .policyCounters(withCounter(status, policyClass, charged))
                 .loopBackIteration(status.loopBackIteration() + 1)
                 .build());
+    }
+
+    private static WorkflowStatus.PolicyCounter chargeFix(WorkflowStatus.PolicyCounter counter, List<String> findings,
+            @Nullable String fixCommit) {
+        var round = counter.fixUsed() + 1;
+        var rounds = new ArrayList<>(counter.rounds());
+        rounds.add(new WorkflowStatus.RoundRecord(round, findings, fixCommit));
+        return WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed())
+                .fixUsed(round).renewedFrom(counter.renewedFrom()).lastRetry(counter.lastRetry())
+                .rounds(rounds).build();
+    }
+
+    /** The outcome of one fix attempt charged to the fix budget. */
+    public enum FixAttempt {
+        /** The fix commits a change. */
+        FIXED,
+        /** The fix task submitted no change; still charged, so it consumes its attempt. */
+        NO_CHANGE,
+        /** The artifact was unchanged; refused {@code fix_unchanged} and not charged. */
+        REFUSED_UNCHANGED
+    }
+
+    /**
+     * Charges one fix attempt against the class's fix budget: a fix that changes nothing ({@link
+     * FixAttempt#NO_CHANGE}) is charged as well, and a refused unchanged artifact ({@link
+     * FixAttempt#REFUSED_UNCHANGED}) is not charged and leaves the status unchanged.
+     *
+     * @param status      the status of a plan
+     * @param policyClass the remediation policy class
+     * @param fixBudget   the fix budget the plan instance binds for the class
+     * @param attempt     the fix attempt's outcome
+     * @return the granted charge (the unchanged status for a refused unchanged artifact), or the exhaustion
+     * @throws NullPointerException     if the attempt is {@code null}
+     * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
+     *                                  class, or the budget is negative
+     */
+    public static Charge policyFix(WorkflowStatus status, String policyClass, long fixBudget, FixAttempt attempt) {
+        return policyFix(status, policyClass, fixBudget, attempt, List.of(), null);
+    }
+
+    /**
+     * Charges one fix attempt and appends the round record of the charged fix with its findings and its fix commit
+     * where it exists; a refused unchanged artifact appends none and leaves the status unchanged.
+     *
+     * @param status      the status of a plan
+     * @param policyClass the remediation policy class
+     * @param fixBudget   the fix budget the plan instance binds for the class
+     * @param attempt     the fix attempt's outcome
+     * @param findings    the ids of the findings the round's fix task carried; may be empty
+     * @param fixCommit   the fix commit, or {@code null} when the fix has none
+     * @return the granted charge (the unchanged status for a refused unchanged artifact), or the exhaustion
+     * @throws NullPointerException     if the attempt or findings list or an element is {@code null}
+     * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
+     *                                  class, the budget is negative, or a finding id is blank
+     */
+    public static Charge policyFix(WorkflowStatus status, String policyClass, long fixBudget, FixAttempt attempt,
+            List<String> findings, @Nullable String fixCommit) {
+        Objects.requireNonNull(attempt, "attempt");
+        requirePlan(status);
+        requireBudget(fixBudget);
+        var counter = counterOf(status, policyClass);
+        new WorkflowStatus.RoundRecord(1, findings, fixCommit);
+        if (attempt == FixAttempt.REFUSED_UNCHANGED) {
+            return new Charge.Granted(status);
+        }
+        if (counter.fixUsed() >= fixBudget) {
+            return new Charge.Exhausted(counter.fixUsed(), fixBudget);
+        }
+        return new Charge.Granted(status.toBuilder()
+                .policyCounters(withCounter(status, policyClass, chargeFix(counter, findings, fixCommit)))
+                .build());
+    }
+
+    /**
+     * Renews one remediation policy class at a re-planning that re-enters execution: records the current counts as
+     * {@code renewed_from} and keeps the per-round records unchanged (append-only).
+     *
+     * @param status      the status of a plan
+     * @param policyClass the remediation policy class
+     * @param replanId    the re-planning identifier, {@code ^RP-[0-9]+$}
+     * @return the status with the counter renewed
+     * @throws NullPointerException     if the re-planning id is {@code null}
+     * @throws IllegalArgumentException if the status is not that of a plan, the class is not a remediation policy
+     *                                  class, or the re-planning id has another shape
+     */
+    public static WorkflowStatus renew(WorkflowStatus status, String policyClass, String replanId) {
+        requirePlan(status);
+        var counter = counterOf(status, policyClass);
+        var renewed = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed())
+                .fixUsed(counter.fixUsed())
+                .renewedFrom(new WorkflowStatus.Renewal(counter.retryUsed(), counter.fixUsed(), replanId))
+                .lastRetry(counter.lastRetry()).rounds(counter.rounds()).build();
+        return status.toBuilder().policyCounters(withCounter(status, policyClass, renewed)).build();
     }
 
     /**
@@ -232,7 +348,7 @@ public final class LoopBackBudget {
         }
         var charged = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed() + 1)
                 .fixUsed(counter.fixUsed()).renewedFrom(counter.renewedFrom()).lastRetry(counter.lastRetry())
-                .build();
+                .rounds(counter.rounds()).build();
         return new Charge.Granted(status.toBuilder()
                 .policyCounters(withCounter(status, policyClass, charged))
                 .build());
@@ -245,7 +361,7 @@ public final class LoopBackBudget {
         }
         var counter = status.policyCounters().get(policyClass);
         return counter != null ? counter
-                : WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).build();
+                : WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).rounds(List.of()).build();
     }
 
     private static LinkedHashMap<String, PolicyCounter> withCounter(WorkflowStatus status, String policyClass,

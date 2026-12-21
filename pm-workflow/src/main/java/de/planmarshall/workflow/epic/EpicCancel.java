@@ -18,6 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -36,8 +40,6 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.task.TaskProtocol;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The operator's cancel of an epic (Model Work § An Epic's Actions; PM-WF-23): the reason, the choice for the epic's

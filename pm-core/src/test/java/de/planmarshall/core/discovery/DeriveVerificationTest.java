@@ -721,27 +721,27 @@ class DeriveVerificationTest {
         }
 
         @Test
-        @DisplayName("derives the plan through the ordered seam so the plan carries the documented order")
+        @DisplayName("sorts a derived plan mixing module and whole-tree commands of two domains in documented order")
         void derivedPlanCarriesTheDocumentedOrder() {
-            var plan = derive(List.of("doc/guide.adoc", "services/" + APP + "/pom.xml",
+            var plan = derive(List.of("doc/guide.adoc", "pom.xml",
                             "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
-                    Set.of(MAVEN, DOCUMENTATION));
+                    Set.of());
 
             var expected = List.of(
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
-                            VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
-                            VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "test-compile",
-                            VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                            VerificationPlan.Kind.BUILD),
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, plan.commands(),
-                    "The derived plan follows the documented order");
+                    "The mixed derived plan follows the documented order");
         }
 
         @Test

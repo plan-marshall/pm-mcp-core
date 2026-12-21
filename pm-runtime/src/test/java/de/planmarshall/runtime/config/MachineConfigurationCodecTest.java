@@ -20,6 +20,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -224,5 +225,140 @@ class MachineConfigurationCodecTest {
                 () -> assertEquals(defaults,
                         MachineConfigurationCodec.read(file, written.getBytes(UTF_8)).providers(),
                         "the written defaults must be read back"));
+    }
+
+    /** @return a required document carrying the given raw member text after the required members */
+    private String documentWithMember(String member) {
+        return """
+                {"format_version":1,"revision":%d,"max_build_slots":2,"lsp_idle_timeout_seconds":900,%s}"""
+                .formatted(revision, member);
+    }
+
+    @Test
+    @DisplayName("ecosystems holding general and one more round-trip through the codec")
+    void ecosystemsRoundTrip() {
+        var other = CoreGenerators.lowerCaseWords(2, 10).next();
+        var created = MachineConfigurationCodec.createEcosystems(Set.of("general", other));
+
+        var read = MachineConfigurationCodec.read(file, created);
+
+        assertAll(
+                () -> assertEquals(Set.of("general", other), read.ecosystems(),
+                        "the created ecosystems are read back"),
+                () -> assertEquals(1L, read.revision(), "the created document holds revision 1"),
+                () -> assertTrue(new String(created, UTF_8).contains("\"ecosystems\":[\"general\",\"" + other + "\"]"),
+                        "the created document writes general first"));
+    }
+
+    @Test
+    @DisplayName("a written ecosystems member reads back and a file without the member reads general alone")
+    void ecosystemsWriteAndAbsent() {
+        var other = CoreGenerators.lowerCaseWords(2, 10).next();
+        var document = documentWithMember("\"harnesses\":{\"default\":\"" + harness + "\"}");
+        var absent = MachineConfigurationCodec.read(file, bytes(document));
+        var written = MachineConfigurationCodec.writeEcosystems(file, bytes(document),
+                Set.of("general", other), revision + 1);
+        var read = MachineConfigurationCodec.read(file, written);
+
+        assertAll(
+                () -> assertEquals(Set.of("general"), absent.ecosystems(),
+                        "a file without the member reads general alone"),
+                () -> assertEquals(Set.of("general", other), read.ecosystems(),
+                        "the written ecosystems read back"),
+                () -> assertEquals(revision + 1, read.revision(), "the write carries the given revision"),
+                () -> assertTrue(new String(written, UTF_8).contains("\"ecosystems\":[\"general\",\"" + other + "\"]"),
+                        "the write stores the member with general present"));
+    }
+
+    @Test
+    @DisplayName("an empty array or a write omitting general stores general, the same set as an absent member")
+    void ecosystemsGeneralAlwaysStored() {
+        var other = CoreGenerators.lowerCaseWords(2, 10).next();
+        var document = documentWithMember("\"harnesses\":{\"default\":\"" + harness + "\"}");
+        var emptyBytes = MachineConfigurationCodec.writeEcosystems(file, bytes(document), Set.of(), revision + 1);
+        var omittedBytes = MachineConfigurationCodec.writeEcosystems(file, bytes(document), Set.of(other),
+                revision + 1);
+        var absent = MachineConfigurationCodec.read(file, bytes(document));
+        var empty = MachineConfigurationCodec.read(file, emptyBytes);
+        var omitted = MachineConfigurationCodec.read(file, omittedBytes);
+
+        assertAll(
+                () -> assertEquals(Set.of("general"), empty.ecosystems(),
+                        "an empty write reads back as general alone"),
+                () -> assertEquals(Set.of("general", other), omitted.ecosystems(),
+                        "a write omitting general stores it"),
+                () -> assertEquals(absent.ecosystems(), empty.ecosystems(),
+                        "absent and empty read as the same set"),
+                () -> assertTrue(new String(emptyBytes, UTF_8).contains("\"ecosystems\":[\"general\"]"),
+                        "the empty write is stored as general"));
+    }
+
+    @Test
+    @DisplayName("a file listing ecosystems without general reads general beside the listed ones")
+    void ecosystemsMissingGeneralReadAddsIt() {
+        var document = documentWithMember("\"ecosystems\":[\"java\"]");
+
+        var read = MachineConfigurationCodec.read(file, bytes(document));
+
+        assertEquals(Set.of("general", "java"), read.ecosystems(),
+                "the value read back always holds general");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"ecosystems\":\"general\"", "\"ecosystems\":null",
+            "\"ecosystems\":{\"java\":true}"})
+    @DisplayName("a non-array ecosystems member is refused")
+    void ecosystemsNonArrayRefused(String member) {
+        var document = documentWithMember(member);
+
+        var read = readRefused(document);
+        var written = writeRefused(document);
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "a non-array ecosystems member is unreadable"),
+                () -> assertTrue(read.getMessage().contains("'ecosystems' must be an array"),
+                        "the refusal names the array rule"),
+                () -> assertTrue(written.getMessage().contains("'ecosystems' must be an array"),
+                        "a write refuses the non-array member too"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"General\"", "\"x\"", "\"no_underscore\"", "7"})
+    @DisplayName("an ecosystems entry that is no ecosystem id is refused")
+    void ecosystemsEntryNotIdRefused(String entry) {
+        var document = documentWithMember("\"ecosystems\":[\"general\"," + entry + "]");
+
+        var read = readRefused(document);
+        var written = writeRefused(document);
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "an invalid ecosystem entry is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, written.outcome(),
+                        "a write refuses the invalid entry as unreadable"),
+                () -> assertTrue(read.getMessage().contains("'ecosystems' entry is no ecosystem id"),
+                        "the refusal names the entry grammar"),
+                () -> assertTrue(written.getMessage().contains("'ecosystems' entry is no ecosystem id"),
+                        "a write refuses the entry too"));
+    }
+
+    @Test
+    @DisplayName("a duplicate ecosystems entry is refused naming the repeated id")
+    void ecosystemsDuplicateRefused() {
+        var document = documentWithMember("\"ecosystems\":[\"general\",\"java\",\"general\"]");
+
+        var read = readRefused(document);
+        var written = writeRefused(document);
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "a duplicate ecosystem entry is unreadable"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, written.outcome(),
+                        "a write refuses the duplicate as unreadable"),
+                () -> assertTrue(read.getMessage().contains("'ecosystems' lists 'general' more than once"),
+                        "the read refusal names the duplicate"),
+                () -> assertTrue(written.getMessage().contains("'ecosystems' lists 'general' more than once"),
+                        "the write refusal names the duplicate"));
     }
 }

@@ -19,6 +19,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.core.store.DecisionPart;
@@ -27,9 +32,6 @@ import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.model.AvailabilityGuard;
 import de.planmarshall.workflow.model.QualificationLookup;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The adjudication unit {@code adjudicate.decisions} (Model Work § The Adjudication; State Catalogue § Unit
@@ -182,6 +184,20 @@ public class AdjudicationUnit {
          * @return the calibration state
          */
         Calibration calibration(String decisionKind, DecisionDeclaration.Quorum declaration);
+
+        /**
+         * Reads the calibration state with the listed roles the check resolved for the same declaration, so the gate and
+         * the check attest to one resolution.
+         *
+         * @param decisionKind the decision kind
+         * @param declaration  the quorum declaration
+         * @param listedRoles  the listed effective roles in declaration order
+         * @return the calibration state
+         */
+        default Calibration calibration(String decisionKind, DecisionDeclaration.Quorum declaration,
+                List<QuorumAvailability.ListedRole> listedRoles) {
+            return calibration(decisionKind, declaration);
+        }
     }
 
     /**
@@ -442,7 +458,7 @@ public class AdjudicationUnit {
         if (validation != null) {
             return validation;
         }
-        var calibration = input.calibration().calibration(kind, quorum);
+        var calibration = input.calibration().calibration(kind, quorum, inspection.roles());
         if (calibration == Calibration.CALIBRATION_FAILED) {
             return new Ineligible(input.questionSet(), input.revision(), CALIBRATION_FAILED, questionId,
                     declaration + ": the quorum declaration is not calibrated", prepared.applied());

@@ -1,0 +1,42 @@
+= ADR 032: A Remediation Decision Record Travels Through a Declared Port
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+`remediation.decide`, `remediation.choose` and `remediation.conservative` are decision points (`model-work/11-decision-records.adoc`)
+whose records are appended to the plan's decision log. The decision-log writer belongs to `PLAN-CL-32`; a direct
+dependency from `workflow.engine` on that writer's class would be a hard edge between two plans (edge policy G4).
+
+== Decision
+
+`RemediationOffer.DecisionRecord` is the typed record of the three decision points and `RemediationOffer.DecisionLog`
+is the port with one `append(DecisionRecord)` method. `RemediationOffer.decide`, `appendChoose` and `conservative`
+append through the port; the caller wires `PLAN-CL-32`'s writer. The tests pass an EasyMock double of the port (no new
+hand-written fake).
+
+== Alternatives Considered
+
+1. *Call the decision-log writer directly.*
+_Rejected_: it creates a hard edge to `PLAN-CL-32` and makes the engine depend on another package's writer.
+2. *Declare no port and leave the record to the caller.*
+_Rejected_: the remedy taken, the counters against their ceilings and the conservative reason are the server's
+decision facts and must be appended by the server's own step.
+
+== Consequences
+
+The engine stays free of the store writer while every decision point still produces its record; the assembly wires the
+port once.
+
+== Source
+
+* link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model Work § Decision Points]
+* link:../../../../doc/specification/workflow-dsl/08-remediation-units.adoc#unit-template[Workflow DSL § Unit Template]
+* Operator decision (2026-12-11, grilling pass 4, E-19); PLAN-CL-41 deliverable 3.
