@@ -12,12 +12,13 @@
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
 
 Package `de.planmarshall.runtime.ingest` of `pm-runtime` holds the level-1 ingestion validator for external text: the
-stage that decides whether a Markdown text an untrusted party wrote may be handed on unchanged. The validator works in
-refusing mode: a text with any finding is refused, and nothing is changed silently.
+five stages that clean and bound external text before it reaches a store or a model, and the rule table whose hits are
+risk signals handed to the screener.
 
-The package implements stage 2 of the validator, the Markdown AST stage. The other stages are not implemented in this
-package and are not simulated here: the Unicode stage (it removes every hidden character, then normalizes to NFC, once,
-with no pass limit), the bounds, the rule table and spotlighting.
+Stages 1 to 5 are built: `UnicodeStage` (stage 1), `IngestionValidator` (stage 2 in refusing and cleaning mode),
+`BoundsStage` (stage 3), `RuleTableStage` (stage 4) and `SpotlightStage` (stage 5). What remains owed to the assembly
+is the corpus, fuzz and bot-catalogue wiring (the footer patterns and allowlist origins are server-derived).
+The decision is link:../adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001].
 
 == Main Types
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-1[PM-SEC-1]_
