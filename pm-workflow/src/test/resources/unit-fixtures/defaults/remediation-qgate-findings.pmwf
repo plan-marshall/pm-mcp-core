@@ -12,8 +12,6 @@ input: retry_budget
 input_type: int[0..5]
 input: fix_budget
 input_type: int[0..5]
-input: waiver_wait_seconds
-input_type: int[0..86400]
 input: actions
 input_type: list<enum[retry|fix|loop_back]>
 modification_date: 2026-01-15
@@ -36,7 +34,7 @@ state remediation-qgate.gather
 state remediation-qgate.budget-check
     auto remediation.check-budgets
         budget_left -> remediation-qgate.decide
-        exhausted_wait -> remediation-qgate.waiver-wait
+        exhausted_wait -> remediation-qgate.exhausted
         exhausted -> remediation-qgate.exhausted
 
 state remediation-qgate.decide
@@ -83,6 +81,7 @@ state remediation-qgate.waiver-wait
         waived -> remediation-qgate.waived
         raised -> remediation-qgate.budget-check
         declined -> remediation-qgate.exhausted
+        cancelled -> remediation-qgate.exhausted
 
 state remediation-qgate.resolved terminal resolved success
 

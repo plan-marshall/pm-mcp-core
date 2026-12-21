@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Optional;
 
 
+import lombok.experimental.UtilityClass;
 import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +81,6 @@ import de.planmarshall.workflow.epic.EpicCancel.Refused;
 import de.planmarshall.workflow.epic.EpicCancel.Request;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
-import lombok.experimental.UtilityClass;
 
 /**
  * {@link EpicCancel} is the operator's cancel of an epic (Model Work § An Epic's Actions; PM-WF-23): its guard, the

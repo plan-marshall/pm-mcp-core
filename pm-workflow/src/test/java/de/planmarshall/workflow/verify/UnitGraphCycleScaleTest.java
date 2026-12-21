@@ -62,7 +62,7 @@ class UnitGraphCycleScaleTest {
     /** The number of cyclic sections of the large chained unit. */
     private static final int LARGE_CHAINED_SECTIONS = 200;
 
-    /** The classpath directory of the sixteen default fixture units. */
+    /** The classpath directory of the eighteen default fixture units. */
     private static final String FIXTURES = "unit-fixtures/defaults";
 
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(), List.of(),
@@ -73,7 +73,7 @@ class UnitGraphCycleScaleTest {
     @DisplayName("Every default fixture enumerates exactly as the legacy implementation does")
     void fixturesMatchLegacy() {
         var fixtures = VerifyFixtures.list(FIXTURES);
-        assertEquals(16, fixtures.size(), "sixteen default fixtures are read");
+        assertEquals(18, fixtures.size(), "eighteen default fixtures are read");
 
         for (var fixture : fixtures) {
             var unit = VerifyFixtures.parse(fixture);

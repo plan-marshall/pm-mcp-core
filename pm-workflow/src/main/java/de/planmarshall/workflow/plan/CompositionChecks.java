@@ -9,9 +9,10 @@
  */
 package de.planmarshall.workflow.plan;
 
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.workflow.model.SkillCatalogue;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The checks a composition runs beyond the tree (Workflow DSL § Static AST Verification Rules, Rules 13 and 14): the

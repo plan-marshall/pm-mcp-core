@@ -698,16 +698,50 @@ long watchRestarts) {
      * @param renewedFrom the counter values at the last re-planning that re-entered execution; {@code null} before
      *                    any renewal
      * @param lastRetry   the last retry and the failure fingerprints it answered; {@code null} before the first
+     * @param rounds      the per-round records of the charged fixes, append-only; empty before the first charged fix
      * @since 0.1
      */
     @Builder
     public record PolicyCounter(long retryUsed, long fixUsed, @Nullable Renewal renewedFrom,
-    @Nullable LastRetry lastRetry) {
+    @Nullable LastRetry lastRetry, List<RoundRecord> rounds) {
 
-        /** @throws IllegalArgumentException if a count is negative */
+        /**
+         * @throws NullPointerException     if the rounds list is {@code null}
+         * @throws IllegalArgumentException if a count is negative
+         */
         public PolicyCounter {
             requireNotNegative(retryUsed, "retry_used");
             requireNotNegative(fixUsed, "fix_used");
+            rounds = List.copyOf(Objects.requireNonNull(rounds, "rounds"));
+        }
+    }
+
+    /**
+     * The record of one remediation round carried by a charged fix (Store Schemas § Fix Attribution; PM-WF-7).
+     *
+     * @param round     the round number: the value of {@code fix_used} the fix charged
+     * @param findings  the ids of the findings the round's fix task carried; empty when the round carried none
+     * @param fixCommit the commit of the round's fix, or {@code null} when the fix has no commit yet
+     * @since 0.1
+     */
+    public record RoundRecord(long round, List<String> findings, @Nullable String fixCommit) {
+
+        private static final Pattern COMMIT = Pattern.compile("^[0-9a-f]{40}$");
+
+        /**
+         * @throws NullPointerException     if the findings list or an element is {@code null}
+         * @throws IllegalArgumentException if the round is below 1, a finding id is blank, or a present commit is not
+         *                                  a full lowercase object name
+         */
+        public RoundRecord {
+            if (round < 1) {
+                throw new IllegalArgumentException("'rounds.round' must be at least 1: " + round);
+            }
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+            findings.forEach(finding -> requireNonBlank(finding, "rounds.findings"));
+            if (fixCommit != null) {
+                requireMatch(COMMIT, fixCommit, "rounds.fix_commit");
+            }
         }
     }
 

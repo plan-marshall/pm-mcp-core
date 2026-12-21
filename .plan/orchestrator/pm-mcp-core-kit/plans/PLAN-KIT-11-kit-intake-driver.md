@@ -1,0 +1,71 @@
+# PLAN-KIT-11: The intake driver on ports
+
+epic: pm-mcp-core-kit
+workstream: WS-05
+
+## Objective
+
+Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver over ports in `pm-runtime`: fetch at the pin, level 1, level 2 with the server's flag, labels and the operator's confirmation, ending `recorded`, `refused` or `rejected`. Decide first where a release URL comes from. The screener and labeller calls through `ModelCaller` and the operator's screens are adapters owed outside.
+
+## Deliverables
+
+1. Release source (decision, then code): the registry's source record names no release URL and `ReleaseLookup` reads a bespoke `{"latest_release": ...}` document that no forge produces; record in the specification (OPERATOR DECISION 2026-12-21): the intake records the source's `release_url` WHEN THE ITEM IS ADDED (the operator's `kit add` carries it for an archive or release-asset source, or an explicit "none"), `kit check` reads the recorded URL and derives nothing, the released document carries `latest_release` and a required `published` timestamp, and "newer" means published after the recorded pin (never string inequality, never a version comparison); a git source is the providers epic's commit lookup and is not covered.
+   - Done when: failing at `2e4b02acc`: the spec rule is written; the registry record member `release_url` (a URL or an explicit none) is added in place (PLAN-KIT-09's schema) and the driver records it at add time, an add of an archive or release-asset source without either is refused; `ReleaseLookup` follows the rule (an older or reformatted latest, and a release published before the pin, read `None`); a source recorded with none reports a named "no_release_source", never "no newer release".
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. Fetch, digest, level 1 and unscreened storage: archive by `ArchiveFetcher`, git through a port owed to the providers epic, local directory and checkout path read in place; digest of every file; level 1 through `IngestionValidator` naming files, rules and refused command lines; files stored only in `kit/intake/<intake_id>/`; `kit check <directory>` runs level 1 with the same report; a failed fetch writes nothing (`source_unreachable`).
+   - Done when: failing at `2e4b02acc`: scenario tests per source kind and a refusal leave registry and skill directory unchanged.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. Level 2 handling: screener port returning the closed verdict per file or tool, `IntakeVerdict` flag computed from the cleaned text on every call, `role_unqualified`, a lost task and an invalid verdict count as `suspicious`, verdict cache keyed by the digest of the cleaned text, `suspicious` offers reject or accept as untrusted with a reason (marks `untrusted`).
+   - Done when: failing at `2e4b02acc`: a screener stub that returns `clean` for everything still sends each address shape of the PM-WATCH-TOOL-31 guard to the operator wait with its `absolute_url` span; matched twins pass.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. Labels and confirmation: labeller port; the submission schema's closed `enum` per axis built from the machine's ecosystems, `general` and their technologies (PLAN-KIT-06 vocabulary); proposal validation (`provides`, `refines`, `use`, a proposed technology with a detection rule, overlaps), the author's frontmatter labels shown beside, `ecosystem_not_on_machine`, `name_taken`, `provides_conflict`; only the confirmation writes `active` through PLAN-KIT-09's store; a credential is stored only with the confirmed entry.
+   - Done when: failing at `2e4b02acc`: each refusal and the `recorded` outcome have scenario tests; a `rejected` ends with nothing written.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+5. Server intake and the update path: connect with the credential, fetch `tools/list`, level 1 on each tool name, description and schema, two tools mapping to one `pm_up_<server_id>_<tool>` name refused, re-adding a server drops tools no longer offered and names scopes and tools dropped; `kit update` runs the intake on the changed files only and shows PLAN-KIT-09's diff.
+   - Done when: failing at `2e4b02acc`: scenario tests with a fake connector.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+## Standing Constraints
+
+- Workflow rules: tests first; R10; R13; R11 (`runtime-kit.adoc` and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- `pm-runtime` may not depend on the engine, so `ModelCaller` is reached through ports; the adapters, the call states and units of item 18, the role artifact, the prompt and the screens are owed outside (`plan-marshall-mcp`, `pm-mcp-clients`); the git fetch is owed to `pm-mcp-core-providers`.
+
+## Claim Labels
+
+- OBSERVED: the release document is `latest_release`, equality decides "newer" — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java:318-333`; `Request` takes a `releaseUrl` the registry spec never names — `ReleaseLookup.java:116`.
+- OBSERVED: `kit-labeller` is exempt from Qualify — `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java:138`; the constant — `pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java:41`.
+- OBSERVED: `IngestionValidator` exists — `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java`.
+- OBSERVED: `IntakeVerdict` and `AbsoluteAddressScan` have no caller outside each other — `doc/implementation-watch/kits.adoc` PM-WATCH-TOOL-31 Remaining.
+- HYPOTHESIS: a verdict cache keyed by the cleaned-text digest already exists for other screenings — locate at `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` (verify-at-outline); else this plan adds the store.
+- Verify-first clause: deliverable 1 starts with the operator's decision (open question) and does not scope code before it.
+
+## Expected Surface
+
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/` (new driver, ports, outcomes)
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java`
+- OBSERVED: `doc/specification/kits/01-items-and-registry.adoc`, `doc/specification/kits/02-intake.adoc`
+- HYPOTHESIS: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/` (new)
+- OBSERVED: `pm-runtime/doc/developer/runtime-kit.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-KIT-06, PLAN-KIT-09, PLAN-KIT-07
+- Overlaps with: PLAN-KIT-09 (registry schema member `release_url`)
+- Adjacent to: `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` is called, not changed.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-11-kit-intake-driver.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates and edits NO file under `.plan/orchestrator/` other than its own `inbox/{sender}-{seq}` message, and reports its outcome through its PR and its inbox message.

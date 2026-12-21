@@ -17,9 +17,11 @@ import static de.planmarshall.workflow.engine.EngineFixtures.planStatus;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 
 
@@ -134,6 +136,76 @@ class LoopBackBudgetTest {
         }
 
         @Test
+        @DisplayName("Should append a round record per charged fix with its findings and commit")
+        void shouldAppendRoundRecordPerChargedFix() {
+            var commit = "0123456789abcdef0123456789abcdef01234567";
+            var charged = granted(LoopBackBudget.policyFix(plan, "review-findings", 3,
+                    LoopBackBudget.FixAttempt.FIXED, List.of("F-1", "F-2"), commit));
+
+            var rounds = charged.policyCounters().get("review-findings").rounds();
+            assertAll(
+                    () -> assertEquals(1, rounds.size(), "one charged fix appends one round record"),
+                    () -> assertEquals(1, rounds.getFirst().round(), "the round is the fix_used value charged"),
+                    () -> assertEquals(List.of("F-1", "F-2"), rounds.getFirst().findings(),
+                            "the round carries the findings of its fix task"),
+                    () -> assertEquals(commit, rounds.getFirst().fixCommit(), "the round carries its fix commit"));
+        }
+
+        @Test
+        @DisplayName("Should append no round record for a refused fix_unchanged")
+        void shouldAppendNoRoundRecordForRefusedUnchanged() {
+            var refused = granted(LoopBackBudget.policyFix(plan, "review-findings", 3,
+                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED, List.of("F-1"),
+                    "0123456789abcdef0123456789abcdef01234567"));
+
+            assertAll(
+                    () -> assertEquals(0, refused.policyCounters().getOrDefault("review-findings",
+                            WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).rounds(List.of()).build())
+                            .fixUsed(), "a refused fix_unchanged is not charged"),
+                    () -> assertTrue(refused.policyCounters().getOrDefault("review-findings",
+                            WorkflowStatus.PolicyCounter.builder().retryUsed(0).fixUsed(0).rounds(List.of()).build())
+                            .rounds().isEmpty(), "a refused fix_unchanged appends no round record"));
+        }
+
+        @Test
+        @DisplayName("Should keep the round records across a renewal and record an explicit empty list")
+        void shouldKeepRoundsAcrossRenewalAndRecordEmptyList() {
+            var charged = granted(LoopBackBudget.policyLoopBack(plan, "ci-failure", 3, List.of("F-1"),
+                    "0123456789abcdef0123456789abcdef01234567"));
+            var renewed = LoopBackBudget.renew(charged, "ci-failure", "RP-1");
+            var empty = granted(LoopBackBudget.policyFix(renewed, "ci-failure", 3,
+                    LoopBackBudget.FixAttempt.NO_CHANGE, List.of(), null));
+
+            var counter = empty.policyCounters().get("ci-failure");
+            assertAll("the round records across renewal",
+                    () -> assertEquals(1, renewed.policyCounters().get("ci-failure").rounds().size(),
+                            "a renewal keeps the round records"),
+                    () -> assertEquals(charged.policyCounters().get("ci-failure").rounds(),
+                            renewed.policyCounters().get("ci-failure").rounds(),
+                            "the records are unchanged by the renewal"),
+                    () -> assertEquals("RP-1", renewed.policyCounters().get("ci-failure").renewedFrom().replanId(),
+                            "the renewal records renewed_from"),
+                    () -> assertEquals(2, counter.rounds().size(), "the next charged fix appends another record"),
+                    () -> assertEquals(List.of(), counter.rounds().get(1).findings(),
+                            "a round with no findings records an explicit empty list"),
+                    () -> assertNull(counter.rounds().get(1).fixCommit(), "a fix without a commit records null"));
+        }
+
+        @Test
+        @DisplayName("Should charge a no-change fix and leave a refused unchanged artifact uncharged")
+        void shouldChargeNoChangeFix() {
+            var noChange = granted(LoopBackBudget.policyFix(plan, "ci-failure", 3, LoopBackBudget.FixAttempt.NO_CHANGE));
+            var refused = granted(LoopBackBudget.policyFix(noChange, "ci-failure", 3,
+                    LoopBackBudget.FixAttempt.REFUSED_UNCHANGED));
+
+            assertAll(
+                    () -> assertEquals(1, noChange.policyCounters().get("ci-failure").fixUsed(),
+                            "a fix that changes nothing still consumes its attempt"),
+                    () -> assertEquals(1, refused.policyCounters().get("ci-failure").fixUsed(),
+                            "a refused unchanged artifact appends no charge"));
+        }
+
+        @Test
         @DisplayName("Should keep the counters when the engine re-enters a unit")
         void shouldSurviveUnitReEntry() {
             var fixtures = new EngineFixtures();
@@ -196,7 +268,7 @@ class LoopBackBudgetTest {
             var retry = assertThrows(IllegalArgumentException.class,
                     () -> LoopBackBudget.policyRetry(plan, "spend", 1), "the retired class is refused for a retry");
             var builder = plan.toBuilder()
-                    .policyCounters(Map.of("spend", new WorkflowStatus.PolicyCounter(0, 0, null, null)));
+                    .policyCounters(Map.of("spend", new WorkflowStatus.PolicyCounter(0, 0, null, null, List.of())));
 
             assertAll(
                     () -> assertTrue(loopBack.getMessage().contains("no remediation policy class"),

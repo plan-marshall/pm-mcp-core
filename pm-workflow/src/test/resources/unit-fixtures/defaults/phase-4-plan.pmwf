@@ -31,7 +31,7 @@ state plan.qgate
         blocking -> plan.remediate
 
 state plan.remediate
-    call remediation.qgate-findings(retry_budget = 2, fix_budget = 2, waiver_wait_seconds = 3600, actions = [retry, fix])
+    call remediation.qgate-findings(retry_budget = 2, fix_budget = 2, actions = [retry, fix])
         resolved -> plan.compose
         waived -> plan.compose
         exhausted -> plan.return-exit

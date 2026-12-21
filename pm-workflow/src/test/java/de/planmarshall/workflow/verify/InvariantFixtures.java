@@ -370,6 +370,7 @@ public final class InvariantFixtures {
                 new Declared<>("test.merge-barrier", BarrierOutcome.class),
                 new Declared<>("test.deliver", DeliverOutcome.class),
                 new Declared<>("test.evaluate-decision", DecisionOutcome.class),
+                new Declared<>("test.evaluate-merge-decision", MergeDecisionOutcome.class),
                 new Declared<>(TestPrimitives.CHECK_BUDGETS, BudgetOutcome.class),
                 new Declared<>("test.conservative", ConservativeOutcome.class),
                 new Declared<>("test.sanity", SanityOutcome.class),
@@ -432,8 +433,17 @@ public final class InvariantFixtures {
      *         released baseline
      */
     static WorkflowValidator validator() {
+        return validator(entityKinds());
+    }
+
+    /**
+     * @param entityKinds the entity kinds the validator resolves a job state's return-evaluation primitive through
+     * @return the static verifier over the fixture registries and the catalog of the passing sub-workflows, without a
+     *         released baseline
+     */
+    static WorkflowValidator validator(EntityKindRegistry entityKinds) {
         var subUnits = defaultUnits().values().stream().filter(unit -> !PLAN_UNIT.equals(unit.id())).toList();
-        return new WorkflowValidator(registry(), List.of(), entityKinds(), QuestionClassRegistry.defaults(),
+        return new WorkflowValidator(registry(), List.of(), entityKinds, QuestionClassRegistry.defaults(),
                 SchemaRegistry.defaults(), catalog(subUnits));
     }
 
@@ -823,6 +833,30 @@ public final class InvariantFixtures {
         }
     }
 
+    /** The outcomes of the return evaluation of a remediation merge-conflict decision. */
+    enum MergeDecisionOutcome implements PrimitiveOutcome {
+        RETRY("retry", OutcomeClass.SUCCESS), FIX("fix", OutcomeClass.SUCCESS),
+        INFEASIBLE("infeasible", OutcomeClass.FAILURE);
+
+        private final String wireName;
+        private final OutcomeClass outcomeClass;
+
+        MergeDecisionOutcome(String wireName, OutcomeClass outcomeClass) {
+            this.wireName = wireName;
+            this.outcomeClass = outcomeClass;
+        }
+
+        @Override
+        public String wireName() {
+            return wireName;
+        }
+
+        @Override
+        public OutcomeClass outcomeClass() {
+            return outcomeClass;
+        }
+    }
+
     /** The outcomes of the budget re-check {@code remediation.check-budgets}, as the Unit Template names them. */
     enum BudgetOutcome implements PrimitiveOutcome {
         BUDGET_LEFT("budget_left", OutcomeClass.SUCCESS), EXHAUSTED_WAIT("exhausted_wait", OutcomeClass.SUCCESS),
@@ -913,7 +947,7 @@ public final class InvariantFixtures {
 
     enum WaiverWaitOutcome implements PrimitiveOutcome {
         WAIVED("waived", OutcomeClass.SUCCESS), RAISED("raised", OutcomeClass.SUCCESS),
-        DECLINED("declined", OutcomeClass.FAILURE);
+        DECLINED("declined", OutcomeClass.FAILURE), CANCELLED("cancelled", OutcomeClass.FAILURE);
 
         private final String wireName;
         private final OutcomeClass outcomeClass;

@@ -583,7 +583,9 @@ link:../pm-core/doc/adr/core-service/002-the-needs-operator-summary-is-composed-
 link:../pm-workflow/doc/adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR workflow-plan/038],
 link:../pm-workflow/doc/adr/workflow-plan/039-ended-work-leaves-out-deleted-plans-and-epics.adoc[ADR workflow-plan/039],
 link:../pm-workflow/doc/adr/workflow-plan/040-the-timeline-sequence-is-a-stable-identity-key.adoc[ADR workflow-plan/040],
-link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002]
+link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-adds-no-item.adoc[ADR workflow-plan/041],
+link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
+link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
@@ -796,6 +798,43 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/WorkflowEngine
 Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide],
 link:../pm-core/doc/developer/core-store.adoc[Workflow State Store and Engine Ports Developer Guide]
 
+Implementation (PLAN-CL-41 deliverable 5: the per-round record of the findings a remediation round carried — the
+class's `PolicyCounter` gains `rounds`, one `RoundRecord` per charged fix with its round, the finding ids its fix task
+carried and the fix commit where it exists, written in the charging transaction and kept across a renewal; the schema,
+codec, specification and parity test change together in place at format version 1):
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/policy-counter.schema.json[policy-counter.schema.json],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget]
+
+Verified by (PLAN-CL-41 deliverable 5): link:../pm-core/src/test/java/de/planmarshall/core/store/PolicyCounterSchemaParityTest.java[PolicyCounterSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest]
+
+Documentation (PLAN-CL-41 deliverable 5): link:../pm-core/doc/developer/core-store.adoc#_policy_counter_round_records[Scope Stores Developer Guide § Policy Counter Round Records],
+link:../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140]
+
+Implementation (PLAN-CL-41 deliverables 1, 3 and 4: the closed remediation action set and per-class outcome
+vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationInvariants` with the unit named; the
+server's offered remedies and conservative fallback in `RemediationOffer` with the `DecisionLog` port; the model choice
+validation in `RemediationChoice`; the call-site defaults, effective ceiling with its source, wait-region order and
+exhausted exits in `RemediationCallSites`; and the charging of every fix attempt including a no-change fix in
+`LoopBackBudget.policyFix`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOutcome.java[RemediationOutcome],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java[RemediationChoice],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RemediationPolicyContractTest.java[RemediationPolicyContractTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationOfferTest.java[RemediationOfferTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationChoiceTest.java[RemediationChoiceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudgetTest.java[LoopBackBudgetTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediation_runtime[Workflow Engine Developer Guide § Remediation Runtime],
+link:../pm-workflow/doc/adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR workflow-engine/031],
+link:../pm-workflow/doc/adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR workflow-engine/032],
+link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
+
 [#PM-WF-8]
 === PM-WF-8: Asynchronous Job Links & Wait Transitions
 
@@ -892,6 +931,12 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_composite_wait_evaluator[Finalize Pipeline Developer Guide § The Composite Wait Evaluator],
 link:../pm-workflow/doc/adr/workflow-finalize/011-the-composite-wait-matrix-is-total.adoc[ADR workflow-finalize/011]
+
+Implementation (PLAN-CL-41 deliverable 4: the finalize wait region's one-at-a-time order of CI, analysis and review
+findings, `RemediationCallSites.nextWaitRegionClass`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RemediationCallSitesTest.java[RemediationCallSitesTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediation_runtime[Workflow Engine Developer Guide § Remediation Runtime],
+link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
 
 [#PM-WF-10]
 === PM-WF-10: Phase 1–4 Planning Invariants, Lane Ratchet & Artifact Gates
@@ -1391,6 +1436,32 @@ link:../pm-core/doc/developer/core-store.adoc#_typed_step_records[Scope Stores D
 link:../pm-workflow/doc/adr/workflow-finalize/009-verdict-currency-is-a-pure-evaluator.adoc[ADR workflow-finalize/009],
 link:../pm-workflow/doc/adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR workflow-finalize/010],
 link:../pm-core/doc/adr/core-store/130-step-records-are-typed-over-the-status-member.adoc[ADR core-store/130]
+
+Implementation (PLAN-CL-56's share of PM-WF-13: the Pre-Merge Review Barrier's two pure predicates — zero
+unhandled findings over the barrier sources and every blocking finding, with a security finding and a
+`security_guard_removed` finding never waived, the facts listing and the indeterminate store, and the per-bot review
+currency and review state — the review participation record and its strict codec, the closed waivable merge-gate
+waiver lookup with the consumption record and the `unreviewed_by_waiver` marking, the barrier outcome and evaluator
+joining the predicates, the waivers and the CI baseline outcomes over `PLAN-AR-11`'s `BaseResultSource` with an
+incomplete check read never green and `indeterminate` and `baseline_cleared` counted together against
+`merge_barrier_indeterminate`, and the ADR number confirmation at landing):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierPredicates.java[BarrierPredicates],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/WaiverLookup.java[WaiverLookup],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierOutcome.java[BarrierOutcome],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierEvaluator.java[BarrierEvaluator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/AdrLandingNumbers.java[AdrLandingNumbers],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewParticipationRecord.java[ReviewParticipationRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewParticipationCodec.java[ReviewParticipationCodec]
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierPredicatesTest.java[BarrierPredicatesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/WaiverLookupTest.java[WaiverLookupTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/AdrLandingNumbersTest.java[AdrLandingNumbersTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewParticipationCodecTest.java[ReviewParticipationCodecTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_pre_merge_review_barrier[Finalize Pipeline Developer Guide § The Pre-Merge Review Barrier],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_adr_number_at_landing[§ The ADR Number at Landing],
+link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide],
+link:../pm-workflow/doc/adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR workflow-finalize/015],
+link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[ADR core-findings/011]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -2094,6 +2165,23 @@ link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-th
 link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
 link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
+
+Implementation (PLAN-CL-41 deliverables 1, 2 and 4: the remediation unit contract in `RemediationInvariants` over the
+typed `RemediationAction` and `RemediationOutcome` vocabularies; the pure gathering of the five failure classes in
+`EvidenceGathering` over the neutral `CheckResults` value; the screening verdict cache in `ScreeningVerdicts`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java[RemediationInvariants],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/EvidenceGathering.java[EvidenceGathering],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/screening/ScreeningVerdicts.java[ScreeningVerdicts],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/CheckResults.java[CheckResults]
+
+Verified by (PLAN-CL-41): link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RemediationPolicyContractTest.java[RemediationPolicyContractTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/screening/EvidenceGatheringTest.java[EvidenceGatheringTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/CompiledInvariantsTest.java[CompiledInvariantsTest]
+
+Documentation (PLAN-CL-41): link:../pm-workflow/doc/developer/workflow-screening.adoc[Evidence Gathering and Screening Developer Guide],
+link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
+link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
+link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
 
 [#PM-WF-17]
 === PM-WF-17: Dynamic Re-Planning of a Running Plan
@@ -2945,7 +3033,9 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-28[PM-WF-28]
 Implementation (the security audit calibration helper: the severity cap table as the declaration
 `security_severity_caps` of `phase-6-finalize` with its compiled bound, the calibration of a security-audit finding's
 evidence level and severity, the threat-model facts, the security history over the archive reader port, and the
-removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; the filing caller
+removed-guard rule that files a blocking `self_review` finding of type `security_guard_removed`; PLAN-CL-41
+deliverable 6 binds a reproduced test to the finding through a policy counter round record carrying the finding's id
+and fix commit; the filing caller
 that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
 `security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
 adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's
@@ -2975,6 +3065,7 @@ link:../pm-core/doc/developer/core-findings.adoc[Core Findings Developer Guide],
 link:../pm-core/doc/adr/core-findings/006-the-transmitted-finding-redisposition-and-the-job-check-at-the-seam.adoc[ADR core-findings/006],
 link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Core SPI Developer Guide § The Engine Ports],
 link:../pm-workflow/doc/adr/workflow-verify/048-the-security-caps-are-a-declaration-table.adoc[ADR workflow-verify/048],
+link:../pm-workflow/doc/adr/workflow-verify/053-the-reproduced-test-is-bound-to-the-finding-through-the-per-round-record.adoc[ADR workflow-verify/053],
 link:../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007],
 link:../pm-workflow/doc/adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]
 
@@ -4381,6 +4472,18 @@ link:../pm-core/doc/developer/core-store.adoc#_waiver_requests[§ The Waiver Req
 link:../pm-core/doc/adr/core-store/034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR core-store/034],
 link:../pm-core/doc/adr/core-store/035-waiver-requests-typed-in-the-status-document.adoc[ADR core-store/035],
 link:../pm-core/doc/adr/core-store/041-a-waiver-request-is-held-once-and-one-is-pending.adoc[ADR core-store/041]
+
+Implementation (PLAN-CL-56's share of PM-SEC-3: the operator-only waiver lookup of the Pre-Merge Review Barrier over
+the current `met` waiver lines of the plan, admitting only the closed waivable merge gates and naming in the
+consumption record the state, the `HEAD` and the covered items):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/WaiverLookup.java[WaiverLookup]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/WaiverLookupTest.java[WaiverLookupTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_waiver_logs[Scope Stores Developer Guide § The Waiver Logs],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_pre_merge_review_barrier[Finalize Pipeline Developer Guide § The Pre-Merge Review Barrier],
+link:../pm-core/doc/adr/core-store/140-the-waiver-lookup-computes-the-consumption-line.adoc[ADR core-store/140]
 
 [#PM-SEC-4]
 === PM-SEC-4: Local Transport Isolation, Operator-Gated Network Exposure & Stream Hygiene
@@ -6900,6 +7003,17 @@ link:../pm-workflow/doc/adr/workflow-model/001-model-caller-and-classes-at-use.a
 link:../pm-workflow/doc/adr/workflow-model/003-the-model-identity-of-a-quorum.adoc[ADR workflow-model/003],
 link:../pm-workflow/doc/adr/workflow-decision/004-quorum-availability-is-read-per-declaration.adoc[ADR workflow-decision/004]
 
+Implementation (`PLAN-CL-38`: the calibration reader of a declaration digest — the project role set's record first, else
+the shipped set's `classpath:/roles/qualification/decisions/<declaration-digest>.json`, else absence, with a refused
+shipped record reported as a release fault naming its file and member; and the corpus and vote-task ports of the
+calibration): link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest]
+
+Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide] (§ The Decision Calibration Record), link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013]
+
 Implementation (the writers and the proposal the model caller reads): the machine's and a project's
 `model-catalogue.json` and `role-assignments.json` written under their locks with the revision rule,
 `model_not_allowed` refused at the write, the release's default assignment applied to the enrolled harnesses and the
@@ -7173,6 +7287,35 @@ link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCa
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ Role Qualification, § The Decision Calibration Record), link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide] (§ The Grading Run and the Qualification Lookup), link:../pm-runtime/doc/developer/runtime-worker.adoc[Worker Supervisor Developer Guide] (§ The Grading Adapter), link:../pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc[ADR core-role/012], link:../pm-workflow/doc/adr/workflow-model/004-qualification-in-the-machine-scope.adoc[ADR workflow-model/004], link:../pm-core/doc/adr/core-role/007-the-grading-adapter-offers-through-ports.adoc[ADR core-role/007], link:../pm-core/doc/adr/core-role/009-the-offered-item-task-carries-its-closing-reason.adoc[ADR core-role/009], link:../pm-runtime/doc/adr/runtime-worker/027-the-grading-run-reads-live-generations-and-releases-its-checkouts.adoc[ADR runtime-worker/027], link:../pm-core/doc/adr/core-role/003-qualification-measurements-decided-at-every-check.adoc[ADR core-role/003], link:../pm-core/doc/adr/core-role/004-grading-through-ports-not-a-worker-runtime.adoc[ADR core-role/004], link:../pm-core/doc/adr/core-role/006-grading-records-persist-the-total-only.adoc[ADR core-role/006], link:../pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc[ADR core-role/008], link:../pm-workflow/doc/adr/workflow-model/002-the-grading-run-in-workflow-model.adoc[ADR workflow-model/002],
 link:../pm-core/doc/adr/core-role/010-the-declaration-digest-input-is-canonical-json.adoc[ADR core-role/010],
 link:../pm-core/doc/adr/core-role/011-the-calibration-store-reads-the-project-set-only.adoc[ADR core-role/011]
+
+The quorum calibration and its live corrections (`PLAN-CL-38`): the calibration run through the corpus and vote ports,
+the validity of a record at every check against the calibration level and the constant baseline, the live-correction
+window over the project's plan, epic and workspace decision logs (archived plans included) and the calibration gate of
+the adjudication check:
+
+Implementation: link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationCorpus.java[CalibrationCorpus],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/CalibrationHarness.java[CalibrationHarness],
+link:../pm-core/src/main/java/de/planmarshall/core/role/qualification/DecisionCalibrationReader.java[DecisionCalibrationReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationRun.java[QuorumCalibrationRun],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationValidity.java[QuorumCalibrationValidity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/LiveCorrections.java[LiveCorrections],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/DecisionLogs.java[DecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/ProjectDecisionLogs.java[ProjectDecisionLogs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/decision/CalibrationCheck.java[CalibrationCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationRunTest.java[QuorumCalibrationRunTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/QuorumCalibrationValidityTest.java[QuorumCalibrationValidityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/LiveCorrectionsTest.java[LiveCorrectionsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/decision/CalibrationCheckTest.java[CalibrationCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/DecisionCalibrationReaderTest.java[DecisionCalibrationReaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/DeclarationBoundsTest.java[DeclarationBoundsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-decision.adoc[The Decision Engine Developer Guide],
+link:../pm-core/doc/developer/core-role.adoc[Role Artifacts Developer Guide],
+link:../pm-core/doc/adr/core-role/013-the-calibration-corpus-is-a-port.adoc[ADR core-role/013],
+link:../pm-workflow/doc/adr/workflow-decision/009-the-calibration-run-and-its-validity-sit-beside-the-quorum-rule.adoc[ADR workflow-decision/009],
+link:../pm-workflow/doc/adr/workflow-decision/010-the-live-correction-window-is-compiled.adoc[ADR workflow-decision/010]
 
 The qualification digest's binding to the harness profile (PM-WATCH-DISP-88, PLAN-CL-35):
 

@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -25,8 +26,8 @@ import org.jspecify.annotations.Nullable;
  *
  * @param callSite the state id of the calling state
  * @param unit     the remediation unit called, for example {@code remediation.ci-failure}
- * @param args     the effective arguments by name ({@code retry_budget}, {@code fix_budget},
- *                 {@code waiver_wait_seconds}, {@code actions}), each with its provenance, ordered by name
+ * @param args     the effective arguments by name ({@code retry_budget}, {@code fix_budget}, {@code actions}), each
+ *                 with its provenance, ordered by name
  * @param inUnit   the composed unit that holds the call; {@code null} for a call of the plan unit
  * @since 0.1
  */

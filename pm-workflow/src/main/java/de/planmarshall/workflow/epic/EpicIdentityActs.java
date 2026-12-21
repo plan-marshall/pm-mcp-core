@@ -13,6 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.config.ActiveIdentity;
 import de.planmarshall.core.config.EpicMarkProposal;
 import de.planmarshall.core.config.IdentityMarkRules;
@@ -26,8 +30,6 @@ import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.StoreRefusal;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for the event): the

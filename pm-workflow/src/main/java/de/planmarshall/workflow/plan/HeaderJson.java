@@ -30,15 +30,17 @@ import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Function;
 
+
 import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
-import de.planmarshall.workflow.ast.CallValue;
-import de.planmarshall.workflow.ast.UnitOrigin;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.UnitOrigin;
 
 /**
  * The canonical JSON form of a {@link PlanInstanceHeader} (PM-IMPL-5), over the streaming API of jackson-core.

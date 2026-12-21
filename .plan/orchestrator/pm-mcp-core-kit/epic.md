@@ -22,8 +22,11 @@ pool processes, and the kit's fetches on the closed outbound list. It is its own
 `pm-mcp-core-closure` on the operator's word of 2026-12-16, because the closure epic's Vision counts only index
 packages and the kit is milestone work that also reaches the providers, the server assembly and the clients. The epic
 is done when each item below is built in this repository, verified against the specifications named in it, and the
-parts owed outside this repository are delivered there. Decomposed 2026-12-16 into five staged plans in three
-workstreams (see Decisions); the next step is `next`.
+parts owed outside this repository are delivered there. Decomposed 2026-12-16 into five staged plans in three workstreams (PLAN-KIT-01 to KIT-05, all shipped by 2026-12-21), and
+decomposed a second time on 2026-12-21 into fourteen staged plans in four workstreams (PLAN-KIT-06 to KIT-19, WS-04 to
+WS-07): the lines of Milestone 13 no item of the message owned, the leftovers of the five shipped plans, and the cut
+deliverable 3 of PLAN-KIT-05 (see Decisions). Nothing of this epic is left undecomposed; what is not a plan here is owed
+outside and named in `## Watches`. The next step is `next`.
 
 The sources are the message `doc-review-2026-12-15-001` (the adversarial document review of 2026-12-15, landed as
 pm-mcp-core#968, merge `c60b9a1f3`), items 9 (the `ecosystems` half), 10, 11, 15, 16, 18 and 19, which the
@@ -33,29 +36,26 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
 
 ## Queue annotations
 
-- PLAN-KIT-01 (WS-01, 2 deliverables): SHIPPED 2026-12-19 as #1105 (`559669a8c`), landing `landings/PLAN-KIT-01.md`. The records live in `pm-core`
-  (ADR `core-catalogue/004`), the specification table moved `server-templates` there. PLAN-KIT-02 and PLAN-KIT-05 are unblocked by it.
-- PLAN-KIT-02 (WS-01, 4 deliverables): SHIPPED 2026-12-20 as #1114 (`285b83d41`), landing `landings/PLAN-KIT-02.md`. The pool process lives in
-  `pm-runtime` package `runtime.upstream` (ADRs `runtime-upstream/001` and `002`). Three majors reported to the operator at the analyze (see
-  `## Open Defects`): the owner-end events reach the registry by direct call only, the upstream confinement is the enumerated read set, and
-  the egress boundary is advisory until `pm-exec` enforces it. PLAN-KIT-03 and the intake units start from a handle that carries one
-  `stdin`/`stdout` pair per shared instance.
-- PLAN-KIT-03 (WS-02, 5 deliverables): SHIPPED 2026-12-20 as #1119 (`8ca532125`), landing `landings/PLAN-KIT-03.md`. The fetchers live in `pm-runtime`
-  package `runtime.kit` (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `AbsoluteAddressScan`, `IntakeVerdict`; ADR `runtime-guard/001`); the two
-  fetchers joined `OutboundCallsArchTest.DESTINATION_CLASSES` by name. No major, no blocker. The git half of the Guard of `PM-WATCH-TOOL-30` is the
-  providers epic's. The scan has no caller outside `IntakeVerdict` until the intake driver exists.
-- PLAN-KIT-04 (WS-02, 4 deliverables): SHIPPED 2026-12-21 as #1128 (`14a8ae728`), landing `landings/PLAN-KIT-04.md`. `kit-labeller` is exempt from
-  qualification (`RoleCatalog.KIT_LABELLER`); the machine scope is `QueueTaskRecord.ScopeType.MACHINE` carried by `ModelJob` and `ModelQueue`
-  (a breaking record change the assembly must follow) and read by the new `MachineQualification` (ADR `workflow-model/004`); `Topic.KIT_ITEM`
-  (ADR `core-role/012`); `EnvelopePacker` closes on a different `tools[]` and `EnvelopeAllocator` passes the empty set until a source exists
-  (`PM-WATCH-DISP-90`). No major, no blocker. The lane dropped a 288-file pre-commit rewrite to get under the bots' file limits; it is still owed.
-- PLAN-KIT-05 (WS-03, 3 deliverables): SHIPPED 2026-12-21 as #1137 (`407e64e83`), landing `landings/PLAN-KIT-05.md`. Deliverables 1 and 2 only:
-  `ecosystems` in `machine-config.json` (always holding `general`; ADR `runtime-config/012`) and `kit` in `local-config.json` with the typed
-  `ProjectKit` reader (ADR `core-config/016`). **Deliverable 3 (the default whitelist of a project without `kit`) is cut at the verify-first** and
-  unbuilt: the shipped items have no data at the head and module discovery carries no detections. One major, reported to the operator at the
-  analyze (see `## Open Defects`): the kit item id grammar cannot admit the shipped-skill form.
-- Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`,
-  `doc/plans/owed-outside.adoc`), each an append on the KIT side.
+- PLAN-KIT-01 (WS-01): SHIPPED 2026-12-19 as #1105 (`559669a8c`), landing `landings/PLAN-KIT-01.md`; the server template records live in `pm-core` (ADR `core-catalogue/004`). `history.md:37-38`.
+- PLAN-KIT-02 (WS-01): SHIPPED 2026-12-20 as #1114 (`285b83d41`), landing `landings/PLAN-KIT-02.md`; the pool process lives in `pm-runtime` `runtime.upstream`; three layer-3 majors, carried by PLAN-KIT-14. `history.md:39-43`.
+- PLAN-KIT-03 (WS-02): SHIPPED 2026-12-20 as #1119 (`8ca532125`), landing `landings/PLAN-KIT-03.md`; the fetchers live in `pm-runtime` `runtime.kit` (ADR `runtime-guard/001`). `history.md:44-47`.
+- PLAN-KIT-04 (WS-02): SHIPPED 2026-12-21 as #1128 (`14a8ae728`), landing `landings/PLAN-KIT-04.md`; `kit-labeller` exempt from qualification, machine scope on `ModelJob`/`ModelQueue`, `Topic.KIT_ITEM`, `EnvelopePacker` closes on `tools[]`. `history.md:48-52`.
+- PLAN-KIT-05 (WS-03): SHIPPED 2026-12-21 as #1137 (`407e64e83`), landing `landings/PLAN-KIT-05.md`; `ecosystems` and `kit` stores, deliverable 3 cut and now PLAN-KIT-12. `history.md:53-57`.
+- Overlaps the cross-check reports for every KIT plan are the shared documents (`doc/Traceability.adoc`, `doc/plans/README.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/`), each an append on the KIT side. `history.md:58-59`.
+- PLAN-KIT-06 (WS-04, 5 deliverables, no dependency): corrects the specification (a shipped skill's plain name is its id), then builds `core.kit`'s vocabulary, match rule and `provides` check. Every plan of WS-04 and WS-05 builds on it. Emit first.
+- PLAN-KIT-07 (WS-05, 4, no dependency): the KIT-03 minors; the credential in an exception message (security) first. Before KIT-11.
+- PLAN-KIT-08 (WS-04, 4, after KIT-06): technology detection and its evidence on the module record; align the record's shape with the architecture epic's `core.discovery` plans at its verify-first.
+- PLAN-KIT-09 (WS-05, 5, after KIT-06): the registry and vocabulary stores, `kit check` and `kit update` data, imports.
+- PLAN-KIT-10 (WS-07, 5, no dependency): the data-layer leftovers of KIT-01 and KIT-05 (`TemplateVerdict`, the `ecosystems` codec, `ProjectKit`, schema parity); KIT-12 depends on it.
+- PLAN-KIT-11 (WS-05, 5, after KIT-06, 07, 09): the intake driver on ports; records a source's release URL at add time (decided).
+- PLAN-KIT-12 (WS-04, 4, after KIT-06, 08, 10): default whitelist (the cut KIT-05 deliverable 3), level operations, checkout adoption, the epic's selection.
+- PLAN-KIT-13 (WS-04, 5, after KIT-06, 08): deliverable labels, task kit resolution, bound and `kit explain --task` data.
+- PLAN-KIT-14 (WS-07, 5, no dependency): the three KIT-02 majors: owner-end hooks in `runtime.worker` and `runtime.workspace`, the upstream confinement (decided: a listed read set), the proxy's advisory nature.
+- PLAN-KIT-15 (WS-07, 4, after KIT-14): the KIT-02 minors on the same package.
+- PLAN-KIT-16 (WS-06, 4, after KIT-13): the task record's `tools[]` producer (`PM-WATCH-DISP-90`), the plan kit, `adopt`. WAITS OUTSIDE THIS EPIC (cross-check 2026-12-21): the closure plans PLAN-CL-38 (`EnvelopeAllocator`, `EnvelopePacker`), PLAN-CL-87 (`PlanTaskRecord`, `task-record.schema.json`, 23 shared files), PLAN-CL-41 (22) and PLAN-CL-99 (7) are on live feature branches; start after CL-87 and CL-38 have landed, and let the gate decide on the rest.
+- PLAN-KIT-17 (WS-06, 4, no dependency): the KIT-04 leftovers (the `kit-item` topic rule, decided: refuse at load; machine qualification checks). WAITS OUTSIDE THIS EPIC on PLAN-CL-38 (`ModelCaller`, `MachineQualification`; one shared file, `DecisionCalibrationReaderTest`).
+- PLAN-KIT-18 (WS-07, 1, no dependency): the two dropped gate rewrites (288 and 291 files) in their own commit. Run it ALONE (the closure branch's rewrite landed as #1144; decided 2026-12-21), which the gate enforces: the cross-check shows 49 shared files with the live closure branches CL-38, CL-41, CL-87 and CL-99, so it is admitted only when those have landed, because it touches the test trees of three modules.
+- PLAN-KIT-19 (WS-06, 4, after KIT-06): the `kit-item` corpus items in `pm-corpus` here (placement decided 2026-12-21); corrects the `owed-outside.adoc` row.
 
 ## Decisions
 
@@ -83,89 +83,77 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   `:907`, or Milestone 9 for it) stays in THIS epic. Alternatives: leave it to another epic and tell the closure orchestrator; leave it open.
   Follow-up named, not staged: a second `decompose` of this epic after PLAN-KIT-01 has landed, because the registry's shape settles
   PLAN-KIT-05 deliverable 3 (shipped items and labels). Until then PLAN-KIT-05 keeps its licence to split deliverable 3 out.
+- 2026-12-21 (analyze of PLAN-KIT-05, decided by the operator, option (b) of two) — The id of a shipped skill is its plain name; `shipped:<domain>/<name>`
+  is a display form only. The kit item id grammar `^[a-z][a-z0-9-]{1,47}$` (`identifiers/02-registry-stores-to-web.adoc:195`) stays, and the merged
+  `ProjectKit.ITEM_ID_PATTERN` and the `kit` schema patterns need no widening. Alternative not taken: widen the grammar to admit the `shipped:`
+  form in `ProjectKit`, the schema and the fixtures. Consequence, named and not staged: the spec cell (and the wording in `kits/04` and
+  `store-schemas/08` that puts shipped ids in the whitelist) must be corrected, and the plain names of shipped skills must not collide with an
+  extension skill name on the same axis (a collision rule belongs to the registry the second `decompose` builds). The correction travels in the
+  second `decompose`, ahead of PLAN-KIT-05 deliverable 3.
+- 2026-12-21 (second decompose, on the operator's word: "distribute all open issues to existing or new plans"; plans staged, none emitted) — The kit
+  work no plan had owned is decomposed: WS-04 the selection engine (KIT-06, 08, 12, 13), WS-05 the registry and intake (KIT-07, 09, 11), WS-06
+  delivery and model-work leftovers (KIT-16, 17, 19), WS-07 hardening (KIT-10, 14, 15, 18); fourteen plans, 59 deliverables, none over the cap of 5,
+  lane `runbook` on every row. The leftovers of the five shipped plans were folded into the plan on the same files rather than a plan of their own
+  (the review bots limit plans per hour); only the gate rewrites stand alone, because they touch three test trees. Drafted by one read-only leaf
+  against `origin/main` `2e4b02acc`, adjudicated here; claims are OBSERVED or HYPOTHESIS in each spec and re-ground at the plan's own verify-first.
+  Every inventory item is placed (84 rows of the leaf's distribution): minors by landing id in the specs' deliverables, the three majors in KIT-14,
+  the shipped-id correction and the plain-name rules in KIT-06, the cut deliverable 3 in KIT-12.
+- 2026-12-21 (orchestrator, confidence 90) — The five "landing incomplete" Open Defects (`total_tokens` and `plugin_version` unknown, KIT-01 to KIT-05) are
+  retired as not this repository's: the runbook lane's collector measures neither on the `opencode` harness. No plan here; the facts of each
+  landing are in its record. STANDING RULE (operator, 2026-12-21): an unknown `total_tokens` or `plugin_version` is always ignored, here and in
+  every later landing; no Open Defect is written for it.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 4, recommended at confidence 70) — The read set of a local upstream server is a LISTED read set
+  composed like a build job's, without the enrolment's build credential files and the home credential locations (PLAN-KIT-14 deliverable 4, M-B).
+  Alternatives: keep the enumerated read set and extend the deny list; keep it and record it as advisory; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 75 after the question was restated) — The release URL of a
+  source is recorded WHEN THE ITEM IS ADDED (`kit add` carries a `release_url`, or an explicit none, for an archive or release-asset source); `kit check` reads
+  the recorded URL and derives nothing; "newer" means a release published after the recorded pin (a required `published` timestamp), never string
+  inequality; a source recorded with none answers `no_release_source`. Built by PLAN-KIT-09 (the record member) and PLAN-KIT-11 deliverable 1.
+  Alternatives: optional at add time with no explicit none (a source is then silently never checked); leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 4, recommended at confidence 70) — The `kit-item` corpus items live in `pm-corpus` of THIS
+  repository, as the roadmap and `CLAUDE.md` say; this supersedes the decision of 2026-12-16 that left them with `plan-marshall-mcp`. PLAN-KIT-19 is no longer weak
+  and corrects the `owed-outside.adoc` row. Alternatives: `plan-marshall-mcp` (KIT-19 retired); split by model-facing against engine-facing; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 4, recommended at confidence 75) — A corpus item with topic `kit-item` for a role that is not
+  `zero_tool` is REFUSED at corpus load with a named reason (PLAN-KIT-17 deliverable 1; the guard test of PLAN-KIT-19 deliverable 4 relies on it). Alternatives: give
+  the item back to `own`; keep the silent gap and document it; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 4, recommended at confidence 65) — The shipped-labels build check FAILS on a shipped skill name that
+  is no kit item id or that two domains both ship (`shipped_name_not_an_id`, `shipped_name_duplicate`, PLAN-KIT-06 deliverable 2); the assembly renames the skill, and the
+  owed-outside row says its next build fails if an existing name violates. The id grammar and the `kit` schema patterns stay. Alternatives: warn first and fail from
+  the next release; widen the id grammar to the short-name grammar; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 60) — The compiled default of an absent `ecosystems` member stays
+  `["general"]`; "`docs` is chosen by default" in the Kits specification is the onboarding's proposal, not the code's fallback, and PLAN-KIT-10 deliverable 3 states it in
+  the spec and pins it with a test. Alternatives: `["general", "docs"]` as the compiled default; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 80) — `workerEnded` takes the GENERATION id, equal to the job id, not the
+  stable worker name: a restarted worker is a new owner and its previous-generation `per_worker` servers end with it (PLAN-KIT-14 deliverable 1, documented and pinned by a test).
+  Alternatives: the stable worker name; leave it open.
+- 2026-12-21 (handle-open, decided by the operator, proposal 1 of 3, recommended at confidence 80, restated after #1144 `0395cddc2` landed on `main`) — PLAN-KIT-18
+  stays a plan with a verify-first: the gate runs on the then-current `main`, and the plan closes without a commit, recorded as already clean, if it rewrites nothing. It no
+  longer waits for the closure branch `chore/cl-38-pre-commit-rewrites`, whose rewrite landed; it still runs alone. Alternatives: retire it now; leave it as written.
+- 2026-12-21 (orchestrator, recorded not decided) — Owed outside, not plans of this epic: the assembly's registration of the owner-end listeners, the drain
+  participant, the artifact-set record writer and the adaptation to `ModelJob`/`ModelQueue` carrying `Scope`, the model-call adapters of the intake
+  ports, the role artifact `kit-labeller` and the prompt `kit-item`, the real labels and short names of the shipped descriptors
+  (`plan-marshall-mcp`); the onboarding's write of `kit` and `ecosystems`, `pm-operator kit` and the forms, real `pm-exec` enforcement
+  (`pm-mcp-clients`); the git fetch of a pin (`pm-mcp-core-providers`); the roadmap statuses and the user documentation of the kit
+  (`plan-marshall-documentation`); the public data set rows (`pm-mcp-verification`). Each plan records its own rows in `doc/plans/owed-outside.adoc`.
 
 ## Open Defects
 
-- 2026-12-19, PLAN-KIT-01 landing incomplete: inbox message `rb-kit-01-server-template-catalogue-001` carries `total_tokens=unknown` and
-  `plugin_version=unknown` (`inbox landing-check`: `complete: false`, `missing_keys` those two). The landing was reconciled as far as its facts go;
-  a manual paste from that run may still surface what the inbox did not. Not a defect of the code.
-- 2026-12-20, PLAN-KIT-02 landing incomplete: inbox message `rb-kit-02-upstream-server-pool-001` carries `total_tokens=unknown` and
-  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
-- 2026-12-20, PLAN-KIT-03 landing incomplete: inbox message `rb-kit-03-kit-fetches-001` carries `total_tokens=unknown` and
-  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code.
-- 2026-12-21, PLAN-KIT-04 landing incomplete: inbox message `rb-kit-04-kit-model-work-001` carries `total_tokens=unknown` and
-  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Not a defect of the code. The same two
-  keys were missing for KIT-01 to KIT-04: a lane-side collector gap, not this epic's.
-- 2026-12-21, PLAN-KIT-05 landing incomplete: inbox message `rb-kit-05-kit-selection-data-001` carries `total_tokens=unknown` and
-  `plugin_version=unknown` (`inbox landing-check`: `complete: false`). Reconciled as far as its facts go. Same lane-side collector gap as
-  KIT-01 to KIT-04.
-- 2026-12-21, PLAN-KIT-05 layer-1/3 major (`landings/PLAN-KIT-05.md`, L1-1 / L3-1), reported to the operator at the analyze; nothing staged
-  without the operator's word. `identifiers/02-registry-stores-to-web.adoc:195` fixes the kit item id as `^[a-z][a-z0-9-]{1,47}$` and names a
-  shipped skill `shipped:<domain>/<name>` in the same cell, which cannot match. `ProjectKit.ITEM_ID_PATTERN` (`:52`) and the three `kit` schema
-  patterns (`local-config.schema.json:61-94`) follow the pattern, so a project cannot hold, switch off or replace a shipped skill as the
-  specification words it. Needs a specification decision before D3 is re-staged: widen the grammar to the `shipped:` form, or make the plain
-  name the id. Also open: D3 itself is unbuilt, and `doc/plans/README.adoc` marks the `kit-selection-data` row `done`.
-- 2026-12-20, PLAN-KIT-02 layer-3 majors (`landings/PLAN-KIT-02.md`, M-A to M-C), reported to the operator at the analyze; none staged without
-  the operator's word. M-A: `UpstreamServerRegistry.workerEnded` and `worktreeRemoved` have no caller outside `runtime/upstream`, so a
-  `per_worker` instance ends only on drain, stop or `stdin` close and a `shared` one on idle, drain or stop; `owed-outside.adoc` hands the call
-  site to the assembly, which cannot see `WorkerEnding.exited` (`SupervisionPass.java:313`) without a hook in `runtime.worker`, and
-  `runtime.workspace` has no removal path. M-B: `JobConfinementComposer.forUpstreamServer` (`:225`) gives the enumerated read set, not a build
-  job's listed set, so home credentials are readable. M-C: the egress proxy is reached only through `HTTPS_PROXY` in the record's `env`
-  allowlist (`JobEnvironmentComposer.java:170-199`); real enforcement is owed to `pm-exec` (`pm-mcp-clients`), and the integration tests prove
-  the fixture launcher. M-B and M-C rest on what real `pm-exec` enforces, which no reading here covered.
+- 2026-12-19 to 2026-12-21, the five "landing incomplete" defects of PLAN-KIT-01 to KIT-05: RETIRED, not this repository's (see `## Decisions`, 2026-12-21). `history.md:97-109`.
+  [keep: open_item — the standing rule of 2026-12-21 (unknown `total_tokens` and `plugin_version` are ignored) applies to every later landing; the entry is its record]
+- 2026-12-21, PLAN-KIT-05 layer-1/3 major (the kit item id grammar against the shipped-skill form): DECIDED (option (b), plain name is the id) and carried by PLAN-KIT-06 deliverables 1 and 2. `history.md:110-116`, `history.md:87-93`.
+- 2026-12-20, PLAN-KIT-02 layer-3 majors M-A (owner-end events), M-B (upstream confinement), M-C (egress advisory): carried by PLAN-KIT-14, deliverables 1 to 5; the assembly's registration of the listeners and the real `pm-exec` enforcement are owed outside. Open until KIT-14 lands; M-B is decided (a listed read set, see `## Decisions`). `history.md:117-124`.
 
 ## Watches
 
-- PLAN-KIT-01 three-layer findings, kept in `landings/PLAN-KIT-01.md` (default profile: minors stay in the record). Read by PLAN-KIT-02 at its
-  verify-first and by the second `decompose`: L3-1 `TemplateVerdict` answers `catalogue_unreadable` for an absent template when ANY finding is
-  refused, a retired key or an unrelated key included (latent, shipped `retired` is empty); L1-2 / L3-3 the spec said "replaces as a whole" but
-  the catalogue merges `patch`, and the matched-control test cannot tell the two apart; L3-2 required members are `Set.of`, so which absent
-  member a finding names varies per run; L3-4 duplicate-key refusal is untested at release level and with the flag off. Open: whether the
-  registry's pin is the form `CatalogueLoader.digest` writes (lowercase hex, no algorithm prefix) — the intake that writes it does not exist yet.
-- PLAN-KIT-02 minors, kept in `landings/PLAN-KIT-02.md` (default profile: minors stay in the record). Read by the wiring plans and the second
-  `decompose`: L3-3 an owner that ended before a start began is not remembered (late `per_worker` start runs unowned); L3-4 idle expiry runs
-  `end()` (up to 5 s) on the timer thread if the supervisor's `WorkerTimers` is passed in; L3-5 the idle clock is touched on write, flush and
-  completed read only, so a call over 900 s is ended mid-flight; L3-6 and L3-7 the refused-signal and `forceKill` paths (no close of streams and
-  proxy; no `leaderMayLive` guard); L3-8 `endIdle` and `close()` stop at the first exception; L3-9 a failed launch kills only the `pm-exec`
-  leader; L3-10 the spawn runs under the registry monitor; L2-2 the own-group, no-socket and descriptor tests run against a fixture that does
-  its own `setsid()`; L2-3 the "no new key" test is weak. Open: which id (worker or generation) the assembly passes to `workerEnded`; whether
-  concurrent callers of one `shared` handle are serialised by the relay.
-- PLAN-KIT-03 minors, kept in `landings/PLAN-KIT-03.md` (default profile: minors stay in the record). Read by the second `decompose` and the
-  intake driver: L3-2 `SourceCredential.Entry` puts an origin with userinfo, password included, into an exception message (breaks the "never in an
-  exception message" rule); L3-7 neither fetcher binds the operator's proxy setting (documented gap in `runtime-kit.adoc`); L1-5 / L2-3 the registry
-  spec names no release URL, no release-asset source form and no release document format, so `ReleaseLookup`'s `latest_release` JSON is the plan's
-  own and the driver must decide where `releaseUrl` comes from; L3-1 the lookup compares by string inequality (an older or reformatted latest reads
-  as "newer"); L3-3 a failing secret store reads as "no entry"; L3-4 the scan regex is worst-case quadratic on a long scheme-character run; L3-5
-  the digest is only checked for blank and a huge `Duration` throws `ArithmeticException`; L3-6 the archive name is the final redirect's last
-  segment and `REPLACE_EXISTING` overwrites; L2-1 and L2-2 the "exemption map did not grow" test checks its own constant and `noKitActMakesNoRequest`
-  cannot fail on its request counts. Open: the unit of the scan's span offsets (UTF-16 chars) against the file the operator sees.
-- PLAN-KIT-04 minors, kept in `landings/PLAN-KIT-04.md` (default profile: minors stay in the record). Read by the second `decompose` and the
-  assembly's wiring: L3-1 a `kit-item`-topic corpus item of a role that is not `zero_tool` is excluded from `own` and given to no topic, so it is
-  graded nowhere and a role with only such items cannot qualify (`RoleTopics.java:66`, `:91`, `:151`; neither ADR says so); L3-2 `MachineQualification`
-  accepts `skip_roles` and `skip_decisions` by name without a type check and ignores unknown top-level members, and its required-member bounds
-  are hand-copied from `machine-config.schema.json` with no parity test; L1-12 nothing in this repository writes the artifact-set record a
-  machine-scope task needs (owed to the assembly; until then a gated role in the machine scope closes `role_unqualified`); L2-1 the "artifact set
-  alone" test cannot fail for the class and the guarantee is the assembly's wiring; L2-2 the "other order" set test uses `Set.of` and would pass an
-  order-sensitive packer; L2-3 `generated-builder-refusal-exceptions.txt` grew by three records. Open: the assembly adapting to
-  `ModelJob`/`ModelQueue` carrying `Scope`; a task's `tools[]` source (`PM-WATCH-DISP-90`). Owed and unplanned: the 288-file pre-commit rewrite the
-  lane dropped (`0fd791d86`), which the next quality-gate run will redo; it belongs in its own cleanup commit.
-- PLAN-KIT-05 minors, kept in `landings/PLAN-KIT-05.md` (default profile: minors stay in the record). Read by the second `decompose`: L1-2 the
-  spec asked the closed schema to refuse cross-member rules JSON Schema cannot express (`ProjectKit.from` does; the spec needs the amendment);
-  L1-3 the D1(b) matched control holds for the schema, not the codec (`undeclaredTopLevelMemberIsAClosedDeviation`); L2-1 to L2-3 an on-disk `[]`
-  and the invalid-set path of `normalizedEcosystems` are unpinned, `assertFalse(containsKey("ecosystems_unlisted"))` cannot fail, `refusingFixture`
-  checks no finding code; L2-4 `ProjectKitTest.java:54` registers the machine schema under `planmarshall-mcp` while the `$ref` says
-  `plan-marshall-mcp`; L2-5 a `pm-core` test reads a `pm-runtime` source path; L3-2 `items`/`switched_off` overlap and self-replacement are
-  accepted, untested; L3-3 grammar constants are not tied to the schema patterns; L3-4 an invalid `ecosystems` member in a file blocks the write
-  that would repair it; L3-5 `IllegalArgumentException` for an invalid set versus `StoreRefusal` for a file; L3-6 a tolerant read leaves a
-  schema-invalid file until a write. Owed and unplanned: the dropped 291-file pre-commit rewrite (with KIT-04's 288), its own cleanup commit.
-  D3 reads shipped item data and detections that do not exist yet (see the GAP and Technology evidence Watches).
-- GAP, decided 2026-12-16 (see `## Decisions`): no plan builds the machine's kit registry stores
-  (`store-schemas/12-machine-stores.adoc#kit-registry`), the labels and the match rule (`kits/03-labels-and-match.adoc`), the intake driver
-  (`kits/02-intake.adoc`), the levels engine or the per-task selection (`PM-WATCH-TOOL-26`): the open Milestone 13 lines `roadmap.adoc:902`,
-  `:903`, `:906` and `:907`. They go to a second `decompose` once PLAN-KIT-01 has landed.
-- Technology evidence (inbox `brief-ingestion-2026-12-16-001`, `PM-SKILL-6`): per detected technology the module record keeps the first
-  predicate that held and what it matched, and `kit explain --task` shows it beside the label (`kits/03-labels-and-match.adoc#technology-evidence`,
-  `kits/04-levels-and-selection.adoc#kit-task`). No Java source mentions technologies, so nothing exists to extend, and `PLAN-AR-15` builds no
-  detection rule. Carried by the second `decompose`: record the evidence in the deliverable that writes a module's `technologies`, put the
-  display into the deliverable that records a task's `skills[]`, and align the record's shape with the architecture epic's `core.discovery` plans
-  first. PLAN-KIT-05 deliverable 3 reads detected technologies from a source that does not exist yet.
+- Minors of the shipped plans are carried by the plans below and stay in their landing records; each item is a deliverable or a stated edge of one, so none is chased here.
+  [keep: open_item — the carrying plans are staged and none has landed; the entry stays until each has]
+  KIT-01 (`history.md:128-133`) by PLAN-KIT-10 (the verdict for an absent template, `patch` against replace, the required-member order, duplicate-key tests, the pin form). KIT-02 (`history.md:134-141`) by PLAN-KIT-14 (L3-3, an owner ended before a start) and PLAN-KIT-15 (the rest, and whether concurrent callers of a `shared` handle are serialised). KIT-03 (`history.md:142-150`) by PLAN-KIT-07 (credential, proxy, digest and `Duration`, archive name, scan regex and span unit, two tests that cannot fail) and PLAN-KIT-11 (`releaseUrl`, the lookup comparison). KIT-04 (`history.md:151-160`) by PLAN-KIT-17 (`kit-item` topic rule, machine qualification checks, the weak tests, the generator) and PLAN-KIT-16 (the `tools[]` source). KIT-05 (`history.md:161-170`) by PLAN-KIT-10 (the `ecosystems` and `ProjectKit` leftovers, the schema id, the cross-module path) and PLAN-KIT-06 (the spec wording).
+- The two dropped gate rewrites (288 files of KIT-04, 291 of KIT-05): PLAN-KIT-18, run alone; the closure branch's rewrite landed as #1144 (one file), so the plan starts with the gate run and closes without a commit if nothing is left.
+- GAP and technology evidence (`history.md:171-180`), decided 2026-12-16: the registry stores are PLAN-KIT-09, the labels and match rule PLAN-KIT-06, the intake driver PLAN-KIT-11, the levels engine PLAN-KIT-12, the selection per task PLAN-KIT-13 and PLAN-KIT-16, the technology detection and its evidence PLAN-KIT-08 (the display of the evidence in PLAN-KIT-13). Done when those plans have landed.
+  [keep: open_item — the plans carrying it are staged and none has landed; the entry stays until KIT-06, 08, 09, 11, 12, 13 and 16 have]
+- Cross-check of 2026-12-21 over the 14 staged specs (618 candidates scanned, 0 indeterminate in the gate population, 0 `source_origin` matches, so no duplication and nothing superseded): the only gate collisions on code or resources are KIT-16 and KIT-18 with the live closure branches CL-38, CL-41, CL-87 and CL-99, KIT-17 with CL-38 (one test), and KIT-08, KIT-16 and KIT-18 with the architecture epic's documentation-verbs plan on `core.domain.documentation` tests (merged as #1142, so a stale overlap in a ledger row). Every other overlap is an append to the shared documents. Surface declarations were corrected so that every entry resolves (10 bare names qualified, `unresolved_count` 0, `claimed_count` 149).
+- Collisions with other epics, not blocking the staging: PLAN-CL-38 (closure) changes `EnvelopeAllocator`, `EnvelopePacker`, `ModelCaller` and `MachineQualification` (KIT-16 and KIT-17 start after it); the architecture epic's `PLAN-AR-*` plans touch `core.discovery` (KIT-08 aligns first).
+  [keep: open_item — PLAN-CL-38 is another epic's plan on a live branch; the entry stays until it has landed]
+- Open questions put to the operator (recommendation, confidence), also in the resume anchor: (1) DECIDED 2026-12-21: the release URL is recorded at add time (see `## Decisions`); (2) DECIDED 2026-12-21: such an item is refused at corpus load (see `## Decisions`); (3) DECIDED 2026-12-21: the upstream read set is a listed one (see `## Decisions`); (4) DECIDED 2026-12-21: `workerEnded` takes the generation id (see `## Decisions`); (5) DECIDED 2026-12-21: the `kit-item` corpus items are in `pm-corpus` here (see `## Decisions`); (6) DECIDED 2026-12-21: the compiled default stays `general` alone (see `## Decisions`); (7) DECIDED 2026-12-21: the build check fails on a violation and the assembly renames (see `## Decisions`); (8) DECIDED 2026-12-21: KIT-18 stays with a verify-first (see `## Decisions`). All eight questions are decided.
+
+<!-- condensed: history.md -->

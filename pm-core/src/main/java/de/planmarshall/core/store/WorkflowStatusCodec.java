@@ -15,6 +15,7 @@ import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.nextField;
 import static de.planmarshall.core.store.StrictJson.nullableInstant;
 import static de.planmarshall.core.store.StrictJson.nullableString;
+import static de.planmarshall.core.store.StrictJson.requireArray;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.string;
@@ -33,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -60,6 +62,7 @@ import de.planmarshall.core.store.WorkflowStatus.LastRetry;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.core.store.WorkflowStatus.PolicyCounter;
 import de.planmarshall.core.store.WorkflowStatus.Renewal;
+import de.planmarshall.core.store.WorkflowStatus.RoundRecord;
 import de.planmarshall.core.store.WorkflowStatus.Slot;
 import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
 
@@ -177,6 +180,10 @@ public class WorkflowStatusCodec {
     private static final String FIX_USED = "fix_used";
     private static final String RENEWED_FROM = "renewed_from";
     private static final String LAST_RETRY = "last_retry";
+    private static final String ROUNDS = "rounds";
+    private static final String ROUND = "round";
+    private static final String FINDINGS = "findings";
+    private static final String FIX_COMMIT = "fix_commit";
     private static final String REPLAN_ID = "replan_id";
     private static final String FINGERPRINTS = "fingerprints";
     private static final String REQUEST_ID = "request_id";
@@ -623,34 +630,66 @@ public class WorkflowStatusCodec {
             throws IOException {
         generator.writeObjectFieldStart(POLICY_COUNTERS);
         for (var entry : counters.entrySet()) {
-            var counter = entry.getValue();
-            generator.writeObjectFieldStart(entry.getKey());
-            generator.writeNumberField(RETRY_USED, counter.retryUsed());
-            if (counter.renewedFrom() == null) {
-                generator.writeNullField(RENEWED_FROM);
-            } else {
-                generator.writeObjectFieldStart(RENEWED_FROM);
-                generator.writeNumberField(RETRY_USED, counter.renewedFrom().retryUsed());
-                generator.writeNumberField(FIX_USED, counter.renewedFrom().fixUsed());
-                generator.writeStringField(REPLAN_ID, counter.renewedFrom().replanId());
-                generator.writeEndObject();
-            }
-            generator.writeNumberField(FIX_USED, counter.fixUsed());
-            if (counter.lastRetry() == null) {
-                generator.writeNullField(LAST_RETRY);
-            } else {
-                generator.writeObjectFieldStart(LAST_RETRY);
-                generator.writeStringField(REASON, counter.lastRetry().reason());
-                generator.writeArrayFieldStart(FINGERPRINTS);
-                for (var fingerprint : counter.lastRetry().fingerprints()) {
-                    generator.writeString(fingerprint);
-                }
-                generator.writeEndArray();
-                generator.writeEndObject();
-            }
-            generator.writeEndObject();
+            writePolicyCounter(generator, entry.getKey(), entry.getValue());
         }
         generator.writeEndObject();
+    }
+
+    private static void writePolicyCounter(JsonGenerator generator, String name, PolicyCounter counter)
+            throws IOException {
+        generator.writeObjectFieldStart(name);
+        generator.writeNumberField(RETRY_USED, counter.retryUsed());
+        writeRenewal(generator, counter.renewedFrom());
+        generator.writeNumberField(FIX_USED, counter.fixUsed());
+        writeLastRetry(generator, counter.lastRetry());
+        writeRounds(generator, counter.rounds());
+        generator.writeEndObject();
+    }
+
+    private static void writeRenewal(JsonGenerator generator, @Nullable Renewal renewal) throws IOException {
+        if (renewal == null) {
+            generator.writeNullField(RENEWED_FROM);
+            return;
+        }
+        generator.writeObjectFieldStart(RENEWED_FROM);
+        generator.writeNumberField(RETRY_USED, renewal.retryUsed());
+        generator.writeNumberField(FIX_USED, renewal.fixUsed());
+        generator.writeStringField(REPLAN_ID, renewal.replanId());
+        generator.writeEndObject();
+    }
+
+    private static void writeLastRetry(JsonGenerator generator, @Nullable LastRetry lastRetry) throws IOException {
+        if (lastRetry == null) {
+            generator.writeNullField(LAST_RETRY);
+            return;
+        }
+        generator.writeObjectFieldStart(LAST_RETRY);
+        generator.writeStringField(REASON, lastRetry.reason());
+        generator.writeArrayFieldStart(FINGERPRINTS);
+        for (var fingerprint : lastRetry.fingerprints()) {
+            generator.writeString(fingerprint);
+        }
+        generator.writeEndArray();
+        generator.writeEndObject();
+    }
+
+    private static void writeRounds(JsonGenerator generator, List<RoundRecord> rounds) throws IOException {
+        if (rounds.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(ROUNDS);
+        for (var round : rounds) {
+            generator.writeStartObject();
+            generator.writeNumberField(ROUND, round.round());
+            generator.writeArrayFieldStart(FINDINGS);
+            for (var finding : round.findings()) {
+                generator.writeString(finding);
+            }
+            generator.writeEndArray();
+            writeNullableString(generator, FIX_COMMIT, round.fixCommit());
+            generator.writeEndObject();
+        }
+        generator.writeEndArray();
     }
 
     private static void writeWaiverRequests(JsonGenerator generator, List<WaiverRequest> requests)
@@ -1299,6 +1338,7 @@ public class WorkflowStatusCodec {
         long fixUsed = 0;
         @Nullable Renewal renewedFrom = null;
         @Nullable LastRetry lastRetry = null;
+        List<RoundRecord> rounds = new ArrayList<>();
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -1307,11 +1347,36 @@ public class WorkflowStatusCodec {
                 case FIX_USED -> fixUsed = integer(parser, field);
                 case RENEWED_FROM -> renewedFrom = isNull(parser) ? null : readRenewal(parser);
                 case LAST_RETRY -> lastRetry = isNull(parser) ? null : readLastRetry(parser);
+                case ROUNDS -> rounds = readRounds(parser, name);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, "policy counter '%s'".formatted(name), RETRY_USED, FIX_USED);
-        return new PolicyCounter(retryUsed, fixUsed, renewedFrom, lastRetry);
+        return new PolicyCounter(retryUsed, fixUsed, renewedFrom, lastRetry, rounds);
+    }
+
+    private static List<RoundRecord> readRounds(JsonParser parser, String name) throws IOException {
+        requireArray(parser, ROUNDS);
+        var rounds = new ArrayList<RoundRecord>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            requireObject(parser, "round of policy counter '%s'".formatted(name));
+            long round = 0;
+            @Nullable List<String> findings = null;
+            @Nullable String fixCommit = null;
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var field = nextField(parser, seen);
+                switch (field) {
+                    case ROUND -> round = integer(parser, field);
+                    case FINDINGS -> findings = StrictJson.stringList(parser, field);
+                    case FIX_COMMIT -> fixCommit = nullableString(parser, field).orElse(null);
+                    default -> throw undeclared(field);
+                }
+            }
+            requireFields(seen, "round of policy counter '%s'".formatted(name), ROUND, FINDINGS, FIX_COMMIT);
+            rounds.add(new RoundRecord(round, findings, fixCommit));
+        }
+        return rounds;
     }
 
     private static Renewal readRenewal(JsonParser parser) throws IOException {

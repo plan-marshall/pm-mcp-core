@@ -23,10 +23,13 @@ import java.time.ZoneOffset;
 import java.util.List;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -48,6 +51,7 @@ import de.planmarshall.core.store.QuestionLog;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.decision.AdjudicationUnit.AppliedDeclaration;
@@ -56,7 +60,6 @@ import de.planmarshall.workflow.decision.QuorumAvailability.ListedRole;
 import de.planmarshall.workflow.decision.QuorumRule.Ballot;
 import de.planmarshall.workflow.decision.QuorumRule.QuestionResult;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The record of a question set's adjudication (Model Work § Record, Delivery &amp; Audit; deliverable 5): one
@@ -417,6 +420,40 @@ class AdjudicationRecordTest {
                             "the same choice adds no correction"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+                "first part only, alpha, beta, 0",
+                "first question different, beta, alpha, 1",
+                "both questions different, beta, beta, 1"
+        })
+        @DisplayName("a revisit is judged once per set, for the first part only")
+        void revisitJudgedOncePerSet(String variant, String firstChoice, String secondChoice, int expectedCorrections) {
+            var journal = seedTwoQuestionRevisit(CoreGenerators.lowerCaseWords(3, 10).next());
+
+            var result = adjudicateTwo(journal, firstChoice, secondChoice);
+            var records = new DecisionLog(journal).read().records();
+            var corrections = records.stream()
+                    .filter(line -> line.event() == DecisionRecord.Event.CORRECTED).toList();
+            var correction = corrections.isEmpty() ? null : corrections.getFirst();
+
+            assertAll("The revisit is judged once per set",
+                    () -> assertTrue(result.recorded(), "the set is recorded in the log"),
+                    () -> assertEquals(2, records.stream()
+                            .filter(line -> line.event() == DecisionRecord.Event.DECIDED
+                                    && "question.adjudicate".equals(line.decisionPoint()))
+                            .count(), "the set records two decided lines"),
+                    () -> assertEquals(expectedCorrections, corrections.size(), "the correction count matches the set"),
+                    () -> assertEquals(expectedCorrections == 0 ? null : "D-0001",
+                            correction == null ? null : correction.decisionId(),
+                            "the correction names the revisited decision"),
+                    () -> assertEquals(expectedCorrections == 0 ? null : Cause.ANSWERED_DIFFERENTLY,
+                            correction == null ? null : correction.cause(),
+                            "the cause is answered_differently"),
+                    () -> assertEquals(expectedCorrections == 0 ? null : firstChoice,
+                            correction == null ? null : correction.choice(),
+                            "the correction carries the first part's choice"));
+        }
+
         @Test
         @DisplayName("a later adjudication of the same question taking another choice appends a reverted correction")
         void revertedCorrection() {
@@ -450,6 +487,37 @@ class AdjudicationRecordTest {
                             "the correction names the earlier decision"),
                     () -> assertEquals("beta", correction.orElseThrow().choice(),
                             "the correction carries the new choice"));
+        }
+
+        private JournalScope seedTwoQuestionRevisit(String planId) {
+            var journal = scopeWithAsked(planId,
+                    asked(QuorumFixtures.QUESTION, QuorumFixtures.QUESTION,
+                            QuorumFixtures.decisionWithRevisits("D-0001"), "phase-4-plan"),
+                    asked(QuorumFixtures.SECOND_QUESTION, QuorumFixtures.QUESTION, null, "phase-4-plan"));
+            seedStandingDecision(journal, "D-0001", "question.answer", "alpha");
+            return journal;
+        }
+
+        private AdjudicationRecord.Result adjudicateTwo(JournalScope journal, String firstChoice, String secondChoice) {
+            var first = QuorumFixtures.onePart(QuorumFixtures.QUESTION, firstChoice);
+            var second = QuorumFixtures.onePart(QuorumFixtures.SECOND_QUESTION, secondChoice);
+            var outcome = decided(vote(QuorumFixtures.QUESTION, first, firstChoice, 95, 96),
+                    vote(QuorumFixtures.SECOND_QUESTION, second, secondChoice, 95, 96));
+            var request = AdjudicationRecord.Request.builder().questionSet(QuorumFixtures.QUESTION).revision(1)
+                    .declarations(List.of(
+                            applied(QuorumFixtures.QUESTION, first, QuorumFixtures.quorum(ROLES, 90)),
+                            applied(QuorumFixtures.SECOND_QUESTION, second, QuorumFixtures.quorum(ROLES, 90))))
+                    .outcome(outcome).factsDigest("a".repeat(64)).evidenceUris(List.of()).build();
+            try (var lock = LockDoubles.holdingEverything()) {
+                lock.acquire(journal.lockKey());
+                var transaction = ScopeTransaction.open(lock, journal, event -> {
+                }, CLOCK);
+                var result = AdjudicationRecord.write(transaction, decisionScope(journal), request, CLOCK);
+                if (result.recorded()) {
+                    transaction.commit();
+                }
+                return result;
+            }
         }
 
         private AdjudicationRecord.Result adjudicateRevisited(JournalScope journal, String choice) {

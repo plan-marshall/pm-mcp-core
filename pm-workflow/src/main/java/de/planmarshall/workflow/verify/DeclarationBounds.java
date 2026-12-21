@@ -16,13 +16,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The compiled declaration schemas of the units that declare parameters, and the check of a unit's {@code declare} and
@@ -135,13 +137,27 @@ public final class DeclarationBounds {
     /** The highest score of a quorum. */
     public static final int MAX_QUORUM_SCORE = 100;
 
+    /** The declaration of the adjudication unit that carries the calibration level. */
+    public static final String MAX_FALSE_AUTO_PERCENT = "max_false_auto_percent";
+
+    /** The lowest calibration level an adjudication unit may declare. */
+    public static final int MIN_MAX_FALSE_AUTO_PERCENT = 0;
+
+    /** The highest calibration level an adjudication unit may declare. */
+    public static final int MAX_MAX_FALSE_AUTO_PERCENT = 10;
+
+    /** The shipped calibration level of the adjudication unit. */
+    public static final int SHIPPED_MAX_FALSE_AUTO_PERCENT = 5;
+
     private static final String QUORUM_BOUND = "quorum of %d to %d distinct roles with a score of %d to %d"
             .formatted(MIN_QUORUM_ROLES, MAX_QUORUM_ROLES, MIN_QUORUM_SCORE, MAX_QUORUM_SCORE);
 
     private static final Map<String, List<Declaration>> SCHEMAS = Map.of(
             ADJUDICATION_UNIT, List.of(
                     new Declaration("vote_wait_seconds", new IntRange(60, 1800), new CallValue.IntValue(900)),
-                    new Declaration("max_false_auto_percent", new IntRange(0, 10), new CallValue.IntValue(5)),
+                    new Declaration(MAX_FALSE_AUTO_PERCENT,
+                            new IntRange(MIN_MAX_FALSE_AUTO_PERCENT, MAX_MAX_FALSE_AUTO_PERCENT),
+                            new CallValue.IntValue(SHIPPED_MAX_FALSE_AUTO_PERCENT)),
                     new Declaration("kind_recipe_candidate", new DecisionKind(), new CallValue.EnumValue("approach")),
                     new Declaration("kind_outline_review", new DecisionKind(), new CallValue.EnumValue("scope"))),
             REPLAN_UNIT, List.of(

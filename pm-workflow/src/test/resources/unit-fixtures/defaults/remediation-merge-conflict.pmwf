@@ -1,0 +1,71 @@
+---
+name: remediation.merge-conflict
+description: A unit written for the invariant and remediation contract tests.
+type: subworkflow
+icon: remediation.merge
+entry: remediate
+exit: resolved
+exit: exhausted
+input: retry_budget
+input_type: int[0..5]
+input: fix_budget
+input_type: int[0..5]
+input: actions
+input_type: list<enum[retry|fix]>
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# The merge-conflict remediation unit with the full template, written for the invariant and remediation contract tests,
+# never copied from the product. A merge conflict is not waivable and admits only resolved and exhausted.
+workflow remediation.merge-conflict version 1 format 1
+scope subworkflow
+entry remediate -> remediation-merge.gather
+
+state remediation-merge.gather
+    composite_job test.gather
+        findings -> remediation-merge.budget-check
+        clean -> remediation-merge.resolved
+        all_waived -> remediation-merge.resolved
+
+state remediation-merge.budget-check
+    auto remediation.check-budgets
+        budget_left -> remediation-merge.decide
+        exhausted_wait -> remediation-merge.exhausted
+        exhausted -> remediation-merge.exhausted
+
+state remediation-merge.decide
+    auto remediation.offer-actions
+        choice -> remediation-merge.choose
+        none -> remediation-merge.exhausted
+
+state remediation-merge.choose
+    job llm remediation-decision role decider
+        retry -> remediation-merge.rerun
+        fix -> remediation-merge.apply-fix
+        infeasible -> remediation-merge.conservative
+        lost -> remediation-merge.conservative
+
+state remediation-merge.conservative
+    auto test.conservative
+        retry -> remediation-merge.rerun
+        give_up -> remediation-merge.exhausted
+
+state remediation-merge.rerun
+    job test.build
+        succeeded -> remediation-merge.resolved
+        failed -> remediation-merge.gather
+        cancelled -> remediation-merge.gather
+
+state remediation-merge.apply-fix
+    job llm change role fixer
+        approved -> remediation-merge.continue
+        lost -> remediation-merge.conservative
+
+state remediation-merge.continue
+    auto test.proceed
+        done -> remediation-merge.resolved
+
+state remediation-merge.resolved terminal resolved success
+
+state remediation-merge.exhausted terminal exhausted failure

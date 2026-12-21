@@ -21,6 +21,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.BooleanNode;
@@ -29,7 +32,6 @@ import de.planmarshall.workflow.plan.HeaderJson.NumberNode;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;
 import de.planmarshall.workflow.plan.HeaderJson.StringNode;
 import de.planmarshall.workflow.verify.CompiledInvariants;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The composition rule file (PM-IMPL-5, PM-EXT-7): the declarative rules that map a plan fact or an effective
@@ -55,7 +57,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A file that breaks this shape is refused as a value, never by an exception, and so is a rule that would add an
  * element ({@code then.add}), raise a budget (a binding of a budget parameter of the remediation schema,
- * {@code retry_budget}, {@code fix_budget} or {@code waiver_wait_seconds}, read from its one definition
+ * {@code retry_budget} or {@code fix_budget}, read from its one definition
  * {@link CompiledInvariants#remediationBudgetParameters()}) or name a gate (a {@code gate} element or member); each of these three is refused by its
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
  * over every budget a rule may not lower to zero. The one admitted budget binding is the literal zero: it cannot raise a
