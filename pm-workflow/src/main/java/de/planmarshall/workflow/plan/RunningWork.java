@@ -214,7 +214,7 @@ public final class RunningWork {
         try {
             inFlight = List.copyOf(port.inFlight());
         }
-        /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+        // cui-rewrite:disable InvalidExceptionUsageRecipe
         catch (RuntimeException failure) {
             throw new PortRefused(failure);
         }
