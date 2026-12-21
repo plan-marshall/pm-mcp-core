@@ -153,6 +153,8 @@ class EvidenceGatheringTest {
                 () -> assertEquals(FailureClass.MERGE_CONFLICT, gathered.envelopes().getFirst().failureClass(),
                         "the envelope is of class merge_conflict"),
                 () -> assertEquals("C.java", gathered.envelopes().getFirst().file(), "the conflicted path is file"),
+                () -> assertEquals(true, gathered.envelopes().getFirst().message().contains("base commit abc"),
+                        "the base commit that touched the path reaches the envelope"),
                 () -> assertEquals(false, gathered.envelopes().getFirst().waivable(),
                         "a merge conflict is never waivable"));
 

@@ -103,10 +103,6 @@ final class RemediationInvariants {
      */
     static final Map<String, Integer> BUDGET_CAPS = Map.of(RETRY_BUDGET, BUDGET_CAP, FIX_BUDGET, BUDGET_CAP);
 
-    /** The closed action set of the remediation units, as the bindable actions and the waiver request. */
-    static final Set<String> ACTION_SET = Set.of("retry", "fix", ExecuteInvariants.LOOP_BACK,
-            RemediationAction.REQUEST_WAIVER.wireName());
-
     /** The actions a unit's {@code actions} input may bind. */
     static final Set<String> BINDABLE_ACTIONS = RemediationAction.BINDABLE;
 

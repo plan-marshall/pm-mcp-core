@@ -189,11 +189,12 @@ public class EvidenceGathering {
      * One review finding with its externally authored text.
      *
      * @param id     the finding identity
-     * @param kind   the finding kind
-     * @param author the author the text is attributed to
-     * @param file   the file, or {@code null}
-     * @param line   the 1-based line, or {@code null}
-     * @param text   the externally authored text
+     * @param kind     the finding kind
+     * @param author   the author the text is attributed to
+     * @param file     the file, or {@code null}
+     * @param line     the 1-based line, or {@code null}
+     * @param text     the externally authored text
+     * @param security whether the finding is a security finding, which is never waivable
      * @since 0.1
      */
     @lombok.Builder
@@ -425,7 +426,8 @@ public class EvidenceGathering {
             var message = conflict.message().isBlank()
                     ? "merge conflict in '%s'".formatted(conflict.path()) : conflict.message();
             if (conflict.baseCommit() != null) {
-                message = message + " (base commit " + conflict.baseCommit() + ")";
+                message = "conflict at '" + conflict.path() + "' (base commit " + conflict.baseCommit() + "): "
+                        + message;
             }
             envelopes.add(envelope(gatherStateId, gatherJobId, recordedAt, FailureClass.MERGE_CONFLICT, "conflict",
                     "git", conflict.path(), null, message, null, false, false, null, next));
