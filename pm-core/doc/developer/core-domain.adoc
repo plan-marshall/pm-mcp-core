@@ -417,8 +417,9 @@ its technology is detected on a module or introduced by a deliverable is Phase 3
   (`de.planmarshall.core..`, exempting `RoutePrecedenceRule` and the delegating `BuildMapEntry`), requires the axis
   implementation to call `RoutePrecedenceRule.claiming` and refuses a private copy that calls or method-references
   `BuildMapRoute.claims` (with negative-control fixtures for an axis class, a helper class, a `BuildMapRoute::claims`
-  method reference, a `core.discovery` class and a stream-pipeline helper). A private copy built through another API,
-  such as reading `BuildMapRoute.glob()` directly, is not detected.
+  method reference, a `core.discovery` class and a stream-pipeline helper). A private copy built through another API —
+  such as reading `BuildMapRoute.glob()` directly, calling or referencing the delegating alias `BuildMapEntry.claims`,
+  or calling `GlobPattern.buildMapRoute` directly — is not detected.
 * `DeclarativeDomainAxisDTest` — the descriptor's `domain_id` as the attributor id, the claims in declaration order, the
   empty claim set, the permits clause, and the refusal of a null descriptor.
 * `DomainArchitectureDirectionArchTest` — the direction rule over the real `core.domain` tree; its failure on a fixture

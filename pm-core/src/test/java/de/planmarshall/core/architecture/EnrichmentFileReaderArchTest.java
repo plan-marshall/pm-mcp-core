@@ -36,13 +36,14 @@ import de.planmarshall.core.discovery.ImpactClosure;
 
 /**
  * Guards that {@link EnrichmentFile} is the one reader of the architecture enrichment file (Domain Extensions §
- * Configuration File Kinds, Architecture enrichment; ADR core-architecture/007): no other class of {@code pm-core}
- * accesses the enrichment directory or schema constants, calls {@code relativePath}, or calls {@code read} or
- * {@code repositoryWideTestModuleOverride} outside the closed caller lists ({@code ArchitectureQueries} for
- * {@code read}, {@code ImpactClosure} for the override). The class-level rule replaces the source-text scan; the
- * fixture controls prove it fails on a second reader and on an override caller outside the closed list, and the
- * main-class control proves it is silent on the sanctioned reader and its two callers. A class that builds the
- * enrichment path from its own literal string is not seen by the guard (the guide states the limit).
+ * Configuration File Kinds, Architecture enrichment; ADR core-architecture/007): no other main class of {@code pm-core}
+ * accesses the enrichment directory or schema constants, calls {@code relativePath}, or calls or method-references
+ * {@code read} or {@code repositoryWideTestModuleOverride} outside the closed caller lists ({@code ArchitectureQueries}
+ * for {@code read}, {@code ImpactClosure} for the override). The class-level rule replaces the source-text scan; the
+ * fixture controls prove it fails on a second reader and on a direct call or method reference to the override outside
+ * the closed list, the staleness check verifies every listed allowed caller still calls its operation (with a negative
+ * control), and the main-class control proves it is silent on the sanctioned reader and its two callers. A class that
+ * builds the enrichment path from its own literal string is not seen by the guard (the guide states the limit).
  */
 @DisplayName("The enrichment file has one reader")
 class EnrichmentFileReaderArchTest {

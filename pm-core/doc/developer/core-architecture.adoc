@@ -273,9 +273,9 @@ answer and answers the module without its enrichment; an absent file is no refus
 (PM-WATCH-EXT-43). `EnrichmentFileReaderArchTest` holds that no other `pm-core` main class accesses the enrichment directory or schema
 constants or calls `relativePath`, that `ArchitectureQueries` is the one caller of `read` and `ImpactClosure` the one
 caller of `repositoryWideTestModuleOverride` (each in a closed caller list with a negative control, and verified to carry
-no stale entry), and does not cover test classes or other modules (if another module — `pm-workflow`, `pm-runtime`, a
-provider module or the assembly `plan-marshall-mcp` — reads the enrichment file, it needs its own guard; none reads it
-today); a class that builds the enrichment path from its own literal string is not seen by the guard.
+no stale entry), and does not cover test classes or other modules (if another module — `pm-workflow`, `pm-runtime`,
+`pm-corpus`, a provider module or the assembly `plan-marshall-mcp` — reads the enrichment file, it needs its own guard;
+none reads it today); a class that builds the enrichment path from its own literal string is not seen by the guard.
 
 The nesting bound of the enrichment document is the default `StreamReadConstraints` maximum nesting depth of the
 `JsonFactory` behind `StrictJson.factory()` — **1000** levels in `jackson-core` 2.21.7 (managed by `pm-mcp-parent`

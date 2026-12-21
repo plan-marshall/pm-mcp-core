@@ -126,6 +126,8 @@ class ArchitectureQueriesGraphTest {
         var results = List.of(ResolverExecutionResult.ran("maven",
                 List.of(new RawEdge(modules.get(1).moduleId(), modules.get(0).moduleId(), null))));
         var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
+        var baseline = EdgeDerivationAxis.all();
+        constructions.addAll(baseline);
         var fetches = new AtomicInteger();
         Supplier<List<EdgeDerivationAxis>> counting = () -> {
             fetches.incrementAndGet();
@@ -141,7 +143,7 @@ class ArchitectureQueriesGraphTest {
                         "The many-module graph query answers"),
                 () -> assertEquals(1, fetches.get(),
                         "The graph query fetches the resolver list once"),
-                () -> assertEquals(EdgeDerivationAxis.all().size(), constructions.size(),
+                () -> assertEquals(baseline.size(), constructions.size(),
                         "No resolver is constructed again by the query"));
     }
 
