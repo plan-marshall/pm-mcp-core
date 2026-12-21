@@ -17,10 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,8 +34,6 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.buildsystem.BuildSystemRecordRefusal.Outcome;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
-import de.planmarshall.core.config.ConfigValueDomain;
-import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.domain.BuildClass;
 import de.planmarshall.core.domain.BuildMapRole;
 import de.planmarshall.core.store.JobRecord;
@@ -129,8 +130,8 @@ class BuildSystemRecordValidatorTest {
         @Test
         @DisplayName("template keys stay sorted when the recorded map is a HashMap, catching a TreeMap removal")
         void templateKeysAreReadInStableOrder() {
-            var canonical = new java.util.HashMap<String, Argv>();
-            var discovery = new java.util.HashMap<String, Argv>();
+            var canonical = new HashMap<String, Argv>();
+            var discovery = new HashMap<String, Argv>();
             for (var index = 0; index < 12; index++) {
                 canonical.put("verb-%02d".formatted(11 - index), Argv.of("v"));
                 discovery.put("template-%02d".formatted(11 - index), Argv.of("t"));
@@ -166,27 +167,27 @@ class BuildSystemRecordValidatorTest {
         @Test
         @DisplayName("the canonical verbs are the specification's canonical build verb list read by path")
         void canonicalVerbsAreTheSpecificationList() throws Exception {
-            var verbs = new java.util.TreeSet<String>();
+            var verbs = new TreeSet<String>();
             var state = 0;
-            for (var line : java.nio.file.Files.readAllLines(
-                    java.nio.file.Path.of("../doc/specification/job-runtime/02-confinement-and-environment.adoc"))) {
+            for (var line : Files.readAllLines(
+                    Path.of("../doc/specification/job-runtime/02-confinement-and-environment.adoc"))) {
                 if (state == 0 && line.contains("[#canonical-build-verbs]")) {
                     state = 1;
-                } else if (state == 1 && line.strip().equals("|===")) {
+                } else if (state == 1 && "|===".equals(line.strip())) {
                     state = 2;
                 } else if (state == 2 && line.startsWith("|`")) {
                     var end = line.indexOf('`', 2);
                     if (end > 2) {
                         verbs.add(line.substring(2, end));
                     }
-                } else if (state == 2 && line.strip().equals("|===")) {
+                } else if (state == 2 && "|===".equals(line.strip())) {
                     break;
                 }
             }
 
             assertAll(
                     () -> assertFalse(verbs.isEmpty(), "The specification's verb table was read"),
-                    () -> assertEquals(verbs, new java.util.TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
+                    () -> assertEquals(verbs, new TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
                             "The canonical verbs are the specification's list"));
         }
     }

@@ -57,8 +57,7 @@ class CatalogueNativeImageTest {
     void everyLoadedSchemaIsRegistered() throws Exception {
         var missing = unregistered(loadedSchemas(), includes());
 
-        assertTrue(missing.isEmpty(),
-                "Every schema the loading sites name is registered in " + RESOURCE_CONFIG + ": " + missing);
+        assertTrue(missing.isEmpty(), "Every loaded schema is registered");
     }
 
     @Test

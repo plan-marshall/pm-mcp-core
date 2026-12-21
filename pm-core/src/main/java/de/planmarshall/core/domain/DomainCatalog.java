@@ -63,7 +63,7 @@ public final class DomainCatalog {
         boolean changed = true;
         while (changed) {
             changed = false;
-            for (var iterator = active.iterator(); iterator.hasNext();) {
+            for (var iterator = active.iterator(); iterator.hasNext(); ) {
                 var descriptor = iterator.next();
                 var parent = descriptor.parentDomain().orElse(null);
                 if (parent != null && omitted.contains(parent)) {

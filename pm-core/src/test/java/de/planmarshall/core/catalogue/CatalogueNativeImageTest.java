@@ -61,8 +61,7 @@ class CatalogueNativeImageTest {
         var missing = unregistered(loaded, includes());
 
         assertFalse(loaded.isEmpty(), "The derived schema population is not empty");
-        assertTrue(missing.isEmpty(),
-                "Every schema the loading sites name is registered in " + RESOURCE_CONFIG + ": " + missing);
+        assertTrue(missing.isEmpty(), "Every loaded schema is registered");
     }
 
     @Test

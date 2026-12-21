@@ -145,7 +145,7 @@ class ModuleDiscoveryCatalogueTest {
         assertAll(
                 () -> assertTrue(snapshot.module("member").isPresent(), "The workspace member is discovered"),
                 () -> assertTrue(snapshot.modules().stream()
-                                .noneMatch(module -> module.path().equals("packages/member/tests/sample")),
+                                .noneMatch(module -> "packages/member/tests/sample".equals(module.path())),
                         "The fixture below the member test root is excluded"),
                 () -> assertTrue(snapshot.diagnostics().stream()
                                 .anyMatch(diagnostic -> "packages/member/tests/sample/pyproject.toml"
