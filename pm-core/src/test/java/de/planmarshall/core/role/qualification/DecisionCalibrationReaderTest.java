@@ -125,11 +125,11 @@ class DecisionCalibrationReaderTest {
     @DisplayName("a shipped record whose own digest is not its file name is refused")
     void shippedDigestMismatchRefused() throws Exception {
         var digest = digest();
-        var record = calibration(digest);
+        var entry = calibration(digest);
         var other = otherDigest(digest);
         var classpath = Files.createTempDirectory(base, "shipped-");
         var decisions = Files.createDirectories(classpath.resolve("roles/qualification/decisions"));
-        Files.write(decisions.resolve(other + ".json"), DecisionCalibrationRecordCodec.write(record));
+        Files.write(decisions.resolve(other + ".json"), DecisionCalibrationRecordCodec.write(entry));
 
         try (var loader = new URLClassLoader(new URL[]{classpath.toUri().toURL()}, null)) {
             var reader = DecisionCalibrationReader.shipped(loader);
@@ -150,12 +150,13 @@ class DecisionCalibrationReaderTest {
     void digestGrammar() throws Exception {
         try (var loader = loader()) {
             var reader = DecisionCalibrationReader.of(store(), loader);
+            var shippedReader = DecisionCalibrationReader.shipped(loader);
 
             assertAll("an invalid digest is refused",
                     () -> assertThrows(IllegalArgumentException.class, () -> reader.lookup("../escape"),
                             "an invalid digest is refused by the project lookup"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> DecisionCalibrationReader.shipped(loader).lookup("../escape"),
+                            () -> shippedReader.lookup("../escape"),
                             "an invalid digest is refused by the shipped lookup"));
         }
     }
@@ -168,9 +169,9 @@ class DecisionCalibrationReaderTest {
     private URLClassLoader loader(DecisionCalibrationRecord... records) throws Exception {
         var classpath = Files.createTempDirectory(base, "shipped-");
         var decisions = Files.createDirectories(classpath.resolve("roles/qualification/decisions"));
-        for (var record : records) {
-            Files.write(decisions.resolve(record.declarationDigest() + ".json"),
-                    DecisionCalibrationRecordCodec.write(record));
+        for (var entry : records) {
+            Files.write(decisions.resolve(entry.declarationDigest() + ".json"),
+                    DecisionCalibrationRecordCodec.write(entry));
         }
         return new URLClassLoader(new URL[]{classpath.toUri().toURL()}, null);
     }

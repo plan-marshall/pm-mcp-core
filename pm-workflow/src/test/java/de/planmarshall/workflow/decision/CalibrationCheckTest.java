@@ -89,7 +89,7 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("a valid record without corrections answers calibrated")
     void validRecordCalibrated() {
-        var reader = readerOf(Optional.of(record(AT, "0", "70")));
+        var reader = readerOf(Optional.of(calibration(AT, "0", "70")));
 
         var state = check(reader, DecisionLogs.of()).calibration("approach", quorum);
 
@@ -112,7 +112,7 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("a record above the calibration level answers calibration_failed")
     void invalidRecordCalibrationFailed() {
-        var reader = readerOf(Optional.of(record(AT, "6", "70")));
+        var reader = readerOf(Optional.of(calibration(AT, "6", "70")));
 
         var state = check(reader, DecisionLogs.of()).calibration("approach", quorum);
 
@@ -123,7 +123,7 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("live corrections above the level demote the declaration to live_corrections")
     void liveCorrectionsDemote() {
-        var reader = readerOf(Optional.of(record(AT, "0", "70")));
+        var reader = readerOf(Optional.of(calibration(AT, "0", "70")));
         var logs = logsWithDecisions(3, 1);
 
         var state = check(reader, logs).calibration("approach", quorum);
@@ -135,7 +135,7 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("a new calibration record lifts the demotion")
     void newRecordLiftsDemotion() {
-        var reader = readerOf(Optional.of(record(AT.plusSeconds(10), "0", "70")));
+        var reader = readerOf(Optional.of(calibration(AT.plusSeconds(10), "0", "70")));
         var logs = logsWithDecisions(3, 1);
 
         var state = check(reader, logs).calibration("approach", quorum);
@@ -147,9 +147,9 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("the calibration level is read from the unit at every check")
     void levelReadAtEveryCheck() {
-        var record = record(AT, "5", "70");
+        var calibration = calibration(AT, "5", "70");
         DecisionCalibrationReader reader = createMock(DecisionCalibrationReader.class);
-        expect(reader.lookup(digest)).andReturn(Optional.of(record)).anyTimes();
+        expect(reader.lookup(digest)).andReturn(Optional.of(calibration)).anyTimes();
         replay(reader);
         var check = check(reader, DecisionLogs.of());
 
@@ -168,7 +168,7 @@ class CalibrationCheckTest {
     @DisplayName("the level of the live corrections is read at every check")
     void liveCorrectionLevelReadAtEveryCheck() {
         DecisionCalibrationReader reader = createMock(DecisionCalibrationReader.class);
-        expect(reader.lookup(digest)).andReturn(Optional.of(record(AT, "0", "70"))).anyTimes();
+        expect(reader.lookup(digest)).andReturn(Optional.of(calibration(AT, "0", "70"))).anyTimes();
         replay(reader);
         var logs = logsWithDecisions(19, 1);
         var check = check(reader, logs);
@@ -215,7 +215,7 @@ class CalibrationCheckTest {
     @Test
     @DisplayName("the adjudication check escalates a demoted declaration with live_corrections")
     void adjudicationEscalatesLiveCorrections() {
-        var reader = readerOf(Optional.of(record(AT, "0", "70")));
+        var reader = readerOf(Optional.of(calibration(AT, "0", "70")));
         var check = check(reader, logsWithDecisions(3, 1));
 
         var result = AdjudicationUnit.check(input(check));
@@ -238,14 +238,14 @@ class CalibrationCheckTest {
                 .guard(QuorumFixtures.noGuard()).calibration(calibration).site("adjudicate.decisions").build();
     }
 
-    private DecisionCalibrationReader readerOf(Optional<DecisionCalibrationRecord> record) {
+    private DecisionCalibrationReader readerOf(Optional<DecisionCalibrationRecord> expected) {
         DecisionCalibrationReader reader = createMock(DecisionCalibrationReader.class);
-        expect(reader.lookup(digest)).andReturn(record).once();
+        expect(reader.lookup(digest)).andReturn(expected).once();
         replay(reader);
         return reader;
     }
 
-    private DecisionCalibrationRecord record(Instant gradedAt, String falseShare, String baseline) {
+    private DecisionCalibrationRecord calibration(Instant gradedAt, String falseShare, String baseline) {
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, digest,
                 new Declaration(List.of("quorum-a", "quorum-b"), 90), roles, CORPUS, 1, BigDecimal.valueOf(50),
                 new BigDecimal(falseShare), new BigDecimal(baseline), gradedAt, List.of());

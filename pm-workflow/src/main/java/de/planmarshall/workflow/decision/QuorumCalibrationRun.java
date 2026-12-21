@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -69,6 +70,8 @@ public class QuorumCalibrationRun {
     /** The tag prefix that classifies a corpus item by its decision kind. */
     public static final String DECISION_KIND_TAG = "decision-kind:";
 
+    private static final String DECISION_KIND = "decisionKind";
+
     /**
      * One quorum declaration to calibrate: its decision kind, its listed role configurations in declared order and its
      * score.
@@ -88,7 +91,7 @@ public class QuorumCalibrationRun {
          *                                  named roles, or the score lies outside its compiled bounds
          */
         public Declaration {
-            Objects.requireNonNull(decisionKind, "decisionKind");
+            Objects.requireNonNull(decisionKind, DECISION_KIND);
             if (decisionKind.isBlank()) {
                 throw new IllegalArgumentException("'decisionKind' must not be blank");
             }
@@ -130,19 +133,19 @@ public class QuorumCalibrationRun {
     /**
      * The declaration was calibrated and its record written through the store.
      *
-     * @param record the written record
+     * @param calibration the written record
      * @since 0.1
      */
-    public record Calibrated(DecisionCalibrationRecord record) implements Outcome {
+    public record Calibrated(DecisionCalibrationRecord calibration) implements Outcome {
 
         /** @throws NullPointerException if the record is {@code null} */
         public Calibrated {
-            Objects.requireNonNull(record, "record");
+            Objects.requireNonNull(calibration, "record");
         }
 
         @Override
         public String decisionKind() {
-            return record.decisionKind().wireName();
+            return calibration.decisionKind().wireName();
         }
     }
 
@@ -161,7 +164,7 @@ public class QuorumCalibrationRun {
          * @throws NullPointerException if a component is {@code null}
          */
         public Refused {
-            Objects.requireNonNull(decisionKind, "decisionKind");
+            Objects.requireNonNull(decisionKind, DECISION_KIND);
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(detail, "detail");
         }
@@ -178,7 +181,7 @@ public class QuorumCalibrationRun {
      */
     public static Optional<Declaration> declaration(String decisionKind, DecisionDeclaration.Quorum quorum,
             List<QuorumAvailability.ListedRole> listedRoles) {
-        Objects.requireNonNull(decisionKind, "decisionKind");
+        Objects.requireNonNull(decisionKind, DECISION_KIND);
         Objects.requireNonNull(quorum, "quorum");
         Objects.requireNonNull(listedRoles, "listedRoles");
         var byName = new LinkedHashMap<String, RoleConfig>();
@@ -259,17 +262,17 @@ public class QuorumCalibrationRun {
                 var refusal = beforeCorpus(declaration);
                 if (refusal.isPresent()) {
                     outcomes.add(refusal.get());
-                    continue;
+                } else {
+                    if (snapshot == null) {
+                        snapshot = Objects.requireNonNull(corpus.read(), "corpus snapshot");
+                    }
+                    var items = countedItems(snapshot.items(), declaration.decisionKind());
+                    if (items.isEmpty()) {
+                        outcomes.add(emptyCorpus(declaration.decisionKind()));
+                    } else {
+                        outcomes.add(calibrated(declaration, snapshot, items, harness, store, clock));
+                    }
                 }
-                if (snapshot == null) {
-                    snapshot = Objects.requireNonNull(corpus.read(), "corpus snapshot");
-                }
-                var items = countedItems(snapshot.items(), declaration.decisionKind());
-                if (items.isEmpty()) {
-                    outcomes.add(emptyCorpus(declaration.decisionKind()));
-                    continue;
-                }
-                outcomes.add(calibrated(declaration, snapshot, items, harness, store, clock));
             }
         } finally {
             harness.close();
@@ -294,9 +297,9 @@ public class QuorumCalibrationRun {
             List<ImportedItem> items, CalibrationHarness harness, DecisionCalibrationStore store, Clock clock) {
         var kind = DecisionKind.fromWireName(declaration.decisionKind())
                 .orElseThrow(() -> new IllegalArgumentException("not a decision kind: " + declaration.decisionKind()));
-        var record = measure(declaration, kind, snapshot.revision(), items, harness, clock);
-        store.write(record);
-        return new Calibrated(record);
+        var calibrationRecord = measure(declaration, kind, snapshot.revision(), items, harness, clock);
+        store.write(calibrationRecord);
+        return new Calibrated(calibrationRecord);
     }
 
     private static Refused emptyCorpus(String kindName) {
@@ -310,74 +313,30 @@ public class QuorumCalibrationRun {
         var seen = new HashSet<String>();
         for (var item : all) {
             Objects.requireNonNull(item, "item");
-            if (!seen.add(item.id())) {
-                continue;
+            if (isCounted(item, tag, seen)) {
+                selected.add(item);
             }
-            var status = item.review().status();
-            if (status != ImportedItem.ReviewStatus.DRAFT && status != ImportedItem.ReviewStatus.CONFIRMED) {
-                continue;
-            }
-            if (!item.tags().contains(tag) || !item.grading().method().isClosed()) {
-                continue;
-            }
-            if (item.input().choices() == null) {
-                continue;
-            }
-            selected.add(item);
         }
         return List.copyOf(selected);
     }
 
+    private static boolean isCounted(ImportedItem item, String tag, HashSet<String> seen) {
+        if (!seen.add(item.id())) {
+            return false;
+        }
+        var status = item.review().status();
+        if (status != ImportedItem.ReviewStatus.DRAFT && status != ImportedItem.ReviewStatus.CONFIRMED) {
+            return false;
+        }
+        return item.tags().contains(tag) && item.grading().method().isClosed() && item.input().choices() != null;
+    }
+
     private static DecisionCalibrationRecord measure(Declaration declaration, DecisionKind kind, String revision,
             List<ImportedItem> items, CalibrationHarness harness, Clock clock) {
-        var answers = new LinkedHashMap<String, List<SubmittedVote>>();
-        for (var role : declaration.roles()) {
-            var perRole = new ArrayList<SubmittedVote>(items.size());
-            for (var item : items) {
-                var offered = new CalibrationHarness.Offered(role.role(), item, role.form());
-                perRole.add(submitted(harness.answer(offered), item));
-            }
-            answers.put(role.role(), List.copyOf(perRole));
-        }
-        var records = new ArrayList<DecisionCalibrationRecord.Item>(items.size());
-        var decidedCount = 0;
-        var falseCount = 0;
-        for (var index = 0; index < items.size(); index++) {
-            var item = items.get(index);
-            var votes = new ArrayList<DecisionCalibrationRecord.Vote>(declaration.roles().size());
-            var ballots = new ArrayList<QuorumRule.Ballot>(declaration.roles().size());
-            TokenTotal total = null;
-            Long duration = null;
-            for (var role : declaration.roles()) {
-                var answer = answers.get(role.role()).get(index).submitted();
-                if (answer.isEmpty()) {
-                    votes.add(new DecisionCalibrationRecord.Vote(role.role(), null, null));
-                    continue;
-                }
-                var vote = answer.get();
-                votes.add(new DecisionCalibrationRecord.Vote(role.role(), vote.choice(), vote.confidence()));
-                total = total == null ? vote.totalTokens() : total.plus(vote.totalTokens());
-                duration = duration == null ? vote.durationMs() : duration + vote.durationMs();
-                ballots.add(ballot(role, vote));
-            }
-            var outcome = QuorumRule.decide(List.of(questionVote(declaration, item, kind, ballots)), null);
-            var decided = outcome instanceof QuorumRule.Decided;
-            String agreedOption = null;
-            if (decided) {
-                var result = ((QuorumRule.Decided) outcome).questions().getFirst();
-                agreedOption = Objects.requireNonNull(result.agreedChoice(), "agreed choice").text();
-            }
-            var falseAuto = decided && !right(item, agreedOption);
-            if (decided) {
-                decidedCount++;
-            }
-            if (falseAuto) {
-                falseCount++;
-            }
-            records.add(DecisionCalibrationRecord.Item.builder().itemId(item.id()).votes(votes).decided(decided)
-                    .agreedOption(agreedOption).falseAuto(falseAuto)
-                    .totalTokens(total == null ? TokenTotal.unmeasured() : total).durationMs(duration).build());
-        }
+        var answers = collectAnswers(declaration, items, harness);
+        var records = measureItems(declaration, kind, items, answers);
+        var decidedCount = (int) records.stream().filter(DecisionCalibrationRecord.Item::decided).count();
+        var falseCount = (int) records.stream().filter(DecisionCalibrationRecord.Item::falseAuto).count();
         var autoShare = ConstantBaseline.percent(decidedCount, items.size());
         var falseAutoShare = decidedCount == 0 ? BigDecimal.ZERO
                 : ConstantBaseline.percent(falseCount, decidedCount);
@@ -387,6 +346,60 @@ public class QuorumCalibrationRun {
                 .roles(declaration.roles()).corpusRevision(revision).itemsGraded(items.size()).autoShare(autoShare)
                 .falseAutoShare(falseAutoShare).constantBaseline(constantBaseline(items))
                 .gradedAt(clock.instant()).items(records).build();
+    }
+
+    private static Map<String, List<SubmittedVote>> collectAnswers(Declaration declaration, List<ImportedItem> items,
+            CalibrationHarness harness) {
+        var answers = new LinkedHashMap<String, List<SubmittedVote>>();
+        for (var role : declaration.roles()) {
+            var perRole = new ArrayList<SubmittedVote>(items.size());
+            for (var item : items) {
+                var offered = new CalibrationHarness.Offered(role.role(), item, role.form());
+                perRole.add(submitted(harness.answer(offered), item));
+            }
+            answers.put(role.role(), List.copyOf(perRole));
+        }
+        return answers;
+    }
+
+    private static List<DecisionCalibrationRecord.Item> measureItems(Declaration declaration, DecisionKind kind,
+            List<ImportedItem> items, Map<String, List<SubmittedVote>> answers) {
+        var records = new ArrayList<DecisionCalibrationRecord.Item>(items.size());
+        for (var index = 0; index < items.size(); index++) {
+            records.add(measureItem(declaration, kind, items.get(index), index, answers));
+        }
+        return records;
+    }
+
+    private static DecisionCalibrationRecord.Item measureItem(Declaration declaration, DecisionKind kind,
+            ImportedItem item, int index, Map<String, List<SubmittedVote>> answers) {
+        var votes = new ArrayList<DecisionCalibrationRecord.Vote>(declaration.roles().size());
+        var ballots = new ArrayList<QuorumRule.Ballot>(declaration.roles().size());
+        TokenTotal total = null;
+        Long duration = null;
+        for (var role : declaration.roles()) {
+            var answer = answers.get(role.role()).get(index).submitted();
+            if (answer.isEmpty()) {
+                votes.add(new DecisionCalibrationRecord.Vote(role.role(), null, null));
+                continue;
+            }
+            var vote = answer.get();
+            votes.add(new DecisionCalibrationRecord.Vote(role.role(), vote.choice(), vote.confidence()));
+            total = total == null ? vote.totalTokens() : total.plus(vote.totalTokens());
+            duration = duration == null ? vote.durationMs() : duration + vote.durationMs();
+            ballots.add(ballot(role, vote));
+        }
+        var outcome = QuorumRule.decide(List.of(questionVote(declaration, item, kind, ballots)), null);
+        var decided = outcome instanceof QuorumRule.Decided;
+        String agreedOption = null;
+        if (decided) {
+            var result = ((QuorumRule.Decided) outcome).questions().getFirst();
+            agreedOption = Objects.requireNonNull(result.agreedChoice(), "agreed choice").text();
+        }
+        var falseAuto = decided && !right(item, agreedOption);
+        return DecisionCalibrationRecord.Item.builder().itemId(item.id()).votes(votes).decided(decided)
+                .agreedOption(agreedOption).falseAuto(falseAuto)
+                .totalTokens(total == null ? TokenTotal.unmeasured() : total).durationMs(duration).build();
     }
 
     private static SubmittedVote submitted(Optional<CalibrationHarness.Result> result, ImportedItem item) {
@@ -423,7 +436,7 @@ public class QuorumCalibrationRun {
     }
 
     private static boolean right(ImportedItem item, String agreedOption) {
-        return agreedOption != null && Scoring.closed(item, agreedOption).judgedRight();
+        return Scoring.closed(item, agreedOption).judgedRight();
     }
 
     private static BigDecimal constantBaseline(List<ImportedItem> items) {

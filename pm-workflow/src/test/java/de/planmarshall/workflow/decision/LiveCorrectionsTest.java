@@ -97,8 +97,8 @@ class LiveCorrectionsTest {
         twoCorrected.add(corrected("D-0020", Cause.ANSWERED_DIFFERENTLY, GRADED_AT.plusSeconds(101)));
 
         var oneCorrected = twoCorrected.stream()
-                .filter(record -> !(record.event() == DecisionRecord.Event.CORRECTED
-                        && record.cause() == Cause.ANSWERED_DIFFERENTLY))
+                .filter(line -> !(line.event() == DecisionRecord.Event.CORRECTED
+                        && line.cause() == Cause.ANSWERED_DIFFERENTLY))
                 .toList();
 
         var two = LiveCorrections.check(logsOf(twoCorrected), digest, GRADED_AT, 5);
@@ -313,8 +313,8 @@ class LiveCorrectionsTest {
     private static void writeLog(Path file, List<DecisionRecord> records) throws IOException {
         Files.createDirectories(file.getParent());
         var lines = new StringBuilder();
-        for (var record : records) {
-            lines.append(new String(DecisionRecordCodec.write(record), UTF_8)).append('\n');
+        for (var line : records) {
+            lines.append(new String(DecisionRecordCodec.write(line), UTF_8)).append('\n');
         }
         Files.writeString(file, lines.toString(), UTF_8);
     }

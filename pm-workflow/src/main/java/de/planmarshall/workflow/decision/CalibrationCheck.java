@@ -81,13 +81,14 @@ public final class CalibrationCheck implements AdjudicationUnit.CalibrationGate 
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
         var digest = DeclarationDigest.of(kind.get(), built.get().roles(), declaration.score());
-        var record = records.lookup(digest).orElse(null);
+        var calibration = records.lookup(digest).orElse(null);
         var level = maxFalseAutoPercent.getAsInt();
-        var verdict = QuorumCalibrationValidity.check(record, digest, corpusRevision, level);
+        var verdict = QuorumCalibrationValidity.check(calibration, digest, corpusRevision, level);
         if (!verdict.valid()) {
             return AdjudicationUnit.Calibration.CALIBRATION_FAILED;
         }
-        var figure = LiveCorrections.check(logs, digest, Objects.requireNonNull(record, "record").gradedAt(), level);
+        var figure = LiveCorrections.check(logs, digest,
+                Objects.requireNonNull(calibration, "record").gradedAt(), level);
         return figure.demoted() ? AdjudicationUnit.Calibration.LIVE_CORRECTIONS
                 : AdjudicationUnit.Calibration.CALIBRATED;
     }

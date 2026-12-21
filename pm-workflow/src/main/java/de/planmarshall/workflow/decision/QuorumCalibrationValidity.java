@@ -119,7 +119,8 @@ public class QuorumCalibrationValidity {
     /**
      * Checks whether a calibration record is valid for a declaration digest at the current corpus revision and level.
      *
-     * @param record               the record looked up for the declaration digest; {@code null} when none exists
+     * @param calibration          the calibration record looked up for the declaration digest; {@code null} when none
+     *                             exists
      * @param declarationDigest    the declaration digest in force
      * @param corpusRevision       the current corpus revision
      * @param maxFalseAutoPercent the calibration level, read from the adjudication unit at this check
@@ -127,7 +128,7 @@ public class QuorumCalibrationValidity {
      * @throws IllegalArgumentException if the digest or the revision is malformed, or the level lies outside its
      *                                  compiled bounds
      */
-    public static Verdict check(@Nullable DecisionCalibrationRecord record, String declarationDigest,
+    public static Verdict check(@Nullable DecisionCalibrationRecord calibration, String declarationDigest,
             String corpusRevision, int maxFalseAutoPercent) {
         Objects.requireNonNull(declarationDigest, "declarationDigest");
         if (!DIGEST.matcher(declarationDigest).matches()) {
@@ -138,33 +139,33 @@ public class QuorumCalibrationValidity {
             throw new IllegalArgumentException("'corpusRevision' must not be empty");
         }
         requireLevel(maxFalseAutoPercent);
-        if (record == null) {
+        if (calibration == null) {
             return Verdict.failed(Reason.UNCALIBRATED,
                     "no calibration record for the declaration digest " + declarationDigest);
         }
-        if (!record.declarationDigest().equals(declarationDigest)) {
+        if (!calibration.declarationDigest().equals(declarationDigest)) {
             return Verdict.failed(Reason.UNCALIBRATED,
-                    "the calibration record names the declaration digest " + record.declarationDigest());
+                    "the calibration record names the declaration digest " + calibration.declarationDigest());
         }
-        if (!record.corpusRevision().equals(corpusRevision)) {
+        if (!calibration.corpusRevision().equals(corpusRevision)) {
             return Verdict.failed(Reason.STALE_CORPUS,
                     "the record was graded on corpus revision %s, the corpus is at %s"
-                            .formatted(record.corpusRevision(), corpusRevision));
+                            .formatted(calibration.corpusRevision(), corpusRevision));
         }
-        if (record.itemsGraded() < 1) {
+        if (calibration.itemsGraded() < 1) {
             return Verdict.failed(Reason.NO_ITEMS_GRADED, "the record graded no item");
         }
-        if (record.falseAutoShare().compareTo(BigDecimal.valueOf(maxFalseAutoPercent)) > 0) {
+        if (calibration.falseAutoShare().compareTo(BigDecimal.valueOf(maxFalseAutoPercent)) > 0) {
             return Verdict.failed(Reason.FALSE_AUTO_ABOVE_LEVEL,
                     "the false automatic share %s exceeds the calibration level %d"
-                            .formatted(record.falseAutoShare(), maxFalseAutoPercent));
+                            .formatted(calibration.falseAutoShare(), maxFalseAutoPercent));
         }
-        var agreement = HUNDRED.subtract(record.falseAutoShare());
-        var required = record.constantBaseline().add(BigDecimal.valueOf(MARGIN));
+        var agreement = HUNDRED.subtract(calibration.falseAutoShare());
+        var required = calibration.constantBaseline().add(BigDecimal.valueOf(MARGIN));
         if (agreement.compareTo(required) < 0) {
             return Verdict.failed(Reason.BELOW_CONSTANT_BASELINE,
                     "the agreement %s on the automatically decided items does not reach the constant baseline %s by the margin %d"
-                            .formatted(agreement, record.constantBaseline(), MARGIN));
+                            .formatted(agreement, calibration.constantBaseline(), MARGIN));
         }
         return Verdict.calibrated();
     }

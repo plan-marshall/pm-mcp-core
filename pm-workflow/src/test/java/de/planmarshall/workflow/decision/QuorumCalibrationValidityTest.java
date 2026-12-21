@@ -71,9 +71,9 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a valid record at the edges of every condition is calibrated")
     void validRecordCalibrated() {
-        var record = record(digest, CORPUS, 1, "5", "70");
+        var entry = calibration(digest, CORPUS, 1, "5", "70");
 
-        var verdict = QuorumCalibrationValidity.check(record, digest, CORPUS, 5);
+        var verdict = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
 
         assertAll("A valid record is calibrated",
                 () -> assertTrue(verdict.valid(), "the calibration record is valid"),
@@ -93,10 +93,10 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a record whose own digest names another declaration reports uncalibrated")
     void otherDigestUncalibrated() {
-        var record = record(digest, CORPUS, 1, "0", "70");
+        var entry = calibration(digest, CORPUS, 1, "0", "70");
         var other = otherDigest(digest);
 
-        var verdict = QuorumCalibrationValidity.check(record, other, CORPUS, 5);
+        var verdict = QuorumCalibrationValidity.check(entry, other, CORPUS, 5);
 
         assertAll("A record of another digest is uncalibrated",
                 () -> assertFalse(verdict.valid(), "the mismatched record is not valid"),
@@ -113,7 +113,7 @@ class QuorumCalibrationValidityTest {
         var oldDigest = DeclarationDigest.of(DecisionKind.APPROACH, List.of(roleA, roleB), 90);
         var changedDigest = DeclarationDigest.of(DecisionKind.APPROACH, List.of(changedRoleA, roleB), 90);
         var store = new DecisionCalibrationStore(base.resolve("projects/project-a/roles/qualification"),
-                LockKey.workspace(base, "project-a"), () -> LockDoubles.holdingEverything());
+                LockKey.workspace(base, "project-a"), LockDoubles::holdingEverything);
         store.write(new DecisionCalibrationRecord(DecisionKind.APPROACH, oldDigest,
                 new Declaration(List.of("quorum-a", "quorum-b"), 90), List.of(roleA, roleB), CORPUS, 1,
                 BigDecimal.valueOf(50), BigDecimal.ZERO, new BigDecimal("70"),
@@ -134,9 +134,9 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a changed corpus revision invalidates the record")
     void staleCorpusInvalid() {
-        var record = record(digest, "corpus-r0", 1, "0", "70");
+        var entry = calibration(digest, "corpus-r0", 1, "0", "70");
 
-        var verdict = QuorumCalibrationValidity.check(record, digest, CORPUS, 5);
+        var verdict = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
 
         assertAll("A changed corpus revision invalidates the record",
                 () -> assertFalse(verdict.valid(), "the stale record is not valid"),
@@ -146,8 +146,8 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("no graded item invalidates the record while one graded item passes")
     void itemsGradedEdge() {
-        var none = record(digest, CORPUS, 0, "0", "70");
-        var one = record(digest, CORPUS, 1, "0", "70");
+        var none = calibration(digest, CORPUS, 0, "0", "70");
+        var one = calibration(digest, CORPUS, 1, "0", "70");
         var noneVerdict = QuorumCalibrationValidity.check(none, digest, CORPUS, 5);
         var oneVerdict = QuorumCalibrationValidity.check(one, digest, CORPUS, 5);
 
@@ -161,8 +161,8 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("the false automatic share compares at most with the calibration level read at each check")
     void falseAutomaticShareEdge() {
-        var atEdge = record(digest, CORPUS, 1, "5", "70");
-        var pastEdge = record(digest, CORPUS, 1, "5.01", "70");
+        var atEdge = calibration(digest, CORPUS, 1, "5", "70");
+        var pastEdge = calibration(digest, CORPUS, 1, "5.01", "70");
         var pastEdgeVerdict = QuorumCalibrationValidity.check(pastEdge, digest, CORPUS, 5);
 
         assertAll("The calibration level is an at-most bound",
@@ -180,9 +180,9 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("the agreement reaches the constant baseline by the qualification margin at and past its edge")
     void agreementEdge() {
-        var atEdge = record(digest, CORPUS, 1, "5", "85");
-        var pastEdge = record(digest, CORPUS, 1, "5", "85.01");
-        var below = record(digest, CORPUS, 1, "5", "84.99");
+        var atEdge = calibration(digest, CORPUS, 1, "5", "85");
+        var pastEdge = calibration(digest, CORPUS, 1, "5", "85.01");
+        var below = calibration(digest, CORPUS, 1, "5", "84.99");
         var pastVerdict = QuorumCalibrationValidity.check(pastEdge, digest, CORPUS, 5);
 
         assertAll("The agreement has an edge at the baseline plus margin",
@@ -198,9 +198,9 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a declaration that decides what the most frequent answer would is not calibrated")
     void mostFrequentAnswerNotCalibrated() {
-        var record = record(digest, CORPUS, 1, "0", "95");
+        var entry = calibration(digest, CORPUS, 1, "0", "95");
 
-        var verdict = QuorumCalibrationValidity.check(record, digest, CORPUS, 5);
+        var verdict = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
 
         assertAll("The most frequent answer is no calibrated declaration",
                 () -> assertFalse(verdict.valid(), "a uniform corpus does not calibrate the declaration"),
@@ -213,7 +213,9 @@ class QuorumCalibrationValidityTest {
     void calibrationLevelFromUnit() {
         var unit = unit(5);
         var lowered = unit(4);
-        var tooHigh = record(digest, CORPUS, 1, "0", "70");
+        var overBound = unit(11);
+        var withoutDeclaration = unitWithoutLevel();
+        var tooHigh = calibration(digest, CORPUS, 1, "0", "70");
 
         assertAll("The calibration level is read from the unit at every check",
                 () -> assertEquals(5, QuorumCalibrationValidity.maxFalseAutoPercent(unit),
@@ -221,10 +223,10 @@ class QuorumCalibrationValidityTest {
                 () -> assertEquals(4, QuorumCalibrationValidity.maxFalseAutoPercent(lowered),
                         "the changed unit's level is four"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> QuorumCalibrationValidity.maxFalseAutoPercent(unit(11)),
+                        () -> QuorumCalibrationValidity.maxFalseAutoPercent(overBound),
                         "a level above its bound is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> QuorumCalibrationValidity.maxFalseAutoPercent(unitWithoutLevel()),
+                        () -> QuorumCalibrationValidity.maxFalseAutoPercent(withoutDeclaration),
                         "a unit without the declaration is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> QuorumCalibrationValidity.check(tooHigh, digest, CORPUS, 11),
@@ -234,20 +236,20 @@ class QuorumCalibrationValidityTest {
     @Test
     @DisplayName("a level changed after the record was written applies without rewriting the record")
     void levelChangeAfterRecord() {
-        var record = record(digest, CORPUS, 1, "5", "70");
-        var calibrated = QuorumCalibrationValidity.check(record, digest, CORPUS, 5);
-        var demoted = QuorumCalibrationValidity.check(record, digest, CORPUS, 4);
+        var entry = calibration(digest, CORPUS, 1, "5", "70");
+        var calibrated = QuorumCalibrationValidity.check(entry, digest, CORPUS, 5);
+        var demoted = QuorumCalibrationValidity.check(entry, digest, CORPUS, 4);
 
         assertAll("A changed level applies to the existing record",
                 () -> assertTrue(calibrated.valid(), "the record is valid at the written level"),
                 () -> assertFalse(demoted.valid(), "the record is invalid at the lowered level"),
                 () -> assertEquals(Reason.FALSE_AUTO_ABOVE_LEVEL, demoted.reason(),
                         "the lowered level names the false automatic share"),
-                () -> assertEquals(0, new BigDecimal("5").compareTo(record.falseAutoShare()),
+                () -> assertEquals(0, new BigDecimal("5").compareTo(entry.falseAutoShare()),
                         "the record still carries its measurement"));
     }
 
-    private static DecisionCalibrationRecord record(String declarationDigest, String corpusRevision, int graded,
+    private static DecisionCalibrationRecord calibration(String declarationDigest, String corpusRevision, int graded,
             String falseShare, String baseline) {
         return new DecisionCalibrationRecord(DecisionKind.APPROACH, declarationDigest,
                 new Declaration(List.of("quorum-a", "quorum-b"), 90),

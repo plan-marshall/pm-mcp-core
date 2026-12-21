@@ -111,20 +111,20 @@ public interface DecisionCalibrationReader {
                     "The shipped decision calibration record '%s' cannot be read".formatted(resource), e);
         }
         var file = Path.of(SHIPPED_DIRECTORY, fileName);
-        DecisionCalibrationRecord record;
+        DecisionCalibrationRecord entry;
         try {
-            record = DecisionCalibrationRecordCodec.read(file, bytes);
+            entry = DecisionCalibrationRecordCodec.read(file, bytes);
         } catch (StoreRefusal refusal) {
             throw new IllegalStateException(
                     "The shipped decision calibration record '%s' is refused: %s".formatted(resource,
                             refusal.getMessage()),
                     refusal);
         }
-        if (!record.declarationDigest().equals(declarationDigest)) {
+        if (!entry.declarationDigest().equals(declarationDigest)) {
             throw new IllegalStateException(
                     "The shipped decision calibration record '%s' is refused: member 'declaration_digest' names %s"
-                            .formatted(resource, record.declarationDigest()));
+                            .formatted(resource, entry.declarationDigest()));
         }
-        return Optional.of(record);
+        return Optional.of(entry);
     }
 }

@@ -113,14 +113,14 @@ public class LiveCorrections {
         for (var log : logs.logs()) {
             Objects.requireNonNull(log, "log");
             var corrected = correctedDecisions(log.records());
-            for (var record : log.records()) {
-                if (record.event() == DecisionRecord.Event.DECIDED
-                        && AdjudicationUnit.DECIDED_STATE.equals(record.stateId())
-                        && DECISION_POINT.equals(record.decisionPoint())
-                        && AGREEMENT.equals(record.reason())
-                        && declarationDigest.equals(record.declarationDigest())
-                        && record.at().isAfter(gradedAt)) {
-                    candidates.add(new Candidate(record.at(), corrected.contains(record.decisionId())));
+            for (var line : log.records()) {
+                if (line.event() == DecisionRecord.Event.DECIDED
+                        && AdjudicationUnit.DECIDED_STATE.equals(line.stateId())
+                        && DECISION_POINT.equals(line.decisionPoint())
+                        && AGREEMENT.equals(line.reason())
+                        && declarationDigest.equals(line.declarationDigest())
+                        && line.at().isAfter(gradedAt)) {
+                    candidates.add(new Candidate(line.at(), corrected.contains(line.decisionId())));
                 }
             }
         }
@@ -131,7 +131,7 @@ public class LiveCorrections {
         var windowSize = window.size();
         var share = windowSize == 0 ? BigDecimal.ZERO
                 : ConstantBaseline.percent(correctedCount, windowSize);
-        var demoted = (long) correctedCount * 100L > (long) maxFalseAutoPercent * windowSize;
+        var demoted = correctedCount * 100L > (long) maxFalseAutoPercent * windowSize;
         var relation = demoted ? "above" : "at most";
         var reason = "%d of the last %d automatic decisions were corrected (%s%%), %s the level %d%%"
                 .formatted(correctedCount, windowSize, share.toPlainString(), relation, maxFalseAutoPercent);
@@ -141,10 +141,10 @@ public class LiveCorrections {
 
     private static HashSet<String> correctedDecisions(List<DecisionRecord> records) {
         var corrected = new HashSet<String>();
-        for (var record : records) {
-            if (record.event() == DecisionRecord.Event.CORRECTED
-                    && (record.cause() == Cause.REVERTED || record.cause() == Cause.ANSWERED_DIFFERENTLY)) {
-                corrected.add(record.decisionId());
+        for (var line : records) {
+            if (line.event() == DecisionRecord.Event.CORRECTED
+                    && (line.cause() == Cause.REVERTED || line.cause() == Cause.ANSWERED_DIFFERENTLY)) {
+                corrected.add(line.decisionId());
             }
         }
         return corrected;

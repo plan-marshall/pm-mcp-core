@@ -412,9 +412,7 @@ public class AdjudicationRecord {
                 decisionRecords.add(decisionRecord(request, plan, decisionId, decider, reason, decided, now));
                 for (var correction : corrections(plan, decisionId, decider, now)) {
                     // At most one correction per corrected decision and cause in one adjudication.
-                    if (seenCorrections.add(correction.decisionId() + "|" + correction.cause().wireName())) {
-                        corrections.add(correction);
-                    }
+                    addCorrection(corrections, seenCorrections, correction);
                 }
                 adjudicatedLines.add(QuestionRecord.builder().event(QuestionEvent.ADJUDICATED).questionId(id)
                         .revision(request.revision()).decisionId(decisionId).at(now).build());
@@ -441,6 +439,13 @@ public class AdjudicationRecord {
             return new Refused(e.getMessage() == null ? "the adjudication cannot be recorded" : e.getMessage());
         }
         return new Recorded(List.copyOf(allDecisions), List.copyOf(allQuestionLines));
+    }
+
+    private static void addCorrection(List<DecisionRecord> corrections, HashSet<String> seenCorrections,
+            DecisionRecord correction) {
+        if (seenCorrections.add(correction.decisionId() + "|" + correction.cause().wireName())) {
+            corrections.add(correction);
+        }
     }
 
     private static QuestionRecord answeredLine(ScopeTransaction transaction, Request request, QuestionPlan plan,

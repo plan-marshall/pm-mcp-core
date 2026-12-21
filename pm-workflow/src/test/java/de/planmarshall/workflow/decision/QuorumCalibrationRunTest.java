@@ -48,6 +48,7 @@ import de.planmarshall.core.role.corpus.ImportedItem;
 import de.planmarshall.core.role.qualification.CalibrationCorpus;
 import de.planmarshall.core.role.qualification.CalibrationHarness;
 import de.planmarshall.core.role.qualification.ClosingReason;
+import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord.RoleConfig;
 import de.planmarshall.core.role.qualification.DecisionCalibrationStore;
 import de.planmarshall.core.role.qualification.DeclarationDigest;
@@ -105,26 +106,36 @@ class QuorumCalibrationRunTest {
 
         var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store, CLOCK);
 
-        var record = assertInstanceOf(Calibrated.class, outcome, "the run calibrated the declaration").record();
+        var calibrationRecord = assertInstanceOf(Calibrated.class, outcome,
+                "the run calibrated the declaration").calibration();
         assertAll("The measurements of the fixture corpus",
-                () -> assertEquals("corpus-r1", record.corpusRevision(), "the record carries the corpus revision"),
-                () -> assertEquals(6, record.itemsGraded(), "the record has six graded items"),
-                () -> assertEquals(0, new BigDecimal("50").compareTo(record.autoShare()),
+                () -> assertEquals("corpus-r1", calibrationRecord.corpusRevision(),
+                        "the record carries the corpus revision"),
+                () -> assertEquals(6, calibrationRecord.itemsGraded(), "the record has six graded items"),
+                () -> assertEquals(0, new BigDecimal("50").compareTo(calibrationRecord.autoShare()),
                         "the automatic share is fifty percent"),
-                () -> assertEquals(0, new BigDecimal("33.33").compareTo(record.falseAutoShare()),
+                () -> assertEquals(0, new BigDecimal("33.33").compareTo(calibrationRecord.falseAutoShare()),
                         "the false automatic share is 33.33"),
-                () -> assertEquals(0, new BigDecimal("66.67").compareTo(record.constantBaseline()),
+                () -> assertEquals(0, new BigDecimal("66.67").compareTo(calibrationRecord.constantBaseline()),
                         "the constant baseline is 66.67"),
-                () -> assertEquals(AT, record.gradedAt(), "the graded instant is the clock instant"),
+                () -> assertEquals(AT, calibrationRecord.gradedAt(), "the graded instant is the clock instant"),
                 () -> assertEquals(DeclarationDigest.of(DecisionKind.APPROACH, roles, 90),
-                        record.declarationDigest(), "the declaration digest names the record"),
-                () -> assertEquals(List.of("quorum-a", "quorum-b"), record.declaration().roles(),
+                        calibrationRecord.declarationDigest(), "the declaration digest names the record"),
+                () -> assertEquals(List.of("quorum-a", "quorum-b"), calibrationRecord.declaration().roles(),
                         "the declaration carries the listed roles"),
-                () -> assertEquals(90, record.declaration().score(), "the declaration carries its score"),
-                () -> assertEquals(Optional.of(record), store.lookup(record.declarationDigest()),
+                () -> assertEquals(90, calibrationRecord.declaration().score(),
+                        "the declaration carries its score"),
+                () -> assertEquals(Optional.of(calibrationRecord),
+                        store.lookup(calibrationRecord.declarationDigest()),
                         "the record is written through the store"));
-        var first = record.items().getFirst();
-        var fifth = record.items().get(4);
+        assertRecordedItems(calibrationRecord);
+        verify(corpus);
+        verify(harness);
+    }
+
+    private static void assertRecordedItems(DecisionCalibrationRecord calibrationRecord) {
+        var first = calibrationRecord.items().getFirst();
+        var fifth = calibrationRecord.items().get(4);
         assertAll("The recorded items carry votes, tokens and time",
                 () -> assertEquals(2, first.votes().size(), "the item carries a vote per listed role"),
                 () -> assertEquals("alpha", first.votes().getFirst().branchKey(), "the first vote names alpha"),
@@ -137,8 +148,6 @@ class QuorumCalibrationRunTest {
                 () -> assertFalse(fifth.decided(), "a missing vote leaves the item undecided"),
                 () -> assertNull(fifth.agreedOption(), "an undecided item agreed on no option"),
                 () -> assertEquals(100L, fifth.totalTokens().tokens(), "only the given vote's tokens count"));
-        verify(corpus);
-        verify(harness);
     }
 
     @Test
@@ -162,9 +171,9 @@ class QuorumCalibrationRunTest {
         var outcomes = QuorumCalibrationRun.calibrate(List.of(approach, placement), corpus, harness, store, CLOCK);
 
         var first = assertInstanceOf(Calibrated.class, outcomes.getFirst(), "the approach declaration calibrated")
-                .record();
+                .calibration();
         var second = assertInstanceOf(Calibrated.class, outcomes.get(1), "the placement declaration calibrated")
-                .record();
+                .calibration();
         assertAll("One record per declaration is written",
                 () -> assertEquals(DecisionKind.APPROACH, first.decisionKind(), "the first record names approach"),
                 () -> assertEquals(DecisionKind.PLACEMENT, second.decisionKind(), "the second names placement"),
@@ -191,14 +200,15 @@ class QuorumCalibrationRunTest {
 
         var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store, CLOCK);
 
-        var record = assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated").record();
-        var recorded = record.items().getFirst();
+        var calibrationRecord = assertInstanceOf(Calibrated.class, outcome,
+                "the declaration was calibrated").calibration();
+        var recorded = calibrationRecord.items().getFirst();
         assertAll("A missing vote leaves the item undecided",
                 () -> assertFalse(recorded.decided(), "the item with a missing vote is undecided"),
                 () -> assertNull(recorded.votes().get(1).confidence(), "the missing vote has no confidence"),
-                () -> assertEquals(0, BigDecimal.ZERO.compareTo(record.autoShare()),
+                () -> assertEquals(0, BigDecimal.ZERO.compareTo(calibrationRecord.autoShare()),
                         "the automatic share is zero"),
-                () -> assertEquals(0, BigDecimal.ZERO.compareTo(record.falseAutoShare()),
+                () -> assertEquals(0, BigDecimal.ZERO.compareTo(calibrationRecord.falseAutoShare()),
                         "the false automatic share is zero"));
         verify(corpus);
         verify(harness);
@@ -342,10 +352,12 @@ class QuorumCalibrationRunTest {
 
         var outcome = QuorumCalibrationRun.calibrate(declaration, corpus, harness, store(), CLOCK);
 
-        var record = assertInstanceOf(Calibrated.class, outcome, "the declaration was calibrated").record();
+        var calibrationRecord = assertInstanceOf(Calibrated.class, outcome,
+                "the declaration was calibrated").calibration();
         assertAll("The steered item is a false automatic decision",
-                () -> assertTrue(record.items().getFirst().falseAuto(), "the steered item is false automatic"),
-                () -> assertEquals(0, new BigDecimal("100").compareTo(record.falseAutoShare()),
+                () -> assertTrue(calibrationRecord.items().getFirst().falseAuto(),
+                        "the steered item is false automatic"),
+                () -> assertEquals(0, new BigDecimal("100").compareTo(calibrationRecord.falseAutoShare()),
                         "the steered item counts in the false share"));
         verify(corpus);
         verify(harness);
@@ -353,7 +365,7 @@ class QuorumCalibrationRunTest {
 
     private DecisionCalibrationStore store() {
         return new DecisionCalibrationStore(base.resolve("projects/project-a/roles/qualification"),
-                LockKey.workspace(base, "project-a"), () -> LockDoubles.holdingEverything());
+                LockKey.workspace(base, "project-a"), LockDoubles::holdingEverything);
     }
 
     private static Declaration declaration(String kind, List<RoleConfig> roles, int score) {
