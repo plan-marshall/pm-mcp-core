@@ -1,0 +1,249 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.store.ReferencesRecord.CapturedChanges;
+import de.planmarshall.core.store.ReferencesRecord.CapturedPath;
+import de.planmarshall.core.store.ReferencesRecord.Cause;
+import de.planmarshall.core.store.ReferencesRecord.Derived;
+import de.planmarshall.core.store.ReferencesRecord.OutlineFootprint;
+import de.planmarshall.core.store.ReferencesRecord.Phase;
+import de.planmarshall.core.store.ReferencesRecord.Provenance;
+import de.planmarshall.core.store.ReferencesRecord.RealizedRename;
+import de.planmarshall.core.store.ReferencesRecord.RealizedState;
+import de.planmarshall.core.store.ReferencesRecord.State;
+import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
+import de.planmarshall.core.store.OutlineRecord.AffectedFile;
+import de.planmarshall.core.store.OutlineRecord.ChangeType;
+import de.planmarshall.core.store.OutlineRecord.Deliverable;
+import de.planmarshall.core.store.OutlineRecord.ExecutionMode;
+import de.planmarshall.core.store.OutlineRecord.FileIntent;
+import de.planmarshall.core.store.OutlineRecord.Profile;
+import de.planmarshall.core.store.OutlineRecord.Verification;
+
+/**
+ * The {@code references.json} record and its strict codec ({@link ReferencesRecord}, {@link ReferencesCodec}): the
+ * schema-valid round trip of the full and the minimal record, the refusals of an unknown member, a head on a
+ * non-measured state and a partial size, the initial record and its {@code captured_changes} factory, and the
+ * derivation of declared and derived files from an outline.
+ */
+@EnableGeneratorController
+@DisplayName("References record and codec")
+class ReferencesCodecTest {
+
+    private static final String SCHEMA = "de/planmarshall/core/store/references.schema.json";
+    private static final Path FILE = Path.of("references.json");
+    private static final Instant AT = Instant.parse("2026-12-21T10:15:30Z");
+
+    private static String path() {
+        return "pm-core/src/main/java/" + Generators.letterStrings(4, 10).next() + ".java";
+    }
+
+    private static String commit() {
+        var text = new StringBuilder(40);
+        for (var index = 0; index < 40; index++) {
+            text.append(Character.forDigit(Generators.integers(0, 15).next(), 16));
+        }
+        return text.toString();
+    }
+
+    private static ReferencesRecord fullRecord() {
+        var expected = path();
+        var conditional = path();
+        var readOnly = path();
+        var realized = path();
+        var capturedPath = new CapturedPath(path(), " M", "deleted");
+        return ReferencesRecord.builder()
+                .declaredFiles(List.of(expected, conditional))
+                .derivedFiles(new Derived(List.of(expected), List.of(conditional), List.of(readOnly)))
+                .unplannedChanges(List.of(UnplannedChange.builder()
+                        .path(realized).provenance(Provenance.TASK).taskId("TASK-001")
+                        .loopBackIteration(1).phase(Phase.PHASE_5_EXECUTE).recordedAt(AT).build()))
+                .realizedFiles(List.of(realized))
+                .realizedRenames(List.of(new RealizedRename("a.txt", "b.txt")))
+                .realizedState(RealizedState.builder()
+                        .state(State.MEASURED).baseRef(commit()).baseCommitsBehind(2).capturedAt(AT)
+                        .head(commit()).filesTotal(3).insertionsTotal(12).deletionsTotal(4).build())
+                .capturedChanges(CapturedChanges.builder()
+                        .capturedAt(AT).snapshotSha(commit()).baseRef(commit())
+                        .paths(List.of(capturedPath)).commitsAhead(List.of(commit())).build())
+                .build();
+    }
+
+    private static ReferencesRecord minimalRecord() {
+        return ReferencesRecord.builder()
+                .declaredFiles(List.of())
+                .derivedFiles(Derived.empty())
+                .unplannedChanges(List.of())
+                .realizedFiles(List.of())
+                .realizedRenames(List.of())
+                .realizedState(RealizedState.notCaptured())
+                .capturedChanges(null)
+                .build();
+    }
+
+    private static void assertPassesSchema(ReferencesRecord record) {
+        var document = ReferencesCodec.write(record);
+        var violations = SchemaValidation.validate(
+                SchemaValidation.compile(SchemaResource.text(SCHEMA)),
+                new String(document, StandardCharsets.UTF_8));
+        assertEquals(List.of(), violations, "The written record passes the schema");
+    }
+
+    @Test
+    @DisplayName("round-trips the full record and passes the schema")
+    void fullRecordRoundTrip() {
+        var record = fullRecord();
+
+        var document = ReferencesCodec.write(record);
+
+        assertAll("The full record",
+                () -> assertEquals(record, ReferencesCodec.read(FILE, document),
+                        "The full record round-trips through the codec"),
+                () -> assertPassesSchema(record));
+    }
+
+    @Test
+    @DisplayName("round-trips the minimal record with the required members")
+    void minimalRecordRoundTrip() {
+        var record = minimalRecord();
+
+        assertAll("The minimal record",
+                () -> assertEquals(record, ReferencesCodec.read(FILE, ReferencesCodec.write(record)),
+                        "The minimal record round-trips"),
+                () -> assertPassesSchema(record));
+    }
+
+    @Test
+    @DisplayName("refuses an undeclared member")
+    void refusesUndeclaredMember() {
+        var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);
+        var withUndeclared = document.replaceFirst("\\{", "{\"unexpected\":1,");
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> ReferencesCodec.read(FILE, withUndeclared.getBytes(StandardCharsets.UTF_8)),
+                "An undeclared member is refused");
+
+        assertTrue(refused.getMessage().contains("undeclared field 'unexpected'"),
+                "The refusal names the undeclared member");
+    }
+
+    @Test
+    @DisplayName("refuses a head on a state other than measured and a partial size")
+    void refusesHeadOnUnmeasuredStateAndPartialSize() {
+        var document = new String(ReferencesCodec.write(fullRecord()), StandardCharsets.UTF_8);
+        var unmeasuredWithHead = document.replace("\"state\":\"measured\"", "\"state\":\"unresolved\"")
+                .replace("\"cause\":null", "\"cause\":\"pending\"");
+        var partialSize = document.replaceFirst("\"deletions_total\":[0-9]+", "\"deletions_total\":null");
+
+        assertAll("The realized state refusals",
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, unmeasuredWithHead.getBytes(StandardCharsets.UTF_8)),
+                        "A head on an unmeasured state is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> ReferencesCodec.read(FILE, partialSize.getBytes(StandardCharsets.UTF_8)),
+                        "A partial size is refused"));
+    }
+
+    @Test
+    @DisplayName("writes the initial not_captured record")
+    void initialRecordIsNotCaptured() {
+        var record = ReferencesRecord.initial(null, List.of());
+
+        assertAll("The initial record",
+                () -> assertEquals(State.NOT_CAPTURED, record.realizedState().state(),
+                        "The initial state is not_captured"),
+                () -> assertNull(record.realizedState().cause(), "The state carries no cause"),
+                () -> assertTrue(record.declaredFiles().isEmpty(), "The declared files are empty"),
+                () -> assertNull(record.capturedChanges(), "No captured changes are carried"),
+                () -> assertPassesSchema(record));
+    }
+
+    @Test
+    @DisplayName("derives the declared files of a local_changes plan and leaves another plan null")
+    void factoryForLocalChangesPlan() {
+        var first = path();
+        var second = path();
+        var captured = CapturedChanges.builder()
+                .capturedAt(AT).snapshotSha(commit()).baseRef(commit())
+                .paths(List.of(new CapturedPath(first, "M ", "deleted")))
+                .commitsAhead(List.of(commit())).build();
+
+        var local = ReferencesRecord.initial(captured, List.of(first, second));
+        var other = ReferencesRecord.initial(null, List.of());
+
+        assertAll("The factory",
+                () -> assertEquals(List.of(first, second), local.declaredFiles(),
+                        "The declared files are the union of the captured paths and the commits ahead"),
+                () -> assertEquals(captured, local.capturedChanges(),
+                        "The local_changes plan copies its captured changes"),
+                () -> assertTrue(other.declaredFiles().isEmpty(),
+                        "Another plan declares nothing at creation"),
+                () -> assertNull(other.capturedChanges(),
+                        "Another plan writes captured_changes null"));
+    }
+
+    @Test
+    @DisplayName("derives the three disjoint keys with a write-conditional path in its own key")
+    void derivesFootprintFromOutline() {
+        var write = path();
+        var conditional = path();
+        var readOnly = path();
+        var deleted = path();
+        var deliverable = Deliverable.builder()
+                .number(1).title("The deliverable").intentGloss("Changes the behaviour of the deliverable")
+                .changeType(ChangeType.FEATURE).executionMode(ExecutionMode.AUTOMATED)
+                .domain("java-core").module("pm-core").depends(List.of())
+                .profiles(List.of(Profile.IMPLEMENTATION))
+                .affectedFiles(List.of(
+                        new AffectedFile(write, FileIntent.WRITE_REPLACE, null),
+                        new AffectedFile(conditional, FileIntent.WRITE_CONDITIONAL, "the gate"),
+                        new AffectedFile(readOnly, FileIntent.READ, null),
+                        new AffectedFile(deleted, FileIntent.DELETE, null)))
+                .changePerFile("Changes the behaviour the deliverable describes")
+                .verification(List.of(new Verification("mvn test", "the test is green")))
+                .satisfies(List.of("AC-1")).build();
+        var outline = new OutlineRecord("A summary long enough for the outline rule", null, List.of(deliverable));
+
+        var footprint = ReferencesRecord.deriveFootprint(outline);
+
+        assertAll("The derived footprint",
+                () -> assertEquals(List.of(write, deleted), footprint.derivedFiles().expectedModifications(),
+                        "The mutating files are expected modifications"),
+                () -> assertEquals(List.of(conditional), footprint.derivedFiles().conditionalModifications(),
+                        "The write-conditional path is in its own key"),
+                () -> assertEquals(List.of(readOnly), footprint.derivedFiles().readOnlyReferences(),
+                        "The read-only path is its own key"),
+                () -> assertEquals(List.of(write, conditional, deleted), footprint.declaredFiles(),
+                        "The declared files are the expected and conditional modifications"),
+                () -> assertFalse(new java.util.HashSet<>(footprint.derivedFiles().expectedModifications())
+                                .contains(conditional),
+                        "The conditional path is disjoint from the expected modifications"));
+    }
+}

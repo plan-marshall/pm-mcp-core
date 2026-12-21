@@ -61,7 +61,8 @@ class UnreadSchemaFilesTest {
             "de/planmarshall/core/store/build-timings.schema.json",
             "de/planmarshall/core/store/failure-envelope.schema.json",
             "de/planmarshall/core/store/git-metadata-baseline.schema.json",
-            "de/planmarshall/core/store/plan-overrides.schema.json");
+            "de/planmarshall/core/store/plan-overrides.schema.json",
+            "de/planmarshall/core/store/references.schema.json");
 
     /** A schema file the #404 follow-up owns a reader for; not this plan's case. */
     private static final Set<String> OWNED_ELSEWHERE = Set.of(QUALIFICATION + "/judge-score-v1.schema.json");
@@ -74,8 +75,7 @@ class UnreadSchemaFilesTest {
             "de/planmarshall/core/store/fact-module-discovery.schema.json",
             "de/planmarshall/core/store/gap-record.schema.json",
             "de/planmarshall/core/store/owed-item.schema.json",
-            "de/planmarshall/core/store/policy-counter.schema.json",
-            "de/planmarshall/core/store/references.schema.json");
+            "de/planmarshall/core/store/policy-counter.schema.json");
 
     static Stream<String> codecLessFiles() {
         return CODECLESS.stream();
