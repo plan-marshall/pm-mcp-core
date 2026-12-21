@@ -51,6 +51,21 @@ public final class KitVocabulary {
     private static final String DOCS = "docs";
     private static final String SVELTE = "svelte";
     private static final String CSS = "css";
+    private static final String QUARKUS = "quarkus";
+    private static final String JUNIT = "junit";
+    private static final String LOMBOK = "lombok";
+    private static final String JAVA_CUI = "java-cui";
+    private static final String SVELTEKIT = "sveltekit";
+    private static final String REACT = "react";
+    private static final String JEST = "jest";
+    private static final String JAVASCRIPT_CUI = "javascript-cui";
+    private static final String CUI = "cui";
+    private static final String PYTEST = "pytest";
+    private static final String ASCIIDOC = "asciidoc";
+    private static final String MARKDOWN = "markdown";
+    private static final String PLANTUML = "plantuml";
+    private static final String REQUIREMENTS = "requirements";
+    private static final String OCI = "oci";
     private static final String OPERATOR_SOURCE = "operator technology";
 
     private static final Set<String> SEED_CONCERNS = Set.of("ui", "api", "data", "integration", "infrastructure");
@@ -431,22 +446,22 @@ public final class KitVocabulary {
         for (var ecosystem : KitDeclaration.ECOSYSTEMS.stream().sorted().toList()) {
             declarations.add(KitDeclaration.builder().ecosystem(ecosystem).skills(Map.of()).build());
         }
-        declarations.add(seedTechnology(JAVA, "quarkus", JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, "junit", JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, "lombok", JAVA, Set.of()));
-        declarations.add(seedTechnology(JAVA, "java-cui", JAVA, Set.of()));
+        declarations.add(seedTechnology(JAVA, QUARKUS, JAVA, Set.of()));
+        declarations.add(seedTechnology(JAVA, JUNIT, JAVA, Set.of()));
+        declarations.add(seedTechnology(JAVA, LOMBOK, JAVA, Set.of()));
+        declarations.add(seedTechnology(JAVA, JAVA_CUI, JAVA, Set.of()));
         declarations.add(seedTechnology(JAVASCRIPT, SVELTE, JAVASCRIPT, Set.of("ui")));
-        declarations.add(seedTechnology(JAVASCRIPT, "sveltekit", SVELTE, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, "react", JAVASCRIPT, Set.of()));
-        declarations.add(seedTechnology(JAVASCRIPT, "jest", JAVASCRIPT, Set.of()));
+        declarations.add(seedTechnology(JAVASCRIPT, SVELTEKIT, SVELTE, Set.of()));
+        declarations.add(seedTechnology(JAVASCRIPT, REACT, JAVASCRIPT, Set.of()));
+        declarations.add(seedTechnology(JAVASCRIPT, JEST, JAVASCRIPT, Set.of()));
         declarations.add(seedTechnology(JAVASCRIPT, CSS, JAVASCRIPT, Set.of("ui")));
-        declarations.add(seedTechnology(JAVASCRIPT, "javascript-cui", JAVASCRIPT, Set.of()));
-        declarations.add(seedTechnology(PYTHON, "pytest", PYTHON, Set.of()));
-        declarations.add(seedTechnology(DOCS, "asciidoc", DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, "markdown", DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, "plantuml", DOCS, Set.of()));
-        declarations.add(seedTechnology(DOCS, "requirements", DOCS, Set.of()));
-        declarations.add(seedTechnology(GENERAL, "oci", GENERAL, Set.of("infrastructure")));
+        declarations.add(seedTechnology(JAVASCRIPT, JAVASCRIPT_CUI, JAVASCRIPT, Set.of()));
+        declarations.add(seedTechnology(PYTHON, PYTEST, PYTHON, Set.of()));
+        declarations.add(seedTechnology(DOCS, ASCIIDOC, DOCS, Set.of()));
+        declarations.add(seedTechnology(DOCS, MARKDOWN, DOCS, Set.of()));
+        declarations.add(seedTechnology(DOCS, PLANTUML, DOCS, Set.of()));
+        declarations.add(seedTechnology(DOCS, REQUIREMENTS, DOCS, Set.of()));
+        declarations.add(seedTechnology(GENERAL, OCI, GENERAL, Set.of("infrastructure")));
         return List.copyOf(declarations);
     }
 
@@ -457,23 +472,22 @@ public final class KitVocabulary {
 
     private static Map<String, ApplicabilityRule> seedRules() {
         var rules = new LinkedHashMap<String, ApplicabilityRule>();
-        rules.put("quarkus", seedRule("quarkus", WhenPredicate.builder().dependencyContains("quarkus").build()));
-        rules.put("junit", seedRule("junit", WhenPredicate.builder().dependencyContains("junit").build()));
-        rules.put("lombok", seedRule("lombok", WhenPredicate.builder().dependencyContains("lombok").build()));
-        rules.put("java-cui", seedRule("java-cui", WhenPredicate.builder().dependencyContains("cui").build()));
+        rules.put(QUARKUS, seedRule(QUARKUS, WhenPredicate.builder().dependencyContains(QUARKUS).build()));
+        rules.put(JUNIT, seedRule(JUNIT, WhenPredicate.builder().dependencyContains(JUNIT).build()));
+        rules.put(LOMBOK, seedRule(LOMBOK, WhenPredicate.builder().dependencyContains(LOMBOK).build()));
+        rules.put(JAVA_CUI, seedRule(JAVA_CUI, WhenPredicate.builder().dependencyContains(CUI).build()));
         rules.put(SVELTE, seedRule(SVELTE, WhenPredicate.builder().dependencyContains(SVELTE).build()));
-        rules.put("sveltekit",
-                seedRule("sveltekit", WhenPredicate.builder().dependencyContains("sveltekit").build()));
-        rules.put("react", seedRule("react", WhenPredicate.builder().dependencyContains("react").build()));
-        rules.put("jest", seedRule("jest", WhenPredicate.builder().dependencyContains("jest").build()));
+        rules.put(SVELTEKIT, seedRule(SVELTEKIT, WhenPredicate.builder().dependencyContains(SVELTEKIT).build()));
+        rules.put(REACT, seedRule(REACT, WhenPredicate.builder().dependencyContains(REACT).build()));
+        rules.put(JEST, seedRule(JEST, WhenPredicate.builder().dependencyContains(JEST).build()));
         rules.put(CSS, seedRule(CSS, WhenPredicate.builder().dependencyContains(CSS).build()));
-        rules.put("javascript-cui",
-                seedRule("javascript-cui", WhenPredicate.builder().dependencyContains("cui").build()));
-        rules.put("pytest", seedRule("pytest", WhenPredicate.builder().dependencyContains("pytest").build()));
-        for (var docs : List.of("asciidoc", "markdown", "plantuml", "requirements")) {
+        rules.put(JAVASCRIPT_CUI,
+                seedRule(JAVASCRIPT_CUI, WhenPredicate.builder().dependencyContains(CUI).build()));
+        rules.put(PYTEST, seedRule(PYTEST, WhenPredicate.builder().dependencyContains(PYTEST).build()));
+        for (var docs : List.of(ASCIIDOC, MARKDOWN, PLANTUML, REQUIREMENTS)) {
             rules.put(docs, seedRule(docs, WhenPredicate.builder().buildSystem("documentation").build()));
         }
-        rules.put("oci", seedRule("oci", WhenPredicate.builder().fileExists("Dockerfile").build()));
+        rules.put(OCI, seedRule(OCI, WhenPredicate.builder().fileExists("Dockerfile").build()));
         return rules;
     }
 
@@ -487,9 +501,9 @@ public final class KitVocabulary {
         var globs = new LinkedHashMap<String, List<String>>();
         globs.put(SVELTE, List.of("*.svelte"));
         globs.put(CSS, List.of("*.css"));
-        globs.put("asciidoc", List.of("*.adoc"));
-        globs.put("markdown", List.of("*.md"));
-        globs.put("plantuml", List.of("*.puml", "*.plantuml"));
+        globs.put(ASCIIDOC, List.of("*.adoc"));
+        globs.put(MARKDOWN, List.of("*.md"));
+        globs.put(PLANTUML, List.of("*.puml", "*.plantuml"));
         return globs;
     }
 }
