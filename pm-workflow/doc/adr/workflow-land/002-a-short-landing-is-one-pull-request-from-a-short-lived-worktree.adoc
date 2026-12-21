@@ -23,7 +23,9 @@ on the base branch, and `landing.pull-request` pushes a branch and opens one pul
 already shows open. `ShortLandingWait` stamps the end through `LandingOutcome` from the observed pull-request state
 only, shows a failure as the hold `landing_failed` with `retry` for every kind and `give_up` for `removal` and `setup`
 only, and blocks a retry of the failed head until the head changes. `ShortLandingStates` implements the
-`InFlightLandingStatePort` from prepare until the landing is terminal. This plan declares no pull-request or merge port
+`InFlightLandingStatePort` from prepare until the landing is terminal; its production source, the workspace-scope
+short-landing instances, is owed outside to `plan-marshall-mcp`, so the framework-free holder is the view the
+assembly binds until then. This plan declares no pull-request or merge port
 of its own.
 
 == Alternatives Considered

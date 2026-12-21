@@ -9,8 +9,6 @@
  */
 package de.planmarshall.core.spi;
 
-import java.util.Objects;
-
 /**
  * The capture-ref git port of {@code start.create-scope}: writes {@code refs/pm-mcp/captures/<plan_id>} at the
  * recorded {@code captured_changes.snapshot_sha} and reads whether the ref is present. The assembly wires the adapter

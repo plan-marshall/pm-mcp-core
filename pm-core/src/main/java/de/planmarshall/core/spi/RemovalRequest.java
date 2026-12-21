@@ -11,6 +11,7 @@ package de.planmarshall.core.spi;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 
 /**
  * The removal request a short landing of kind {@code removal} carries (State Catalogue § Short Landings): the
@@ -27,7 +28,7 @@ public record RemovalRequest(List<String> paths) {
      * @throws IllegalArgumentException if a path is blank, absolute, carries a {@code ..} segment or a backslash
      */
     public RemovalRequest {
-        var sorted = new java.util.TreeSet<String>();
+        var sorted = new TreeSet<String>();
         for (var path : Objects.requireNonNull(paths, "paths")) {
             Objects.requireNonNull(path, "path");
             if (path.isBlank() || path.startsWith("/") || path.contains("\\") || hasParentSegment(path)) {

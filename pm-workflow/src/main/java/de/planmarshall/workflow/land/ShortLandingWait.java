@@ -157,8 +157,12 @@ public class ShortLandingWait {
     }
 
     /** {@code give_up} is not offered for the kind; the landing keeps its hold. */
-    @Builder
     public record GiveUpRefused(String reason) implements Result {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public GiveUpRefused {
+            Objects.requireNonNull(reason, "reason");
+        }
     }
 
     /** The retry decision of a failed landing. */
@@ -234,7 +238,7 @@ public class ShortLandingWait {
      * Applies {@code give_up}: offered for {@code removal} and {@code setup} only, refused for {@code unit}.
      *
      * @param kind the kind
-     * @return the given-up result, or a failed hold refusal for a {@code unit} landing
+     * @return the given-up result, or a {@link GiveUpRefused} for a {@code unit} landing
      */
     public static Result giveUp(ShortLandingKind kind) {
         Objects.requireNonNull(kind, "kind");

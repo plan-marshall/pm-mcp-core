@@ -19,10 +19,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * The stamped outcome of a landing (Model Work § Epic Landing; State Catalogue § {@code epic.landing}): a
  * landing is stamped {@code landed} only from the provider's observed pull-request state ({@code merged}, with the
- * merge commit on the base branch), never from a merge command's return value or exit code. The four observed
- * outcomes map to the exits of {@code epic.landing}: {@code merged} to {@code succeeded}, and {@code ejected},
- * {@code closed} and {@code timed_out} to {@code failed}. {@code timed_out} is a no-verdict outcome of the
- * stall-bounded queue wait; it is not a landing verdict and never lands.
+ * merge commit on the base branch), never from a merge command's return value or exit code. The observed outcomes
+ * {@code merged}, {@code ejected}, {@code closed}, {@code cancelled} and {@code timed_out} map to the exits of
+ * {@code epic.landing}: {@code merged} to {@code succeeded}, and {@code ejected}, {@code closed}, {@code cancelled}
+ * and {@code timed_out} to {@code failed}; {@code open} has no exit yet and {@code merged} without its merge commit
+ * is refused. {@code timed_out} is a
+ * no-verdict outcome of the stall-bounded queue wait; it is not a landing verdict and never lands.
  * <p>
  * Short landings of {@code PLAN-CL-82} share this type, so the epic's landing and a short landing are stamped by one
  * rule.
@@ -63,7 +65,7 @@ public class LandingOutcome {
     public enum Exit {
         /** The landing landed: the observed {@code merged} outcome with its merge commit. */
         SUCCEEDED("succeeded"),
-        /** The landing failed: {@code ejected}, {@code closed} or {@code timed_out}. */
+        /** The landing failed: {@code ejected}, {@code closed}, {@code cancelled} or {@code timed_out}. */
         FAILED("failed");
 
         private final String wireName;

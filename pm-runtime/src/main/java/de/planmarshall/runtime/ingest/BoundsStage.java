@@ -61,8 +61,8 @@ public final class BoundsStage {
      * @param bound          which bound clamped it ({@code max_length}, {@code max_lines}, {@code max_line_length}
      *                       or {@code max_items})
      * @param boundValue     the bound's value
-     * @param originalLength the original length, in code points
-     * @param clampedLength  the clamped length, in code points
+     * @param originalLength the original length: code points for a text bound, item count for {@code max_items}
+     * @param clampedLength  the clamped length: code points for a text bound, item count for {@code max_items}
      * @since 0.1
      */
     @Builder
