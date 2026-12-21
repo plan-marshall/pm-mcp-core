@@ -1,0 +1,69 @@
+= ADR core-config/016: An Absent Kit Is Not an Empty Kit
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+Store Schemas § Operator Local Configuration names the project's `kit`, its whitelist of the kit: the ids of the
+registry items the project switched on, per server the tools it allows, and per shipped item switched off or replaced
+its replacement. "Absent means the default of the onboarding's proposal: the shipped items whose labels match the
+project's detected ecosystems and technologies, never an item from outside the release." A present `kit` with an empty
+item list is the operator's choice of nothing; the two states differ and a caller that reads one as the other
+either ignores the operator's choice or invents a default.
+
+The closed schema of the local configuration had no `kit` member and `ConfigFileReader` returned raw `JsonNode` values
+by effective key; no typed value carried the whitelist.
+
+== Decision
+
+* `local-config.schema.json` gains the optional member `kit` in place under `format_version: 1` (R13): an object closed
+  by `additionalProperties: false` with `items` (unique kit item ids, `^[a-z][a-z0-9-]{1,47}$`), `tools` (a map per
+  server item id to unique tool names, `^[A-Za-z][A-Za-z0-9_.-]{0,63}$`), `switched_off` (unique shipped item ids) and
+  `replacements` (a map from shipped item id to its replacement item id). Each member is optional; the schema states no
+  compiled default. `EffectiveConfigKeys` registers the member and its subkeys, so an unknown member still refuses and
+  the parity test keeps the table equal to the schema. `kit` is not a machine fact and not a member of
+  `machine-config.json`'s `project_defaults` (Store Schemas § Machine Facts Without a Project Value; the `kit` key is a
+  top-level local-configuration key, not a `$defs/settings` key): the machine configuration is left unchanged by this
+  decision.
+* `ProjectKit` is the typed value: `items`, `tools`, `switchedOff` and `replacements`, all immutable. `ProjectKit.from`
+  validates the closed shape and the cross-member rules: an item id or tool name outside its grammar, a duplicate id, a
+  server tools entry for an item the project did not switch on, a replacement outside the item-id grammar, a
+  replacement naming an item not switched on, and an item both switched off and replaced each raise
+  `IllegalArgumentException` naming the rule. JSON Schema 2020-12 cannot express the cross-member membership rules;
+  `ProjectKit` is their home, as it is the closed shape's typed reader.
+* `ConfigFileReader.projectKit(Reading)` reads a valid local-configuration reading into `Optional<ProjectKit>`: empty
+  only when the file records no `kit` (the default of the onboarding's proposal applies), a present `ProjectKit` with an
+  empty `items` set when the operator chose nothing. The reader's `admits` for `local-config.kit` delegates to the typed
+  reader, so a fixture that breaks a cross-member rule makes the configuration file invalid and contributes no value.
+* The write of `kit` (`pm-operator kit allow|deny` and the onboarding form) is not built here; the schema and the
+  reader are.
+
+== Alternatives Considered
+
+* *Read an absent `kit` as an empty whitelist*: not taken. It would treat the onboarding proposal's default as the
+  operator's choice of no item, which loses the difference between the two states the specification fixes.
+* *Make `kit` required*: not taken. A file written before the member existed and a project that never chose a kit both
+  carry no `kit`, and both mean the proposal's default.
+* *Express the membership rules in JSON Schema with cross-references*: not possible in draft 2020-12 without a
+  non-standard extension; the typed reader refuses them instead, and the schema refuses the grammar, uniqueness and
+  closedness.
+
+== Consequences
+
+* `ProjectKitTest` covers the typed read, the absent `Optional.empty()` against the present empty whitelist, a valid
+  document against the schema, and a refusing fixture for each schema and cross-member rule under
+  `pm-core/src/test/resources/de/planmarshall/core/config/kit/`.
+* `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR.
+* `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist function
+  of PLAN-KIT-05 deliverable 3 stays out of this node because its detection input has no typed source at the head.
+
+== Source
+
+The pull request of PLAN-KIT-05 (`.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-05-kit-selection-data.md`);
+Store Schemas § Operator Local Configuration, § Machine Facts Without a Project Value; Kits Specification § The Levels.

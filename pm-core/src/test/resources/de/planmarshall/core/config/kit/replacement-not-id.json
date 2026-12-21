@@ -1,0 +1,10 @@
+{
+  "format_version": 1,
+  "revision": 0,
+  "kit": {
+    "items": ["item-a"],
+    "replacements": {
+      "shipped-x": "NO_ITEM"
+    }
+  }
+}
