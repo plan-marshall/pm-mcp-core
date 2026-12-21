@@ -55,7 +55,7 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A file that breaks this shape is refused as a value, never by an exception, and so is a rule that would add an
  * element ({@code then.add}), raise a budget (a binding of a budget parameter of the remediation schema,
- * {@code retry_budget}, {@code fix_budget} or {@code waiver_wait_seconds}, read from its one definition
+ * {@code retry_budget} or {@code fix_budget}, read from its one definition
  * {@link CompiledInvariants#remediationBudgetParameters()}) or name a gate (a {@code gate} element or member); each of these three is refused by its
  * own {@link Refusal}, so the compiled invariants and the operator's waivers stay the only authority over gates and
  * over every budget a rule may not lower to zero. The one admitted budget binding is the literal zero: it cannot raise a
