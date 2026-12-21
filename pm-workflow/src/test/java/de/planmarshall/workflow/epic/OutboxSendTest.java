@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -54,7 +55,6 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.OutboxSend.Refused;
 import de.planmarshall.workflow.epic.OutboxSend.Sent;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The plan-scope outbox link: a message into the inbox of the epic the plan's {@code origin.epic_id} names, offered only

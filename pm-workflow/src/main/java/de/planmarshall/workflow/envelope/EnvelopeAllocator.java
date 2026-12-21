@@ -23,11 +23,13 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.workflow.envelope.EnvelopePacker.PackedEnvelope;
 import de.planmarshall.workflow.envelope.EnvelopePacker.PlannedTaskSummary;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The allocation of the next envelope at {@code execute.envelope-ready}: the packer over the runnable plan tasks in

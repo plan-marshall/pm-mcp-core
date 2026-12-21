@@ -14,9 +14,11 @@ import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
 
-import de.planmarshall.core.store.EpicHeader;
+
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.EpicHeader;
 
 /**
  * Answers whether an epic offers an act of Model Work § An Epic's Actions: an epic that has ended refuses every writing

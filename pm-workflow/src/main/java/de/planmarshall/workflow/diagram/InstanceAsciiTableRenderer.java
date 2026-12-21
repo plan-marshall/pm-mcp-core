@@ -12,8 +12,10 @@ package de.planmarshall.workflow.diagram;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.planmarshall.workflow.ast.WorkflowDefinition;
+
 import lombok.experimental.UtilityClass;
+
+import de.planmarshall.workflow.ast.WorkflowDefinition;
 
 /**
  * Renders a plan instance version as tables for terminal output, drawn with Unicode box-drawing characters and

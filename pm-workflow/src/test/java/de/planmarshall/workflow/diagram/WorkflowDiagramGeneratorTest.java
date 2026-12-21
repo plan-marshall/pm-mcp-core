@@ -23,6 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,6 @@ import de.planmarshall.workflow.plan.PruneReason;
 import de.planmarshall.workflow.plan.PrunedElement;
 import de.planmarshall.workflow.plan.WaivedGate;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The generator of the documentation of a unit (PM-IMPL-5): each of the three forms of the dedicated fixture unit
