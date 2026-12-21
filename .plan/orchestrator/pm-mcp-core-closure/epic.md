@@ -207,6 +207,8 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
   [keep: open_item]
 - **PLAN-CL-68 landing** (2026-12-21, #1132): no major; ten minors, among them `ArchConstraintRecurrence.matches` keying on the rule alone. (history.md:497-498)
   [keep: open_item — the match key needs the operator's call]
+- **PLAN-CL-56 landing** (2026-12-21, #1133 at `2e4b02acc`): no blocker; all five deliverables shipped as libraries (no production caller, the assembly's). One major: the operator-path matcher in `BarrierEvaluator` (`:431-443`, `:455-567`) needs a whole-path match, so a directory-form operator path never matches and the barrier passes instead of `pass_hand_back`; the translator is tested for `**` only; placed as PLAN-CL-55 D7 (CL-55 now at 7). Minors in the record, among them m15: the quality gate rewrote the import order of 291 files (a doubled blank line, `lombok` ahead of project imports) against the order `main` had; watch whether the next gate run flips it back. (`landings/PLAN-CL-56.md`)
+  [keep: open_item — the major is PLAN-CL-55 deliverable 7; the minors wait for the plan that wires the barrier; watch the import-order rewrite when PLAN-CL-38, -99 and -41 land]
 
 ## Watches
 
