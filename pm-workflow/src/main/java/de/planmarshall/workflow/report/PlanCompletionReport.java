@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PauseSlices;
@@ -36,8 +40,6 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built

@@ -16,6 +16,10 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.EpicInbox;
@@ -27,8 +31,6 @@ import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.text.LedgerTextCheck;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The plan-scope outbox link {@code outbox:send} (Model Work Specification, Plan-Scope Outbox Link): one

@@ -18,6 +18,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.role.ModelCatalogue;
 import de.planmarshall.core.service.AuditEvent;
@@ -26,9 +31,6 @@ import de.planmarshall.core.store.PlanOverridesCodec;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.epic.PlanFollow;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A change of a plan's own settings (PM-WF-25; Store Schemas § Plan Overrides): validated like the machine's values,

@@ -16,10 +16,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import de.planmarshall.core.analysis.AnalysisStatus;
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.analysis.AnalysisStatus;
 
 /**
  * The deterministic evaluation and immediate short-circuit matrix of the composite wait {@code finalize.concurrent-wait}

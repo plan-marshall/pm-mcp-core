@@ -1586,7 +1586,11 @@ are two lines.
 The two logs are separate files of the plan scope, appended through the plan's transaction and covered by its digest
 sidecar (link:../adr/core-store/034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR 034]). That the
 operator's act is the only writer of `waivers.jsonl` and `waiver.lookup` the only writer of `waiver-consumptions.jsonl`
-is the rule of the callers that run them; the store offers no other write than the append.
+is the rule of the callers that run them; the store offers no other write than the append. The Pre-Merge Review
+Barrier's `WaiverLookup` in `pm-workflow` computes the consumption line (the waiver id, the requested gate, the
+instant, the state id, the `HEAD` and the covered items) over the current waiver states; the `waiver.lookup` primitive
+(wired in the assembly, owed to `plan-marshall-mcp`) appends it through `WaiverConsumptionLog.append` inside the plan's
+transaction (link:../adr/core-store/140-the-waiver-lookup-computes-the-consumption-line.adoc[ADR 140]).
 
 [#_waiver_requests]
 === The Waiver Requests of a Plan

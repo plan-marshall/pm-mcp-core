@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -63,7 +64,6 @@ import de.planmarshall.workflow.report.CompletionSections.PullRequest;
 import de.planmarshall.workflow.report.CompletionSections.Replanning;
 import de.planmarshall.workflow.report.PlanCompletionReport.CompletionSection;
 import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built

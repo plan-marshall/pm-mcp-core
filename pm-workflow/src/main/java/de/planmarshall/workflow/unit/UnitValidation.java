@@ -25,6 +25,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.role.RoleResolver;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.OutcomeTransition;
@@ -59,9 +64,6 @@ import de.planmarshall.workflow.plan.UnitReference;
 import de.planmarshall.workflow.verify.CompiledInvariants;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.InvariantViolation;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Validation of a workflow unit exactly as the level loads it, with a dry-run composition of a plan instance with the

@@ -33,6 +33,13 @@
  * leaving the capture's own members as they are. The package reads no git; the job that produces the output belongs to
  * the caller.
  * <p>
+ * {@link de.planmarshall.workflow.finalize.BarrierPredicates} holds the two fail-closed predicates of the Pre-Merge
+ * Review Barrier, {@link de.planmarshall.workflow.finalize.WaiverLookup} the closed waivable merge-gate lookup with
+ * its consumption record, {@link de.planmarshall.workflow.finalize.BarrierEvaluator} joins them with the CI baseline
+ * outcomes into a {@link de.planmarshall.workflow.finalize.BarrierOutcome}, and
+ * {@link de.planmarshall.workflow.finalize.AdrLandingNumbers} confirms the ADR numbers at landing. All four are pure
+ * over values.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code doc/specification/phase-workflows/04-finalize-step-bands.adoc}</li>
