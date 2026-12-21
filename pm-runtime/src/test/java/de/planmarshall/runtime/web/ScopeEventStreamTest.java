@@ -121,6 +121,22 @@ class ScopeEventStreamTest {
     }
 
     @Test
+    @DisplayName("a reset between published events does not consume a sequence number")
+    void resetDoesNotConsumeSequenceNumber() {
+        var stream = stream();
+        var first = publish(stream, "state.entered");
+
+        var reset = stream.resume(null).getFirst();
+        var second = publish(stream, "needs_operator.changed");
+
+        assertAll("a reset leaves the published sequence untouched",
+                () -> assertEquals(ScopeEventStream.RESET, reset.name(), "the answered frame is a reset"),
+                () -> assertEquals(first.seq(), reset.seq(), "the reset carries the last published sequence"),
+                () -> assertEquals(first.seq() + 1, second.seq(),
+                        "the events around a reset carry consecutive sequence numbers"));
+    }
+
+    @Test
     @DisplayName("a closed stream carries its reason and refuses a further publish")
     void closedStreamCarriesReason() {
         var stream = stream();

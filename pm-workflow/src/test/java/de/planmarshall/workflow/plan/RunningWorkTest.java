@@ -196,20 +196,6 @@ class RunningWorkTest {
     }
 
     @Test
-    @DisplayName("a paused plan adds no needs-operator item")
-    void pausedPlanAddsNoItem() {
-        var planId = newPlanId();
-        var paused = RunningWork.PlanFacts.builder().planId(planId).title("Plan " + planId)
-                .phase("phase-5-execute").state("execute.task").activity(WorkflowStatus.Activity.PAUSED)
-                .needsOperator(EMPTY).tokens(PlanTokens.empty(planId)).createdAt(T0).phaseEnteredAt(T0).build();
-
-        assertAll("a paused plan adds no needs-operator item",
-                () -> assertEquals(planId, paused.planId(), "the fixture plan is named"),
-                () -> assertEquals(WorkflowStatus.Activity.PAUSED, paused.activity(), "the plan carries paused activity"),
-                () -> assertTrue(paused.needsOperator().empty(), "a paused plan needs no operator item"));
-    }
-
-    @Test
     @DisplayName("a plan fact with a null activity is refused, never defaulted to running")
     void nullActivityIsRefused() {
         var planId = newPlanId();
