@@ -1028,10 +1028,12 @@ blocking pending findings and the blocking mechanical findings
 `evaluate(tasks, findings)` runs the checks that read the bundle alone (coverage, criterion, graph); the guards of a
 re-planning revision use it for the tasks they create, because they hold no build map.
 `evaluate(tasks, findings, verification)` adds the second derivation. Both file nothing and name the filing
-`not_filed`. `evaluate(tasks, findings, verification, filing, filer)` turns every mechanical finding into a `Finding`
-of source `qgate` with the phase, the HEAD and the instant of `Filing` and consecutive ids from its first finding
-number, hands each to the `FindingFiler` and names the filing `filed`. The caller binds the filer to the append of the
-findings ledger in the transaction of the gate and allocates the first number; a fault of the filer propagates.
+`not_filed`. `evaluate(tasks, findings, verification, filing, findingIds, filer)` turns every mechanical finding into a
+`Finding` of source `qgate` with the phase, the HEAD and the instant of `Filing` and an id of the supplier
+`findingIds`, hands each to the `FindingFiler` and names the filing `filed`. The caller binds the filer to the append
+of the findings ledger and the supplier to the store's allocator in the transaction of the gate; a fault of the filer
+propagates. One evaluation files each of its findings once, and a filed finding blocks the next evaluation from the
+persisted list until the remediation of the round resolves it.
 
 Tests: `TaskDescriptionSubmissionTest`, `TaskRevisionTest` and `PlanQGateVerdictTest`.
 
@@ -1078,7 +1080,9 @@ claims, because a relocation can break a reference from another module. `indeter
 that is not measured, with the resolver's reason; it is neither a whole-tree build nor an empty scope that could
 pass. The function takes the realized change only: no declared intent is a parameter, so a declared `delete` widens
 nothing. The resolver's answer carries the rename pairs and no deletion status, so the deleted paths are a value the
-caller reads from the name-status of the same capture.
+caller reads from the name-status of the same capture; a caller that cannot read them hands in `null` and gets
+`indeterminate`, because unknown deletions are not none. `DeliverableBuildScope` hands every relocated path of the
+deliverable's commits on, also a side of a rename its change rows do not name.
 
 `DeliverableBuildScope.of(deliverableId, ledger, relocatedPaths, routing)` is the scope of
 `execute.deliverable-build`: the union of the `changed_paths` of the deliverable's `change` rows in the change ledger

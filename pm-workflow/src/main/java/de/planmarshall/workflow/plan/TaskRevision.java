@@ -214,8 +214,12 @@ public final class TaskRevision {
         }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
                 revision.steps(), revision.targetFiles(), revision.dependsOn());
-        var rederivation = TaskDescriptionSubmission.rederive(target,
-                TaskDescriptionSubmission.stamped(target, submission, table), verification);
+        return rederived(tasks, index, TaskDescriptionSubmission.rederive(target,
+                TaskDescriptionSubmission.stamped(target, submission, table), verification));
+    }
+
+    private static Result rederived(List<PlanTaskRecord> tasks, int index,
+            TaskDescriptionSubmission.Rederivation rederivation) {
         if (rederivation instanceof TaskDescriptionSubmission.DerivationRefused(var reason)) {
             return new Refused(TaskDescriptionSubmission.PRECONDITION_UNMET,
                     "the build map refuses derive-verification: " + reason);

@@ -21,10 +21,10 @@ Surgical Bypass]).
 
 == Decision
 
-1. `PlanQGateVerdict.evaluate(tasks, findings, verification, filing, filer)` turns every mechanical finding into a
+1. `PlanQGateVerdict.evaluate(tasks, findings, verification, filing, findingIds, filer)` turns every mechanical finding into a
    `Finding` of source `qgate` and hands it to the functional port `FindingFiler`, which the caller binds to the
-   ledger's append. `Filing` carries the phase, the HEAD, the instant and the first finding number; the findings take
-   consecutive ids from it. The result names the filing `filed` and lists the findings.
+   ledger's append. `Filing` carries the phase, the HEAD and the instant; each finding takes its id from the supplier
+   `findingIds`, the store's allocator, as the mutation step does. The result names the filing `filed` and lists the findings.
 2. A blocking mechanical finding is filed as `major` and blocking, a non-blocking one as `minor`; both are `open` and
    `pending`.
 3. The verdict is `blocking` when a blocking mechanical finding exists, whether or not it is filed, so an evaluation
@@ -38,13 +38,18 @@ Surgical Bypass]).
 
 * *Depend on the findings ledger directly.* Rejected: the ledger writes inside a scope transaction the pure logic does
   not hold; the remediation and mutation steps already use a filer port for the same reason.
-* *Allocate the finding ids here.* Rejected: the allocator is the store's, under the scope lock.
+* *Allocate the finding ids here, from a first number.* Rejected: the allocator is the store's, under the scope lock,
+  and a number handed in would make this class the second place that forms an id.
+* *Reuse `MutationStep.FindingFiler`.* Not taken: `workflow.plan` would depend on `workflow.finalize` for one
+  functional interface; the two ports have the same shape and one binding serves both.
 * *Keep the verdict over persisted findings only.* Rejected: a check that found a task without a verification command
   would then pass a gate whose findings were not filed.
 
 == Consequences
 
-* The assembly binds the filer and allocates the first finding number in the transaction of the gate
+* One evaluation files each of its mechanical findings once. The caller files in the round that runs the gate; a
+  filed finding is `pending` in the next evaluation's list and blocks until the remediation of the round resolves it.
+* The assembly binds the filer and the id allocator in the transaction of the gate
   (`doc/plans/owed-outside.adoc`).
 * The guards of a re-planning revision keep their call of the bundle checks and now refuse a created task without a
   criterion as well.

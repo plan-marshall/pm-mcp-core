@@ -163,6 +163,20 @@ class VerificationScopeTest {
     }
 
     @Test
+    @DisplayName("answers indeterminate when the deleted paths are unknown, never an unwidened scope")
+    void unknownDeletionsAreIndeterminate() {
+        var kept = "pm-core/src/main/java/" + name() + ".java";
+        var footprint = resolved(new DiffEntry('M', kept, null));
+
+        var decision = VerificationScope.ofRealized(footprint, null, routing(Map.of()));
+
+        assertAll("The unknown deletions",
+                () -> assertEquals(VerificationScope.Kind.INDETERMINATE, decision.kind(),
+                        "Unknown deletions decide no scope"),
+                () -> assertTrue(decision.reason().contains("deleted paths"), "The reason names the deletions"));
+    }
+
+    @Test
     @DisplayName("names the kinds modules, whole_tree and indeterminate (the names are the contract)")
     void kindWireNames() {
         assertAll("The wire names",

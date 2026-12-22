@@ -121,18 +121,29 @@ class DeliverableBuildScopeTest {
     }
 
     @Test
-    @DisplayName("widens to the whole tree for a relocated path of the deliverable's own commits only")
+    @DisplayName("widens to the whole tree for a rename whose old side the change rows do not name")
     void relocationOfTheDeliverableWidens() {
-        var moved = file("pm-core");
-        var foreign = file("pm-runtime");
+        var renamedTo = file("pm-core");
+        var renamedFrom = file("pm-runtime");
 
-        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(moved))),
-                List.of(moved, foreign), routing(Map.of(moved, new BuildMapRouting.Module("pm-core"))));
+        var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(renamedTo))),
+                List.of(renamedFrom), routing(Map.of(renamedTo, new BuildMapRouting.Module("pm-core"),
+                        renamedFrom, new BuildMapRouting.Module("pm-runtime"))));
 
         assertAll("The relocation",
                 () -> assertEquals(VerificationScope.Kind.WHOLE_TREE, scope.decision().kind(),
                         "The deliverable's relocation widens"),
-                () -> assertEquals(List.of(moved), scope.decision().widenedBy(),
-                        "Another deliverable's relocation is not read"));
+                () -> assertEquals(List.of(renamedFrom), scope.decision().widenedBy(),
+                        "The old side of the rename is named"),
+                () -> assertEquals(List.of("pm-core", "pm-runtime"), scope.decision().modules(),
+                        "Both sides' modules hold the change"));
+    }
+
+    @Test
+    @DisplayName("reads no relocated path for a deliverable without a change entry")
+    void relocationWithoutChangeEntryIsNotRead() {
+        var scope = DeliverableBuildScope.of("D1", List.of(), List.of(file("pm-core")), routing(Map.of()));
+
+        assertTrue(scope.buildsNothing(), "No change entry builds nothing at all");
     }
 }

@@ -76,7 +76,9 @@ public class DeliverableBuildScope {
      * @param deliverableId  the deliverable, {@code D<n>}
      * @param ledger         the rows of the plan's change ledger; only the {@code change} rows of the deliverable
      *                       are read
-     * @param relocatedPaths the paths the deliverable's commits deleted or renamed
+     * @param relocatedPaths the paths the commits of this deliverable deleted or renamed, both sides of a rename; a
+     *                       side its change rows do not name counts too. Not read for a deliverable without a
+     *                       change entry
      * @param routing        the routes of the build map
      * @return the scope, with the end {@value #SUCCEEDED} when it is empty
      * @throws NullPointerException if an argument or an element is {@code null}
@@ -93,8 +95,7 @@ public class DeliverableBuildScope {
                 changed.addAll(row.changedPaths());
             }
         }
-        var relocated = relocatedPaths.stream().filter(changed::contains).toList();
-        var decision = VerificationScope.of(changed, relocated, routing);
+        var decision = VerificationScope.of(changed, changed.isEmpty() ? List.of() : relocatedPaths, routing);
         return Scope.builder()
                 .deliverableId(deliverableId)
                 .changedPaths(new ArrayList<>(changed))

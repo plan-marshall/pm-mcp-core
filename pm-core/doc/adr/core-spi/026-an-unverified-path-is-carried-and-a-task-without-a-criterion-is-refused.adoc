@@ -29,7 +29,8 @@ Q-Gate checked the commands only (landing record of `PLAN-CL-87`, findings M1 an
 3. `PlanTaskRecord.lacksRequiredCriterion()` states the criterion rule once: the profiles `implementation`,
    `module_testing` and `integration_testing` need at least one criterion; `verification` does not.
 4. `TaskDerivation` fails with `verification_criterion_missing` for such a task, and `PlanTaskWriter.amend` refuses an
-   amendment that leaves one, before the graph check, with the same code.
+   amendment that leaves one, before the graph check, with the same code. An amendment to `removed` or `infeasible`
+   is exempt: a task that ends needs no criterion, and a stored task without one must stay removable.
 
 == Alternatives Considered
 

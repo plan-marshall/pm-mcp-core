@@ -18,6 +18,7 @@ import java.util.TreeSet;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.finalize.FootprintResolver;
 
@@ -34,8 +35,9 @@ import de.planmarshall.workflow.finalize.FootprintResolver;
  * <p>
  * {@link #ofRealized} scopes the end-of-phase sweep over the realized footprint, which is read through the footprint
  * resolver ({@link FootprintResolver}) and never from the references record. A footprint that is not measured yields
- * {@link Kind#INDETERMINATE} with the resolver's reason: neither a silent whole-tree widening nor an empty scope that
- * could pass.
+ * {@link Kind#INDETERMINATE} with the resolver's reason, and so do deletions the caller cannot read: neither a silent
+ * whole-tree widening nor an empty scope that could pass. A copy is among the resolver's rename pairs and widens like
+ * a rename, the conservative reading.
  *
  * @since 0.1
  */
@@ -108,20 +110,23 @@ public class VerificationScope {
      *
      * @param footprint    the realized footprint, as the footprint resolver answered it
      * @param deletedPaths the paths the realized change deleted, read from the name-status of the same capture; the
-     *                     resolver's answer carries the rename pairs and no deletion status
+     *                     resolver's answer carries the rename pairs and no deletion status. {@code null} when the
+     *                     caller cannot read them, as for a footprint answered from the persisted capture: the
+     *                     deletions are then unknown, not none
      * @param routing      the routes of the build map
-     * @return the scope decision; {@link Kind#INDETERMINATE} for a footprint that is not measured
-     * @throws NullPointerException if an argument or a path is {@code null}
+     * @return the scope decision; {@link Kind#INDETERMINATE} for a footprint that is not measured or whose deletions
+     *         are unknown
+     * @throws NullPointerException if the footprint, the routing or a path is {@code null}
      */
-    public static Decision ofRealized(FootprintResolver.Resolution footprint, Collection<String> deletedPaths,
-            BuildMapRouting routing) {
+    public static Decision ofRealized(FootprintResolver.Resolution footprint,
+            @Nullable Collection<String> deletedPaths, BuildMapRouting routing) {
         Objects.requireNonNull(footprint, "footprint");
-        Objects.requireNonNull(deletedPaths, "deletedPaths");
         Objects.requireNonNull(routing, "routing");
         if (!footprint.measured()) {
-            return Decision.builder().kind(Kind.INDETERMINATE).modules(List.of()).noModule(List.of())
-                    .unclaimed(List.of()).widenedBy(List.of())
-                    .reason("the realized footprint is not measured: " + footprint.reason()).build();
+            return indeterminate("the realized footprint is not measured: " + footprint.reason());
+        }
+        if (deletedPaths == null) {
+            return indeterminate("the deleted paths of the realized change are not known");
         }
         var changed = new ArrayList<>(footprint.realizedFiles());
         var relocated = new ArrayList<>(deletedPaths);
@@ -133,6 +138,11 @@ public class VerificationScope {
         }
         changed.addAll(deletedPaths);
         return of(changed, relocated, routing);
+    }
+
+    private static Decision indeterminate(String reason) {
+        return Decision.builder().kind(Kind.INDETERMINATE).modules(List.of()).noModule(List.of())
+                .unclaimed(List.of()).widenedBy(List.of()).reason(reason).build();
     }
 
     /**

@@ -60,7 +60,6 @@ List<Step> steps, @Nullable Snapshots snapshot) {
     /** The refusal detail of an implementing or testing task that carries no criterion. */
     public static final String VERIFICATION_CRITERION_MISSING = "verification_criterion_missing";
 
-
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
 

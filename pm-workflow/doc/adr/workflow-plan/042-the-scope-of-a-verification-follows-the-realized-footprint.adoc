@@ -29,7 +29,10 @@ glob and a role and names no module, so it cannot answer which module claims a p
    path that a module claims is among the change; `indeterminate` is the answer for a footprint the resolver did not
    measure. A `no_module` path and an unclaimed path are listed in the decision and never dropped.
 3. The function takes no declared intent. A declared `delete` is therefore no input and widens nothing.
-4. The deleted paths are a value the caller hands in, read from the name-status of the same capture.
+4. The deleted paths are a value the caller hands in, read from the name-status of the same capture. A caller that
+   cannot read them, as for a footprint answered from the persisted capture, hands in `null`, and the decision is
+   `indeterminate`: unknown deletions are not none. A copy is among the resolver's rename pairs and widens like a
+   rename.
 5. `PlanInstanceComposer.composeRealized` composes the event `realized` over the resolver's answer: a measured
    footprint replaces the footprint of the request's facts, an unmeasured one is supplied as absent.
 6. `DeliverableBuildScope` applies the same rules to the `changed_paths` of a deliverable's `change` rows of the change

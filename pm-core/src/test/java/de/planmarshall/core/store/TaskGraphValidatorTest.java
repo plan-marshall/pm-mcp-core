@@ -393,6 +393,30 @@ class TaskGraphValidatorTest {
         }
 
         @Test
+        @DisplayName("accepts the removal of a stored implementing task that carries no criterion")
+        void removalWithoutCriterionAccepted() {
+            var a = pending("TASK-001", "D1", List.of());
+            var removed = PlanTaskRecord.builder()
+                    .taskId(a.taskId()).deliverableId(a.deliverableId()).title(a.title())
+                    .profile(PlanTaskRecord.Profile.IMPLEMENTATION).status(PlanTaskRecord.Status.REMOVED)
+                    .dependsOn(List.of()).derivationDependsOn(List.of()).skills(a.skills())
+                    .targetFiles(a.targetFiles())
+                    .verification(PlanTaskRecord.Verification.builder().commands(List.of("mvn verify"))
+                            .criteria(List.of()).manual(false).build())
+                    .steps(a.steps())
+                    .disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.OUTLINE_GATE)
+                            .reason(Generators.letterStrings(5, 20).next()).recordedAt(Instant.EPOCH).build())
+                    .build();
+
+            var result = runAmendment(List.of(a), removed);
+
+            assertAll(
+                    () -> assertInstanceOf(TaskGraphValidator.Accepted.class, result,
+                            "The removal needs no criterion"),
+                    () -> assertTrue(Files.exists(fileOf("TASK-001")), "The removed task is written"));
+        }
+
+        @Test
         @DisplayName("accepts an amendment keeping the graph acyclic")
         void amendmentKeepingAcyclicAccepted() {
             var a = pending("TASK-001", "D1", List.of());

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 
 import lombok.Builder;
@@ -45,10 +46,11 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * verified in part. The verdict is {@value #BLOCKING} when a blocking finding of the findings store is still pending or
  * a mechanical check returned a blocking finding, else {@value #CLEAN}.
  * <p>
- * A mechanical finding is a value. {@link #evaluate(List, List, VerificationDerivation, Filing, FindingFiler)} files
- * each as a finding of source {@code qgate} with its phase through the findings write seam ({@link FindingFiler},
- * which the caller binds to the findings ledger's append in the transaction of the gate) and names the filing
- * {@value #FILED}; {@link #evaluate(List, List, VerificationDerivation)} files nothing and names it
+ * A mechanical finding is a value. {@link #evaluate(List, List, VerificationDerivation, Filing, Supplier, FindingFiler)}
+ * files each as a finding of source {@code qgate} with its phase through the findings write seam ({@link FindingFiler},
+ * which the caller binds to the findings ledger's append in the transaction of the gate) under an id of the store's
+ * allocator, and names the filing {@value #FILED}. One evaluation files each of its findings once: the caller files in
+ * the round that runs the gate, and a filed finding is resolved by the remediation of that round; {@link #evaluate(List, List, VerificationDerivation)} files nothing and names it
  * {@value #NOT_FILED}.
  *
  * @since 0.1
@@ -83,8 +85,6 @@ public final class PlanQGateVerdict {
     /** The filing state of an evaluation that filed its mechanical findings through the seam. */
     public static final String FILED = "filed";
 
-    private static final String FINDING_ID_PREFIX = "F-";
-
     /**
      * The findings write seam of the Q-Gate: the caller binds it to the append of the findings ledger in the
      * transaction of the gate. A fault it throws propagates, so the transaction fails rather than losing a finding.
@@ -103,26 +103,20 @@ public final class PlanQGateVerdict {
     /**
      * What the filing of the mechanical findings reads, as values.
      *
-     * @param phase              the phase the gate runs in
-     * @param raisedAtHead       the HEAD the findings are raised against, 40 lower-case hexadecimal digits
-     * @param createdAt          the instant the findings are created
-     * @param firstFindingNumber the number of the first finding id; the findings take consecutive ids from it
+     * @param phase        the phase the gate runs in
+     * @param raisedAtHead the HEAD the findings are raised against, 40 lower-case hexadecimal digits
+     * @param createdAt    the instant the findings are created
      * @since 0.1
      */
-    @Builder
-    public record Filing(FindingPhase phase, String raisedAtHead, Instant createdAt, int firstFindingNumber) {
+    public record Filing(FindingPhase phase, String raisedAtHead, Instant createdAt) {
 
         /**
-         * @throws NullPointerException     if a value is {@code null}
-         * @throws IllegalArgumentException if the first finding number is negative
+         * @throws NullPointerException if a value is {@code null}
          */
         public Filing {
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(raisedAtHead, "raisedAtHead");
             Objects.requireNonNull(createdAt, "createdAt");
-            if (firstFindingNumber < 0) {
-                throw new IllegalArgumentException("The first finding number must not be negative");
-            }
         }
     }
 
@@ -243,20 +237,21 @@ public final class PlanQGateVerdict {
      * @param tasks        the persisted plan tasks
      * @param findings     the persisted findings of the findings store
      * @param verification the port of the second {@code derive-verification}
-     * @param filing       the phase, the HEAD, the instant and the first finding number of the filing
+     * @param filing       the phase, the HEAD and the instant of the filing
+     * @param findingIds   the allocator of the finding ids, the store's; asked once per mechanical finding
      * @param filer        the findings write seam
      * @return the verdict, the mechanical findings and the findings filed
      * @throws NullPointerException if an argument or an element is {@code null}
      */
     public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
-            VerificationDerivation verification, Filing filing, FindingFiler filer) {
+            VerificationDerivation verification, Filing filing, Supplier<String> findingIds, FindingFiler filer) {
         Objects.requireNonNull(filing, "filing");
+        Objects.requireNonNull(findingIds, "findingIds");
         Objects.requireNonNull(filer, "filer");
         var evaluated = evaluate(tasks, findings, verification);
         var filed = new ArrayList<Finding>();
-        var number = filing.firstFindingNumber();
         for (var mechanical : evaluated.mechanicalFindings()) {
-            var finding = toFinding(mechanical, filing, number++);
+            var finding = toFinding(mechanical, filing, findingIds.get());
             filer.file(finding);
             filed.add(finding);
         }
@@ -283,11 +278,11 @@ public final class PlanQGateVerdict {
         return found;
     }
 
-    private static Finding toFinding(MechanicalFinding mechanical, Filing filing, int number) {
+    private static Finding toFinding(MechanicalFinding mechanical, Filing filing, String findingId) {
         var subject = mechanical.taskId() == null ? "" : mechanical.taskId() + ": ";
         return Finding.builder()
                 .formatVersion(Finding.FORMAT_VERSION)
-                .findingId(FINDING_ID_PREFIX + number)
+                .findingId(findingId)
                 .source(FindingSourceKind.QGATE)
                 .phase(filing.phase())
                 .severity(mechanical.blocking() ? Severity.MAJOR : Severity.MINOR)

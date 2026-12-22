@@ -15,7 +15,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -302,11 +301,12 @@ class PlanQGateVerdictTest {
         var head = commit();
         var createdAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
         var appended = new ArrayList<Finding>();
-        var filing = new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, head, createdAt, 7);
+        var filing = new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, head, createdAt);
+        var ids = List.of("F-7", "F-8").iterator();
 
         var result = PlanQGateVerdict.evaluate(
                 List.of(task("TASK-001", List.of(), uncovered, Profile.VERIFICATION)), List.of(),
-                derivation(List.of("mvn test"), List.of("doc/unclaimed.txt")), filing, appended::add);
+                derivation(List.of("mvn test"), List.of("doc/unclaimed.txt")), filing, ids::next, appended::add);
 
         var first = appended.getFirst();
         assertAll("The filed findings",
@@ -314,7 +314,7 @@ class PlanQGateVerdictTest {
                 () -> assertEquals(2, appended.size(), "Both mechanical findings reach the seam"),
                 () -> assertEquals(appended, result.filed(), "The result names the filed findings"),
                 () -> assertEquals(List.of("F-7", "F-8"), appended.stream().map(Finding::findingId).toList(),
-                        "The findings take consecutive ids"),
+                        "The findings take the allocator's ids"),
                 () -> assertEquals(FindingSourceKind.QGATE, first.source(), "The source of the finding is qgate"),
                 () -> assertEquals(FindingPhase.PHASE_4_PLAN, first.phase(), "The finding carries the phase"),
                 () -> assertEquals(head, first.raisedAtHead(), "The finding is raised at the given head"),
@@ -344,16 +344,6 @@ class PlanQGateVerdictTest {
     }
 
     @Test
-    @DisplayName("refuses a filing with a negative first finding number")
-    void refusesNegativeFindingNumber() {
-        var head = commit();
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, head, Instant.EPOCH, -1),
-                "A negative finding number is refused");
-    }
-
-    @Test
     @DisplayName("files a finding without a task, the build map refusal, with its detail as the summary")
     void filesFindingWithoutTask() {
         VerificationDerivation refusing = createMock(VerificationDerivation.class);
@@ -364,13 +354,14 @@ class PlanQGateVerdictTest {
         var appended = new ArrayList<Finding>();
 
         PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(), refusing,
-                new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH, 0), appended::add);
+                new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH), () -> "F-1",
+                appended::add);
 
         assertAll("The finding without a task",
                 () -> assertEquals(1, appended.size(), "The refusal is filed once"),
                 () -> assertTrue(appended.getFirst().summary().startsWith("the build map refuses"),
                         "The summary is the detail alone"),
-                () -> assertEquals("F-0", appended.getFirst().findingId(), "The id is the first number"));
+                () -> assertEquals("F-1", appended.getFirst().findingId(), "The id is the allocator's id"));
     }
 
     @Test

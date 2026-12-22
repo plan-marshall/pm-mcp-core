@@ -519,7 +519,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The callers of the realized composition, the scopes and the Phase 4 wiring
 |PLAN-CL-44 deliverables 1 to 3 and 6 (ADRs `workflow-plan/042`, `044` and `045`)
-|In the transaction that enters `execute.verify-sweep`: resolve the footprint (`FootprintResolver`), call `PlanInstanceComposer.composeRealized`, call it again when a loop-back or a re-planning added tasks and the last committed, read the deleted paths of the same name-status capture and call `VerificationScope.ofRealized`; in `execute.deliverable-build`: call `DeliverableBuildScope.of` with the change ledger's rows and the relocated paths of the deliverable's commits, and record the empty scope with the end `succeeded`. In `plan.describe-tasks` and `plan.revise-tasks`: hand in the `VerificationDerivation` adapter and the `Packing` values (the operator's `envelope_budget_tokens` through `PLAN-CL-86`'s effective-configuration resolver, the role's `context_budget_tokens`, the harness fallback, `LongContextThresholds.forModel`, the role, the `tools` set and the module of each deliverable) and persist the returned envelopes. In `plan.qgate`: bind `PlanQGateVerdict.FindingFiler` to the findings ledger's append and allocate the first finding number in the gate's transaction.
+|In the transaction that enters `execute.verify-sweep`: resolve the footprint (`FootprintResolver`), call `PlanInstanceComposer.composeRealized`, call it again when a loop-back or a re-planning added tasks and the last committed, read the deleted paths of the same name-status capture (and hand in `null` when the footprint is answered from the persisted capture, whose deletions cannot be read) and call `VerificationScope.ofRealized`; in `execute.deliverable-build`: call `DeliverableBuildScope.of` with the change ledger's rows and the relocated paths of the deliverable's commits, and record the empty scope with the end `succeeded`. In `plan.describe-tasks` and `plan.revise-tasks`: hand in the `VerificationDerivation` adapter and the `Packing` values (the operator's `envelope_budget_tokens` through `PLAN-CL-86`'s effective-configuration resolver, the role's `context_budget_tokens`, the harness fallback, `LongContextThresholds.forModel`, the role, the `tools` set and the module of each deliverable) and persist the returned envelopes. In `plan.qgate`: bind `PlanQGateVerdict.FindingFiler` to the findings ledger's append and the id supplier to the store's allocator in the gate's transaction, once per round.
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
 
@@ -1757,13 +1757,7 @@ The requirements, use cases, roadmap, concept and user documentation.
 
 |The roadmap's Phase 4 remainder text
 |PLAN-CL-87 (Provenance; R24)
-|The "Remaining:" text of `doc/roadmap.adoc:615`: the Phase 4 remainder is shipped except the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files`, which stay `PLAN-CL-44` Deliverable 3.
-|`plan-marshall-documentation` (`doc/roadmap.adoc`)
-|none
-
-|The roadmap's text on the envelope packing and the second derivation
-|PLAN-CL-44 deliverable 3 (R24)
-|The roadmap text that names the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files` as remaining: both are built in `TaskDescriptionSubmission` and `TaskRevision`; what stays open is the composition of the event `plan` (Unowned).
+|The "Remaining:" text of `doc/roadmap.adoc:615`: the Phase 4 remainder is shipped, with the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files` (PLAN-CL-44 Deliverable 3); the composition of the event `plan` stays open (Unowned).
 |`plan-marshall-documentation` (`doc/roadmap.adoc`)
 |none
 |===
