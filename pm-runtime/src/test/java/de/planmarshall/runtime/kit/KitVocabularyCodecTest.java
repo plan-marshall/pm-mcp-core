@@ -112,7 +112,10 @@ class KitVocabularyCodecTest {
         var broken = valid.replace("\"concerns\":[\"data\"]", "\"concerns\":[\"data\",\"data\"]");
         assertNotEquals(valid, broken, "the case must change the valid document");
 
-        assertThrows(StoreRefusal.class, () -> read(broken), "a repeated concern should be refused");
+        assertAll(
+                () -> assertThrows(StoreRefusal.class, () -> read(broken), "a repeated concern should be refused"),
+                () -> assertEquals(JsonValue.parse("true".getBytes(UTF_8)), member(KitSchemaCheck.root(SCHEMA), "$defs",
+                        "technology", "properties", "concerns", "uniqueItems"), "the schema says the same"));
     }
 
     @Test

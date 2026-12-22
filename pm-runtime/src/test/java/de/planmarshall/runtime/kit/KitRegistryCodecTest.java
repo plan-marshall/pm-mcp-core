@@ -137,6 +137,8 @@ class KitRegistryCodecTest {
                 Arguments.of("an untrusted mark without its verdict", "\"untrusted\":false", "\"untrusted\":true",
                         "untrusted"),
                 Arguments.of("a missing release URL", ",\"release_url\":null", "", "release_url_missing"),
+                Arguments.of("a release URL that is not HTTPS", "\"release_url\":null",
+                        "\"release_url\":\"http://host.example/latest\"", "'release_url'"),
                 Arguments.of("a missing member of an item", ",\"provides\":null", "", "'provides'"),
                 Arguments.of("a negative revision", "\"revision\":3", "\"revision\":-3", "revision"));
     }

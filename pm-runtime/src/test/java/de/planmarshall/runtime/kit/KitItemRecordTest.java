@@ -110,11 +110,13 @@ class KitItemRecordTest {
     }
 
     @Test
-    @DisplayName("a server has exactly the digest of its tool list, and its tools have a name")
+    @DisplayName("a server has its members and exactly the digest of its tool list, and its tools have a name")
     void serverContent() {
+        var withoutMembers = server(id("t"), KitSourceKind.TEMPLATE).toBuilder().server(null);
         var withFiles = server(id("s"), KitSourceKind.TEMPLATE).toBuilder().digests(KitItemFixtures.skillDigests());
 
         assertAll(
+                () -> assertThrows(KitRefusal.class, withoutMembers::build, "a server without members is refused"),
                 () -> assertThrows(KitRefusal.class, withFiles::build, "a server without its tool list is refused"),
                 () -> assertThrows(KitRefusal.class, () -> KitItemFixtures.tool(" "),
                         "a tool without a name is refused"));

@@ -104,6 +104,7 @@ class KitSourceTest {
                 Arguments.of(KitSourceKind.ARCHIVE, "http://host.example/a.zip"),
                 Arguments.of(KitSourceKind.ARCHIVE, "https://user:secret@host.example/a.zip"),
                 Arguments.of(KitSourceKind.ARCHIVE, "HTTPS://host.example/a.zip"),
+                Arguments.of(KitSourceKind.ARCHIVE, "https://host.example/a.zip#part"),
                 Arguments.of(KitSourceKind.RELEASE_ASSET, "https://"),
                 Arguments.of(KitSourceKind.DIRECTORY, "relative/path"),
                 Arguments.of(KitSourceKind.DIRECTORY, "/srv/../etc"),
@@ -135,6 +136,17 @@ class KitSourceTest {
     void subpathRefused(String subpath) {
         assertEquals(KitRefusal.Reason.SOURCE_INVALID,
                 refused(KitSourceKind.GIT, repository(), subpath, commit(), null),
+                "the subpath should be refused");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = KitSourceKind.class, names = {"RELEASE_ASSET", "DIRECTORY", "REMOTE", "TEMPLATE"})
+    @DisplayName("a subpath is refused beside a kind whose source is the item itself")
+    void subpathWithoutUse(KitSourceKind kind) {
+        var source = KitItemFixtures.source(kind, Map.of(KitDigests.TOOL_LIST, digest()));
+
+        assertEquals(KitRefusal.Reason.SOURCE_INVALID,
+                refused(kind, source.location(), "skills/a", source.pin(), source.releaseUrl()),
                 "the subpath should be refused");
     }
 

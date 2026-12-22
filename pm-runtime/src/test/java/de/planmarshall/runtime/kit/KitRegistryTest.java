@@ -151,4 +151,17 @@ class KitRegistryTest {
                 () -> assertEquals(KitRegistry.ShippedState.ACTIVE,
                         registry.shippedState(replaced.id()).orElseThrow(), "a hidden item replaces nothing"));
     }
+
+    @Test
+    @DisplayName("a shipped item that a later release gives another job is available again beside its old replacement")
+    void replacementOfAnotherJob() {
+        var replacing = skill(id("a")).toBuilder().provides(JOB).build();
+        var changed = shipped(id("b"), "standards:css");
+
+        var registry = KitRegistry.of(KitRegistryCodec.Document.of(List.of(replacing),
+                List.of(ShippedOverride.replacedBy(changed.id(), replacing.id())), 1L), List.of(changed));
+
+        assertEquals(List.of(changed.item(), replacing.item()), registry.available(),
+                "the job of the changed item is done");
+    }
 }

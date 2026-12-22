@@ -345,6 +345,37 @@ class KitRegistryStoreTest {
     }
 
     @Nested
+    @DisplayName("a decision about a shipped item that a later release changes")
+    class OutlivedDecision {
+
+        @Test
+        @DisplayName("a replacement of another job binds the replacing item no longer")
+        void changedJob() {
+            var replacing = skill(id("b")).toBuilder().provides(JOB).build();
+            store.add(replacing, 0L);
+            store.replace(shipped.id(), replacing.id(), 1L);
+            var upgraded = store(shipped(shipped.id(), "standards:css"));
+
+            var refused = upgraded.changeStatus(replacing.id(), KitStatus.refused("level_1"), 2L);
+
+            assertEquals(1, refused.available().size(), "only the shipped item is available");
+        }
+
+        @Test
+        @DisplayName("a switch-off of an item the release dropped gives its name free")
+        void droppedItem() {
+            store.switchOff(shipped.id(), 0L);
+            var item = skill(shipped.id());
+
+            var written = store(new ShippedItem[0]).add(item, 1L);
+
+            assertAll(
+                    () -> assertEquals(List.of(item.item()), written.available(), "the operator's item is recorded"),
+                    () -> assertTrue(written.document().shipped().isEmpty(), "the outlived decision is dropped"));
+        }
+    }
+
+    @Nested
     @DisplayName("a registered item whose id a later release ships")
     class HiddenItem {
 

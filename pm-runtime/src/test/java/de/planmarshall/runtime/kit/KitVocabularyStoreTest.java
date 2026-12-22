@@ -222,6 +222,22 @@ class KitVocabularyStoreTest {
     }
 
     @Test
+    @DisplayName("a hidden technology is removed although an item carries it")
+    void hiddenTechnologyRemoved() {
+        var technology = technology(id("t"));
+        store.putTechnology(technology, 0L);
+        registry.add(skill(id("i")).toBuilder()
+                .labels(new ItemLabels("java", Set.of(technology.name()), Set.of(), Set.of())).build(), 0L);
+        var upgraded = store(compiled.withOperatorTechnologies(List.of(technology.technology()), Map.of()));
+
+        var left = upgraded.removeTechnology(technology.name(), 1L);
+
+        assertAll(
+                () -> assertEquals(Set.of(), left.hidden(), "the hidden entry is gone"),
+                () -> assertTrue(left.vocabulary().isLabel(technology.name()), "the item's label is the release's"));
+    }
+
+    @Test
     @DisplayName("a technology an item carries is neither changed nor removed, naming the items")
     void technologyInUse() throws Exception {
         var technology = technology(id("t"));

@@ -64,7 +64,7 @@ class KitSchemaCheck {
         return List.copyOf(((JsonObject) member(root(schema), path)).members().keySet());
     }
 
-    private static JsonValue root(String schema) {
+    static JsonValue root(String schema) {
         return JsonValue.parse(SchemaResource.text(schema).getBytes(UTF_8));
     }
 
