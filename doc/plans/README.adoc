@@ -266,9 +266,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
 |Milestone 9
 
-|link:task-diff-record.adoc[`task-diff-record`]
+|`task-diff-record`
 |The Task Diff Record of a `submit:TASK-NNN`: the task snapshot and the paths changed since the previous task's, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
-|`open`
+|`done`
 |nothing
 |Milestone 9
 
@@ -525,6 +525,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`done`
 |nothing
 |Milestone 13
+
+|link:transcribe-real-program.adoc[`transcribe-real-program`]
+|The local speech program called with its model file, language and no timestamps and checked on recorded speech; the language of a dictation for both methods; a recording without speech answered with an empty text and sent nowhere
+|`open`
+|nothing
+|Milestone 11
 
 |`kit-levels-engine`
 |The levels of the kit's selection (PLAN-KIT-12): the default whitelist of a project without `kit` (deliverable 3 of `kit-selection-data`), the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store

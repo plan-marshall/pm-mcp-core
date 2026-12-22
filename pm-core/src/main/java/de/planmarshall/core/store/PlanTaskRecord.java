@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,15 +40,22 @@ import org.jspecify.annotations.Nullable;
  * {@link Status#COMPLETED}. The dependency-ordered selection of the next runnable task reads the graph as acyclic and
  * refuses a cycle or an unresolved dependency as a corrupt record ({@code task_dependency_cycle} and
  * {@code task_dependency_unresolved}); the full task-graph validator belongs to {@code PLAN-CL-87}.
+ * <p>
+ * The member {@code snapshot} holds the task's {@link TaskSnapshot} halves (PM-IMPL-7): the start snapshot from the
+ * moment the task is in progress, and the end snapshot the accepting transaction of its submit writes with the status
+ * {@link Status#COMPLETED}. A pending task carries no snapshot and only a completed task carries an end snapshot (a
+ * task removed after it completed keeps the one it has, because its changes stay in the worktree), so
+ * the previous task's end snapshot is read back from the persisted records after a restart
+ * ({@link #previousEndSnapshot(List, String)}).
  *
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record PlanTaskRecord(String taskId, String deliverableId, String title, Profile profile, Status status,
 List<String> dependsOn, List<String> derivationDependsOn, @Nullable Disposition disposition,
 @Nullable CostSize costSize, @Nullable Long predictedCostTokens, @Nullable PredictedCostBasis predictedCostBasis,
 @Nullable String envelopeId, List<String> skills, List<String> targetFiles, @Nullable Verification verification,
-List<Step> steps) {
+List<Step> steps, @Nullable Snapshots snapshot) {
 
     /** The current format version of the record. */
     public static final int FORMAT_VERSION = 1;
@@ -78,6 +86,14 @@ List<Step> steps) {
         /** @return the name of the value in a store */
         public String wireName() {
             return wireName;
+        }
+
+        /**
+         * @return whether a task of this profile changes no file: {@link #VERIFICATION} alone, so its submit is exempt
+         *         from the non-empty-diff refusal
+         */
+        public boolean readOnly() {
+            return this == VERIFICATION;
         }
 
         /**
@@ -332,6 +348,25 @@ List<Step> steps) {
     }
 
     /**
+     * The two snapshots of a plan task.
+     *
+     * @param start the snapshot taken when the task started, or {@code null}
+     * @param end   the snapshot taken when the task ended, or {@code null} while it has not ended
+     * @since 0.1
+     */
+    public record Snapshots(@Nullable TaskSnapshot start, @Nullable TaskSnapshot end) {
+
+        /**
+         * @throws IllegalArgumentException if both halves are {@code null}
+         */
+        public Snapshots {
+            if (start == null && end == null) {
+                throw new IllegalArgumentException("The snapshot member carries a start or an end snapshot");
+            }
+        }
+    }
+
+    /**
      * Validates the record and copies its collections.
      *
      * @throws NullPointerException     if a required component is {@code null}
@@ -379,6 +414,13 @@ List<Step> steps) {
         steps = List.copyOf(steps);
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("A plan task carries at least one step");
+        }
+        if (snapshot != null && status == Status.PENDING) {
+            throw new IllegalArgumentException("A pending task carries no snapshot");
+        }
+        if (snapshot != null && snapshot.end() != null && status != Status.COMPLETED
+                && status != Status.REMOVED) {
+            throw new IllegalArgumentException("Only a completed or removed task carries an end snapshot");
         }
     }
 
@@ -438,6 +480,7 @@ List<Step> steps) {
                 .targetFiles(targetFiles)
                 .verification(verification)
                 .steps(steps)
+                .snapshot(target == Status.PENDING ? null : snapshot)
                 .build();
     }
 
@@ -476,6 +519,7 @@ List<Step> steps) {
                 .targetFiles(targetFiles)
                 .verification(verification)
                 .steps(steps)
+                .snapshot(snapshot)
                 .build();
     }
 
@@ -487,6 +531,66 @@ List<Step> steps) {
      */
     public PlanTaskRecord complete() {
         return transitioned(Status.COMPLETED, null);
+    }
+
+    /**
+     * Records the snapshot taken when the task started.
+     *
+     * @param start the start snapshot
+     * @return the record carrying the start snapshot
+     * @throws NullPointerException     if the snapshot is {@code null}
+     * @throws IllegalArgumentException if the task is not in progress
+     */
+    public PlanTaskRecord withStartSnapshot(TaskSnapshot start) {
+        Objects.requireNonNull(start, "start");
+        if (status != Status.IN_PROGRESS) {
+            throw new IllegalArgumentException(
+                    "Only a task in progress records its start snapshot: " + status.wireName());
+        }
+        return toBuilder().snapshot(new Snapshots(start, null)).build();
+    }
+
+    /**
+     * Completes the task and records the snapshot taken when it ended, keeping its start snapshot.
+     *
+     * @param end the end snapshot
+     * @return the record in {@link Status#COMPLETED} carrying the end snapshot
+     * @throws NullPointerException     if the snapshot is {@code null}
+     * @throws IllegalArgumentException if the task is not in progress
+     */
+    public PlanTaskRecord complete(TaskSnapshot end) {
+        Objects.requireNonNull(end, "end");
+        var start = snapshot == null ? null : snapshot.start();
+        return complete().toBuilder().snapshot(new Snapshots(start, end)).build();
+    }
+
+    /**
+     * The end snapshot of the task that ended last before the given one: the snapshot the given task's changed paths
+     * are measured against. It is read from the records alone, so it survives a restart.
+     *
+     * @param tasks  the plan's tasks
+     * @param taskId the task whose predecessor is asked for
+     * @return the latest end snapshot of another task, by the instant it was taken and then by task id; empty when no
+     *         other task has ended, so the predecessor is the base
+     * @throws NullPointerException if an argument or a task is {@code null}
+     */
+    public static Optional<TaskSnapshot> previousEndSnapshot(List<PlanTaskRecord> tasks, String taskId) {
+        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(taskId, "taskId");
+        return tasks.stream()
+                .filter(task -> !task.taskId().equals(taskId))
+                .flatMap(task -> task.endSnapshot().map(end -> new EndedTask(task.taskId(), end)).stream())
+                .max(Comparator.comparing((EndedTask ended) -> ended.end().takenAt())
+                        .thenComparing(EndedTask::taskId))
+                .map(EndedTask::end);
+    }
+
+    /** @return the snapshot taken when the task ended; empty while it has not ended */
+    public Optional<TaskSnapshot> endSnapshot() {
+        return Optional.ofNullable(snapshot).map(Snapshots::end);
+    }
+
+    private record EndedTask(String taskId, TaskSnapshot end) {
     }
 
     /**

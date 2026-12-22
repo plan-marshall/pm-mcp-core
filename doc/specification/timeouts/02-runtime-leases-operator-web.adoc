@@ -372,12 +372,12 @@ The runtime owns every value of this section: it serves web access itself, on it
 |link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-listener[CLI & Security, Web Listener]
 
 |[[transcription-bounds]]Transcription bounds
-|A recording of at most `120` s and `8` MB; a transcription of the local model or the provider within `60` s. For the local model the web app ends a recording at the longest recording in time its check derived, where that is shorter (link:../model-work/01-roles-and-configuration.adoc#transcribe-speed[Model Work, real-time factor]).
+|A recording of at most `120` s and `8` MB; a transcription of the local model or the provider within `60` s. A recording is silent where the level (root mean square) of every window of `30` ms lies below `-55` dBFS, which is well below a quiet voice at a distant microphone. For the local model the web app ends a recording at the longest recording in time its check derived, where that is shorter (link:../model-work/01-roles-and-configuration.adoc#transcribe-speed[Model Work, real-time factor]).
 |fixed (compiled constants)
 |—
 |`POST /api/v1/transcriptions`; the `speech` job and the provider's call
-|A larger recording is refused `invalid_arguments`; an expired transcription ends the job (`timed_out`) or the call and answers `transcription_failed`; nothing is kept.
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]
+|A larger recording is refused `invalid_arguments`; an expired transcription ends the job (`timed_out`) or the call and answers `transcription_failed`; a silent recording is answered with an empty text and transcribed by nothing (link:../model-work/01-roles-and-configuration.adoc#transcribe-nothing-heard[Model Work, nothing heard]); nothing is kept.
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#transcriptions[Runtime Model, Transcriptions]; link:../model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work, Speech Transcription (`transcribe`)]; _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-92[PM-WATCH-DISP-92]_
 
 |[[chat-message-limit]]Chat message limit
 |`8000` characters per message of the operator (`text[1..8000]`)
