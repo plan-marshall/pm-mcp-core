@@ -171,7 +171,7 @@ class ShortLandingTest {
             ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
             EpicLandingPort epic = createMock(EpicLandingPort.class);
             var branch = "pm-mcp/land-unit";
-            expect(git.prepare(org.easymock.EasyMock.anyObject(PrepareRequest.class)))
+            expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
                     .andReturn(gitResult(ShortLandingGitPort.Outcome.BRANCH_PUSHED, null, "abc123", branch));
             expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "other", branch)));
             replay(git, epic);

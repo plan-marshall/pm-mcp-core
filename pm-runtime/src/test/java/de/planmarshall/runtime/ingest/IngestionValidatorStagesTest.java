@@ -248,17 +248,17 @@ class IngestionValidatorStagesTest {
 
         assertAll("the line and item bounds",
                 () -> assertEquals("one\ntwo", lines.text(), "the lines beyond the bound are clamped"),
-                () -> assertTrue(lines.clamps().stream().anyMatch(clamp -> clamp.bound().equals("max_lines")),
+                () -> assertTrue(lines.clamps().stream().anyMatch(clamp -> "max_lines".equals(clamp.bound())),
                         "the line clamp is reported"),
                 () -> assertEquals("abcde", longLine.text(), "the long line is clamped"),
                 () -> assertTrue(longLine.clamps().stream()
-                                .anyMatch(clamp -> clamp.bound().equals("max_line_length")),
+                                .anyMatch(clamp -> "max_line_length".equals(clamp.bound())),
                         "the line-length clamp is reported"),
                 () -> assertEquals(List.of("a", "abcde"), items.items(), "the items beyond the bound are clamped"),
-                () -> assertTrue(items.clamps().stream().anyMatch(clamp -> clamp.bound().equals("max_items")),
+                () -> assertTrue(items.clamps().stream().anyMatch(clamp -> "max_items".equals(clamp.bound())),
                         "the item clamp is reported"),
                 () -> assertTrue(items.clamps().stream()
-                                .anyMatch(clamp -> clamp.bound().equals("max_line_length")),
+                                .anyMatch(clamp -> "max_line_length".equals(clamp.bound())),
                         "the per-item clamp is reported"));
     }
 }

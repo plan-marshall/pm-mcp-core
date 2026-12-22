@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.RemotePolicy;
@@ -252,7 +253,7 @@ class ShortLandingGitPrimitiveTest {
                 () -> assertNotEquals(baseHead, contentAttempt.head(),
                         "the branch moved by the requested content commit"),
                 () -> assertTrue(tree.isOk() && tree.value().stream()
-                                .anyMatch(entry -> entry.path().equals(path)),
+                        .anyMatch(entry -> entry.path().equals(path)),
                         "the pushed tree carries the requested unit"),
                 () -> assertTrue(worktreeGone(), "the worktree is removed after both attempts"));
     }
@@ -348,7 +349,7 @@ class ShortLandingGitPrimitiveTest {
         Files.createSymbolicLink(link, outside);
         var request = request(ShortLandingKind.SETUP, "landing.main", List.of(".marshall/config/link.md"), null);
 
-        var failure = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        var failure = assertThrows(IllegalArgumentException.class,
                 () -> primitive.prepare(request),
                 "a symbolic link is never followed");
 
