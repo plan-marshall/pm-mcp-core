@@ -334,7 +334,7 @@ class MergeRefusalRoutingTest {
 
     @ParameterizedTest
     @EnumSource(value = MergeRefusalClass.class, names = {"BEHIND", "CONFLICT", "QUEUE_REQUIRED", "CHECKS_FAILED",
-        "REVIEW_REQUIRED", "BLOCKED", "DRAFT", "METHOD_NOT_ALLOWED", "UNKNOWN"})
+            "REVIEW_REQUIRED", "BLOCKED", "DRAFT", "METHOD_NOT_ALLOWED", "UNKNOWN"})
     @DisplayName("a spent budget and every protection refusal hand back with the gap cause provider_refused")
     void spentBudgetAndProtectionRefusalsAreProviderRefused(MergeRefusalClass refusalClass) {
         var decision = MergeRefusalRouting.route(
