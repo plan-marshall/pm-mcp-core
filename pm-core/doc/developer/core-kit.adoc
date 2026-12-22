@@ -57,11 +57,11 @@ when it is an item of `general` without another label.
 
 `TaskLabels.matches(ItemLabels)` evaluates every axis; `matchesOn(KitAxis, ItemLabels)` evaluates one axis. An item
 with no label on an axis passes that axis, an item of the ecosystem `general` passes the ecosystem axis for every task,
-and an unlabelled item matches no task. The future import boundary that constructs an `ItemLabels` canonicalises
-aliases through `KitVocabulary.canonical` and validates each label on its axis before construction; the match compares
-the item's labels directly with the task's canonical labels. `KitItem` carries an item's id, labels, `provides` and
-`refines`. `ItemLabels.layer()` and `KitItem.layer()` classify an item into `KitLayer.GENERAL`, `ECOSYSTEM` or
-`TECHNOLOGY`.
+and an unlabelled item matches no task. Callers must canonicalise an `ItemLabels`'s aliases through
+`KitVocabulary.canonical` and validate each label on its axis before construction; the match compares the item's labels
+directly with the task's canonical labels. The import adapter that will perform that validation is future work and is
+not built in this plan. `KitItem` carries an item's id, labels, `provides` and `refines`. `ItemLabels.layer()` and
+`KitItem.layer()` classify an item into `KitLayer.GENERAL`, `ECOSYSTEM` or `TECHNOLOGY`.
 
 `KitOrder.order(items)` orders items general first, then ecosystem, then technology, with a refining item after the
 item whose `provides` its `refines` names. The order is deterministic by layer and item id; a duplicate id or a cycle
@@ -73,9 +73,12 @@ of the layer and refine constraints is refused.
 returns a `ProvidesVerdict`: a candidate whose `provides` an enabled item already holds is refused with the reason
 `provides_conflict`, a `ProvidesConflict` naming the other holder and `message()` with the refusal text. An item
 whose `provides` is absent or blank is always admitted. `check(enabled, replacements)` re-checks a whole enabled set
-and returns every conflict in item-id order. `replacements` maps a replaced item's id — a shipped item included — to
-the replacing item's id for one level; the replaced item no longer holds its `provides` at that level. Items without
-`provides` and an item's `refines` never enter a conflict.
+and returns every unordered pair of conflicting holders sorted by holder and other item id. `replacements` maps a
+replaced item's id — a shipped item included — to the replacing item's id for one level; the replaced item no longer
+holds its `provides` at that level only while the replacing item is enabled and holds the same `provides`. An item whose
+replacement is absent or holds a different `provides` therefore stays effective, and a candidate is allowed only when
+its replacement is effective in that same sense. Items without `provides` and an item's `refines` never enter a
+conflict.
 
 == The Plain-Name Shipped-Label Rules
 

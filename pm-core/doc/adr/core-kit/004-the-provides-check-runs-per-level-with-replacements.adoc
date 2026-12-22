@@ -23,12 +23,12 @@ are skipped, and a `refines` field never creates a holder or exempts an item's o
 
 `ProvidesCheck.switchOn(enabled, candidate, replacements)` returns a `ProvidesVerdict`; a refused verdict carries
 `ProvidesConflict(provides, holder, other)` with the reason `provides_conflict` and a message naming the other
-holder. `ProvidesCheck.check(enabled, replacements)` re-checks a whole enabled set and returns every conflict pair in
-item-id order. `replacements` maps a replaced item's id (a shipped item included) to the replacing item's id for one
-level; the replaced id holds no `provides` in that enabled set only while the replacement is enabled and holds the
-same `provides`, so a mapping that has diverged suppresses nothing. Items without `provides` are skipped: the check
-compares only `provides` values, so a `refines` field neither creates a holder nor exempts an item's own `provides`
-from the conflict check.
+holder. `ProvidesCheck.check(enabled, replacements)` re-checks a whole enabled set and returns every unordered pair of
+conflicting holders sorted by holder and other item id. `replacements` maps a replaced item's id (a shipped item
+included) to the replacing item's id for one level; the replaced id holds no `provides` in that enabled set only while
+the replacement is enabled and holds the same `provides`, so a mapping that has diverged or whose target is absent
+suppresses nothing. Items without `provides` are skipped: the check compares only `provides` values, so a `refines`
+field neither creates a holder nor exempts an item's own `provides` from the conflict check.
 
 == Alternatives considered
 

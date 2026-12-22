@@ -127,6 +127,26 @@ class ProvidesCheckTest {
     }
 
     @Test
+    @DisplayName("a diverged or absent replacement does not allow the replaced candidate")
+    void divergedReplacementCandidateIsRefused() {
+        var shipped = item("shipped-item", "standards:one", null);
+        var oldReplacement = item("old-replacement", "standards:two", null);
+        var other = item("other-item", "standards:one", null);
+        var replacements = Map.of("shipped-item", "old-replacement");
+
+        var diverged = ProvidesCheck.switchOn(List.of(oldReplacement, other), shipped, replacements);
+        var absent = ProvidesCheck.switchOn(List.of(other), shipped, Map.of("shipped-item", "absent-replacement"));
+
+        assertAll("the diverged candidate",
+                () -> assertFalse(diverged.allowed(), "A diverged replacement does not allow the candidate"),
+                () -> assertEquals("other-item", diverged.conflictValue().orElseThrow().holder(),
+                        "The diverged candidate conflict names the other holder"),
+                () -> assertFalse(absent.allowed(), "An absent replacement does not allow the candidate"),
+                () -> assertEquals("other-item", absent.conflictValue().orElseThrow().holder(),
+                        "The absent candidate conflict names the other holder"));
+    }
+
+    @Test
     @DisplayName("a whole enabled set reports every pair of holders")
     void wholeSetReportsEveryPair() {
         var first = item("alpha-holder", "standards:shared", null);
@@ -143,6 +163,25 @@ class ProvidesCheckTest {
                         && "gamma-holder".equals(conflict.other())), "The second pair is reported"),
                 () -> assertTrue(conflicts.stream().anyMatch(conflict -> "beta-holder".equals(conflict.holder())
                         && "gamma-holder".equals(conflict.other())), "The third pair is reported"));
+    }
+
+    @Test
+    @DisplayName("a whole enabled set sorts all conflict pairs by holder and other item id")
+    void wholeSetSortsConflicts() {
+        var alpha = item("alpha-holder", "standards:one", null);
+        var bravo = item("bravo-holder", "standards:two", null);
+        var charlie = item("charlie-holder", "standards:one", null);
+        var delta = item("delta-holder", "standards:one", null);
+        var echo = item("echo-holder", "standards:two", null);
+
+        var conflicts = ProvidesCheck.check(List.of(alpha, bravo, charlie, delta, echo), Map.of());
+        var pairs = conflicts.stream().map(conflict -> conflict.holder() + "/" + conflict.other()).toList();
+
+        assertAll("the sorted conflict pairs",
+                () -> assertEquals(4, conflicts.size(), "Two provides groups produce four pairs"),
+                () -> assertEquals(List.of("alpha-holder/charlie-holder", "alpha-holder/delta-holder",
+                        "bravo-holder/echo-holder", "charlie-holder/delta-holder"), pairs,
+                        "The pairs sort by holder and other item id"));
     }
 
     @Test

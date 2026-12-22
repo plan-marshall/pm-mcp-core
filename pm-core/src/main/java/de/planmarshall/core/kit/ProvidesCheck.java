@@ -27,10 +27,10 @@ import lombok.experimental.UtilityClass;
  * Switching on an item whose {@code provides} another enabled item holds is refused with {@code provides_conflict}
  * naming the other holder, unless the new item replaces the holder for that level. A replacement is a map from the
  * replaced item's id (a shipped item included) to the replacing item's id; the replaced item no longer holds its
- * {@code provides} at that level while the replacing item holds the same {@code provides}. The check runs over the
- * whole enabled set again whenever a vocabulary or an item changes. The check compares only the {@code provides}
- * values; items without {@code provides} are skipped, and a {@code refines} field never creates a holder or an
- * exemption from a conflict.
+ * {@code provides} at that level only while the replacing item is enabled and holds the same {@code provides}. The
+ * check runs over the whole enabled set again whenever a vocabulary or an item changes. The check compares only the
+ * {@code provides} values; items without {@code provides} are skipped, and a {@code refines} field never creates a
+ * holder or an exemption from a conflict.
  *
  * @since 0.1
  */
@@ -68,7 +68,10 @@ public class ProvidesCheck {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(replacements, "replacements");
         var provides = candidate.provides();
-        if (provides == null || provides.isBlank() || replacements.containsKey(candidate.id())) {
+        if (provides == null || provides.isBlank()) {
+            return ProvidesVerdict.allow();
+        }
+        if (isEffectivelyReplaced(candidate, enabled, replacements)) {
             return ProvidesVerdict.allow();
         }
         var holders = new TreeMap<String, KitItem>();
@@ -88,6 +91,20 @@ public class ProvidesCheck {
             Map<String, String> replacements) {
         return !item.id().equals(candidate.id()) && provides.equals(item.provides())
                 && !candidate.id().equals(replacements.get(item.id()));
+    }
+
+    private static boolean isEffectivelyReplaced(KitItem candidate, Collection<KitItem> enabled,
+            Map<String, String> replacements) {
+        var replacementId = replacements.get(candidate.id());
+        if (replacementId == null) {
+            return false;
+        }
+        for (var item : enabled) {
+            if (item.id().equals(replacementId)) {
+                return Objects.equals(item.provides(), candidate.provides());
+            }
+        }
+        return false;
     }
 
     private static Map<String, KitItem> effectiveItems(Collection<KitItem> enabled,
@@ -129,6 +146,7 @@ public class ProvidesCheck {
                 }
             }
         }
+        result.sort(Comparator.comparing(ProvidesConflict::holder).thenComparing(ProvidesConflict::other));
         return Collections.unmodifiableList(result);
     }
 }
