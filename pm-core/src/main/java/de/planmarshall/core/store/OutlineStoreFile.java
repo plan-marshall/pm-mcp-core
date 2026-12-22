@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -58,8 +59,24 @@ public final class OutlineStoreFile {
      * @throws IllegalStateException    if the transaction was committed
      */
     public OutlineStore accept(ScopeTransaction transaction, Revision next) {
+        return accept(transaction, next, Map.of());
+    }
+
+    /**
+     * Accepts the revision of a re-planning in the caller's transaction (PM-WF-17): as {@link #accept(ScopeTransaction,
+     * Revision)}, and every deliverable the revision moved out of the plan takes the state named for it.
+     *
+     * @param transaction the open transaction of the plan's scope
+     * @param next        the submitted revision
+     * @param moved       the state of every deliverable the revision deferred or removed, by its number
+     * @return the store as the transaction will write it
+     * @throws IllegalArgumentException if the transaction is of another scope or the store refuses the revision
+     */
+    public OutlineStore accept(ScopeTransaction transaction, Revision next,
+            Map<Integer, OutlineStore.DeliveryStatus> moved) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(next, "next");
+        Objects.requireNonNull(moved, "moved");
         if (!transaction.scope().equals(scope)) {
             throw new IllegalArgumentException(("The transaction of the %s scope %s is not the transaction of the plan "
                     + "scope %s").formatted(transaction.scope().type().wireName(), transaction.scope().scopeId(),
@@ -67,7 +84,7 @@ public final class OutlineStoreFile {
         }
         var file = store();
         var before = StoreSnapshot.read(file).content().map(document -> OutlineCodec.read(file, document)).orElse(null);
-        var after = before == null ? OutlineStore.first(next) : before.accept(next);
+        var after = before == null ? OutlineStore.first(next) : before.accept(next, moved);
         transaction.replace(STORE_PATH, OutlineCodec.write(after));
         return after;
     }
