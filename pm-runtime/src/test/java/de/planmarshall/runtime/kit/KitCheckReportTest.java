@@ -89,7 +89,7 @@ class KitCheckReportTest {
         var entry = only(item, Map.of(item.id(), new Result.None(AGE)));
 
         assertAll(
-                () -> assertEquals(KitCheckReport.Finding.current(), entry.finding(), "the item is current"),
+                () -> assertEquals(KitCheckReport.Finding.current(), entry.finding(), "the item is up to date"),
                 () -> assertEquals(AGE, entry.recordedPinAge(), "the age is the one of the lookup"));
     }
 
