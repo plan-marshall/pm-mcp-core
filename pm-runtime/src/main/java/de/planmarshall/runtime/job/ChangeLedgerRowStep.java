@@ -389,8 +389,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         for (var entry : entries) {
             if (entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted) {
                 rows.add(accepted.value());
-            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord> refused) {
-                refusals.add(new RefusalRecord(refused.line(), refused.refusal()));
+            } else if (entry instanceof JsonlStoreFile.Refused<ChangeLedgerRecord>(long line, var refusal)) {
+                refusals.add(new RefusalRecord(line, refusal));
             }
         }
         return new LedgerSnapshot(List.copyOf(rows), List.copyOf(refusals));

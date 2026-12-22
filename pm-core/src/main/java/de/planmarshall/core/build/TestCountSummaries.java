@@ -31,7 +31,7 @@ public class TestCountSummaries {
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
     private static final Pattern JEST_SUMMARY = Pattern.compile(
-            "^(?:Tests|Test Suites):\\s+(?:\\d+\\s+[A-Za-z]+,\\s*)*\\d+\\s+total\\b.*$");
+            "^(?:Tests|Test Suites):[^\\n]*\\d+\\s+total\\b[^\\n]*$");
     private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
             "warning", "warnings", "deselected", "xfailed", "xpassed");
 

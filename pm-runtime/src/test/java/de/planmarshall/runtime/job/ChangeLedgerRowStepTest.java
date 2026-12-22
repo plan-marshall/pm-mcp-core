@@ -575,8 +575,8 @@ class ChangeLedgerRowStepTest {
 
     static Stream<Arguments> discoveredBuildSystems() {
         return BuildSystemRecords.compiled().records().stream()
-                .map(record -> Arguments.of(record.buildSystemId(),
-                        record.classifyGlobs().getFirst().glob()));
+                .map(buildSystem -> Arguments.of(buildSystem.buildSystemId(),
+                        buildSystem.classifyGlobs().getFirst().glob()));
     }
 
     @ParameterizedTest(name = "{0}")

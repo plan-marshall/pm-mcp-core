@@ -193,10 +193,6 @@ class UncoveredChangesTest {
     @Test
     @DisplayName("pin test: the uncovered-changes join stays linear on a generated large input")
     void largeJoinIsLinear() {
-        var lines = new TreeSet<Integer>();
-        for (int index = 1; index <= 5_000; index++) {
-            lines.add(index);
-        }
         var reported = new TreeMap<String, CoverageLineRecords.FileLines>();
         var changed = new TreeMap<String, Set<Integer>>();
         for (int index = 0; index < 2_000; index++) {

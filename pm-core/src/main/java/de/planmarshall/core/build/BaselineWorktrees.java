@@ -236,6 +236,7 @@ public class BaselineWorktrees {
      * @param coverageFailures    the plan run's coverage threshold failures
      * @return the verdict
      */
+    @SuppressWarnings("java:S107") // the overload mirrors the primary proof signature with the job's fate and cleanliness
     public static BaselineVerdict evaluate(BaseResultSource source, String check, String commit,
             Fate fate, boolean worktreeClean,
             @Nullable List<Diagnostic> fallbackDiagnostics, List<Diagnostic> planDiagnostics,
