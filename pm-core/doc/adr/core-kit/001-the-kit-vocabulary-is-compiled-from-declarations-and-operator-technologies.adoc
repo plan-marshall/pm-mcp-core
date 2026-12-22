@@ -1,0 +1,54 @@
+= 001: The kit vocabulary is compiled from declarations and operator technologies
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The Kits specification defines one closed vocabulary of four axes — ecosystem, technology, concern and activity —
+with the rule that only technology is open to the operator. The compiled seed supplies six ecosystems, their seed
+technologies with a detection rule each, five concerns and five activities; the operator adds technologies under one
+of the machine's ecosystems with their detection rule and aliases. A label may belong to one axis only, every
+technology belongs to one ecosystem, a parent lies in the same ecosystem, a technology without a detection rule could
+never be derived, an alias is never a second label, and an operator technology must not shadow a compiled one.
+
+== Decision
+
+`KitVocabulary` in `de.planmarshall.core.kit` is the closed vocabulary. `KitVocabulary.compiled` builds it from the
+`KitDeclaration`s of the descriptors, a detection rule (`ApplicabilityRule`) and file globs per compiled technology,
+the operator technologies and the aliases; `KitVocabulary.seed()` is the compiled seed over the six compiled
+ecosystems and builds through the same path. `withOperatorTechnologies` merges operator technologies and aliases into
+an existing vocabulary. A vocabulary build throws `KitVocabularyRefusal` with a closed `Reason` for each refused rule,
+including a second differing definition of one technology name. `KitTechnology` carries the detection rule and file
+globs beside the name, ecosystem, parent and implied concerns; `canonical` resolves an alias one hop to a label of the
+vocabulary.
+
+== Alternatives considered
+
+* Keeping labels as free strings and validating them where they are used: rejected, because a label on two axes or a
+  technology without a rule would only fail later, when an item is matched or detected.
+* Letting operator technologies into the same namespace as compiled ones and letting them override a compiled entry:
+  rejected, because the specification says an operator technology never shadows a compiled one.
+* Carrying the vocabulary in the machine store as the source of truth: rejected, because the compiled seed changes
+  only with a release and the store holds only the operator's additions.
+* Keeping the first definition of a repeated technology name and dropping later ones: rejected, because the result
+  would depend on input order; a second differing definition is refused instead.
+
+== Consequences
+
+Later plans build the vocabulary store, technology detection and the per-task selection on `KitVocabulary`; a new
+label is added through a declaration, an operator technology or an alias, and every refusal remains a typed value.
+The compiled seed's detection rules are the placeholder rules of this plan; the shipped descriptors' real rules and
+labels remain owed outside to `plan-marshall-mcp`.
+
+== Source
+
+* Specification: `doc/specification/kits/03-labels-and-match.adoc` (§ The Label Vocabulary, § Seed).
+* Plan: `PLAN-KIT-06-kit-labels-and-match-engine`, deliverable 3.

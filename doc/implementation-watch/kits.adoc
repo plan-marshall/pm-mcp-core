@@ -30,6 +30,10 @@ technology, and an optional skill of a descriptor carrying `kit.technology`, pas
 by `DomainDescriptorValidatorTest` and `ShippedLabelsCheckTest`; a fixture project delivering a skill only where its
 technology is detected on the module or introduced by the deliverable is owed outside to
 `plan-marshall/plan-marshall-mcp` (R24).
+Remaining:: Implemented on 2026-12-21 (PLAN-KIT-06): `ShippedLabelsCheck` enforces the plain-name rules
+`shipped_name_not_an_id` (a shipped short name outside `^[a-z][a-z0-9-]{1,47}$`) and `shipped_name_duplicate` (one
+short name in two descriptors). The real labels, `provides` and short names of the shipped descriptors and the
+assembly's build test with its fixture projects remain owed outside (`plan-marshall-mcp`).
 Source:: design review; PLAN-AR-15 deliverable 4.
 
 == Intake
@@ -151,4 +155,12 @@ of the task's, and that no task's kit and no worker generation's delivery record
 switching on an overlapping item at the project and at the epic level is refused with `provides_conflict`. Matched
 control: a `general` item without other labels is in every task's kit, and a refining item is delivered after the
 item it refines.
+Remaining:: Implemented on 2026-12-21 (PLAN-KIT-06) in `pm-core` package `core.kit`: `KitVocabulary` (the compiled seed
+built from `KitDeclaration`s plus operator technologies and aliases with its typed refusals), `TaskLabels` (the closure
+over parents and implied concerns and the per-axis match rule, with a `general` item passing the ecosystem axis, an
+unlabelled item matching none and the universal flag), `KitOrder` (general, ecosystem, technology with a refining item
+after the item it refines) and `ProvidesCheck` (`provides_conflict` naming the other holder, a replacement for one
+level, a whole-set re-check, and no conflict for items without `provides` and a `refines`). The generator-driven
+property test over random vocabularies and items covers the ecosystem part; the fixture-project catalogue test and the
+per-task selection remain with PLAN-KIT-13 and the assembly's build test (`plan-marshall-mcp`).
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#rival-skills[Evaluation Reference, Rival Skills].

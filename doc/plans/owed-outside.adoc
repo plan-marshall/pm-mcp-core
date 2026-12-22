@@ -1405,6 +1405,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (the assembly; `pm-mcp-server`)
 |none
 
+|The shipped descriptors' real labels, `provides` and short names, and the assembly's build test
+|PLAN-KIT-06 (Standing Constraints; deliverable 2; operator decision 2026-12-21)
+|The real labels, `provides` and plain short names of the shipped domain descriptors, and the assembly's build test with the fixture projects. `ShippedLabelsCheck.check` in `pm-core` reports a shipped short name outside `^[a-z][a-z0-9-]{1,47}$` (`shipped_name_not_an_id`) and one short name used by two descriptors (`shipped_name_duplicate`); it returns the violations and throws nothing, so the build fails only once the build test in `plan-marshall-mcp` calls the check over the shipped descriptors and fails on a non-empty result. The assembly renames the skill if an existing name violates.
+|`plan-marshall-mcp` (the shipped domain records and the assembly's build test)
+|none
+
 |The unit text and routes of the Phase 4 states and method variants
 |PLAN-CL-87 (Provenance; R24)
 |The `.pmwf` unit text, routes and links of `phase-4-plan` (`plan.derive-tasks`, `plan.order-tasks`, `plan.describe-tasks`, `plan.qgate`, `plan.revise-tasks`), the method variants `method.test-first` and `method.tests-after`, the gate's evaluation and filing of the derivation dry-run (`outline.gate`), and the remediation/inbox wiring. The framework-free derivation, graph check, state logic and codecs are in `pm-core` and `pm-workflow`.
@@ -1680,6 +1686,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`roadmap.adoc:706` says "a deleted one as its tombstone", which contradicts the specification and the use case: a deleted plan or epic leaves ended work (`timeouts/03-retention-harness-config.adoc:76`; use case `07-system.adoc:234`).
 |`plan-marshall-documentation` (`doc/roadmap.adoc`)
 |`process-and-overview`
+
+|The cross-repository specification cells of the plain-name kit id correction
+|PLAN-KIT-06 deliverable 1 (operator decision 2026-12-21)
+|The cross-repository cells and links that name `shipped:<domain>/<name>` as a kit item id or spell a shipped skill's id in the documentation repository (the requirements, roadmap, module structure and concept documents) carry the shipped skill's plain name as its id and `shipped:<domain>/<name>` as display form only.
+|`plan-marshall-documentation`
+|none
 
 |The roadmap's Phase 4 remainder text
 |PLAN-CL-87 (Provenance; R24)
