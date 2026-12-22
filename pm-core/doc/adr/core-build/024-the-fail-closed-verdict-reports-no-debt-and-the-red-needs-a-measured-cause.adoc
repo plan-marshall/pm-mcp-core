@@ -1,4 +1,4 @@
-= ADR 024: The Fail-Closed Baseline Verdict Reports No Debt and the Red Attribution Needs a Measured Cause
+= ADR 024: The Fail-Closed Baseline Verdict Reports No Debt and a Debt-Only Red Needs the Supplied Only-Failure Fact
 
 :nofooter:
 
@@ -8,9 +8,10 @@ Accepted. Supersedes ADR `core-build/017` and ADR `core-build/022` in the part t
 verdict report unchanged-module coverage debt.
 
 Amended in place on 2026-12-22 (PLAN-AR-28 deliverable 6): the debt-only red no longer rests on a measured gate
-failure but on the fact, supplied by the caller, that coverage is the gate's only failure. The title and the file name
-keep the earlier wording; the Decision, the Alternatives and the Consequences below state the amended rule, and the
-section _Amendment of 2026-12-22_ says what changed and why.
+failure but on the fact, supplied by the caller, that coverage is the gate's only failure. The title, the Decision, the
+Alternatives and the Consequences below state the amended rule, and the section _Amendment of 2026-12-22_ says what
+changed and why; only the file name keeps the earlier wording ("the red needs a measured cause"), so that the links to
+this record stay valid.
 
 == Date
 
@@ -37,8 +38,11 @@ baseline diagnostic, or through an unchanged-module coverage debt beside the fac
 failure. That fact is supplied by the caller: `ChangeLedgerRowStep.GateInput` carries it as the component
 `coverageOnlyFailure`, which the assembly's `GateInputs` adapter fills, and `explainsRed` and
 `BaselineRedRow.fromVerdict` take it. Where it is false, no `baseline_red` row rests on debt alone: the step records a
-failed `build` row and reports that coverage is not shown to be the gate's only failure. A red that an error-severity
-baseline diagnostic explains does not need the fact. `ChangeLedgerRowStep` reports a warnings-only baseline as
+failed `build` row and reports that coverage is not shown to be the gate's only failure. The caller establishes the
+fact positively (the failing goal or check of the gate is the coverage one), never from the absence of other parsed
+failures or from measured test counts, and the step does not second-guess it: with the fact, a debt-only red is
+stamped also where the parser measured no test count. A red that an error-severity baseline diagnostic explains does
+not need the fact. `ChangeLedgerRowStep` reports a warnings-only baseline as
 `no error-severity baseline diagnostic explains the red` instead of a zero plan-caused count.
 
 The `baseline_debt_only` proof source names the coverage proof of a debt-only red with base evidence: a red whose

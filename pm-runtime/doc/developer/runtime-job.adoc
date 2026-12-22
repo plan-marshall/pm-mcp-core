@@ -805,7 +805,9 @@ gate's only failure is a fact the step does not derive: `GateInput.coverageOnlyF
 because only the adapter knows which failure of the gate is the coverage one, and parsed diagnostics or measured test
 counts say that the build ran, not why it failed. Where the fact is false (a builder that does not set it leaves it
 `false`), a red whose verdict holds coverage debt alone records a failed `build` row and the report says that coverage
-is not shown to be the gate's only failure. A debt-only red with base
+is not shown to be the gate's only failure. The adapter establishes the fact positively (the failing goal or check is
+the coverage one), never from the absence of other parsed failures, and the step does not second-guess it: with the
+fact, a debt-only red is stamped also where the parser measured no test count. A debt-only red with base
 evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
 reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
 same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no

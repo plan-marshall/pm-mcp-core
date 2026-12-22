@@ -106,6 +106,9 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 @DisplayName("Change ledger row settlement step")
 class ChangeLedgerRowStepTest {
 
+    /** Contract: the report text of a debt-only red whose input does not carry the only-failure fact. */
+    private static final String ONLY_FAILURE_NOT_SHOWN = "coverage is not shown to be the gate's only failure";
+
     @TempDir
     Path base;
 
@@ -349,8 +352,7 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
                         "the row carries the failed outcome"),
                 () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
-                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
-                                .contains("coverage is not shown to be the gate's only failure"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
                         "the report names the missing only-failure fact"));
     }
 
@@ -924,7 +926,7 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("unmeasured test counts with no diagnostics do not receive debt-only baseline attribution")
+    @DisplayName("unmeasured test counts beside debt without the supplied fact record a failed build row")
     void unmeasuredCountsWithDebtRecordFailedRow() {
         var unmeasured = new ParsedBuild(List.of(), BuildStatus.FAILURE, false, TestCounts.unmeasured(), false,
                 List.of(), ExaminedPopulation.of(List.of("Core Engine")));
@@ -938,7 +940,28 @@ class ChangeLedgerRowStepTest {
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
                 () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
-                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
+                        "the report names the missing only-failure fact"));
+    }
+
+    @Test
+    @DisplayName("the supplied only-failure fact decides a debt-only red also where no test count was measured")
+    void suppliedFactDecidesWithoutMeasuredCounts() {
+        var unmeasured = new ParsedBuild(List.of(), BuildStatus.FAILURE, false, TestCounts.unmeasured(), false,
+                List.of(), ExaminedPopulation.of(List.of("Core Engine")));
+        var input = inputBuilder(unmeasured).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("unmeasured counts beside debt with the fact",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
+                        "the row rests on the coverage debt alone"));
     }
 
     @Test
@@ -960,7 +983,7 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("an unparsed error beside unchanged-module coverage debt records a failed build row")
+    @DisplayName("an unparsed error beside coverage debt without the supplied fact records a failed build row")
     void unparsedErrorBesideCoverageDebtRecordsFailedRow() {
         var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
@@ -974,7 +997,9 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
                 () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
                         "the row carries the failed outcome"),
-                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
+                        "the report names the missing only-failure fact"));
     }
 
     @Test

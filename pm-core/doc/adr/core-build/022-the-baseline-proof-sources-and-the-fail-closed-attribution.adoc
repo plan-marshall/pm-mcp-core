@@ -5,7 +5,8 @@
 == Status
 
 Accepted. Superseded by ADR `core-build/024` in the part that states the fail-closed attribution and the debt-only
-proof source (the fail-closed verdict reports no debt; a debt-only red needs base evidence).
+proof source (the fail-closed verdict reports no debt; a debt-only red needs base evidence and, since the amendment of
+ADR `core-build/024` of 2026-12-22, the supplied fact that coverage is the gate's only failure).
 
 == Date
 
@@ -38,7 +39,8 @@ taking a finished job's fate and worktree cleanliness calls `BaselineWorktreePla
 rejects a verdict that is both accepted and dirtying the base.
 An unobtainable proof of both sources passes no base diagnostics to `BaselineVerdictEngine`, which is fail-closed:
 every diagnostic and every coverage failure is attributed to the plan, no baseline debt is reported, and the verdict
-says so in its facts. A debt-only red with base evidence (a readable base with no baseline diagnostic) stamps its
+says so in its facts. A debt-only red with base evidence (a readable base with no baseline diagnostic) and the supplied
+fact that coverage is the gate's only failure (ADR `core-build/024`, amended 2026-12-22) stamps its
 `baseline_red` row with `BASELINE_DEBT_ONLY` (`baseline_debt_only`) as its proof source, because the coverage comparison
 is the proof it rests on; a proof-backed red carries `CI_BASE_RESULT` (`ci_base_result`) or `LOCAL_MERGE_BASE_BUILD`
 (`local_merge_base_build`). The change-ledger schema and the guide state the same closed set, and the row names the

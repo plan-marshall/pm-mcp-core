@@ -147,7 +147,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param proofSource              the proof source of a proof-backed baseline-red row; a debt-only row carries
      *                                 {@code baseline_debt_only} instead
      * @param mergeBase                the 40-hex merge base
-     * @param baseCommit               the 40-hex base commit whose result proved the failures
+     * @param baseCommit               the 40-hex base commit the proof rests on: the commit whose result proved the
+     *                                 failures, or for a debt-only row the commit the coverage comparison was taken
+     *                                 against
      * @param baseDiagnostics          the base run's diagnostics, or {@code null} when the base result could not be
      *                                 obtained (fail-closed)
      * @param parsedBuild              the parsed build output of the job
@@ -163,9 +165,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param coverageFailures         the plan run's coverage threshold failures
      * @param coverageOnlyFailure      whether the adapter established that the coverage threshold is the gate's only
      *                                 failure; only the adapter knows which failure of the gate is the coverage one
-     *                                 ({@link BaselineVerdictEngine.BaselineInput}), so the step never derives it. A
-     *                                 builder that does not set it leaves it {@code false}, which fails closed: no
-     *                                 {@code baseline_red} row then rests on coverage debt alone
+     *                                 ({@link BaselineVerdictEngine.BaselineInput}), so the step never derives it and
+     *                                 never second-guesses it. The adapter establishes it positively (the failing
+     *                                 goal or check of the gate is the coverage one), never from the absence of other
+     *                                 parsed failures or from measured test counts. A builder that does not set it
+     *                                 leaves it {@code false}, which fails closed: no {@code baseline_red} row then
+     *                                 rests on coverage debt alone
      * @param derived                  the build-row members of the run
      * @since 0.1
      */

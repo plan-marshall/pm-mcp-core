@@ -60,7 +60,8 @@ public class BaselineRedRow {
      * @param worktreeSha the gate's {@code worktree_sha}
      * @param modules     the module scope of the run
      * @param mergeBase   the 40-hex merge base
-     * @param baseCommit  the 40-hex base commit whose result proved the failures
+     * @param baseCommit  the 40-hex base commit the proof rests on: the commit whose result proved the failures, or
+     *                    for a debt-only row the commit the coverage comparison was taken against
      * @param proofSource where the proof came from
      * @param recordedAt  the instant the row is recorded
      * @since 0.1
