@@ -67,7 +67,7 @@ The registry is the one store of items on the machine, written only by the runti
 * the intake verdicts (xref:02-intake.adoc#kit-intake[Intake]), the labels, `provides`, `refines`, and `use`;
 * the status: `active`, `refused` with the reason, or `update_available` with the new pin, never applied by itself.
 
-The skill files of a registered item lie in the machine skill directory, written only by the runtime; the provenance record lies in the registry, outside the skill's own directory. A source without a pin is refused with `pin_missing`. Two documents of other tools are read as a list of intakes (<<kit-import>>).
+The skill files of a registered item lie in the machine skill directory, written only by the runtime; the provenance record lies in the registry, outside the skill's own directory. A source without a pin is refused with `pin_missing`. Two documents of other tools are read as a list of intakes (<<kit-import>>). The stores, the report of a check, and the diff of an update are built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_registry[The Registry]); the acts are not yet.
 
 * *Check*: `kit check` reports, read-only, a newer commit or release of an item's source and how old the recorded pin is, never an update by itself. Its lookup of the source is an outbound call made only on this operator act, sending nothing beyond the request (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[Credentials & Enrolment Specification, Closed List of Outbound Calls]).
 * *Update*: `kit update <item>` runs the intake on the new pin and shows the change as a diff against the recorded digests; only the operator's confirmation replaces the item. A changed item changes its digest, so a role naming it becomes unqualified until graded again, and a running plan reaches it only through `adopt`.
@@ -77,7 +77,7 @@ The skill files of a registered item lie in the machine skill directory, written
 === Import Formats
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 
-An import reads a document of another tool and makes one intake request per entry, with the entry's pin; it registers nothing, and each request passes the whole intake (xref:02-intake.adoc#kit-intake[Intake]). An entry that names no pin is reported `pin_missing`, and an entry that cannot become a request is reported with its reason beside the others. A document of another version, or one that lacks a member the table names, is refused as a whole with `import_invalid`. Members the table does not name are ignored.
+An import reads a document of another tool and makes one intake request per entry, with the entry's pin; it registers nothing, and each request passes the whole intake (xref:02-intake.adoc#kit-intake[Intake]). An entry that names no pin is reported `pin_missing`, and an entry that cannot become a request is reported with its reason beside the others. A document of another version, or one that lacks a member the table names, is refused as a whole with `import_invalid`. Members the table does not name are ignored. Built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_import[The Import]).
 
 [cols="1,2,3",options="header"]
 |===

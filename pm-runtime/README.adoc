@@ -20,8 +20,9 @@ All packages lie below `de.planmarshall.runtime`. Each line is the first sentenc
 * `endpoint`: the endpoint harness: the one request of a task on a model this machine serves over loopback HTTP, the answer and its usage, the owner check of the listening socket, the weights identity of the models and the verification stages of an endpoint.
 * `enrolment`: the integrity of the project enrolments: the runtime's side of the enrolment store of `pm-core`, and the verification of the harness enrolment sidecar.
 * `ingest`: the level-1 ingestion validator for external text.
-* `kit`: the kit's fetches on the closed outbound list: the bounded archive download, the lookup of a newer release, the
-  credential of the source's origin, and the intake's server-side absolute-address scan.
+* `kit`: the machine's kit: the registry and the vocabulary with their closed files, the check report, the update diff and
+  the import; and the kit's fetches on the closed outbound list: the bounded archive download, the lookup of a newer
+  release, the credential of the source's origin, and the intake's server-side absolute-address scan.
 * `job`: the job runtime of a project's process jobs: the verification of a job, its launch through `pm-exec`, its job log, its termination, the derivation of its fate and its settlement, run by `SubprocessJobRunner`.
 * `launch`: the launch composition of a worker: the harness templates, the job token and generation, the launch prompt and the model slots.
 * `lock`: the lock manager of the runtime and the stale lease sweep: the implementation of the locking interface of `pm-core`.
@@ -85,7 +86,7 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
 * link:doc/developer/runtime-enrolment.adoc[Integrity Key, Check and Operator Writes (`runtime.enrolment`)]
 * link:doc/developer/runtime-ingest.adoc[Ingestion Validator (`runtime.ingest`)]
 * link:doc/developer/runtime-job.adoc[Job Verification and the Job Runner (`runtime.job`)]
-* link:doc/developer/runtime-kit.adoc[The Kit's Fetches (`runtime.kit`)]
+* link:doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches (`runtime.kit`)]
 * link:doc/developer/runtime-launch.adoc[Worker Launch and Harness Enrolment (`runtime.launch`)]
 * link:doc/developer/runtime-guard.adoc[Outbound-Call Guard (`runtime.guard`)]
 * link:doc/developer/runtime-icon.adoc[Icon Store and Sanitiser (`runtime.icon`)]
@@ -135,6 +136,8 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
 * link:doc/adr/runtime-guard/[`doc/adr/runtime-guard/`]: the outbound-call guard:
   ** link:doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR 001] the kit's fetchers are
      destination classes of the closed list and not a new exemption.
+* link:doc/adr/runtime-kit/[`doc/adr/runtime-kit/`]: the machine's kit: the registry file under the shipped items, the users and
+  the credential key of a removal, the vocabulary under the compiled labels, the check and update values, and the import.
 * link:doc/adr/runtime-launch/[`doc/adr/runtime-launch/`]: the worker launch from the profile's headless block, the
   harness verification before every spawn, the start through the job runner, the model-slot admission, the events stage
   and the usage report kept with an enrolment.

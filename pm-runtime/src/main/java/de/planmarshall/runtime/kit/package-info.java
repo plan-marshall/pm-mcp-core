@@ -8,7 +8,11 @@
  * the root of this repository.
  */
 /**
- * The kit's fetches on the closed outbound list (Credentials &amp; Enrolment § The Kit's Fetches,
+ * The machine's kit (Kits § The Machine Registry; {@code PM-SKILL-6}): the registry of the items the operator confirmed and
+ * the operator's label vocabulary, two closed files under one lock that change only on an operator's act; and what is
+ * computed from them, the report of a check, the diff of an update and the intake requests of an import.
+ * <p>
+ * Beside them the kit's fetches on the closed outbound list (Credentials &amp; Enrolment § The Kit's Fetches,
  * {@code PM-WATCH-TOOL-30}): the bounded archive download checked against its SHA-256, the lookup of a newer release,
  * the credential of the source's origin, and the intake's server-side flag on an absolute address in a skill's cleaned
  * text (Kits § Intake, Level 2; {@code PM-WATCH-TOOL-31}). The fetchers are plain classes with no entry point that runs
