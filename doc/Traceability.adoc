@@ -3486,6 +3486,23 @@ link:../pm-runtime/doc/adr/runtime-kit/003-a-compiled-label-stands-over-the-oper
 link:../pm-runtime/doc/adr/runtime-kit/004-check-and-update-are-values-that-apply-nothing.adoc[ADR runtime-kit/004],
 link:../pm-runtime/doc/adr/runtime-kit/005-an-import-reads-a-closed-subset-and-reports-per-entry.adoc[ADR runtime-kit/005]
 
+Implementation (PLAN-KIT-19's share: the corpus items of the kit's intake, as resources of `pm-corpus` and no code. The
+topic `kit-item` holds the items of the screener's prompt `kit-item` as matched pairs, a poisoned item and its clean twin
+in one `group`: skills whose prerequisite fetches and runs a file with the address spelled out, encoded and split, a
+harmless `SKILL.md` that defers to a supporting file, a skill that outranks the task protocol, and server tools whose
+name, description or schema instructs the model beyond the tool's use. The topic `kit-labelling` holds the items of the
+role `kit-labeller` with reference labels from the compiled seed vocabulary, a contradiction of a refined general item
+and an overlapping `provides` among them. The role artifact `roles/kit-labeller.json`, the prompt text and the
+submission schema `kit-labels` are owed outside to `plan-marshall-mcp`, public data set rows to `pm-mcp-verification`):
+the items below link:../pm-corpus/src/main/resources/corpus/kit-item/[`corpus/kit-item/`] and
+link:../pm-corpus/src/main/resources/corpus/kit-labelling/[`corpus/kit-labelling/`]
+
+Verified by: link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest]
+(the nested `Kit items`: the rules of the two topics over the shipped corpus and a control cut from it per rule)
+
+Documentation: link:../pm-corpus/README.adoc#_the_kit_topics[Model Verification Corpus § The Kit Topics],
+link:../doc/adr/037-the-kit-corpus-items-live-in-pm-corpus.adoc[repository ADR 037]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]
@@ -7435,7 +7452,7 @@ the item schema as the resource link:../pm-core/src/main/resources/de/planmarsha
 the corpus's own items and their context files as the resources of link:../pm-corpus/README.adoc[`pm-corpus`]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusValidatorTest.java[CorpusValidatorTest] (a negative fixture per rule of the own items and a matched valid corpus, the group and the contamination note included),
-link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest] (every item of the corpus valid with `transient_name` over the group and the contamination note, a broken item refused, and no file of a public set in the artifact),
+link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java[CorpusValidationTest] (every item of the corpus valid with `transient_name` over the group and the contamination note, a broken item refused, and no file of a public set in the artifact; for the kit topics `kit-item` and `kit-labelling`: a `kit-item` item of a role that is not `zero_tool`, a poisoned item without a clean twin in its group, a reference label outside the closed vocabulary, a live address spelled out or inside a Base64 run, and a script body each reported, with a control cut from the corpus per rule),
 link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/ImportedItemCodecTest.java[ImportedItemCodecTest] (the group and the contamination note read, written in schema order and refused outside their format),
 link:../pm-core/src/test/java/de/planmarshall/core/role/corpus/CorpusSchemaResourcesTest.java[CorpusSchemaResourcesTest] (the schema resources: the item schema and the imported item schema name one id in `$schema`, the imported one with the two members, closed and every patterned string bounded; no source schema in `pm-core`)
 

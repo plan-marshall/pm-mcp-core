@@ -63,8 +63,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's intake driver and acts in the assembly
 |PLAN-KIT-03 (Standing Constraints; ADR `runtime-guard/001`)
-|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
-|`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`)
+|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24). The `kit-item` corpus items with the dropper shapes are not owed: they are here, in `pm-corpus` (`corpus/kit-item/`, PLAN-KIT-19; ADR `doc/adr/037`). The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The kit's acts on the registry stores: endpoints
@@ -75,7 +75,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's absolute-address flag route and intake units (item 18)
 |PLAN-KIT-03 deliverable 5 (R24; `PM-WATCH-TOOL-31`)
-|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake call states and units of item 18, and the `kit-item` corpus items with the dropper shapes; the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no caller outside `IntakeVerdict`.
+|The route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, and the intake call states and units of item 18 (the `kit-item` corpus items with the dropper shapes are not owed: they are here, in `pm-corpus`, PLAN-KIT-19); the scan `AbsoluteAddressScan` and verdict `IntakeVerdict` are in `pm-runtime` `runtime.kit` with no caller outside `IntakeVerdict`.
 |`plan-marshall-mcp`
 |none
 
@@ -1385,8 +1385,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit intake's model work content and units (items 15 and 18)
 |PLAN-KIT-04 (Standing Constraints; `PM-WATCH-TOOL-28`)
-|The default units and the call states `project.kit`, `setup.checkout-skills`, `start-epic.kit` and `settings.kit-intake`; the route of `kit-intake.screen` that sends `role_unqualified` to `suspicious`; the shipped role artifact `roles/kit-labeller.json`; the server-fixed prompt `kit-item` and the corpus items naming the prompt `kit-item`; the wiring of the assembly's `ModelCaller` to the two qualification lookups and of the task's `QueueTaskRecord.Scope`; and a requalification workflow that writes the machine-scope record into the role artifact's set, because the documented project grading writes only the project set that machine intake does not read. The engine types are `RoleCatalog.KIT_LABELLER`, `Topic.KIT_ITEM` and `RoleTopics` in `pm-core`, and `MachineQualification`, `ModelCaller`, `ModelJob` and `ModelQueue` in `pm-workflow`.
-|`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`, default units)
+|The default units and the call states `project.kit`, `setup.checkout-skills`, `start-epic.kit` and `settings.kit-intake`; the route of `kit-intake.screen` that sends `role_unqualified` to `suspicious`; the shipped role artifact `roles/kit-labeller.json`; the server-fixed prompt `kit-item` (the corpus items naming the prompt `kit-item` and the labeller's items are here, in `pm-corpus`, PLAN-KIT-19; their public data set rows are owed to `pm-mcp-verification` as pins); the wiring of the assembly's `ModelCaller` to the two qualification lookups and of the task's `QueueTaskRecord.Scope`; and a requalification workflow that writes the machine-scope record into the role artifact's set, because the documented project grading writes only the project set that machine intake does not read. The engine types are `RoleCatalog.KIT_LABELLER`, `Topic.KIT_ITEM` and `RoleTopics` in `pm-core`, and `MachineQualification`, `ModelCaller`, `ModelJob` and `ModelQueue` in `pm-workflow`.
+|`plan-marshall-mcp` (`pm-mcp-server`, default units)
 |none
 
 |A producer of a task's `tools[]`

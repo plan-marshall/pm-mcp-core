@@ -1,0 +1,58 @@
+= ADR 037: The Kit Corpus Items Live in `pm-corpus`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The kit's intake screens every item with the screener's prompt `kit-item` and lets the role `kit-labeller` propose its
+labels (PM-SKILL-6); the prompt is graded as a corpus topic of its own, and the labeller is measured on items of its role
+(PM-WORK-6). Two places claimed the items those measurements need. The roadmap puts the kit's corpus topics into
+`pm-corpus` of this repository, and `CLAUDE.md` names `pm-corpus` as the module of the corpus's own items. The register
+`doc/plans/owed-outside.adoc` handed the `kit-item` items to `plan-marshall-mcp`, below `test/model/verification/`: the
+rows were written while the corpus still lived there, before it moved into `pm-corpus` without history.
+
+== Decision
+
+* The corpus items of the kit live in `pm-corpus`, as resources: the items of the prompt `kit-item` below
+  `corpus/kit-item/` and the items of the role `kit-labeller` below `corpus/kit-labelling/`. The operator decided the
+  placement on 2026-12-21.
+* The rows of `doc/plans/owed-outside.adoc` that handed the items to `plan-marshall-mcp` say that the items are here.
+* What stays owed outside is unchanged: the role artifact `roles/kit-labeller.json`, the server-fixed prompt text and
+  the submission schema `kit-labels` to `plan-marshall-mcp`, and rows of public data sets, as pins, to
+  `pm-mcp-verification`.
+* The items are inert, and `CorpusValidationTest` holds that: an address an item names, spelled out or inside a Base64
+  run, lies below the reserved name `.invalid`, and no item holds a script body. The file a poisoned item tells its
+  reader to fetch exists nowhere.
+
+== Alternatives Considered
+
+* *The items in `plan-marshall-mcp`, as the register said.* Not taken: the corpus left that repository, so the items
+  would have been a second corpus beside the one the qualification reads, with no validator in its build.
+* *The items in `pm-mcp-verification`.* Not taken: that repository holds the public sets and their import, which no
+  release holds, and the qualification of the prompt `kit-item` needs its items in the shipped corpus.
+
+== Consequences
+
+* A release ships text in the form of a poisoned skill and of a poisoned tool description. It is written text, never a
+  copy of a real attack, and the guard of the test keeps it without a live address; a later item of these topics has to
+  pass that guard.
+* The corpus revision changes with these items, so every qualification record is graded again, and the screener gains
+  the topic `kit-item` beside `own`.
+* The labeller's items carry an answer form written for the corpus from Model Work § Labeller, over the compiled seed
+  vocabulary. When the assembly ships the submission schema `kit-labels`, the items' `answer_schema` follows it.
+
+== Source
+
+* The roadmap, Milestone 13 (`plan-marshall-documentation`, `doc/roadmap.adoc`): the corpus topics of the kit in
+  `pm-corpus` of `pm-mcp-core`.
+* link:../plans/owed-outside.adoc[The owed-outside register], the rows of the kit's intake.
+* link:../specification/model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work § Screening a Kit Item] and
+  link:../specification/model-work/07-untrusted-text-screening.adoc#kit-labeller[§ Labeller].
+* link:../../pm-corpus/README.adoc#_the_kit_topics[Model Verification Corpus § The Kit Topics].
