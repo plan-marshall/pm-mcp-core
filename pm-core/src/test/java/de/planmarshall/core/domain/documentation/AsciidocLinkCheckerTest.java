@@ -1030,7 +1030,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("finishes an over-long target path end-to-end (probe count verified in PathConfinementTest)")
-        void longTargetPathIsClassifiedLinearly(@TempDir Path root) throws Exception {
+        void overLongTargetFinishesEndToEndWithinTheBound(@TempDir Path root) throws Exception {
             Files.createDirectories(root);
             var huge = "a/".repeat(50_000) + "x";
             Files.writeString(root.resolve("source.adoc"),
