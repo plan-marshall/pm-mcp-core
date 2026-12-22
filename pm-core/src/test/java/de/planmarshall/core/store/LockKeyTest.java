@@ -105,6 +105,8 @@ class LockKeyTest {
                         "locks/icons.lock", "icons/index.json"),
                 Arguments.of((Function<String, LockKey>) ignored -> LockKey.installRecords(BASE),
                         "locks/install-records.lock", "state/install-records.json"),
+                Arguments.of((Function<String, LockKey>) ignored -> LockKey.kit(BASE),
+                        "locks/kit.lock", "kit/registry.json"),
                 Arguments.of((Function<String, LockKey>) ignored -> LockKey.machineConfiguration(BASE),
                         "locks/machine-config.lock", "machine-config.json"),
                 Arguments.of((Function<String, LockKey>) ignored -> LockKey.mergeQueue(BASE),
