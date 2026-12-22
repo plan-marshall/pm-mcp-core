@@ -498,9 +498,9 @@ class TaskDescriptionSubmissionTest {
 
         @ParameterizedTest(name = "{0}")
         @CsvSource(nullValues = "-", value = {
-            "ROLE, -, 200000, 150000, 200000",
-            "PROFILE, -, -, 150000, 150000",
-            "COMPILED, -, -, -, 400000"})
+                "ROLE, -, 200000, 150000, 200000",
+                "PROFILE, -, -, 150000, 150000",
+                "COMPILED, -, -, -, 400000"})
         @DisplayName("resolves the budget by precedence: operator, role, harness, compiled fallback")
         void budgetPrecedence(EnvelopeBudget.Source source, Long operator, Long role, Long harness, long expected) {
             var packing = TaskDescriptionSubmission.Packing.builder().envelopeBudgetTokens(operator)
