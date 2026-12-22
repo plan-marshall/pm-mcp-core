@@ -1443,6 +1443,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The production callers of the lane router and refine routing
+|PLAN-CL-42 (L3-1 and L2-1; PLAN-CL-82 deliverable 7)
+|The assembly's duties that have no production caller in this repository: call `LaneRouter` from `init.classify`; call `RefineSubmission.route` from the refine primitive and `BuilderCheck.route` from the builder-check primitive (keeping Q-Gate remediation passes out of the first-pass clarification branch, where the remediation policy handles them); render `IntentAcceptance.evidenceClassFact` when `submit:refine` renders facts; and call `LoopBackBudget.outlineReviewRevision` from `outline.route-review` for the light lane only.
+|`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
+|none
+
 |A workspace-scope `NeedsOperatorSource` that reports the project-owned workspace setups without a plan
 |PLAN-CL-100 deliverable 1(d) (ADR `workflow-plan/041` Alternatives item 1)
 |The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.

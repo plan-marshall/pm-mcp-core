@@ -2024,6 +2024,33 @@ link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-lev
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 
+Implementation (the short landings of State Catalogue § Short Landings: the `ShortLandingGitPort` primitive and the pure
+`ShortLanding` sequence per kind and landing in force with the refusal causes `nothing_to_land`, `path_outside_set` and
+`base_unreachable`; the `ShortLandingWait` settlement and the `landing_failed` hold; the `ShortLandingStates` in-flight
+port; the `RemovalRequest` value; the `CaptureRefPort` and `ReferencesCreatePort` declarations; the compiled
+sub-workflows, their unit text, the registration and the hold rendering are owed outside to `plan-marshall-mcp`; the
+`CreateScopeSequence` and its reconcilers are not built):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingKind.java[ShortLandingKind],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingGitPort.java[ShortLandingGitPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RemovalRequest.java[RemovalRequest],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/CaptureRefPort.java[CaptureRefPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ReferencesCreatePort.java[ReferencesCreatePort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java[EpicLandingPort],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitive.java[ShortLandingGitPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java[ShortLanding],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingWait.java[ShortLandingWait],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingStates.java[ShortLandingStates]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitiveTest.java[ShortLandingGitPrimitiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingTest.java[ShortLandingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingWaitTest.java[ShortLandingWaitTest]
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_short_landing_git_primitive[Commit Primitives Developer Guide § The Short-Landing Git Primitive],
+link:../pm-workflow/doc/developer/workflow-land.adoc#_short_landings[The Landing Package Developer Guide § Short Landings],
+link:../pm-workflow/doc/developer/workflow-start.adoc[The Start Package Developer Guide],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/016],
+link:../pm-workflow/doc/adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002]
+
 Implementation (the `scope subworkflow` header with its `result` declaration and its inputs in the unit frontmatter (`InputDecl`, `InputType`, `UnitFrontmatter` with `readsConfig`, `readsFact` and `inputs`), the `call` states with their bound arguments, the result guards on call-site transitions, and the call frame type, parsed into and printed from the immutable tree; the execution of bullets 1 and 3, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: a `call` pushes a frame with the bound arguments and `pushed_at` onto the persisted `call_stack` of at most five frames, and the phase of the scope is the phase sub-workflow on that stack, which every unit called within the phase shares, a resting state inside a sub-workflow is persisted with the call stack, a terminal pops exactly one frame and the calling state routes its outcome, choosing among the routes of `done` by the result guard that holds, and the server step-out and the implicit `step_out` of a resting link state unwind one frame; bullet 2 as the static verifier's call-graph check (Rule 7, at most five frames) and exit-contract check (Rule 6); the plan unit calling the seven phase sub-workflows, each a unit of its own, with the compiled invariants decided over the call-resolved graph of the composed version and each phase unit held to its own phase's invariants; and, for the project-owned units, the compiled invariants `INV-GIT-1` (the six stages of `git.commit_and_push` in order on every path, its exit contract `done` plus `stepped_out`, no force push but the lease-protected one) and `INV-REM-5` (every call site of a remediation unit routes `exhausted` and `stepped_out` to the phase fallback or the re-planning state and binds every budget within its hard cap); the representation of the call path and the shipped `git.commit_and_push` unit are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitFrontmatter.java[UnitFrontmatter],
@@ -4501,6 +4528,24 @@ not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/text/H
 Verified by (the hidden-character table's share): link:../pm-core/src/test/java/de/planmarshall/core/text/HiddenCharactersTest.java[HiddenCharactersTest]
 (every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
 removal)
+
+Implementation (the level-1 validator's share: stage 1 `UnicodeStage`, stage 2 refusing and cleaning mode of
+`IngestionValidator`, stage 3 `BoundsStage`, stage 4 `RuleTableStage` and stage 5 `SpotlightStage` composed in the
+specification's order; the assembly's corpus, fuzz and bot-catalogue footer wiring remains owed):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java[IngestionValidator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/UnicodeStage.java[UnicodeStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/BoundsStage.java[BoundsStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/RuleTableStage.java[RuleTableStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/SpotlightStage.java[SpotlightStage]
+
+Verified by (the level-1 validator's share):
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorTest.java[IngestionValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[IngestionValidatorStagesTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[RuleTableStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/SpotlightStageTest.java[SpotlightStageTest]
+
+Documentation (the level-1 validator's share): link:../pm-runtime/doc/developer/runtime-ingest.adoc[The Ingestion Validator Developer Guide],
+link:../pm-runtime/doc/adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001]
 
 Implementation (the protected-path hold's share: the matcher covers every protected family with case-insensitive NFC
 matching and the one admitted server-written sanity team file, and the footprint check of `git.stage-and-commit` holds a
