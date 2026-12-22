@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-04
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Compute, as pure functions, what a task's kit is: the deliverable's labels from the module record and affected files, the task's closed label set, the match against the bound set with layers general first, `skills[]` and `tools[]` with the reason of each item, the task kit bound as a finding, and the data of `kit explain --task`.
@@ -32,15 +38,15 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`core-kit.adoc` and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (`core-kit.adoc` and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: Phase 3 and Phase 4 calling these functions, the `outline` role's submission, the outline gate and the plan view (`plan-marshall-mcp`); `pm-operator kit explain` (`pm-mcp-clients`); the shipped catalogue's fixture build test (`plan-marshall-mcp`).
 
 ## Claim Labels
 
 - OBSERVED: resolution, explanation and bound rules — `doc/specification/kits/04-levels-and-selection.adoc:61-76`; deliverable labels — `doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc:196-205`; bound `131072` bytes, provisional — `doc/specification/timeouts/03-retention-harness-config.adoc:222`.
 - OBSERVED: no producer of labels or `tools[]` exists — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262` passes `Set.of()`.
-- HYPOTHESIS: the functions live in `de.planmarshall.core.kit` (pure values); the bytes of a skill come in through a value, not a file read — confirm against `pm-workflow` callers at outline.
+- HYPOTHESIS: the functions live in `de.planmarshall.core.kit` (pure values); the bytes of a skill come in through a value, not a file read — confirm against `pm-workflow` callers before you build on it.
 - HYPOTHESIS: the synthetic catalogue for deliverable 5 can be built with `KitDeclaration` builders — `KitDeclaration.java:34`.
 
 ## Expected Surface
@@ -59,7 +65,7 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-13-kit-task-selection-engine.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-13-kit-task-selection-engine.md
 ```
 
 ## Write-Boundary

@@ -163,7 +163,7 @@ class EpicLedgerResolverTest {
     }
 
     @Test
-    @DisplayName("an archived header that links out of the worktree is not read")
+    @DisplayName("an archived header that links out of the worktree is indeterminate and never reads as no epic")
     void archivedHeaderSymlinkOutsideWorktreeRefused() throws Exception {
         var outsideHeader = primary.resolve("epic.json");
         Files.write(outsideHeader, EpicHeaderCodec.write(header(epicId, now)));
@@ -172,9 +172,24 @@ class EpicLedgerResolverTest {
         Files.createDirectories(target);
         Files.createSymbolicLink(target.resolve(EpicHeaderStore.FILE_NAME), outsideHeader);
 
-        var found = resolver.existingArchivedDirectory(epicId);
+        var lookup = resolver.lookupArchivedDirectory(epicId);
+        var failure = assertThrows(IllegalStateException.class, () -> resolver.existingArchivedDirectory(epicId),
+                "the escaping header is indeterminate, not absent");
 
-        assertTrue(found.isEmpty(), "a link out of the worktree identifies no epic");
+        assertAll("the escaping archived header",
+                () -> assertInstanceOf(EpicLedgerResolver.ArchivedDirectory.Indeterminate.class, lookup,
+                        "the lookup is indeterminate"),
+                () -> assertTrue(failure.getMessage().contains("unreadable"),
+                        "the refusal names the unreadable header"));
+    }
+
+    @Test
+    @DisplayName("the resolver refuses the primary checkout and takes only the shared epic worktree")
+    void primaryCheckoutIsRefused() {
+        var failure = assertThrows(IllegalArgumentException.class, () -> new EpicLedgerResolver(primary),
+                "the primary checkout is never a ledger worktree");
+        assertTrue(failure.getMessage().contains("shared epic worktree"),
+                "the refusal names the worktree rule");
     }
 
     @Test

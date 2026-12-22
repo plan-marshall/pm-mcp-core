@@ -19,10 +19,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * The stamped outcome of a landing (Model Work § Epic Landing; State Catalogue § {@code epic.landing}): a
  * landing is stamped {@code landed} only from the provider's observed pull-request state ({@code merged}, with the
- * merge commit on the base branch), never from a merge command's return value or exit code. The four observed
- * outcomes map to the exits of {@code epic.landing}: {@code merged} to {@code succeeded}, and {@code ejected},
- * {@code closed} and {@code timed_out} to {@code failed}. {@code timed_out} is a no-verdict outcome of the
- * stall-bounded queue wait; it is not a landing verdict and never lands.
+ * merge commit on the base branch), never from a merge command's return value or exit code. The observed outcomes
+ * {@code merged}, {@code ejected}, {@code closed}, {@code cancelled} and {@code timed_out} map to the exits of
+ * {@code epic.landing}: {@code merged} to {@code succeeded}, and {@code ejected}, {@code closed}, {@code cancelled}
+ * and {@code timed_out} to {@code failed}; {@code open} has no exit yet and {@code merged} without its merge commit
+ * is refused. {@code timed_out} is a
+ * no-verdict outcome of the stall-bounded queue wait; it is not a landing verdict and never lands.
  * <p>
  * Short landings of {@code PLAN-CL-82} share this type, so the epic's landing and a short landing are stamped by one
  * rule.
@@ -40,8 +42,10 @@ public class LandingOutcome {
         MERGED("merged"),
         /** The merge queue ejected the pull request: failed. */
         EJECTED("ejected"),
-        /** The pull request is closed without a merge: failed. */
+        /** The pull request was closed without a merge: failed. */
         CLOSED("closed"),
+        /** The landing was cancelled: failed. */
+        CANCELLED("cancelled"),
         /** The stall-bounded queue wait timed out without a verdict: failed. */
         TIMED_OUT("timed_out");
 
@@ -61,7 +65,7 @@ public class LandingOutcome {
     public enum Exit {
         /** The landing landed: the observed {@code merged} outcome with its merge commit. */
         SUCCEEDED("succeeded"),
-        /** The landing failed: {@code ejected}, {@code closed} or {@code timed_out}. */
+        /** The landing failed: {@code ejected}, {@code closed}, {@code cancelled} or {@code timed_out}. */
         FAILED("failed");
 
         private final String wireName;
@@ -127,12 +131,17 @@ public class LandingOutcome {
             case MERGED -> hasCommit(observation)
                     ? new Outcome(true, Observed.MERGED, observation.mergeCommitSha(), Exit.SUCCEEDED,
                     mergeCommandSucceeded)
-                    : new Outcome(false, Observed.MERGED, observation.mergeCommitSha(), null, mergeCommandSucceeded);
+                    : throwMissingMergeCommit();
             case EJECTED -> new Outcome(false, Observed.EJECTED, null, Exit.FAILED, mergeCommandSucceeded);
             case CLOSED -> new Outcome(false, Observed.CLOSED, null, Exit.FAILED, mergeCommandSucceeded);
+            case CANCELLED -> new Outcome(false, Observed.CANCELLED, null, Exit.FAILED, mergeCommandSucceeded);
             case TIMED_OUT -> new Outcome(false, Observed.TIMED_OUT, null, Exit.FAILED, mergeCommandSucceeded);
             case OPEN -> new Outcome(false, Observed.OPEN, observation.mergeCommitSha(), null, mergeCommandSucceeded);
         };
+    }
+
+    private static Outcome throwMissingMergeCommit() {
+        throw new IllegalArgumentException("A merged observation names its merge commit on the base branch");
     }
 
     private static boolean hasCommit(Observation observation) {

@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-08-task-path-own-calls-change-map
 lane: runbook
+runner: land-spec
 package: change-map (tasks 1 to 3 and 6; the section and facts tasks 4 and 5 are PLAN-CL-50's)
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -54,11 +55,12 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
 - D1 to D4: each behaviour named in the deliverable is shown by a test that fails at `820d9a5c` with a failing run id.
 - **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a map computed over a stubbed module graph or a fixture decision store is reported as such, with the real graph, the real git read and the real stores listed as owed.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the sections of the pull-request body, the landing record and the completion report, the shortcut facts of the `simplify` review and the self-review facts (`PLAN-CL-50`), the module discovery itself and the enrolled jobs (`plan-architecture`), the sanity check's `dependencies` step (`PLAN-CL-57`), the finalize pipeline, the positioned layout (`PLAN-CL-25`), the resource route and the clients' rendering.
 - Owed outside: see Provenance.
 - Operator decisions still owed (R07): none.
@@ -74,7 +76,7 @@ Four deliverables, one pull request, one commit per concern, in this order. Each
 - Operator (2026-12-11, grilling pass 2, H1): a wait on a sibling epic's plan holds the emit only where this plan's own code calls the operation or compiles against a type that plan builds; here the inputs come through ports tested with EasyMock, so both waits are lifted from the emit.
 - ADR rule: the next free number of each ADR directory at outline time (R11); `core-discovery` exists since `PLAN-V2-14` (#849), its next number is read at outline.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
-- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -131,7 +133,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md
 ```
 
 ## Write-Boundary

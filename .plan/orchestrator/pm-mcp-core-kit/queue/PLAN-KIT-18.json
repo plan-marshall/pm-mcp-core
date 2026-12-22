@@ -3,7 +3,7 @@
   "slug": "kit-gate-rewrite-cleanup",
   "workstream": "WS-07",
   "status": "staged",
-  "lane": "plan-marshall",
+  "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",

@@ -39,11 +39,17 @@ Build the machine's kit stores in `pm-runtime`: the item record and `kit/registr
 ## Claim Labels
 
 - OBSERVED: the stores, their writer lock and fields are fixed — `doc/specification/store-schemas/12-machine-stores.adoc:144-153`; item record — `doc/specification/kits/01-items-and-registry.adoc:62-74`.
+  - verdict: corroborated | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: at 2e4b02acc store-schemas/12 fixes the two stores, the lock and the fields, kits/01 the item record; read at the cited lines
 - OBSERVED: `pm-runtime/.../runtime/kit/` holds the fetchers, scan and verdict only; no registry class exists — directory listing at the head.
+  - verdict: corroborated | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: the base tree of runtime/kit holds the fetchers, scan, verdict and package-info only
 - OBSERVED: the machine stores are written by a store class under `locks/<name>.lock` — `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java:38`.
+  - verdict: corroborated | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: MachineConfigurationStore writes under locks/machine-config.lock
 - HYPOTHESIS: schema resources live beside the codec in `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/` (ADR core/016 rule; verify at `pm-runtime/src/main/resources/de/planmarshall/runtime/config/`).
+  - verdict: corroborated | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: runtime/config resources hold the schemas beside their codecs; the kit schemas follow
 - HYPOTHESIS: the credential delete and the `item_in_use` users are ports because the registry may not see the credential or project stores; verify at `runtime/credentials/` (verify-at-outline).
+  - verdict: unverifiable | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: built as ports; no rule read forbids the access, SecretStore is in the same module (ADR runtime-kit/002)
 - HYPOTHESIS: the spec's field names for `skills-lock.json` and the agent-skills index are not in the repository (not_shown_by_reading).
+  - verdict: corroborated | checked_at: 9d99a84c17b28e8a2ae68a8e870063f128c7f423 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: kits/01 at the base names both formats and no field names; subsets recorded by the plan
 
 ## Expected Surface
 

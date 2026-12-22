@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-09",
+  "slug": "kit-registry-stores",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-09-kit-registry-stores",
+  "pr": "1163",
+  "landing": "landings/PLAN-KIT-09.md",
+  "seq": 9
+}

@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-06
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Give the selection a place to live: a `tools` field on the task record that the envelope allocator reads (PM-WATCH-DISP-90), the plan instance's bound set and plan kit with digests, the reach of a kit change into a running plan only through `config_drift` and `adopt`, and the delivery rules of `kits/05-delivery.adoc` as far as they are decidable here.
@@ -28,9 +34,9 @@ Give the selection a place to live: a `tools` field on the task record that the 
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`workflow-envelope`, `workflow-plan` guides and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
-- Waits outside this epic: the closure plan on branch `feature/cl-38-quorum-roles-calibration-and-corrections` changes `EnvelopeAllocator.java` and `EnvelopePacker.java` (OBSERVED by branch diff at the head); start after it lands.
+- Workflow rules: tests first; R10; R13; R11 (`workflow-envelope`, `workflow-plan` guides and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- The closure plan PLAN-CL-38, which this plan waited for, landed as #1141 (`a552a5aea`): re-read the files it changed on `origin/main`.
 - Owed outside: the producer calling selection in Phase 4 and the task-record write (`plan-marshall-mcp`); the `kit explain` screens (`pm-mcp-clients`).
 
 ## Claim Labels
@@ -38,7 +44,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 - OBSERVED: the allocator passes an empty tool set — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262`; the watch — `doc/implementation-watch/model-work.adoc:303-317`.
 - OBSERVED: `PlanTaskRecord` has `skills` and no `tools` — `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java:46-49`.
 - OBSERVED: delivery rules — `doc/specification/kits/05-delivery.adoc:15-18`.
-- HYPOTHESIS: the plan instance record is in `pm-workflow/src/main/java/de/planmarshall/workflow/plan/` (`PlanInstance`, `PlanInstanceHeader`) and `config_drift`/`adopt` exist there; confirm (verify-at-outline).
+- HYPOTHESIS: the plan instance record is in `pm-workflow/src/main/java/de/planmarshall/workflow/plan/` (`PlanInstance`, `PlanInstanceHeader`) and `config_drift`/`adopt` exist there; confirm (verify before you build on it).
 - HYPOTHESIS: no offer path with `provides` or `tools[]` exists in `pm-runtime/.../worker/` — not shown by reading.
 - Verify-first clause: deliverable 4 settles its own scope; deliverables 2 and 3 settle where `adopt` lives.
 
@@ -59,7 +65,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
 ```
 
 ## Write-Boundary
