@@ -24,7 +24,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
@@ -458,7 +457,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     private static void awaitExit(Process process) {
         try {
-            process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
+            process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }

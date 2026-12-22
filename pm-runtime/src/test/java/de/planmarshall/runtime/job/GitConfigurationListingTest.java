@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -241,7 +242,7 @@ class GitConfigurationListingTest {
 
             assertAll("A process over its bound is killed",
                     () -> assertEquals(Optional.empty(), rows, "an over-bound run answers no rows"),
-                    () -> assertTrue(process.waitFor(5, TimeUnit.SECONDS), "the process is killed"));
+                    () -> assertTrue(process.waitFor(Duration.ofSeconds(5)), "the process is killed"));
         } finally {
             process.destroyForcibly();
         }
@@ -286,7 +287,7 @@ class GitConfigurationListingTest {
             assertAll("An interrupted wait is refused and the interrupt kept",
                     () -> assertEquals(Optional.empty(), rows, "an interrupted wait answers no rows"),
                     () -> assertTrue(Thread.interrupted(), "the interrupt flag is kept for the caller"),
-                    () -> assertTrue(process.waitFor(5, TimeUnit.SECONDS), "the process is killed"));
+                    () -> assertTrue(process.waitFor(Duration.ofSeconds(5)), "the process is killed"));
         } finally {
             process.destroyForcibly();
         }
@@ -302,7 +303,7 @@ class GitConfigurationListingTest {
 
             assertAll("A process that outlives the exit wait is killed",
                     () -> assertEquals(Optional.empty(), rows, "an expired exit wait answers no rows"),
-                    () -> assertTrue(process.waitFor(5, TimeUnit.SECONDS), "the process is killed"));
+                    () -> assertTrue(process.waitFor(Duration.ofSeconds(5)), "the process is killed"));
         } finally {
             process.destroyForcibly();
         }
