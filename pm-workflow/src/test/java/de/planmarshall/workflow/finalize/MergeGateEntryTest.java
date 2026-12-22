@@ -9,30 +9,42 @@
  */
 package de.planmarshall.workflow.finalize;
 
+import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 
+import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.TransmitOutcome;
 import de.planmarshall.core.store.Firing;
+import de.planmarshall.core.store.PlanOverrides;
+import de.planmarshall.core.store.PlanOverridesCodec;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.MergeGateEntry.FindingTransmission;
 import de.planmarshall.workflow.finalize.MergeGateEntry.Outcome;
@@ -43,8 +55,8 @@ import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootpr
 /**
  * The gate entry, the adoption of a pull request and the merged case of {@code finalize.open-pr}: the routes of each
  * observation, the transmission re-attempt through its port, the shared Phase-Exit Completeness evaluator, the
- * closed gate-entry outcomes, the retargeted base with its decision-log record and {@code main_sha}, and the
- * unchanged-base control.
+ * closed gate-entry outcomes, the retargeted base written with {@code main_sha} and its decision-log record through
+ * the adoption port, and the unchanged-base control over the overrides document.
  */
 @EnableGeneratorController
 @DisplayName("MergeGateEntry")
@@ -54,6 +66,8 @@ class MergeGateEntryTest {
     private static final String OTHER = "b".repeat(40);
     private static final String BASE_HEAD = "c".repeat(40);
     private static final String PLAN = "plan-" + Generators.letterStrings(3, 6).next();
+    private static final String PLAN_BASE = "base-" + Generators.letterStrings(3, 6).next();
+    private static final String OBSERVED_BASE = "observed-" + Generators.letterStrings(3, 6).next();
 
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
@@ -80,7 +94,7 @@ class MergeGateEntryTest {
 
     private static MergeGateEntry.Input.InputBuilder input(PullRequestObservation observation) {
         var step = FinalizeFixtures.step("default:push", 11).build();
-        return MergeGateEntry.Input.builder().planId(PLAN).planBaseBranch("main").headSha(HEAD)
+        return MergeGateEntry.Input.builder().planId(PLAN).planBaseBranch(PLAN_BASE).headSha(HEAD)
                 .observation(observation).findings(List.of()).hasPushRemote(true).terminusReviewOwed(false)
                 .targetOrder(70).steps(List.of(step)).records(Map.of(step.name(), done()))
                 .currencyContext(context()).observedBaseMainSha(BASE_HEAD);
@@ -88,6 +102,48 @@ class MergeGateEntryTest {
 
     private static TransmissionRetryPort silentRetry() {
         TransmissionRetryPort port = createMock(TransmissionRetryPort.class);
+        replay(port);
+        return port;
+    }
+
+    private static AdoptionWritePort silentAdoption() {
+        AdoptionWritePort port = createMock(AdoptionWritePort.class);
+        replay(port);
+        return port;
+    }
+
+    /**
+     * The overrides document as the start wrote it, with the plan's base branch: the wire form of
+     * {@code overrides.json}.
+     */
+    private static void writeOverrides(Path file, String baseBranch) throws IOException {
+        var start = PlanOverrides.absent();
+        Files.write(file, PlanOverridesCodec.write(PlanOverrides.builder().revision(1).roles(start.roles())
+                .axes(start.axes()).baseBranch(baseBranch).integrations(start.integrations())
+                .providers(start.providers()).updatedAt(instant())
+                .updatedBy(new PlanOverrides.UpdatedBy(PlanOverrides.Channel.CLI, null)).build()));
+    }
+
+    private static String baseBranchOf(Path file) throws IOException {
+        return PlanOverridesCodec.read(file, Files.readAllBytes(file)).baseBranch();
+    }
+
+    /**
+     * An adoption port that runs the transaction an adapter runs, against the overrides document of the test: it
+     * writes the observed base as {@code base_branch}, records the stamped {@code main_sha} and runs the decision-log
+     * append.
+     */
+    private static AdoptionWritePort writingAdoption(Path overrides, AtomicReference<String> mainSha, int adoptions) {
+        AdoptionWritePort port = createMock(AdoptionWritePort.class);
+        var retarget = Capture.<DecisionLogPort.BaseRetarget>newInstance(CaptureType.ALL);
+        var append = Capture.<Runnable>newInstance(CaptureType.ALL);
+        port.adopt(capture(retarget), capture(append));
+        expectLastCall().andAnswer(() -> {
+            writeOverrides(overrides, retarget.getValues().getLast().newBaseBranch());
+            mainSha.set(retarget.getValues().getLast().mainSha());
+            append.getValues().getLast().run();
+            return null;
+        }).times(adoptions);
         replay(port);
         return port;
     }
@@ -103,17 +159,17 @@ class MergeGateEntryTest {
     void observationRoutes() {
         var retry = silentRetry();
         var log = silentLog();
-        var closed = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.CLOSED, "main")).build(),
-                retry, log);
-        var merged = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.MERGED, "main")).build(),
-                retry, log);
-        var unlanded = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.MERGED, "main"))
+        var closed = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.CLOSED, PLAN_BASE)).build(),
+                retry, silentAdoption(), log);
+        var merged = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.MERGED, PLAN_BASE)).build(),
+                retry, silentAdoption(), log);
+        var unlanded = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.MERGED, PLAN_BASE))
                 .observation(PullRequestObservation.builder().state(PullRequestObservation.State.MERGED).headSha(HEAD)
-                        .baseBranch("main").mergedHeadSha(OTHER).build()).build(), retry, log);
+                        .baseBranch(PLAN_BASE).mergedHeadSha(OTHER).build()).build(), retry, silentAdoption(), log);
         var unavailable = MergeGateEntry.evaluate(
-                input(observation(PullRequestObservation.State.UNAVAILABLE, "main")).build(), retry, log);
-        var open = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, "main")).build(),
-                retry, log);
+                input(observation(PullRequestObservation.State.UNAVAILABLE, PLAN_BASE)).build(), retry, silentAdoption(), log);
+        var open = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, PLAN_BASE)).build(),
+                retry, silentAdoption(), log);
 
         assertAll("observation routes",
                 () -> assertEquals(Outcome.PR_CLOSED, closed.outcome(), "closed routes to pr_closed"),
@@ -141,12 +197,12 @@ class MergeGateEntryTest {
         expectLastCall();
         replay(retry);
 
-        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, "main"))
+        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, PLAN_BASE))
                 .findings(List.of(new FindingTransmission("F-1", TransmitOutcome.NOT_SENT),
                         new FindingTransmission("F-2", TransmitOutcome.PARTIAL),
                         new FindingTransmission("F-3", TransmitOutcome.SENT_UNRESOLVED),
                         new FindingTransmission("F-4", TransmitOutcome.SENT)))
-                .build(), retry, silentLog());
+                .build(), retry, silentAdoption(), silentLog());
 
         assertAll("transmission re-attempt",
                 () -> assertEquals(List.of("F-1", "F-2", "F-3"), decision.retransmittedFindings(),
@@ -161,8 +217,8 @@ class MergeGateEntryTest {
     void incompleteThroughSharedEvaluator() {
         var missing = FinalizeFixtures.step("default:pre-push-quality-gate", 10).build();
 
-        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, "main"))
-                .steps(List.of(missing)).records(Map.of()).build(), silentRetry(), silentLog());
+        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, PLAN_BASE))
+                .steps(List.of(missing)).records(Map.of()).build(), silentRetry(), silentAdoption(), silentLog());
 
         assertAll("incomplete gate entry",
                 () -> assertEquals(Outcome.INCOMPLETE, decision.outcome(), "a missing step is incomplete"),
@@ -175,17 +231,17 @@ class MergeGateEntryTest {
     @Test
     @DisplayName("local_only, terminus_review_owed and each sanity re-check outcome route as stated")
     void closedOutcomeList() {
-        var observation = observation(PullRequestObservation.State.OPEN, "main");
+        var observation = observation(PullRequestObservation.State.OPEN, PLAN_BASE);
         var localOnly = MergeGateEntry.evaluate(input(observation).hasPushRemote(false).build(), silentRetry(),
-                silentLog());
+                silentAdoption(), silentLog());
         var terminus = MergeGateEntry.evaluate(input(observation).terminusReviewOwed(true).build(), silentRetry(),
-                silentLog());
+                silentAdoption(), silentLog());
         var passed = MergeGateEntry.evaluate(input(observation).sanityOutcome(SanityOutcome.PASSED).build(),
-                silentRetry(), silentLog());
+                silentRetry(), silentAdoption(), silentLog());
         var committed = MergeGateEntry.evaluate(input(observation)
-                .sanityOutcome(SanityOutcome.PASSED_COMMITTED).build(), silentRetry(), silentLog());
+                .sanityOutcome(SanityOutcome.PASSED_COMMITTED).build(), silentRetry(), silentAdoption(), silentLog());
         var steppedOut = MergeGateEntry.evaluate(input(observation).sanityOutcome(SanityOutcome.STEPPED_OUT).build(),
-                silentRetry(), silentLog());
+                silentRetry(), silentAdoption(), silentLog());
 
         assertAll("closed gate-entry outcomes",
                 () -> assertEquals(Outcome.LOCAL_ONLY, localOnly.outcome(), "no push remote is local_only"),
@@ -210,58 +266,110 @@ class MergeGateEntryTest {
     }
 
     @Test
-    @DisplayName("a retargeted pull request gives the plan the observed base and a stamped main_sha")
-    void adoptRetargetedPullRequest() {
+    @DisplayName("a retargeted pull request is adopted by writing the observed base and main_sha through the port")
+    void adoptRetargetedPullRequest(@TempDir Path directory) throws IOException {
+        var overrides = directory.resolve("overrides.json");
+        writeOverrides(overrides, PLAN_BASE);
+        var mainSha = new AtomicReference<String>();
+        var adoptionWrite = writingAdoption(overrides, mainSha, 1);
         DecisionLogPort log = createMock(DecisionLogPort.class);
-        log.appendBaseRetarget(eq(new DecisionLogPort.BaseRetarget(PLAN, "main", "release", BASE_HEAD)));
-        expectLastCall();
+        log.appendBaseRetarget(eq(new DecisionLogPort.BaseRetarget(PLAN, PLAN_BASE, OBSERVED_BASE, BASE_HEAD)));
+        expectLastCall().once();
         replay(log);
 
-        var adoption = MergeGateEntry.adopt(PLAN, "main",
+        var adoption = MergeGateEntry.adopt(PLAN, baseBranchOf(overrides),
                 PullRequestObservation.builder().state(PullRequestObservation.State.OPEN).headSha(HEAD)
-                        .baseBranch("release").mergeQueueRequired(false).build(),
-                BASE_HEAD, log);
+                        .baseBranch(OBSERVED_BASE).mergeQueueRequired(false).build(),
+                BASE_HEAD, adoptionWrite, log);
 
         assertAll("retargeted adoption",
+                () -> assertEquals(OBSERVED_BASE, baseBranchOf(overrides),
+                        "the overrides carry the observed base as base_branch"),
+                () -> assertEquals(BASE_HEAD, mainSha.get(), "main_sha is re-stamped from the observed base"),
                 () -> assertTrue(adoption.retargeted(), "the adoption reports the retarget"),
-                () -> assertEquals("main", adoption.oldBaseBranch(), "the old base is kept"),
-                () -> assertEquals("release", adoption.baseBranch(), "the observed base becomes the plan base"),
-                () -> assertEquals(BASE_HEAD, adoption.mainSha(), "main_sha is stamped from the observed base"),
+                () -> assertEquals(PLAN_BASE, adoption.oldBaseBranch(), "the old base is kept"),
+                () -> assertEquals(OBSERVED_BASE, adoption.baseBranch(), "the observed base becomes the plan base"),
+                () -> assertEquals(BASE_HEAD, adoption.mainSha(), "the adoption names the stamped main_sha"),
                 () -> assertEquals(HEAD, adoption.headSha(), "the head is the pull request's head"));
-        verify(log);
+        verify(adoptionWrite, log);
     }
 
     @Test
-    @DisplayName("an unchanged base leaves the overrides as the start wrote them and writes no record")
-    void adoptUnchangedBaseControl() {
+    @DisplayName("an unchanged base leaves overrides.json byte-identical and calls neither port")
+    void adoptUnchangedBaseControl(@TempDir Path directory) throws IOException {
+        var overrides = directory.resolve("overrides.json");
+        writeOverrides(overrides, PLAN_BASE);
+        var before = Files.readAllBytes(overrides);
+        var adoptionWrite = silentAdoption();
         var log = silentLog();
 
-        var adoption = MergeGateEntry.adopt(PLAN, "main", observation(PullRequestObservation.State.OPEN, "main"),
-                BASE_HEAD, log);
+        var adoption = MergeGateEntry.adopt(PLAN, baseBranchOf(overrides),
+                observation(PullRequestObservation.State.OPEN, PLAN_BASE), BASE_HEAD, adoptionWrite, log);
+        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, PLAN_BASE))
+                .planBaseBranch(baseBranchOf(overrides)).build(), silentRetry(), adoptionWrite, log);
 
         assertAll("unchanged base",
+                () -> assertArrayEquals(before, Files.readAllBytes(overrides),
+                        "the overrides are byte-identical after the adoption"),
                 () -> assertFalse(adoption.retargeted(), "an unchanged base is not retargeted"),
-                () -> assertEquals("main", adoption.baseBranch(), "the plan keeps its base"));
-        verify(log);
+                () -> assertEquals(PLAN_BASE, adoption.baseBranch(), "the plan keeps its base"),
+                () -> assertNull(adoption.mainSha(), "an unchanged base stamps no main_sha"),
+                () -> assertNull(decision.retarget(), "the gate entry follows no retarget"));
+        verify(adoptionWrite, log);
     }
 
     @Test
-    @DisplayName("the gate entry follows a retargeted base and writes its decision-log record through the port")
-    void gateEntryRetargetsThroughPort() {
+    @DisplayName("the gate entry follows a retargeted base through the adoption port and logs it once")
+    void gateEntryRetargetsThroughPort(@TempDir Path directory) throws IOException {
+        var overrides = directory.resolve("overrides.json");
+        writeOverrides(overrides, PLAN_BASE);
+        var mainSha = new AtomicReference<String>();
+        var adoptionWrite = writingAdoption(overrides, mainSha, 1);
         DecisionLogPort log = createMock(DecisionLogPort.class);
-        log.appendBaseRetarget(eq(new DecisionLogPort.BaseRetarget(PLAN, "main", "release", BASE_HEAD)));
-        expectLastCall();
+        log.appendBaseRetarget(eq(new DecisionLogPort.BaseRetarget(PLAN, PLAN_BASE, OBSERVED_BASE, BASE_HEAD)));
+        expectLastCall().once();
         replay(log);
+        var observed = observation(PullRequestObservation.State.OPEN, OBSERVED_BASE);
 
-        var decision = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, "release"))
-                .build(), silentRetry(), log);
+        var decision = MergeGateEntry.evaluate(input(observed).planBaseBranch(baseBranchOf(overrides)).build(),
+                silentRetry(), adoptionWrite, log);
+        var reEntry = MergeGateEntry.evaluate(input(observed).planBaseBranch(baseBranchOf(overrides)).build(),
+                silentRetry(), adoptionWrite, log);
 
         assertAll("gate-entry retarget",
+                () -> assertEquals(OBSERVED_BASE, baseBranchOf(overrides),
+                        "the overrides carry the observed base as base_branch"),
+                () -> assertEquals(BASE_HEAD, mainSha.get(), "main_sha is re-stamped from the observed base"),
                 () -> assertNotNull(decision.retarget(), "the decision carries the retarget"),
-                () -> assertEquals("release", decision.retarget().newBaseBranch(),
+                () -> assertEquals(OBSERVED_BASE, decision.retarget().newBaseBranch(),
                         "the observed base becomes the plan base"),
-                () -> assertEquals(BASE_HEAD, decision.retarget().mainSha(), "main_sha is re-stamped"));
-        verify(log);
+                () -> assertEquals(BASE_HEAD, decision.retarget().mainSha(), "the retarget names main_sha"),
+                () -> assertNull(reEntry.retarget(), "a re-entry finds the base already written"));
+        verify(adoptionWrite, log);
+    }
+
+    @Test
+    @DisplayName("each hand-back of the gate entry names its own gap cause, never provider_refused")
+    void handBackCausesPerFixture() {
+        var open = observation(PullRequestObservation.State.OPEN, PLAN_BASE);
+        var closed = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.CLOSED, PLAN_BASE))
+                .build(), silentRetry(), silentAdoption(), silentLog());
+        var localOnly = MergeGateEntry.evaluate(input(open).hasPushRemote(false).build(), silentRetry(),
+                silentAdoption(), silentLog());
+        var steppedOut = MergeGateEntry.evaluate(input(open).sanityOutcome(SanityOutcome.STEPPED_OUT).build(),
+                silentRetry(), silentAdoption(), silentLog());
+
+        // The gap causes are the contract of Phase Workflows, Merge Path item 1.
+        assertAll("the gap cause of each hand-back",
+                () -> assertEquals("pr_closed", closed.gapCause(), "a closed pull request is pr_closed"),
+                () -> assertEquals("local_only", localOnly.gapCause(), "no push remote is local_only"),
+                () -> assertEquals("stepped_out", steppedOut.gapCause(), "a stepped-out sanity is stepped_out"),
+                () -> assertEquals(MergeGateEntry.HAND_BACK, closed.targetState(),
+                        "the closed fixture hands the plan back"),
+                () -> assertEquals(MergeGateEntry.HAND_BACK, localOnly.targetState(),
+                        "the local-only fixture hands the plan back"),
+                () -> assertEquals(MergeGateEntry.HAND_BACK, steppedOut.targetState(),
+                        "the stepped-out fixture hands the plan back"));
     }
 
     @Test
@@ -269,10 +377,10 @@ class MergeGateEntryTest {
     void openPrMergedRoutesToGate() {
         assertAll("open-pr route",
                 () -> assertEquals(MergeGateEntry.STATE_ID, MergeGateEntry.openPrRoute(
-                                observation(PullRequestObservation.State.MERGED, "main")),
+                                observation(PullRequestObservation.State.MERGED, PLAN_BASE)),
                         "a merged pull request enters the merge gate"),
                 () -> assertEquals(MergeGateEntry.NEXT_STEP, MergeGateEntry.openPrRoute(
-                                observation(PullRequestObservation.State.OPEN, "main")),
+                                observation(PullRequestObservation.State.OPEN, PLAN_BASE)),
                         "an open pull request continues to next-step"));
     }
 }

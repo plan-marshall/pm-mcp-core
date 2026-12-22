@@ -38,9 +38,12 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness.PositionResult;
  * and {@code terminus_review_owed} from the supplied value, and routes the sanity re-check outcome. An observation
  * that cannot be made decides neither terminal state and proceeds.
  * <p>
- * {@link #adopt} puts the plan on the observed base of a retargeted pull request: the observed base becomes the plan's
- * {@code base_branch}, a decision-log record naming both bases is appended through the {@link DecisionLogPort}, and
- * {@code main_sha} is re-stamped from the observed base head. An unchanged base leaves the plan's overrides untouched.
+ * {@link #adopt} decides the adoption of a retargeted pull request and writes nothing itself: it hands the observed
+ * base and the observed base head to the {@link AdoptionWritePort}, whose adapter writes the base as the plan's
+ * {@code base_branch}, re-stamps {@code main_sha} and runs the append of the decision-log record naming both bases
+ * (through the {@link DecisionLogPort}) in one transaction. {@link #evaluate} follows a retargeted base through the same
+ * port. An unchanged base calls neither port, so the plan's overrides stay as they are, and a re-entry that reads the
+ * adopted base as the plan's base logs no second retarget.
  * {@link #openPrRoute} routes a pull request observed merged at {@code finalize.open-pr} to
  * {@code finalize.merge-gate}.
  *
@@ -79,6 +82,8 @@ public class MergeGateEntry {
     private static final String PLAN_ID = "planId";
     private static final String OBSERVATION = "observation";
     private static final String STEPPED_OUT = "stepped_out";
+    private static final String ADOPTION_WRITE = "adoptionWrite";
+    private static final String DECISION_LOG = "decisionLog";
 
     /** The closed outcomes of the gate entry. */
     public enum Outcome {
@@ -250,13 +255,16 @@ public class MergeGateEntry {
      *
      * @param input         the gate-entry inputs
      * @param retryPort     the transmission re-attempt port
-     * @param decisionLog   the decision-log port, called only when the pull request was retargeted
+     * @param adoptionWrite the port onto the adoption's transaction, called only when the pull request was retargeted
+     * @param decisionLog   the decision-log port, called only inside that transaction
      * @return the gate-entry decision
      */
-    public static Decision evaluate(Input input, TransmissionRetryPort retryPort, DecisionLogPort decisionLog) {
+    public static Decision evaluate(Input input, TransmissionRetryPort retryPort, AdoptionWritePort adoptionWrite,
+            DecisionLogPort decisionLog) {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(retryPort, "retryPort");
-        Objects.requireNonNull(decisionLog, "decisionLog");
+        Objects.requireNonNull(adoptionWrite, ADOPTION_WRITE);
+        Objects.requireNonNull(decisionLog, DECISION_LOG);
         var observation = input.observation();
         if (observation.state() == PullRequestObservation.State.CLOSED) {
             return handBack(Outcome.PR_CLOSED, HAND_BACK, PR_CLOSED_CAUSE, null, null, List.of());
@@ -273,8 +281,8 @@ public class MergeGateEntry {
         if (observation.retargetedFrom(input.planBaseBranch())) {
             var newBase = Objects.requireNonNull(observation.baseBranch(), "observed base branch");
             retarget = new Retarget(input.planId(), input.planBaseBranch(), newBase, input.observedBaseMainSha());
-            decisionLog.appendBaseRetarget(new DecisionLogPort.BaseRetarget(input.planId(), input.planBaseBranch(),
-                    newBase, input.observedBaseMainSha()));
+            writeAdoption(new DecisionLogPort.BaseRetarget(input.planId(), input.planBaseBranch(), newBase,
+                    input.observedBaseMainSha()), adoptionWrite, decisionLog);
         }
         var retransmitted = new ArrayList<String>();
         for (var finding : input.findings()) {
@@ -313,29 +321,38 @@ public class MergeGateEntry {
     }
 
     /**
-     * The adoption of a pull request: a retargeted base becomes the plan's base, the decision log records both bases
-     * and {@code main_sha} is re-stamped from the observed base head; an unchanged base writes nothing.
+     * The adoption of a pull request: for a retargeted base the adoption's transaction is run through the
+     * {@link AdoptionWritePort}, which writes the observed base as the plan's base, re-stamps {@code main_sha} from the
+     * observed base head and runs the append of the decision-log record naming both bases; an unchanged base calls no
+     * port and stamps nothing.
      *
      * @param planId          the plan
      * @param planBaseBranch  the plan's base branch
      * @param observation     the observed pull request
      * @param observedBaseHead the observed base branch's head; {@code null} when not read
-     * @param decisionLog     the decision-log port
+     * @param adoptionWrite   the port onto the adoption's transaction
+     * @param decisionLog     the decision-log port, called only inside that transaction
      * @return the adoption result
      */
     public static Adoption adopt(String planId, String planBaseBranch, PullRequestObservation observation,
-            @Nullable String observedBaseHead, DecisionLogPort decisionLog) {
+            @Nullable String observedBaseHead, AdoptionWritePort adoptionWrite, DecisionLogPort decisionLog) {
         Objects.requireNonNull(planId, PLAN_ID);
         Objects.requireNonNull(planBaseBranch, "planBaseBranch");
         Objects.requireNonNull(observation, OBSERVATION);
-        Objects.requireNonNull(decisionLog, "decisionLog");
+        Objects.requireNonNull(adoptionWrite, ADOPTION_WRITE);
+        Objects.requireNonNull(decisionLog, DECISION_LOG);
         if (!observation.retargetedFrom(planBaseBranch)) {
-            return new Adoption(false, planBaseBranch, planBaseBranch, observedBaseHead, observation.headSha());
+            return new Adoption(false, planBaseBranch, planBaseBranch, null, observation.headSha());
         }
         var newBase = Objects.requireNonNull(observation.baseBranch(), "observed base branch");
-        decisionLog.appendBaseRetarget(new DecisionLogPort.BaseRetarget(planId, planBaseBranch, newBase,
-                observedBaseHead));
+        writeAdoption(new DecisionLogPort.BaseRetarget(planId, planBaseBranch, newBase, observedBaseHead),
+                adoptionWrite, decisionLog);
         return new Adoption(true, planBaseBranch, newBase, observedBaseHead, observation.headSha());
+    }
+
+    private static void writeAdoption(DecisionLogPort.BaseRetarget retarget, AdoptionWritePort adoptionWrite,
+            DecisionLogPort decisionLog) {
+        adoptionWrite.adopt(retarget, () -> decisionLog.appendBaseRetarget(retarget));
     }
 
     /**
@@ -344,8 +361,9 @@ public class MergeGateEntry {
      * @param retargeted      whether the base changed
      * @param oldBaseBranch   the base before the adoption
      * @param baseBranch      the plan's base branch after the adoption
-     * @param mainSha         the stamped {@code main_sha}; {@code null} when not read
-     * @param headBranchSha   the pull request's observed head commit; {@code null} when unavailable
+     * @param mainSha         the {@code main_sha} the adoption stamped; {@code null} when the base is unchanged or
+     *                        its head was not read
+     * @param headSha         the pull request's observed head commit; {@code null} when unavailable
      * @since 0.1
      */
     @Builder

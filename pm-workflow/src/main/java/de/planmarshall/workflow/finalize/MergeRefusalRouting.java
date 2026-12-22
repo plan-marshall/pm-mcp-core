@@ -32,6 +32,13 @@ import de.planmarshall.core.store.RetryCounters.RetryRule;
  * port and enters {@code finalize.remediate-barrier-ci}. {@link #dispatch} chooses {@code ci.enqueue} when the
  * observation reports {@code merge_queue_required: true} or the last dispatch was refused {@code queue_required},
  * otherwise {@code ci.merge}. The server-rule retry budget is {@value #SERVER_RULE_RETRY_BUDGET}.
+ * <p>
+ * Every decision states whether the lease of the merge mutex is released ({@link Decision#leaseReleased()}): the
+ * dispatch releases it on a provider refusal {@code not_mergeable}, so every decision of {@link #route} states it
+ * released, the first {@code checks_pending} at a head among them, whose evidence wait runs without the lease; a moved
+ * head ({@link #headMoved}) and an enqueue ({@link #enqueued}) release it as well (State Catalogue §
+ * {@code finalize.merge-dispatch}). {@link #returned()} is no refusal of a merge act and states no release. The
+ * release itself is the adapter's: this class only states it.
  *
  * @since 0.1
  */
@@ -77,6 +84,12 @@ public class MergeRefusalRouting {
     /** The gap cause of a spent retry budget. */
     public static final String EXHAUSTED_CAUSE = "exhausted";
 
+    /** The merge-queue landing wait an enqueue enters. */
+    public static final String MERGE_QUEUE_WAIT = "finalize.merge-queue-wait";
+
+    /** The outcome of an enqueue whose queue membership could not be observed. */
+    public static final String ENQUEUED_INDETERMINATE_OUTCOME = "enqueued_indeterminate";
+
     /** The closed dispatch choices of a merge act. */
     public enum Dispatch {
         /** Direct safe-merge. */
@@ -115,7 +128,11 @@ public class MergeRefusalRouting {
         /** The server-rule retry budget is spent. */
         RETRY_SPENT("retry_spent"),
         /** The plan has no commit beyond the base and ends returned. */
-        RETURNED(RETURNED_END);
+        RETURNED(RETURNED_END),
+        /** The enqueue was observed in the pull request's own queue membership. */
+        ENQUEUED("enqueued"),
+        /** The enqueue's queue membership could not be observed. */
+        ENQUEUED_INDETERMINATE(ENQUEUED_INDETERMINATE_OUTCOME);
 
         private final String wireName;
 
@@ -172,11 +189,15 @@ public class MergeRefusalRouting {
      * @param gapCause         the gap cause of a hand-back; {@code null} unless the decision hands back
      * @param gapDetail        extra gap detail; {@code null} when none
      * @param blockingFindingId the finding made blocking through the port; {@code null} unless one was made
+     * @param leaseReleased    whether the lease of the merge mutex is released when the engine routes to the target
+     *                         state: {@code true} for every provider refusal {@code not_mergeable}, a moved head and
+     *                         an enqueue, {@code false} for a decision that follows no merge act
      * @since 0.1
      */
     @Builder
     public record Decision(Outcome outcome, String targetState, @Nullable RetryRule chargedRule,
-    @Nullable String gapCause, @Nullable String gapDetail, @Nullable String blockingFindingId) {
+    @Nullable String gapCause, @Nullable String gapDetail, @Nullable String blockingFindingId,
+    boolean leaseReleased) {
 
         /**
          * @throws NullPointerException if the outcome or target state is {@code null}
@@ -226,11 +247,11 @@ public class MergeRefusalRouting {
             case BEHIND, CONFLICT, QUEUE_REQUIRED -> reEnter(input, null);
             case CHECKS_PENDING -> checksPending(input);
             case CHECKS_FAILED -> checksFailed(input, findingsWrite);
-            case CLOSED -> new Decision(Outcome.PR_CLOSED, HAND_BACK, null, PR_CLOSED_CAUSE, null, null);
+            case CLOSED -> new Decision(Outcome.PR_CLOSED, HAND_BACK, null, PR_CLOSED_CAUSE, null, null, true);
             case MERGED -> merged(input);
             case REVIEW_REQUIRED, BLOCKED, DRAFT, METHOD_NOT_ALLOWED, UNKNOWN -> new Decision(
                     Outcome.PROVIDER_REFUSED, HAND_BACK, null, PROVIDER_REFUSED_CAUSE,
-                    input.refusalClass().wireName(), null);
+                    input.refusalClass().wireName(), null, true);
         };
     }
 
@@ -247,54 +268,70 @@ public class MergeRefusalRouting {
         }
         if (headMovedAttempts >= SERVER_RULE_RETRY_BUDGET) {
             return new Decision(Outcome.RETRY_SPENT, HAND_BACK, null, EXHAUSTED_CAUSE, "budget: server_rule_retry",
-                    null);
+                    null, true);
         }
-        return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_HEAD_MOVED, null, null, null);
+        return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_HEAD_MOVED, null, null, null, true);
     }
 
     /**
-     * @return the decision of a plan without any commit beyond the base, which ends {@code returned}
+     * Routes an enqueue of the merge dispatch into the merge-queue landing wait. An enqueue counts only from the
+     * observed queue membership; one whose membership could not be observed ({@code enqueued_indeterminate}) enters
+     * the same wait, whose observation settles it. Either way the lease is released for the wait.
+     *
+     * @param membershipObserved whether the pull request's own queue membership was observed
+     * @return the decision: {@code finalize.merge-queue-wait} with the lease released
+     */
+    public static Decision enqueued(boolean membershipObserved) {
+        return new Decision(membershipObserved ? Outcome.ENQUEUED : Outcome.ENQUEUED_INDETERMINATE, MERGE_QUEUE_WAIT,
+                null, null, null, null, true);
+    }
+
+    /**
+     * @return the decision of a plan without any commit beyond the base, which ends {@code returned}; no merge act
+     *         was refused, so it states no release of the lease
      */
     public static Decision returned() {
-        return new Decision(Outcome.RETURNED, RETURNED_END, null, null, null, null);
+        return new Decision(Outcome.RETURNED, RETURNED_END, null, null, null, null, false);
     }
 
     private static Decision checksPending(Input input) {
         if (input.firstChecksPendingAtHead()) {
-            return new Decision(Outcome.EVIDENCE_WAIT, MERGE_EVIDENCE_WAIT, null, null, null, null);
+            return new Decision(Outcome.EVIDENCE_WAIT, MERGE_EVIDENCE_WAIT, null, null, null, null, true);
         }
         if (input.allGreenSincePending()) {
             if (input.reEnterAttempts() >= SERVER_RULE_RETRY_BUDGET) {
                 var pending = input.pendingCheckNames().isEmpty() ? "checks the provider called pending"
                         : "pending checks: " + String.join(", ", input.pendingCheckNames());
                 return new Decision(Outcome.RETRY_SPENT, HAND_BACK, null, PROVIDER_REFUSED_CAUSE,
-                        pending + "; every observed check was complete", null);
+                        pending + "; every observed check was complete", null, true);
             }
-            return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_REFUSED_RE_ENTER, null, null, null);
+            return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_REFUSED_RE_ENTER, null, null, null,
+                    true);
         }
-        return new Decision(Outcome.EVIDENCE_WAIT, MERGE_EVIDENCE_WAIT, null, null, null, null);
+        return new Decision(Outcome.EVIDENCE_WAIT, MERGE_EVIDENCE_WAIT, null, null, null, null, true);
     }
 
     private static Decision checksFailed(Input input, FindingsWritePort findingsWrite) {
         if (input.nonBlockingFindingId() != null) {
             findingsWrite.markBlocking(input.nonBlockingFindingId());
             return new Decision(Outcome.CI_FAILED, REMEDIATE_BARRIER_CI, null, null, null,
-                    input.nonBlockingFindingId());
+                    input.nonBlockingFindingId(), true);
         }
         return reEnter(input, null);
     }
 
     private static Decision merged(Input input) {
         if (input.mergedHeadSha() != null && input.mergedHeadSha().equals(input.headSha())) {
-            return new Decision(Outcome.PR_MERGED, NEXT_STEP, null, null, null, null);
+            return new Decision(Outcome.PR_MERGED, NEXT_STEP, null, null, null, null, true);
         }
-        return new Decision(Outcome.PR_MERGED_UNLANDED, HAND_BACK, null, PR_MERGED_CAUSE, null, null);
+        return new Decision(Outcome.PR_MERGED_UNLANDED, HAND_BACK, null, PR_MERGED_CAUSE, null, null, true);
     }
 
     private static Decision reEnter(Input input, @Nullable String detail) {
         if (input.reEnterAttempts() >= SERVER_RULE_RETRY_BUDGET) {
-            return new Decision(Outcome.RETRY_SPENT, HAND_BACK, null, PROVIDER_REFUSED_CAUSE, detail, null);
+            return new Decision(Outcome.RETRY_SPENT, HAND_BACK, null, PROVIDER_REFUSED_CAUSE, detail, null, true);
         }
-        return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_REFUSED_RE_ENTER, null, detail, null);
+        return new Decision(Outcome.RE_ENTER, MERGE_GATE, RetryRule.MERGE_REFUSED_RE_ENTER, null, detail, null,
+                true);
     }
 }

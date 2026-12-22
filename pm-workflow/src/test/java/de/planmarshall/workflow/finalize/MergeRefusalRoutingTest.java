@@ -25,6 +25,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.RetryCounters;
@@ -226,5 +228,92 @@ class MergeRefusalRoutingTest {
                         "the spent budget gap cause is exhausted"),
                 () -> assertEquals(Outcome.RETURNED, returned.outcome(), "the returned end is returned"),
                 () -> assertEquals("returned", returned.targetState(), "the returned end targets returned"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(MergeRefusalClass.class)
+    @DisplayName("every not_mergeable refusal states the lease released")
+    void everyRefusalStatesTheLeaseReleased(MergeRefusalClass refusalClass) {
+        var decision = MergeRefusalRouting.route(input(refusalClass).build(), silentPort());
+
+        assertTrue(decision.leaseReleased(), "a not_mergeable refusal releases the lease");
+    }
+
+    @Test
+    @DisplayName("the first checks_pending at a head enters the evidence wait with the lease released")
+    void firstChecksPendingReleasesTheLease() {
+        var first = MergeRefusalRouting.route(input(MergeRefusalClass.CHECKS_PENDING).build(), silentPort());
+        var stillPending = MergeRefusalRouting.route(input(MergeRefusalClass.CHECKS_PENDING)
+                .firstChecksPendingAtHead(false).allGreenSincePending(false).build(), silentPort());
+
+        assertAll("the first checks_pending",
+                () -> assertEquals(MergeRefusalRouting.MERGE_EVIDENCE_WAIT, first.targetState(),
+                        "the first checks_pending enters the wait"),
+                () -> assertTrue(first.leaseReleased(), "the evidence wait runs without the lease"),
+                () -> assertFalse(first.charged().isPresent(), "the first checks_pending charges nothing"),
+                () -> assertTrue(stillPending.leaseReleased(),
+                        "a wait that has not ended keeps the lease released"));
+    }
+
+    @Test
+    @DisplayName("a moved head states the lease released and the returned end, no refusal, states no release")
+    void leaseOfHeadMovedAndReturnedControl() {
+        var moved = MergeRefusalRouting.headMoved(0);
+        var spent = MergeRefusalRouting.headMoved(MergeRefusalRouting.SERVER_RULE_RETRY_BUDGET);
+        var returned = MergeRefusalRouting.returned();
+
+        assertAll("the lease of the decisions that are no not_mergeable refusal",
+                () -> assertTrue(moved.leaseReleased(), "a moved head releases the lease"),
+                () -> assertTrue(spent.leaseReleased(), "a spent head-moved budget releases it too"),
+                () -> assertFalse(returned.leaseReleased(), "the returned end states no lease release"));
+    }
+
+    @Test
+    @DisplayName("an enqueued_indeterminate result enters the merge-queue wait with the lease released")
+    void enqueuedIndeterminateEntersTheWait() {
+        var indeterminate = MergeRefusalRouting.enqueued(false);
+        var observed = MergeRefusalRouting.enqueued(true);
+
+        // The wire names and the state id are the contract of State Catalogue, finalize.merge-dispatch.
+        assertAll("the enqueue results",
+                () -> assertEquals(Outcome.ENQUEUED_INDETERMINATE, indeterminate.outcome(),
+                        "an unobserved membership is indeterminate"),
+                () -> assertEquals("enqueued_indeterminate", indeterminate.outcome().wireName(),
+                        "the outcome carries its wire name"),
+                () -> assertEquals("finalize.merge-queue-wait", indeterminate.targetState(),
+                        "the indeterminate enqueue enters the wait"),
+                () -> assertTrue(indeterminate.leaseReleased(), "the wait runs with the lease released"),
+                () -> assertFalse(indeterminate.gap().isPresent(), "an indeterminate enqueue is no hand-back"),
+                () -> assertEquals(Outcome.ENQUEUED, observed.outcome(), "an observed membership is enqueued"),
+                () -> assertEquals(indeterminate.targetState(), observed.targetState(),
+                        "both enqueue results enter the same wait"),
+                () -> assertTrue(observed.leaseReleased(), "an observed enqueue releases the lease"));
+    }
+
+    @Test
+    @DisplayName("each hand-back of the refusal routing names its own gap cause, never provider_refused by default")
+    void handBackCausesPerFixture() {
+        var port = silentPort();
+        var closed = MergeRefusalRouting.route(input(MergeRefusalClass.CLOSED).build(), port);
+        var unlanded = MergeRefusalRouting.route(input(MergeRefusalClass.MERGED).mergedHeadSha(OTHER_HEAD).build(),
+                port);
+        var headMovedSpent = MergeRefusalRouting.headMoved(MergeRefusalRouting.SERVER_RULE_RETRY_BUDGET);
+        var refused = MergeRefusalRouting.route(input(MergeRefusalClass.BLOCKED).build(), port);
+
+        // The gap causes are the contract of State Catalogue, finalize.merge-refused and finalize.merge-dispatch.
+        assertAll("the gap cause of each hand-back",
+                () -> assertEquals("pr_closed", closed.gap().orElseThrow(), "a closed pull request is pr_closed"),
+                () -> assertEquals("pr_merged", unlanded.gap().orElseThrow(),
+                        "a merge without the head is pr_merged"),
+                () -> assertEquals("exhausted", headMovedSpent.gap().orElseThrow(),
+                        "a spent head-moved budget is exhausted"),
+                () -> assertEquals("provider_refused", refused.gap().orElseThrow(),
+                        "only a protection refusal is provider_refused"),
+                () -> assertEquals(MergeRefusalRouting.HAND_BACK, closed.targetState(),
+                        "the closed fixture hands the plan back"),
+                () -> assertEquals(MergeRefusalRouting.HAND_BACK, unlanded.targetState(),
+                        "the unlanded fixture hands the plan back"),
+                () -> assertEquals(MergeRefusalRouting.HAND_BACK, headMovedSpent.targetState(),
+                        "the spent fixture hands the plan back"));
     }
 }
