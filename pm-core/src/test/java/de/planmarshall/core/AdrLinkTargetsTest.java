@@ -27,9 +27,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The ADR trees of the repository link only to targets that exist: every relative {@code link:}, {@code xref:} and
- * {@code include::} target in an architecture decision record resolves to an existing file or directory inside the
- * repository. The scan is non-vacuous: it counts the ADR files and links it scanned against a known floor, and a planted
- * broken link in a test resource proves the checker reports one.
+ * {@code include::} target of an architecture decision record that resolves inside the repository names an existing
+ * file or directory. A target that resolves outside the repository root (a sibling checkout, such as the documentation
+ * repository) is counted and not checked, because the sibling is no part of this build. The scan is non-vacuous: it
+ * counts the ADR files and links it scanned against a known floor, and a planted control, written into a temporary
+ * directory, proves that the checker reports a broken {@code link:}, {@code xref:} and {@code include::} target,
+ * leaves a valid one unreported, and counts a target outside the root without checking it.
  */
 @DisplayName("ADR link targets")
 class AdrLinkTargetsTest {
@@ -90,21 +93,34 @@ class AdrLinkTargetsTest {
     }
 
     @Test
-    @DisplayName("a planted broken link is reported and a planted valid link is not")
+    @DisplayName("a planted broken link:, xref: and include:: is reported, a valid or outside-root target is not")
     void plantedBrokenLinkIsReported(@TempDir Path temp) throws Exception {
         var adrDir = Files.createDirectories(temp.resolve("doc/adr"));
         var brokenFile = adrDir.resolve("broken.adoc");
-        Files.writeString(brokenFile, "link:missing.adoc[missing]\ninclude::missing.txt[]\n");
+        // contract: the three macros of the checker's grammar, each with a target that does not exist
+        Files.writeString(brokenFile,
+                "link:missing.adoc[missing]\nxref:absent.adoc#anchor[absent]\ninclude::missing.txt[]\n");
         var validFile = adrDir.resolve("valid.adoc");
-        Files.writeString(validFile, "link:broken.adoc[exists]\n");
+        Files.writeString(validFile, "link:broken.adoc[exists]\nxref:broken.adoc#anchor[exists]\n");
+        var outsideFile = adrDir.resolve("outside.adoc");
+        Files.writeString(outsideFile, "xref:../../../sibling/absent.adoc[outside the root]\n");
+        var reportedIn = temp.relativize(brokenFile);
         var broken = new ArrayList<String>();
         collectBrokenLinks(temp, brokenFile, broken, new int[2]);
         var valid = new ArrayList<String>();
-        collectBrokenLinks(temp, validFile, valid, new int[2]);
+        var validCounts = new int[2];
+        collectBrokenLinks(temp, validFile, valid, validCounts);
+        var outside = new ArrayList<String>();
+        var outsideCounts = new int[2];
+        collectBrokenLinks(temp, outsideFile, outside, outsideCounts);
 
         assertAll("planted control",
-                () -> assertFalse(broken.isEmpty(), "a planted broken link is reported"),
-                () -> assertTrue(valid.isEmpty(), "a planted valid link is not reported"));
+                () -> assertEquals(List.of(reportedIn + " -> missing.adoc", reportedIn + " -> absent.adoc#anchor",
+                        reportedIn + " -> missing.txt"), broken, "each planted broken target is reported"),
+                () -> assertTrue(valid.isEmpty(), "a planted valid link is not reported"),
+                () -> assertEquals(2, validCounts[1], "both planted valid links are counted"),
+                () -> assertTrue(outside.isEmpty(), "a target outside the root is not checked"),
+                () -> assertEquals(1, outsideCounts[1], "the target outside the root is counted"));
     }
 
     @Test

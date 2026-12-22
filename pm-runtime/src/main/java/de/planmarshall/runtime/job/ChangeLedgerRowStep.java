@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,12 +31,14 @@ import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.DiagnosticPaths;
+import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels;
 import de.planmarshall.core.build.GateCoverage;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GateFactsWriter;
 import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.PopulationCheck;
 import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
@@ -98,6 +101,25 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private final AuditSink auditSink;
     private final Clock clock;
     private final GateInputs inputs;
+    private final PopulationEvaluator populationEvaluator;
+
+    /**
+     * The examined-population check of a gate, {@link FootprintLabels#evaluate(ExaminedPopulation, Collection)} in
+     * production. It is a member of the step because no input of a {@link GateInput} can make that check throw, so a
+     * test of the step's failure path replaces it to raise the fault.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    interface PopulationEvaluator {
+
+        /**
+         * @param examined the examined population the parser extracted
+         * @param modules  the footprint modules whose labels the check resolves
+         * @return the result of the population check
+         */
+        PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<FootprintLabels.ModuleInput> modules);
+    }
 
     /**
      * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row.
@@ -210,6 +232,24 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      */
     public ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
             JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs) {
+        this(records, lockManager, ledger, ledgerScope, auditSink, clock, inputs, FootprintLabels::evaluate);
+    }
+
+    /**
+     * @param records             the job records of the job's store
+     * @param lockManager         the lock manager of the runtime
+     * @param ledger              the change ledger of the ledger scope
+     * @param ledgerScope         the scope whose lock the ledger append holds
+     * @param auditSink           where the append's audit record is delivered
+     * @param clock               the clock of the row's instant
+     * @param inputs              the gate inputs of a settled job
+     * @param populationEvaluator the examined-population check the step applies
+     * @throws NullPointerException if a component is {@code null}
+     */
+    ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
+            JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs,
+            PopulationEvaluator populationEvaluator) {
+        this.populationEvaluator = Objects.requireNonNull(populationEvaluator, "populationEvaluator");
         this.records = Objects.requireNonNull(records, "records");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
@@ -339,8 +379,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return spawnedAt != null ? spawnedAt : job.createdAt();
     }
 
-    private static @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
-        var population = FootprintLabels.evaluate(input.parsedBuild().examinedPopulation(),
+    private @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
+        var population = populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(),
                 input.footprintModules());
         boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
