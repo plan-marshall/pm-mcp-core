@@ -172,8 +172,24 @@ public final class PlanQGateVerdict {
     }
 
     /**
-     * Runs the mechanical task-bundle checks and decides the verdict from the persisted findings and the blocking
-     * mechanical findings; nothing is filed.
+     * Runs the mechanical checks that read the task bundle alone (the verification coverage, the criterion rule and
+     * the dependency graph) and decides the verdict from them and the persisted findings; the second
+     * {@code derive-verification} is not run and nothing is filed. It serves a caller that holds no build map, such
+     * as the guards of a re-planning revision over the tasks it creates.
+     *
+     * @param tasks    the persisted plan tasks
+     * @param findings the persisted findings of the findings store
+     * @return the verdict and the mechanical findings
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings) {
+        Objects.requireNonNull(tasks, "tasks");
+        return verdict(bundleFindings(tasks), tasks, findings);
+    }
+
+    /**
+     * Runs the mechanical task-bundle checks, the second {@code derive-verification} included, and decides the
+     * verdict from the persisted findings and the blocking mechanical findings; nothing is filed.
      *
      * @param tasks        the persisted plan tasks
      * @param findings     the persisted findings of the findings store
@@ -184,8 +200,13 @@ public final class PlanQGateVerdict {
     public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
             VerificationDerivation verification) {
         Objects.requireNonNull(tasks, "tasks");
-        Objects.requireNonNull(findings, "findings");
         Objects.requireNonNull(verification, "verification");
+        var mechanical = bundleFindings(tasks);
+        mechanical.addAll(secondDerivation(tasks, verification));
+        return verdict(mechanical, tasks, findings);
+    }
+
+    private static List<MechanicalFinding> bundleFindings(List<PlanTaskRecord> tasks) {
         var mechanical = new ArrayList<MechanicalFinding>();
         for (var task : tasks) {
             Objects.requireNonNull(task, "task");
@@ -198,7 +219,12 @@ public final class PlanQGateVerdict {
                         "the %s task carries no criterion".formatted(task.profile().wireName()), true));
             }
         }
-        mechanical.addAll(secondDerivation(tasks, verification));
+        return mechanical;
+    }
+
+    private static Result verdict(List<MechanicalFinding> mechanical, List<PlanTaskRecord> tasks,
+            List<Finding> findings) {
+        Objects.requireNonNull(findings, "findings");
         var graph = TaskGraphValidator.validate(tasks);
         if (graph instanceof TaskGraphValidator.Refused refused) {
             mechanical.add(new MechanicalFinding(RULE_DEPENDENCY_GRAPH, null, refused.message(), true));

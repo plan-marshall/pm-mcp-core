@@ -266,7 +266,7 @@ final class ReplanFixtures {
                 .profile(PlanTaskRecord.Profile.IMPLEMENTATION).status(PlanTaskRecord.Status.PENDING)
                 .dependsOn(dependsOn).derivationDependsOn(dependsOn).skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("module/" + text(4, 10) + ".java"))
-                .verification(new PlanTaskRecord.Verification(List.of(text(3, 20)), List.of(), false))
+                .verification(new PlanTaskRecord.Verification(List.of(text(3, 20)), List.of(text(5, 40)), false))
                 .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1).description(text(5, 20))
                         .status(PlanTaskRecord.StepStatus.PENDING).build()))
                 .build();
@@ -295,7 +295,7 @@ final class ReplanFixtures {
                 .profile(PlanTaskRecord.Profile.IMPLEMENTATION).dependsOn(List.of(dependsOn))
                 .steps(List.of(text(5, 20))).skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("module/" + text(4, 10) + ".java"))
-                .verification(new PlanTaskRecord.Verification(List.of(text(3, 20)), List.of(), false)).build();
+                .verification(new PlanTaskRecord.Verification(List.of(text(3, 20)), List.of(text(5, 40)), false)).build();
     }
 
     RevisionGuards.Input guards(ReplanActions.Submit submit) {

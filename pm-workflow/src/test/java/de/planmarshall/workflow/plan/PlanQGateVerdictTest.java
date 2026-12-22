@@ -327,6 +327,22 @@ class PlanQGateVerdictTest {
     }
 
     @Test
+    @DisplayName("checks the bundle alone without the derivation port: coverage, criterion and graph")
+    void bundleChecksWithoutThePort() {
+        var bare = Verification.builder().commands(List.of("mvn test")).criteria(List.of()).manual(false).build();
+
+        var blocked = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), bare)), List.of());
+        var clean = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of());
+
+        assertAll("The bundle checks",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, blocked.verdict(),
+                        "A missing criterion blocks without the port"),
+                () -> assertEquals(PlanQGateVerdict.RULE_VERIFICATION_CRITERION,
+                        blocked.mechanicalFindings().getFirst().ruleId(), "The criterion rule is named"),
+                () -> assertEquals(PlanQGateVerdict.CLEAN, clean.verdict(), "A covered bundle is clean"));
+    }
+
+    @Test
     @DisplayName("files nothing and names not_filed without the seam")
     void filesNothingWithoutTheSeam() {
         var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(),
