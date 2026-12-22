@@ -11,7 +11,7 @@ scanner, PLAN-V2-217), by the work package `no-copy-native-ci-and-safe-removals`
 also carries the test extension `NonLatinDigits`), and amended by PLAN-V2-203 of 2026-12-07 (the version generator of `pm-runtime`'s artifact, and
 the pull-request fixture, the forge name, the commit id and the repository name of the two provider artifacts with their
 two consumers); corrected 2026-12-02 by PLAN-V2-206 (the artifact contents and the consumer's dependency stated
-as they are)
+as they are) and 2026-12-22 (`pm-provider-forgejo` named as a consumer)
 
 == Date
 
@@ -23,7 +23,8 @@ day (the allow-list ratchet of the scanner); amended 2026-12-07 by PLAN-V2-203 (
 artifact, the CI and git generators and the two consumers of the CI artifact); corrected 2026-12-02 by PLAN-V2-206 (the
 artifact contents stated as they
 are, the runtime factories named in `pm-runtime/README.adoc`, and the `cui-test-generator` dependency a consumer of
-`pm-runtime:tests` needs for `TestBases`).
+`pm-runtime:tests` needs for `TestBases`); corrected 2026-12-22 (`pm-provider-forgejo`, added by PLAN-PV-05, named in
+the consumption matrix as a consumer of the HTTP and the CI artifact).
 
 == Context
 
@@ -34,8 +35,8 @@ every module, would build its own. `pm-runtime` already publishes a test JAR (`T
 artifact deployed with the `SNAPSHOT`.
 
 The dependency rules of the repository decide who may consume which artifact: `pm-core`'s types are visible to
-`pm-workflow`, `pm-runtime` and every provider; `pm-provider-http`'s types to `pm-provider-github`, `-gitlab` and
-`-sonar`; `pm-workflow` and `pm-runtime` may not depend on each other, so only the assembly sees both.
+`pm-workflow`, `pm-runtime` and every provider; `pm-provider-http`'s types to `pm-provider-github`, `-gitlab`,
+`-forgejo` and `-sonar`; `pm-workflow` and `pm-runtime` may not depend on each other, so only the assembly sees both.
 
 == Decision
 
@@ -51,8 +52,9 @@ factory is still the one registration point of the artifact.
 The consumption matrix:
 
 * `pm-core:tests` — `pm-workflow`, `pm-runtime` and every provider module.
-* `pm-provider-http:tests` — `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar`.
-* `pm-provider-ci:tests` — `pm-provider-github` and `pm-provider-gitlab`, the adapters of the CI contract.
+* `pm-provider-http:tests` — `pm-provider-github`, `pm-provider-gitlab`, `pm-provider-forgejo` and `pm-provider-sonar`.
+* `pm-provider-ci:tests` — `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-forgejo`, the adapters of the CI
+  contract.
 * `pm-provider-git:tests` — no module of this repository; the assembly `plan-marshall-mcp` may consume it.
 * `pm-workflow:tests` and `pm-runtime:tests` — the assembly `plan-marshall-mcp` only.
 
