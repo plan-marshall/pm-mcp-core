@@ -49,14 +49,18 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.spi.ReferencesCreatePort;
 import de.planmarshall.core.store.CrossScopeReconciler.Reconciliation;
 import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.start.CreateScopeFixture.FullStart;
 import de.planmarshall.workflow.start.CreateScopeFixture.Stopped;
@@ -301,6 +305,44 @@ class CreateScopeReconcilersTest {
                             fixture.queue(epicId).read(planId), "The row should start at the plan's creation"),
                     () -> assertEquals(List.of(CreateScopeFixture.epicRow(epicId, planId)),
                             fixture.reconciledRecords(), "The reconciliation should have one record"));
+        }
+
+        @Test
+        @DisplayName("leaves the row of a plan that became terminal after the live plans were read")
+        void leavesRowOfAPlanThatEndedMeanwhile() throws Exception {
+            var epicId = fixture.epicId();
+            var status = createPlan(CreateScopeFixture.RUNNING_PHASE, epicId, null, null);
+            var planId = status.scopeId();
+            var unstarted = fixture.queue(epicId).create(_ -> fixture.row(planId).build());
+            // The resolver is asked between the read of the live plans and the write: the plan ends there
+            EpicLedgerResolverPort ledgers = createMock(EpicLedgerResolverPort.class);
+            expect(ledgers.ledgerDirectory(epicId)).andAnswer(() -> {
+                end(planId, status, epicId);
+                return fixture.ledgers.ledgerDirectory(epicId);
+            });
+            replay(ledgers);
+
+            var applied = new EpicRowStartedReconciler(fixture.base, fixture.projectId, ledgers, fixture.clock)
+                    .reconcile(fixture.locks, fixture.audit);
+
+            verify(ledgers);
+            assertAll(
+                    () -> assertEquals(List.of(), applied, "No reconciliation should be applied"),
+                    () -> assertEquals(Optional.of(unstarted), fixture.queue(epicId).read(planId),
+                            "The row of the ended plan should stay unstarted"),
+                    () -> assertEquals(List.of(), fixture.reconciledRecords(),
+                            "No reconciliation should be recorded"));
+        }
+
+        private void end(String planId, WorkflowStatus status, String epicId) {
+            var plan = JournalScope.plan(fixture.base, fixture.projectId, planId);
+            try (var lock = fixture.locks.openTransaction()) {
+                lock.acquire(plan.lockKey());
+                var write = ScopeTransaction.open(lock, plan, fixture.audit, fixture.clock);
+                new WorkflowStatusStore(plan).update(write, _ -> fixture.status(planId, status.createdAt(),
+                        CreateScopeFixture.COMPLETED_PHASE, epicId));
+                write.commit();
+            }
         }
 
         @ParameterizedTest(name = "{0}")

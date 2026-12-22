@@ -20,6 +20,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.store.CrossScopeReconciler;
 import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 
 /**
@@ -68,9 +69,13 @@ public final class EpicRowStartedReconciler implements CrossScopeReconciler {
             var store = new EpicQueueStore(ledgers.ledgerDirectory(epicId), epicLock, lockManager);
             var reconciliation = new Reconciliation(CreateScopeFacts.EPIC_ROW,
                     "epics/" + epicId + "/queue/" + plan.planId() + EpicQueueStore.FILE_SUFFIX);
+            var scope = JournalScope.plan(base, projectId, plan.planId());
             try (var transaction = lockManager.openTransaction()) {
+                // The plan lock first, the order of the lock levels: the plan is read again under the lock the row
+                // is written under, so a plan that became terminal since the list was read is left
+                transaction.acquire(scope.lockKey());
                 transaction.acquire(epicLock);
-                if (CreateScopeFacts.startRow(store, plan.planId(), plan.createdAt(),
+                if (CreateScopeFacts.running(scope) && CreateScopeFacts.startRow(store, plan.planId(), plan.createdAt(),
                         () -> CreateScopeFacts.appendRecord(auditSink, clock, reconciliation))) {
                     applied.add(reconciliation);
                 }

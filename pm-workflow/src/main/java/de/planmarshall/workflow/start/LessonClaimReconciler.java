@@ -19,6 +19,7 @@ import java.util.Optional;
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.CrossScopeReconciler;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LessonId;
@@ -63,7 +64,6 @@ public final class LessonClaimReconciler implements CrossScopeReconciler {
         Objects.requireNonNull(lockManager, "lockManager");
         Objects.requireNonNull(auditSink, "auditSink");
         var lessons = JournalScope.lessons(base, projectId);
-        var store = new LessonStore(lessons);
         var applied = new ArrayList<Reconciliation>();
         for (var plan : CreateScopeFacts.livePlans(base, projectId, lockManager)) {
             var claimed = plan.terminal() ? Optional.<LessonId>empty() : lessonOf(lockManager, plan.planId());
@@ -71,23 +71,38 @@ public final class LessonClaimReconciler implements CrossScopeReconciler {
                 continue;
             }
             var lessonId = claimed.get();
-            var reconciliation = new Reconciliation(CreateScopeFacts.LESSON_CLAIM, LessonStore.storePath(lessonId));
+            var scope = JournalScope.plan(base, projectId, plan.planId());
             try (var transaction = lockManager.openTransaction()) {
+                // The plan lock first, the order of the lock levels: the plan is read again under the lock the claim
+                // is made under, so a plan that became terminal since its lesson was read is left
+                transaction.acquire(scope.lockKey());
                 transaction.acquire(lessons.lockKey());
-                var write = ScopeTransaction.open(transaction, lessons, auditSink, clock);
-                var outcome = store.claim(write, lessonId, plan.planId(), plan.createdAt());
-                if (outcome instanceof LessonResolution.Claimed) {
-                    OrderedWrite.oweReconciled(write, reconciliation);
-                    write.commit();
-                    applied.add(reconciliation);
-                } else if (outcome instanceof LessonResolution.Unavailable unavailable
-                        && !plan.planId().equals(unavailable.claimingPlan())) {
-                    LOGGER.warn(WorkflowLogMessages.WARN.LESSON_CLAIM_LEFT, plan.planId(), lessonId.value(),
-                            CreateScopeSequence.describe(unavailable));
+                if (CreateScopeFacts.running(scope)) {
+                    claim(transaction, plan, lessonId, auditSink).ifPresent(applied::add);
                 }
             }
         }
         return List.copyOf(applied);
+    }
+
+    /** Claims the lesson for the plan in a transaction of the lesson store, or leaves and logs a refused claim. */
+    private Optional<Reconciliation> claim(LockTransaction transaction, CreateScopeFacts.LivePlan plan,
+            LessonId lessonId, AuditSink auditSink) {
+        var lessons = JournalScope.lessons(base, projectId);
+        var reconciliation = new Reconciliation(CreateScopeFacts.LESSON_CLAIM, LessonStore.storePath(lessonId));
+        var write = ScopeTransaction.open(transaction, lessons, auditSink, clock);
+        var outcome = new LessonStore(lessons).claim(write, lessonId, plan.planId(), plan.createdAt());
+        if (outcome instanceof LessonResolution.Claimed) {
+            OrderedWrite.oweReconciled(write, reconciliation);
+            write.commit();
+            return Optional.of(reconciliation);
+        }
+        if (outcome instanceof LessonResolution.Unavailable unavailable
+                && !plan.planId().equals(unavailable.claimingPlan())) {
+            LOGGER.warn(WorkflowLogMessages.WARN.LESSON_CLAIM_LEFT, plan.planId(), lessonId.value(),
+                    CreateScopeSequence.describe(unavailable));
+        }
+        return Optional.empty();
     }
 
     /** Reads the lesson a plan was created from, under the plan's lock. */

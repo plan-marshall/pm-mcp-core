@@ -79,8 +79,9 @@ plan being live when its `mcp/status.json` exists, each under its plan lock, and
 store does not show it. A reconciler reads only the stores its own predicate needs (`references.json` for the capture
 ref, the source manifest for the lesson), so it is not stopped by a store it does not read. The recovery itself is
 fail-fast: a reconciler that meets a refused or unreadable store of its own fails, and the runner
-(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. The capture ref is
-written under the plan lock its status and SHA were read under:
+(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. Each write is made under the
+plan lock, taken before the lock of the store that is written (the order of the lock levels), and the plan's status is
+read again under it: a plan that became terminal since the live plans were listed is left.
 
 [cols="1,2,2"]
 |===
@@ -92,7 +93,7 @@ written under the plan lock its status and SHA were read under:
 
 |`EpicRowStartedReconciler`
 |a non-terminal plan with `origin.epic_id` whose row has `started_at: null`
-|the row `running` with the plan's creation instant as `started_at`, under the epic lock
+|the row `running` with the plan's creation instant as `started_at`, under the plan lock and the epic lock
 
 |`LessonClaimReconciler`
 |a non-terminal plan whose source manifest holds a lesson that is unclaimed
