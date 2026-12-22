@@ -510,6 +510,14 @@ public final class MergeMutex {
         }
     }
 
+    private void closeActive(String repositoryKey, List<Waiting> waiting, LeaseOwner owner, Instant now) {
+        for (var entry : waiting) {
+            if (sameScope(entry.owner(), owner) && !entry.released()) {
+                waitSlices.close(sliceId(repositoryKey, entry), now);
+            }
+        }
+    }
+
     private static boolean markReleased(List<Waiting> waiting, LeaseOwner owner) {
         var changed = false;
         for (var index = 0; index < waiting.size(); index++) {
@@ -540,7 +548,8 @@ public final class MergeMutex {
             transaction.acquire(storeFile.lockKey());
             var before = read(transaction);
             var queue = before.repositories().get(repositoryKey);
-            if (queue == null || queue.holder() == null || !sameScope(queue.holder().owner(), owner)) {
+            if (queue == null || queue.holder() == null || !sameScope(queue.holder().owner(), owner)
+                    || !queue.holder().leaseExpiresAt().isAfter(now)) {
                 return Optional.empty();
             }
             var refreshed = Hub.refresh(queue.holder(), owner, now, leaseBudget);
@@ -594,6 +603,9 @@ public final class MergeMutex {
                 }
                 changed = !removed.isEmpty();
             } else {
+                if (!wasHolder) {
+                    closeActive(repositoryKey, waiting, owner, now);
+                }
                 changed |= markReleased(waiting, owner);
             }
             if (released || changed) {

@@ -200,6 +200,62 @@ class MergeMutexTest {
     }
 
     @Test
+    @DisplayName("a non-cancelled interruption closes the active waiter slice and the retry opens a new one")
+    void interruptionOfWaiterClosesSlice() {
+        WaitSlicePort port = createMock(WaitSlicePort.class);
+        var first = owner("plan-a-" + identifier(2, 5));
+        var second = owner("plan-b-" + identifier(2, 5));
+        var firstId = sliceId(REPO, first, NOW);
+        var secondId = sliceId(REPO, second, NOW.plusSeconds(1));
+        var retryId = sliceId(REPO, second, NOW.plusSeconds(3));
+        port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
+        expectLastCall();
+        port.close(eq(firstId), eq(NOW));
+        expectLastCall();
+        port.open(eq(secondId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(1)));
+        expectLastCall();
+        port.close(eq(secondId), eq(NOW.plusSeconds(2)));
+        expectLastCall();
+        port.open(eq(retryId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(3)));
+        expectLastCall();
+        replay(port);
+        var store = store(port);
+
+        store.request(REPO, first, NOW, LEASE);
+        store.request(REPO, second, NOW.plusSeconds(1), LEASE);
+        var interrupted = store.interrupt(REPO, second, Fate.TIMED_OUT, NOW.plusSeconds(2));
+        var retried = store.request(REPO, second, NOW.plusSeconds(3), LEASE);
+
+        assertAll("interrupted waiter slice",
+                () -> assertEquals(2, interrupted.fifoPosition(), "the interrupted waiter keeps its position"),
+                () -> assertEquals(AdmissionOutcome.WAITING, retried.outcome(), "the retry waits again"),
+                () -> assertEquals(2, retried.queuePosition(), "the FIFO position is preserved"));
+        verify(port);
+    }
+
+    @Test
+    @DisplayName("a heartbeat after lease expiry is refused and the expired holder is reclaimed")
+    void expiredHolderHeartbeatRefused() {
+        var store = store(WaitSlicePort.noop());
+        var first = owner("plan-a-" + identifier(2, 5));
+        var second = owner("plan-b-" + identifier(2, 5));
+        store.request(REPO, first, NOW, LEASE);
+        store.request(REPO, second, NOW.plusSeconds(1), LEASE);
+
+        var alive = store.heartbeat(REPO, first, NOW.plusSeconds(1), LEASE);
+        var expired = store.heartbeat(REPO, first, NOW.plus(LEASE).plusSeconds(1), LEASE);
+        var admission = store.request(REPO, second, NOW.plus(LEASE).plusSeconds(2), LEASE);
+
+        assertAll("expired heartbeat",
+                () -> assertTrue(alive.isPresent(), "a live holder heartbeat succeeds"),
+                () -> assertTrue(expired.isEmpty(), "a heartbeat after expiry is refused"),
+                () -> assertEquals(AdmissionOutcome.GRANTED, admission.outcome(),
+                        "the expired holder is reclaimed for the next waiter"),
+                () -> assertEquals(second.projectId(), admission.holder().owner().projectId(),
+                        "the next waiter holds the slot"));
+    }
+
+    @Test
     @DisplayName("a dead waiter at the head is reclaimed so the next live waiter is admitted")
     void deadWaiterReclaimed() {
         var store = store(WaitSlicePort.noop());
