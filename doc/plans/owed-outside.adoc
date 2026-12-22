@@ -693,6 +693,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`start-source-intake`
 
+|The wiring of the documents intake, the epic's sources and the create-scope sequence
+|landed `PLAN-CL-61` (source-intake-documents-and-ledger)
+|What the row above does not name, found when the logic was built: the `references.json` create adapter of `ReferencesCreatePort` (its port takes no transaction, so the adapter decides how the record becomes a create target of the new scope); the hand-over of the three reconcilers `CaptureRefReconciler`, `EpicRowStartedReconciler` and `LessonClaimReconciler` to `CrossScopeReconciliationStep` per project, and of `ReportSink` and the ports to `CreateScopeSequence.Stores`; the construction of `PendingEntryCreation` with the `EpicLedgerResolver` and the creation of `epic.json` with `EpicSources.headerSources` in the epic bootstrap; the `LoopbackOnly.Origin` of a request built from the listener it arrived on; the event stream of an entry at `PendingEntryIndex.Found.eventScope` and the answer of an ambiguous entry id; the feed of `SourceManifest.holdsThirdPartyContent` into the plan's added-line instruction scan. The capture-ref adapter, the recovery of the entry's deletion, the registration of `start.create-scope` and the unit's `mcp/status.json` are in the row of `PLAN-CL-82`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`start-source-intake`
+
 |The recipes as workflows
 |staged `PLAN-CL-62` (unit-levels-and-recipes)
 |Every `.pmwf` and descriptor of a built-in or domain recipe, the compile-time registry that fails the build on a duplicate key, and the removal of the recipe states of Phases 1 and 3 from the default units.

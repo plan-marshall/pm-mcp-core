@@ -87,6 +87,7 @@ artifact.
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
 * link:doc/developer/workflow-screening.adoc[Evidence Gathering and Screening (`workflow.screening`)] (decisions: link:doc/adr/workflow-screening/[`doc/adr/workflow-screening/`])
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
+* link:doc/developer/workflow-start.adoc[The Start Package (`workflow.start`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
 * link:doc/developer/workflow-unit.adoc[Workflow Unit Loaders (`workflow.unit`)]
 * link:doc/developer/workflow-verify.adoc[Workflow Verification (`workflow.verify`)]
@@ -116,6 +117,7 @@ artifact.
 * link:doc/adr/workflow-scenario/[`doc/adr/workflow-scenario/`]: the scenario replay harness.
 * link:doc/adr/workflow-setup/[`doc/adr/workflow-setup/`]: the setup gate the machine's onboarding decides, the start
   that consults it before the checkout, and the derivation of the setup run.
+* link:doc/adr/workflow-start/[`doc/adr/workflow-start/`]: `start.create-scope` is an ordered write completed by reconcilers.
 * link:doc/adr/workflow-task/[`doc/adr/workflow-task/`]: the task protocol: the protocol decides and the runtime
   transports, the re-offer budget, the `agent_started` audit and the delivery record.
 * link:doc/adr/workflow-unit/[`doc/adr/workflow-unit/`]: the loaders of the default and the project-owned units.

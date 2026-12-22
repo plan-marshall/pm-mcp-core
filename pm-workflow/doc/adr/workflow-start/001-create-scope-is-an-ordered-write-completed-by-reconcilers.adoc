@@ -1,31 +1,67 @@
 = ADR workflow-start/001: Create-Scope Is an Ordered Write Completed by Reconcilers
+:nofooter:
 
 == Status
 
-Proposed (not built in PLAN-CL-82)
+Accepted
 
 == Date
 
-2026-12-21
+2026-12-22
 
 == Context
 
-`start.create-scope` writes the new scope, the epic row, the lesson claim and the entry's deletion across scopes and a
-crash between any two writes must recover to the end state of an uninterrupted run (State Catalogue § Starting from
-the Clients; Store Schemas § Writes Outside the Scope). The reconcilers are pure predicates over the authoritative
-scope.
+`start.create-scope` writes the new scope, the capture ref of a plan from local changes, the epic row, the lesson claim
+and the entry's deletion across scopes, and a crash between any two writes must recover to the end state of an
+uninterrupted run (State Catalogue § Starting from the Clients; Store Schemas § Writes Outside the Scope).
+`PLAN-CL-82` recorded the decision and built none of it; `PLAN-CL-61` built it. Four facts of the shipped stores shaped
+the build: `PendingEntryCreation.move` stages the entry's deletions in a workspace transaction beside the new scope's;
+the epic queue row is a file of the git-tracked ledger and the capture ref a git ref, neither a journaled store;
+`OrderedWrite`'s crash hook was package-private; and `ReferencesCreatePort.createInitial` takes no transaction.
 
 == Decision
 
-The order is one `OrderedWrite`, the new scope authoritative; three `CrossScopeReconciler`s derive the capture ref,
-the epic row's `started_at` and the lesson claim from it; a terminal plan is never reconciled; the entry's deletion
-recovery stays owed to the assembly (ADR core-store/086).
+* The order is one `OrderedWrite` (`CreateScopeSequence`): the re-checks first, outside it, then the new scope
+  (authoritative), the capture ref, the epic row, the lesson claim, the entry's deletion; `plan.started` is reported
+  after the order ended, outside every transaction, and never after a refusal.
+* *The entry is deleted last.* The first step holds the workspace lock and the plan lock, runs `move` as it is, and
+  leaves the workspace transaction the move staged its deletions in uncommitted; the last step stages the same
+  deletions again (`PendingEntryStore.remove`), commits them and deletes the directory. A stop in between leaves the
+  entry whole.
+* Three `CrossScopeReconciler`s derive the capture ref, the row's `started_at` and the lesson claim from the live plans
+  of the project, each with the predicate of the specification; a terminal plan is never reconciled, by any of the
+  three. `EpicRowStartedReconciler` is the single owner of the start-crash recovery of the row.
+* *The same instant in both paths.* The row and the claim are written with the plan's creation instant, which the
+  reconcilers read from the plan's record, so a recovered run equals an uninterrupted one.
+* *The audit record of a store that is no journaled store.* The lesson claim owes its `cross_scope_reconciled` record
+  in its transaction. The capture ref and the epic row append theirs before the write, under the lock that guards the
+  write: a stop between the two leaves a record without its write, and the next recovery applies and records it again.
+* A refusal of `LessonStore.claim` is recorded (the outcome, `PM_WORKFLOW-104`; in recovery `PM_WORKFLOW-105`) and never
+  overridden; a lesson another plan claimed is left.
+* `OrderedWrite.StepHook` and the constructor that takes it are public, as `ScopeTransaction.StepHook` is: an order's
+  crash tests live in the module that declares the order.
+* The recovery of the entry's deletion stays owed to the assembly (ADR core-store/086): a repeated creation is refused
+  by the create targets of the new scope.
+
+== Alternatives Considered
+
+* *Committing the workspace transaction with the new scope*, as `PendingEntryCreation`'s own callers do: not taken, the
+  entry would be deleted before the epic row and the lesson claim, against the order of the specification.
+* *The audit record after the write* for the ref and the row: not taken, a stop between would leave a reconciliation
+  without a record.
+* *The epic row reconciled for a terminal plan*, as the wording of Store Schemas alone allows: not taken; the decision
+  of `PLAN-CL-82` is that a terminal plan is never reconciled.
 
 == Consequences
 
-This plan kept the ADR for the outline record only: `CreateScopeSequence` and the three reconcilers are reported as
-not built in the landing of PLAN-CL-82.
+The references factory is called inside the first step, before the new scope commits, because its port takes no
+transaction; its adapter decides how the record becomes a create target. A lesson released while its plan is still
+running would be claimed again at the next startup, the predicate of the specification taken exactly. The capture-ref
+adapter, the `references.json` adapter, the recovery of the entry's deletion, the registration of the unit and the
+plan's own record `mcp/status.json` are the assembly's (`doc/plans/owed-outside.adoc`).
 
 == Source
 
-* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverable 3
+* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverable 3, moved to
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 5
+* link:../../../../doc/specification/store-schemas/01-format-and-session-log.adoc[Store Schemas § Writes Outside the Scope]

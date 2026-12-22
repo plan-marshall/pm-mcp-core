@@ -1,0 +1,143 @@
+= Documents Intake (`runtime.entry`)
+
+:toc:
+:toclevels: 3
+:nofooter:
+
+:req: ../../../../plan-marshall-documentation/doc/requirements
+:spec: ../../../doc/specification
+:src: ../../src/main/java/de/planmarshall/runtime/entry
+
+_Requirements: link:{req}/02-workflow.adoc#PM-WF-10[PM-WF-10], link:{req}/08-security.adoc#PM-SEC-1[PM-SEC-1]_
+
+The package `runtime.entry` holds the framework-free logic of documents as a source of a start
+(link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc#documents-source[State Catalogue § Documents as a Source]): the
+check of a pick, the mode, the copy or move into the entry's source directory, the listing of files the web app picks
+from, and the admission of the acts that only this machine may ask for. The states of `source-documents`, its routes and
+the git adapter are the assembly's.
+
+== The Types and How They Work Together
+
+[cols="1,3"]
+|===
+|Type |What it does
+
+|`DocumentsCheck`
+|Checks a pick (`Pick`: paths, `by_others`) against the two roots (`Roots`: the checkout, the home directory) and answers
+`Admitted` (the root, the documents with their stored paths) or `Refused` (every refused path with its cause). Reads no
+content.
+
+|`DocumentsIntake`
+|Decides the mode from the machine's value (`mode`), takes the operator's answer (`answer`), and stages an admitted pick
+as one source of the entry in the caller's workspace transaction (`store`).
+
+|`DocumentsListing`
+|Lists one directory of a root, confined to it.
+
+|`LoopbackOnly`
+|Decides whether an act is admitted from an `Origin`.
+|===
+
+A caller runs them in this order: `LoopbackOnly` at the route, `DocumentsCheck.check`, `DocumentsIntake.mode` (and
+`answer` after the wait), then, under the workspace lock, `DocumentsIntake.store` in a `ScopeTransaction` it commits.
+
+== The Check
+
+`check(roots, pick)` decides over the real path of what was picked
+(link:../adr/runtime-entry/002-documents-are-checked-by-their-real-path-and-a-move-deletes-after-the-commit.adoc[ADR runtime-entry/002]):
+
+* A pick names files, or one directory with its tree. A relative path is resolved against the checkout.
+* A pick lies in the checkout when every document does (`Root.CHECKOUT`), otherwise in the home directory (`Root.HOME`).
+* The stored path of a document is its path below that root, so a directory keeps its tree.
+* A link inside a chosen directory is followed only while its target stays inside that directory.
+
+[cols="1,3"]
+|===
+|Refusal |Fixture
+
+|`not_found`
+|A path that does not exist; a chosen directory that holds no file.
+
+|`not_readable`
+|No regular file, a file that cannot be read, a directory among several picked paths; at the store, two names one
+filesystem addresses as one file.
+
+|`too_large`
+|A document over `MAX_DOCUMENT_BYTES` (16 MiB); a pick over `MAX_DOCUMENTS` (256).
+
+|`outside_allowed`
+|A path outside both roots; a link that leaves the chosen directory.
+|===
+
+A refused pick stores nothing: the check stages nothing, and the store reads every document before it stages any.
+
+== The Mode
+
+The machine key `sources.documents_mode` (`runtime.config.DocumentsMode`) is `copy`, `move` or `ask`:
+
+* `mode(COPY)` and `mode(MOVE)` are `Decided`: the pick is stored in that mode and no wait is opened.
+* `mode(ASK)` is `Ask` with `copy` preselected.
+* `answer(configuration, choice, always)` returns the mode of this pick; with `always` it writes the choice as the
+  machine's value (`MachineConfigurationStore.writeDocumentsMode`), so the next pick is `Decided`.
+
+== The Store
+
+`store(transaction, entryId, admitted, mode, origin, now)` stages one source of kind `documents`:
+
+* The files go to `sources/documents/<n>/<stored path>`, `<n>` the next free number of the entry's manifest. Each is
+  read once and recorded with its size and SHA-256; `PendingEntryStore.verify` answers `Verified` after the commit.
+* The reference is `documents/<n>`, the origin the root's name (`checkout` or `home`).
+* The trust is `third_party` for a pick marked `by_others`, never screened, and `trusted` otherwise.
+* A copy leaves the originals. A move deletes them *after the commit*: a file git does not track is deleted where it
+  was; a file git tracks, as `core.spi.TrackedPathPort` answers, is never deleted here and is named in the
+  `core.spi.RemovalRequest` of the outcome, which the assembly hands to the short landing `git.land-removal`. A stop
+  before the deletion leaves a copy. A deletion that fails is logged with `PM_RUNTIME-170` and the stored source stands.
+* A move and a pick of the home directory are refused `loopback_only` for a network device, also when a route let the
+  request through.
+
+== The Loopback-Only Acts
+
+`LoopbackOnly.admits(act, origin)`
+(link:../adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]):
+
+[cols="2,1,1,1"]
+|===
+|Act |Terminal client |Loopback listener |Network device
+
+|`FILE_LISTING`, `DOCUMENTS_MOVE`, `DOCUMENTS_OUTSIDE_CHECKOUT`
+|admitted |admitted |refused `loopback_only`
+
+|`DOCUMENTS_IN_CHECKOUT`, `DOCUMENTS_COPY`
+|admitted |admitted |admitted
+|===
+
+The origin is the listener a request arrived on, built by the assembly (`Origin.ofWeb(ListenerKind)`), never an address
+the request names. A web request whose listener is not known is a network device: the admission fails closed. Nothing
+here opens a connection.
+
+== Invariants and Failure Modes
+
+* Nothing of a refused pick is staged, and nothing is deleted before the transaction committed.
+* No tracked file is deleted by the intake, under any landing.
+* The listing never leaves its root: a directory is listed where its real path lies inside it, and an entry whose real
+  path leaves the root is not listed.
+* `store` throws for the mode `ask` and for an entry that does not exist; every refusal of the operator's input is an
+  outcome, never an exception.
+
+== Extending
+
+A further loopback-only act is a member of `LoopbackOnly.Act`. A changed bound is a constant of `DocumentsCheck` and an
+amendment of ADR runtime-entry/002. A further refusal needs the specification first: it names four.
+
+== Tests
+
+`DocumentsCheckTest` (each refusal for its fixture, the roots, the tree, the links), `DocumentsIntakeTest` (nothing
+written on a refusal, the mode and `always`, copy, move with a tracked and an untracked original, `third_party` and the
+`trusted` control, size and digest of every stored file), `DocumentsListingTest` and `LoopbackOnlyTest` (each act per
+origin, the matched control).
+
+== Owed Outside
+
+`source-documents.pmwf` and its states, the file-listing route, the git adapter of `TrackedPathPort`, the hand-over of
+the removal request to `ShortLanding`, the unit text of `git-land-removal` and the machine-settings link of
+`documents_mode` are `plan-marshall-mcp`'s (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).

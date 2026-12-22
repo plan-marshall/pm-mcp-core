@@ -129,7 +129,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:start-source-intake.adoc[`start-source-intake`]
-|The entry as a directory with its decision logs and transcript, the source directory and the move at creation, screened once stored and failing closed, rate limits, documents copied or moved, a claimed lesson ending with the landing
+|The entry as a directory with its decision logs and transcript, the source directory and the move at creation, screened once stored and failing closed, rate limits, documents copied or moved, a claimed lesson ending with the landing; built by `PLAN-CL-61`: documents copied or moved and written by others, an epic's sources in its ledger, entries addressed like plans and epics, the loopback-only acts and the write order of `start.create-scope` (their units, routes and adapters are link:owed-outside.adoc[owed outside])
 |`open`
 |`project-onboarding-unit`
 |Milestones 3, 10, and 12; the client work of `pm-mcp-clients`

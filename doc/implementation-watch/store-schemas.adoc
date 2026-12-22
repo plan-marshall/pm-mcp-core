@@ -37,6 +37,10 @@ the job record leaves the job settled `killed` by recovery (it never started), a
 bound and running. The same for a worker's end: a crash after its job record (fate and terminal worker block) and
 before the queue task record releases the held task's lease at recovery and queues the task again once. Matched control: a recovery run on a consistent store changes nothing and writes no audit record.
 Source:: design review.
+Implemented (PLAN-CL-61, 2026-12-22): the order of `start.create-scope` for a plan and the recovery of the capture ref,
+the epic row and the lesson claim are `CreateScopeSequence` and its three reconcilers of `pm-workflow`, guarded by
+`CreateScopeSequenceTest` and `CreateScopeReconcilersTest` with a stop after each write. Still owed to the assembly: the
+recovery of the pending entry's deletion, the epic bootstrap's order and the guard through the registered unit.
 
 [#PM-WATCH-STORE-47]
 === PM-WATCH-STORE-47: A crash during the carry-out of a late finding never loses the debt

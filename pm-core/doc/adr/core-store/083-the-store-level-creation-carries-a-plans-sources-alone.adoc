@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted
+Superseded by link:150-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR 150] for the epic target: the ledger
+copy exists, and a creation built with the ledger resolver carries an epic's sources into its ledger.
 
 == Date
 

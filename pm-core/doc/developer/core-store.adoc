@@ -3528,8 +3528,10 @@ Tests: `AuditEventTest` (`core.service`, which carries the shape of every record
 [#_testing_with_crash_points]
 === Testing with Crash Points
 
-A crash is tested in-process. `ScopeTransaction` and `OrderedWrite` each take a package-private `StepHook`, called at
-every boundary; production passes `StepHook.NONE`:
+A crash is tested in-process. `ScopeTransaction` and `OrderedWrite` each take a public `StepHook`, called at
+every boundary; production passes `StepHook.NONE`. The hooks are public because an order is declared in the module of
+its flow and its crash tests live beside it (`CreateScopeSequence` of `pm-workflow`,
+link:../../../pm-workflow/doc/adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]):
 
 * `ScopeTransaction.StepHook.after(step, target)` is called after each `STAGE` and each `APPLY` of a target (with its
   index), after `JOURNAL` and after `DIGESTS`; only the close follows the last one.
@@ -4471,6 +4473,36 @@ plan, epic or mailbox id of that form is refused by `LockKey.plan`, `LockKey.epi
 can therefore no longer shadow the pending entry of that id
 (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]).
 
+[#_an_epics_sources_in_its_ledger]
+*An epic's sources in its ledger* (link:../adr/core-store/150-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR 150]).
+A creation built with an `EpicLedgerResolverPort` (`new PendingEntryCreation(workspace, ledgers)`) takes an epic target.
+An epic's machine store keeps no source, so `move` copies the entry's source directory into `sources/` of the ledger
+directory the resolver answers, inside the shared epic worktree, and never below the primary checkout:
+
+* `EpicSources.copy` writes every file after verifying it against the manifest, and the manifest last, before the
+  epic's machine scope is written. The copy is no target of a transaction; the caller holds the epic lock with the
+  target's transaction. A file that is there with the same content is kept, so a creation a stop cut after the ledger
+  is completed by its repetition; a file of another content, a file the manifest does not name and a link refuse it.
+* The epic's machine scope takes the transcript, the question log and the decision store. No `request.md` is composed:
+  the epic header lists the sources.
+* `EpicSources.headerSources(manifest)` is that list, `EpicHeader.sources`: per source its id, kind, reference (`null`
+  for a description and the local changes) and one digest, the SHA-256 over the lines `<sha256>  <path>` of its files
+  in the order of the paths. The unit that runs the creation writes `epic.json` with it.
+* `EpicSources.read()` gives adoption and every decomposition the sources from the ledger, verified as the creation
+  verifies them; a new instance after a restart reads the same manifest. `content(file)` reads one verified file.
+* A creation built without a resolver refuses an epic target, as it has no directory to copy into.
+
+*Third-party content* (link:../adr/core-store/151-a-third-party-source-carries-no-verdict.adoc[ADR 151]). `Trust` has
+three values: `trusted`, `third_party` for documents the operator marked as written by others, and `untrusted`. A
+third-party source carries no verdict and is never screened; `SourceManifest.holdsThirdPartyContent()` answers whether
+a manifest holds one, which makes its plan a plan that read text marked untrusted. The manifest has no schema file: the
+closed values are the enum's, read strictly by `SourceManifestCodec`.
+
+Tested by `PendingEntryCreationEpicTest` and `EpicSourcesTest` (the ledger copy verified file by file, its place inside
+the worktree and nothing below the primary checkout, the header's list and its digest rule, the refused unlisted file
+and link, the repeated copy, the ledger file of another content, the reader after a restart, the plan target preserved)
+and `SourceManifestCodecTest` (the `third_party` round trip, its refused verdict).
+
 *Failure modes*: a record of another `format_version`, an unreadable record, or a record that states another
 `entry_id` than its directory is a `StoreRefusal` naming the file; a stored file whose size or digest differs from its
 manifest entry, a file of `sources/` with no manifest entry, a symbolic link in the source directory, and a link or a
@@ -4483,8 +4515,8 @@ refused linked store path, the listing, the id grammar), `PendingEntryCodecTest`
 record and its schema), `SourceManifestCodecTest` (the manifest, the shared path, the case variant, the Unicode case
 variant, the normalisation variant, the case fold's re-normalisation, the nesting, each with its own refusal and the
 stored manifest that carries it, the file and its directory, the reserved name and its refusals),
-`EntryQuestionMoveTest` (the moved log, the refused epic target) and `PendingEntryCreationTest` (the move, the composed
-request and its non-normalized directory, the refused epic target, the refused differing and unlisted source, the
+`EntryQuestionMoveTest` (the moved log, the epic target) and `PendingEntryCreationTest` (the move, the composed
+request and its non-normalized directory, the epic target refused without a ledger resolver, the refused differing and unlisted source, the
 refused link and link below a parent, the composed request below such a link, the refused FIFO under a deadline that
 fails if the read opens it, the refused transcript link and the refused repeated move).
 

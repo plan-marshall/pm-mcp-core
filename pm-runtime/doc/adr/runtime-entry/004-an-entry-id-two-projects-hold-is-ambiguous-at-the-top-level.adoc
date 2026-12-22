@@ -1,0 +1,42 @@
+= ADR runtime-entry/004: An Entry Id Two Projects Hold Is Ambiguous at the Top Level
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+An entry is created under its project and addressed at the top level by its id, with its events at its own address
+(Runtime Model § Events per Scope). The store and the reader are bound to one project's workspace, so a listing and a
+resolution under a project were already confined to it. Nothing resolved an id without a project. `PendingEntryStore`
+draws an id that is free in its own project and transaction only, so two projects can hold the same id.
+
+== Decision
+
+`PendingEntryIndex` looks an id up in the workspace of every enrolled project (`EnrolledProjects`) and answers `Found`
+with the one project that holds it, `Absent`, or `Ambiguous` with every holder; it never picks one by an order. An
+unreadable record is a holder, answered with the reader's `Unreadable`, never skipped. `Found.eventScope` is the scope
+of the entry's events: the kind `entry`, the id and the project. The listing of a project gives each entry with what
+its reader answers.
+
+== Alternatives Considered
+
+* *The first project in the order of the ids*: not taken, it would resolve an act on one project's entry to another's.
+* *Machine-wide unique ids*: not taken here; it would change the allocation in `core.store` for a collision of 64 random
+  bits.
+
+== Consequences
+
+The `/api/v1/projects/{project_id}/entries` and `/api/v1/entries/{entry_id}` routes and the event stream of an entry are
+`plan-marshall-mcp`'s; they answer `Ambiguous` as they see fit. No contract this repository serves holds a
+`POST /api/v1/entries` form.
+
+== Source
+
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 3
+* link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model § Events per Scope]

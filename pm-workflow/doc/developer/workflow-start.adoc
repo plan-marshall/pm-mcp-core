@@ -1,22 +1,141 @@
-= The Start Package Developer Guide
+= The Start Package Developer Guide (`workflow.start`)
 :spec: ../../../doc/specification
 :docs: ../../../../plan-marshall-documentation/doc
-_Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
+:src: ../../src/main/java/de/planmarshall/workflow/start
+:toc:
 :nofooter:
 
-Package `de.planmarshall.workflow.start` is reserved for the `start.create-scope` write order and its reconcilers.
+_Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-10[PM-WF-10], link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
 
-== What is built and what is owed
+Package `de.planmarshall.workflow.start` holds the write order of `start.create-scope` for a plan and its recovery
+(link:{spec}/store-schemas/01-format-and-session-log.adoc#transaction-journal[Store Schemas § Writes Outside the Scope];
+link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc[State Catalogue § Starting from the Clients]). The pure
+decisions of the start gate and its re-checks live in `de.planmarshall.workflow.primitive.StartGate`.
 
-The pure decisions of the start gate and its re-checks live in `de.planmarshall.workflow.primitive.StartGate` and are
-built. The ordered write sequence (`CreateScopeSequence`) and the three cross-scope reconcilers (`CaptureRefReconciler`,
-`EpicRowStartedReconciler`, `LessonClaimReconciler`) are **not built** by PLAN-CL-82; the decision is recorded in
-link:../adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001].
-The git capture-ref port (`CaptureRefPort`) and the `references.json` factory port (`ReferencesCreatePort`) are
-declared in `pm-core` `core.spi` for the assembly to wire.
+== The Types
 
-== Specification Tracing
+[cols="1,3"]
+|===
+|Type |What it does
 
-* Specification: link:{spec}/store-schemas/01-format-and-session-log.adoc[Store Schemas § Writes Outside the Scope],
-  link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc[State Catalogue § Starting from the Clients]
-* link:../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
+|`CreateScopeSequence`
+|Runs the order as one `OrderedWrite` and reports `plan.started`.
+
+|`CaptureRefReconciler`
+|Re-creates the missing capture ref of a non-terminal plan from local changes at its `snapshot_sha`.
+
+|`EpicRowStartedReconciler`
+|Sets the unstarted epic queue row of a non-terminal plan of an epic `running`, with the plan's creation instant.
+
+|`LessonClaimReconciler`
+|Claims the unclaimed lesson of a non-terminal plan created from it.
+
+|`CreateScopeFacts`
+|Package-private: the live plans of a project with the facts the later writes derive from, the started row, the audit
+record of a reconciliation whose store is no journaled store.
+|===
+
+== The Order
+
+`new CreateScopeSequence(stores).run(request)`
+(link:../adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]):
+
+. *The re-checks* (`StartGate.recheck`), before any write. A refusal is the outcome `Refused`: nothing is written and
+  nothing is reported. They carry the lifecycle admission, so the sequence calls no gate of its own.
+. *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock:
+  the caller's own stores (`Request.scopeWrites`, the plan's record `mcp/status.json` among them), the entry's source
+  directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
+  branch of a start from a pull request in `overrides.json`, and the initial `references.json` through
+  `ReferencesCreatePort`. There is no step and no crash window between them.
+. *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
+  `captured_changes.snapshot_sha`, through `CaptureRefPort`. The sequence takes the SHA as a value and makes no
+  snapshot commit.
+. *The epic queue row* of a plan of an epic: `running`, `started_at`, under the epic lock.
+. *The lesson claim* of a plan from a lesson, through `LessonStore.claim` with its refusals as they are. A refusal is
+  recorded in `Created.lessonRefusal` and logged (`PM_WORKFLOW-104`); it is never overridden.
+. *The deletion of the entry*: its stores in a transaction of the workspace, then its directory.
+
+After the order ended, outside every transaction, `ReportSink` receives one `plan.started`, from the plan, naming the
+plan and, for a plan of an epic, the epic. Each optional write is a step only where the request names its value.
+
+The entry is deleted last. `move` stages the entry's deletions in a workspace transaction; the sequence leaves that
+transaction uncommitted and stages the same deletions again in the last step (`PendingEntryStore.remove`).
+
+== The Recovery
+
+The three reconcilers are `CrossScopeReconciler`s; the runtime's startup runs them after the journal roll-forward
+(`CrossScopeReconciliationStep` of `pm-runtime`, wired by the assembly). Each reads the live plans of the project, a
+plan being live when its `mcp/status.json` exists, each under its plan lock, and applies a write only where the derived
+store does not show it:
+
+[cols="1,2,2"]
+|===
+|Reconciler |Predicate |Write
+
+|`CaptureRefReconciler`
+|a non-terminal plan whose `references.json` records captured changes and whose capture ref is missing
+|the ref at `snapshot_sha`, under the plan lock
+
+|`EpicRowStartedReconciler`
+|a non-terminal plan with `origin.epic_id` whose row has `started_at: null`
+|the row `running` with the plan's creation instant as `started_at`, under the epic lock
+
+|`LessonClaimReconciler`
+|a non-terminal plan whose source manifest holds a lesson that is unclaimed
+|the claim with the plan's creation instant, in a transaction of the lesson store
+|===
+
+* A terminal plan is never reconciled. A row with `started_at` set is left alone, whatever its status.
+* A lesson another plan claimed is left and logged (`PM_WORKFLOW-105`), never taken.
+* Each applied write is one `Reconciliation` with one `cross_scope_reconciled` audit record. The lesson claim owes it in
+  its transaction; the capture ref and the row are no journaled stores, so their record is appended before the write.
+* A second reconciliation in a row changes nothing and records nothing.
+* The row and the claim carry the plan's creation instant in the sequence and in the recovery, so both end in the same
+  state.
+
+== Crash Windows
+
+[cols="1,3"]
+|===
+|Stop after |State and recovery
+
+|the re-checks
+|Nothing written.
+
+|the new scope
+|The plan is live, the entry whole. The reconcilers complete the ref, the row and the claim. The entry stays: a
+repeated creation is refused by the create targets of the new scope.
+
+|the capture ref, the epic row, the lesson claim
+|As above, the reconcilers completing what is missing.
+
+|the entry's stores, before its directory
+|The record is gone and the directory left, which the periodic sweep removes.
+
+|the order, before the report
+|Everything is written; the report is lost here.
+|===
+
+The recovery of the entry's deletion, a pending entry whose plan exists, has no reconciler here: it is owed to the
+assembly's `start.create-scope`, which makes the new scope carry the entry id
+(link:../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]).
+
+== Using and Extending
+
+The assembly builds `Stores` with its adapters (`CaptureRefPort`, `ReferencesCreatePort`, `ReportSink`,
+`EpicLedgerResolverPort`), stages the plan's record through `Request.scopeWrites`, and hands the three reconcilers to
+`CrossScopeReconciliationStep` per project. A further later write is a further step of the order and a further
+reconciler with the predicate of the specification; an order's crash tests pass an `OrderedWrite.StepHook` that throws.
+
+== Tests
+
+`CreateScopeSequenceTest` (the uninterrupted run, the base branch and the references record, one report after the
+commit and none after a refusal, a lesson claimed elsewhere, the window before the entry's deletion) and
+`CreateScopeReconcilersTest` (a stop after each write and the reconciliation to the end state of an uninterrupted run,
+two reconciliations in a row, each reconciler's predicate and its controls).
+
+== Owed Outside
+
+The capture-ref adapter, the `references.json` create adapter, the recovery of the entry's deletion, the registration of
+`start.create-scope` and the unit's own record `mcp/status.json` are `plan-marshall-mcp`'s
+(link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).

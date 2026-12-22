@@ -1,4 +1,4 @@
-= Pending Entry Reader (`runtime.entry`)
+= Pending Entry Reader and Index (`runtime.entry`)
 
 :toc:
 :toclevels: 3
@@ -10,6 +10,8 @@
 :test: ../../src/test/java/de/planmarshall/runtime/entry
 
 _Requirements: link:{req}/02-workflow.adoc#PM-WF-10[PM-WF-10], link:{req}/01-architecture.adoc#PM-ARCH-4[PM-ARCH-4]_
+
+== The Reader
 
 `PendingEntryDirectoryReader` is the adapter of the engine port
 `de.planmarshall.core.spi.PendingEntryReader` over the pending entry directory `pending/<entry_id>/` of the workspace
@@ -37,3 +39,25 @@ of another `format_version`, or stating another `entry_id` than its directory.
 Tested by `PendingEntryDirectoryReaderTest`: a plan and an epic read live with their kinds, an absent entry and the
 directory of a cut-off removal read deleted, a torn and a mismatching record are unreadable, a tampered record still
 reads live (the reader never decides the edit), and a project id that is no identifier is refused at construction.
+
+== Entries Addressed like Plans and Epics
+
+`PendingEntryIndex` is the framework-free logic behind the two entry addresses
+(link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#event-streams[Runtime Model § Events per Scope];
+link:../adr/runtime-entry/004-an-entry-id-two-projects-hold-is-ambiguous-at-the-top-level.adoc[ADR runtime-entry/004]):
+
+* `entries(projectId)` lists the entries of one project's workspace, each with what the reader answers (`Live` with the
+  kind `plan` or `epic`, or `Unreadable`). An entry of another project is not in that workspace and is never listed.
+* `resolve(projectId, entryId)` is the project-scoped address: an id of another project's entry reads `Deleted`.
+* `locate(entryId)` is the top-level address, which names no project: it asks the workspace of every enrolled project
+  (`EnrolledProjects`) and answers `Found` with the one holder, `Absent`, or `Ambiguous` with every holder. Two projects
+  can hold one id, because the store draws an id that is free in its own project only; the index never picks one.
+* `Found.eventScope()` is the entry's own event address: the scope kind `entry`, the id and the project.
+
+The routes `/api/v1/projects/{project_id}/entries` and `/api/v1/entries/{entry_id}` and the event stream are the
+assembly's; this repository serves no `POST /api/v1/entries` form. Tested by `PendingEntryIndexTest`, a test per kind.
+
+== Documents as a Source and the Loopback-Only Acts
+
+The intake of documents (`DocumentsCheck`, `DocumentsIntake`, `DocumentsListing`) and the admission of its loopback-only
+acts (`LoopbackOnly`) have their own guide: link:runtime-documents-intake.adoc[Documents Intake].
