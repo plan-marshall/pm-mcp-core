@@ -91,12 +91,17 @@ class ShortLandingGitPrimitiveTest {
     }
 
     private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent) {
+        return request(kind, landing, paths, unitContent, "pm-mcp/land-" + Generators.letterStrings(4, 8).next());
+    }
+
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent,
+            String branch) {
         return PrepareRequest.builder()
                 .kind(kind)
                 .landing(landing)
                 .primaryCheckout(repo)
                 .baseBranch(defaultBranch)
-                .branch("pm-mcp/land-" + Generators.letterStrings(4, 8).next())
+                .branch(branch)
                 .message("chore(config): " + Generators.letterStrings(4, 20).next())
                 .paths(paths)
                 .unitContent(unitContent)
@@ -222,6 +227,33 @@ class ShortLandingGitPrimitiveTest {
                 () -> assertEquals(Outcome.BRANCH_PUSHED, first.outcome(), "the first attempt pushes"),
                 () -> assertEquals(Outcome.BRANCH_PUSHED, second.outcome(), "the resume reports the pushed branch"),
                 () -> assertEquals(first.head(), second.head(), "the resume keeps the pushed head"),
+                () -> assertTrue(worktreeGone(), "the worktree is removed after both attempts"));
+    }
+
+    @Test
+    @DisplayName("an existing branch without the requested unit receives and commits the unit content")
+    void existingBranchReceivesRequestedUnit() {
+        var path = ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
+        var branch = "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
+        var content = "# " + Generators.letterStrings(4, 20).next() + "\n";
+        var emptyAttempt = primitive.prepare(request(ShortLandingKind.UNIT, "landing.pull-request",
+                List.of(path), null, branch));
+        var contentAttempt = primitive.prepare(request(ShortLandingKind.UNIT, "landing.pull-request",
+                List.of(path), content, branch));
+        var tree = git.readTreeAt(new ReadTreeAtInput(origin, contentAttempt.head(), path));
+
+        assertAll("the branch content resume",
+                () -> assertEquals(Outcome.REFUSED, emptyAttempt.outcome(),
+                        "the empty attempt commits nothing and keeps the branch"),
+                () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, emptyAttempt.refusal(),
+                        "the empty attempt refuses nothing_to_land"),
+                () -> assertEquals(Outcome.BRANCH_PUSHED, contentAttempt.outcome(),
+                        "the content attempt commits on the existing branch"),
+                () -> assertNotEquals(baseHead, contentAttempt.head(),
+                        "the branch moved by the requested content commit"),
+                () -> assertTrue(tree.isOk() && tree.value().stream()
+                                .anyMatch(entry -> entry.path().equals(path)),
+                        "the pushed tree carries the requested unit"),
                 () -> assertTrue(worktreeGone(), "the worktree is removed after both attempts"));
     }
 

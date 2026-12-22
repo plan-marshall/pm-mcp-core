@@ -28,6 +28,8 @@ public final class SpotlightStage {
      */
     public static final String NONCE = "nonce";
 
+    private static final int SUPPLIER_ATTEMPTS = 10_000;
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private SpotlightStage() {
@@ -73,21 +75,28 @@ public final class SpotlightStage {
         Objects.requireNonNull(cleaned, "cleaned");
         Objects.requireNonNull(nonceSource, "nonceSource");
         var nonce = Objects.requireNonNull(nonceSource.get(), NONCE);
-        var attempts = 0;
-        while (cleaned.contains(nonce)) {
-            attempts++;
+        for (var attempt = 0; attempt < SUPPLIER_ATTEMPTS && cleaned.contains(nonce); attempt++) {
             var candidate = Objects.requireNonNull(nonceSource.get(), NONCE);
-            if (candidate.equals(nonce)) {
-                candidate = candidate + "-" + HexFormat.of().formatHex(randomBytes(4)) + "-" + attempts;
-            }
-            nonce = candidate;
-            if (attempts > 10_000) {
-                nonce = new StringBuilder(nonce).append("-x").toString();
-            }
+            nonce = candidate.equals(nonce)
+                    ? candidate + "-" + HexFormat.of().formatHex(randomBytes(4)) + "-" + (attempt + 1)
+                    : candidate;
+        }
+        if (cleaned.contains(nonce)) {
+            nonce = checkedSuffix(cleaned, nonce);
         }
         var wrapped = "<untrusted-content " + NONCE + "=\"" + nonce + "\">\n" + cleaned + "\n</untrusted-content "
                 + NONCE + "=\"" + nonce + "\">";
         return new Delivery(wrapped, nonce, true);
+    }
+
+    private static String checkedSuffix(String text, String base) {
+        var attempt = 1;
+        var candidate = base + "-" + attempt;
+        while (text.contains(candidate)) {
+            attempt++;
+            candidate = base + "-" + attempt;
+        }
+        return candidate;
     }
 
     private static String randomNonce() {

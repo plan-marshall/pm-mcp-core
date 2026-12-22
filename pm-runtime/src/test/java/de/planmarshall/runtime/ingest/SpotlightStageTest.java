@@ -59,6 +59,21 @@ class SpotlightStageTest {
     }
 
     @Test
+    @DisplayName("an alternating contained supplier reaches a checked suffix without cycling")
+    void alternatingContainedSupplierTerminates() {
+        var text = "a b a-x b-x a-1 b-1";
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Supplier<String> supplier = () -> calls.getAndIncrement() % 2 == 0 ? "a" : "b";
+
+        var delivery = SpotlightStage.deliver(text, supplier);
+
+        assertAll("the alternating supplier",
+                () -> assertFalse(text.contains(delivery.nonce()), "the checked suffix is absent from the text"),
+                () -> assertTrue(delivery.content().contains(delivery.nonce()),
+                        "the delimiters carry the suffix nonce"));
+    }
+
+    @Test
     @DisplayName("a text that contains the offered nonce is never delimited by it")
     void nonceContainedInTextIsRejected() {
         var queue = new ArrayDeque<String>();

@@ -267,9 +267,6 @@ public final class ShortLandingGitPrimitive
 
     private Positioned position(Path worktree, PrepareRequest request, Optional<String> existingBranchHead,
             Map<String, Optional<byte[]>> originals) {
-        if (existingBranchHead.isPresent()) {
-            return new Positioned.Committed(existingBranchHead.get());
-        }
         apply(worktree, request, originals);
         var committed = git.commit(CommitInput.builder()
                 .root(worktree)
@@ -279,11 +276,15 @@ public final class ShortLandingGitPrimitive
                 .paths(request.paths())
                 .build());
         if (committed.outcome() == GitOutcome.NOTHING_TO_COMMIT) {
+            if (existingBranchHead.isPresent()) {
+                return new Positioned.Committed(existingBranchHead.get());
+            }
             return new Positioned.Refused(NOTHING_TO_LAND, null);
         }
         if (!committed.isOk()) {
             return new Positioned.Refused(PUSH_REFUSED, committed.outcome().name());
         }
+        originals.clear();
         return new Positioned.Committed(committed.value().id());
     }
 
