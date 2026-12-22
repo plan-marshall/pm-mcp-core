@@ -236,15 +236,22 @@ public final class CreateScopeSequence {
      * @param request the creation
      * @return the created plan, or the refusal of a re-check
      * @throws IllegalArgumentException if the entry does not exist
-     * @throws IllegalStateException    if the entry does not verify, the epic holds no row of the plan, or a store
-     *                                  the new scope creates exists already, as it does for a repeated creation: the
-     *                                  commit of the new scope refuses it and nothing is written
+     * @throws IllegalStateException    if the epic holds no row of the plan, which is found before the first write;
+     *                                  if the entry does not verify; or if a store the new scope creates exists
+     *                                  already, as it does for a repeated creation: the commit of the new scope
+     *                                  refuses it and nothing is written
      * @throws UncheckedIOException     if a store cannot be read or written
      */
     public Outcome run(Request request) {
         Objects.requireNonNull(request, "request");
         if (StartGate.recheck(request.recheck()) instanceof StartGate.Refused refusal) {
             return new Refused(refusal);
+        }
+        var epicId = request.epicId();
+        if (epicId != null && queue(epicId).read(request.planId()).isEmpty()) {
+            // Before the first write: a plan of an epic without its row would be live and never recovered
+            throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
+                    request.planId()));
         }
         var moved = new AtomicReference<PendingEntryCreation.Moved>();
         var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
@@ -257,7 +264,6 @@ public final class CreateScopeSequence {
         if (captured != null) {
             steps.add(new WriteStep(plan.lockKey(), _ -> writeCaptureRef(request.planId(), captured.snapshotSha())));
         }
-        var epicId = request.epicId();
         if (epicId != null) {
             steps.add(new WriteStep(LockKey.epic(stores.base(), stores.projectId(), epicId),
                     _ -> startRow(epicId, request)));
@@ -319,15 +325,14 @@ public final class CreateScopeSequence {
     }
 
     private void startRow(String epicId, Request request) {
-        var store = new EpicQueueStore(stores.ledgers().ledgerDirectory(epicId),
-                LockKey.epic(stores.base(), stores.projectId(), epicId), stores.lockManager());
-        if (store.read(request.planId()).isEmpty()) {
-            throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
-                    request.planId()));
-        }
-        CreateScopeFacts.startRow(store, request.planId(), request.createdAt(), () -> {
+        CreateScopeFacts.startRow(queue(epicId), request.planId(), request.createdAt(), () -> {
             // the sequence owes no reconciliation record: this is the write itself
         });
+    }
+
+    private EpicQueueStore queue(String epicId) {
+        return new EpicQueueStore(stores.ledgers().ledgerDirectory(epicId),
+                LockKey.epic(stores.base(), stores.projectId(), epicId), stores.lockManager());
     }
 
     private Optional<LessonResolution.Unavailable> claim(LockTransaction transaction, JournalScope lessons, LessonId lessonId,

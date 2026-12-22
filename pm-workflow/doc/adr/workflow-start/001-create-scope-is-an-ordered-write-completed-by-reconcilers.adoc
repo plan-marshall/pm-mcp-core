@@ -40,6 +40,8 @@ the epic queue row is a file of the git-tracked ledger and the capture ref a git
   overridden; a lesson another plan claimed is left.
 * `OrderedWrite.StepHook` and the constructor that takes it are public, as `ScopeTransaction.StepHook` is: an order's
   crash tests live in the module that declares the order.
+* A plan of an epic whose queue holds no row of it is refused before the first write. Each reconciler reads only the
+  stores its predicate needs, so a store one refuses stops no other.
 * The recovery of the entry's deletion stays owed to the assembly (ADR core-store/086): a repeated creation is refused
   by the create targets of the new scope.
 

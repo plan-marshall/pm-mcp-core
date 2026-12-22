@@ -60,10 +60,10 @@ public final class EpicRowStartedReconciler implements CrossScopeReconciler {
         Objects.requireNonNull(auditSink, "auditSink");
         var applied = new ArrayList<Reconciliation>();
         for (var plan : CreateScopeFacts.livePlans(base, projectId, lockManager)) {
-            if (plan.terminal() || plan.epicId().isEmpty()) {
+            var epicId = plan.epicId();
+            if (plan.terminal() || epicId == null) {
                 continue;
             }
-            var epicId = plan.epicId().get();
             var epicLock = LockKey.epic(base, projectId, epicId);
             var store = new EpicQueueStore(ledgers.ledgerDirectory(epicId), epicLock, lockManager);
             var reconciliation = new Reconciliation(CreateScopeFacts.EPIC_ROW,

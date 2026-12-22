@@ -14,12 +14,14 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.CrossScopeReconciler;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.OrderedWrite;
@@ -64,10 +66,14 @@ public final class LessonClaimReconciler implements CrossScopeReconciler {
         var store = new LessonStore(lessons);
         var applied = new ArrayList<Reconciliation>();
         for (var plan : CreateScopeFacts.livePlans(base, projectId, lockManager)) {
-            if (plan.terminal() || plan.lessonId().isEmpty()) {
+            if (plan.terminal()) {
                 continue;
             }
-            var lessonId = plan.lessonId().get();
+            var claimed = lessonOf(lockManager, plan.planId());
+            if (claimed.isEmpty()) {
+                continue;
+            }
+            var lessonId = claimed.get();
             var reconciliation = new Reconciliation(CreateScopeFacts.LESSON_CLAIM, LessonStore.storePath(lessonId));
             try (var transaction = lockManager.openTransaction()) {
                 transaction.acquire(lessons.lockKey());
@@ -85,5 +91,14 @@ public final class LessonClaimReconciler implements CrossScopeReconciler {
             }
         }
         return List.copyOf(applied);
+    }
+
+    /** Reads the lesson a plan was created from, under the plan's lock. */
+    private Optional<LessonId> lessonOf(LockManager lockManager, String planId) {
+        var scope = JournalScope.plan(base, projectId, planId);
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            return CreateScopeFacts.lessonOf(scope);
+        }
     }
 }

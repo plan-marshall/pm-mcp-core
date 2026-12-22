@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
@@ -71,18 +72,17 @@ class CreateScopeFacts {
      * @param planId      the plan
      * @param terminal    whether the plan's phase is terminal; a terminal plan is never reconciled
      * @param createdAt   the plan's creation instant
-     * @param epicId      {@code origin.epic_id} of the plan; empty for a plan of no epic
-     * @param snapshotSha {@code captured_changes.snapshot_sha} of a plan from local changes; empty otherwise
-     * @param lessonId    the lesson the plan was created from; empty otherwise
+     * @param epicId      {@code origin.epic_id} of the plan; {@code null} for a plan of no epic
      */
     @Builder
-    record LivePlan(String planId, boolean terminal, Instant createdAt, Optional<String> epicId,
-    Optional<String> snapshotSha, Optional<LessonId> lessonId) {
+    record LivePlan(String planId, boolean terminal, Instant createdAt, @Nullable String epicId) {
     }
 
     /**
      * Reads the live plans of a project, each under its plan lock: a plan is live when its {@code mcp/status.json}
-     * exists, and every other directory of {@code plans/} is not listed.
+     * exists, and every other directory of {@code plans/} is not listed. Only the plan's record is read: the facts
+     * one reconciler alone derives from ({@link #snapshotSha}, {@link #lessonOf}) are read by that reconciler, so a
+     * store one of them cannot read stops no other.
      *
      * @param base        the base directory of the runtime
      * @param projectId   the project
@@ -126,20 +126,44 @@ class CreateScopeFacts {
     }
 
     private static LivePlan livePlan(JournalScope scope, WorkflowStatus status) {
-        var snapshot = new ReferencesStore(scope).snapshot()
-                .flatMap(references -> Optional.ofNullable(references.capturedChanges()))
-                .map(ReferencesRecord.CapturedChanges::snapshotSha);
         return LivePlan.builder().planId(scope.scopeId())
                 .terminal(WorkflowStatus.TERMINAL_PHASES.contains(status.phase())).createdAt(status.createdAt())
-                .epicId(MailboxDelivery.originEpicId(status)).snapshotSha(snapshot).lessonId(lessonOf(scope))
-                .build();
+                .epicId(MailboxDelivery.originEpicId(status).orElse(null)).build();
+    }
+
+    /**
+     * Whether a plan is live and not terminal now. The caller holds the plan lock, so the answer holds for the write
+     * it guards.
+     *
+     * @param scope the plan's scope
+     * @return {@code true} if the plan's record exists and its phase is not terminal
+     */
+    static boolean running(JournalScope scope) {
+        return new WorkflowStatusStore(scope).read()
+                .filter(status -> !WorkflowStatus.TERMINAL_PHASES.contains(status.phase())).isPresent();
+    }
+
+    /**
+     * {@code captured_changes.snapshot_sha} of a plan from local changes, read from its {@code references.json}. The
+     * caller holds the plan lock.
+     *
+     * @param scope the plan's scope
+     * @return the SHA, or empty for a plan without captured changes
+     */
+    static Optional<String> snapshotSha(JournalScope scope) {
+        return new ReferencesStore(scope).snapshot()
+                .flatMap(references -> Optional.ofNullable(references.capturedChanges()))
+                .map(ReferencesRecord.CapturedChanges::snapshotSha);
     }
 
     /**
      * The lesson a plan was created from, read from the plan's source manifest: the file {@code lesson-<lesson_id>.md}
-     * of its lesson source carries the id.
+     * of its lesson source carries the id. The caller holds the plan lock.
+     *
+     * @param scope the plan's scope
+     * @return the lesson, or empty for a plan no lesson started
      */
-    private static Optional<LessonId> lessonOf(JournalScope scope) {
+    static Optional<LessonId> lessonOf(JournalScope scope) {
         var file = scope.resolve("sources/" + SourceManifestCodec.FILE_NAME);
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();

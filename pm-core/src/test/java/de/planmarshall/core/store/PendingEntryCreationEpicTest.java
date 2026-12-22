@@ -479,6 +479,28 @@ class PendingEntryCreationEpicTest {
         }
 
         @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link inside the transcript refuses the move before a file is written into the ledger")
+        void aRefusedTranscriptLeavesTheLedgerEmpty() throws Exception {
+            prepareEntry();
+            var linkName = CoreGenerators.lowerCaseWords(3, 12).next() + ".md";
+            var outside = Files.writeString(temp.resolve(CoreGenerators.lowerCaseWords(3, 12).next()), chat, UTF_8);
+            Files.createSymbolicLink(store.chatDirectory(entryId).resolve(linkName), outside);
+
+            var refusal = assertThrows(StoreRefusal.class, PendingEntryCreationEpicTest.this::moveIntoEpic,
+                    "a link inside the transcript should refuse the move");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(linkName),
+                            "the refusal should name the linked transcript file"),
+                    () -> assertFalse(Files.exists(ledgerSources, LinkOption.NOFOLLOW_LINKS),
+                            "nothing should be written into the ledger"),
+                    () -> assertFalse(Files.exists(epic.pathBase().resolve("chat")),
+                            "nothing should be written into the epic's scope"),
+                    () -> assertTrue(store.read(entryId).isPresent(), "the refused entry should stay in place"));
+        }
+
+        @Test
         @DisplayName("a creation built without the ledger resolver refuses the epic and writes no ledger")
         void refusesWithoutTheResolver() throws Exception {
             prepareEntry();

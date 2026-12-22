@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.start;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
@@ -53,6 +55,7 @@ import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.start.CreateScopeFixture.FullStart;
@@ -417,6 +420,58 @@ class CreateScopeReconcilersTest {
                             "No reconciliation should be recorded"));
             LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
                     WorkflowLogMessages.WARN.LESSON_CLAIM_LEFT.resolveIdentifierString());
+        }
+    }
+
+    @Nested
+    @DisplayName("a plan whose source manifest is torn")
+    class TornSourceManifest {
+
+        private String tornPlan;
+
+        @BeforeEach
+        void tearManifest() throws IOException {
+            tornPlan = createPlan(CreateScopeFixture.RUNNING_PHASE, null, null, null).scopeId();
+            // sources/sources.json is the layout's name of the manifest; generated letters are no JSON document.
+            Files.write(fixture.planDirectory(tornPlan).resolve("sources/sources.json"),
+                    Generators.letterStrings(10, 40).next().getBytes(UTF_8));
+        }
+
+        @Test
+        @DisplayName("stops neither the capture ref nor the epic row of another plan from being reconciled")
+        void otherReconcilersStillReconcile() throws Exception {
+            var epicId = fixture.epicId();
+            var snapshotSha = CreateScopeFixture.sha();
+            var status = createPlan(CreateScopeFixture.RUNNING_PHASE, epicId, null, fixture.captured(snapshotSha));
+            var planId = status.scopeId();
+            var unstarted = fixture.queue(epicId).create(_ -> fixture.row(planId).build());
+            var refs = new HashMap<String, List<String>>();
+            var captureRefs = new CaptureRefReconciler(fixture.base, fixture.projectId,
+                    CreateScopeFixture.refsIn(refs), fixture.clock);
+            var epicRows = new EpicRowStartedReconciler(fixture.base, fixture.projectId, fixture.ledgers,
+                    fixture.clock);
+
+            var refApplied = captureRefs.reconcile(fixture.locks, fixture.audit);
+            var rowApplied = epicRows.reconcile(fixture.locks, fixture.audit);
+
+            assertAll(
+                    () -> assertEquals(List.of(CreateScopeFixture.captureRef(planId)), refApplied,
+                            "The ref's reconciliation should be applied"),
+                    () -> assertEquals(Map.of(planId, List.of(snapshotSha)), refs,
+                            "The capture ref should be written once"),
+                    () -> assertEquals(List.of(CreateScopeFixture.epicRow(epicId, planId)), rowApplied,
+                            "The row's reconciliation should be applied"),
+                    () -> assertEquals(Optional.of(fixture.startedRow(unstarted, status.createdAt())),
+                            fixture.queue(epicId).read(planId), "The row should start at the plan's creation"));
+        }
+
+        @Test
+        @DisplayName("is refused by the lesson-claim reconciler, the only one that reads the manifest")
+        void lessonClaimReconcilerRefuses() {
+            var reconciler = new LessonClaimReconciler(fixture.base, fixture.projectId, fixture.clock);
+
+            assertThrows(StoreRefusal.class, () -> reconciler.reconcile(fixture.locks, fixture.audit),
+                    "A torn manifest should refuse the lesson claim");
         }
     }
 

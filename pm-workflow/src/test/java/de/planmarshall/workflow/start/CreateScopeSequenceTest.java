@@ -443,18 +443,34 @@ class CreateScopeSequenceTest {
         }
 
         @Test
-        @DisplayName("refuses an epic that holds no queue row of the plan")
+        @DisplayName("refuses an epic that holds no queue row of the plan before the first write and any port call")
         void epicWithoutRow() throws Exception {
             var planId = fixture.planId();
             var epicId = fixture.epicId();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, epicId);
-            var request = fixture.request(fixture.newEntry(epicId), status, null).epicId(epicId).build();
-            var sequence = sequence(new HashMap<>());
+            var entryId = fixture.newEntry(epicId);
+            var request = fixture.request(entryId, status, null).epicId(epicId).build();
+            CaptureRefPort captureRefs = createMock(CaptureRefPort.class);
+            ReferencesCreatePort port = createMock(ReferencesCreatePort.class);
+            ReportSink sink = createMock(ReportSink.class);
+            replay(captureRefs, port, sink);
+            var entry = CreateScopeFixture.snapshot(fixture.entryDirectory(entryId));
+            var sequence = new CreateScopeSequence(fixture.stores(captureRefs, port, sink));
 
             assertThrows(IllegalStateException.class, () -> sequence.run(request),
                     "An epic without the row should be refused");
 
-            assertEquals(Optional.empty(), fixture.queue(epicId).read(planId), "No row should be created");
+            verify(captureRefs, port, sink);
+            assertAll(
+                    () -> assertEquals(Optional.empty(), fixture.queue(epicId).read(planId),
+                            "No row should be created"),
+                    () -> assertFalse(Files.exists(fixture.planDirectory(planId).resolve("mcp/status.json")),
+                            "No plan should be made live"),
+                    () -> assertFalse(entry.isEmpty(), "The entry should hold its stores before the run"),
+                    () -> assertEquals(entry, CreateScopeFixture.snapshot(fixture.entryDirectory(entryId)),
+                            "The refusal should leave the entry whole"),
+                    () -> assertTrue(fixture.entries.read(entryId).isPresent(),
+                            "The entry's record should still be there"));
         }
     }
 }

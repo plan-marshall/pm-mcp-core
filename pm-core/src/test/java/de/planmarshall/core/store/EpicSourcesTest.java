@@ -23,6 +23,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -347,6 +348,48 @@ class EpicSourcesTest {
                             "the manifest is written last, so it is absent"),
                     () -> assertEquals(Optional.empty(), sources.read(),
                             "a ledger without a manifest reads as no sources"));
+        }
+
+        @Test
+        @DisplayName("a differing file that is the second of the manifest refuses before the first is placed")
+        void refusesBeforeTheFirstFileIsPlaced() throws Exception {
+            var manifest = manifest();
+            // FIRST_PATH is the second file in the order of the manifest, SECOND_PATH the first and unchanged
+            Files.writeString(entrySources.resolve(FIRST_PATH), Generators.letterStrings(50, 60).next(), UTF_8);
+
+            assertThrows(StoreRefusal.class, () -> sources.copy(entrySources, manifest),
+                    "a differing second file should refuse the copy");
+
+            List<Path> placed;
+            try (var walk = Files.walk(ledgerDirectory)) {
+                placed = walk.filter(file -> !Files.isDirectory(file)).toList();
+            }
+            assertEquals(List.of(), placed, "no file is placed before every file verified");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a link named as the staging file '.sources-staged.tmp' is never written through and is removed")
+        void neverStagesThroughALink() throws Exception {
+            var manifest = manifest();
+            var outsideContent = Generators.letterStrings(10, 40).next().getBytes(UTF_8);
+            var outside = Files.write(temp.resolve(CoreGenerators.lowerCaseWords(3, 12).next()), outsideContent);
+            Files.createDirectories(ledgerDirectory);
+            // Contract literal: the name the copy stages every file under, in the ledger directory
+            var staged = Files.createSymbolicLink(ledgerDirectory.resolve(".sources-staged.tmp"), outside);
+
+            var copied = sources.copy(entrySources, manifest);
+
+            assertAll(
+                    () -> assertEquals(2, copied, "the copy should count the manifest's files"),
+                    () -> assertArrayEquals(outsideContent, Files.readAllBytes(outside),
+                            "the file outside the ledger is unchanged"),
+                    () -> assertFalse(Files.exists(staged, LinkOption.NOFOLLOW_LINKS),
+                            "no link of the staging name remains"),
+                    () -> assertFalse(Files.isSymbolicLink(ledgerDirectory.resolve("sources").resolve(SECOND_PATH)),
+                            "the first placed file is no link"),
+                    () -> assertEquals(Optional.of(manifest), sources.read(),
+                            "the ledger should read as the manifest"));
         }
 
         @Test

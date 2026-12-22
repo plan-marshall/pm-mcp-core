@@ -11,13 +11,17 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -140,6 +144,56 @@ public final class EpicSources {
     }
 
     /**
+     * Checks, writing nothing, that the copy can be made: every file of the entry verifies against the manifest, and
+     * the ledger's source directory, where it exists, is no link and holds no link, no file the manifest does not
+     * name and no file or manifest of another content. The creation asks this before it stages a store of the epic's
+     * machine scope, so a ledger that refuses leaves that scope untouched.
+     *
+     * @param sourceDirectory the entry's source directory
+     * @param manifest        its manifest
+     * @throws StoreRefusal as {@link #copy(Path, SourceManifest)} refuses
+     */
+    void check(Path sourceDirectory, SourceManifest manifest) {
+        var directory = directory();
+        requireNoLink(directory);
+        var present = Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS);
+        if (present) {
+            PendingEntryCreation.requireOnlyManifestFiles(directory, manifest);
+        }
+        for (var source : manifest.sources()) {
+            for (var stored : source.files()) {
+                var content = PendingEntryCreation.verified(sourceDirectory, stored);
+                if (present) {
+                    requireSameOrAbsent(directory, stored.path(), content);
+                }
+            }
+        }
+        if (present) {
+            requireSameOrAbsent(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest));
+        }
+    }
+
+    /** Refuses a file of the ledger that is there with another content than the copy would write. */
+    private static void requireSameOrAbsent(Path directory, String relativePath, byte[] content) {
+        var file = directory.resolve(relativePath).normalize();
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try {
+            if (!file.startsWith(directory) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                    || !file.toRealPath().startsWith(directory.toRealPath())
+                    || !Arrays.equals(content, readRegular(file))) {
+                throw StoreRefusal.unreadable(file, SourceManifest.FORMAT_VERSION,
+                        "the ledger holds '%s' with another content than the entry's source".formatted(
+                                relativePath), null);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The source '%s' of the epic ledger cannot be read".formatted(
+                    relativePath), e);
+        }
+    }
+
+    /**
      * Copies an entry's source directory into the ledger: every file verified against the manifest before it is
      * written, the manifest last. The caller holds the epic lock.
      * <p>
@@ -164,15 +218,16 @@ public final class EpicSources {
             throw new UncheckedIOException("The source directory of the epic ledger cannot be created: " + directory, e);
         }
         PendingEntryCreation.requireOnlyManifestFiles(directory, manifest);
-        var files = 0;
+        // Every file is verified before the first is written: a file that differs refuses with nothing placed
+        var verified = new LinkedHashMap<String, byte[]>();
         for (var source : manifest.sources()) {
             for (var stored : source.files()) {
-                place(directory, stored.path(), PendingEntryCreation.verified(sourceDirectory, stored));
-                files++;
+                verified.put(stored.path(), PendingEntryCreation.verified(sourceDirectory, stored));
             }
         }
+        verified.forEach((path, content) -> place(directory, path, content));
         place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest));
-        return files;
+        return verified.size();
     }
 
     /**
@@ -204,7 +259,16 @@ public final class EpicSources {
                         null);
             }
             var staged = ledgerDirectory.resolve(STAGED);
-            Files.write(staged, content);
+            // Never through a link of that name, which a checkout of the ledger could carry: the name is removed and
+            // created anew, and the content is forced to the disk before the rename makes it the file
+            Files.deleteIfExists(staged);
+            try (var channel = FileChannel.open(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                var buffer = ByteBuffer.wrap(content);
+                while (buffer.hasRemaining()) {
+                    channel.write(buffer);
+                }
+                channel.force(true);
+            }
             Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             throw new UncheckedIOException("The source '%s' cannot be written into the epic ledger".formatted(

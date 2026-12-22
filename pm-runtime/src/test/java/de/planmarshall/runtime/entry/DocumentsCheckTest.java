@@ -331,18 +331,27 @@ class DocumentsCheckTest {
         }
 
         @Test
-        @DisplayName("a link inside a chosen directory that stays inside it is followed")
+        @DisplayName("a link inside a chosen directory that stays inside it is a document of its target's real path,"
+                + " stored under the link's own path")
         void linkInsideTheChosenDirectory() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             var target = write(directory.resolve(name("a")));
             var link = Files.createSymbolicLink(directory.resolve(name("l")), target);
+            var below = directory.getFileName() + "/";
 
             var admitted = admitted(directory);
 
             assertAll(
-                    () -> assertEquals(List.of(target, link),
+                    () -> assertEquals(List.of(target.toRealPath(), target.toRealPath()),
                             admitted.documents().stream().map(Document::file).toList(),
-                            "the link is a document beside its target"),
+                            "the link's document is read at its real target"),
+                    () -> assertEquals(List.of(below + target.getFileName(), below + link.getFileName()),
+                            admitted.documents().stream().map(Document::storedPath).toList(),
+                            "the link is stored under its own path"),
+                    () -> assertTrue(admitted.documents().getLast().storedPath()
+                            .endsWith(link.getFileName().toString()), "the stored path ends with the link's name"),
+                    () -> assertEquals(below + target.getFileName(), admitted.documents().getLast().checkoutPath(),
+                            "the link's original is its target in the checkout"),
                     () -> assertEquals(Files.size(target), admitted.documents().getLast().size(),
                             "the link is checked where it leads"));
         }

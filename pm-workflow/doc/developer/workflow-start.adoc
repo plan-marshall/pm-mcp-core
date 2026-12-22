@@ -41,7 +41,8 @@ record of a reconciliation whose store is no journaled store.
 (link:../adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]):
 
 . *The re-checks* (`StartGate.recheck`), before any write. A refusal is the outcome `Refused`: nothing is written and
-  nothing is reported. They carry the lifecycle admission, so the sequence calls no gate of its own.
+  nothing is reported. A plan of an epic whose queue holds no row of it is refused here too, with an
+  `IllegalStateException`: no reconciler could complete such a plan. They carry the lifecycle admission, so the sequence calls no gate of its own.
 . *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock:
   the caller's own stores (`Request.scopeWrites`, the plan's record `mcp/status.json` among them), the entry's source
   directory, transcript, question log and decision store moved in by `PendingEntryCreation.move` as it is, the base
@@ -66,7 +67,9 @@ transaction uncommitted and stages the same deletions again in the last step (`P
 The three reconcilers are `CrossScopeReconciler`s; the runtime's startup runs them after the journal roll-forward
 (`CrossScopeReconciliationStep` of `pm-runtime`, wired by the assembly). Each reads the live plans of the project, a
 plan being live when its `mcp/status.json` exists, each under its plan lock, and applies a write only where the derived
-store does not show it:
+store does not show it. A reconciler reads only the stores its own predicate needs (`references.json` for the capture
+ref, the source manifest for the lesson), so a store one of them refuses stops that one alone; the capture ref is
+written under the plan lock its status and SHA were read under:
 
 [cols="1,2,2"]
 |===
@@ -124,7 +127,9 @@ assembly's `start.create-scope`, which makes the new scope carry the entry id
 
 The assembly builds `Stores` with its adapters (`CaptureRefPort`, `ReferencesCreatePort`, `ReportSink`,
 `EpicLedgerResolverPort`), stages the plan's record through `Request.scopeWrites`, and hands the three reconcilers to
-`CrossScopeReconciliationStep` per project. A further later write is a further step of the order and a further
+`CrossScopeReconciliationStep` per project. The epic, the lesson and the captured changes a request names must be the
+ones the staged record, the entry's lesson source and `references.json` carry: the reconcilers derive from those
+stores, and the sequence does not compare them. A further later write is a further step of the order and a further
 reconciler with the predicate of the specification; an order's crash tests pass an `OrderedWrite.StepHook` that throws.
 
 == Tests

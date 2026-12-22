@@ -29,11 +29,18 @@ landing `git.land-removal` lives, and runs no git.
 * *Stored path.* A document is stored under its path below the pick's root, so a directory keeps its tree and two
   documents of one pick never share a stored path. The source's origin is the root's name, `checkout` or `home`; a
   document's own origin is that root and its stored path.
-* *One read.* The check reads no content. `DocumentsIntake.store` reads each file once, checks the size again on what
-  it read, and stages the bytes with their size and SHA-256; any refusal stages nothing.
+* *One read, never through a link.* The check reads no content and answers the real path of every document; a link
+  inside a chosen directory is a document stored under the link's name whose file is the link's target. The walk of a
+  directory ends one file over the bound. `DocumentsIntake.store` reads each file once, without following a link:
+  a path that is a link by then is `not_found`, a path that resolves elsewhere by then, because a directory above it
+  was exchanged, is `outside_allowed`. It checks the size again on what it read and stages the bytes with their size and
+  SHA-256. The originals of a move are sorted, and its removal request built, before anything is staged; any refusal
+  stages nothing. A wait may lie between the check and the store, so the store trusts nothing the check saw but the
+  path.
 * *A move deletes after the commit.* The deletion of the originals is an `afterCommit` action of the workspace
   transaction. A stop before it leaves the documents stored and their originals in place, a copy; a deletion that fails
-  is logged (`PM_RUNTIME-170`) and the stored source stands.
+  is logged (`PM_RUNTIME-170`) and the stored source stands. A move deletes the real file; a link that named it is
+  left where it is.
 * *A tracked file is never deleted here.* Whether git tracks a file of the checkout is asked through
   `core.spi.TrackedPathPort`; a tracked document is named in the `core.spi.RemovalRequest` the outcome carries, which the
   assembly hands to `ShortLanding`, whose prepare deletes it under every landing in force. A file outside the checkout

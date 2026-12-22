@@ -4479,8 +4479,8 @@ A creation built with an `EpicLedgerResolverPort` (`new PendingEntryCreation(wor
 An epic's machine store keeps no source, so `move` copies the entry's source directory into `sources/` of the ledger
 directory the resolver answers, inside the shared epic worktree, and never below the primary checkout:
 
-* `EpicSources.copy` writes every file after verifying it against the manifest, and the manifest last, before the
-  epic's machine scope is written. The copy is no target of a transaction; the caller holds the epic lock with the
+* `EpicSources.copy` verifies every file against the manifest before it writes the first, and writes the manifest
+  last, after every store of the entry was read and staged and before the caller commits the epic's machine scope. The copy is no target of a transaction; the caller holds the epic lock with the
   target's transaction. A file that is there with the same content is kept, so a creation a stop cut after the ledger
   is completed by its repetition; a file of another content, a file the manifest does not name and a link refuse it.
 * The epic's machine scope takes the transcript, the question log and the decision store. No `request.md` is composed:

@@ -26,11 +26,13 @@ records a size and a SHA-256 per file, and a source can hold several files.
   second constructor; a creation built without one still refuses an epic target, because it has no directory to copy
   into.
 * For an epic target `move` copies the source directory into the ledger, every file verified against the manifest
-  before it is written and the manifest last, *before* the epic's machine scope is written: the ledger is the durable
+  before the first is written and the manifest last, after every store of the entry was read and staged and *before*
+  the caller commits the epic's machine scope: the ledger is the durable
   truth, and a stop after it leaves a ledger the repeated creation completes. The copy is no target of a transaction,
   as no file of the ledger is: a file that is there with the same content is kept, and a file of another content, a
-  file the manifest does not name, and a link refuse the copy. Each file is staged beside the source directory and
-  renamed into place, so the staged name can equal no stored path.
+  file the manifest does not name, and a link refuse the copy. Each file is staged beside the source directory, under a
+  name that is removed and created anew so that it is never written through a link, forced to the disk and renamed
+  into place, so the staged name can equal no stored path.
 * The epic's machine scope takes the entry's transcript, question log and decision store, and no `request.md`: the
   header lists the sources. `QuestionLog.moveEntryQuestions` admits an epic target for that reason; ADR 083 had refused
   it only as a consequence of the refused move.

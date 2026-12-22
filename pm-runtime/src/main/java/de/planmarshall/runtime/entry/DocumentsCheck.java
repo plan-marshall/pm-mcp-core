@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.entry;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -196,8 +197,11 @@ public class DocumentsCheck {
         }
     }
 
-    /** One candidate of the pick: a real file with the path it was reached by. */
-    private record Candidate(Path real, String named) {
+    /**
+     * One candidate of the pick: the real file, the path it is stored under, which for a link inside a chosen
+     * directory is the link's own, and the path it was named by.
+     */
+    private record Candidate(Path real, Path stored, String named) {
     }
 
     /**
@@ -257,7 +261,7 @@ public class DocumentsCheck {
             return;
         }
         if (!Files.isDirectory(real, LinkOption.NOFOLLOW_LINKS)) {
-            candidates.add(new Candidate(real, path.toString()));
+            candidates.add(new Candidate(real, real, path.toString()));
             return;
         }
         if (!single) {
@@ -274,22 +278,25 @@ public class DocumentsCheck {
     private static void gatherDirectory(Path directory, List<Candidate> candidates, List<Refusal> refusals) {
         var before = candidates.size();
         try (var walk = Files.walk(directory)) {
-            for (var entry : walk.sorted().toList()) {
+            var entries = walk.iterator();
+            // The walk ends one file over the bound: a tree of any size costs no more than the bound to refuse
+            while (entries.hasNext() && candidates.size() - before <= MAX_DOCUMENTS) {
+                var entry = entries.next();
                 if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                     continue;
                 }
                 if (!Files.isSymbolicLink(entry)) {
-                    candidates.add(new Candidate(entry, entry.toString()));
+                    candidates.add(new Candidate(entry, entry, entry.toString()));
                     continue;
                 }
                 var target = entry.toRealPath();
                 if (!target.startsWith(directory)) {
                     refusals.add(new Refusal(entry.toString(), OUTSIDE_ALLOWED));
                 } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-                    candidates.add(new Candidate(entry, entry.toString()));
+                    candidates.add(new Candidate(target, entry, entry.toString()));
                 }
             }
-        } catch (IOException _) {
+        } catch (IOException | UncheckedIOException _) {
             refusals.add(new Refusal(directory.toString(), NOT_READABLE));
             return;
         }
@@ -322,7 +329,7 @@ public class DocumentsCheck {
             refusals.add(new Refusal(candidate.named(), TOO_LARGE));
             return;
         }
-        documents.add(new Document(file, slashPath(root, file), size,
+        documents.add(new Document(file, slashPath(root, candidate.stored()), size,
                 file.startsWith(checkout) ? slashPath(checkout, file) : null));
     }
 

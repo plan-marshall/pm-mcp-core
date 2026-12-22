@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -60,15 +61,19 @@ public final class CaptureRefReconciler implements CrossScopeReconciler {
         Objects.requireNonNull(auditSink, "auditSink");
         var applied = new ArrayList<Reconciliation>();
         for (var plan : CreateScopeFacts.livePlans(base, projectId, lockManager)) {
-            if (plan.terminal() || plan.snapshotSha().isEmpty()) {
+            if (plan.terminal()) {
                 continue;
             }
+            var scope = JournalScope.plan(base, projectId, plan.planId());
             var reconciliation = new Reconciliation(CreateScopeFacts.CAPTURE_REF, REF_PREFIX + plan.planId());
             try (var transaction = lockManager.openTransaction()) {
-                transaction.acquire(JournalScope.plan(base, projectId, plan.planId()).lockKey());
-                if (!captureRefs.exists(plan.planId())) {
+                transaction.acquire(scope.lockKey());
+                // Read under the lock the write is made under: the plan is still running, and this is its SHA
+                var snapshotSha = CreateScopeFacts.running(scope) ? CreateScopeFacts.snapshotSha(scope)
+                        : Optional.<String>empty();
+                if (snapshotSha.isPresent() && !captureRefs.exists(plan.planId())) {
                     CreateScopeFacts.record(auditSink, clock, reconciliation);
-                    captureRefs.write(plan.planId(), plan.snapshotSha().get());
+                    captureRefs.write(plan.planId(), snapshotSha.get());
                     applied.add(reconciliation);
                 }
             }

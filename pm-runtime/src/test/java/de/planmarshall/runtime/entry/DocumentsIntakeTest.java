@@ -37,6 +37,8 @@ import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -219,6 +221,20 @@ class DocumentsIntakeTest {
                 () -> assertFalse(Files.exists(documentsDirectory()), "no document is stored for the entry"));
     }
 
+    /** @return the regular files of the entry's directory whose content is the given bytes */
+    private List<Path> entryFilesHolding(byte[] content) throws IOException {
+        var entry = workspace.resolve(PendingEntryStore.DIRECTORY).resolve(entryId.value());
+        var holding = new ArrayList<Path>();
+        try (var walk = Files.walk(entry)) {
+            for (var file : walk.filter(Files::isRegularFile).toList()) {
+                if (Arrays.equals(content, Files.readAllBytes(file))) {
+                    holding.add(file);
+                }
+            }
+        }
+        return holding;
+    }
+
     private static String sha256(byte[] content) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
     }
@@ -255,6 +271,50 @@ class DocumentsIntakeTest {
                     "the store fails with the gone document");
             assertNothingStored();
             assertTrue(Files.exists(kept), "a failed move deletes no original");
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a document replaced after the check by a link out of the roots fails not_found, never read")
+        void replacedByALinkBetweenCheckAndStore() throws Exception {
+            var file = write(checkout.resolve(name("a")));
+            var admitted = checked(false, file);
+            var outside = write(temp.resolve(name("o")).resolve(name("s")));
+            var secret = Files.readAllBytes(outside);
+            Files.delete(file);
+            Files.createSymbolicLink(file, outside);
+            replay(tracked);
+
+            var outcome = stored(admitted, DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            assertEquals(new Failed("not_found", List.of(new Refusal(file.toString(), "not_found"))), outcome,
+                    "the store never reads through the link");
+            assertNothingStored();
+            assertEquals(List.of(), entryFilesHolding(secret), "the outside content is nowhere in the entry");
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a document whose directory became a link out of the roots after the check fails outside_allowed")
+        void parentReplacedByALinkBetweenCheckAndStore() throws Exception {
+            var directory = checkout.resolve(name("d"));
+            var file = write(directory.resolve(name("a")));
+            var admitted = checked(false, file);
+            var outside = write(temp.resolve(name("o")).resolve(file.getFileName()));
+            var secret = Files.readAllBytes(outside);
+            Files.delete(file);
+            Files.delete(directory);
+            Files.createSymbolicLink(directory, outside.getParent());
+            replay(tracked);
+
+            var outcome = stored(admitted, DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            assertEquals(new Failed("outside_allowed", List.of(new Refusal(file.toString(), "outside_allowed"))),
+                    outcome, "a path that resolves elsewhere now is refused");
+            assertNothingStored();
+            assertEquals(List.of(), entryFilesHolding(secret), "the outside content is nowhere in the entry");
             verify(tracked);
         }
 
@@ -639,6 +699,87 @@ class DocumentsIntakeTest {
                     () -> assertFalse(Files.exists(untrackedFile), "the untracked original beside it is deleted"),
                     () -> assertEquals(List.of(trackedPath), stored.removal().paths(),
                             "the removal names the tracked checkout path"),
+                    () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs(OS.LINUX)
+        @DisplayName("a tracked original the removal cannot name (a backslash in its name) fails not_readable with"
+                + " nothing staged")
+        void aTrackedPathTheRemovalRefusesStagesNothing() throws Exception {
+            // Contract: a backslash is a legal character of a Linux file name and none of a removal path
+            var named = CoreGenerators.lowerCaseWords(4, 10).next() + "\\" + CoreGenerators.lowerCaseWords(4, 10).next()
+                    + ".md";
+            var file = write(checkout.resolve(named));
+            var admitted = checked(false, file);
+            expect(tracked.isTracked(named)).andReturn(true);
+            replay(tracked);
+
+            Outcome outcome;
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(workspace.lockKey());
+                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
+                        now);
+                assertThrows(IllegalStateException.class, transaction::commit,
+                        "the failed store staged no target to commit");
+            }
+
+            var failed = assertInstanceOf(Failed.class, outcome, "the move should fail as a whole");
+            assertAll(
+                    () -> assertEquals("not_readable", failed.cause(), "the cause is not_readable"),
+                    () -> assertEquals(List.of("not_readable"),
+                            failed.refusals().stream().map(Refusal::cause).toList(),
+                            "the one refusal is not_readable"),
+                    () -> assertTrue(failed.refusals().getFirst().path().contains(named),
+                            "the refusal names the refused path"),
+                    () -> assertTrue(Files.exists(file), "a failed move deletes no original"));
+            assertNothingStored();
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a directory with a file and a link to it, untracked: the one original is deleted after the commit")
+        void deletesTheOneOriginalOfAFileAndItsLink() throws Exception {
+            var directory = name("d");
+            var file = write(checkout.resolve(directory).resolve(name("a")));
+            var link = Files.createSymbolicLink(checkout.resolve(directory).resolve(name("l")), file);
+            var admitted = checked(false, checkout.resolve(directory));
+            expect(tracked.isTracked(directory + "/" + file.getFileName())).andReturn(false).times(2);
+            replay(tracked);
+
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertFalse(Files.exists(file), "the untracked original is deleted after it"),
+                    () -> assertEquals(List.of("documents/1/" + directory + "/" + file.getFileName(),
+                                    "documents/1/" + directory + "/" + link.getFileName()),
+                            stored.source().files().stream().map(SourceManifest.SourceFile::path).toList(),
+                            "the file and the link are stored as documents"),
+                    () -> assertTrue(stored.removal().isEmpty(), "an untracked file needs no removal landing"));
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a directory with a file and a link to it, tracked: the removal names the original exactly once")
+        void namesTheOneTrackedOriginalOfAFileAndItsLinkOnce() throws Exception {
+            var directory = name("d");
+            var file = write(checkout.resolve(directory).resolve(name("a")));
+            Files.createSymbolicLink(checkout.resolve(directory).resolve(name("l")), file);
+            var trackedPath = directory + "/" + file.getFileName();
+            var admitted = checked(false, checkout.resolve(directory));
+            expect(tracked.isTracked(trackedPath)).andReturn(true).times(2);
+            replay(tracked);
+
+            var stored = storedSource(admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals(List.of(trackedPath), stored.removal().paths(),
+                            "the removal names the original exactly once"),
+                    () -> assertTrue(Files.exists(file), "the tracked original still exists"),
                     () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
             verify(tracked);
         }

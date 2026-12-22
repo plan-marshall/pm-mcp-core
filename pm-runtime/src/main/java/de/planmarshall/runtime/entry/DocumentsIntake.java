@@ -12,10 +12,12 @@ package de.planmarshall.runtime.entry;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -240,6 +242,14 @@ public final class DocumentsIntake {
             return new Failed(DocumentsCheck.NOT_READABLE, List.of(new Refusal(e.getMessage(),
                     DocumentsCheck.NOT_READABLE)));
         }
+        Originals originals;
+        try {
+            originals = mode == DocumentsMode.MOVE ? originals(admitted) : new Originals(none(), List.of());
+        } catch (IllegalArgumentException e) {
+            // A tracked path the removal landing cannot name: refused before anything is staged
+            return new Failed(DocumentsCheck.NOT_READABLE, List.of(new Refusal(e.getMessage(),
+                    DocumentsCheck.NOT_READABLE)));
+        }
         entries.replaceSources(transaction, entryId, updated);
         for (var index = 0; index < read.size(); index++) {
             var path = files.get(index).path();
@@ -247,7 +257,15 @@ public final class DocumentsIntake {
             transaction.create(PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCES + "/" + path),
                     Objects.requireNonNull(read.get(index).content(), "content"));
         }
-        return new Stored(source, updated, mode == DocumentsMode.MOVE ? move(transaction, admitted) : none());
+        if (!originals.untracked().isEmpty()) {
+            var untracked = originals.untracked();
+            transaction.afterCommit(() -> untracked.forEach(DocumentsIntake::deleteOriginal));
+        }
+        return new Stored(source, updated, originals.removal());
+    }
+
+    /** The originals of a move: the tracked ones as the removal request, the others to delete after the commit. */
+    private record Originals(RemovalRequest removal, List<Path> untracked) {
     }
 
     private static RemovalRequest none() {
@@ -256,11 +274,12 @@ public final class DocumentsIntake {
 
     /**
      * Sorts the originals of a move: a file git tracks into the removal request, every other into the deletion after
-     * the commit.
+     * the commit. Nothing is staged here, so a path the request refuses fails the store with nothing written.
      */
-    private RemovalRequest move(ScopeTransaction transaction, Admitted admitted) {
-        var removal = new ArrayList<String>();
-        var untracked = new ArrayList<Path>();
+    private Originals originals(Admitted admitted) {
+        // A set each: a link inside a chosen directory and its target are two documents of one original
+        var removal = new LinkedHashSet<String>();
+        var untracked = new LinkedHashSet<Path>();
         for (var document : admitted.documents()) {
             var checkoutPath = document.checkoutPath();
             if (checkoutPath != null && tracked.isTracked(checkoutPath)) {
@@ -269,8 +288,7 @@ public final class DocumentsIntake {
                 untracked.add(document.file());
             }
         }
-        transaction.afterCommit(() -> untracked.forEach(DocumentsIntake::deleteOriginal));
-        return new RemovalRequest(removal);
+        return new Originals(new RemovalRequest(List.copyOf(removal)), List.copyOf(untracked));
     }
 
     private static void deleteOriginal(Path file) {
@@ -288,14 +306,29 @@ public final class DocumentsIntake {
         return acts;
     }
 
-    /** Reads one document, refusing one that is gone, unreadable or over the bound of the size by now. */
+    /**
+     * Reads one document, refusing one that is gone, unreadable or over the bound of the size by now. The check
+     * answered the real path of every document, so a path that is a link now, or that resolves elsewhere now, was
+     * exchanged after the check and is refused: the store never reads through a link.
+     */
     private static byte @Nullable [] read(DocumentsCheck.Document document, List<Refusal> refusals) {
         var file = document.file();
-        if (!Files.isRegularFile(file)) {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            // Gone, or replaced by a link or a directory since the check: the checked file is not there
             refusals.add(new Refusal(file.toString(), DocumentsCheck.NOT_FOUND));
             return null;
         }
-        try (var in = Files.newInputStream(file)) {
+        try {
+            if (!file.toRealPath().equals(file)) {
+                // A directory above it became a link since the check: what is there now was never checked
+                refusals.add(new Refusal(file.toString(), DocumentsCheck.OUTSIDE_ALLOWED));
+                return null;
+            }
+        } catch (IOException _) {
+            refusals.add(new Refusal(file.toString(), DocumentsCheck.NOT_READABLE));
+            return null;
+        }
+        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
             var content = in.readNBytes((int) DocumentsCheck.MAX_DOCUMENT_BYTES + 1);
             if (content.length > DocumentsCheck.MAX_DOCUMENT_BYTES) {
                 refusals.add(new Refusal(file.toString(), DocumentsCheck.TOO_LARGE));

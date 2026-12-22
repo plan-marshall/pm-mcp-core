@@ -178,11 +178,14 @@ public final class PendingEntryCreation {
         var sourceDirectory = entries.sourcesDirectory(entryId);
         requireOnlyManifestFiles(sourceDirectory, manifest);
         var files = 0;
-        if (resolver != null && type == JournalScopeType.EPIC) {
-            // The header's list is derived first: a source no epic starts from refuses before the ledger is written
+        var toLedger = resolver != null && type == JournalScopeType.EPIC;
+        if (toLedger) {
+            // The header's list is derived first: a source no epic starts from refuses before anything is staged
             EpicSources.headerSources(manifest);
-            // The ledger before the machine scope: a stop after it leaves a ledger the repeated creation completes
-            files = new EpicSources(resolver.ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
+            // And the ledger is asked before a store of the machine scope is staged: a ledger that refuses leaves
+            // that scope untouched
+            new EpicSources(Objects.requireNonNull(resolver, "resolver").ledgerDirectory(target.scope().scopeId()))
+                    .check(sourceDirectory, manifest);
         } else {
             for (var source : manifest.sources()) {
                 for (var stored : source.files()) {
@@ -202,6 +205,13 @@ public final class PendingEntryCreation {
         }
         // The record is the last store the workspace transaction deletes: it drives the recovery of the removal
         workspaceTransaction.delete(PendingEntryStore.storePath(entryId));
+        if (toLedger) {
+            // The ledger is written once every store of the entry was read and staged, so a refused transcript or
+            // decision store leaves no file in it, and before the caller commits the machine scope: a stop after it
+            // leaves a ledger the repeated creation completes
+            files = new EpicSources(Objects.requireNonNull(resolver, "resolver")
+                    .ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
+        }
         return new Moved(manifest.sources().size(), files, chat, questions, decisions);
     }
 
