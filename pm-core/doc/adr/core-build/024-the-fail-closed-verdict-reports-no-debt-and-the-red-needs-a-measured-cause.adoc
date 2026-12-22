@@ -1,0 +1,58 @@
+= ADR 024: The Fail-Closed Baseline Verdict Reports No Debt and the Red Attribution Needs a Measured Cause
+
+:nofooter:
+
+== Status
+
+Accepted. Supersedes ADR `core-build/017` and ADR `core-build/022` in the part that let the fail-closed baseline
+verdict report unchanged-module coverage debt.
+
+== Date
+
+2026-12-21
+
+== Context
+
+`BaselineVerdictEngine.evaluate` answered `baselineDebt(input.coverageFailures())` when the base run or result could
+not be obtained, where the base contract (ADR `core-build/016`) returned `List.of()` and reported no debt. The change
+had no operator decision and its premise (that the debt rule was inherited design) was false. The same round left
+`BaselineRedRow.explainsRed` returning true for any non-empty `baselineDebt`, so a `FAILED` gate whose real error was
+unparsed, beside unchanged-module coverage debt or a baseline warning, stamped a `baseline_red` row, and a debt-only row
+carried the `ci_base_result` or `local_merge_base_build` proof source of a base failure that did not exist.
+
+== Decision
+
+The fail-closed verdict reports no debt. When `BaselineInput.baseDiagnostics()` is `null`, `BaselineVerdictEngine`
+returns an empty `baseline`, every diagnostic in `planCaused`, every coverage failure in `planCausedCoverageFailures`
+and an empty `baselineDebt`; the facts state the counts. Unchanged-module coverage debt is reported only when the base
+is usable.
+
+`BaselineRedRow.explainsRed(verdict, gateFailureMeasured)` explains a red only through an error-severity, non-summary
+baseline diagnostic, or through an unchanged-module coverage failure that is the gate's only failure and a measured
+fact (`gateFailureMeasured` is false for a parsed-nothing absence). `ChangeLedgerRowStep` reports a warnings-only
+baseline as `no error-severity baseline diagnostic explains the red` instead of a zero plan-caused count.
+
+The `baseline_debt_only` proof source names the coverage proof of a debt-only red with base evidence: a red whose
+baseline diagnostics are empty and whose baseline debt is non-empty carries `BASELINE_DEBT_ONLY` whatever the supplied
+proof source. `base_commit` is the base commit the proof rests on (for a debt-only row the commit the coverage
+comparison was taken against), and the schema states that.
+
+== Alternatives Considered
+
+* *Keep unchanged-module coverage debt in the fail-closed state.* Not taken: a base that supplied no evidence cannot
+  prove a coverage failure is the base's, and the documented contract said so.
+* *Keep `explainsRed` true for any non-empty debt.* Not taken: an unparsed real error beside coverage debt or a
+  baseline warning would stamp a `baseline_red` row that hides the real failure.
+* *Name `ci_base_result` or `local_merge_base_build` on a debt-only row.* Not taken: no base failure proved the red;
+  the coverage comparison did, and the row names the proof it rests on.
+
+== Consequences
+
+A fail-closed red writes a failed `build` row, never a `baseline_red` row. A debt-only red needs a readable base and a
+measured gate failure. The schema's `base_commit` and `proof_source` descriptions state what each row rests on.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
+* Work package: `doc/plans/README.adoc` (package `build-parsers-and-gate-honesty`)
+* Tests: `BaselineVerdictEngineTest`, `BaselineVerdictMatchTest`, `BaselineRedRowTest`, `ChangeLedgerRowStepTest`

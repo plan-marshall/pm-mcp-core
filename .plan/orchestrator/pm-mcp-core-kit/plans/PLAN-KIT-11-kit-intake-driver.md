@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-05
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver over ports in `pm-runtime`: fetch at the pin, level 1, level 2 with the server's flag, labels and the operator's confirmation, ending `recorded`, `refused` or `rejected`. Decide first where a release URL comes from. The screener and labeller calls through `ModelCaller` and the operator's screens are adapters owed outside.
@@ -32,8 +38,8 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`runtime-kit.adoc` and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (`runtime-kit.adoc` and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - `pm-runtime` may not depend on the engine, so `ModelCaller` is reached through ports; the adapters, the call states and units of item 18, the role artifact, the prompt and the screens are owed outside (`plan-marshall-mcp`, `pm-mcp-clients`); the git fetch is owed to `pm-mcp-core-providers`.
 
 ## Claim Labels
@@ -42,8 +48,11 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 - OBSERVED: `kit-labeller` is exempt from Qualify — `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java:138`; the constant — `pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java:41`.
 - OBSERVED: `IngestionValidator` exists — `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java`.
 - OBSERVED: `IntakeVerdict` and `AbsoluteAddressScan` have no caller outside each other — `doc/implementation-watch/kits.adoc` PM-WATCH-TOOL-31 Remaining.
-- HYPOTHESIS: a verdict cache keyed by the cleaned-text digest already exists for other screenings — locate at `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` (verify-at-outline); else this plan adds the store.
+- HYPOTHESIS: a verdict cache keyed by the cleaned-text digest already exists for other screenings — locate at `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` (verify before you build on it); else this plan adds the store.
 - Verify-first clause: deliverable 1 starts with the operator's decision (open question) and does not scope code before it.
+- OBSERVED (PLAN-KIT-09, #1163): the record already has `release_url` (`KitSource.releaseUrl`, a `KitReleaseUrl` or an explicit none, required for an archive or release asset) and `recordedAt`, and no release identifier — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSource.java:33`, `KitItemRecord.java:51`. `ReleaseLookup.Request.recordedRelease` (`ReleaseLookup.java:116`) has no source, so it goes with the equality rule deliverable 1 replaces; the registry schema needs no new member.
+- OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.changeStatus` refuses `refused` for an item that replaces a shipped one (`replacement_invalid`), so the replacement is undone first — `KitRegistryStore.java:161,271-279`.
+- OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.add` checks the registry's revision only, so the driver checks the labels against the vocabulary again right before it records the item — `KitRegistryStore.java:110`.
 
 ## Expected Surface
 
@@ -63,7 +72,7 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-11-kit-intake-driver.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-11-kit-intake-driver.md
 ```
 
 ## Write-Boundary

@@ -1,4 +1,4 @@
-= The Kit's Fetches (`runtime.kit`) Developer Guide
+= The Kit's Stores and Fetches (`runtime.kit`) Developer Guide
 :spec: ../../../doc/specification
 :toc:
 :toclevels: 3
@@ -13,7 +13,10 @@
 
 _Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:{docs}/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:{req}/07-credentials.adoc#PM-CRED-5[PM-CRED-5]
 
-Package `de.planmarshall.runtime.kit` of `pm-runtime` holds the kit's fetches on the closed outbound list
+Package `de.planmarshall.runtime.kit` of `pm-runtime` holds the machine's kit: its two stores with what is computed from
+them (<<_the_registry>>, <<_the_vocabulary>>, <<_check_and_update>>, <<_the_import>>), and the kit's fetches.
+
+The fetches are on the closed outbound list
 (link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's
 Fetches]; link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]): the bounded archive download checked against its
 SHA-256, the lookup of a newer release of an item's source on `kit check`, the credential rule of the source's origin and
@@ -24,7 +27,7 @@ link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-
 The fetchers are plain classes with no entry point that runs by itself: only the kit's operator-act path calls them,
 never start-up, a plan run or a schedule. `KitCallersArchTest` proves that no main class outside the kit package
 references either class and that the intake's own caller inside the package is allowed. The intake driver, the `kit add`,
-`kit update` and `kit check` acts and their screens, and the registry stores are owed to the assembly and the clients
+`kit update` and `kit check` acts and their screens are owed to the assembly and the clients
 (`doc/plans/owed-outside.adoc`); the git fetch of a pin and its destination class belong to the providers epic.
 
 == Main Types
@@ -52,7 +55,112 @@ the providers epic. It reports a newer release or none, with the age of the reco
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
 the recorded store on every call and never cached, logged, put in an exception message or carried in a refusal type;
 the plan adds no new store.
+
+|`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus` and,
+for a server, `KitServer`. It refuses members that contradict each other with a `KitRefusal`.
+
+|`KitRegistryStore` |The store of `kit/registry.json`. It answers and returns a `KitRegistry`: the recorded items under the
+items of the release.
+
+|`KitVocabularyStore` |The store of `kit/vocabulary.json`. It answers a `KitVocabularyView`: the compiled vocabulary with the
+operator's `OperatorTechnology` entries and aliases merged after it.
+
+|`KitStoreRefusal` |A change the content of a store does not allow, with a closed reason.
+
+|`KitCheckReport`, `KitUpdate`, `KitUpdateDiff` |What `kit check` and `kit update` show. They are values and change nothing.
+
+|`KitImport` |A `skills-lock.json` or an agent-skills index, read as a list of intake requests.
 |===
+
+== The Registry
+
+`KitRegistryStore` keeps `kit/registry.json` in the kit's directory (mode `0700`) under `locks/kit.lock` (`LockKey.kit`),
+in the closed form of `kit-registry.schema.json`, which `KitRegistryCodec` reads and writes. A machine without the file
+has the registry at revision 0.
+
+Every change names the revision the operator saw. The store takes the lock, reads the file again and compares: the first
+change wins, and a later one is refused with a `SettingsConflict` that carries the current document. `KitDocumentFile`
+holds this transaction for both stores of the kit, and reads a new document back before it replaces the file, so a store
+never writes what it would refuse to read.
+
+[cols="1,3",options="header"]
+|===
+|Change |What it does, and what refuses it
+
+|`add` |Records an item the operator confirmed, and drops a decision about a shipped item of the id that the release no
+longer has. `name_taken` if a shipped or a registered item has the id.
+|`update` |Replaces a registered item of the same kind. `item_unknown`; `name_taken` for an item of the other kind.
+|`changeStatus` |Changes the status alone; the recorded pin stays in use. `item_unknown`.
+|`switchOff`, `replace`, `restore` |Switches an item of the release off, replaces it, or takes that back. `item_unknown`;
+`replacement_invalid` unless the replacing item is usable, not hidden, and has the same `provides`; `name_taken` while a
+registered item of the shipped id is hidden.
+|`remove` |Removes a registered item and takes back the replacement it stood for. `item_unknown`; `item_in_use` with the
+projects and epics that have it switched on.
+|===
+
+The store does not check that one item alone holds a `provides`; the levels of the selection do (PLAN-KIT-12).
+
+An `update` or `changeStatus` that would leave a replacement without a fitting item is refused `replacement_invalid` too.
+
+The store sees neither the projects nor the credentials. `KitItemUsers` answers who uses an item; it is asked under the
+kit's lock and must take none itself. `Removed.credentialKey()` names the server's credential, `mcp-<server_id>`, and the
+caller deletes the secret, if there is one, and the files of a skill after the entry is gone
+(link:../adr/runtime-kit/002-the-registry-store-sees-users-through-a-port-and-returns-the-credential-key.adoc[ADR
+runtime-kit/002]).
+
+An item of the release is no entry of the file. `ShippedItems` answers them on every read, and `KitRegistry` lays them over
+the entries: an id the release now ships hides the registered item of that id, which `hiddenByShipped()` names. A hidden
+item replaces nothing, and it is removed without asking for its users. A replacement also ends where the release gives the
+shipped item another `provides`; the entry stays until the
+operator takes it back, decides anew or removes the replacing item
+(link:../adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc[ADR runtime-kit/001]).
+
+== The Vocabulary
+
+`KitVocabularyStore` keeps the operator's technologies and aliases in `kit/vocabulary.json` (`kit-vocabulary.schema.json`,
+`KitVocabularyCodec`) under the same lock and by revision like the registry. A read merges them after the compiled
+vocabulary, by name, so the order never depends on the order of adding.
+
+A change is written only if the merged vocabulary keeps every rule of `KitVocabulary`; its `KitVocabularyRefusal` names the
+broken one. A technology that a registered item carries is neither changed nor removed (`technology_in_use`) unless it is hidden, and an entry
+the operator never made is `label_unknown`.
+
+An entry that a later release leaves no place for is hidden, not refused: its name is compiled now, or what it refers to is
+gone, means something else or is hidden itself. The compiled labels stand, and `hidden()` names the entries the operator can
+repair or remove
+(link:../adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc[ADR runtime-kit/003]).
+
+== Check and Update
+
+`KitCheckReport.of` takes the registry, the `ReleaseLookup.Result` per item that was looked up, and the time of the check.
+Every registered item gets one entry with the age of its pin and one outcome:
+
+[cols="1,3",options="header"]
+|===
+|Outcome |When
+
+|`newer` |The lookup answered `Newer`; the entry names the commit or release.
+|`current` |The lookup answered `None`.
+|`failed` |The lookup answered `Failed`; the entry carries its code and detail.
+|`no_release_source` |No lookup, and the item was recorded with no release URL.
+|`not_looked_up` |No lookup for any other item.
+|===
+
+`KitUpdate.of` compares the digests of a new pin with the recorded ones: files added, removed and changed; a moved file is
+one removed and one added. `status()` is the status to record, `update_available` with the new pin; a refused item stays
+refused. Only `KitRegistryStore.update`, on the operator's confirmation, replaces the item
+(link:../adr/runtime-kit/004-check-and-update-are-values-that-apply-nothing.adoc[ADR runtime-kit/004]).
+
+== The Import
+
+`KitImport.skillsLock` reads a `skills-lock.json` of version 2, `KitImport.agentSkillsIndex` an index of version 0.2.0; the
+members read of each are in link:{spec}/kits/01-items-and-registry.adoc#kit-import[Kits § Import Formats]. Each entry becomes
+a `Request` with a `KitSource` at its pin, or a `Refused` with its reason: `pin_missing`, `pin_invalid`, `source_invalid` or
+`type_unsupported`. A document that is malformed, over 1 MiB or of another version is refused as a whole with
+`import_invalid`. No reason repeats an address, which may carry a credential
+(link:../adr/runtime-kit/005-an-import-reads-a-closed-subset-and-reports-per-entry.adoc[ADR runtime-kit/005]).
+
+The name of an entry is the text of a foreign document. Whether it can be an item's id is the intake's question.
 
 == The Archive Download
 
@@ -125,6 +233,6 @@ classes share that gap.
 
 == Specification Tracing
 
-* Specification: link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches], link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[§ Closed List of Outbound Calls], link:{spec}/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry], link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]
+* Specification: link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches], link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[§ Closed List of Outbound Calls], link:{spec}/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry], link:{spec}/kits/01-items-and-registry.adoc#kit-import[§ Import Formats], link:{spec}/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry], link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]
 * Requirements: link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:{docs}/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:{req}/07-credentials.adoc#PM-CRED-5[PM-CRED-5]
 * Implementation watch: link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30], link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]

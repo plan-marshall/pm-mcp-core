@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-08-task-path-own-calls-change-map
 lane: runbook
+runner: land-spec
 package: none (the Phase 5 item of Milestone 9 that `PLAN-CL-45` left without a package and asked the operator about)
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-83-phase-5-execute-remainder.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-83-phase-5-execute-remainder.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -63,11 +64,12 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - D4: the culprit is found within the bound or the fact says why not; the plan's worktree is untouched; each build's `StartRequest` names the detached worktree and the revision as arguments.
 - D5: an unreadable gate is never a pass; the stale and dirty cases route as stated; `PM-WATCH-FS-5`, `-6`, `PM-WATCH-JOB-4` and `PM-WATCH-PHASE-117` are deleted or narrowed, and the documentation pull request narrowing `PM-WATCH-GEN-25` is named in the landing.
 - **No claim that outruns the evidence:** the git and build operations, the freshness verdict and the baseline-red proof are tested over EasyMock doubles of this plan's ports, and a behaviour that only a real repository, build or adapter shows is listed as owed; a Done-when met by form is reported as such.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **Out of scope:** the deliverable-build scope and the sweep widening (`PLAN-CL-44`), the envelope task (`PLAN-CL-46`), the task diff record (`PLAN-CL-47`), the protected paths (`PLAN-CL-53`), the freshness derivation itself and the build parsers (`PLAN-AR-09`, `PLAN-AR-04`, `-10`), the baseline-red proof (`PLAN-AR-11`), the remediation units and the round records (`PLAN-CL-41`), the Phase 5 remediation routing (`execute.route-build-cause`, the `sweep` cause of `execute.remediate-build`, `execute.allocate-remediation`, `execute.route-commit-cause` and the routing into `execute.remediation-commit`: `PLAN-CL-88`, J2), the merge path, the answer to a task's question and its amendment (`PLAN-CL-34`, through `PLAN-CL-32`'s appender), the adapters of this plan's ports (`plan-marshall-mcp`, E-10) and the provider's status operation (`PLAN-PV-01` D1), and the **fix balance** below.
 - **The fix balance is `PLAN-CL-85`'s, not this plan's:** the specification's `fix_balance[]` and the fact `net_worse` (the attribution and size of each fix, whether it introduced more findings than it closed, `PM-WATCH-PHASE-116`) need the mapping of a finding's line forward to `raised_at_head`, a diff-hunk read between two revisions that `PLAN-PV-09` adds to the git contract, and the remediation round records of `PLAN-CL-41`; `PLAN-CL-85` builds it (Operator decision (2026-12-11, grilling G2)). The field `introduced_by` exists in `finding-record.schema.json:85`.
 - Operator (2026-12-11, grilling pass 2, H31(a); its soft order made a hard edge by grilling pass 3, I2): `PLAN-CL-85` deliverable 1 adds the origin `remediation_fix` and the `{class, round}` member at this plan's `ChainTailCommit` (deliverable 2), after this plan lands (`PLAN-CL-85` builds on this plan); deliverable 2 builds neither and keeps the commit's rows open to that addition.
@@ -87,7 +89,7 @@ Five deliverables, one pull request, one commit per concern, in this order. Each
 - Orchestrator (2026-12-11, grilling pass 5, G-7, ~75 %): `PLAN-CL-88` deliverable 4 hands `{remediation_class, round}` to deliverable 2's commit decision as an optional value, and `PLAN-CL-85` writes it into the `commit` row; deliverable 2 keeps the decision's input open to that value.
 - **Operator decisions still owed (R07):** none (the remainder is this plan, delegated decision of 2026-12-10 on `PLAN-CL-45`; the fix balance is `PLAN-CL-85`, grilling G2).
 - **ADR rule:** the next free number of the ADR directory at outline time and again before finalize (R11); never assume a number.
-- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit or dismissed with a stated reason through `plan-marshall:workflow-integration-sonar:sonar_rest transition`.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -165,7 +167,7 @@ Not surface (R19): the `pm-core` stores other than `WorkflowStatus`/`WorkflowSta
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-83-phase-5-execute-remainder.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-83-phase-5-execute-remainder.md
 ```
 
 ## Write-Boundary

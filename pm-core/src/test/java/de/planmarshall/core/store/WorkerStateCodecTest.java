@@ -14,6 +14,7 @@ import static de.planmarshall.core.store.QuestionRecordCodecTest.text;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -381,7 +382,7 @@ class WorkerStateCodecTest {
                             "the members should be sorted by their names"),
                     () -> assertTrue(text.startsWith("{") && text.endsWith("}"),
                             "the block should be one JSON object"),
-                    () -> assertTrue(!text.contains("\n") && !text.contains(": "),
+                    () -> assertFalse(text.contains("\n") || text.contains(": "),
                             "the block should be written without spacing"));
         }
 

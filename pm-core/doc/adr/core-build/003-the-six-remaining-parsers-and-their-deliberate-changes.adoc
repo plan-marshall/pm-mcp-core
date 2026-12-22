@@ -150,7 +150,7 @@ deleted from the implementation watch; the specification's table of the six pars
 
 == Source
 
-Work package `doc/plans/build-parsers-and-gate-honesty.adoc`; plan `PLAN-V2-28-native-build-parsers-npm-and-python`;
+Work package link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package]; plan `PLAN-V2-28-native-build-parsers-npm-and-python`;
 specification `doc/specification/job-runtime/03-parsers-and-gates.adoc` § Native Build Output Parsers; watch items
 PM-WATCH-JOB-11 (kept, its guard now carried by every parser) and PM-WATCH-JOB-12 (closed here and deleted from the watch
 document); requirement `PM-TEST-2`.

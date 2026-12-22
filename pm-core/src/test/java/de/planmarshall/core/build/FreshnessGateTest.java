@@ -50,7 +50,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * Verifies {@link FreshnessGate} and {@link BuildRowMembers} (Phase Workflows § Worktree Freshness Gate;
- * {@code build-parsers-and-gate-honesty} task 2).
+ * the closed `build-parsers-and-gate-honesty` package recorded in {@code doc/plans/README.adoc}).
  *
  * @since 0.1
  */
@@ -184,7 +184,7 @@ class FreshnessGateTest {
     }
 
     @Test
-    @DisplayName("a module-scoped row does not satisfy a footprint with another module")
+    @DisplayName("pin test: a module-scoped row does not satisfy a footprint with another module")
     void moduleScopeIsAFactOfTheRow() {
         var sha = sha256();
         var scopedRow = ChangeLedgerRecord.builder()
@@ -222,7 +222,7 @@ class FreshnessGateTest {
     }
 
     @Test
-    @DisplayName("a notation with no footprint entry requires a whole-tree row")
+    @DisplayName("pin test: a notation with no footprint entry requires a whole-tree row")
     void missingFootprintEntryRequiresWholeTree() {
         var sha = sha256();
         var scopedRow = ChangeLedgerRecord.builder()
@@ -246,7 +246,7 @@ class FreshnessGateTest {
     }
 
     @Test
-    @DisplayName("a newer module-scoped success hides an older whole-tree success for a wider footprint")
+    @DisplayName("pin test: a newer module-scoped success hides an older whole-tree success for a wider footprint")
     void newerModuleScopedSuccessDoesNotFallBackToOlderWholeTree() {
         var sha = sha256();
         var wholeTreeRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha, sha1(), List.of());
@@ -266,7 +266,7 @@ class FreshnessGateTest {
     }
 
     @Test
-    @DisplayName("a baseline_red row missing the required footprint reports missing_module_build")
+    @DisplayName("pin test: a baseline_red row missing the required footprint reports missing_module_build")
     void baselineRedMissingScopeReportsMissingModuleBuild() {
         var sha = sha256();
         var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()

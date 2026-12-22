@@ -3,8 +3,10 @@
 
 == Status
 
-Accepted. Supersedes ADR `core-build/016` in the part that names the diagnostic's kind and the message treatment, and in
-the part that states the engine's set-membership match; its framing and normalisation stand.
+Accepted. Superseded by ADR `core-build/024` in the part that states the fail-closed verdict's debt treatment (the
+fail-closed verdict reports no debt; unchanged-module debt needs base evidence). Supersedes ADR `core-build/016` in
+the part that names the diagnostic's kind and the message treatment, and in the part that states the engine's
+set-membership match; its framing and normalisation stand.
 
 == Date
 
@@ -40,11 +42,12 @@ too permissive.
   least as severe as it is, so a failure the base showed as a warning and the plan reports as an error is plan-caused,
   while a milder repeat is still the base's. The line stays out of the fingerprint because lines shift. The floor reads
   the severity enum's declaration order as the severity order, `ERROR` before `WARNING`.
-* **The fail-closed verdict reports no base proof and still reports unchanged-module debt.** When the base could not be
-  used, `evaluate` returns an empty `baseline`, every diagnostic in `planCaused`, every coverage failure of a module
-  whose main sources the plan changed in `planCausedCoverageFailures`, and the unchanged modules' coverage failures in
-  `baselineDebt`, and its `facts` state the diagnostic and coverage counts. A debt-only red then carries
-  `baseline_debt_only` provenance instead of a base proof that was not obtained (ADR `core-build/022`).
+* **The fail-closed verdict reports no base proof and no debt.** When the base could not be used, `evaluate` returns an
+  empty `baseline`, every diagnostic in `planCaused`, every coverage failure in `planCausedCoverageFailures`, an empty
+  `baselineDebt`, and its `facts` state the diagnostic and coverage counts. A debt-only red with base evidence (a
+  readable base with no baseline diagnostic) carries `baseline_debt_only` provenance instead of a base proof (ADR
+  `core-build/024`, restoring the contract ADR `core-build/016` held and superseding this bullet's earlier statement
+  that the fail-closed verdict still reports unchanged-module debt).
 * **The diagnostic's kind is the envelope's build kind.** `FailureFingerprint` states the total mapping from `Category`
   to the envelope's closed set once, as a `switch` over the enum with no `default`, so a category added without a kind
   does not compile: the compilation, dependency, import and npm failures are `compile`, a failing test is `test`, the

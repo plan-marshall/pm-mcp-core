@@ -1,0 +1,60 @@
+= ADR runtime-kit/001: The registry is one closed file, and the items of the release are laid over it on every read
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+The Store Schemas (§ Kit Registry) name what the machine records of a kit item, and the Kits Specification
+(§ The Machine Registry) says that every source is pinned and that shipped items are present without an intake. Neither
+says how the document is shaped, how the items of the release relate to it, or what a source of each kind must carry.
+The operator decided on 2026-12-21 that an archive or release asset states its release URL, or an explicit none, when it
+is added, and that nothing derives the address later.
+
+== Decision
+
+`kit/registry.json` is one closed document of format version 1 (`kit-registry.schema.json`), read and written by
+`KitRegistryCodec`. Its `items` are keyed by the item id; for a server that id is its `server_id`, so neither is
+repeated in the entry. Every declared member is written, an absent value as `null`. Every read validates every item
+through the types (`KitItemRecord`, `KitSource`, `KitVerdicts`, `KitStatus`), and one broken item refuses the document.
+
+An item of the release is no entry. `KitRegistry` lays the items the caller passes over the document on every read; the
+document holds an entry of origin `shipped` only for the operator's decision to switch such an item off or to replace it
+by a registered one. Where a later release ships an item under the id of a registered one, the shipped item stands and
+the registered one is reported as hidden.
+
+`KitSource` has one location form and one pin form per kind. A source without a pin is `pin_missing`. The content of a
+directory and of a remote server has no address of its own, so its pin must equal the digest over the item's files or of
+its tool list. An archive and a release asset carry `release_url`, an HTTPS address or `null` for the explicit none; the
+member's absence is `release_url_missing`, and every other kind refuses it.
+
+An item can be `active` or `update_available` only when its verdicts passed: level 1 passed, and the screener found it
+`clean` or the operator accepted it with a reason, which sets `untrusted`.
+
+== Alternatives Considered
+
+Copy the shipped items into the file at each start:: Rejected. The file would repeat the release, a downgrade would leave
+items the release does not have, and a reader could not tell the operator's decision from a copy.
+
+Let the registered item win over a shipped one of the same id:: Rejected. A downloaded text would then take the place of
+one the release vouches for, without a decision of the operator.
+
+Drop a broken item and read the rest:: Rejected. A kit would silently lose an item, and the next write would delete it.
+
+== Consequences
+
+A reader needs the items of the release to see the registry, so the store takes them from a port. A new source kind adds
+a constant with its forms and a value of the schema. A refusal never repeats a source's address, because an address may
+carry a credential.
+
+== Source
+
+Plan PLAN-KIT-09 (Deliverable 1);
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry];
+link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry].

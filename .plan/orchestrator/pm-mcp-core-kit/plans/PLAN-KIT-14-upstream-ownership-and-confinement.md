@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-07
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 The upstream pool's owners never end it: nothing outside `runtime.upstream` calls `workerEnded` or `worktreeRemoved`, a launched server reads more than a job's listed set, and the egress proxy is advisory. This plan adds the hooks the assembly needs in `runtime.worker` and `runtime.workspace`, fixes or records the confinement, and states and pins the proxy's advisory nature.
@@ -25,15 +31,15 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
    - Done when: failing at `2e4b02acc`: a test with an enrolment that names `~/.m2/settings.xml` shows the server's read set cannot reach it nor `~/.ssh`; the project root stays readable (matched control).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: security-expert
-5. Proxy is advisory: the guide and an ADR state that `HTTPS_PROXY` in the template's `env` allowlist is the only route to the egress proxy and that enforcement is `pm-exec`'s (owed); a matched control fails when a template with `egress_hosts` has no proxy variable in its allowlist (refused or logged, decided at outline).
+5. Proxy is advisory: the guide and an ADR state that `HTTPS_PROXY` in the template's `env` allowlist is the only route to the egress proxy and that enforcement is `pm-exec`'s (owed); a matched control fails when a template with `egress_hosts` has no proxy variable in its allowlist (refused or logged, decided before the test is written, recorded in the landing).
    - Done when: failing at `2e4b02acc`: that control exists for both outcomes.
    - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: module-tester
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`runtime-upstream`, `runtime-worker` guides and one ADR per decision; next free ADR number at outline); R12 (records in `RuntimeLogMessages`, `doc/LogMessages.adoc`); no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (`runtime-upstream`, `runtime-worker` guides and one ADR per decision; next free ADR number on `origin/main`); R12 (records in `RuntimeLogMessages`, `doc/LogMessages.adoc`); no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: registering the hooks to `workerEnded`/`worktreeRemoved`, the `DrainParticipant` registration and the relay offer (`plan-marshall-mcp`); real `pm-exec` enforcement of confinement and `egress_hosts` (`pm-mcp-clients`). Update the existing owed-outside row.
 
 ## Claim Labels
@@ -44,7 +50,7 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 - OBSERVED: `forUpstreamServer` builds `new JobConfinement(write, List.of(), List.of(), denied(enrolment))` from the enumerated read set — `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java:217-246`.
 - OBSERVED: the proxy variables enter the child only through the record's `env` allowlist — `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobEnvironmentComposer.java:170-199`.
 - OBSERVED: a generation id equals its job id — `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerGeneration.java:34`; the owner's id is "the worker id" — `UpstreamServerOwner.java:23-25`.
-- HYPOTHESIS: the late-owner defect (an owner ended before a start began is not remembered) — carried from the landing analysis; `beginStart` only counts ends from a mark taken at start (`UpstreamServerRegistry.java:121-126`); confirm (verify-at-outline).
+- HYPOTHESIS: the late-owner defect (an owner ended before a start began is not remembered) — carried from the landing analysis; `beginStart` only counts ends from a mark taken at start (`UpstreamServerRegistry.java:121-126`); confirm (verify before you build on it).
 - HYPOTHESIS: the listed read set for a build job is composed by `buildReadPaths` (`JobConfinementComposer.java:315`); confirm it can be reused without the credential files.
 - Verify-first clause: deliverables 2 and 4 each begin with the reading named in them; deliverable 4's refutation is recorded as a spec gap, not silently fixed.
 
@@ -69,7 +75,7 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-14-upstream-ownership-and-confinement.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-14-upstream-ownership-and-confinement.md
 ```
 
 ## Write-Boundary

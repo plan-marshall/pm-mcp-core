@@ -74,6 +74,7 @@ class BaselineRedRowTest {
                 .mergeBase(mergeBase).baseCommit(baseCommit).proofSource(proofSource).recordedAt(recordedAt).build();
     }
 
+    /** Contract fixture path: the diagnostic's source file is a fixed literal, not test data. */
     private static Diagnostic diagnostic(String file, String message) {
         return new Diagnostic(file, null, null, message, Category.COMPILATION_ERROR, Severity.ERROR, null);
     }
@@ -118,7 +119,7 @@ class BaselineRedRowTest {
                 .planDiagnostics(List.of(failed)).baseDiagnostics(List.of(failed)).coverageFailures(List.of()).build());
         var row = BaselineRedRow.fromVerdict(
                 spec("verify", worktreeSha, List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                verdict).orElseThrow();
+                verdict, true).orElseThrow();
         var stored = append(base, row);
 
         var sameTree = evaluate(stored, worktreeSha);
@@ -153,13 +154,13 @@ class BaselineRedRowTest {
         assertAll("no row for a red not provably baseline-only",
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        mixed).isEmpty(), "mixed red writes no row"),
+                        mixed, true).isEmpty(), "mixed red writes no row"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        planCaused).isEmpty(), "plan-caused red writes no row"),
+                        planCaused, true).isEmpty(), "plan-caused red writes no row"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        failClosed).isEmpty(), "fail-closed red writes no row"));
+                        failClosed, true).isEmpty(), "fail-closed red writes no row"));
     }
 
     @Test
@@ -178,31 +179,58 @@ class BaselineRedRowTest {
         assertAll("baseline error requirement",
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        warningsOnly).isEmpty(), "warnings-only baseline proves no red"),
+                        warningsOnly, true).isEmpty(), "warnings-only baseline proves no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        errorBaseline).isPresent(), "error-severity baseline proves the red"));
+                        errorBaseline, true).isPresent(), "error-severity baseline proves the red"));
     }
 
     @Test
-    @DisplayName("a fail-closed debt-only red stamps its baseline_debt_only provenance")
-    void failClosedDebtOnlyRedStampsRow(@TempDir Path base) throws Exception {
-        var mergeBase = commit();
-        var baseCommit = commit();
+    @DisplayName("a fail-closed red with unchanged-module coverage debt is plan-caused and writes no row")
+    void failClosedUnchangedCoverageWritesNoRow() {
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of()).baseDiagnostics(null)
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
 
-        var stored = append(base, BaselineRedRow.fromVerdict(
-                spec("coverage", digest(), List.of("pm-core"), mergeBase, baseCommit,
-                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict).orElseThrow());
+        var row = BaselineRedRow.fromVerdict(
+                spec("coverage", digest(), List.of("pm-core"), commit(), commit(),
+                        ProofSource.LOCAL_MERGE_BASE_BUILD, instant()), verdict, true);
 
-        assertAll("fail-closed debt-only red",
+        assertAll("fail-closed coverage red",
                 () -> assertTrue(verdict.failClosed(), "the verdict is fail-closed"),
-                () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
-                () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
-                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, stored.baseline().proofSource(),
-                        "the row names debt-only provenance"));
+                () -> assertEquals(List.of(new CoverageFailure("untouched", false)),
+                        verdict.planCausedCoverageFailures(), "the coverage failure is plan-caused"),
+                () -> assertTrue(verdict.baselineDebt().isEmpty(), "no debt is reported without base evidence"),
+                () -> assertTrue(row.isEmpty(), "no baseline_red row is written without base evidence"));
+    }
+
+    @Test
+    @DisplayName("a debt-only red is explained only when the gate failure is a measured fact")
+    void debtOnlyRedNeedsMeasuredGateFailure() {
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of()).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+
+        assertAll("debt-only explanation",
+                () -> assertTrue(BaselineRedRow.explainsRed(verdict, true),
+                        "a measured coverage failure explains the red"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, false),
+                        "a parsed-nothing absence explains nothing"));
+    }
+
+    @Test
+    @DisplayName("a baseline warning beside coverage debt explains no red")
+    void baselineWarningBesideDebtExplainsNoRed() {
+        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(warning)).baseDiagnostics(List.of(warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+
+        assertAll("warning beside debt",
+                () -> assertEquals(1, verdict.baseline().size(), "the warning is on the baseline"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
+                        "a baseline warning never explains the red"));
     }
 
     @Test
@@ -227,13 +255,13 @@ class BaselineRedRowTest {
         assertAll("non-Maven summaries",
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        gradleVerdict).isEmpty(), "a Gradle summary proves no red"),
+                        gradleVerdict, true).isEmpty(), "a Gradle summary proves no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        jestVerdict).isEmpty(), "a Jest summary proves no red"),
+                        jestVerdict, true).isEmpty(), "a Jest summary proves no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        pytestVerdict).isEmpty(), "a pytest summary proves no red"));
+                        pytestVerdict, true).isEmpty(), "a pytest summary proves no red"));
     }
 
     @Test
@@ -248,7 +276,7 @@ class BaselineRedRowTest {
 
         var row = BaselineRedRow.fromVerdict(
                 spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                verdict);
+                verdict, true);
 
         assertTrue(row.isPresent(), "error prose is no test-count summary");
     }
@@ -266,7 +294,7 @@ class BaselineRedRowTest {
         var row = BaselineRedRow.fromVerdict(
                 spec("coverage", worktreeSha, List.of("pm-core"), mergeBase, baseCommit,
                         ProofSource.LOCAL_MERGE_BASE_BUILD, instant()),
-                verdict).orElseThrow();
+                verdict, true).orElseThrow();
         var stored = append(base, row);
 
         assertAll("coverage-debt-only red",
@@ -276,7 +304,7 @@ class BaselineRedRowTest {
                         "one accepted debt fingerprint is recorded"),
                 () -> assertEquals(mergeBase, stored.baseline().mergeBase(), "the row names its merge base"),
                 () -> assertEquals(baseCommit, stored.baseline().baseCommit(), "the row names its base commit"),
-                () -> assertEquals(ProofSource.LOCAL_MERGE_BASE_BUILD, stored.baseline().proofSource(),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, stored.baseline().proofSource(),
                         "the row names the proof source it rests on"));
     }
 
