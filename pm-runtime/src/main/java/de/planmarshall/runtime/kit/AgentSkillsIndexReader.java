@@ -33,6 +33,8 @@ class AgentSkillsIndexReader {
 
     private static final String SCHEMA = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
     private static final String FIELD_DIGEST = "digest";
+    private static final String FIELD_TYPE = "type";
+    private static final String FIELD_URL = "url";
     private static final String DIGEST_PREFIX = "sha256:";
 
     static List<KitImport.Entry> read(URI index, byte[] document) {
@@ -57,8 +59,9 @@ class AgentSkillsIndexReader {
     }
 
     private static KitSource source(URI index, JsonObject entry) {
+        KitImportJson.requireTexts(entry, FIELD_DIGEST, FIELD_TYPE, FIELD_URL);
         var digest = optionalText(entry, FIELD_DIGEST).orElseThrow(() -> KitImportJson.pinMissing(FIELD_DIGEST));
-        var kind = switch (text(entry, "type")) {
+        var kind = switch (text(entry, FIELD_TYPE)) {
             case "archive" -> KitSourceKind.ARCHIVE;
             case "skill-md" -> KitSourceKind.RELEASE_ASSET;
             default -> throw KitImportJson.typeUnsupported();
@@ -66,7 +69,7 @@ class AgentSkillsIndexReader {
         if (!digest.startsWith(DIGEST_PREFIX)) {
             throw KitRefusal.of(KitRefusal.Reason.PIN_INVALID, "'%s' is no SHA-256".formatted(FIELD_DIGEST));
         }
-        return new KitSource(kind, location(index, text(entry, "url")), null,
+        return new KitSource(kind, location(index, text(entry, FIELD_URL)), null,
                 KitImportJson.pin(digest.substring(DIGEST_PREFIX.length())), KitReleaseUrl.none());
     }
 

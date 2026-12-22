@@ -43,9 +43,14 @@ class KitGrammar {
     /** The job an item provides, {@code <kind>:<subject>}. */
     static final Pattern PROVIDES = Pattern.compile("^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$");
 
-    /** {@code <host>/<owner>/<repo>}, the owner of any depth. */
-    private static final Pattern REPOSITORY = Pattern.compile(
-            "^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+){2,}$");
+    /** The host of a repository, with its port if it states one. */
+    private static final Pattern HOST = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9.-]*(:\\d{1,5})?$");
+
+    /** One part of the path of a repository. */
+    private static final Pattern REPOSITORY_PART = Pattern.compile("^[A-Za-z0-9._~-]+$");
+
+    /** The least parts of a repository location: the host, an owner of any depth and the repository. */
+    private static final int REPOSITORY_PARTS = 3;
 
     /**
      * @param path a path below a root, written with {@code /}
@@ -68,7 +73,10 @@ class KitGrammar {
      * @return whether it is {@code <host>/<owner>/<repo>} without a scheme, a user or a {@code ..} part
      */
     static boolean isRepository(String location) {
-        return REPOSITORY.matcher(location).matches() && hasPlainParts(location);
+        var parts = location.split("/", -1);
+        return parts.length >= REPOSITORY_PARTS && HOST.matcher(parts[0]).matches()
+                && Arrays.stream(parts).skip(1).allMatch(part -> REPOSITORY_PART.matcher(part).matches())
+                && hasPlainParts(location);
     }
 
     /**

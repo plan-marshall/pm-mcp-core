@@ -76,8 +76,18 @@ class KitImportJson {
         return switch (object.get(name).orElseGet(JsonNull::new)) {
             case JsonNull _ -> Optional.empty();
             case JsonString(var value) -> Optional.of(value).filter(text -> !text.isBlank());
-            default -> throw invalid("'%s' is no string".formatted(name));
+            default -> throw notText(name);
         };
+    }
+
+    /** Refuses the document if one of the members it has is no text, whatever else is wrong with its entry. */
+    static void requireTexts(JsonObject object, String... names) {
+        for (var name : names) {
+            var value = object.get(name).orElseGet(JsonNull::new);
+            if (!(value instanceof JsonString || value instanceof JsonNull)) {
+                throw notText(name);
+            }
+        }
     }
 
     /** Reports an entry whose source is refused, instead of refusing the document. */
@@ -107,6 +117,10 @@ class KitImportJson {
 
     static KitRefusal sourceInvalid(String detail) {
         return KitRefusal.of(KitRefusal.Reason.SOURCE_INVALID, detail);
+    }
+
+    private static KitRefusal notText(String name) {
+        return invalid("'%s' is no string".formatted(name));
     }
 
     static KitRefusal invalid(String detail) {

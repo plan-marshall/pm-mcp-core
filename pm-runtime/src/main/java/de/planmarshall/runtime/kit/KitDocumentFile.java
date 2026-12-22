@@ -14,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
@@ -23,7 +24,6 @@ import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
-import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.runtime.start.PosixModes;
@@ -63,7 +63,7 @@ final class KitDocumentFile<D> {
      * @param lockManager the lock manager of the runtime
      * @param format      how the document is read and written
      * @param absent      the document of a machine without the file
-     * @throws IllegalArgumentException if another lock guards the file
+     * @throws IllegalArgumentException if the file is guarded by another lock than the kit's of the same base
      */
     KitDocumentFile(AtomicStoreFile storeFile, LockManager lockManager, Format<D> format, D absent) {
         this.storeFile = Objects.requireNonNull(storeFile, "storeFile");
@@ -71,8 +71,8 @@ final class KitDocumentFile<D> {
         this.format = Objects.requireNonNull(format, "format");
         this.absent = Objects.requireNonNull(absent, "absent");
         var key = storeFile.lockKey();
-        if (key.level() != LockLevel.MACHINE_STORE || !DIRECTORY.equals(key.id())) {
-            throw new IllegalArgumentException("A kit store is guarded by the kit's lock: " + key.lockFile());
+        if (!key.equals(kitLock(storeFile.store()).orElse(null))) {
+            throw new IllegalArgumentException("A kit store is guarded by the kit's lock of its base: " + key.lockFile());
         }
     }
 
@@ -84,6 +84,14 @@ final class KitDocumentFile<D> {
     static AtomicStoreFile file(Path base, String name) {
         var root = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
         return new AtomicStoreFile(root.resolve(DIRECTORY).resolve(name), LockKey.kit(root));
+    }
+
+    /** The lock of the base the file {@code <base>/kit/<name>} lies in; empty for a file at another place. */
+    private static Optional<LockKey> kitLock(Path file) {
+        return Optional.ofNullable(file.getParent())
+                .filter(directory -> directory.endsWith(DIRECTORY))
+                .map(Path::getParent)
+                .map(LockKey::kit);
     }
 
     D read() {

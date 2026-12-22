@@ -37,6 +37,10 @@ class SkillsLockReader {
 
     private static final BigDecimal VERSION = BigDecimal.TWO;
     private static final String FIELD_COMMIT = "commit";
+    private static final String FIELD_TYPE = "sourceType";
+    private static final String FIELD_URL = "sourceUrl";
+    private static final String FIELD_SOURCE = "source";
+    private static final String FIELD_PATH = "skillPath";
     private static final String GITHUB = "github";
     private static final String GITHUB_HOST = "github.com/";
     private static final Set<String> GIT_TYPES = Set.of(GITHUB, "gitlab", "git");
@@ -61,14 +65,15 @@ class SkillsLockReader {
     }
 
     private static KitSource source(JsonObject entry) {
+        KitImportJson.requireTexts(entry, FIELD_COMMIT, FIELD_TYPE, FIELD_URL, FIELD_SOURCE, FIELD_PATH);
         var commit = optionalText(entry, FIELD_COMMIT).orElseThrow(() -> KitImportJson.pinMissing(FIELD_COMMIT));
-        var type = text(entry, "sourceType");
+        var type = text(entry, FIELD_TYPE);
         if (!GIT_TYPES.contains(type)) {
             throw KitImportJson.typeUnsupported();
         }
-        var address = optionalText(entry, "sourceUrl").orElseGet(() -> text(entry, "source"));
+        var address = optionalText(entry, FIELD_URL).orElseGet(() -> text(entry, FIELD_SOURCE));
         return new KitSource(KitSourceKind.GIT, location(type, address),
-                optionalText(entry, "skillPath").flatMap(SkillsLockReader::directory).orElse(null),
+                optionalText(entry, FIELD_PATH).flatMap(SkillsLockReader::directory).orElse(null),
                 KitImportJson.pin(commit), null);
     }
 
