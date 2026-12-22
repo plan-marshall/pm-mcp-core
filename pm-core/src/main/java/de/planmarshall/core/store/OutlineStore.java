@@ -96,7 +96,24 @@ List<Revision> history) {
      * @throws IllegalArgumentException if the revision does not follow the current one
      */
     public OutlineStore accept(Revision next) {
+        return accept(next, Map.of());
+    }
+
+    /**
+     * Accepts the revision of a re-planning (PM-WF-17): the submitted revision becomes current, the replaced one moves
+     * into the history, a new deliverable becomes {@code active}, and every deliverable the revision moved out of the
+     * plan takes the state named for it. A moved deliverable stays in the record with its state, so its number is
+     * never free again.
+     *
+     * @param next  the submitted revision; its number is the current revision plus one
+     * @param moved the state of every deliverable the revision deferred or removed, by its number
+     * @return the store with the revision accepted
+     * @throws IllegalArgumentException if the revision is not the next one, a moved number is no deliverable of the
+     *                                  revision, a moved state is {@code active}, or no deliverable stays active
+     */
+    public OutlineStore accept(Revision next, Map<Integer, DeliveryStatus> moved) {
         Objects.requireNonNull(next, "next");
+        Objects.requireNonNull(moved, "moved");
         if (next.revision() != current.revision() + 1) {
             throw new IllegalArgumentException(
                     "the submitted revision is %d, the next one is %d".formatted(next.revision(),
@@ -105,6 +122,20 @@ List<Revision> history) {
         var statuses = new LinkedHashMap<>(deliverableStatus);
         next.outlineRecord().deliverables().forEach(deliverable -> statuses.putIfAbsent(deliverable.number(),
                 DeliveryStatus.ACTIVE));
+        moved.forEach((number, status) -> {
+            if (next.outlineRecord().deliverable(number).isEmpty()) {
+                throw new IllegalArgumentException(
+                        "the moved deliverable %d is no deliverable of the revision".formatted(number));
+            }
+            if (status == DeliveryStatus.ACTIVE) {
+                throw new IllegalArgumentException("the moved deliverable %d is not active".formatted(number));
+            }
+            statuses.put(number, status);
+        });
+        if (next.outlineRecord().deliverables().stream()
+                .noneMatch(deliverable -> statuses.get(deliverable.number()) == DeliveryStatus.ACTIVE)) {
+            throw new IllegalArgumentException("the revision leaves the plan no active deliverable");
+        }
         var nextHistory = new ArrayList<>(history);
         nextHistory.add(current);
         return new OutlineStore(next, statuses, nextHistory);

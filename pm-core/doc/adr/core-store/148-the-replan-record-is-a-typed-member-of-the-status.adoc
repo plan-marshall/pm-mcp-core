@@ -1,0 +1,90 @@
+= ADR 148: The Re-Planning Record Is a Typed Member of the Status
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+The status document `mcp/status.json` of a plan carries the state of its re-plannings in three members:
+`replan_pending`, `replans[]` and `follow_ups[]`. Until now `WorkflowStatusCodec` kept the three as retained JSON text
+and wrote them back verbatim. `PlanCounters` of `pm-workflow` parsed the retained text of `replans` by hand to count the
+records charged against the re-planning budget, and read a text it could not parse as no record. The engine of
+re-planning has to read the pending trigger, find a judged evidence key, count the charged records and complete a
+record with the unit's exit, in the transaction of each state.
+
+== Decision
+
+*The three members are typed.* `WorkflowStatus` carries `replanPending` (a `ReplanTrigger`, `@Nullable`), `replans` (a
+list of `ReplanRecord`) and `followUps` (a list of `FollowUpRecord`). The closed values of the records are enums that
+implement the package-private `WireNamed`, so one reader resolves every one of them by its wire name. The accessors the
+engine reads are `pendingReplan()`, `replanJudged(kind, evidenceKey)`, `chargedReplans()` and `replan(replanId)`.
+
+*They are read strictly.* `ReplanCodec` refuses a member the schema of the record does not declare, a member twice, a
+missing required member and a value outside a closed set, naming the member; the record types refuse an identifier
+outside its grammar, a rationale above 2000 code points and an instance version below 1. A refusal is a `StoreRefusal`
+of the status document like every other member's. The measurement of a trigger is the free object of the schema and is
+kept as the JSON text it was written with.
+
+*A `null` or empty member is not written.* `WorkflowStatusCodec` writes `replan_pending` only while a trigger is
+pending, and `replans` and `follow_ups` only when they hold a record. An absent member, a stored `null` and a stored
+`[]` read alike. This is a wire change: a stored `"replan_pending": null`, `"replans": []` or `"follow_ups": []` is
+rewritten without the member by the next write of the status, so the bytes of the document and its digest in the
+sidecar change with that write. A record that is written carries every member of its schema in schema order, an unset
+one as `null`, so a document in that form round-trips byte for byte.
+
+*The status holds the invariants.* The canonical constructor of `WorkflowStatus` refuses the three members on a scope
+that is no plan and a re-planning id or a follow-up id held twice. `ReplanRecord` refuses a record of the operator that
+carries a trigger or no chat, and a record of the task or the fallback without a trigger.
+
+*A record is appended when the re-planning is decided and completed at the unit's terminal.* The record is appended
+with `outcome` `null` in the transaction that takes the decision (the accepted submit of the task, the fallback, or the
+apply of a revision the operator accepted). The terminal of the unit `replan` sets `outcome` to the unit's exit and
+clears `replan_pending`; a completed record is not completed again.
+
+*A judged `ceiling` that takes the fallback again carries `fallback_reason` `null`.* An exhausted remediation call
+always raises `ceiling`. When a record of the plan already judged its evidence key, the unit takes the fallback without
+a task and appends one more record of `decided_by` `fallback`. The closed list of fallback reasons holds no value for
+that case, so the member is `null`.
+
+*The chat origin follows the shipped schema.* `ReplanRecord.Chat` carries `queue_task_id`, `channel` and `device_id`,
+the members of `replan-record.schema.json`. The specification names `chat_id` and `turn_id` in the chat origin as well;
+the schema declares neither, so the record carries neither. This is an open difference between the specification text
+and the schema it includes.
+
+== Alternatives Considered
+
+1. *Keep the members retained and parse them where they are read.* Rejected: every reader repeats the parse, a
+   malformed record is read as none instead of being refused, and the engine could not write a record through the
+   status store's `update`.
+2. *Write the empty members to keep the stored bytes.* Rejected: the schema requires none of the three, an absent
+   member and an empty one read alike, and `counters` and `amendments` are omitted the same way
+   (link:147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147]).
+3. *Add a fallback reason for a judged `ceiling`.* Not taken here: the closed list is the schema's, and a new value is
+   a change of the specification first.
+4. *Add `chat_id` and `turn_id` to the record type.* Not taken here: the codec is closed over the schema, and a
+   member the schema does not declare would be refused on read.
+
+== Consequences
+
+* `PlanCounters` reads `status.chargedReplans()`; the hand-written parse of the retained text is removed.
+* A status document whose re-planning members break their schema no longer reads; before, the members were kept
+  verbatim whatever they held.
+* A reader that compares a status document byte by byte, or by its sidecar digest, across a write must expect the one
+  change from an empty or `null` re-planning member to none.
+* The chat origin of the specification and the schema have to be brought into line by a later change of one of them;
+  the type follows the schema until then.
+* A consumer that distinguishes the fallbacks by `fallback_reason` has to read `null` together with the trigger kind
+  `ceiling` as the repeated fallback of a judged key.
+
+== Source
+
+* PLAN-CL-43 deliverable 1; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/store-schemas/17-re-planning.adoc#replan-record[Store Schemas § Re-Planning Record].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-triggers[Phase Workflows § Triggers & Detection].
+* link:../../developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer Guide § The Re-Planning Members of the Status].

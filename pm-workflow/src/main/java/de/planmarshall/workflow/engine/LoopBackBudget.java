@@ -225,7 +225,7 @@ public final class LoopBackBudget {
         requireBudget(fixBudget);
         var counter = counterOf(status, policyClass);
         new WorkflowStatus.RoundRecord(1, findings, fixCommit);
-        if (counter.fixUsed() >= fixBudget) {
+        if (fixSpent(counter) >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
         var charged = chargeFix(counter, findings, fixCommit);
@@ -298,7 +298,7 @@ public final class LoopBackBudget {
         if (attempt == FixAttempt.REFUSED_UNCHANGED) {
             return new Charge.Granted(status);
         }
-        if (counter.fixUsed() >= fixBudget) {
+        if (fixSpent(counter) >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
         return new Charge.Granted(status.toBuilder()
@@ -328,6 +328,41 @@ public final class LoopBackBudget {
         return status.toBuilder().policyCounters(withCounter(status, policyClass, renewed)).build();
     }
 
+    /** The fixes charged against the effective ceiling: the ones since the last renewal, all before any. */
+    private static long fixSpent(WorkflowStatus.PolicyCounter counter) {
+        var renewal = counter.renewedFrom();
+        return renewal == null ? counter.fixUsed() : counter.fixUsed() - renewal.fixUsed();
+    }
+
+    /** The retries charged against the effective ceiling: the ones since the last renewal, all before any. */
+    private static long retrySpent(WorkflowStatus.PolicyCounter counter) {
+        var renewal = counter.renewedFrom();
+        return renewal == null ? counter.retryUsed() : counter.retryUsed() - renewal.retryUsed();
+    }
+
+    /**
+     * Renews the retry and fix budgets of every remediation policy the plan has spent on, once for a re-planning that
+     * re-entered Phase 5 (PM-WF-17): each counter continues and its effective ceiling is counted from its value now. A
+     * policy the same re-planning renewed already keeps that renewal, so a repeated call renews nothing twice.
+     *
+     * @param status   the plan's status
+     * @param replanId the re-planning that re-entered
+     * @return the status with every policy counter renewed from its present value
+     * @throws IllegalArgumentException if the status is no plan's
+     */
+    public static WorkflowStatus renewAll(WorkflowStatus status, String replanId) {
+        requirePlan(status);
+        Objects.requireNonNull(replanId, "replanId");
+        var renewed = status;
+        for (var entry : status.policyCounters().entrySet()) {
+            var renewal = entry.getValue().renewedFrom();
+            if (renewal == null || !replanId.equals(renewal.replanId())) {
+                renewed = renew(renewed, entry.getKey(), replanId);
+            }
+        }
+        return renewed;
+    }
+
     /**
      * Charges a retry of a remediation policy against the class's retry budget. A retry is no loop-back: it raises the
      * class's {@code retry_used} and leaves {@code loop_back_iteration} as it is.
@@ -343,7 +378,7 @@ public final class LoopBackBudget {
         requirePlan(status);
         requireBudget(retryBudget);
         var counter = counterOf(status, policyClass);
-        if (counter.retryUsed() >= retryBudget) {
+        if (retrySpent(counter) >= retryBudget) {
             return new Charge.Exhausted(counter.retryUsed(), retryBudget);
         }
         var charged = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed() + 1)
