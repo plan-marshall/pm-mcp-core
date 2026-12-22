@@ -160,6 +160,46 @@ class MergeMutexTest {
     }
 
     @Test
+    @DisplayName("a returning plan opens a fresh admission slice identity after its release")
+    void returningPlanGetsFreshSliceIdentity() {
+        WaitSlicePort port = createMock(WaitSlicePort.class);
+        var first = owner("plan-a-" + identifier(2, 5));
+        var second = owner("plan-b-" + identifier(2, 5));
+        var firstId = sliceId(REPO, first, NOW);
+        var secondId = sliceId(REPO, second, NOW.plusSeconds(1));
+        var returnedId = sliceId(REPO, first, NOW.plusSeconds(5));
+        port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
+        expectLastCall();
+        port.close(eq(firstId), eq(NOW));
+        expectLastCall();
+        port.open(eq(secondId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(1)));
+        expectLastCall();
+        port.open(eq(secondId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(1)));
+        expectLastCall();
+        port.close(eq(secondId), eq(NOW.plusSeconds(3)));
+        expectLastCall();
+        port.open(eq(returnedId), eq(WaitReason.MERGE_MUTEX), eq(NOW.plusSeconds(5)));
+        expectLastCall();
+        port.close(eq(returnedId), eq(NOW.plusSeconds(5)));
+        expectLastCall();
+        replay(port);
+        var store = store(port);
+
+        store.request(REPO, first, NOW, LEASE);
+        store.request(REPO, second, NOW.plusSeconds(1), LEASE);
+        store.releaseKeepingPosition(REPO, first, NOW.plusSeconds(2));
+        store.request(REPO, second, NOW.plusSeconds(3), LEASE);
+        store.releaseAndPop(REPO, second, NOW.plusSeconds(4));
+        var returning = store.request(REPO, first, NOW.plusSeconds(5), LEASE);
+
+        assertAll("fresh slice identity",
+                () -> assertEquals(AdmissionOutcome.GRANTED, returning.outcome(),
+                        "the returning plan is admitted at its kept position"),
+                () -> assertEquals(1, returning.queuePosition(), "the FIFO position stays"));
+        verify(port);
+    }
+
+    @Test
     @DisplayName("a dead waiter at the head is reclaimed so the next live waiter is admitted")
     void deadWaiterReclaimed() {
         var store = store(WaitSlicePort.noop());
@@ -282,7 +322,7 @@ class MergeMutexTest {
         expectLastCall().andThrow(new IllegalStateException("slice store unavailable"));
         port.open(eq(firstId), eq(WaitReason.MERGE_MUTEX), eq(NOW));
         expectLastCall();
-        port.close(eq(firstId), eq(NOW.plusSeconds(1)));
+        port.close(eq(firstId), eq(NOW));
         expectLastCall();
         replay(port);
         var store = store(port);
@@ -321,7 +361,9 @@ class MergeMutexTest {
                         "a cancelled lease job records cancelled"),
                 () -> assertEquals(0, cancelled.fifoPosition(), "a cancelled plan leaves the queue at once"),
                 () -> assertEquals(2, store.snapshot(REPO).waiting().size(),
-                        "the cancelled entry is removed from the queue"));
+                        "the cancelled entry is removed from the queue"),
+                () -> assertTrue(store.snapshot(REPO).waiting().get(0).released(),
+                        "a timed-out interruption releases its retained entry"));
         var rejoined = store.request(REPO, second, NOW.plusSeconds(6), LEASE);
         assertEquals(3, rejoined.queuePosition(), "a cancelled plan rejoins at the tail");
     }

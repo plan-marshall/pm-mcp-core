@@ -99,7 +99,7 @@ public class MergeGateEntry {
         /** A lower-order step is unmet. */
         INCOMPLETE("incomplete"),
         /** The project has no push remote. */
-        LOCAL_ONLY("local_only"),
+        LOCAL_ONLY(LOCAL_ONLY_CAUSE),
         /** A consumed review-evidence waiver covers a head no bot reviewed. */
         TERMINUS_REVIEW_OWED("terminus_review_owed");
 

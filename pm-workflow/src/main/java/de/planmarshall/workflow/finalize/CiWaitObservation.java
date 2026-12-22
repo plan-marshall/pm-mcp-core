@@ -172,24 +172,25 @@ public class CiWaitObservation {
      * Closes an open deferral slice when the wait ends before polling resumes.
      *
      * @param slicePrefix the prefix of the wait's slice id
-     * @param record      the current CI-wait record; closes nothing when no deferral is in force
+     * @param waitRecord  the current CI-wait record; closes nothing when no deferral is in force
      * @param endedAt     the instant the wait ended
      * @param port        the wait-slice port
      */
-    public static void closeDeferral(String slicePrefix, CiWaitRecord record, Instant endedAt, WaitSlicePort port) {
+    public static void closeDeferral(String slicePrefix, CiWaitRecord waitRecord, Instant endedAt, WaitSlicePort port) {
         Objects.requireNonNull(slicePrefix, "slicePrefix");
-        Objects.requireNonNull(record, "record");
+        Objects.requireNonNull(waitRecord, "waitRecord");
         Objects.requireNonNull(endedAt, "endedAt");
         Objects.requireNonNull(port, "port");
-        var deferral = record.deferral();
-        if (deferral.isPresent() && deferral.get().isAfter(record.observedAt())) {
+        var deferral = waitRecord.deferral();
+        if (deferral.isPresent() && deferral.get().isAfter(waitRecord.observedAt())) {
             var closeAt = deferral.get().isBefore(endedAt) ? deferral.get() : endedAt;
-            port.close(deferralSliceId(slicePrefix, record.observedAt()), closeAt);
+            port.close(deferralSliceId(slicePrefix, waitRecord.observedAt()), closeAt);
         }
     }
 
     private static String deferralSliceId(String slicePrefix, Instant statedAt) {
-        return slicePrefix + ":" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + statedAt.toEpochMilli();
+        return slicePrefix + ":" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@"
+                + statedAt.getEpochSecond() + "." + statedAt.getNano();
     }
 
     /**

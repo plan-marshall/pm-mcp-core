@@ -354,7 +354,7 @@ public final class MergeMutex {
             var entry = waiting.get(index);
             var id = sliceId(context.repositoryKey, entry);
             waitSlices.open(id, WaitReason.MERGE_MUTEX, entry.enqueuedAt());
-            waitSlices.close(id, context.now);
+            waitSlices.close(id, refreshed.acquiredAt());
         }
         return new Admission(AdmissionOutcome.GRANTED, refreshed, index + 1);
     }
@@ -367,7 +367,7 @@ public final class MergeMutex {
             waiting.add(new Waiting(owner, context.now));
             index = waiting.size() - 1;
         } else if (waiting.get(index).released()) {
-            waiting.set(index, new Waiting(owner, waiting.get(index).enqueuedAt(), false));
+            waiting.set(index, new Waiting(owner, context.now, false));
             changed = true;
         }
         var entry = waiting.get(index);
@@ -472,33 +472,21 @@ public final class MergeMutex {
             }
             var waiting = new ArrayList<>(queue.waiting());
             var holder = queue.holder();
-            var released = false;
             var wasHolder = holder != null && sameScope(holder.owner(), owner);
             if (wasHolder) {
                 holder = null;
-                released = true;
                 if (!pop) {
                     markReleased(waiting, owner);
                 }
             }
+            var removed = new ArrayList<Waiting>();
             if (pop) {
-                var removed = new ArrayList<Waiting>();
-                waiting.removeIf(entry -> {
-                    if (!sameScope(entry.owner(), owner)) {
-                        return false;
-                    }
-                    removed.add(entry);
-                    return true;
-                });
-                if (!removed.isEmpty()) {
-                    released = true;
-                    if (!wasHolder) {
-                        for (var entry : removed) {
-                            waitSlices.close(sliceId(repositoryKey, entry), now);
-                        }
-                    }
-                }
+                removeOwned(waiting, owner, removed);
             }
+            if (!wasHolder) {
+                closeRemoved(repositoryKey, removed, now);
+            }
+            var released = wasHolder || !removed.isEmpty();
             if (released) {
                 write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
             }
@@ -506,13 +494,32 @@ public final class MergeMutex {
         }
     }
 
-    private static void markReleased(List<Waiting> waiting, LeaseOwner owner) {
+    private static void removeOwned(List<Waiting> waiting, LeaseOwner owner, List<Waiting> removed) {
+        waiting.removeIf(entry -> {
+            if (!sameScope(entry.owner(), owner)) {
+                return false;
+            }
+            removed.add(entry);
+            return true;
+        });
+    }
+
+    private void closeRemoved(String repositoryKey, List<Waiting> removed, Instant now) {
+        for (var entry : removed) {
+            waitSlices.close(sliceId(repositoryKey, entry), now);
+        }
+    }
+
+    private static boolean markReleased(List<Waiting> waiting, LeaseOwner owner) {
+        var changed = false;
         for (var index = 0; index < waiting.size(); index++) {
             var entry = waiting.get(index);
             if (sameScope(entry.owner(), owner) && !entry.released()) {
                 waiting.set(index, new Waiting(entry.owner(), entry.enqueuedAt(), true));
+                changed = true;
             }
         }
+        return changed;
     }
 
     /**
@@ -545,7 +552,8 @@ public final class MergeMutex {
     /**
      * Records the interruption of a lease job: releases the holder slot and records the job outcome and the FIFO
      * position in the result. A cancelled job leaves the queue and rejoins at its tail on the next request; every
-     * other fate keeps the plan's position.
+     * other fate keeps the plan's position but marks its retained entry ineligible until the plan requests again, so
+     * ready siblings are not blocked behind it.
      *
      * @param repositoryKey the repository key of the queue
      * @param owner         the owning scope whose lease job was interrupted
@@ -570,6 +578,7 @@ public final class MergeMutex {
                 holder = null;
             }
             var removed = new ArrayList<Waiting>();
+            var changed = false;
             if (fate == Fate.CANCELLED) {
                 waiting.removeIf(entry -> {
                     if (!sameScope(entry.owner(), owner)) {
@@ -583,8 +592,11 @@ public final class MergeMutex {
                         waitSlices.close(sliceId(repositoryKey, entry), now);
                     }
                 }
+                changed = !removed.isEmpty();
+            } else {
+                changed |= markReleased(waiting, owner);
             }
-            if (released || !removed.isEmpty()) {
+            if (released || changed) {
                 write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
             }
             var position = indexOf(waiting, owner) + 1;
@@ -638,10 +650,6 @@ public final class MergeMutex {
             }
         }
         return -1;
-    }
-
-    private static int positionOf(List<Waiting> waiting, LeaseOwner owner) {
-        return indexOf(waiting, owner) + 1;
     }
 
     private static String sliceId(String repositoryKey, Waiting entry) {

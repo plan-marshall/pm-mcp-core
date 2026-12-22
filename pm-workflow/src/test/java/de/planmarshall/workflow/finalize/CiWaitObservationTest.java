@@ -43,22 +43,24 @@ class CiWaitObservationTest {
     private static final Instant T0 = Instant.ofEpochSecond(1_800_000_000L);
     private static final Duration EXPECTED = Duration.ofSeconds(1_800L);
 
+    private static String deferralId(Instant at) {
+        return "w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + at.getEpochSecond() + "." + at.getNano();
+    }
+
     @Test
     @DisplayName("the record opens on entry with the expected duration and observes changes and deferrals")
     void opensAndObserves() {
         WaitSlicePort port = createMock(WaitSlicePort.class);
         var deferral = T0.plusSeconds(120);
-        port.open(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(60).toEpochMilli()),
+        port.open(eq(deferralId(T0.plusSeconds(60))),
                 eq(WaitReason.PROVIDER_RATE_LIMIT), eq(T0.plusSeconds(60)));
         expectLastCall();
-        port.close(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(60).toEpochMilli()),
-                eq(T0.plusSeconds(90)));
+        port.close(eq(deferralId(T0.plusSeconds(60))), eq(T0.plusSeconds(90)));
         expectLastCall();
-        port.open(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(90).toEpochMilli()),
+        port.open(eq(deferralId(T0.plusSeconds(90))),
                 eq(WaitReason.PROVIDER_RATE_LIMIT), eq(T0.plusSeconds(90)));
         expectLastCall();
-        port.close(eq("w:" + WaitReason.PROVIDER_RATE_LIMIT.wireName() + "@" + T0.plusSeconds(90).toEpochMilli()),
-                eq(T0.plusSeconds(120)));
+        port.close(eq(deferralId(T0.plusSeconds(90))), eq(T0.plusSeconds(120)));
         expectLastCall();
         replay(port);
 
@@ -190,7 +192,7 @@ class CiWaitObservationTest {
         var opened = CiWaitObservation.open(T0, EXPECTED);
 
         var expired = CiWaitObservation.observe(opened, T0.plusSeconds(60), false, T0.plusSeconds(30), "w", port);
-        var equal = CiWaitObservation.observe(expired, T0.plusSeconds(90), false, T0.plusSeconds(60), "w", port);
+        var equal = CiWaitObservation.observe(expired, T0.plusSeconds(90), false, T0.plusSeconds(90), "w", port);
         CiWaitObservation.closeDeferral("w", equal, T0.plusSeconds(120), port);
 
         assertAll("expired deferral",
