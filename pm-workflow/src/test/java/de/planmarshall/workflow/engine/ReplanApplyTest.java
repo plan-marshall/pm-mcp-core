@@ -390,6 +390,36 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("records the follow-up plans of a wait with the kind prerequisite and waits for the named one")
+        void recordsPrerequisiteFollowUps() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            var wait = new Wait(judgment(), "follow_up:2", List.of(
+                    new FollowUpPlan("The first prerequisite", "What has to land first"),
+                    new FollowUpPlan("The second prerequisite", "What this plan waits for")));
+
+            var accepted = assertInstanceOf(Accepted.class,
+                    submit(submitInput(wait).build(), ReplanFixtures.nicePorts()), "the wait is accepted");
+
+            var followUps = plan.status().followUps();
+            assertAll(
+                    () -> assertEquals(List.of("FU-1", "FU-2"), accepted.replan().followUpIds(),
+                            "the record names both follow-ups"),
+                    () -> assertEquals(List.of(FollowUpRecord.Kind.PREREQUISITE, FollowUpRecord.Kind.PREREQUISITE),
+                            followUps.stream().map(FollowUpRecord::kind).toList(),
+                            "both follow-ups are prerequisites"),
+                    () -> assertEquals("The second prerequisite", followUps.get(1).title(),
+                            "the follow-up keeps its title"),
+                    () -> assertTrue(followUps.getFirst().deliverables().isEmpty(),
+                            "a prerequisite moves no deliverable"),
+                    () -> assertNull(followUps.getFirst().epicRow(),
+                            "the epic row is staged by the epic, not here"),
+                    () -> assertEquals(ReplanRecord.Prerequisite.Kind.FOLLOW_UP,
+                            accepted.replan().prerequisite().kind(), "the plan waits for a follow-up"),
+                    () -> assertEquals("FU-2", accepted.replan().prerequisite().ref(),
+                            "the wait names the follow-up it waits for"));
+        }
+
+        @Test
         @DisplayName("a cycle of two plans is rejected with prerequisite_cycle and its plans, and writes nothing")
         void twoPlanCycleRejected() {
             plan.pending(Kind.MERGE_CONFLICT);

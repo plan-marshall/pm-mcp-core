@@ -380,6 +380,15 @@ class RevisionGuardsTest {
         }
 
         @Test
+        @DisplayName("refuses new tasks whose dependencies close a cycle, by the plan-task graph")
+        void graphRefusesCycle() {
+            assertEquals("task_dependency_cycle",
+                    rejected(reintegrate(allKeptBut(amended(3)),
+                            List.of(newTask("first", 3, "second"), newTask("second", 3, "first")))).check(),
+                    "a cycle of the derived graph is refused");
+        }
+
+        @Test
         @DisplayName("refuses a new task that depends on no known task, by the plan-task graph")
         void graphRefusesUnresolved() {
             assertEquals("task_dependency_unresolved",

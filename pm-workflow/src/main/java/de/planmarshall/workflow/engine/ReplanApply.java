@@ -218,7 +218,12 @@ public class ReplanApply {
         switch (submit) {
             case ReplanActions.Wait wait -> {
                 var deadline = input.at().plusSeconds(input.declarations().prerequisiteWaitSeconds());
-                replan.prerequisite(Prerequisite.builder().kind(prerequisiteKind(wait)).ref(wait.reference())
+                var followUps = prerequisiteFollowUps(scope, transaction, replanId, wait, input.at());
+                replan.followUpIds(followUps);
+                var kind = prerequisiteKind(wait);
+                replan.prerequisite(Prerequisite.builder().kind(kind)
+                        .ref(kind == Prerequisite.Kind.FOLLOW_UP
+                                ? followUps.get(Integer.parseInt(wait.reference()) - 1) : wait.reference())
                         .waitStartedAt(input.at()).deadlineAt(deadline).build());
                 ports.waitRows().begin(transaction, replanId, input.at());
                 next = ReplanUnit.AWAIT_PREREQUISITE;
@@ -263,6 +268,30 @@ public class ReplanApply {
                     .map(cycle -> new Refused("rejected", PrerequisiteCycle.PREREQUISITE_CYCLE, cycle.detail()));
         }
         return Optional.empty();
+    }
+
+    /**
+     * Records the follow-up plans a wait names, each of the kind {@code prerequisite}: the plan waits for one of
+     * them, and none carries a deliverable of this plan.
+     */
+    private static List<String> prerequisiteFollowUps(JournalScope scope, ScopeTransaction transaction,
+            String replanId, ReplanActions.Wait wait, Instant at) {
+        var recorded = new ArrayList<FollowUpRecord>();
+        for (var plan : wait.followUps()) {
+            recorded.add(FollowUpRecord.builder()
+                    .followUpId("FU-" + IdentifierCounters.allocate(IdentifierCounters.Kind.FOLLOW_UP_ID,
+                            transaction))
+                    .replanId(replanId).kind(FollowUpRecord.Kind.PREREQUISITE).title(plan.title())
+                    .scope(plan.scope()).deliverables(List.of()).recordedAt(at).build());
+        }
+        if (!recorded.isEmpty()) {
+            new WorkflowStatusStore(scope).update(transaction, status -> {
+                var all = new ArrayList<>(status.followUps());
+                all.addAll(recorded);
+                return status.withFollowUps(all);
+            });
+        }
+        return recorded.stream().map(FollowUpRecord::followUpId).toList();
     }
 
     private static Prerequisite.Kind prerequisiteKind(ReplanActions.Wait wait) {
