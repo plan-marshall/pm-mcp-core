@@ -30,7 +30,8 @@ import de.planmarshall.core.toon.ToonValue;
  * <p>
  * The snapshot is immutable: an existing file is never written again, and a snapshot whose task closed without a
  * decision is kept with the others; snapshots go only with their scope's store, or in the workspace scope with their
- * decisions. The snapshot is written as a create target of the caller's {@link ScopeTransaction}, so the file and the
+ * decisions or, once nothing references them and the retention period has passed, on their own with the periodic
+ * sweep. The snapshot is written as a create target of the caller's {@link ScopeTransaction}, so the file and the
  * decision record's {@code evidence.facts_digest} are committed together. The canonical TOON text is produced by
  * {@link ToonEncoder}.
  *

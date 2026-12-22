@@ -1314,7 +1314,18 @@ and the metrics document (`workspace/metrics.json`) directly and rewrites them d
 removal operation and `MetricsStore` has no removal method; the findings, the decision log and the screen verdicts are
 read and rewritten directly in the same way. A row without readable end evidence is kept; an unknown resolution of an
 identified finding and a decision-log line without a `decision_id` are counted `skipped_no_evidence`, never throwing. A removed decision's facts snapshot is
-deleted with it when no remaining decision references the digest. The workspace holds no row of a plan, and a plan's
+deleted with it when no remaining decision of the workspace log and no decision of a live pending entry's log
+(`pending/<entry_id>/decision-log.jsonl`) references the digest. A facts snapshot `workspace/decision-facts/<digest>.toon`
+that neither log references at all is removed in the same transaction, with its own `technical_residue_removed` record
+of the kind `workspace_rows.unreferenced_facts`, once its file was last written before the window: it is what an entry's
+decision leaves in the workspace when `PendingEntryCreation` copies the snapshot into the new scope, or when the entry is
+dropped. An unreferenced snapshot written inside the window is kept, a snapshot whose instant cannot be read is kept and
+counted, and a file of the directory that is no `<digest>.toon` is never touched; a workspace without a decision log is
+judged all the same. When the pending directory or an entry's log cannot be read, the references are unknown: the pass
+deletes no facts snapshot and keeps every decision that names one, so that no kept snapshot loses its decision, while a
+decision that names no snapshot is still removed
+(link:../adr/runtime-start/036-an-unreferenced-facts-snapshot-is-residue-and-unknown-references-keep-the-decision.adoc[ADR
+runtime-start/036]). The workspace holds no row of a plan, and a plan's
 metrics store is never touched. The ended records are the closed queue task records of the project queue and the machine
 queue, and the settled job records of the workspace, the project's workers and the machine. Two guards keep what a
 scope still lists: a closed queue task its scope's `active_tasks` still lists is kept, and a job record of a plan or

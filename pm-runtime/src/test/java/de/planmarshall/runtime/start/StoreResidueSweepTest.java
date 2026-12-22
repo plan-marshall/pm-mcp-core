@@ -27,6 +27,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -150,6 +151,26 @@ class StoreResidueSweepTest {
 
     private static String young() {
         return NOW.minus(1, ChronoUnit.DAYS).toString();
+    }
+
+    private static String digest() {
+        return Generators.strings("0123456789abcdef", 64, 64).next();
+    }
+
+    private static String otherDigest(String digest) {
+        var other = digest();
+        while (other.equals(digest)) {
+            other = digest();
+        }
+        return other;
+    }
+
+    /** Writes a facts snapshot at the layout's location, workspace/decision-facts/&lt;digest&gt;.toon. */
+    private Path snapshot(String digest, Instant modified) throws IOException {
+        var file = workspace.pathBase().resolve("workspace").resolve("decision-facts").resolve(digest + ".toon");
+        Files.writeString(file, Generators.letterStrings(3, 40).next());
+        Files.setLastModifiedTime(file, FileTime.from(modified));
+        return file;
     }
 
     private RecoveryStep.Outcome runWorkspace() {
@@ -420,24 +441,107 @@ class StoreResidueSweepTest {
         }
 
         @Test
-        @DisplayName("an unreadable pending entry log keeps every facts snapshot and is reported skipped")
+        @DisplayName("an unreadable pending entry log keeps every facts snapshot and the decision that names it")
         void unreadablePendingEntryLogKeepsFacts() throws Exception {
             var file = store("decision-log.jsonl");
-            var digest = Generators.strings("0123456789abcdef", 64, 64).next();
-            var facts = Files.createDirectories(store("decision-facts")).resolve(digest + ".toon");
-            Files.writeString(facts, Generators.letterStrings(3, 40).next());
-            writeLines(file, decision("D-0001", digest, old()));
+            var digest = digest();
+            var facts = snapshot(digest, Instant.parse(old()));
+            var orphan = snapshot(otherDigest(digest), Instant.parse(old()));
+            writeLines(file, decision("D-0001", digest, old()), decision("D-0002", null, old()));
             var entry = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
             writeLines(workspace.pathBase().resolve("pending").resolve(entry).resolve("decision-log.jsonl"),
                     "{not json");
 
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
             var outcome = runWorkspace();
 
             var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            var kept = Files.readString(file);
             assertAll("the unreadable entry retention",
-                    () -> assertTrue(Files.exists(facts), "every facts snapshot is kept"),
+                    () -> assertTrue(Files.exists(facts), "the named facts snapshot should be kept"),
+                    () -> assertTrue(kept.contains("D-0001"), "the decision naming the snapshot should stay"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> "D-0001".equals(candidate.id())),
+                            "the decision naming it should not be listed"),
+                    () -> assertTrue(Files.exists(orphan), "an unreferenced snapshot should be kept too"),
+                    () -> assertFalse(kept.contains("D-0002"),
+                            "a decision naming no snapshot should be removed"),
                     () -> assertTrue(done.report().contains("skipped no evidence"),
                             "the unreadable pending entry log is reported skipped"));
+        }
+
+        @Test
+        @DisplayName("removes an old facts snapshot no decision and no pending entry log references, keeping a young one")
+        void orphanFactsSnapshotRemoved() throws Exception {
+            var orphanDigest = digest();
+            var youngDigest = otherDigest(orphanDigest);
+            var orphan = snapshot(orphanDigest, Instant.parse(old()));
+            var young = snapshot(youngDigest, Instant.parse(young()));
+            var file = store("decision-log.jsonl");
+            writeLines(file, decision("D-0001", null, young()));
+
+            var listed = sweep(SweepStep.Name.WORKSPACE_ROWS).list(projectId, NOW);
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the unreferenced facts snapshot",
+                    () -> assertFalse(Files.exists(orphan), "the old unreferenced snapshot should be gone"),
+                    () -> assertTrue(Files.exists(young), "the young unreferenced snapshot should be kept"),
+                    () -> assertTrue(listed.stream().anyMatch(candidate -> orphanDigest.equals(candidate.id())),
+                            "the old unreferenced snapshot should be listed"),
+                    () -> assertTrue(listed.stream().noneMatch(candidate -> youngDigest.equals(candidate.id())),
+                            "the young snapshot should not be listed"),
+                    () -> assertEquals(1, events.stream().filter(event -> AuditEvent.TECHNICAL_RESIDUE_REMOVED
+                                    .equals(event.event())
+                                    && orphanDigest.equals(event.details().get(AuditEvent.DETAIL_ID))).count(),
+                            "one removal record should name the snapshot"),
+                    () -> assertTrue(Files.readString(file).contains("D-0001"),
+                            "the young decision should be untouched"),
+                    () -> assertTrue(done.report().contains("removed 1"), "the step should report its count"));
+        }
+
+        @Test
+        @DisplayName("removes an old unreferenced facts snapshot of a workspace that holds no decision log")
+        void orphanFactsSnapshotRemovedWithoutDecisionLog() throws Exception {
+            var orphan = snapshot(digest(), Instant.parse(old()));
+
+            var outcome = runWorkspace();
+
+            assertAll("the snapshot left by a promoted entry",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertFalse(Files.exists(orphan), "the old unreferenced snapshot should be gone"));
+        }
+
+        @Test
+        @DisplayName("keeps an old facts snapshot that only a pending entry's live decision log references")
+        void entryReferencedFactsSnapshotKept() throws Exception {
+            var referencedDigest = digest();
+            var referenced = snapshot(referencedDigest, Instant.parse(old()));
+            var orphan = snapshot(otherDigest(referencedDigest), Instant.parse(old()));
+            var entry = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            writeLines(workspace.pathBase().resolve("pending").resolve(entry).resolve("decision-log.jsonl"),
+                    decision("D-0001", referencedDigest, old()));
+
+            var outcome = runWorkspace();
+
+            assertAll("the entry's facts snapshot",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertTrue(Files.exists(referenced), "the snapshot the entry names should be kept"),
+                    () -> assertFalse(Files.exists(orphan), "the snapshot nothing names should be gone"));
+        }
+
+        @Test
+        @DisplayName("keeps an old facts snapshot that a kept decision of the workspace log references")
+        void rowReferencedFactsSnapshotKept() throws Exception {
+            var referencedDigest = digest();
+            var referenced = snapshot(referencedDigest, Instant.parse(old()));
+            var orphan = snapshot(otherDigest(referencedDigest), Instant.parse(old()));
+            writeLines(store("decision-log.jsonl"), decision("D-0001", referencedDigest, young()));
+
+            runWorkspace();
+
+            assertAll("the kept decision's facts snapshot",
+                    () -> assertTrue(Files.exists(referenced), "the snapshot a decision names should be kept"),
+                    () -> assertFalse(Files.exists(orphan), "the snapshot nothing names should be gone"));
         }
 
         @Test

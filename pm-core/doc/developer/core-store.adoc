@@ -4835,8 +4835,9 @@ the next allocation.
 * A log that holds a line refused when read refuses every append; the refusal adds no target to the transaction.
 * `decision-facts/<facts_digest>.toon` (and `workspace/decision-facts/<facts_digest>.toon` in the workspace scope) is
   immutable: an existing file is never written again. A promotion copies each snapshot referenced by the copied
-  decisions into the plan's `decision-facts/`, and the workspace residue sweep keeps a snapshot referenced by a live
-  pending entry's decision log.
+  decisions into the plan's `decision-facts/` and leaves the workspace's original, which the workspace residue sweep
+  removes once nothing references it and its file is older than the window; the sweep keeps a snapshot referenced by a
+  live pending entry's decision log.
 
 === Failure Modes
 

@@ -72,8 +72,11 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * The workspace rows are removed one store per transaction of the workspace scope: the store is replaced without the
  * swept rows, the scope's digest sidecar covers the replacement, and every removed row owes one
  * {@code technical_residue_removed} record; a removed decision's facts snapshot is deleted in the same transaction when
- * no remaining decision references it. The workspace holds no row of a plan, and a plan's metrics rows are never in its
- * store, so a plan's rows are never selected.
+ * no remaining decision and no live pending entry's decision log references it. A facts snapshot that nothing
+ * references, which an entry's decision leaves in the workspace when the entry is promoted or dropped, is removed in
+ * that transaction too, with its own record, once its file is older than the window. When the pending entries cannot
+ * be read, every facts snapshot is kept and so is every decision that names one. The workspace holds no row of a plan,
+ * and a plan's metrics rows are never in its store, so a plan's rows are never selected.
  * <p>
  * The ended records are the closed queue task records of the project and the machine (a task its scope's
  * {@code active_tasks} still lists is kept), and the settled job records of the workspace, the project's workers and
@@ -95,6 +98,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String PENDING_DECISION_LOG = PENDING_ENTRY_DIRECTORY + "/" + DECISION_LOG_FILE;
     private static final String SCREEN_VERDICTS = WORKSPACE_DIRECTORY + "/screen-verdicts.jsonl";
     private static final String DECISION_FACTS = WORKSPACE_DIRECTORY + "/decision-facts/";
+    private static final String FACTS_SUFFIX = ".toon";
     private static final String ANSWERED = "answered";
     private static final String FACTS_DIGEST = "facts_digest";
     private static final String EVENT = "event";
@@ -103,6 +107,7 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     private static final String FINDING_CLOSED = "workspace_rows.closed_finding";
     private static final String QUESTION_ANSWERED = "workspace_rows.answered_question";
     private static final String DECISION_CLOSED = "workspace_rows.closed_decision";
+    private static final String FACTS_UNREFERENCED = "workspace_rows.unreferenced_facts";
     private static final String SCREEN_VERDICT = "workspace_rows.screen_verdict";
     private static final String METRICS_TASK = "workspace_rows.metrics_task";
     private static final String QUEUE_TASK_ENDED = "ended_records.queue_task";
@@ -184,6 +189,9 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         var decisions = selectDecisionRows(workspace, cutoff, skipped).orElse(null);
         if (decisions != null) {
             addCandidates(decisions.rows(), DECISION_CLOSED, decisions.removable(), candidates);
+            for (var orphan : decisions.orphanFacts()) {
+                candidates.add(new Candidate(FACTS_UNREFERENCED, orphan.digest(), orphan.evidence()));
+            }
         }
         var verdicts = selectVerdictRows(workspace, skipped);
         var verdictsRemovable = removableOrEmpty(verdicts.orElse(null), cutoff);
@@ -233,6 +241,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             }
             return row;
         });
+        if (rows.isEmpty() && Files.notExists(workspace.resolve(DECISION_LOG), LinkOption.NOFOLLOW_LINKS)) {
+            // A workspace without a decision log names no snapshot: what a promoted or dropped entry left is judged.
+            return Optional.of(decisionSelection(workspace, List.of(), cutoff, skipped));
+        }
         return rows.map(value -> decisionSelection(workspace, value, cutoff, skipped));
     }
 
@@ -248,7 +260,30 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
     @Nullable MetricsSelection metrics) {
     }
 
-    private record DecisionsSelection(List<Row> rows, Set<String> removable, Set<String> factsToDelete) {
+    /**
+     * The selection of the workspace's decisions.
+     *
+     * @param rows          the lines of the workspace decision log; empty when the workspace holds none
+     * @param removable     the decisions to remove
+     * @param factsToDelete the facts snapshots that go with the removed decisions
+     * @param orphanFacts   the facts snapshots that nothing references, removed on their own evidence
+     */
+    @Builder
+    private record DecisionsSelection(List<Row> rows, Set<String> removable, Set<String> factsToDelete,
+    List<OrphanFacts> orphanFacts) {
+    }
+
+    /**
+     * One facts snapshot no decision references.
+     *
+     * @param digest     the snapshot's digest, its file name without the suffix
+     * @param modifiedAt the instant the file was last written
+     */
+    private record OrphanFacts(String digest, Instant modifiedAt) {
+
+        private String evidence() {
+            return "referenced by no decision, written at " + modifiedAt;
+        }
     }
 
     private record MetricsSelection(MetricsCodec.Document document, List<MetricsRow> kept, List<MetricsRow> removed) {
@@ -304,22 +339,71 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
 
     /**
      * One selection for both the decision listing and the decision removal: the removable decisions, whose facts
-     * snapshots are not referenced by a kept decision or a live pending entry's decision log, and the facts snapshots
-     * to delete with them. A line without a decision id is no selection and never throws. A pending entry decision
-     * log that cannot be read keeps every facts snapshot.
+     * snapshots are not referenced by a kept decision or a live pending entry's decision log, the facts snapshots to
+     * delete with them, and the facts snapshots nothing references ({@link #orphanFacts}). A line without a decision
+     * id is no selection and never throws.
+     * <p>
+     * When the pending entries cannot be read, what they reference is unknown: every facts snapshot is kept, and so is
+     * every decision that names one, so that no kept snapshot loses the decision that names it. A decision that names
+     * no snapshot is still removed.
      */
     private DecisionsSelection decisionSelection(JournalScope workspace, List<Row> rows, Instant cutoff,
             List<String> skipped) {
-        var keptDigests = new LinkedHashSet<String>();
         var removable = removable(rows, cutoff);
-        retainReferencedDigests(rows, removable, keptDigests);
         var pendingDigests = pendingEntryDigests(workspace, skipped);
-        if (pendingDigests.isPresent()) {
-            keptDigests.addAll(pendingDigests.get());
+        if (pendingDigests.isEmpty()) {
+            removable.removeIf(id -> rows.stream().anyMatch(row -> id.equals(row.id()) && row.factsDigest() != null));
+            return new DecisionsSelection(rows, removable, Set.of(), List.of());
         }
-        var factsToDelete = pendingDigests.isEmpty() ? Set.<String>of()
-                : factsToDelete(rows, removable, keptDigests);
-        return new DecisionsSelection(rows, removable, factsToDelete);
+        var keptDigests = new LinkedHashSet<String>();
+        retainReferencedDigests(rows, removable, keptDigests);
+        keptDigests.addAll(pendingDigests.get());
+        var factsToDelete = factsToDelete(rows, removable, keptDigests);
+        var referenced = new LinkedHashSet<>(keptDigests);
+        referenced.addAll(factsToDelete);
+        return new DecisionsSelection(rows, removable, factsToDelete,
+                orphanFacts(workspace, referenced, cutoff, skipped));
+    }
+
+    /**
+     * The facts snapshots of the workspace that no line of the workspace decision log and no live pending entry's
+     * decision log references, and whose file was last written before the window: the snapshot an entry's decision
+     * left behind when the entry was promoted (its copy went into the new scope) or dropped. A snapshot written inside
+     * the window is kept, because its decision may still be to come; one whose instant cannot be read is kept and
+     * counted; a file that is no {@code <digest>.toon} is not a snapshot and is never touched.
+     */
+    private static List<OrphanFacts> orphanFacts(JournalScope workspace, Set<String> referenced, Instant cutoff,
+            List<String> skipped) {
+        var directory = workspace.resolve(DECISION_FACTS);
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of();
+        }
+        var orphans = new ArrayList<OrphanFacts>();
+        try (var files = Files.list(directory)) {
+            for (var file : files.sorted().toList()) {
+                var digest = snapshotDigest(file);
+                if (digest.isEmpty() || referenced.contains(digest.get())) {
+                    continue;
+                }
+                var modifiedAt = Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS).toInstant();
+                if (modifiedAt.isBefore(cutoff)) {
+                    orphans.add(new OrphanFacts(digest.get(), modifiedAt));
+                }
+            }
+        } catch (IOException e) {
+            skipped.add(DECISION_FACTS + " (" + e.getClass().getSimpleName() + ")");
+            return List.of();
+        }
+        return List.copyOf(orphans);
+    }
+
+    private static Optional<String> snapshotDigest(Path file) {
+        var fileName = file.getFileName().toString();
+        if (!fileName.endsWith(FACTS_SUFFIX) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        var digest = fileName.substring(0, fileName.length() - FACTS_SUFFIX.length());
+        return DIGEST.matcher(digest).matches() ? Optional.of(digest) : Optional.empty();
     }
 
     private Optional<Set<String>> pendingEntryDigests(JournalScope workspace, List<String> skipped) {
@@ -442,7 +526,14 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
                 var decisions = selection.decisions();
                 hadTarget |= replace(transaction, decisions.rows(), decisions.removable(), DECISION_CLOSED, at, swept);
                 for (var digest : decisions.factsToDelete()) {
-                    transaction.delete(DECISION_FACTS + digest + ".toon");
+                    transaction.delete(DECISION_FACTS + digest + FACTS_SUFFIX);
+                    hadTarget = true;
+                }
+                for (var orphan : decisions.orphanFacts()) {
+                    transaction.delete(DECISION_FACTS + orphan.digest() + FACTS_SUFFIX);
+                    transaction.owe(AuditEvent.technicalResidueRemoved(FACTS_UNREFERENCED, orphan.digest(),
+                            orphan.evidence(), at, transaction.recordId().value()));
+                    swept.add(shortKind(FACTS_UNREFERENCED) + " " + orphan.digest());
                     hadTarget = true;
                 }
             }

@@ -1,0 +1,59 @@
+= ADR runtime-start/036: An Unreferenced Facts Snapshot Is Residue, and Unknown References Keep the Decision
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22.
+
+== Context
+
+`StoreResidueSweep` derived the facts snapshots to delete only from the workspace decisions it removed. An entry's
+decision writes its snapshot to `workspace/decision-facts/` and its line to `pending/<entry_id>/decision-log.jsonl`;
+`PendingEntryCreation.copyDecisionFacts` copies the snapshot into the new scope and leaves the workspace's original.
+After the promotion, or when the entry is dropped, no workspace decision names that snapshot, so no pass removed it.
+
+When the pending directory or an entry's log could not be read, the sweep kept every snapshot but still removed the
+decisions that named them: the removal and the retention disagreed, and the kept snapshot was orphaned by the same
+pass that kept it.
+
+== Decision
+
+* A facts snapshot of the workspace that no line of the workspace decision log and no line of a live pending entry's
+  decision log references is residue of the step `WORKSPACE_ROWS`. It is removed in the step's transaction with its own
+  `technical_residue_removed` record (kind `workspace_rows.unreferenced_facts`, the digest as identifier) and listed by
+  the same selection. A workspace without a decision log is judged too, because that is the state a promoted entry
+  leaves.
+* The snapshot is removed only when its file was last written before the window `retention.workspace_rows_days`. The
+  snapshot is written when the facts are composed, which may be before its decision is appended, and the store records
+  no instant for a snapshot; the file's last write is the only instant there is. A snapshot whose instant cannot be
+  read is kept and counted.
+* When the references of the pending entries are unknown, the pass deletes no snapshot and keeps every decision that
+  names one. A decision that names no snapshot is still removed.
+
+== Alternatives Considered
+
+* *Remove an unreferenced snapshot at once.* Rejected: a snapshot written ahead of its decision would be deleted
+  while its task is still open.
+* *Delete the workspace original in `PendingEntryCreation`.* Rejected here: it would not cover a dropped entry, and a
+  second live entry may reference the same digest; the sweep already judges the references under the workspace lock.
+* *Keep removing the decisions while the pending entries are unreadable.* Rejected: it orphans the snapshot the pass
+  just decided to keep.
+
+== Consequences
+
+* A question or task that stays open longer than the window with its snapshot unreferenced loses the snapshot; the
+  writer of such a snapshot must append its decision line, or the entry's, within the window, or the retention needs a
+  reference from the open task. Nothing in this repository calls `DecisionFacts.write` yet; its caller is the assembly.
+* A copy or restore of the store that sets a newer file time keeps an unreferenced snapshot for another window.
+* `StoreResidueSweepTest` pins the three behaviours: an old unreferenced snapshot removed (with and without a workspace
+  decision log), a snapshot referenced by a kept decision or by a live entry's log kept, and an unreadable pending entry
+  keeping both the snapshot and the decision that names it.
+
+== Source
+
+PLAN-CL-43 deliverable 7; `doc/specification/store-schemas/18-decision-records.adoc` (Retention, Facts Snapshot);
+`doc/specification/store-schemas/13-leases-integrity-testing.adoc` § Evidence-Based Removal Sweeps.
