@@ -1,7 +1,7 @@
 # Plan Marshall standing rules (OpenCode bridge bridge-version: 1)
 
 source: CLAUDE.md
-source-sha256: 2a4ae6e8a7d36b207750cd3214c5627037d34c1d2c20c444eef9e78c821145fd
+source-sha256: 51c34c40d3ac50bc65fd9c63ef3b130bd862aa526e1372b0e702dd28a2458485
 
 <!-- Generated from CLAUDE.md; edit the baseline, not this file. -->
 
@@ -12,7 +12,9 @@ Guidance for Claude Code (claude.ai/code) when working in this repository.
 ## Project
 
 `pm-mcp-core` holds the plain-Java engine of plan-marshall-mcp (PM-MCP): the foundation `pm-core`, the workflow
-engine `pm-workflow`, the provider modules under `pm-providers`, and `pm-runtime`, the daemon's logic that needs no framework. The Quarkus assembly
+engine `pm-workflow`, the provider modules under `pm-providers`, and `pm-runtime`, the daemon's logic that needs no framework;
+beside them `pm-corpus`, the model verification corpus's own items as resources, with no code. The public sets of the corpus
+and their import are in the repository `plan-marshall/pm-mcp-verification`. The Quarkus assembly
 `pm-mcp-server` that wires these modules into the daemon `pm-mcpd`, and all model-facing content, live in
 `plan-marshall/plan-marshall-mcp`; the client contract `pm-api` and the client binaries in
 `plan-marshall/pm-mcp-clients`.
@@ -68,9 +70,9 @@ its own pull request.
 - Coverage: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pcoverage"`
   (minimum 80% instruction and branch coverage per module)
 - Tests (`{module}`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl {path} -am"`
-  — only on the modules with tests: `pm-core`, `pm-workflow`, `pm-runtime`, and below `pm-providers/` each of
+  — only on the modules with tests: `pm-core`, `pm-workflow`, `pm-runtime`, `pm-corpus`, and below `pm-providers/` each of
   `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github`, `pm-provider-gitlab`,
-  `pm-provider-sonar`
+  `pm-provider-forgejo`, `pm-provider-sonar`
 - Integration tests (`pm-core`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-core -am"`
   — only on `pm-core`
 - Integration tests (`pm-runtime`): `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-runtime -am"`
@@ -99,8 +101,9 @@ its whole test scope, because the assembly already consumes `TestBases` and the
 fakes there:
 
 - `pm-core:tests` — consumable by `pm-workflow`, `pm-runtime` and every provider module.
-- `pm-provider-http:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar`.
-- `pm-provider-ci:tests` — consumable by `pm-provider-github` and `pm-provider-gitlab`.
+- `pm-provider-http:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab`, `pm-provider-forgejo` and
+  `pm-provider-sonar`.
+- `pm-provider-ci:tests` — consumable by `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-forgejo`.
 - `pm-provider-git:tests` — no consumer in this repository; the assembly `plan-marshall-mcp` may consume it.
 - `pm-workflow:tests` and `pm-runtime:tests` — consumable by the assembly `plan-marshall-mcp` only, because neither
   may depend on the other and the rules forbid `pm-runtime` and the providers to depend on the engine.
@@ -134,11 +137,12 @@ convention and the consumers of each artifact are recorded in
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor), and
   `org.easymock:easymock` (test). The modules that declare Lombok are `pm-core`, `pm-workflow`, `pm-runtime`,
-  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github` and
-  `pm-provider-gitlab`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`, `pm-runtime` and
-  `pm-provider-sonar`, and the other five carry it as a fact of their POMs that this plan did not add.
-  `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-sonar` is the
+  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github`,
+  `pm-provider-gitlab` and `pm-provider-forgejo`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`,
+  `pm-runtime` and `pm-provider-sonar`, and the other six carry it as a fact of their POMs that this plan did not
+  add. `de.cuioss.test:cui-test-mockwebserver-junit5`
+  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab`,
+  `pm-provider-forgejo` and `pm-provider-sonar` is the
   R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
   is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
   literal.
@@ -166,6 +170,8 @@ them with a fixture project below `src/guard-controls`:
   CI provider and depends on no CI module.
 - `pm-runtime` depends on `pm-core` and `pm-api` alone among the modules of the product, and it is the only module
   that depends on `commonmark` and LSP4J.
+- `pm-corpus` holds resources and no code and depends on `pm-core` in test scope only, for the corpus validator. The import
+  of the public corpus sources is in `pm-mcp-verification`, which no module here depends on and no release holds.
 - No class of `pm-runtime` or `pm-core` opens a connection (a client socket, an HTTP client, a URL connection)
   except the four classes the exemption map of the guard names with their reasons, and only the destination classes of
   the closed list use `cui-http`'s client; `OutboundCallsArchTest` of `pm-runtime` proves both within its set
@@ -250,11 +256,12 @@ The way from a branch to `main` is in Project Setup (_From a Branch to `main`_).
 rulesets and merges go through the merge queue, so nothing is pushed to `main`; commits end with
 `Co-Authored-By: plan-marshall <noreply@cuioss.de>`.
 
-Who merges: the merge of a plan's pull request is part of the process, so the plan lifecycle (`plan-marshall`) and the
-runbook lane (`runbook-lane`) merge their own pull request through the merge queue when the process reaches that step
-(checks green, review gate met) and do not ask the operator for another permission; the operator's decision to start
-the plan is the permission. Any other work, an ad-hoc change outside a plan or lane, never merges without the user's
-word. No session merges outside the merge queue.
+Who merges: the merge of a plan's pull request is part of the process, so the plan lifecycle (`plan-marshall`), the
+runbook lane (`runbook-lane`) and a `/land-spec` run (`.claude/skills/land-spec/SKILL.md`, which the user starts with
+the spec path to implement one staged orchestrator spec) merge their own pull request through the merge queue when the
+process reaches that step (checks green, review gate met) and do not ask the operator for another permission; the
+operator's decision to start the plan is the permission. Any other work, an ad-hoc change outside a plan, lane or
+`/land-spec` run, never merges without the user's word. No session merges outside the merge queue.
 
 CI: reusable workflows of `cuioss/cuioss-organization`, pinned by full SHA with a version comment; configuration in
 `.github/project.yml`.
