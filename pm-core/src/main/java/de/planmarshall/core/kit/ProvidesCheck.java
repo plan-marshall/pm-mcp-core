@@ -73,19 +73,21 @@ public class ProvidesCheck {
         }
         var holders = new TreeMap<String, KitItem>();
         for (var item : effectiveItems(enabled, replacements).values()) {
-            if (item.id().equals(candidate.id()) || !provides.equals(item.provides())) {
-                continue;
+            if (isHolder(item, candidate, provides, replacements)) {
+                holders.put(item.id(), item);
             }
-            if (candidate.id().equals(replacements.get(item.id()))) {
-                continue;
-            }
-            holders.put(item.id(), item);
         }
         if (holders.isEmpty()) {
             return ProvidesVerdict.allow();
         }
         var holder = holders.firstEntry().getKey();
         return ProvidesVerdict.refuse(new ProvidesConflict(provides, holder, candidate.id()));
+    }
+
+    private static boolean isHolder(KitItem item, KitItem candidate, String provides,
+            Map<String, String> replacements) {
+        return !item.id().equals(candidate.id()) && provides.equals(item.provides())
+                && !candidate.id().equals(replacements.get(item.id()));
     }
 
     private static Map<String, KitItem> effectiveItems(Collection<KitItem> enabled,
