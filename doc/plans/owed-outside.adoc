@@ -67,7 +67,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The kit's acts on the registry stores: endpoints
 |PLAN-KIT-09 (Standing Constraints; ADR `runtime-kit/002`)
-|The Local API endpoints of `kit add`, `remove`, `check`, `update`, the switch-off and replacement of a shipped item, the vocabulary's changes and the import; the wiring of `KitRegistryStore` and `KitVocabularyStore` with `ShippedItems` from the shipped descriptors and `KitItemUsers` from the enrolled projects' `kit` and the epics' selections; after a removal the deletion of the returned credential key `mcp-<server_id>` and of the skill's files. The stores, the report, the diff and the import are in `pm-runtime` package `runtime.kit`.
+|The Local API endpoints of `kit add`, `remove`, `check`, `update`, the switch-off and replacement of a shipped item, the vocabulary's changes and the import; the wiring of `KitRegistryStore` and `KitVocabularyStore` with `ShippedItems` from the shipped descriptors and `KitItemUsers` from the enrolled projects' `kit` and the epics' selections; after a removal the deletion of the returned credential key `mcp-<server_id>`, which may name no stored secret, and of the skill's files. The stores, the report, the diff and the import are in `pm-runtime` package `runtime.kit`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

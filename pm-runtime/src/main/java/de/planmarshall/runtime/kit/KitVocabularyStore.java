@@ -78,7 +78,7 @@ public final class KitVocabularyStore {
     }
 
     /**
-     * Adds a technology, or changes one of the operator's that no item carries.
+     * Adds a technology, or changes one of the operator's that is hidden or that no item carries.
      *
      * @param technology the technology
      * @param revision   the revision the operator saw
@@ -108,7 +108,7 @@ public final class KitVocabularyStore {
      * @param revision the revision the operator saw
      * @return the vocabulary as it was written
      * @throws KitStoreRefusal      {@code label_unknown} if the operator added no such technology,
-     *                              {@code technology_in_use} if an item carries it
+     *                              {@code technology_in_use} if it takes effect and an item carries it
      * @throws KitVocabularyRefusal if another technology or an alias still names it
      * @throws SettingsConflict     if the document holds another revision
      */

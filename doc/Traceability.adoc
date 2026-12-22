@@ -3432,6 +3432,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitItemRecordTest.j
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryTest.java[KitRegistryTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryCodecTest.java[KitRegistryCodecTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistrySchemaParityTest.java[KitRegistrySchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitDocumentFileTest.java[KitDocumentFileTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryStoreTest.java[KitRegistryStoreTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitVocabularyCodecTest.java[KitVocabularyCodecTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitVocabularyStoreTest.java[KitVocabularyStoreTest],

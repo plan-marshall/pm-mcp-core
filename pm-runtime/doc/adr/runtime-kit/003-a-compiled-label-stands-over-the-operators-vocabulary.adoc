@@ -29,7 +29,7 @@ reasons. A technology that a registered item carries is neither changed nor remo
 On a read, an operator's name that the release compiles is hidden, not refused: the compiled label stands, and
 `KitVocabularyView.hidden()` names the entry for the operator, who can remove it. An entry is hidden as well when the
 release takes away what it refers to: its ecosystem, parent, concern or label is gone, is compiled as something else, or is
-hidden itself. A hidden entry stands in the way of no other change. The operator can also repair it, even where a registered
+hidden itself. A hidden entry stands in the way of no other change. The operator can also repair or remove it, even where a registered
 item carries the technology, because a hidden technology matches nothing that the change could alter.
 
 A change itself is never answered by hiding: the entry it writes, and every entry that took effect before, must merge.

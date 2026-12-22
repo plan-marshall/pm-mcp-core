@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.kit;
 
+import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
+
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -96,7 +98,8 @@ public final class KitRegistryStore {
     }
 
     /**
-     * Records an item the operator confirmed.
+     * Records an item the operator confirmed. A decision about a shipped item of the id that the release no longer has is
+     * dropped with it.
      *
      * @param item     the item
      * @param revision the revision the operator saw
@@ -110,7 +113,12 @@ public final class KitRegistryStore {
             if (registry.isShipped(item.id()) || registry.registered().containsKey(item.id())) {
                 throw nameTaken(item.id());
             }
-            return with(registry, item);
+            // An entry of the id that is left here belongs to an item the release no longer ships.
+            var shipped = new HashMap<>(registry.document().shipped());
+            shipped.remove(item.id());
+            var items = new HashMap<>(registry.registered());
+            items.put(item.id(), item);
+            return next(registry, items, shipped);
         });
     }
 
@@ -185,12 +193,7 @@ public final class KitRegistryStore {
         Objects.requireNonNull(replacementId, "replacementId");
         return change(revision, registry -> {
             var shipped = requireChangeable(registry, shippedId);
-            var replacement = registered(registry, replacementId);
-            if (registry.isShipped(replacementId)) {
-                throw KitStoreRefusal.of(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
-                        "'%s' is hidden by the shipped item of its name".formatted(replacementId));
-            }
-            requireReplaces(replacement, shipped);
+            requireReplaces(registry, registered(registry, replacementId), shipped);
             return with(registry, ShippedOverride.replacedBy(shippedId, replacementId));
         });
     }
@@ -264,12 +267,13 @@ public final class KitRegistryStore {
         return next(registry, registry.registered(), shipped);
     }
 
-    /** Records a changed item, which must still fit every shipped item it replaces. */
+    /** Records a changed item, which must still fit every shipped item it takes the place of now. */
     private static KitRegistryCodec.Document withReplacing(KitRegistry registry, KitItemRecord item) {
         for (var shipped : registry.shipped()) {
             var override = registry.document().shipped().get(shipped.id());
-            if (override != null && item.id().equals(override.replacement())) {
-                requireReplaces(item, shipped);
+            if (override != null && item.id().equals(override.replacement())
+                    && registry.shippedState(shipped.id()).filter(REPLACED::equals).isPresent()) {
+                requireReplaces(registry, item, shipped);
             }
         }
         return with(registry, item);
@@ -294,11 +298,11 @@ public final class KitRegistryStore {
         return shipped;
     }
 
-    private static void requireReplaces(KitItemRecord item, ShippedItem shipped) {
-        if (!item.status().usable() || item.provides() == null
-                || !item.provides().equals(shipped.item().provides())) {
+    private static void requireReplaces(KitRegistry registry, KitItemRecord item, ShippedItem shipped) {
+        if (!registry.canReplace(item, shipped)) {
             throw KitStoreRefusal.of(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
-                    "'%s' is refused or does not provide what '%s' provides".formatted(item.id(), shipped.id()));
+                    "'%s' is hidden, is refused or does not provide what '%s' provides".formatted(item.id(),
+                            shipped.id()));
         }
     }
 

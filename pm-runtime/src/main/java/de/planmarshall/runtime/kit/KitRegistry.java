@@ -27,7 +27,7 @@ import de.planmarshall.core.kit.KitItem;
  * document. An item of the release is present without an entry; an entry only switches it off or replaces it. Where a
  * later release ships an item under the id of a registered one, the shipped item stands and the registered one is
  * hidden and reported, so a downloaded text never takes the place of one the release vouches for. A hidden item replaces
- * nothing either: the shipped item it stood in for is active again.
+ * nothing either, nor does one whose job is no longer the shipped item's: the shipped item is active again.
  *
  * @param document the recorded document
  * @param shipped  the items of the release, in their order
@@ -44,7 +44,7 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
         /** The operator switched the item off for the machine. */
         SWITCHED_OFF,
 
-        /** A registered item that is available takes the item's place on the machine. */
+        /** A registered item that is available and does the same job takes the item's place on the machine. */
         REPLACED
     }
 
@@ -120,7 +120,18 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
         if (override.replacement() == null) {
             return ShippedState.SWITCHED_OFF;
         }
-        return isShipped(override.replacement()) ? ShippedState.ACTIVE : ShippedState.REPLACED;
+        var replacement = document.items().get(override.replacement());
+        return canReplace(replacement, shippedById().get(id)) ? ShippedState.REPLACED : ShippedState.ACTIVE;
+    }
+
+    /**
+     * @param item     a registered item
+     * @param replaced a shipped item
+     * @return whether the item can take the place of the shipped one: it is not hidden, can be used and does the same job
+     */
+    boolean canReplace(KitItemRecord item, ShippedItem replaced) {
+        return !isShipped(item.id()) && item.status().usable() && item.provides() != null
+                && item.provides().equals(replaced.item().provides());
     }
 
     private Map<String, ShippedItem> shippedById() {

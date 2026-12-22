@@ -141,7 +141,7 @@ public record KitItemRecord(String id, KitItemKind kind, KitOrigin origin, KitSo
         return ownedCredentialKey().filter(_ -> server != null && server.authenticated());
     }
 
-    /** @return the credential key no other item can have, whether the server uses it or not; empty for a skill */
+    /** @return the credential key of the server's id, whether the server uses it or not; empty for a skill */
     Optional<String> ownedCredentialKey() {
         return kind == KitItemKind.SERVER ? Optional.of(CREDENTIAL_KEY_PREFIX + id) : Optional.empty();
     }
