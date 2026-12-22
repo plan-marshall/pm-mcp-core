@@ -428,8 +428,7 @@ final class CreateScopeFixture {
                 .scopeWrites(target -> {
                     new WorkflowStatusStore(plan).write(target, status);
                     if (captured != null) {
-                        new ReferencesStore(plan).write(target, ReferencesRecord.initial(captured, List.of()),
-                                ReferencesStore.GateState.BEFORE_OUTLINE_GATE);
+                        new ReferencesStore(plan).write(target, ReferencesRecord.initial(captured, List.of()));
                     }
                 });
     }
