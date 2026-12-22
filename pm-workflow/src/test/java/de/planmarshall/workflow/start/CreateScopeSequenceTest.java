@@ -474,6 +474,46 @@ class CreateScopeSequenceTest {
         }
 
         @Test
+        @DisplayName("that gained a turn of its transcript below chat/ is kept with it, logged ENTRY_CHANGED_KEPT"
+                + " and answered as kept")
+        void keptForATranscriptTurn() throws Exception {
+            var start = new FullStart(fixture);
+            var turn = Generators.letterStrings(10, 80).next();
+            ReportSink sink = createMock(ReportSink.class);
+            // plan_id and epic_id are the argument names of the report's subject and body.
+            expect(sink.report(eq(ReportKind.PLAN_STARTED), eq(ReportFrom.plan(fixture.projectId, start.planId)),
+                    eq(Map.of("plan_id", start.planId)), eq(Map.of("epic_id", start.epicId)), anyObject()))
+                    .andReturn(null).once();
+            replay(sink);
+            // The transcript directory chat/ of the entry is the contract; the file's name is generated
+            var transcript = fixture.entries.chatDirectory(start.entryId)
+                    .resolve(Generators.letterStrings(5, 12).next() + ".jsonl");
+            // Step 0 is the new scope: the workspace lock is free from there until the entry's deletion.
+            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
+                    references, sink), step -> {
+                if (step == 0) {
+                    writeTurn(transcript, turn);
+                }
+            });
+
+            var outcome = sequence.run(start.request);
+
+            verify(sink);
+            var created = assertInstanceOf(Created.class, outcome, "The plan should still be created");
+            assertAll(
+                    () -> assertTrue(created.entryKept(), "The outcome should name the kept entry"),
+                    () -> assertTrue(fixture.entries.read(start.entryId).isPresent(),
+                            "The entry's record should still be there"),
+                    () -> assertEquals(turn, Files.readString(transcript, UTF_8),
+                            "The gained turn should stay in the transcript"),
+                    () -> assertTrue(Files.isRegularFile(fixture.planDirectory(start.planId)
+                            .resolve("mcp/status.json")), "The plan should be live"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    WorkflowLogMessages.WARN.ENTRY_CHANGED_KEPT.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, start.entryId.value());
+        }
+
+        @Test
         @DisplayName("matched control: an entry nothing wrote again is deleted and logs no kept entry")
         void unchangedLogsNothing() throws Exception {
             var start = new FullStart(fixture);
@@ -486,6 +526,15 @@ class CreateScopeSequenceTest {
                     "The unchanged entry should be deleted");
             LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
                     WorkflowLogMessages.WARN.ENTRY_CHANGED_KEPT.resolveIdentifierString());
+        }
+
+        private static void writeTurn(Path transcript, String turn) {
+            try {
+                Files.createDirectories(transcript.getParent());
+                Files.writeString(transcript, turn, UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
 
         private static Map<String, String> snapshotOf(Path entry) {

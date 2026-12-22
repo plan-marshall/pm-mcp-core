@@ -1724,8 +1724,8 @@ entryId, target)` adds the complete lines of the entry's log unchanged as a crea
 transaction of the new scope, and the delete of the entry's log to the transaction of the workspace. A scope's
 transaction writes only the stores of its scope, so the move is two transactions held by one caller: the new scope is
 committed first, then the workspace. A stop between the two commits leaves the entry's log in place, and repeating the
-move is refused by the create target instead of appending the lines twice; a torn tail is not moved, and an epic target
-is refused with the creation's own reason
+move is refused by the create target instead of appending the lines twice; a torn tail is not moved. An epic target is
+admitted, as the creation admits it
 (link:../adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR 036]). The record is the entry's
 `entry.json` in the same directory (link:../adr/core-store/082-the-pending-entry-is-a-directory.adoc[ADR 082]).
 
@@ -3556,7 +3556,7 @@ The fixtures of the `pm-core` tests in `de.planmarshall.core.store` serve them:
   and `stopping()` stops the caller at the first append with `AuditSinkDoubles.ProcessStopped`, as a killed process
   does; `withoutTransactionIds` and `tailRepairWithoutId` compare records whose id a test cannot know in advance.
 
-The hooks are package-private, so a crash-point test lives in the package `de.planmarshall.core.store`.
+The hooks are public, so a crash-point test lives beside its flow, in the module that declares the order.
 
 === Pitfalls of the Substrate
 
@@ -4135,7 +4135,8 @@ read and the aggregate carries its coverage.
 * link:../adr/core-store/081-the-decision-log-rename-reads-no-old-name.adoc[ADR 081]: the renames of #427 read no old
   name, the clarified request heads the role's calls "Role's Calls", and `repairs` keeps no bound.
 * link:../adr/core-store/083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083]: the store-level
-  creation carries a plan's sources alone and refuses an epic target, whose sources belong to its git-tracked ledger.
+  creation carries a plan's sources alone and refuses an epic target, whose sources belong to its git-tracked ledger;
+  superseded for the epic target by ADR 152.
 * link:../adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR 084]: the move carries the
   manifest's file set and no other, refuses a shared path and the manifest's own name, and never reads through a link.
 * link:../adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR 085]: the pending-entry record
@@ -4439,8 +4440,9 @@ operator's `accept-edit entry <entry_id>` re-baselines the store through `ScopeI
 entry deletes its directory. Neither another entry nor the workspace workflow is affected.
 
 *Creation*: `PendingEntryCreation.move` is the store-level part of `start.create-scope`. It carries a plan's sources
-alone: an epic target is refused with a named reason, because an epic's sources belong to its git-tracked ledger and
-its machine store keeps none, and the ledger copy is owed
+into the plan's scope and an epic's into its git-tracked ledger, because an epic's machine store keeps none
+(_An epic's sources in its ledger_ below); a creation built without a ledger resolver still refuses an epic target with
+a named reason
 (link:../adr/core-store/083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083]). The caller holds the
 workspace lock and has verified the entry under it before the move; the move itself reads the record, the manifest and
 the stores without a verification. That verification is the guard of every path the entry's operations use: `move`,
@@ -4453,7 +4455,7 @@ The move copies the source files and the manifest into the new scope's `sources/
 copies the decision store and deletes the entry's, moves the question log through `QuestionLog.moveEntryQuestions`, and
 composes `request.md` from the description texts and a reference to every other source; it creates the directories of
 the new scope first, because a transaction writes stores and not directories, and it refuses an entry that does not
-exist. The question move refuses an epic target as the move does. The transcript is refused as a whole: a transcript
+exist. The question move admits an epic target as the move does. The transcript is refused as a whole: a transcript
 that is a symbolic link or no directory, and a link or a file that is no regular file inside it, refuse the move
 instead of being dropped while `finish` deletes the directory with them. The file set is exactly the manifest: a
 file or link of `sources/` that no manifest entry names refuses the move instead of being deleted with the directory, a

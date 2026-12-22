@@ -100,7 +100,7 @@ The machine key `sources.documents_mode` (`runtime.config.DocumentsMode`) is `co
   was; a file git tracks, as `core.spi.TrackedPathPort` answers, is never deleted here and is named in the
   `core.spi.RemovalRequest` of the outcome, which the assembly hands to the short landing `git.land-removal`. A stop
   before the deletion leaves a copy. An original is deleted only while it still holds the content that was stored: one
-  that changed between the read and the commit, or became a link, is kept. A kept original and a deletion that fails
+  that changed between the read and the commit, became a link, or cannot be reached any more is kept. A kept original and a deletion that fails
   are logged with `PM_RUNTIME-170`, and the stored source stands.
 * A move and a pick of the home directory are refused `loopback_only` for a network device, also when a route let the
   request through.
@@ -137,7 +137,10 @@ here opens a connection.
   operator's checkout or home directory already. The comparison of the content before a move's deletion and the open
   share this limit. Opening every component through a directory handle (`SecureDirectoryStream`) closes it on the
   platforms that have one and is left for a follow-up.
-* No tracked file is deleted by the intake, under any landing.
+* No tracked file is deleted by the intake, under any landing. The `RemovalRequest` names paths and no content: the
+  short landing deletes what is at the path when it runs, so an edit made to a tracked original after the intake and
+  not committed is lost with it. Carrying the stored digest in the request and comparing it in the landing's prepare is
+  owed with the wiring of the request to `ShortLanding`.
 * The listing never leaves its root: a directory is listed where its real path lies inside it, and an entry whose real
   path leaves the root is not listed.
 * `store` throws for the mode `ask` and for an entry that does not exist; every refusal of the operator's input is an

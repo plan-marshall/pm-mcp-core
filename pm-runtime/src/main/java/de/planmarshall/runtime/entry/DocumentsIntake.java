@@ -13,7 +13,9 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -59,7 +61,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * commit, so a stop before it leaves the documents stored and their originals in place, a copy. A file git does not
  * track is deleted where it was, and only while it still holds the content that was stored: a file that changed between
  * the read and the commit, or became a link, is kept and logged ({@code PM_RUNTIME-170}), because the entry holds the
- * earlier content and the newer one exists nowhere else. A file git tracks, as {@link TrackedPathPort} answers, is never deleted here: it is
+ * earlier content and the newer one exists nowhere else. A file git tracks, as {@link TrackedPathPort} answers, is
+ * never deleted here: it is
  * named in the {@link RemovalRequest} the outcome carries, which the assembly hands to the short landing
  * {@code git.land-removal}; that landing's prepare deletes it, under every landing in force.
  * <p>
@@ -74,7 +77,7 @@ public final class DocumentsIntake {
 
     private static final String DIRECTORY = "documents/";
     private static final String CHANGED = "it changed after it was read, the entry holds the earlier content";
-    private static final Pattern NUMBERED = Pattern.compile("documents/(\\d{1,9})/.*");
+    private static final Pattern NUMBERED = Pattern.compile("documents/(\\d{1,9})/.*", Pattern.DOTALL);
 
     private final PendingEntryStore entries;
     private final TrackedPathPort tracked;
@@ -302,10 +305,14 @@ public final class DocumentsIntake {
      */
     private static void deleteOriginal(Path file, String sha256) {
         try {
-            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            BasicFileAttributes attributes;
+            try {
+                attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            } catch (NoSuchFileException _) {
+                // Gone already: nothing is left where it was. An original that cannot be reached is logged below
                 return;
             }
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (!attributes.isRegularFile()) {
                 LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
                 return;
             }

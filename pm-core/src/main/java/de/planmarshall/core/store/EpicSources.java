@@ -73,14 +73,20 @@ public final class EpicSources {
      * creation refuses them.
      *
      * @return the manifest of the ledger's sources; empty if the ledger holds none
-     * @throws StoreRefusal         if the manifest is unreadable, a file differs from its manifest entry, is a link or
-     *                              no regular file, or the directory holds a file no manifest entry names
+     * @throws StoreRefusal         if the source directory is a link or no directory, the manifest is unreadable, a
+     *                              file differs from its manifest entry, is a link or no regular file, or the
+     *                              directory holds a file no manifest entry names
      * @throws UncheckedIOException if the directory cannot be read
      */
     public Optional<SourceManifest> read() {
         var directory = directory();
         // Before the manifest is looked for: a link is refused whatever its target holds
         requireNoLink(directory);
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw StoreRefusal.unreadable(directory, SourceManifest.FORMAT_VERSION,
+                    "the source directory of the epic ledger is no directory", null);
+        }
         var file = directory.resolve(SourceManifestCodec.FILE_NAME);
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();

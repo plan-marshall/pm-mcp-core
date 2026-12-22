@@ -47,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -520,6 +521,30 @@ class DocumentsIntakeTest {
                             .resolve(second.getFileName())), "the second file is under documents/2"));
             verify(tracked);
         }
+
+        @Test
+        @DisabledOnOs(OS.WINDOWS)
+        @DisplayName("a store after a document with a line feed in its name ('a\\nb.md') uses documents/2")
+        void aLineFeedInANameStillCountsItsNumber() throws Exception {
+            // Contract literal: a line feed in a file name, which a pattern without DOTALL does not match past
+            var first = write(checkout.resolve(name("a") + "\nb.md"));
+            var second = write(home.resolve(name("b")));
+            replay(tracked);
+            var one = storedSource(checked(false, first), DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            var two = storedSource(checked(false, second), DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
+
+            assertAll(
+                    () -> assertEquals("documents/1", one.source().reference(), "the first store is documents/1"),
+                    () -> assertEquals("documents/1/" + first.getFileName(),
+                            one.source().files().getFirst().path(), "the stored path keeps the line feed"),
+                    () -> assertEquals("documents/2", two.source().reference(), "the second store is documents/2"),
+                    () -> assertTrue(Files.isRegularFile(documentsDirectory().resolve("1")
+                            .resolve(first.getFileName())), "the first store stays under documents/1"),
+                    () -> assertTrue(Files.isRegularFile(documentsDirectory().resolve("2")
+                            .resolve(second.getFileName())), "the second file is under documents/2"));
+            verify(tracked);
+        }
     }
 
     @Nested
@@ -879,6 +904,69 @@ class DocumentsIntakeTest {
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                     RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
             LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
+            verify(tracked);
+        }
+
+        @Test
+        @DisabledOnOs(OS.WINDOWS)
+        @DisplayName("an original whose directory lost every permission before the commit is kept and logged"
+                + " MOVED_DOCUMENT_NOT_DELETED")
+        void logsAnOriginalThatCannotBeReached() throws Exception {
+            var parent = Files.createDirectory(home.resolve(name("d")));
+            var file = write(parent.resolve(name("a")));
+            var admitted = checked(false, file);
+            replay(tracked);
+            var searchable = Files.getPosixFilePermissions(parent);
+
+            Outcome outcome;
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(workspace.lockKey());
+                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
+                        now);
+                // Contract literal: the POSIX permission string of a directory nothing below can be reached in
+                Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("---------"));
+                try {
+                    assumeFalse(Files.isReadable(file), "a superuser reaches into every directory");
+                    transaction.commit();
+                } finally {
+                    Files.setPosixFilePermissions(parent, searchable);
+                }
+            }
+
+            assertInstanceOf(Stored.class, outcome, "the move should be stored");
+            assertTrue(Files.isRegularFile(file), "the original that cannot be reached stays");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
+            verify(tracked);
+        }
+
+        @Test
+        @DisplayName("an original someone else deleted between the store and the commit logs no warning")
+        void anOriginalGoneBeforeTheCommitLogsNothing() throws Exception {
+            var file = write(home.resolve(name("a")));
+            var content = Files.readAllBytes(file);
+            var admitted = checked(false, file);
+            replay(tracked);
+
+            Outcome outcome;
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(workspace.lockKey());
+                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
+                        now);
+                Files.delete(file);
+                transaction.commit();
+            }
+
+            var stored = assertInstanceOf(Stored.class, outcome, "the move should be stored");
+            assertAll(
+                    () -> assertFalse(Files.exists(file), "the deleted original stays deleted"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(store.sourcesDirectory(entryId)
+                                    .resolve(stored.source().files().getFirst().path())),
+                            "the entry holds the content that was read"));
+            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, DocumentsIntake.class);
             verify(tracked);
         }
 

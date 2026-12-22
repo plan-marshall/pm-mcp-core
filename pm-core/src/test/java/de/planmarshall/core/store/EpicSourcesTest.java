@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -39,7 +40,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
@@ -112,10 +113,11 @@ class EpicSourcesTest {
     class HeaderSources {
 
         @ParameterizedTest(name = "{0}")
-        @CsvSource({"DESCRIPTION, DESCRIPTION, false", "DOCUMENTS, DOCUMENTS, true", "ISSUE, ISSUE, true",
-                "PR, PR, true", "LESSON, LESSON, true", "LOCAL_CHANGES, LOCAL_CHANGES, false"})
+        @EnumSource(value = Kind.class, mode = EnumSource.Mode.EXCLUDE, names = "EPIC_ROW")
         @DisplayName("gives a source its id, kind and digest, and its reference unless the schema says null")
-        void listsASource(Kind kind, EpicHeader.SourceKind expected, boolean referenced) throws Exception {
+        void listsASource(Kind kind) throws Exception {
+            // Contract: the header's schema gives a description and the local changes no reference
+            var referenced = kind != Kind.DESCRIPTION && kind != Kind.LOCAL_CHANGES;
             var manifest = new SourceManifest(1, List.of(source(kind, List.of(stored(FIRST_PATH, first)))));
 
             var listed = EpicSources.headerSources(manifest);
@@ -123,11 +125,25 @@ class EpicSourcesTest {
             assertAll(
                     () -> assertEquals(1, listed.size(), "the list should hold the one source"),
                     () -> assertEquals(sourceId, listed.getFirst().sourceId(), "the source should keep its id"),
-                    () -> assertEquals(expected, listed.getFirst().kind(), "the source should keep its kind"),
+                    () -> assertEquals(EpicHeader.SourceKind.valueOf(kind.name()), listed.getFirst().kind(),
+                            "the source should keep its kind"),
                     () -> assertEquals(referenced ? reference : null, listed.getFirst().reference(),
                             "the reference should follow the header's schema"),
                     () -> assertTrue(listed.getFirst().digest().matches("[0-9a-f]{64}"),
                             "the digest should be 64 hexadecimal digits"));
+        }
+
+        @Test
+        @DisplayName("every source kind of the header is the kind of some source of a manifest")
+        void producesEveryHeaderKind() throws Exception {
+            var produced = EnumSet.noneOf(EpicHeader.SourceKind.class);
+            for (var kind : EnumSet.complementOf(EnumSet.of(Kind.EPIC_ROW))) {
+                var manifest = new SourceManifest(1, List.of(source(kind, List.of(stored(FIRST_PATH, first)))));
+                produced.add(EpicSources.headerSources(manifest).getFirst().kind());
+            }
+
+            assertEquals(EnumSet.allOf(EpicHeader.SourceKind.class), produced,
+                    "every header kind should come from a manifest kind");
         }
 
         @Test
@@ -225,6 +241,19 @@ class EpicSourcesTest {
                     () -> assertEquals(Optional.empty(), absent, "an absent ledger should read as no sources"),
                     () -> assertEquals(Optional.empty(), emptyDirectory,
                             "an empty source directory should read as none"));
+        }
+
+        @Test
+        @DisplayName("a 'sources' that is a regular file refuses the read: it is no directory")
+        void refusesARegularFileAsTheDirectory() throws Exception {
+            Files.createDirectories(ledgerDirectory);
+            Files.writeString(ledgerDirectory.resolve("sources"), Generators.letterStrings(10, 40).next(), UTF_8);
+
+            var refusal = assertThrows(StoreRefusal.class, sources::read,
+                    "a file as the source directory should refuse");
+
+            assertTrue(refusal.getMessage().contains("is no directory"),
+                    "the refusal should say it is no directory");
         }
 
         @Test

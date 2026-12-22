@@ -44,7 +44,7 @@ the epic queue row is a file of the git-tracked ledger and the capture ref a git
   stores its predicate needs, so it is not stopped by a store it does not read; the recovery is fail-fast all the same:
   a reconciler that meets a refused store of its own fails, and the runner runs none after it.
 * The workspace lock is released between the new scope and the entry's deletion, so the last step deletes the entry
-  only while its four stores have the digests the first step read; a changed entry is kept and logged
+  only while its four stores and its transcript files have the digests the first step read; a changed entry is kept and logged
   (`PM_WORKFLOW-106`), never deleted with what it gained.
 * The recovery of the entry's deletion stays owed to the assembly (ADR core-store/086): a repeated creation is refused
   by the create targets of the new scope.

@@ -82,9 +82,9 @@ import de.planmarshall.workflow.primitive.StartSources;
  * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step stages
  * the same deletions again ({@link PendingEntryStore#remove}) and commits them. A stop after the new scope therefore
  * leaves the entry whole. The workspace lock is not held between the two steps: the last step deletes the entry only
- * while its four stores are the ones the first step read, and keeps an entry that was written in between, whole and
- * logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The three reconcilers of this package complete the capture ref, the epic row and the lesson
- * claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
+ * while its four stores and its transcript are the ones the first step read, and keeps an entry that was written in
+ * between, whole and logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The three reconcilers of this
+ * package complete the capture ref, the epic row and the lesson claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
  * create targets of the new scope, and its recovery is owed to the assembly (ADR core-store/086).
  * <p>
  * The epic row and the lesson claim are written with the plan's creation instant, the instant the reconcilers read
@@ -366,7 +366,8 @@ public final class CreateScopeSequence {
 
     /**
      * The last write. The workspace lock was released after the new scope, so a writer of the entry may have come in
-     * between: the entry is deleted only while its four stores are the ones the plan took. A changed entry is kept
+     * between: the entry is deleted only while its four stores and its transcript are the ones the plan took. A
+     * changed entry is kept
      * whole and logged, never deleted with what it gained.
      *
      * @return whether the entry is deleted, or was gone already
@@ -385,9 +386,10 @@ public final class CreateScopeSequence {
     }
 
     /**
-     * The state of an entry's four stores, read under the workspace lock: the SHA-256 of each, an empty text for a
-     * store that does not exist. The manifest is one of them and names every source file with its digest, so a source
-     * added to the entry changes the state.
+     * The state of an entry, read under the workspace lock: the SHA-256 of each of its four stores, an empty text for
+     * a store that does not exist, then the name and the SHA-256 of each transcript file below {@code chat/}. The
+     * manifest is one of the stores and names every source file with its digest, so a source added to the entry
+     * changes the state, and so does a turn appended to its transcript.
      */
     private static List<String> entryState(JournalScope workspace, EntryId entryId) {
         var state = new ArrayList<String>();
@@ -399,6 +401,19 @@ public final class CreateScopeSequence {
                         : "");
             } catch (IOException e) {
                 throw new UncheckedIOException("The store '%s' of the pending entry %s cannot be read".formatted(path,
+                        entryId), e);
+            }
+        }
+        var chat = new PendingEntryStore(workspace).chatDirectory(entryId);
+        if (Files.isDirectory(chat, LinkOption.NOFOLLOW_LINKS)) {
+            try (var files = Files.list(chat)) {
+                for (var file : files.sorted().toList()) {
+                    state.add(file.getFileName() + "=" + (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                            ? StoreDigest.of(Files.readAllBytes(file)).sha256()
+                            : ""));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("The transcript of the pending entry %s cannot be read".formatted(
                         entryId), e);
             }
         }

@@ -63,11 +63,13 @@ The entry is deleted last. `move` stages the entry's deletions in a workspace tr
 transaction uncommitted and stages the same deletions again in the last step (`PendingEntryStore.remove`).
 
 The workspace lock is not held between the first step and the last. The first step records the SHA-256 of the entry's
-four stores (record, manifest, question store, decision store) under the lock; the last step reads them again and
-deletes the entry only while they are the same. An entry that was written in between, a source added to it for
+four stores (record, manifest, question store, decision store) and of each transcript file below `chat/` under the
+lock; the last step reads them again and deletes the entry only while they are the same. An entry that was written in between, a source added to it for
 example, is kept whole: `PM_WORKFLOW-106` is logged, `Created.entryKept` is `true`, and the plan holds the entry as it
-was moved. The manifest names every source file with its digest, so a change of the sources changes the state; the
-transcript below `chat/` is no store and is not compared.
+was moved. The manifest names every source file with its digest, so a change of the sources changes the state. A
+transcript writer takes the transcript file's lock and not the workspace lock, so a turn appended between the last
+step's read and its deletion is not seen: keeping entry writers out while a plan is created from the entry stays the
+assembly's admission.
 
 == The Recovery
 
