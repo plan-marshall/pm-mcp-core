@@ -1405,6 +1405,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (the assembly; `pm-mcp-server`)
 |none
 
+|The shipped descriptors' real labels, `provides` and short names, and the assembly's build test
+|PLAN-KIT-06 (Standing Constraints; deliverable 2; operator decision 2026-12-21)
+|The real labels, `provides` and plain short names of the shipped domain descriptors, and the assembly's build test with the fixture projects. `ShippedLabelsCheck.check` in `pm-core` reports a shipped short name outside `^[a-z][a-z0-9-]{1,47}$` (`shipped_name_not_an_id`) and one short name used by two descriptors (`shipped_name_duplicate`); it returns the violations and throws nothing, so the build fails only once the build test in `plan-marshall-mcp` calls the check over the shipped descriptors and fails on a non-empty result. The assembly renames the skill if an existing name violates.
+|`plan-marshall-mcp` (the shipped domain records and the assembly's build test)
+|none
+
+|The unit text and routes of the Phase 4 states and method variants
+|PLAN-CL-87 (Provenance; R24)
+|The `.pmwf` unit text, routes and links of `phase-4-plan` (`plan.derive-tasks`, `plan.order-tasks`, `plan.describe-tasks`, `plan.qgate`, `plan.revise-tasks`), the method variants `method.test-first` and `method.tests-after`, the gate's evaluation and filing of the derivation dry-run (`outline.gate`), and the remediation/inbox wiring. The framework-free derivation, graph check, state logic and codecs are in `pm-core` and `pm-workflow`.
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
+|none
+
+|The worktree-read adapter, the `VerificationDerivation` wiring and the re-capture triggers
+|PLAN-CL-87 D2 and D5 (Provenance; J4, E-7)
+|The one git-job adapter behind `core.spi.WorktreeGitRead` (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of `VerificationDerivation` to the project's `derive-verification`, and the engine re-capture triggers at Phase 6 entry, after each `finalize.settle-commit`, before `branch-cleanup` removes the worktree and after the rebase of `sync-baseline` or `branch-cleanup`. The port, capture, resolver and reconciliation are built in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text)
+|none
+
 |The language-server ids handed to the domain descriptor validator
 |PLAN-AR-26 deliverable 2(c)
 |The language-server catalogue lives in `pm-runtime` (`LanguageServerRecords`) and cannot be read from `pm-core` tests; the assembly `plan-marshall-mcp` holds the `language_servers` ids it passes to `DomainDescriptorRegistries.compiled(skills, languageServers)` and is the side that ties them to the shipped catalogue. It must pass the catalogue's filtered `LanguageServerRecords.ids()` (enabled records only), never unfiltered catalogue keys.
@@ -1422,6 +1440,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The assembly's duties that have no production caller in this repository: call `LaneRouter` from `init.classify`; call `RefineSubmission.route` and `BuilderCheck.route` from the refine and builder-check primitives; render `IntentAcceptance.evidenceClassFact` when `submit:refine` renders facts; and call `LoopBackBudget.outlineReviewRevision` from `outline.route-review` for the light lane only.
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
+
+|A workspace-scope `NeedsOperatorSource` that reports the project-owned workspace setups without a plan
+|PLAN-CL-100 deliverable 1(d) (ADR `workflow-plan/041` Alternatives item 1)
+|The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
+|`plan-marshall-mcp` (the assembly)
+|`process-and-overview`
 |===
 
 == To `pm-mcp-clients`
@@ -1674,6 +1698,18 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`roadmap.adoc:706` says "a deleted one as its tombstone", which contradicts the specification and the use case: a deleted plan or epic leaves ended work (`timeouts/03-retention-harness-config.adoc:76`; use case `07-system.adoc:234`).
 |`plan-marshall-documentation` (`doc/roadmap.adoc`)
 |`process-and-overview`
+
+|The cross-repository specification cells of the plain-name kit id correction
+|PLAN-KIT-06 deliverable 1 (operator decision 2026-12-21)
+|The cross-repository cells and links that name `shipped:<domain>/<name>` as a kit item id or spell a shipped skill's id in the documentation repository (the requirements, roadmap, module structure and concept documents) carry the shipped skill's plain name as its id and `shipped:<domain>/<name>` as display form only.
+|`plan-marshall-documentation`
+|none
+
+|The roadmap's Phase 4 remainder text
+|PLAN-CL-87 (Provenance; R24)
+|The "Remaining:" text of `doc/roadmap.adoc:615`: the Phase 4 remainder is shipped except the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files`, which stay `PLAN-CL-44` Deliverable 3.
+|`plan-marshall-documentation` (`doc/roadmap.adoc`)
+|none
 |===
 
 == To `pm-mcp-parent`
@@ -1838,6 +1874,23 @@ Items whose recipient repository has no package for them. The operator names the
 |PLAN-KIT-03 (Standing Constraints; `PM-WATCH-TOOL-30`; ADR `runtime-guard/001`)
 |The git fetch of an item's source at its pin by a bounded operation of kind `git`, its destination class on the closed outbound list, the lookup of a commit of a git source on `kit check`, and the recording fixture git host half of the `PM-WATCH-TOOL-30` Guard; the archive half (`ArchiveFetcher`, `ReleaseLookup`, `SourceCredential`, `KitFetchIT`) is in this repository's `pm-runtime` package `runtime.kit`.
 |`pm-mcp-core-providers` (the providers epic; no package of this index)
+|none
+
+|The merge path's states, routes, adapters and daemon wiring
+|PLAN-CL-55 (Standing Constraints § Owed outside; Provenance)
+|The states and routes of `finalize.merge-*` as unit text; the CI adapters `ci.pr-observe`, `ci.merge`, `ci.enqueue`, `ci.checks` and `ci.queue-membership`; the mapping of `PLAN-PV-02`'s observation and `PLAN-PV-03`'s `MergeRefusal` onto `PullRequestObservation` and `MergeRefusalClass`; the daemon's wiring of `state/merge-queue.json` and its plan-liveness read; the adapters of `WaitSlicePort`, `TransmissionRetryPort`, `FindingsWritePort` and `DecisionLogPort`; the seeded CI-wait budget adapter of `PLAN-AR-05` deliverable 4; and the `git.diff` changed-paths adapter of `PLAN-PV-09` D2 for the sync decision. `MergeGateEntry`'s completeness call, `MergeSync`'s decisions and `CiWaitObservation`'s writer are library code here.
+|`plan-marshall-mcp`
+|none
+
+|The task-lease half of `PM-WATCH-GEN-64`
+|PLAN-CL-55 deliverable 1 (Standing Constraints; H-17)
+|The lease-refresh half for the merge holder's lease is reported in the PLAN-CL-55 landing; the task-lease half (the `pm-runtime` queue leases) is not this plan's and is not built here.
+|this repository (`pm-runtime`), `unowned` until a plan carries it
+
+|The live-read verification of a store inside a transition
+|PLAN-CL-17 landing L1-1; operator decision 2026-12-18 (PLAN-CL-87 Deliverable 6)
+|The verification of every store the engine reads inside a transition against its sidecar under the scope lock, raising `store_tampered` on the scope's next read: it needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`, which has none; building it is a plan of its own. Today `ScopeIntegrity.verifyAll` runs at startup recovery (`JournalRollForwardStep`), the transactional read of `LessonStore` verifies its own store under the scope lock and the lock-free reads of `PendingEntryStore` do not verify the sidecar (callers invoke its separate `verify` operation under the workspace lock); `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach and raising without reading is not built; the specification sentence is corrected to state what is built.
+|this repository (`pm-core` `core.store`), recipient `pm-mcp-core` (no plan yet; a future `pm-mcp-core` plan carries the read hooks on `ScopeTransaction` and the stores)
 |none
 |===
 

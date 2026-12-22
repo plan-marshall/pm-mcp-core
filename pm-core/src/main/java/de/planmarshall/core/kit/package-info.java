@@ -1,0 +1,36 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+/**
+ * The kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule,
+ * the layer order, and the {@code provides} check over an enabled set.
+ * <p>
+ * The vocabulary ({@link de.planmarshall.core.kit.KitVocabulary}) is the compiled seed built from
+ * {@link de.planmarshall.core.domain.KitDeclaration}s plus operator technologies and aliases; it refuses a label on two
+ * axes, a technology of two ecosystems or two different definitions, a parent outside its ecosystem or a parent cycle,
+ * a technology without a detection rule, an alias that is a second label or names an unknown target, an operator
+ * technology naming an unknown label, and an operator technology shadowing a compiled one. The compiled seed carries the
+ * six compiled ecosystems, their seed technologies with their detection rules, the five concerns and five activities.
+ * <p>
+ * {@link de.planmarshall.core.kit.TaskLabels} closes a task's labels by adding technology parents and the concerns its
+ * technologies imply, and matches an item per axis: an item of the ecosystem {@code general} passes the ecosystem axis
+ * for every task, an unlabelled item matches no task, and a {@code general} item without another label is universal.
+ * {@link de.planmarshall.core.kit.KitOrder} orders matched items general first, then ecosystem, then technology, with a
+ * refining item after the item it refines. {@link de.planmarshall.core.kit.ProvidesCheck} refuses a switch-on whose
+ * {@code provides} an enabled item already holds with {@code provides_conflict}, admits a replacement for one level,
+ * and re-checks a whole enabled set.
+ * <p>
+ * Specification: {@code doc/specification/kits/03-labels-and-match.adoc};
+ * {@code doc/specification/kits/04-levels-and-selection.adoc}; developer guide:
+ * {@code pm-core/doc/developer/core-kit.adoc}.
+ */
+@NullMarked
+package de.planmarshall.core.kit;
+
+import org.jspecify.annotations.NullMarked;

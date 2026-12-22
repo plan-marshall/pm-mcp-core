@@ -1,0 +1,58 @@
+= ADR 025: The Task Derivation Lives Beside the Outline Validator
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+Phase 4 maps a deliverable's declared profiles to tasks, orders implementation and module testing by the plan's bound
+method variant, copies the intent gloss, resolves the two-tier skills, asks `derive-verification` for commands and
+checks the derived graph (Phase Workflows § Deterministic Task Derivation). The outline gate runs the same derivation
+as a dry-run before accepting an outline; `OutlineValidator` lives in `pm-core` `core.spi.validation` and `pm-core`
+reads no `pm-workflow` type. The derivation calls the `core.spi.VerificationDerivation` port, so placing it in
+`core.store` would make `core.store` depend on `core.spi`.
+
+== Decision
+
+`de.planmarshall.core.spi.validation.TaskDerivation` lives beside `OutlineValidator` in `pm-core`. It is pure over an
+outline record, a `MethodVariant` (`method.test-first` or `method.tests-after`), a `SkillResolution` and the
+`VerificationDerivation` port, and answers a value: `Applied`, `Unchanged`, `Failed` or `PreconditionUnmet` naming the
+aspect `build_map`. A verification task carries the universal core skill alone; a verification or task command refused
+by the build map is the precondition, and a deliverable declaring a command whose tasks receive none is a failure, not
+a fallback.
+
+`deriveAtEntry` writes all derived tasks in one atomic batch through `PlanTaskWriter` and writes nothing when task
+files exist; `deriveAfterLoopBack` adds only the tasks of missing profiles and sets the non-completed tasks of a
+deliverable the revised outline dropped to `removed` with disposition `outline_gate`, keeping completed and infeasible
+tasks and their evidence. `OutlineValidator` runs `derive` as its dry-run, reports a failure as a violation with
+`RULE_TASK_DERIVATION`, and writes nothing; its Javadoc states this truth.
+
+== Alternatives Considered
+
+1. **Build the derivation in `pm-workflow`.** *Rejected*: `OutlineValidator` is in `pm-core`, which reads no
+   `pm-workflow` type; the dry-run would need the core to call upward.
+2. **Build the derivation in `core.store`.** *Rejected*: the port `VerificationDerivation` lives in `core.spi`, so
+   `core.store` would depend on `core.spi`.
+3. **Let the outline validator keep the derivation outside and file a finding only at the gate.** *Rejected*: a
+   non-derivable outline must surface at submission, where the model can fix it.
+
+== Consequences
+
+* `TaskDerivationTest` covers both method orders, the verbatim gloss, the edges within and across deliverables, the
+  verification skill, the commands and their failure, `build_map_unseeded` as `precondition_unmet`, the batch, no write
+  when tasks exist, the additive loop-back and the dropped deliverable, and the dry-run violation with its control.
+* The gate's evaluation of the dry-run (`outline.gate`), the second derivation over `target_files`, the envelope
+  packing and the plan-instance composition of event `plan` remain outside this plan.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_deterministic_task_derivation_dag_cycle_detection[Deterministic Task Derivation & DAG Cycle Detection]
+* State Catalogue, link:../../../../doc/specification/state-catalogue/03-plan-phases-4-5-land.adoc#state-plan.derive-tasks[`plan.derive-tasks`]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverable 2 and
+  grilling pass 4, E-5; grilling pass 5, F-9

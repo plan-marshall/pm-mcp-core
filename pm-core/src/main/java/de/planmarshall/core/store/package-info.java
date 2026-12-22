@@ -190,6 +190,21 @@
  * {@link de.planmarshall.core.queue.QueueTaskRecord}), read and written strictly in schema order by
  * {@link de.planmarshall.core.store.PlanTaskCodec}, with the status transitions and the dependency-ordered runnable
  * selection.</li>
+ * <li><em>The task-graph check and guarded writer</em> (PM-WF-10, R14):
+ * {@link de.planmarshall.core.store.TaskGraphValidator} checks the complete plan-task graph and returns Kahn's order
+ * or a refused value naming its tasks; {@link de.planmarshall.core.store.PlanTaskWriter} runs the check before
+ * staging task files through the plan's transaction.</li>
+ * <li><em>The references record</em> (PM-WF-11, PM-WF-13, R13, R14):
+ * {@link de.planmarshall.core.store.ReferencesRecord} is the plan's {@code references.json} (declared, derived and
+ * realized footprint, unplanned changes, realized state and captured changes), read and written strictly in schema
+ * order by {@link de.planmarshall.core.store.ReferencesCodec} and written through the plan's transaction by
+ * {@link de.planmarshall.core.store.ReferencesStore}, which refuses a declared-file change after the outline gate
+ * except through its one re-derive entry.</li>
+ * <li><em>The cross-plan merge mutex</em> (PM-WF-15): {@link de.planmarshall.core.store.MergeMutex} owns the machine
+ * store {@code state/merge-queue.json} under {@code locks/merge.lock} with its FIFO admission queue, its holder lease
+ * and its wait slice of reason {@code merge_mutex}, read and written strictly by
+ * {@link de.planmarshall.core.store.MergeQueueCodec}; {@link de.planmarshall.core.store.CommitIdFormat} is the one
+ * full commit-id pattern of the status schema.</li>
  * <li><em>The mailbox's delivery</em> (PM-WF-15): {@link de.planmarshall.core.store.MailboxDelivery} writes only into an
  * existing queue row's child plan of the named epic, reads the plan's own mailbox fail-open and acknowledges a message
  * under the leaf lock; and {@link de.planmarshall.core.store.ResumeAnchor} renders {@code resume_anchor.md} from the

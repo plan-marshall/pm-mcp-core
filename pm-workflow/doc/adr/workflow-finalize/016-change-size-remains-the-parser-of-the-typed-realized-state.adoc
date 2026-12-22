@@ -1,0 +1,44 @@
+= ADR 016: ChangeSize Remains the Parser of the Typed Realized State
+:nofooter:
+
+== Status
+
+Accepted. Supersedes ADR `workflow-finalize/005`.
+
+== Date
+
+2026-12-21
+
+== Context
+
+ADR `workflow-finalize/005` kept `ChangeSize` as the pure numstat parser and made its `applyTo(Map)` write the four
+size members into a member map because `references.json` had no codec. With the codec and typed record in `pm-core`
+(ADR `core-store/142`) the map is a second, untyped writer of `realized_state` and admits shapes the schema refuses.
+
+== Decision
+
+`ChangeSize` stays in `pm-workflow` `finalize` as the numstat parser (`fromNumstat`), the whole-or-absent size value
+(`unmeasured`, `measured`) and its schema names. Its `applyTo(ReferencesRecord.RealizedState)` returns the typed
+realized state with the size's head and three totals written, keeping the capture's state, cause, base reference,
+commits behind and capture instant. The codec owns the read-side refusal of a size that is not whole or contradicts
+the state. `ChangeSizeTest` covers the parse and the typed update; `ChangeSizeSchemaParityTest` checks the size
+members against the schema's last four `realized_state` members.
+
+== Alternatives Considered
+
+1. **Keep `applyTo(Map)`.** *Rejected*: it bypasses the typed record and its validation and duplicates the codec's
+   realization of `realized_state`.
+2. **Move `ChangeSize` into `pm-core`.** *Rejected*: it parses a git-job output and belongs to the finalize package
+   that consumes it; the typed record it writes into lives in `pm-core`.
+3. **Let the codec parse the numstat.** *Rejected*: the codec reads a stored JSON document, while the size is parsed
+   from a git invocation's standard output by a caller that runs the job.
+
+== Consequences
+
+* One writer of `realized_state` remains: the typed store with `ChangeSize`'s update.
+* ADR `workflow-finalize/005` is superseded; its rejected alternative of a map writer is void.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[The Size of a Plan's Change]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverable 4

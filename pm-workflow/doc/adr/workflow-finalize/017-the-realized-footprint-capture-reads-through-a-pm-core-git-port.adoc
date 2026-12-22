@@ -1,0 +1,61 @@
+= ADR 017: The Realized Footprint Capture Reads Through a pm-core Git Port
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+`pm-workflow` may depend on `pm-core` alone among the modules of the product and may not depend on JGit or a git
+provider; the realized footprint is captured from the plan's own worktree as the union of the name-status diff and the
+porcelain status, a rename contributing both paths and its pair, and the size parsed from the numstat output. The
+resolver every reader of the realized footprint goes through has three tiers: a fresh capture from the live worktree,
+the persisted capture of `references.json`, and `unresolved` with cause `pending`. No engine hook exists at Phase 6
+entry or at `finalize.settle-commit` for a re-capture.
+
+== Decision
+
+`core.spi.WorktreeGitRead` is the one worktree-read port of the plans of the epic (Operator 2026-12-11, grilling pass
+4, J4): `mergeBase`, `commitsBehind`, `diffNameStatus`, `statusPorcelain` and `diffNumstat`, each answering a value or
+a failure; its one adapter is owed to `plan-marshall-mcp`. `PLAN-CL-47` adds the content-digest read, `PLAN-CL-49` the
+tree at a revision and `PLAN-CL-83` reuses the status read.
+
+In `pm-workflow` `finalize`, `FootprintCapture.capture` reads the port and builds the measured capture (rename-aware
+union, renames, size through `ChangeSize.fromNumstat`, `base_ref` and `base_commits_behind`); a failed read is a
+`Failed` outcome and never measured, and `unresolvedPending()` is the unresolved/pending value for a worktree not yet
+materialised. `FootprintResolver.resolve` answers from the live worktree, else the persisted capture, else unresolved
+pending. `FootprintReconciliation.reconcile` is the pure three-way reconciliation over the record, the change ledger
+and the deliverable scopes, and answers `indeterminate` naming state and cause unless the realized state is measured.
+
+The re-capture triggers at Phase 6 entry, after each settle commit, before `branch-cleanup` removes the worktree and
+after a rebase of `sync-baseline` or `branch-cleanup` have no seam at the head and are reported owed to
+`plan-marshall-mcp`; the callable capture and reconciliation are built and tested here.
+
+== Alternatives Considered
+
+1. **Run git with `ProcessBuilder` in `pm-workflow`.** *Rejected*: the module reads no git and may not depend on JGit
+   or a provider; the one adapter belongs to the assembly.
+2. **Put the capture in `pm-core`.** *Rejected*: the capture and the reconciliation are finalize logic and live in
+   `pm-workflow`; only the port is declared in `pm-core`, because `pm-core` cannot depend on the runtime adapter.
+3. **Read the footprint from the main checkout when the worktree is gone.** *Rejected*: another tree's empty or
+   different set is never evidence; the persisted capture or unresolved pending is the answer.
+
+== Consequences
+
+* `FootprintCaptureTest`, `FootprintResolverTest` and `FootprintReconciliationTest` cover the rename, the union, the
+  unresolved/pending tier, a failed read never measured, the disjoint symmetric difference, `modify_shortfall`,
+  `not_derivable`, a changed read-only path, autofix paths apart, the per-deliverable results and the indeterminate
+  state.
+* The adapter and the engine re-capture triggers are recorded as owed outside.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#three-way-footprint[Three-Way File Footprint Reconciliation]
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#realized-footprint-capture[Realized Footprint Capture & Footprint-Scoped Steps]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-87-phase-4-remainder-and-footprint-record.md` Deliverable 5 and
+  Operator decisions J4, E-1, E-7

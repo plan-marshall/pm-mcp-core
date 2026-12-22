@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 
@@ -307,30 +308,35 @@ class CompositeWaitEvaluatorTest {
     class BotTable {
 
         @Test
-        @DisplayName("every per-bot state has one entry in the closed table")
+        @DisplayName("every per-bot state resolves its declared bot status through the public mapping")
         void everyBotStateIsMapped() {
-            var table = CompositeWaitEvaluator.botStateTableEntries();
+            var expected = Map.ofEntries(
+                    Map.entry(BotState.PARTICIPATED, BotStatus.COMPLETED),
+                    Map.entry(BotState.PARTICIPATED_BUT_EMPTY, BotStatus.COMPLETED),
+                    Map.entry(BotState.PARTICIPATED_STALE, BotStatus.PENDING),
+                    Map.entry(BotState.REFUSED, BotStatus.REFUSED_HARD),
+                    Map.entry(BotState.DECLINED, BotStatus.UNPROVEN),
+                    Map.entry(BotState.ABSENT, BotStatus.PENDING),
+                    Map.entry(BotState.NOT_TRIGGERED, BotStatus.PENDING),
+                    Map.entry(BotState.NOT_WIRED, BotStatus.UNPROVEN),
+                    Map.entry(BotState.REREVIEW_SILENT_FAILURE, BotStatus.PENDING),
+                    Map.entry(BotState.RUN_STUCK, BotStatus.PENDING),
+                    Map.entry(BotState.IN_PROGRESS, BotStatus.RUNNING),
+                    Map.entry(BotState.UNPROVEN, BotStatus.UNPROVEN),
+                    Map.entry(BotState.UNREADABLE, BotStatus.PENDING),
+                    Map.entry(BotState.SILENT, BotStatus.PENDING),
+                    Map.entry(BotState.UNSATISFIABLE, BotStatus.UNPROVEN),
+                    Map.entry(BotState.UNREGISTERED_KIND, BotStatus.UNPROVEN));
 
-            assertEquals(EnumSet.allOf(BotState.class), table.keySet(),
-                    "the closed table holds every per-bot state exactly once");
-        }
-
-        @Test
-        @DisplayName("each per-bot state maps to its declared bot_status value")
-        void everyBotStateMapsToBotStatus() {
+            assertAll("Bot state mapping",
+                    () -> assertEquals(EnumSet.allOf(BotState.class), expected.keySet(),
+                            "the expected table covers every per-bot state"));
             for (var state : BotState.values()) {
-                var observation = BotObservation.builder().state(state).refusalMode(state == BotState.REFUSED
-                        ? RefusalMode.UNKNOWN : RefusalMode.NONE).rateLimitClass(RateLimitClass.UNKNOWN).build();
-                var expected = switch (state) {
-                    case PARTICIPATED, PARTICIPATED_BUT_EMPTY -> BotStatus.COMPLETED;
-                    case IN_PROGRESS -> BotStatus.RUNNING;
-                    case ABSENT, NOT_TRIGGERED, PARTICIPATED_STALE, REREVIEW_SILENT_FAILURE, RUN_STUCK, SILENT,
-                        UNREADABLE -> BotStatus.PENDING;
-                    case DECLINED, NOT_WIRED, UNSATISFIABLE, UNREGISTERED_KIND, UNPROVEN -> BotStatus.UNPROVEN;
-                    case REFUSED -> BotStatus.REFUSED_HARD;
-                };
-                assertEquals(expected, CompositeWaitEvaluator.singleBotStatus(observation),
-                        "each per-bot state maps to its declared bot status");
+                var observation = BotObservation.builder().state(state)
+                        .refusalMode(state == BotState.REFUSED ? RefusalMode.UNKNOWN : RefusalMode.NONE)
+                        .rateLimitClass(RateLimitClass.UNKNOWN).build();
+                assertEquals(expected.get(state), CompositeWaitEvaluator.singleBotStatus(observation),
+                        "each per-bot state resolves its declared bot status");
             }
         }
 

@@ -1,0 +1,53 @@
+= ADR workflow-finalize 018: The Merge Path Decides Over Observed Values and Ports
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The merge path of `default:branch-cleanup` routes refusals, chooses the dispatch, syncs the branch, enters the gate
+and writes the CI-wait record (Phase Workflows § Merge Path; State Catalogue § Merge Path). The provider operations
+(`ci.merge`, `ci.enqueue`, `ci.pr-observe`, `ci.checks`, the refusal class), the findings ledger, the wait-slice writer,
+the decision-log writer and the seeded CI wait figure belong to other plans and to the assembly `plan-marshall-mcp`;
+this repository holds the framework-free logic.
+
+== Decision
+
+`MergeSync`, `MergeRefusalRouting`, `MergeGateEntry` and `CiWaitObservation` are pure over values and ports: the probe
+state, the observation, the refusal class, the transmit outcomes, the seeded expected duration, the wait-slice port, the
+transmission-retry port, the findings-write port and the decision-log port enter as arguments. `MergeRefusalClass` and
+`PullRequestObservation` are this module's own value types, onto which the assembly maps the CI provider's values.
+`CiWaitObservation` writes `CiWaitRecord` and hands the `ci`, `merge_queue` and `provider_rate_limit` slices through
+`WaitSlicePort`; the merge-queue landing wait keeps the stall deadline `2 x check_response_timeout` (fallback `3600`
+seconds) and enters `finalize.merge-queue-exit` on `timed_out`. `MergeGateEntry` evaluates Phase-Exit Completeness
+through the one shared `PhaseExitCompleteness.shared()`.
+
+== Alternatives Considered
+
+1. *Reference the provider-ci value types and the findings ledger directly.* _Rejected_: `pm-workflow` depends on
+   `pm-core` alone, and the edge policy G4 routes the other modules' seams through ports.
+2. *Compute the seeded CI wait duration here.* _Rejected_: `PLAN-AR-05` deliverable 4 computes it; the writer takes it as
+   a value.
+3. *Detect stalls over the CI-wait record here.* _Rejected_: the stall detection, the hold `overdue` and
+   `PM-WATCH-LIFE-2` stay `PLAN-CL-19`'s; the writer records what that plan reads.
+
+== Consequences
+
+* The logic is testable without a provider, a git checkout or a store; the adapters and wiring are owed to
+  `plan-marshall-mcp`.
+* `MergeSyncTest`, `MergeRefusalRoutingTest`, `MergeGateEntryTest` and `CiWaitObservationTest` prove the decisions.
+* A change to the refusal class or the wait reasons changes this module's closed types and the mapping in the assembly.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3.
+* Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path],
+  link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[§ Cross-Plan Merge Mutex & FIFO Admission Queue],
+  link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ci-wait[Timeouts § CI Wait], link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#merge-queue-wait[§ Merge-Queue Landing Wait].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path].

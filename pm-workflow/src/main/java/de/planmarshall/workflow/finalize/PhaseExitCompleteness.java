@@ -20,12 +20,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 
 
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.CommitIdFormat;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.AnchorRefused;
@@ -51,23 +51,22 @@ import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootpr
  *
  * @since 0.1
  */
-public final class StepCompletion {
+public final class PhaseExitCompleteness {
 
     /** The one shared Phase-Exit Completeness evaluator (H-1). */
-    private static final StepCompletion SHARED = new StepCompletion();
+    private static final PhaseExitCompleteness SHARED = new PhaseExitCompleteness();
 
     /** The unsettled workflow outcomes that emit no step completion. */
     public static final Set<String> UNSETTLED_OUTCOMES = Set.of("fix_requested", "loop_back", "reentered", "reauthor",
             "asked");
 
-    private static final Pattern HEAD = Pattern.compile("^[0-9a-f]{40}([0-9a-f]{24})?$");
     private static final String STEP_RECORD = "stepRecord";
 
-    private StepCompletion() {
+    private PhaseExitCompleteness() {
     }
 
     /** @return the one shared Phase-Exit Completeness evaluator */
-    public static StepCompletion shared() {
+    public static PhaseExitCompleteness shared() {
         return SHARED;
     }
 
@@ -97,11 +96,25 @@ public final class StepCompletion {
         if (current == null) {
             return StepRecord.builder().outcome(StepRecord.Outcome.RUNNING).firings(List.of(firing)).build();
         }
-        var normalized = normalizeHistoricalAnchor(current);
-        var firings = new ArrayList<>(normalized.firings());
+        var firings = new ArrayList<>(current.firings());
         firings.add(firing);
-        return normalized.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).headAtCompletion(null)
+        return current.toBuilder().outcome(StepRecord.Outcome.RUNNING).waiverRef(null).headAtCompletion(null)
                 .firings(List.copyOf(firings)).build();
+    }
+
+    /**
+     * Writes the skip basis of one currency decision to the step record (Phase Workflows § Skip Basis: every
+     * decision, skip or re-fire, is persisted on the step record as {@code skip_basis}).
+     *
+     * @param stepRecord the step record
+     * @param decision   the currency decision
+     * @return the step record carrying the decision's skip basis
+     */
+    public static StepRecord recordCurrencyDecision(StepRecord stepRecord,
+            VerdictCurrencyEvaluator.Decision decision) {
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
+        Objects.requireNonNull(decision, "decision");
+        return stepRecord.withSkipBasis(decision.skipBasis().toPersisted());
     }
 
     /**
@@ -113,22 +126,8 @@ public final class StepCompletion {
      */
     public static StepRecord refire(StepRecord stepRecord) {
         Objects.requireNonNull(stepRecord, STEP_RECORD);
-        return normalizeHistoricalAnchor(stepRecord).toBuilder().outcome(StepRecord.Outcome.UNVERIFIED)
+        return stepRecord.toBuilder().outcome(StepRecord.Outcome.UNVERIFIED)
                 .waiverRef(null).headAtCompletion(null).build();
-    }
-
-    private static StepRecord normalizeHistoricalAnchor(StepRecord stepRecord) {
-        var stepHead = stepRecord.headAtCompletion();
-        if (stepHead == null || stepRecord.firings().isEmpty()) {
-            return stepRecord;
-        }
-        var firings = new ArrayList<>(stepRecord.firings());
-        var last = firings.remove(firings.size() - 1);
-        if (stepHead.equals(last.headAtCompletion())) {
-            return stepRecord;
-        }
-        firings.add(last.withHeadAtCompletion(stepHead));
-        return stepRecord.toBuilder().firings(List.copyOf(firings)).build();
     }
 
     /**
@@ -274,11 +273,42 @@ public final class StepCompletion {
         var completed = completeFiring(stepRecord, outcome, null);
         if (outcome == Firing.Outcome.SKIPPED && step.headDependent()) {
             var derived = serverHead.get();
-            if (derived != null && HEAD.matcher(derived).matches()) {
+            if (CommitIdFormat.isValid(derived)) {
                 completed = withHead(completed, derived);
             }
         }
         return new Completed(completed);
+    }
+
+    /**
+     * Completes the open firing from a workflow outcome name under the anchor obligation. An unsettled outcome emits
+     * no completion and returns the record unchanged; a {@code waived} outcome is refused here because it needs its
+     * waiver id; an unknown outcome is refused.
+     *
+     * @param stepRecord      the current step record
+     * @param step            the step descriptor
+     * @param workflowOutcome the workflow state's outcome name
+     * @param serverHead      the server's derivation of the worktree head
+     * @return the completed record, the unchanged record for an unsettled outcome, or the refusal
+     * @throws IllegalArgumentException if the outcome is unknown
+     */
+    public static CompletionResult complete(StepRecord stepRecord, FinalizeStepDescriptor step,
+            String workflowOutcome, Supplier<@Nullable String> serverHead) {
+        Objects.requireNonNull(stepRecord, STEP_RECORD);
+        Objects.requireNonNull(step, "step");
+        Objects.requireNonNull(workflowOutcome, "workflowOutcome");
+        Objects.requireNonNull(serverHead, "serverHead");
+        if (UNSETTLED_OUTCOMES.contains(workflowOutcome)) {
+            return new Completed(stepRecord);
+        }
+        return switch (workflowOutcome) {
+            case "done" -> complete(stepRecord, step, Firing.Outcome.DONE, serverHead);
+            case "failed" -> complete(stepRecord, step, Firing.Outcome.FAILED, serverHead);
+            case "skipped" -> complete(stepRecord, step, Firing.Outcome.SKIPPED, serverHead);
+            case "waived" -> new CompletionRefused("waiver_ref_required",
+                    "a waived completion of step '%s' keeps its waiver id".formatted(step.name()));
+            default -> throw new IllegalArgumentException("unknown workflow outcome: " + workflowOutcome);
+        };
     }
 
     private static StepRecord withHead(StepRecord completed, @Nullable String head) {
@@ -341,15 +371,18 @@ public final class StepCompletion {
      * @param changedRepoRelativePathsByHead the changed paths per recorded head, keyed by the recorded head
      * @param realizedFootprint              the realized footprint, or unresolvable
      * @param evaluator                      the currency evaluator
+     * @param remediationRound               the remediation round currently in flight; a firing of an earlier round
+     *                                       counts as missing
      * @since 0.1
      */
     @Builder
     public record CurrencyContext(String currentHeadSha, boolean rebaseReplayedCommits,
     Map<String, Set<String>> changedRepoRelativePathsByHead, RealizedFootprint realizedFootprint,
-    VerdictCurrencyEvaluator evaluator) {
+    VerdictCurrencyEvaluator evaluator, long remediationRound) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if the remediation round is negative
          */
         public CurrencyContext {
             Objects.requireNonNull(currentHeadSha, "currentHeadSha");
@@ -360,6 +393,9 @@ public final class StepCompletion {
             changedRepoRelativePathsByHead = Map.copyOf(changed);
             Objects.requireNonNull(realizedFootprint, "realizedFootprint");
             Objects.requireNonNull(evaluator, "evaluator");
+            if (remediationRound < 0) {
+                throw new IllegalArgumentException("remediationRound must be at least 0: " + remediationRound);
+            }
         }
 
         Optional<Set<String>> changedPathsFor(@Nullable String recordedHead) {
@@ -453,6 +489,9 @@ public final class StepCompletion {
             return false;
         }
         var firing = current.get();
+        if (firing.loopBackIteration() < context.remediationRound()) {
+            return false;
+        }
         var outcome = stepRecord.outcome();
         if (outcome == StepRecord.Outcome.WAIVED) {
             return firing.outcome() == Firing.Outcome.WAIVED && stepRecord.waiverRef() != null;
