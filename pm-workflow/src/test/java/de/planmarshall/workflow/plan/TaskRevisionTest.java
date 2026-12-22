@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -388,6 +389,36 @@ class TaskRevisionTest {
                             "The revised scope adds its command"),
                     () -> assertEquals(List.of("doc/unclaimed.txt"), done.unverified(),
                             "The unverified path is carried"));
+        }
+
+        @Test
+        @DisplayName("gives a verification task without a verification the derived commands, and none when none derive")
+        void rederivesTaskWithoutVerification() {
+            var bare = PlanTaskRecord.builder().taskId("TASK-001").deliverableId("D1")
+                    .title(Generators.letterStrings(4, 20).next()).profile(Profile.VERIFICATION)
+                    .status(Status.PENDING).dependsOn(List.of()).derivationDependsOn(List.of())
+                    .skills(List.of("skill://pm/core/SKILL.md"))
+                    .targetFiles(List.of("pm-core/src/main/java/A.java"))
+                    .steps(List.of(Step.builder().stepNumber(1).description(Generators.letterStrings(4, 20).next())
+                            .status(StepStatus.PENDING).build()))
+                    .build();
+            var findings = List.of(finding(true, Resolution.PENDING));
+
+            var derived = assertInstanceOf(TaskRevision.Done.class, TaskRevision.revise(List.of(bare),
+                    revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS, derivation()),
+                    "The revision with a derived command is accepted");
+            var underived = assertInstanceOf(TaskRevision.Done.class, TaskRevision.revise(List.of(bare),
+                    revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS,
+                    derivation(List.of(), List.of("pm-core/src/main/java/B.java"))),
+                    "The revision without a derived command is accepted");
+
+            assertAll("The task without a verification",
+                    () -> assertEquals(List.of("mvn test"), derived.tasks().getFirst().verification().commands(),
+                            "The derived command becomes the verification"),
+                    () -> assertNull(underived.tasks().getFirst().verification(),
+                            "No verification is invented without a command"),
+                    () -> assertEquals(List.of("pm-core/src/main/java/B.java"), underived.unverified(),
+                            "The unverified path is still carried"));
         }
 
         @Test

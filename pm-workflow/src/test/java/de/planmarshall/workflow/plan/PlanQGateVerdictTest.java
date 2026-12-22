@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -340,6 +341,36 @@ class PlanQGateVerdictTest {
                 () -> assertEquals(PlanQGateVerdict.RULE_VERIFICATION_CRITERION,
                         blocked.mechanicalFindings().getFirst().ruleId(), "The criterion rule is named"),
                 () -> assertEquals(PlanQGateVerdict.CLEAN, clean.verdict(), "A covered bundle is clean"));
+    }
+
+    @Test
+    @DisplayName("refuses a filing with a negative first finding number")
+    void refusesNegativeFindingNumber() {
+        var head = commit();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, head, Instant.EPOCH, -1),
+                "A negative finding number is refused");
+    }
+
+    @Test
+    @DisplayName("files a finding without a task, the build map refusal, with its detail as the summary")
+    void filesFindingWithoutTask() {
+        VerificationDerivation refusing = createMock(VerificationDerivation.class);
+        expect(refusing.derive(EasyMock.anyObject()))
+                .andReturn(new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_INVALID))
+                .anyTimes();
+        replay(refusing);
+        var appended = new ArrayList<Finding>();
+
+        PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(), refusing,
+                new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH, 0), appended::add);
+
+        assertAll("The finding without a task",
+                () -> assertEquals(1, appended.size(), "The refusal is filed once"),
+                () -> assertTrue(appended.getFirst().summary().startsWith("the build map refuses"),
+                        "The summary is the detail alone"),
+                () -> assertEquals("F-0", appended.getFirst().findingId(), "The id is the first number"));
     }
 
     @Test

@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -159,6 +160,25 @@ class VerificationScopeTest {
                 () -> assertEquals(VerificationScope.Kind.MODULES, decision.kind(),
                         "A declared delete widens nothing"),
                 () -> assertTrue(decision.widenedBy().isEmpty(), "No path is named as widening"));
+    }
+
+    @Test
+    @DisplayName("names the kinds modules, whole_tree and indeterminate (the names are the contract)")
+    void kindWireNames() {
+        assertAll("The wire names",
+                () -> assertEquals("modules", VerificationScope.Kind.MODULES.wireName(),
+                        "The module scope is named modules"),
+                () -> assertEquals("whole_tree", VerificationScope.Kind.WHOLE_TREE.wireName(),
+                        "The widened scope is named whole_tree"),
+                () -> assertEquals("indeterminate", VerificationScope.Kind.INDETERMINATE.wireName(),
+                        "The unknown scope is named indeterminate"));
+    }
+
+    @Test
+    @DisplayName("refuses a claiming module with a blank id")
+    void refusesBlankModule() {
+        assertThrows(IllegalArgumentException.class, () -> new BuildMapRouting.Module(" "),
+                "A blank module id is refused");
     }
 
     @Test
