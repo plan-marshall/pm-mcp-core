@@ -218,7 +218,7 @@ class CiWaitObservationTest {
     @Test
     @DisplayName("a queue that moves every 20 minutes for 3 hours never times out; 60 minutes without progress do")
     void mergeQueueProgressForThreeHours() {
-        // The figures are the fixture of PM-WATCH-PHASE-78: check_response_timeout 30 min, so a stall span of 60 min.
+        // The figures are the fixture of Timeouts, Merge-Queue Landing Wait: a 30 min timeout gives a 60 min span.
         var timeout = Duration.ofMinutes(30);
         var step = Duration.ofMinutes(20);
         var lastProgress = T0;
