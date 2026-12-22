@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-87",
+  "slug": "phase-4-remainder-and-footprint-record",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-87-phase-4-remainder-and-footprint-record",
+  "pr": "#1153",
+  "landing": "landings/PLAN-CL-87.md",
+  "seq": 87
+}
