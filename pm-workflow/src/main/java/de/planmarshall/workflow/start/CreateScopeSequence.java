@@ -233,9 +233,10 @@ public final class CreateScopeSequence {
      *
      * @param request the creation
      * @return the created plan, or the refusal of a re-check
-     * @throws IllegalArgumentException if the entry does not exist, or a store of the new scope exists already, as it
-     *                                  does for a repeated creation
-     * @throws IllegalStateException    if the entry does not verify, or the epic holds no row of the plan
+     * @throws IllegalArgumentException if the entry does not exist
+     * @throws IllegalStateException    if the entry does not verify, the epic holds no row of the plan, or a store
+     *                                  the new scope creates exists already, as it does for a repeated creation: the
+     *                                  commit of the new scope refuses it and nothing is written
      * @throws UncheckedIOException     if a store cannot be read or written
      */
     public Outcome run(Request request) {

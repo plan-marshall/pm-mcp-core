@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.service.AuditEvent;
@@ -72,6 +73,7 @@ class CreateScopeFacts {
      * @param snapshotSha {@code captured_changes.snapshot_sha} of a plan from local changes; empty otherwise
      * @param lessonId    the lesson the plan was created from; empty otherwise
      */
+    @Builder
     record LivePlan(String planId, boolean terminal, Instant createdAt, Optional<String> epicId,
     Optional<String> snapshotSha, Optional<LessonId> lessonId) {
     }
@@ -125,8 +127,10 @@ class CreateScopeFacts {
         var snapshot = new ReferencesStore(scope).snapshot()
                 .flatMap(references -> Optional.ofNullable(references.capturedChanges()))
                 .map(ReferencesRecord.CapturedChanges::snapshotSha);
-        return new LivePlan(scope.scopeId(), WorkflowStatus.TERMINAL_PHASES.contains(status.phase()),
-                status.createdAt(), MailboxDelivery.originEpicId(status), snapshot, lessonOf(scope));
+        return LivePlan.builder().planId(scope.scopeId())
+                .terminal(WorkflowStatus.TERMINAL_PHASES.contains(status.phase())).createdAt(status.createdAt())
+                .epicId(MailboxDelivery.originEpicId(status)).snapshotSha(snapshot).lessonId(lessonOf(scope))
+                .build();
     }
 
     /**

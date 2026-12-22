@@ -19,6 +19,8 @@
 |PM_WORKFLOW-101 |Composition '%s' of plan '%s' refused with '%s', the version in force is kept
 |PM_WORKFLOW-102 |The grading harness could not be closed, the run's outcome stands: %s
 |PM_WORKFLOW-103 |Machine unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'
+|PM_WORKFLOW-104 |The plan '%s' is created without its claim of the lesson '%s': %s
+|PM_WORKFLOW-105 |The lesson claim of plan '%s' on lesson '%s' is not reconciled: %s
 |===
 
 === ERROR Level (200-299)
