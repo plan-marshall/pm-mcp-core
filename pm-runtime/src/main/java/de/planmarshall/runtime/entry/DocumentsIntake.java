@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -56,7 +57,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * <p>
  * A move deletes nothing before the transaction committed: the deletion of the originals is an action after the
  * commit, so a stop before it leaves the documents stored and their originals in place, a copy. A file git does not
- * track is deleted where it was. A file git tracks, as {@link TrackedPathPort} answers, is never deleted here: it is
+ * track is deleted where it was, and only while it still holds the content that was stored: a file that changed between
+ * the read and the commit, or became a link, is kept and logged ({@code PM_RUNTIME-170}), because the entry holds the
+ * earlier content and the newer one exists nowhere else. A file git tracks, as {@link TrackedPathPort} answers, is never deleted here: it is
  * named in the {@link RemovalRequest} the outcome carries, which the assembly hands to the short landing
  * {@code git.land-removal}; that landing's prepare deletes it, under every landing in force.
  * <p>
@@ -70,6 +73,7 @@ public final class DocumentsIntake {
     private static final CuiLogger LOGGER = new CuiLogger(DocumentsIntake.class);
 
     private static final String DIRECTORY = "documents/";
+    private static final String CHANGED = "it changed after it was read, the entry holds the earlier content";
     private static final Pattern NUMBERED = Pattern.compile("documents/(\\d{1,9})/.*");
 
     private final PendingEntryStore entries;
@@ -258,8 +262,13 @@ public final class DocumentsIntake {
                     Objects.requireNonNull(read.get(index).content(), "content"));
         }
         if (!originals.untracked().isEmpty()) {
+            var stored = new LinkedHashMap<Path, String>();
+            for (var index = 0; index < read.size(); index++) {
+                stored.putIfAbsent(read.get(index).document().file(), files.get(index).sha256());
+            }
             var untracked = originals.untracked();
-            transaction.afterCommit(() -> untracked.forEach(DocumentsIntake::deleteOriginal));
+            transaction.afterCommit(() -> untracked.forEach(
+                    file -> deleteOriginal(file, Objects.requireNonNull(stored.get(file), "sha256"))));
         }
         return new Stored(source, updated, originals.removal());
     }
@@ -291,8 +300,27 @@ public final class DocumentsIntake {
         return new Originals(new RemovalRequest(List.copyOf(removal)), List.copyOf(untracked));
     }
 
-    private static void deleteOriginal(Path file) {
+    /**
+     * Deletes the original of a moved document, where it still is the file that was stored: a file that changed after
+     * it was read, became a link or cannot be read is kept, because the entry holds another content than it.
+     */
+    private static void deleteOriginal(Path file, String sha256) {
         try {
+            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                return;
+            }
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
+                return;
+            }
+            byte[] content;
+            try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+                content = in.readNBytes((int) DocumentsCheck.MAX_DOCUMENT_BYTES + 1);
+            }
+            if (!sha256.equals(StoreDigest.of(content).sha256())) {
+                LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
+                return;
+            }
             Files.deleteIfExists(file);
         } catch (IOException e) {
             LOGGER.warn(e, RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, e.getMessage());

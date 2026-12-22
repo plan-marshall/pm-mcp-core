@@ -815,6 +815,74 @@ class DocumentsIntakeTest {
         }
 
         @Test
+        @DisplayName("an original changed between the store and the commit is kept with its new content and logged"
+                + " MOVED_DOCUMENT_NOT_DELETED; the entry holds the earlier content")
+        void keepsAnOriginalChangedBeforeTheCommit() throws Exception {
+            var file = write(home.resolve(name("a")));
+            var content = Files.readAllBytes(file);
+            var changed = (new String(content, UTF_8) + Generators.letterStrings(1, 40).next()).getBytes(UTF_8);
+            var admitted = checked(false, file);
+            replay(tracked);
+
+            Outcome outcome;
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(workspace.lockKey());
+                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
+                        now);
+                Files.write(file, changed);
+                transaction.commit();
+            }
+
+            var stored = assertInstanceOf(Stored.class, outcome, "the move should be stored");
+            assertAll(
+                    () -> assertArrayEquals(changed, Files.readAllBytes(file),
+                            "the changed original is kept as it is now"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(store.sourcesDirectory(entryId)
+                                    .resolve(stored.source().files().getFirst().path())),
+                            "the entry holds the content that was read"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
+            verify(tracked);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("an original replaced by a link between the store and the commit is kept, the link and its"
+                + " target, and logged MOVED_DOCUMENT_NOT_DELETED")
+        void keepsAnOriginalReplacedByALinkBeforeTheCommit() throws Exception {
+            var file = write(home.resolve(name("a")));
+            var content = Files.readAllBytes(file);
+            var admitted = checked(false, file);
+            replay(tracked);
+
+            Path target;
+            Outcome outcome;
+            try (var lock = lockManager.openTransaction()) {
+                lock.acquire(workspace.lockKey());
+                var transaction = ScopeTransaction.open(lock, workspace, auditSink, clock);
+                outcome = intake.store(transaction, entryId, admitted, DocumentsMode.MOVE, Origin.TERMINAL_CLIENT,
+                        now);
+                // The target holds the stored content: a link is kept whatever it leads to
+                target = Files.write(home.resolve(name("t")), content);
+                Files.delete(file);
+                Files.createSymbolicLink(file, target);
+                transaction.commit();
+            }
+
+            var kept = target;
+            assertInstanceOf(Stored.class, outcome, "the move should be stored");
+            assertAll(
+                    () -> assertTrue(Files.isSymbolicLink(file), "the link in the original's place is kept"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(kept), "the target of the link is kept"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, file.toString());
+            verify(tracked);
+        }
+
+        @Test
         @DisplayName("matched control: a move whose originals are deleted logs no warning")
         void aCleanMoveLogsNothing() throws Exception {
             var file = write(home.resolve(name("a")));

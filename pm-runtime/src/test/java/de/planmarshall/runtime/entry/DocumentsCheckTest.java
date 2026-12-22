@@ -208,6 +208,33 @@ class DocumentsCheckTest {
             assertEquals(DocumentsCheck.MAX_DOCUMENTS, admitted(directory).documents().size(),
                     "a pick of the count bound is admitted");
         }
+
+        @Test
+        @DisplayName("a directory whose tree has one entry more than the bound of the visits, all empty directories")
+        void oneEntryOverTheBoundOfTheVisits() throws Exception {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            // The chosen directory is the first entry of its tree, so as many below it are one over the bound
+            for (var index = 0; index < DocumentsCheck.MAX_VISITED_ENTRIES; index++) {
+                Files.createDirectory(directory.resolve("e%04d".formatted(index)));
+            }
+
+            assertEquals(List.of(new Refusal(directory.toString(), "too_large")), refusals(directory),
+                    "a tree over the visit bound is refused");
+        }
+
+        @Test
+        @DisplayName("matched control: a tree of exactly the bound of the visits, one file among them, is admitted")
+        void exactlyTheBoundOfTheVisits() throws Exception {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            // The chosen directory and the one file are two of the entries
+            for (var index = 0; index < DocumentsCheck.MAX_VISITED_ENTRIES - 2; index++) {
+                Files.createDirectory(directory.resolve("e%04d".formatted(index)));
+            }
+            var file = write(directory.resolve(name("z")));
+
+            assertEquals(List.of(file), admitted(directory).documents().stream().map(Document::file).toList(),
+                    "a tree of the visit bound is admitted");
+        }
     }
 
     @Nested
@@ -354,6 +381,33 @@ class DocumentsCheckTest {
                             "the link's original is its target in the checkout"),
                     () -> assertEquals(Files.size(target), admitted.documents().getLast().size(),
                             "the link is checked where it leads"));
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("the home directory chosen, its files in the checkout below it and a link of home to one of them:"
+                + " root home, the link stored under its own name, no stored path leaves the root")
+        void homeChosenWithALinkIntoTheCheckout() throws Exception {
+            var below = Files.createDirectory(home.resolve(name("p")));
+            var nested = name("a");
+            var file = write(below.resolve(nested).resolve(name("d")));
+            var link = Files.createSymbolicLink(home.resolve(name("l")), file);
+            var filePath = below.getFileName() + "/" + nested + "/" + file.getFileName();
+            var linkName = link.getFileName().toString();
+
+            var checked = DocumentsCheck.check(new Roots(below, home), new Pick(List.of(home), false));
+
+            var admitted = assertInstanceOf(Admitted.class, checked, "the pick of home should be admitted");
+            assertAll(
+                    () -> assertEquals(Root.HOME, admitted.root(), "a link named outside the checkout is of home"),
+                    () -> assertEquals(List.of(linkName, filePath),
+                            admitted.documents().stream().map(Document::storedPath).toList(),
+                            "both documents are stored below home"),
+                    () -> assertFalse(admitted.documents().stream().anyMatch(
+                            document -> document.storedPath().contains("..")),
+                            "no stored path leaves its root"),
+                    () -> assertEquals(List.of(file, file), admitted.documents().stream().map(Document::file).toList(),
+                            "the link is read at its target in the checkout"));
         }
 
         @Test

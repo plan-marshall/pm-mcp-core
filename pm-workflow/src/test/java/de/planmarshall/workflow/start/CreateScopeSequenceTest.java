@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -125,6 +126,7 @@ class CreateScopeSequenceTest {
 
             assertAll(
                     () -> assertNull(created.lessonRefusal(), "A claimed lesson should leave no refusal"),
+                    () -> assertFalse(created.entryKept(), "An unchanged entry should not be kept"),
                     () -> assertEquals(2, created.moved().sources(), "Both sources should be carried"),
                     () -> assertEquals(2, created.moved().sourceFiles(), "Both source files should be carried"));
         }
@@ -419,6 +421,78 @@ class CreateScopeSequenceTest {
                             "The capture ref should not be written again"),
                     () -> assertEquals(Optional.of(new LessonFrontMatter.Claim(start.planId, start.createdAt)),
                             fixture.claimOf(start.lessonId), "The lesson should stay claimed by the plan"));
+        }
+    }
+
+    @Nested
+    @DisplayName("an entry written again after its stores moved into the plan")
+    class EntryChangedAfterTheMove {
+
+        @Test
+        @DisplayName("is kept whole with what it gained, logged ENTRY_CHANGED_KEPT and answered as kept;"
+                + " plan.started is still reported")
+        void keptAndLogged() throws Exception {
+            var start = new FullStart(fixture);
+            var gained = fixture.createLesson();
+            ReportSink sink = createMock(ReportSink.class);
+            // plan_id and epic_id are the argument names of the report's subject and body.
+            expect(sink.report(eq(ReportKind.PLAN_STARTED), eq(ReportFrom.plan(fixture.projectId, start.planId)),
+                    eq(Map.of("plan_id", start.planId)), eq(Map.of("epic_id", start.epicId)), anyObject()))
+                    .andReturn(null).once();
+            replay(sink);
+            var entry = fixture.entryDirectory(start.entryId);
+            var afterTheWrite = new HashMap<String, String>();
+            // Step 0 is the new scope: the workspace lock is free from there until the entry's deletion.
+            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
+                    references, sink), step -> {
+                        if (step == 0) {
+                            fixture.addLessonSource(start.entryId, gained);
+                            afterTheWrite.putAll(snapshotOf(entry));
+                        }
+                    });
+
+            var outcome = sequence.run(start.request);
+
+            verify(sink);
+            var created = assertInstanceOf(Created.class, outcome, "The plan should still be created");
+            assertAll(
+                    () -> assertTrue(created.entryKept(), "The outcome should name the kept entry"),
+                    () -> assertEquals(2, created.moved().sources(), "The plan holds the entry as it was moved"),
+                    () -> assertTrue(fixture.entries.read(start.entryId).isPresent(),
+                            "The entry's record should still be there"),
+                    () -> assertFalse(afterTheWrite.isEmpty(), "The entry should hold its stores after the write"),
+                    () -> assertEquals(afterTheWrite, CreateScopeFixture.snapshot(entry),
+                            "The entry should be kept whole with its gain"),
+                    () -> assertEquals(3, fixture.entries.readSources(start.entryId).orElseThrow().sources().size(),
+                            "The gained source should stay in the entry"),
+                    () -> assertTrue(Files.isRegularFile(fixture.planDirectory(start.planId)
+                            .resolve("mcp/status.json")), "The plan should be live"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    WorkflowLogMessages.WARN.ENTRY_CHANGED_KEPT.resolveIdentifierString());
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, start.entryId.value());
+        }
+
+        @Test
+        @DisplayName("matched control: an entry nothing wrote again is deleted and logs no kept entry")
+        void unchangedLogsNothing() throws Exception {
+            var start = new FullStart(fixture);
+
+            var outcome = sequence(new HashMap<>()).run(start.request);
+
+            assertFalse(assertInstanceOf(Created.class, outcome, "The plan should be created").entryKept(),
+                    "An unchanged entry should not be kept");
+            assertFalse(Files.exists(fixture.entryDirectory(start.entryId)),
+                    "The unchanged entry should be deleted");
+            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
+                    WorkflowLogMessages.WARN.ENTRY_CHANGED_KEPT.resolveIdentifierString());
+        }
+
+        private static Map<String, String> snapshotOf(Path entry) {
+            try {
+                return CreateScopeFixture.snapshot(entry);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
     }
 

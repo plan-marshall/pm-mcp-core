@@ -34,7 +34,10 @@ answers whether a manifest holds such a source, the fact the added-line scan of 
 
 == Consequences
 
-Every `switch` over `Trust` has a third case. A manifest written before this value reads unchanged. The count of a plan
+Every `switch` over `Trust` has a third case. A manifest written before this value reads unchanged. The reverse does
+not hold: a reader built before this value refuses a manifest that names `third_party`, the whole manifest, and fails
+closed. That is accepted, the product is before 1.0 and keeps no compatibility with an earlier build of itself (R13),
+and no rollback of such a manifest is provided; the reader and the writer deploy together. The count of a plan
 as one that read untrusted text is decided from the manifest; feeding it into the plan's sanity checks is the assembly's
 wiring.
 

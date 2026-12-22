@@ -328,6 +328,20 @@ class EpicSourcesTest {
 
             assertTrue(refusal.getMessage().contains("symbolic link"), "the refusal should name the link");
         }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a source directory that is a link to an empty directory refuses the read, with no manifest there")
+        void refusesALinkToAnEmptyDirectory() throws Exception {
+            var empty = Files.createDirectory(temp.resolve("empty-" + CoreGenerators.lowerCaseWords(3, 12).next()));
+            Files.createDirectories(ledgerDirectory);
+            Files.createSymbolicLink(ledgerDirectory.resolve("sources"), empty);
+
+            var refusal = assertThrows(StoreRefusal.class, sources::read,
+                    "a link to an empty directory should refuse");
+
+            assertTrue(refusal.getMessage().contains("symbolic link"), "the refusal should name the link");
+        }
     }
 
     @Nested
@@ -404,6 +418,32 @@ class EpicSourcesTest {
                     () -> assertEquals(2, repeated, "the repetition should count the manifest's files"),
                     () -> assertEquals(Optional.of(manifest), sources.read(),
                             "the repeated ledger should read as the manifest"));
+        }
+
+        @Test
+        @DisplayName("files in nested directories (documents/1/a/b.txt) are copied, and a repeated copy keeps them")
+        void copiesNestedDirectoriesRepeatably() throws Exception {
+            // Fixture paths: two files at different depths below documents/1, beside the two of the fixture
+            var deep = "documents/1/a/b.txt";
+            var shallow = "documents/1/c.txt";
+            Files.createDirectories(entrySources.resolve(deep).getParent());
+            Files.write(entrySources.resolve(deep), first);
+            Files.write(entrySources.resolve(shallow), second);
+            var manifest = new SourceManifest(1, List.of(source(Kind.DOCUMENTS, List.of(stored(deep, first),
+                    stored(shallow, second), stored(SECOND_PATH, second), stored(FIRST_PATH, first)))));
+
+            var copied = sources.copy(entrySources, manifest);
+            var repeated = new EpicSources(ledgerDirectory).copy(entrySources, manifest);
+
+            assertAll(
+                    () -> assertEquals(4, copied, "the copy should count the manifest's files"),
+                    () -> assertEquals(4, repeated, "the repetition should count the same files"),
+                    () -> assertArrayEquals(first, Files.readAllBytes(ledgerDirectory.resolve("sources")
+                            .resolve(deep)), "the deepest file should be in the ledger"),
+                    () -> assertArrayEquals(second, sources.content(stored(shallow, second)),
+                            "the file above it should be in the ledger"),
+                    () -> assertEquals(Optional.of(manifest), sources.read(),
+                            "the nested ledger should read as the manifest"));
         }
     }
 }

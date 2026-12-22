@@ -62,13 +62,22 @@ plan and, for a plan of an epic, the epic. Each optional write is a step only wh
 The entry is deleted last. `move` stages the entry's deletions in a workspace transaction; the sequence leaves that
 transaction uncommitted and stages the same deletions again in the last step (`PendingEntryStore.remove`).
 
+The workspace lock is not held between the first step and the last. The first step records the SHA-256 of the entry's
+four stores (record, manifest, question store, decision store) under the lock; the last step reads them again and
+deletes the entry only while they are the same. An entry that was written in between, a source added to it for
+example, is kept whole: `PM_WORKFLOW-106` is logged, `Created.entryKept` is `true`, and the plan holds the entry as it
+was moved. The manifest names every source file with its digest, so a change of the sources changes the state; the
+transcript below `chat/` is no store and is not compared.
+
 == The Recovery
 
 The three reconcilers are `CrossScopeReconciler`s; the runtime's startup runs them after the journal roll-forward
 (`CrossScopeReconciliationStep` of `pm-runtime`, wired by the assembly). Each reads the live plans of the project, a
 plan being live when its `mcp/status.json` exists, each under its plan lock, and applies a write only where the derived
 store does not show it. A reconciler reads only the stores its own predicate needs (`references.json` for the capture
-ref, the source manifest for the lesson), so a store one of them refuses stops that one alone; the capture ref is
+ref, the source manifest for the lesson), so it is not stopped by a store it does not read. The recovery itself is
+fail-fast: a reconciler that meets a refused or unreadable store of its own fails, and the runner
+(`CrossScopeReconciliationStep`, as `OrderedWrite.reconcile`) runs none after it. The capture ref is
 written under the plan lock its status and SHA were read under:
 
 [cols="1,2,2"]
@@ -107,7 +116,8 @@ written under the plan lock its status and SHA were read under:
 
 |the new scope
 |The plan is live, the entry whole. The reconcilers complete the ref, the row and the claim. The entry stays: a
-repeated creation is refused by the create targets of the new scope.
+repeated creation is refused by the create targets of the new scope. A writer that changes the entry in this window
+makes the last step keep it.
 
 |the capture ref, the epic row, the lesson claim
 |As above, the reconcilers completing what is missing.

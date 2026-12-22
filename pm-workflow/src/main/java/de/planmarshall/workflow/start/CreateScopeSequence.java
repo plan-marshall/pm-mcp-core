@@ -12,13 +12,16 @@ package de.planmarshall.workflow.start;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 
@@ -49,6 +52,7 @@ import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.primitive.StartGate;
 import de.planmarshall.workflow.primitive.StartSources;
@@ -77,7 +81,9 @@ import de.planmarshall.workflow.primitive.StartSources;
  * The entry is deleted last, so the workspace's deletions {@link PendingEntryCreation#move} stages are not committed
  * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step stages
  * the same deletions again ({@link PendingEntryStore#remove}) and commits them. A stop after the new scope therefore
- * leaves the entry whole. The three reconcilers of this package complete the capture ref, the epic row and the lesson
+ * leaves the entry whole. The workspace lock is not held between the two steps: the last step deletes the entry only
+ * while its four stores are the ones the first step read, and keeps an entry that was written in between, whole and
+ * logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The three reconcilers of this package complete the capture ref, the epic row and the lesson
  * claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
  * create targets of the new scope, and its recovery is owed to the assembly (ADR core-store/086).
  * <p>
@@ -189,10 +195,12 @@ public final class CreateScopeSequence {
      * @param moved         what the entry's move carried into the new scope
      * @param lessonRefusal the refusal of the lesson claim, recorded and not overridden; {@code null} when the lesson
      *                      was claimed or the start names no lesson
+     * @param entryKept     whether the entry was written again after its stores moved into the plan and is therefore
+     *                      kept and not deleted; the plan holds the entry as it was moved
      * @since 0.1
      */
     public record Created(PendingEntryCreation.Moved moved,
-    LessonResolution.@Nullable Unavailable lessonRefusal) implements Outcome {
+    LessonResolution.@Nullable Unavailable lessonRefusal, boolean entryKept) implements Outcome {
 
         /** @throws NullPointerException if the move is {@code null} */
         public Created {
@@ -255,11 +263,13 @@ public final class CreateScopeSequence {
         }
         var moved = new AtomicReference<PendingEntryCreation.Moved>();
         var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
+        var taken = new AtomicReference<List<String>>();
+        var entryKept = new AtomicBoolean();
         var workspace = JournalScope.workspace(stores.base(), stores.projectId());
         var plan = JournalScope.plan(stores.base(), stores.projectId(), request.planId());
         var steps = new ArrayList<WriteStep>();
         steps.add(new WriteStep(workspace.lockKey(),
-                transaction -> moved.set(createScope(transaction, workspace, plan, request))));
+                transaction -> moved.set(createScope(transaction, workspace, plan, request, taken))));
         var captured = request.capturedChanges();
         if (captured != null) {
             steps.add(new WriteStep(plan.lockKey(), _ -> writeCaptureRef(request.planId(), captured.snapshotSha())));
@@ -275,11 +285,13 @@ public final class CreateScopeSequence {
                     transaction -> lessonRefusal.set(claim(transaction, lessons, lessonId, request).orElse(null))));
         }
         steps.add(new WriteStep(workspace.lockKey(),
-                transaction -> deleteEntry(transaction, workspace, request.entryId())));
+                transaction -> entryKept.set(!deleteEntry(transaction, workspace, request, taken.get()))));
         new OrderedWrite(steps, hook).run(stores.lockManager());
-        new PendingEntryCreation(workspace).finish(request.entryId());
+        if (!entryKept.get()) {
+            new PendingEntryCreation(workspace).finish(request.entryId());
+        }
         report(request);
-        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get());
+        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get(), entryKept.get());
     }
 
     /**
@@ -288,7 +300,7 @@ public final class CreateScopeSequence {
      * deletions in is not committed, because the entry is deleted last.
      */
     private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
-            JournalScope plan, Request request) {
+            JournalScope plan, Request request, AtomicReference<List<String>> taken) {
         transaction.acquire(plan.lockKey());
         var integrity = new PendingEntryStore(workspace).verify(transaction, request.entryId(), stores.auditSink());
         if (integrity instanceof PendingEntryStore.Integrity.Absent) {
@@ -297,6 +309,7 @@ public final class CreateScopeSequence {
         if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
             throw new IllegalStateException("The pending entry %s does not verify".formatted(request.entryId()));
         }
+        taken.set(entryState(workspace, request.entryId()));
         try {
             Files.createDirectories(plan.journalFile().getParent());
         } catch (IOException e) {
@@ -351,11 +364,45 @@ public final class CreateScopeSequence {
         return Optional.empty();
     }
 
-    private void deleteEntry(LockTransaction transaction, JournalScope workspace, EntryId entryId) {
+    /**
+     * The last write. The workspace lock was released after the new scope, so a writer of the entry may have come in
+     * between: the entry is deleted only while its four stores are the ones the plan took. A changed entry is kept
+     * whole and logged, never deleted with what it gained.
+     *
+     * @return whether the entry is deleted, or was gone already
+     */
+    private boolean deleteEntry(LockTransaction transaction, JournalScope workspace, Request request,
+            List<String> taken) {
+        if (!taken.equals(entryState(workspace, request.entryId()))) {
+            LOGGER.warn(WorkflowLogMessages.WARN.ENTRY_CHANGED_KEPT, request.entryId(), request.planId());
+            return false;
+        }
         var write = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
-        if (new PendingEntryStore(workspace).remove(write, entryId)) {
+        if (new PendingEntryStore(workspace).remove(write, request.entryId())) {
             write.commit();
         }
+        return true;
+    }
+
+    /**
+     * The state of an entry's four stores, read under the workspace lock: the SHA-256 of each, an empty text for a
+     * store that does not exist. The manifest is one of them and names every source file with its digest, so a source
+     * added to the entry changes the state.
+     */
+    private static List<String> entryState(JournalScope workspace, EntryId entryId) {
+        var state = new ArrayList<String>();
+        for (var path : PendingEntryStore.storePaths(entryId)) {
+            var file = workspace.resolve(path);
+            try {
+                state.add(Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+                        ? StoreDigest.of(Files.readAllBytes(file)).sha256()
+                        : "");
+            } catch (IOException e) {
+                throw new UncheckedIOException("The store '%s' of the pending entry %s cannot be read".formatted(path,
+                        entryId), e);
+            }
+        }
+        return List.copyOf(state);
     }
 
     private void report(Request request) {

@@ -154,6 +154,18 @@ public final class WorkflowLogMessages {
                 .identifier(105)
                 .template("The lesson claim of plan '%s' on lesson '%s' is not reconciled: %s")
                 .build();
+
+        /**
+         * Logged by the creation of a plan when the pending entry it was created from was written again between the
+         * move of its stores into the plan and its deletion; names the entry and the plan. The entry is kept whole,
+         * so what was written there is not lost; the plan holds the entry as it was moved. The component is
+         * {@code CreateScopeSequence}.
+         */
+        public static final LogRecord ENTRY_CHANGED_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(106)
+                .template("The pending entry %s changed after plan '%s' took it and is kept, not deleted")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -21,6 +21,7 @@
 |PM_WORKFLOW-103 |Machine unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'
 |PM_WORKFLOW-104 |The plan '%s' is created without its claim of the lesson '%s': %s
 |PM_WORKFLOW-105 |The lesson claim of plan '%s' on lesson '%s' is not reconciled: %s
+|PM_WORKFLOW-106 |The pending entry %s changed after plan '%s' took it and is kept, not deleted
 |===
 
 === ERROR Level (200-299)

@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
  * followed and checked where it leads, and a link inside a chosen directory is followed only while it stays inside that
  * directory. A pick lies in the checkout when every document of it does, and in the home directory otherwise; a
  * document in neither is refused. The stored path of a document is its path below that root, so a directory keeps its
- * tree and two documents of one pick never share a stored path. A refused pick names every refused path with its
+ * tree and two documents of one pick never share a stored path; a link of a chosen directory is stored under its own
+ * name, so a pick lies in the checkout only when those names do as well. A refused pick names every refused path with its
  * cause, and the caller stores nothing of it. The check reads no content: {@link DocumentsIntake} reads each file once,
  * when it stores it, and checks the bound of the size again on what it read.
  *
@@ -45,6 +46,13 @@ public class DocumentsCheck {
 
     /** The most documents one pick stores, a compiled bound. */
     public static final int MAX_DOCUMENTS = 256;
+
+    /**
+     * The most entries of a chosen directory's tree the check visits, a compiled bound: directories, links and files
+     * together. A tree over it is refused as {@code too_large}, so a tree of empty directories or of links that leave
+     * it costs no more to refuse than this.
+     */
+    public static final int MAX_VISITED_ENTRIES = 16 * MAX_DOCUMENTS;
 
     /** The largest document a pick stores, in bytes, a compiled bound: 16 MiB. */
     public static final long MAX_DOCUMENT_BYTES = 16L * 1024 * 1024;
@@ -227,7 +235,10 @@ public class DocumentsCheck {
             refusals.add(new Refusal(pick.paths().getFirst().toString(), TOO_LARGE));
         }
         var documents = new ArrayList<Document>();
-        var inCheckout = candidates.stream().allMatch(candidate -> candidate.real().startsWith(checkout));
+        // The root holds the files and the names they are stored under: a link of the chosen directory keeps its own
+        // name, which lies outside the checkout where the directory does
+        var inCheckout = candidates.stream().allMatch(
+                candidate -> candidate.real().startsWith(checkout) && candidate.stored().startsWith(checkout));
         var root = inCheckout ? checkout : home;
         for (var candidate : candidates) {
             examine(candidate, root, checkout, documents, refusals);
@@ -277,11 +288,17 @@ public class DocumentsCheck {
      */
     private static void gatherDirectory(Path directory, List<Candidate> candidates, List<Refusal> refusals) {
         var before = candidates.size();
+        var visited = 0;
         try (var walk = Files.walk(directory)) {
             var entries = walk.iterator();
-            // The walk ends one file over the bound: a tree of any size costs no more than the bound to refuse
+            // The walk ends one file over the bound of the documents and one entry over the bound of the visits: a
+            // tree of any size, of empty directories or of links that leave it as well, costs no more to refuse
             while (entries.hasNext() && candidates.size() - before <= MAX_DOCUMENTS) {
                 var entry = entries.next();
+                if (++visited > MAX_VISITED_ENTRIES) {
+                    refusals.add(new Refusal(directory.toString(), TOO_LARGE));
+                    return;
+                }
                 if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                     continue;
                 }
@@ -309,7 +326,7 @@ public class DocumentsCheck {
     private static void examine(Candidate candidate, Path root, Path checkout, List<Document> documents,
             List<Refusal> refusals) {
         var file = candidate.real();
-        if (!file.startsWith(root)) {
+        if (!file.startsWith(root) || !candidate.stored().startsWith(root)) {
             // A pick of both roots where the checkout lies outside the home directory: one root holds it not
             refusals.add(new Refusal(candidate.named(), OUTSIDE_ALLOWED));
             return;

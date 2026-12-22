@@ -22,9 +22,11 @@ import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import de.planmarshall.core.store.SourceManifest.Source;
 import de.planmarshall.core.store.SourceManifest.SourceFile;
@@ -77,11 +79,12 @@ public final class EpicSources {
      */
     public Optional<SourceManifest> read() {
         var directory = directory();
+        // Before the manifest is looked for: a link is refused whatever its target holds
+        requireNoLink(directory);
         var file = directory.resolve(SourceManifestCodec.FILE_NAME);
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        requireNoLink(directory);
         var manifest = SourceManifestCodec.read(file, readRegular(file));
         PendingEntryCreation.requireOnlyManifestFiles(directory, manifest);
         for (var source : manifest.sources()) {
@@ -195,7 +198,8 @@ public final class EpicSources {
 
     /**
      * Copies an entry's source directory into the ledger: every file verified against the manifest before it is
-     * written, the manifest last. The caller holds the epic lock.
+     * written, the manifest last, and every directory a file was written into forced to the disk before the copy
+     * returns, so the caller removes the entry only after the copy is durable. The caller holds the epic lock.
      * <p>
      * A file that is in the ledger already with the content the manifest names is kept, so a copy a crash cut off is
      * completed by its repetition; a file that is there with another content, a file of the ledger's source directory
@@ -225,8 +229,12 @@ public final class EpicSources {
                 verified.put(stored.path(), PendingEntryCreation.verified(sourceDirectory, stored));
             }
         }
-        verified.forEach((path, content) -> place(directory, path, content));
-        place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest));
+        // The ledger directory first: it holds the entry of the source directory and of the staged name
+        var written = new LinkedHashSet<Path>();
+        written.add(ledgerDirectory);
+        verified.forEach((path, content) -> place(directory, path, content, written));
+        place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest), written);
+        force(written);
         return verified.size();
     }
 
@@ -235,11 +243,16 @@ public final class EpicSources {
      * source directory, in the ledger directory, and renamed into place: the staged name lies outside the source
      * directory, so no stored path can equal it, and a file of the copy is there whole or not at all.
      */
-    private void place(Path directory, String relativePath, byte[] content) {
+    private void place(Path directory, String relativePath, byte[] content, Set<Path> written) {
         var file = directory.resolve(relativePath).normalize();
         if (!file.startsWith(directory)) {
             throw StoreRefusal.unreadable(file, SourceManifest.FORMAT_VERSION,
                     "the source path '%s' leaves the source directory of the ledger".formatted(relativePath), null);
+        }
+        // The directory of the file and every directory above it up to the source directory: a file an earlier,
+        // cut-off copy placed is kept below, and its directory may never have been forced
+        for (var parent = file.getParent(); parent.startsWith(directory); parent = parent.getParent()) {
+            written.add(parent);
         }
         try {
             if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -273,6 +286,17 @@ public final class EpicSources {
         } catch (IOException e) {
             throw new UncheckedIOException("The source '%s' cannot be written into the epic ledger".formatted(
                     relativePath), e);
+        }
+    }
+
+    /** Forces the directories the copy wrote into, so their new entries outlast a stop of the host. */
+    private static void force(Set<Path> directories) {
+        for (var directory : directories) {
+            try {
+                SyncedFiles.forceDirectory(directory);
+            } catch (IOException e) {
+                throw new UncheckedIOException("The directory of the epic ledger cannot be forced: " + directory, e);
+            }
         }
     }
 
