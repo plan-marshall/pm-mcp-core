@@ -771,8 +771,9 @@ _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06
 `ChangeLedgerRowStep` is the `CHANGE_LEDGER_ROW` settlement step. It is registered through the replacement seam of
 `JobSettlement.of(store, lockManager, replacements)` by the assembly, which supplies its `GateInputs` adapter over the
 job's parsed build, footprint modules, ignored side-state paths, coverage records, changed lines and baseline proof.
-The step has no production caller in this repository: the `GateInputs` adapter (parsed build, footprint, coverage
-records and their mtime, changed lines, the ignored-path listing, base diagnostics, `baseCommit`), the registration of
+The step has no production caller in this repository: the `GateInputs` adapter (parsed build, footprint, the discovered
+modules, coverage records and their mtime, changed lines, the ignored-path listing, base diagnostics, `baseCommit` and
+the fact `coverageOnlyFailure`), the registration of
 the step, the failure-gathering wiring, the `changed_lines` capture at job start and the port implementations are owed
 outside and carried as rows of `doc/plans/owed-outside.adoc`; the git worktree and status ports belong to the provider
 plan PLAN-PV-01, the CI base-result read to PLAN-PV-04, and the assembly wiring to `plan-marshall-mcp`.
@@ -795,13 +796,18 @@ discovered module is dropped while an undiscovered non-root directory's `build/`
 is its directory, its coordinate is the label source. It persists the gate facts through
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
-twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic or a measured
-coverage-debt-only failure writes its `baseline_red` row for the same `worktree_sha` and completes done with
+twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic, or coverage debt
+alone beside the supplied fact that coverage is the gate's only failure, writes its `baseline_red` row for the same `worktree_sha` and completes done with
 `assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
 failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the
-red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A debt-only red with base
-evidence records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
-reports no debt and writes no `baseline_red` row (ADR `core-build/024`). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+red a failed `build` row and reports that no error-severity baseline diagnostic explains it. That coverage is the
+gate's only failure is a fact the step does not derive: `GateInput.coverageOnlyFailure` carries it from the adapter,
+because only the adapter knows which failure of the gate is the coverage one, and parsed diagnostics or measured test
+counts say that the build ran, not why it failed. Where the fact is false (a builder that does not set it leaves it
+`false`), a red whose verdict holds coverage debt alone records a failed `build` row and the report says that coverage
+is not shown to be the gate's only failure. A debt-only red with base
+evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
+reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
 same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs

@@ -119,7 +119,7 @@ class BaselineRedRowTest {
                 .planDiagnostics(List.of(failed)).baseDiagnostics(List.of(failed)).coverageFailures(List.of()).build());
         var row = BaselineRedRow.fromVerdict(
                 spec("verify", worktreeSha, List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                verdict, true).orElseThrow();
+                verdict, false).orElseThrow();
         var stored = append(base, row);
 
         var sameTree = evaluate(stored, worktreeSha);
@@ -182,7 +182,7 @@ class BaselineRedRowTest {
                         warningsOnly, true).isEmpty(), "warnings-only baseline proves no red"),
                 () -> assertTrue(BaselineRedRow.fromVerdict(
                         spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                        errorBaseline, true).isPresent(), "error-severity baseline proves the red"));
+                        errorBaseline, false).isPresent(), "error-severity baseline proves the red"));
     }
 
     @Test
@@ -205,17 +205,42 @@ class BaselineRedRowTest {
     }
 
     @Test
-    @DisplayName("a debt-only red is explained only when the gate failure is a measured fact")
-    void debtOnlyRedNeedsMeasuredGateFailure() {
+    @DisplayName("a debt-only red is explained only beside the supplied fact that coverage is the only failure")
+    void debtOnlyRedNeedsTheOnlyFailureFact() {
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of()).baseDiagnostics(List.of())
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
 
         assertAll("debt-only explanation",
                 () -> assertTrue(BaselineRedRow.explainsRed(verdict, true),
-                        "a measured coverage failure explains the red"),
+                        "debt beside the supplied fact explains the red"),
                 () -> assertFalse(BaselineRedRow.explainsRed(verdict, false),
-                        "a parsed-nothing absence explains nothing"));
+                        "debt without the supplied fact explains nothing"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isPresent(),
+                        "the supplied fact lets the debt row be written"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, false).isEmpty(),
+                        "no row rests on debt alone without the fact"));
+    }
+
+    @Test
+    @DisplayName("a red an error-severity baseline diagnostic explains needs no only-failure fact")
+    void errorBaselineNeedsNoOnlyFailureFact() {
+        var error = diagnostic("src/App.java", "cannot find symbol");
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(error)).baseDiagnostics(List.of(error))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant());
+
+        var row = BaselineRedRow.fromVerdict(spec, verdict, false);
+
+        assertAll("error baseline without the fact",
+                () -> assertTrue(BaselineRedRow.explainsRed(verdict, false),
+                        "the baseline error explains the red by itself"),
+                () -> assertTrue(row.isPresent(), "the proof-backed row is written without the fact"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, row.orElseThrow().baseline().proofSource(),
+                        "the proof-backed row keeps its proof source"));
     }
 
     @Test
@@ -276,7 +301,7 @@ class BaselineRedRowTest {
 
         var row = BaselineRedRow.fromVerdict(
                 spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
-                verdict, true);
+                verdict, false);
 
         assertTrue(row.isPresent(), "error prose is no test-count summary");
     }

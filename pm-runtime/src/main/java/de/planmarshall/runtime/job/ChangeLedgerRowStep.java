@@ -72,7 +72,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
  * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. Only a normally completed {@code FAILED} gate reaches the
+ * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt alone is baseline-only
+ * only when {@link GateInput#coverageOnlyFailure()} says that coverage is the gate's only failure; without that fact
+ * it records a failed {@code build} row and the report says so. Only a normally completed {@code FAILED} gate reaches the
  * baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED},
  * {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome
  * and no baseline attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build
@@ -120,8 +122,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param worktreeRoot             the root of the worktree the diagnostics were read in
      * @param baseWorktreeRoot         the root of the baseline worktree the base diagnostics were read in, or
      *                                 {@code null} when they share the plan worktree root (or are already relative)
-     * @param proofSource              the proof source of a proof-backed baseline-red row; a fail-closed debt-only
-     *                                 row carries {@code baseline_debt_only} instead
+     * @param proofSource              the proof source of a proof-backed baseline-red row; a debt-only row carries
+     *                                 {@code baseline_debt_only} instead
      * @param mergeBase                the 40-hex merge base
      * @param baseCommit               the 40-hex base commit whose result proved the failures
      * @param baseDiagnostics          the base run's diagnostics, or {@code null} when the base result could not be
@@ -137,6 +139,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param coverageReportModifiedAt the coverage report's modification instant, or {@code null} when no report was
      *                                 read
      * @param coverageFailures         the plan run's coverage threshold failures
+     * @param coverageOnlyFailure      whether the adapter established that the coverage threshold is the gate's only
+     *                                 failure; only the adapter knows which failure of the gate is the coverage one
+     *                                 ({@link BaselineVerdictEngine.BaselineInput}), so the step never derives it. A
+     *                                 builder that does not set it leaves it {@code false}, which fails closed: no
+     *                                 {@code baseline_red} row then rests on coverage debt alone
      * @param derived                  the build-row members of the run
      * @since 0.1
      */
@@ -160,6 +167,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     RoutePrecedence routePrecedence,
     @Nullable Instant coverageReportModifiedAt,
     List<CoverageFailure> coverageFailures,
+    boolean coverageOnlyFailure,
     BuildRowMembers.Derived derived) {
 
         /**
@@ -436,9 +444,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
         boolean unattributedTests = unattributedFailingTests(input, verdict);
-        boolean measuredRed = !input.parsedBuild().diagnostics().isEmpty()
-                || input.parsedBuild().testCounts() instanceof TestCounts.Measured;
-        boolean explainsRed = BaselineRedRow.explainsRed(verdict, measuredRed);
+        boolean explainsRed = BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure());
         if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
             var remainder = verdict.planCaused().stream()
                     .map(FailureFingerprint::of).sorted().toList();
@@ -454,6 +460,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered by "
                     + "baseline diagnostics; failed build row ",
                     " recorded without a baseline_red row; " + factsText);
+        }
+        if (!explainsRed && BaselineRedRow.explainsRed(verdict, true)) {
+            return stampFailedGateRow(input, "gate_facts persisted; coverage is not shown to be the gate's only "
+                    + "failure, so the baseline debt alone explains no red; failed build row ",
+                    " recorded without a baseline_red row; " + baselineDebtReport(verdict) + "; " + factsText);
         }
         if (!explainsRed) {
             return stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic explains the "
@@ -476,7 +487,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                         .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
                         .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
                         .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
-                        measuredRed);
+                        input.coverageOnlyFailure());
                 if (maybeRow.isPresent()) {
                     appendIn(transaction, maybeRow.get());
                 }

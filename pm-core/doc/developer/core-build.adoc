@@ -958,16 +958,23 @@ no `baseline_red` row is written (ADR `core-build/024`).
 plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof source and the digest of the accepted
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
 degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
-requires an error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt that is the gate's only
-failure when the gate failure is a measured fact (`gateFailureMeasured`: diagnostics present or measured test counts,
-never a parsed-nothing absence), and the step and
+requires an error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt beside the supplied
+fact that coverage is the gate's only failure (`coverageOnlyFailure`). The verdict cannot establish that fact: an error
+the parser did not file leaves its baseline and plan-caused lists as empty as a build whose only failure is the coverage
+threshold, and parsed diagnostics or measured test counts say that the build ran, not why it failed. Only the caller
+knows which failure of the gate is the coverage one, so `ChangeLedgerRowStep.GateInput` carries the fact from its
+adapter; where it is false no `baseline_red` row rests on debt alone, and the step records a failed `build` row and
+reports that coverage is not shown to be the gate's only failure. A red that an error-severity baseline diagnostic
+explains does not need the fact. The step and
 `BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
 `build` row and reports that no error-severity baseline diagnostic explains it. A coverage failure in a module whose main
-sources the plan did not change is baseline debt only with base evidence. A debt-only red with base evidence stamps its
+sources the plan did not change is baseline debt only with base evidence. A debt-only red with base evidence and the
+supplied only-failure fact stamps its
 `baseline_red` row naming the merge base and base commit and the `baseline_debt_only` proof source, because the
 unchanged-module attribution is the proof it rests on, never `ci_base_result` or `local_merge_base_build`. A proof-backed row certifies
 that every located baseline diagnostic in the row matches base evidence. A `baseline_debt_only` row certifies only that
-the gate's sole failure is coverage debt of modules the plan did not change, never a base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic
+the gate's sole failure, as the row's caller stated it, is coverage debt of modules the plan did not change, never a
+base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic
 path under a worktree
 root to its root-relative form in both `file` and the message before fingerprinting, and relativises every root occurrence
 with a path boundary in the message — a file-less diagnostic included — so the same failure from two worktrees has one

@@ -36,14 +36,16 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * accepted diagnostics.
  * <p>
  * A row is written only for a red whose every failure is baseline-only and which a baseline failure explains — an
- * error-severity, non-summary baseline diagnostic or an unchanged-module coverage debt that is the gate's only failure
- * when the gate failure is measured ({@link #explainsRed(BaselineVerdict, boolean)}): a mixed or plan-caused red
- * returns no row, and a warnings-only baseline or a parsed-nothing absence returns none. A fail-closed verdict reports
- * no debt and attributes every coverage failure to the plan, so it writes no {@code baseline_red} row. A debt-only red
- * with base evidence (a readable base with no baseline diagnostic) carries {@link ProofSource#BASELINE_DEBT_ONLY}
- * instead of a base proof, because the coverage comparison is the proof it rests on. The digest is the lower-case
- * SHA-256 of the sorted distinct fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest
- * state one value.
+ * error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt where the caller supplies the
+ * fact that coverage is the gate's only failure ({@link #explainsRed(BaselineVerdict, boolean)}): a mixed or
+ * plan-caused red returns no row, and a warnings-only baseline returns none. The verdict cannot establish that fact
+ * itself: an error the parser did not file leaves the baseline and plan-caused lists as empty as a build whose only
+ * failure is the coverage threshold, and only the caller knows which failure of the gate is the coverage one. Without
+ * the supplied fact no row rests on debt alone. A fail-closed verdict reports no debt and attributes every coverage
+ * failure to the plan, so it writes no {@code baseline_red} row. A debt-only red with base evidence (a readable base
+ * with no baseline diagnostic) carries {@link ProofSource#BASELINE_DEBT_ONLY} instead of a base proof, because the
+ * coverage comparison is the proof it rests on. The digest is the lower-case SHA-256 of the sorted distinct
+ * fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest state one value.
  *
  * @since 0.1
  */
@@ -150,22 +152,25 @@ public class BaselineRedRow {
 
     /**
      * Whether the verdict carries a failure that explains the red: at least one error-severity, non-summary baseline
-     * diagnostic, or an unchanged-module coverage debt that is the gate's only failure when the gate failure is
-     * measured. A warnings-only baseline diagnostic does not explain a red whose real error was not parsed, a
-     * parsed-nothing absence explains nothing, and neither does an empty baseline.
+     * diagnostic, or an unchanged-module coverage debt beside the supplied fact that coverage is the gate's only
+     * failure. A warnings-only baseline diagnostic does not explain a red whose real error was not parsed, and neither
+     * does an empty baseline. Debt alone explains nothing: parsed diagnostics or measured test counts say that the
+     * build ran, not why it failed, so the fact is the caller's to supply and its absence fails closed. A red that an
+     * error-severity baseline diagnostic explains does not need the fact.
      *
      * @param verdict             the baseline verdict of the red gate
-     * @param gateFailureMeasured whether the gate failure is a measured fact rather than a parsed-nothing absence
+     * @param coverageOnlyFailure whether the caller established that the coverage threshold is the gate's only
+     *                            failure; {@code false} when it did not or could not
      * @return whether a baseline failure explains the red
      */
-    public static boolean explainsRed(BaselineVerdict verdict, boolean gateFailureMeasured) {
+    public static boolean explainsRed(BaselineVerdict verdict, boolean coverageOnlyFailure) {
         Objects.requireNonNull(verdict, "verdict");
         if (verdict.baseline().stream()
                 .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
                         && !TestCountSummaries.isSummary(diagnostic))) {
             return true;
         }
-        return gateFailureMeasured
+        return coverageOnlyFailure
                 && verdict.baseline().isEmpty()
                 && verdict.planCaused().isEmpty()
                 && verdict.planCausedCoverageFailures().isEmpty()
@@ -176,21 +181,23 @@ public class BaselineRedRow {
      * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable (no explaining
      * failure, or no accepted diagnostic or debt). A debt-only red with base evidence carries
      * {@link ProofSource#BASELINE_DEBT_ONLY} as its proof source, because the coverage comparison is the proof it rests
-     * on rather than a base failure.
+     * on rather than a base failure; it is written only beside the supplied fact that coverage is the gate's only
+     * failure.
      *
      * @param spec                the row provenance: gate, tree, module scope, merge base, base commit, proof source
      *                            and recorded instant
      * @param verdict             the baseline verdict of the red gate
-     * @param gateFailureMeasured whether the gate failure is a measured fact rather than a parsed-nothing absence
+     * @param coverageOnlyFailure whether the caller established that the coverage threshold is the gate's only
+     *                            failure; {@code false} when it did not or could not
      * @return the row, or empty when no baseline-only red is proven
      */
     public static Optional<ChangeLedgerRecord> fromVerdict(RowSpec spec, BaselineVerdict verdict,
-            boolean gateFailureMeasured) {
+            boolean coverageOnlyFailure) {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(verdict, "verdict");
         if (!verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
-                || !explainsRed(verdict, gateFailureMeasured)) {
+                || !explainsRed(verdict, coverageOnlyFailure)) {
             return Optional.empty();
         }
         var debtOnly = verdict.baseline().isEmpty() && !verdict.baselineDebt().isEmpty();

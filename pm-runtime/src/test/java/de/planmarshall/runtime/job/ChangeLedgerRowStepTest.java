@@ -312,10 +312,10 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
-    @DisplayName("a baseline-debt-only red stamps its baseline_red row and names the proof it rests on")
+    @DisplayName("a debt-only red with the supplied only-failure fact stamps baseline_red and names its proof")
     void debtOnlyRedStampsBaselineRedRow() {
         var input = inputBuilder(measuredFailingBuild(List.of())).baseDiagnostics(List.of())
-                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
 
         var outcome = settle(step(input), Fate.FAILED);
 
@@ -330,6 +330,27 @@ class ChangeLedgerRowStepTest {
                         "the row names its base commit"),
                 () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
                         "the row names its proof source"));
+    }
+
+    @Test
+    @DisplayName("measured passing tests beside coverage debt without the supplied fact record a failed build row")
+    void debtWithoutTheOnlyFailureFactRecordsFailedRow() {
+        var input = inputBuilder(measuredFailingBuild(List.of())).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("debt without the only-failure fact",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("coverage is not shown to be the gate's only failure"),
+                        "the report names the missing only-failure fact"));
     }
 
     @Test

@@ -1211,7 +1211,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The `GateInputs` adapter of the change-ledger row step
 |PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
-|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, coverage line records and their modification time, changed lines, the ignored-path listing, base diagnostics and `baseCommit`, and hands them to the step.
+|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the ignored-path listing, base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
 |`plan-marshall-mcp` (the assembly)
 |none
 
