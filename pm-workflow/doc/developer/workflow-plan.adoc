@@ -826,8 +826,10 @@ call for a remediation class, from the compiled owner constants (`CompositeWaitE
 `replan_budget` declaration the caller supplies. When several calls of one policy class bind different values, the
 reported cap is the active call's binding from the status call stack; when no call is active or the active call binds
 none, the counter is reported uncapped with its reason. A counter with no resolvable cap names its `uncappedReason` and
-carries no cap — never a zero cap. The re-planning count is read from the `replans` member of the status's retained
-JSON and counts the records charged by a task or a queue task.
+carries no cap — never a zero cap. The re-planning count is `WorkflowStatus.chargedReplans()`: the typed re-planning
+records the task decided or a task ran for
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer Guide
+§ The Re-Planning Members of the Status]).
 
 `JobProgress` derives a job's elapsed time against `budget_seconds` — for a running job to the read instant, for an
 ended job from its spawn to its end (or its creation when no spawn is recorded) — and an open CI wait's elapsed

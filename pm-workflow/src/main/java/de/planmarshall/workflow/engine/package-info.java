@@ -36,6 +36,18 @@
  * {@link de.planmarshall.core.store.RetryCounters}, and the engine drops the counts of every state of a sub-workflow
  * when it pops or unwinds that sub-workflow's frame.
  * <p>
+ * The re-planning of a running plan (PM-WF-17) is a set of functions over the caller's transaction:
+ * {@link de.planmarshall.workflow.engine.ReplanTriggers} detects a trigger at a checkpoint and raises it once per
+ * evidence key, {@link de.planmarshall.workflow.engine.ReplanDeclarations} reads the thresholds and the budget from
+ * the unit {@code replan} a plan instance binds by its digest, {@link de.planmarshall.workflow.engine.ReplanUnit}
+ * decides between the task and the conservative fallback and names the route of every exit,
+ * {@link de.planmarshall.workflow.engine.ReplanActions} holds the six actions,
+ * {@link de.planmarshall.workflow.engine.RevisionGuards} the guards of a revision,
+ * {@link de.planmarshall.workflow.engine.PrerequisiteCycle} the check that a wait closes no cycle, and
+ * {@link de.planmarshall.workflow.engine.ReplanApply} takes a submit, applies a revision and ends a wait. Every store
+ * the functions do not own is reached through the ports of {@link de.planmarshall.workflow.engine.ReplanPorts}, which
+ * the caller wires.
+ * <p>
  * Besides the engine's own waits, the package holds the two waits a model holds (PM-WF-8, PM-IMPL-4): a
  * {@link de.planmarshall.workflow.engine.ModelWait} is a bounded long-poll or a progress-reset wait over the instant it
  * started at and the window it may hold, and {@link de.planmarshall.workflow.engine.WaitSelection} selects either from

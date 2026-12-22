@@ -733,9 +733,12 @@ removes a decision whose facts snapshot a later record still cites, or a sweep t
 loses rows appended meanwhile.
 Guard:: Sweep test with a clock fixture: the periodic sweep removes, and `pm-operator sweep` lists and `--apply`
 removes at once, the workspace scope's technical rows older than `retention.workspace_rows_days` (closed findings,
-answered questions, screen verdicts, decisions whose facts are no longer referenced, with their facts snapshots),
+answered questions, screen verdicts, decisions whose facts are no longer referenced, with their facts snapshots, and
+the facts snapshots that no decision of the workspace and of a live pending entry references, by the last write of the
+snapshot file),
 each store replaced in one journaled transaction of the workspace scope; a decision whose facts snapshot is still
-referenced is kept with that keep-rule named; a plan's metrics rows are never swept. Work history (archived plans,
+referenced is kept with that keep-rule named; while a pending entry cannot be read, no facts snapshot and no decision
+that names one is removed; a plan's metrics rows are never swept. Work history (archived plans,
 an archived epic's `epics/<epic_id>/`, the logs of ended work, read reports) of any age is never a sweep candidate
 and goes only by the operator's cleanup. Matched controls: a row one day younger than the key is kept, and an open
 finding of any age is kept.

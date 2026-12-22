@@ -528,14 +528,19 @@ Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#repla
 link:../specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-17[PM-WF-17]
 Hazard:: Plan A waits for plan B to land while B waits for A: both rest in `replan.await-prerequisite` until the
-prerequisite wait expires, up to seven days, and neither is ever `stalled`, because each awaits an event. The cycle can
-run through a third plan, so a check of the named plan alone misses it, or through the pull request of a running plan
-named as `pull_request:<number>`, so a check of `plan:` prerequisites alone misses it.
-Guard:: Fixtures with a two-plan cycle (A waits on B, then B submits `wait_for_prerequisite plan:A`) and a three-plan
-cycle (A on B, B on C, then C on A) and a cycle through a pull request (A on B, then B submits
-`wait_for_prerequisite pull_request:<A's pull request>`): the closing submit is answered `rejected` with the reason `prerequisite_cycle`
-naming the plans of the cycle, nothing is applied, and the task continues; matched control: a chain without a cycle
-(A on B, B on C) is accepted and each plan resumes when its prerequisite lands.
+prerequisite wait expires, up to seven days, and neither is ever `stalled`, because each awaits an event. The check
+itself walks the waits it is handed, through a third plan and through the pull request of a running plan
+(link:../../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_cycle[Workflow Engine Developer Guide § The
+Prerequisite Cycle Check]); it is only as complete as that list. The caller that leaves out a running plan, its open
+wait or its recorded pull request, or that reads the plans before another plan's wait was committed, lets the closing
+submit through.
+Guard:: Scenario over real plan stores, in the assembly that accepts the submit: with A waiting on B, B's submit of
+`wait_for_prerequisite plan:A` and of `wait_for_prerequisite pull_request:<A's pull request>` is answered `rejected`
+with the reason `prerequisite_cycle` naming the plans, where the running plans, their open waits (the re-planning
+records whose `prerequisite.outcome` is `null`) and their recorded pull requests are read from the stores and not
+handed in by the test; two submits that would close a cycle between them, accepted one after the other, refuse the
+second; matched control: a chain without a cycle (A on B, B on C) is accepted and each plan resumes when its
+prerequisite lands.
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-PHASE-134]
@@ -543,18 +548,19 @@ Source:: design review (liveness guarantee).
 
 Anchor:: link:../specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Dynamic Re-Planning, Actions & Guards] (Reviewed criteria),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-17[PM-WF-17]
-Hazard:: The guard compares the revised intent with the current revision instead of the one current at the operator's
-`approve`, so a second re-planning narrows a criterion an earlier one already changed and nothing is held; or it
-compares the statement only, so a criterion moved from `test` to `inspection`, or made `deferred` through a deferred
-deliverable of `split_change`, passes; the plan is then judged against criteria the operator never saw.
-Guard:: Fixtures of a plan whose outline was approved at the outline review: a `reintegrate_in_plan` with `reentry:
-execute` whose `revised_intent` rewords one reviewed criterion, one that changes only its verification method, a
-`split_change` that defers a deliverable whose criterion no remaining deliverable satisfies, and a second re-planning
-after a first that changed nothing reviewed, each answered `rejected` with `reviewed_criterion_changed` naming the
-criteria, nothing applied, and the task continuing; the same revision with `reentry: outline` reaches the outline review
-again. Matched controls: a revision that adds a criterion and keeps every reviewed one is applied; a plan under
-`ask.questions-only` applies the same rewording and its pull-request body lists it; the operator's accepted chat
-revision with the same rewording is applied.
+Hazard:: The guard compares a revised intent with the criteria it is handed
+(link:../../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_guards[Workflow Engine Developer Guide § The
+Guards of a Revision]). The caller hands in the current revision instead of the one current at the operator's
+`approve`, so a second re-planning narrows a criterion an earlier one already changed and nothing is held; or a
+criterion is made `deferred` through a deferred deliverable of `split_change` and the refusal does not name the
+reviewed criteria; the plan is then judged against criteria the operator never saw.
+Guard:: Fixtures of a plan whose outline was approved at the outline review, with the reviewed criteria read from the
+intent revision current at that `approve`: a `reintegrate_in_plan` with `reentry: execute` whose `revised_intent`
+changes only the verification method of one reviewed criterion, a `split_change` that defers a deliverable whose
+criterion no remaining deliverable satisfies, and a second re-planning after a first that changed nothing reviewed,
+each answered `rejected` with `reviewed_criterion_changed` naming the criteria, nothing applied, and the task
+continuing. Matched control: a plan under `ask.questions-only` applies a rewording of a criterion and its pull-request
+body lists it.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
 
 [#PM-WATCH-PHASE-135]

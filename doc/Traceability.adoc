@@ -471,6 +471,7 @@ link:../pm-runtime/doc/adr/runtime-start/016-the-sweep-removes-pending-entry-res
 link:../pm-runtime/doc/adr/runtime-start/027-a-retention-step-selects-by-end-evidence-and-age.adoc[ADR runtime-start/027],
 link:../pm-runtime/doc/adr/runtime-start/028-the-sweep-lists-and-applies-one-evidence-pass.adoc[ADR runtime-start/028],
 link:../pm-runtime/doc/adr/runtime-start/033-a-deletion-is-journaled-item-by-item.adoc[ADR runtime-start/033],
+link:../pm-runtime/doc/adr/runtime-start/036-an-unreferenced-facts-snapshot-is-residue-and-unknown-references-keep-the-decision.adoc[ADR runtime-start/036],
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
 link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115],
@@ -787,7 +788,7 @@ link:../pm-core/doc/developer/core-spi.adoc#outcomes-and-reasons[Developer Guide
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
 
-Implementation (the persisted counters of bullets 4 and 6, as far as the library modules carry them: the outline loop-back counted against the compiled budget `1` or a raised budget, the retry and fix counters per remediation policy class, the loop-back iteration, each only ever raised and yielding `exhausted` when spent; the retry counts of `retry_counters`, persisted with the status and cleared by the engine only when it pops or unwinds the frame of the sub-workflow whose state counted them. Not implemented yet: the remediation units, their decision tasks and waivers, the retrying primitives that count through `retry_counters`, the renewal on re-planning, and bullets 1 to 3, 5, 7 and 8): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+Implementation (the persisted counters of bullets 4 and 6, as far as the library modules carry them: the outline loop-back counted against the compiled budget `1` or a raised budget, the retry and fix counters per remediation policy class, the loop-back iteration, each only ever raised and yielding `exhausted` when spent; the retry counts of `retry_counters`, persisted with the status and cleared by the engine only when it pops or unwinds the frame of the sub-workflow whose state counted them. Not implemented yet: the remediation units, their decision tasks and waivers, the retrying primitives that count through `retry_counters`, and bullets 1 to 3, 5, 7 and 8): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
 link:../pm-core/src/main/java/de/planmarshall/core/store/RetryCounters.java[RetryCounters],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 
@@ -835,6 +836,24 @@ Documentation: link:../pm-workflow/doc/developer/workflow-engine.adoc#_remediati
 link:../pm-workflow/doc/adr/workflow-engine/031-the-offered-remedies-are-computed-by-the-server.adoc[ADR workflow-engine/031],
 link:../pm-workflow/doc/adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-port.adoc[ADR workflow-engine/032],
 link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR workflow-engine/033]
+
+Implementation (PLAN-CL-43: the renewal on re-planning and the route of a spent loop budget into it — a `reentered`
+re-planning the task decided renews the retry and fix budgets of every remediation policy once through
+`LoopBackBudget.renewAll`, each counter continuing from its value at the re-entry; the `exhausted` outcome of a
+remediation call raises the trigger `ceiling`, keyed by the policy class and the renewal it was spent in; and the
+re-planning count of `PlanCounters` read from the typed records. The call of the checkpoint at each remediation call
+state is owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanUnit.java[ReplanUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java[PlanCounters]
+
+Verified by (PLAN-CL-43): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanUnitTest.java[ReplanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanTriggersTest.java[ReplanTriggersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest.java[PlanCountersTest]
+
+Documentation (PLAN-CL-43): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_budget[Workflow Engine Developer Guide § The Budget, Its Renewal and the Conservative Fallback],
+link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR workflow-engine/035]
 
 [#PM-WF-8]
 === PM-WF-8: Asynchronous Job Links & Wait Transitions
@@ -2306,8 +2325,7 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-17[PM-WF-17]
 Implementation (the compiled bounds of the first bullet and the unit side of the fourth, as far as the library module
 `pm-workflow` carries them: the declarations of a project's re-planning unit — its thresholds, its budget and its
 prerequisite wait — checked against their compiled bounds, and the unit held to the default except its task role and its
-declarations, without a question link (`INV-REPLAN-1`). Not implemented yet: the trigger detection with its
-decision-log records, the re-planning task, the apply path, the fallback and the revision from a chat): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
+declarations, without a question link (`INV-REPLAN-1`)): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SubWorkflowInvariants.java[SubWorkflowInvariants],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/InvariantId.java[InvariantId]
 
@@ -2319,8 +2337,8 @@ link:../pm-workflow/doc/adr/workflow-verify/020-declaration-bounds-in-workflow-v
 
 Implementation (in part: the read the `merge_conflict` trigger measures with — `git.merge-preview` of the git contract,
 natively on JGit's recursive merger with the rename post-processing and the unrelated-history probe
-(`CONFLICT`, the detail opening `no common ancestor:`); the checkpoints, the threshold evaluation and the decision-log
-records are not implemented yet):
+(`CONFLICT`, the detail opening `no common ancestor:`); the run of the trial merge at a checkpoint is owed to
+`plan-marshall-mcp`):
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitOperations.java[GitOperations],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/ProjectReads.java[ProjectReads]
 
@@ -2329,6 +2347,63 @@ Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git.adoc#the-trial-merge-the-diff-the-range-log-and-the-capture[`provider-git` Developer Guide § The Trial Merge, the Diff, the Range Log and the Capture],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/012-the-trial-merge-uses-the-recursive-merger-and-writes-no-object.adoc[ADR provider-git/012],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-detects-renames-by-post-processing-its-conflicts.adoc[ADR provider-git/013]
+
+Implementation (PLAN-CL-43, as far as the library modules carry it: the typed status members `replan_pending`,
+`replans[]` and `follow_ups[]` with their strict codec and invariants, and the outline revision that moves deliverables
+out of the plan with a state; the detection of the triggers `infeasible`, `ceiling` and `merge_conflict` from the facts
+a checkpoint hands in, raised once per evidence key with the `replan.trigger` decision-log line of every measured trial
+merge; the thresholds and the budget read from the unit `replan` the plan instance binds by its digest; the exits of
+the unit with their routes at both call states, the decision of `replan.gather` between the task and the fallback with
+its `replan.budget` record, the conservative fallback per trigger with its gap, and the terminal that completes the
+record; the six actions and the guards of a revision, among them the reviewed criteria; the refusal of a prerequisite
+wait that closes a cycle; the accepting transaction of a submit, the apply of a revision in one transaction with the
+report after the commit, the same apply for a revision the operator accepted in a chat, and the end of a prerequisite
+wait by its persisted deadline; all of it as functions over the caller's transaction with declared ports. Not
+implemented here and owed to `plan-marshall-mcp`: the default text of the unit `replan`, the calls at the checkpoints
+and the run of the trial merge, the wiring of the ports with a writer of the gap records and the composition of the
+instance version, the task of `replan.review` with its facts and links, the states `replan.integrate-base` and
+`replan.hand-back`, the staging of a follow-up in an epic, and the queue and the task boundary of a chat revision):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReplanTrigger.java[ReplanTrigger],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReplanRecord.java[ReplanRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/FollowUpRecord.java[FollowUpRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReplanCodec.java[ReplanCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WireNamed.java[WireNamed],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/OutlineStore.java[OutlineStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/OutlineStoreFile.java[OutlineStoreFile],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanDeclarations.java[ReplanDeclarations],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanUnit.java[ReplanUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanActions.java[ReplanActions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PrerequisiteCycle.java[PrerequisiteCycle],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanApply.java[ReplanApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanPorts.java[ReplanPorts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DecisionLogPort.java[DecisionLogPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/AmendmentPort.java[AmendmentPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DeclaredFootprintPort.java[DeclaredFootprintPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PrerequisiteWaitRowPort.java[PrerequisiteWaitRowPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/LoopBackBudget.java[LoopBackBudget]
+
+Verified by (PLAN-CL-43): link:../pm-core/src/test/java/de/planmarshall/core/store/ReplanRecordTest.java[ReplanRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/OutlineRecordTest.java[OutlineRecordTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanTriggersTest.java[ReplanTriggersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanUnitTest.java[ReplanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanActionsTest.java[ReplanActionsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionGuardsTest.java[RevisionGuardsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/PrerequisiteCycleTest.java[PrerequisiteCycleTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanApplyTest.java[ReplanApplyTest]
+
+Documentation (PLAN-CL-43): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning[Workflow Engine Developer Guide § Re-Planning a Running Plan],
+link:../pm-core/doc/developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer Guide § The Re-Planning Members of the Status],
+link:../pm-core/doc/developer/core-store.adoc#_the_outline_record[Scope Stores Developer Guide § The Outline Record],
+link:../pm-core/doc/adr/core-store/148-the-replan-record-is-a-typed-member-of-the-status.adoc[ADR core-store/148],
+link:../pm-core/doc/adr/core-store/149-a-revision-of-the-outline-moves-deliverables-out-of-the-plan.adoc[ADR core-store/149],
+link:../pm-workflow/doc/adr/workflow-engine/034-re-planning-is-functions-over-the-callers-transaction-with-declared-ports.adoc[ADR workflow-engine/034],
+link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR workflow-engine/035],
+link:../pm-workflow/doc/adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR workflow-engine/036],
+link:../pm-workflow/doc/adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR workflow-engine/037]
 
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum

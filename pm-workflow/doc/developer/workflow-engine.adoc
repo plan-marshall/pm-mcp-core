@@ -92,6 +92,18 @@ bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `RemediationCallSites`:: The call-state table, the default retry and fix budgets, the effective ceiling with its source
   capped at the hard limit 5, the wait-region order (`RemediationCallSites.WAIT_REGION_ORDER`) and the exhausted exit
   per call state.
+`ReplanTriggers`:: The detection of the re-planning triggers at a checkpoint, with their evidence keys and the
+  `replan.trigger` decision-log line (<<_re_planning_triggers>>).
+`ReplanDeclarations`:: The thresholds and the budget of re-planning, read from the unit `replan` the plan instance
+  binds by its digest.
+`ReplanUnit`:: The exits of the unit `replan` with their routes, the decision of `replan.gather`, the conservative
+  fallback and what a terminal does.
+`ReplanActions`:: The six actions of a re-planning with their parameters and the judgment each carries.
+`RevisionGuards`:: The guards a revision of a running plan passes before anything is applied.
+`PrerequisiteCycle`:: The check that a wait for a prerequisite closes no cycle of waiting plans.
+`ReplanApply`:: The accepting transaction of a submit, the apply of a revision and the end of a prerequisite wait.
+`ReplanPorts`:: The ports a re-planning crosses, with `DecisionLogPort`, `AmendmentPort`, `DeclaredFootprintPort`,
+  `PrerequisiteWaitRowPort` and its nested `GapPort` and `InstanceVersionPort` (<<_re_planning_ports>>).
 
 [source]
 ----
@@ -560,6 +572,9 @@ a status of an epic or the workspace, a class outside the remediation policy cla
 outline review revisions' budget is also refused above the hard cap. Re-entering
 a policy's unit reads the same counter, because the counter is in the status.
 
+`LoopBackBudget.renewAll` renews every policy counter once for a re-planning that re-entered Phase 5
+(<<_re_planning_budget>>).
+
 == Remediation Runtime
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
 
@@ -575,6 +590,405 @@ link:../adr/workflow-engine/032-a-remediation-decision-record-travels-through-a-
 rule or raise waiver, capped at 5), the wait-region order and the exhausted exit per call state
 (link:../adr/workflow-engine/033-the-call-site-defaults-the-effective-ceiling-and-the-wait-region-order-are-pure-values.adoc[ADR 033]).
 `LoopBackBudget.policyFix` charges a `NO_CHANGE` fix attempt and leaves a `REFUSED_UNCHANGED` one uncharged.
+
+[#_re_planning]
+== Re-Planning a Running Plan
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-17[PM-WF-17], link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7], link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24], link:{docs}/Requirements.adoc#PM-WF-19[PM-WF-19]_
+
+The package holds what the server decides when a running plan is re-planned: the detection of a trigger at a
+checkpoint, the decision between the re-planning task and the conservative fallback, the form of the six actions, the
+guards of a revision, the apply of a revision and the end of a wait for a prerequisite. All of it is static functions
+over the plan's `JournalScope` and the caller's open `ScopeTransaction`; no function opens or commits a transaction
+(link:../adr/workflow-engine/034-re-planning-is-functions-over-the-callers-transaction-with-declared-ports.adoc[ADR 034]).
+The text of the unit `replan` and the checkpoints that call these functions are not in this repository
+(<<_re_planning_not_built>>). The record the functions read and write is the typed re-planning member of the status
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer
+Guide § The Re-Planning Members of the Status]).
+
+[source]
+----
+ checkpoint ── ReplanTriggers.check ──► status.replan_pending
+                                              │
+ replan.gather ── ReplanUnit.gather ──────────┤ Review (facts) ──► replan.review ── ReplanApply.submit
+                                              │                        │ Refused: nothing written, the task continues
+                                              │ Fallback               │ Accepted: record appended, next state
+                                              ▼                        ▼
+ replan.conservative ── ReplanUnit.conservative      replan.apply ── ReplanApply.apply
+                                              │      replan.await-prerequisite ── ReplanApply.endWait
+                                              ▼                        ▼
+                         terminal ── ReplanUnit.terminal(replanId, exit) ──► CallState.route(exit, runnable)
+----
+
+[#_re_planning_triggers]
+=== The Triggers and Their Evidence Keys
+
+`ReplanTriggers.check(scope, transaction, checkpoint, observed, declarations, decisionLog)` evaluates one checkpoint.
+The caller hands in what the checkpoint observed as values (`Observed`); a fact it did not observe is `null`. The class
+derives no fact itself and runs no git operation.
+
+[cols="1,3,3"]
+|===
+|Kind |Raised when |Evidence key
+
+|`infeasible`
+|`Infeasible.outcome` is `infeasible_pending` (an envelope return) or `none_runnable` (the exit barrier) and at least
+one task id is handed in.
+|The task ids, sorted and joined by `,`.
+
+|`ceiling`
+|`Ceiling.outcome` is `exhausted`. `Ceiling.of(policyClass, Charge.Exhausted)` takes the refused charge of
+`LoopBackBudget`; `Ceiling.named` takes the outcome name alone. A class outside the remediation policy classes is
+refused.
+|`<policy class>:<renewal>`: the id of the re-planning in `policy_counters.<policy>.renewed_from`, or `initial`.
+
+|`merge_conflict`
+|The distinct conflicted paths of the handed-in `TrialMerge` number at least `conflict_min_files`.
+|`<base commit>..<head commit>`; both are refused unless they are 40 lower-case hex digits.
+|===
+
+* A trigger of `infeasible` or `merge_conflict` is not raised when a re-planning record of the plan carries the same
+  kind and key (`WorkflowStatus.replanJudged`). `ceiling` is raised for every exhausted call, also for a judged key;
+  the unit then takes the fallback (<<_re_planning_unit>>).
+* One checkpoint raises at most one trigger, in the order `infeasible`, `ceiling`, `merge_conflict`. A trial merge is
+  not evaluated when one of the first two was raised.
+* The raised trigger is written to `replan_pending` in the checkpoint's transaction, with the checkpoint's state id,
+  the phase value and the instant. A `ceiling` with a known charge carries the measurement `{"used", "budget"}`; a
+  `merge_conflict` carries `base_sha`, `head_sha` and the measurement `{"conflicted_files", "conflict_min_files"}`.
+* Every evaluation of a trial merge hands one `Decided` line of the decision point `replan.trigger` to the
+  `DecisionLogPort`: the measured `conflicted_files`, the comparator `ge`, the threshold with the source `unit`, the
+  key `conflict_min_files` and the unit's digest, the options `raise` and `hold` and the choice taken. A merge at the
+  threshold whose key is judged is logged `hold`. No trial merge handed in appends no line.
+* A checkpoint is refused with an `IllegalStateException` while the status carries a pending trigger, and when the
+  scope has no status.
+
+`ReplanTriggers.evaluate` is the same evaluation over a status value, writing nothing
+(link:../adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR 035]).
+
+[#_re_planning_declarations]
+=== The Declarations of the Bound Unit
+
+`ReplanDeclarations` holds `replan_budget`, `conflict_min_files`, `prerequisite_wait_seconds` and the SHA-256 of the
+unit text they were read from. `ReplanDeclarations.read(boundSubUnits, storedText)` takes the sub-unit references of
+the plan instance header in force and a function that returns the stored text of a sub-unit by its digest. It finds the
+reference of the unit `replan`, reads the text stored under that digest, checks that the text hashes to the digest,
+parses it and checks it with `DeclarationBounds.check` of `workflow.verify`. The result is `Read` or the value
+`Refused`:
+
+* `unit_not_bound`: the instance binds no unit `replan`, or no text with that digest is stored;
+* `declaration_invalid`: the text does not parse, is not the unit `replan`, or a declaration lies beyond its compiled
+  bound; the detail names every finding.
+
+The digest travels with every measurement a re-planning logs against a declaration, so a decision-log record names the
+unit text its threshold came from. A later edit of the project's unit reaches a plan only with a new instance version.
+
+[#_re_planning_unit]
+=== The Unit's States, Exits and Routes
+
+`ReplanUnit` names the states `replan.gather`, `replan.review`, `replan.conservative`, `replan.apply` and
+`replan.await-prerequisite`, and the exits of the unit with the route each takes at the two call states
+(`CallState.route(exit, runnable)`):
+
+[cols="1,2,2"]
+|===
+|Exit |`execute.replan` (`phase-5-execute`) |`finalize.replan` (`phase-6-finalize`)
+
+|`done`
+|`execute.envelope-ready` when a plan task is runnable, else `execute.verify-sweep`
+|`finalize.next-step`
+
+|`reentered`
+|`execute.envelope-ready`
+|`finalize.reenter-execute`
+
+|`reauthor`
+|the phase exit `loop_back_outline`
+|`finalize.loop-back-outline`
+
+|`hand_back`, `stepped_out`
+|the phase exit `hand_back`
+|`finalize.hand-back`
+|===
+
+*`ReplanUnit.gather`* reads the pending trigger and decides, in this order:
+
+. the fallback with the reason `no_outline` for a plan of the lane `land` or `adopt`;
+. the fallback without a reason for a `ceiling` whose key a record already judged;
+. the fallback with the reason `budget_spent` when `status.chargedReplans()` has reached `replan_budget` (a budget of
+  `0` sends every trigger there);
+. else `Review` with the `Facts` of the task.
+
+`Facts` carries the trigger, the offered actions (all six, without `rebase_and_reverify_only` for `infeasible`),
+whether the outline re-entry is offered (the caller's `outlineLoopBackOffered`), the re-planning tasks left after this
+one, and for `infeasible` every infeasible plan task with its deliverable, the reason and evidence of its disposition
+and its transitive dependents (`ReplanUnit.dependents`). Whatever it decides, `gather` appends one line of the decision
+point `replan.budget`: `replans_used` `lt` `replan_budget`, the options `task` and `fallback`, and the fallback's
+reason.
+
+*`ReplanUnit.conservative`* takes the fallback without asking anyone. The action is `continue` for `merge_conflict`
+and `hand_back` for `infeasible` and `ceiling`. It allocates the id `RP-<n>` from the counter `replan_id`, appends the
+re-planning record with `decided_by` `fallback`, the reason and the queue task the caller hands in (a task that closed
+without a valid submit), records the gap of a hand-back through `GapPort` (cause `infeasible`, or `exhausted` with the
+policy of the `ceiling` key; `task_reason` for the role reasons) and appends one line of the decision point
+`replan.conservative`. A hand-back names the plan outcome `handed_back` when Phase 5 committed work, else `returned`.
+The appended record judges the key, so the same situation raises no trigger again.
+
+*`ReplanUnit.terminal(scope, transaction, replanId, exit)`* is what every terminal of the unit does: it clears
+`replan_pending` and sets the record's `outcome` to the exit. A record is completed once; a second terminal for it is an
+`IllegalStateException`.
+
+[#_re_planning_actions]
+=== The Six Actions
+
+`ReplanActions.Submit` is the sealed form of a closing link of the re-planning task and of a revision accepted in a
+chat. The types check their own form only (lengths, bounds, a value named once) and refuse with an
+`IllegalArgumentException`.
+
+[cols="2,3"]
+|===
+|Type |Carries
+
+|`Reintegrate` (`reintegrate_in_plan`)
+|a `Revision` and the re-entry `execute` or `outline`
+
+|`Split` (`split_change`)
+|a `Revision` and the follow-up plans
+
+|`Defer` (`defer_to_follow_up_plan`)
+|a `Revision` and the follow-up plans
+
+|`Wait` (`wait_for_prerequisite`)
+|the prerequisite `pull_request:<number>`, `plan:<plan_id>` or `follow_up:<index>` and the follow-up plans; an index
+beyond the follow-ups of the submit is refused
+
+|`Rebase` (`rebase_and_reverify_only`)
+|nothing more
+
+|`HandBack` (`hand_back`)
+|nothing more
+|===
+
+Every action carries a `Judgment`: the rationale (1 to 2000 code points), the confidence (0 to 100) and `corrects`, at
+most ten decision ids of the form `D-<4 to 7 digits>`, each named once. A `Revision` is the revised outline
+(`RevisedDeliverable` with its `change`; an `amended` or `new` one carries its outline fields under its own number),
+the new tasks (`NewTask`, each with a key, at least one step and its deliverable) and an optional revised intent
+record.
+
+[#_re_planning_guards]
+=== The Guards of a Revision
+
+`RevisionGuards.check(Input)` runs every guard over a revision and writes nothing. It returns `Passed` with the values
+the apply writes (the revised outline record, the state of every moved deliverable, the change of every deliverable,
+the plan tasks set `removed`, the new plan tasks with their ids, the revised intent) or `Rejected` with the code
+`invalid_link_args`, the first failed check and its detail. Its own checks, in the order they run:
+
+[cols="2,4"]
+|===
+|Check |Refuses
+
+|`corrects_unknown`
+|a decision of `corrects` that is not among the decision ids the caller hands in
+
+|`deliverable_id_reused`
+|a `new` deliverable under a number the outline holds or held, in any state or revision
+
+|`deliverable_unknown`
+|a deliverable that is no active deliverable of the plan, or is named twice
+
+|`kept_deliverable_changed`
+|a `kept` deliverable whose title or fields differ from the stored one
+
+|`deliverable_missing`
+|a revised outline that leaves out an active deliverable
+
+|`last_deliverable_removed`
+|a revision that defers or removes every deliverable it names
+
+|`action_shape`
+|a re-entry at the outline with a new task; a `reintegrate_in_plan` that defers a deliverable; a `split_change` that
+defers none, removes one, or names another number of follow-up plans than one; a `defer_to_follow_up_plan` that moves
+none, or whose deferred deliverables and its one follow-up plan do not go together
+
+|`reviewed_criterion_changed`
+|a revised intent in which a reviewed criterion is missing or not equal to the reviewed one (the whole criterion is
+compared), unless the operator accepted the revision, the re-entry is the outline, or nobody reviewed the outline
+(`reviewedCriteria` is `null`)
+
+|`outline_invalid`
+|a revised outline that breaks the form of an outline record
+
+|`new_task_invalid`
+|a new task key used twice, or a new task that breaks the form of a plan task
+
+|`new_task_deliverable`
+|a new task of a deliverable that is neither `amended` nor `new`
+|===
+
+The other guards are called, and a refusal keeps the name its owner gives it as the failed check: `OutlineValidator`
+over the deliverables that stay active against the intent record in force (the revised one where the revision carries
+one), with the `Satisfies` coverage and the derivation dry-run it is wired with; `TaskGraphValidator` over the
+existing tasks, the removed ones in their new status, and the new tasks; and the blocking mechanical findings of
+`PlanQGateVerdict` over the new tasks.
+
+The plan tasks set `removed` are the tasks of the moved deliverables and their transitive dependents that have not
+ended; a task that ended keeps its status. Their disposition names the model, or the operator for a chat revision, and
+the rationale as reason. A new task takes the id after the highest existing task number, in the order of the submit,
+and a key in `depends_on` is resolved to the id of the new task it names.
+
+The caller hands in the reviewed criteria: the criteria of the intent revision that was current when the operator
+approved the outline. The guard compares against exactly what it is handed.
+
+[#_re_planning_cycle]
+=== The Prerequisite Cycle Check
+
+`PrerequisiteCycle.find(submittingPlan, prerequisite, running)` walks the waits of the running plans the caller hands
+in and returns the cycle a wait would close. A `pull_request:<number>` that is the recorded pull request of a running
+plan counts as that plan; a prerequisite no running plan stands behind closes no cycle; the submitting plan need not be
+in the list. `Cycle.detail()` names the plans in the order of their waits, from the submitting plan back to it
+(link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]).
+
+[#_re_planning_submit_apply]
+=== Submit, Apply and the End of a Wait
+
+*`ReplanApply.submit`* is the accepting transaction of a closing link of the re-planning task. It refuses, as the
+value `Refused` and before anything is written:
+
+* `rebase_and_reverify_only` for the trigger `infeasible` (`invalid_link_args`, check `action_shape`);
+* a revision the guards reject (`invalid_link_args` with the failed check);
+* for an action without a revision, an unknown corrected decision (`invalid_link_args`, `corrects_unknown`);
+* a `wait_for_prerequisite` that closes a cycle (`rejected`, reason `prerequisite_cycle`, the plans in the detail).
+
+After a refusal the pending trigger is still there and the task continues. An accepted submit allocates `RP-<n>`,
+appends the re-planning record with `decided_by` `task` and appends one line of the decision point `replan.review`
+(decider: the role `replan` with its queue task; the six actions as options; the confidence and the rationale). It
+returns the state the unit continues at:
+
+[cols="2,2,4"]
+|===
+|Action |Next state |Done in the submit transaction
+
+|the three with a revision
+|`replan.apply`
+|nothing more; the revision is applied there
+
+|`wait_for_prerequisite`
+|`replan.await-prerequisite`
+|the follow-up plans of the submit are recorded with the kind `prerequisite`; the record's `prerequisite` takes the
+start and the deadline (the start plus `prerequisite_wait_seconds`); the wait row is begun through
+`PrerequisiteWaitRowPort`. A `follow_up:<index>` prerequisite is recorded with the id of that follow-up as its `ref`
+
+|`rebase_and_reverify_only`
+|`replan.integrate-base`
+|the corrections of cause `replanned`
+
+|`hand_back`
+|`replan.hand-back`
+|the gap of cause `decided`; the plan outcome `handed_back` or `returned`; the corrections
+|===
+
+*`ReplanApply.apply`* is `replan.apply`. It runs `RevisionGuards.check` again against the plan as it is, then asks
+everything else that may refuse, and only then writes
+(link:../adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR 036]):
+
+. A re-entry at the outline charges the outline loop-back (`LoopBackBudget.outlineLoopBack`), completes the record
+  with the deliverable changes and appends the corrections. It writes no outline and returns `outline_reentry` with
+  the exit `reauthor`. A spent budget is refused with the check `outline_loop_back_spent`.
+. Otherwise a revised intent is put to `IntentAcceptance.accept` (refusal: `revised_intent_refused`) and the revised
+  outline to `DeclaredFootprintPort.rederive` (refusal: the entry's own code).
+. The writes: the next outline revision with the moved deliverables' states and the rendered `outline.md`; the revised
+  intent as the next revision of the intent record; the removed plan tasks and the new ones in one batch; one
+  follow-up record from the submit's follow-up plan (kind `split` for `split_change`, else `deferred`, with the
+  deferred deliverables and, for a split, the preserved ref the caller hands in); the instance version through
+  `InstanceVersionPort`; the record with the deliverable changes, the new task ids, the follow-up ids, the split ref
+  and the instance version; one gap of cause `deliverable_removed` per moved deliverable; the amendment
+  `<replan id>: <rationale>`; the corrections of cause `replanned`.
+. The report `plan.revised` is registered with `ScopeTransaction.afterCommit` and written once the transaction
+  committed.
+
+The result is `tasks_added` with the exit `reentered` when the revision created a plan task, else `settled` with the
+exit `done`.
+
+A revision the operator accepted in a chat takes the same guards and the same apply. `ApplyInput` names either the
+record the task's submit appended (`replanId`) or the chat (`ReplanRecord.Chat`), never both and never neither. For a
+chat the apply appends the record itself, with `decided_by` `operator`, the chat and no trigger; the amendment's
+source and the decider of the corrections are the operator; the guards run with `operatorRevision`, so the reviewed
+criteria do not hold it. The record is not charged to the budget.
+
+*`ReplanApply.endWait`* ends a wait with the outcome `landed`, `closed` or `expired`. It records the outcome in the
+record's `prerequisite`, ends the wait row and appends one line of the decision point `replan.prerequisite` with
+`seconds_waited` against `prerequisite_wait_seconds`. `landed` continues at `replan.integrate-base`; the other two
+record the gap of cause `exhausted` with the budget `prerequisite_wait` and continue at `replan.hand-back`.
+`ReplanApply.expired` compares the present instant with the deadline persisted when the wait began, so a restart
+never extends a wait; `expired` claimed before that deadline, a wait ended twice and a record that waits for nothing
+are an `IllegalStateException`.
+
+[#_re_planning_budget]
+=== The Budget, Its Renewal and the Conservative Fallback
+
+The re-planning budget is the declaration `replan_budget` of the bound unit. A record is charged when the task
+decided it or a task ran for it (`ReplanRecord.charged`): a fallback taken without a task and a revision of the
+operator are not. `gather` compares `status.chargedReplans()` with the declaration.
+
+`ReplanUnit.terminal` renews the retry and fix budgets of every remediation policy when the exit is `reentered` and
+the task decided the re-planning: `LoopBackBudget.renewAll(status, replanId)` records each policy counter's present
+values as `renewed_from` with the re-planning id. The counters continue, and a policy the same re-planning renewed
+already is left as it is. No other exit and no other decider renews a budget. The renewed budget spent raises
+`ceiling` under a new key, because the key names the renewal.
+
+The fallback of a trigger needs no model and asks no one: `hand_back` for `infeasible` and `ceiling`, `continue` for
+`merge_conflict`. It is taken for a lane without an outline, for a spent budget, for a judged `ceiling`, and when the
+caller enters `replan.conservative` after the task closed without a valid submit, with the reason it hands in
+(`role_unqualified`, `role_undefined`, `class_mismatch`, `role_unavailable`, `attempts_spent`, `infeasible`).
+
+[#_re_planning_ports]
+=== The Ports and Who Wires Them
+
+`ReplanPorts` is the record of the ports a re-planning crosses. The engine writes the status, the outline, the intent
+record and the plan tasks itself; everything else goes through a port the caller wires. No caller in this repository
+wires them; the assembly `plan-marshall-mcp` does.
+
+[cols="2,4"]
+|===
+|Port |To be wired to
+
+|`DecisionLogPort`
+|the decision log of the plan's scope (`core.store.DecisionLog`): `Decided.toRecord(decisionId)` and
+`Corrected.toRecord()` give the records, and the lines of one call are one append
+
+|`AmendmentPort`
+|`AmendmentAppender.append` of `core.store`
+
+|`DeclaredFootprintPort`
+|the re-derive entry of `core.store.ReferencesStore` (`rederiveDeclaredFiles`) with the origin of a re-planning
+
+|`PrerequisiteWaitRowPort`
+|the wait-row seam of the metrics, with the wait reason `prerequisite`
+
+|`ReplanPorts.GapPort`
+|a writer of the status's gap records; none exists in this repository
+
+|`ReplanPorts.InstanceVersionPort`
+|the composition of the plan instance at the event `replan` (`workflow.plan`)
+
+|`ReportSink`
+|the report sink of `core.service`
+|===
+
+[#_re_planning_not_built]
+=== What Is Not Built Here
+
+* The default text of the unit `replan` and its drift test; the tests read the fixture
+  `unit-fixtures/defaults/replan.pmwf`.
+* The calls of `ReplanTriggers.check` at the checkpoints, the run of the trial merge and the hand-over of its result.
+* The task of `replan.review`: its links, the facts beyond `ReplanUnit.Facts`, the answer to a refused submit, the
+  re-offers and the close of a task without a valid submit.
+* The states `replan.integrate-base` and `replan.hand-back`, and the observation of a prerequisite that ends a wait.
+* The preserving of the branch head of a split, the staging of a follow-up as a row of an epic (`epic_row` is never
+  set here) and the rendering of the re-plannings in a pull-request body.
+* The queue of a chat revision (`queued_revision`) and its task boundary; `ReplanApply.apply` is the function that
+  boundary calls.
+* The list of the running plans with their waits that the cycle check is handed.
+
+These are registered in link:../../../doc/plans/owed-outside.adoc[Owed outside this repository].
 
 [#_wait_events_and_resumption]
 == Wait Events and Resumption
@@ -990,6 +1404,26 @@ the bounded window of a qualifying `pm_wait`, the interval halved when it is not
 token as no token, the
 bounds of `ConnectionSettings` and `WaitSettings` with their accepted boundary values, and a `Progress` refused with an
 interval below one second or above its window
+|`ReplanTriggersTest` |Each trigger raised from the handed-in fact with its evidence key, once per evidence, the
+`ceiling` raised also for a judged key and keyed by the renewal, the order at one checkpoint, the `raise` and `hold`
+lines of a measured merge and no line without one, the threshold at its compiled bounds 1 and 50, and the fallback of a
+lane without an outline
+|`ReplanUnitTest` |The route of every exit at both call states, the terminal clearing `replan_pending` and completing
+the record once, the declarations read by the bound digest with their refusals, the facts and the offered actions of
+`replan.gather`, the spent and the zero budget, the uncharged records, the fallback per trigger with its gap and plan
+outcome, and the renewal of every policy once on a `reentered` re-planning of the task only
+|`ReplanActionsTest` |The six actions with and without a revision, the forms of a prerequisite, and the bounds of the
+rationale, the confidence and the corrected decisions
+|`RevisionGuardsTest` |A passing revision with its new task ids, resolved keys and removed tasks, every check of the
+guards with its refusal, the shape of each action, the called checks (the `Satisfies` coverage, the plan-task graph,
+the mechanical plan gate) and the reviewed criteria with their matched controls
+|`PrerequisiteCycleTest` |The cycle of two plans, through a third plan, through a running plan's pull request and
+through the submitting plan's own, with the matched controls of a chain without a cycle and a cycle among other plans
+|`ReplanApplyTest` |The accepted and the refused submit, the corrections of an action without a revision, the
+hand-back, the wait with its persisted deadline, its cycle refusals and its three ends, the apply with every write it
+owes, its atomicity and the report after the commit, each refusal applying nothing, the re-entry at the outline, and
+the operator's revision through the same guards and apply. `ReplanFixtures` holds the plan on disk, the fixture unit
+and EasyMock doubles of the ports
 |`WaitSlicesTest` |The wait-slice seam and its engine and operator-pause callers: one row per ended wait with its
 reason, phase, start and duration, no row while open or before commit, restart entry instant, sleep-span slicing,
 remaining reasons through the seam, and the matched control with no wait
@@ -1070,6 +1504,16 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
 * link:../adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR 029]: the pause points hold the plan at
   the state a transition reaches, the `now` point drains the rebase-to-merge section first, and no pause holds a plan
   before its terminal.
+* link:../adr/workflow-engine/034-re-planning-is-functions-over-the-callers-transaction-with-declared-ports.adoc[ADR 034]:
+  re-planning is functions over the caller's transaction, and every store it does not own is reached through a
+  declared port.
+* link:../adr/workflow-engine/035-a-trigger-is-raised-once-per-evidence-by-its-key.adoc[ADR 035]: a re-planning
+  trigger is raised once per evidence, by its key; `ceiling` always enters the call state.
+* link:../adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR 036]: a
+  revision is checked at the submit and again at the apply, and everything that may refuse is asked before the first
+  write.
+* link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
+  that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
 
 The task envelope's entity unit (`envelope.task.active`, `envelope.task.awaiting_answer`, `envelope.completed`) and
 its return evaluation live in `workflow.envelope` as pure values over the plan-task records; the engine does not

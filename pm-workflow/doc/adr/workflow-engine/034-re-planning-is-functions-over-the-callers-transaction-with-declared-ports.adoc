@@ -1,0 +1,96 @@
+= ADR 034: Re-Planning Is Functions over the Caller's Transaction with Declared Ports
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+A re-planning reads and writes several stores of a plan in one transaction per state: the status, the outline with
+`outline.md`, the intent record, the plan tasks, the declared footprint, the decision log, the amendments, the gap
+records, the plan instance and a wait row of the metrics. The states of the unit `replan` and the checkpoints that
+raise a trigger are unit text and wiring of the assembly `plan-marshall-mcp`; this repository builds what the server
+decides at those states. The writers of several of these stores are not the engine's: the decision log allocates its
+own identifiers and takes one append per transaction, the references store changes the declared files only through its
+one re-derive entry with an origin, the composition of a plan instance reads the units, the configuration and the
+facts of the plan, and the status has no Java writer for a gap record.
+
+== Decision
+
+The re-planning of `workflow.engine` is a set of `@UtilityClass` functions (`ReplanTriggers`, `ReplanUnit`,
+`ReplanApply`), each taking the plan's `JournalScope` and the caller's open `ScopeTransaction`. No function opens,
+commits or rolls back a transaction, and none keeps state between two calls. The scope is passed explicitly, because
+`ScopeTransaction.scope()` is package-private to `core.store`.
+
+The functions write the plan's own stores directly through the store classes of `pm-core`: the status
+(`WorkflowStatusStore.update`), the outline (`OutlineStoreFile.accept`) with `outline.md`, the intent record
+(`IntentStoreFile.accept`) and the plan tasks (`PlanTaskWriter`). Everything else is reached through the ports of the
+record `ReplanPorts`, which the caller wires:
+
+[cols="2,4"]
+|===
+|Port |What it stands for
+
+|`DecisionLogPort`
+|The plan's decision log. The engine hands every line of one transaction to the port in one call, in their order,
+because a log takes one append per transaction; the log allocates the decision id of each decided line.
+
+|`AmendmentPort`
+|The amendment appender of the status (`AmendmentAppender.append`).
+
+|`DeclaredFootprintPort`
+|The re-derive entry of the references store, called with the origin of a re-planning. It answers a refusal as a value.
+
+|`PrerequisiteWaitRowPort`
+|The wait row of reason `prerequisite` in the plan's metrics, begun and ended in the transactions that start and end
+the wait.
+
+|`ReplanPorts.GapPort`
+|The gap records of the status. The engine hands in the members it knows as `ReplanPorts.Gap`.
+
+|`ReplanPorts.InstanceVersionPort`
+|The composition of the plan instance version of the event `replan`, inside the apply transaction.
+
+|`ReportSink` (`core.service`)
+|The report `plan.revised`, written after the commit.
+|===
+
+`GapPort` and `InstanceVersionPort` are two ports beyond the four the plan's specification named. No Java writer of a
+gap record exists in this repository, so the engine cannot call one, and the composer needs the plan instance with its
+units, configuration and facts, which are the caller's.
+
+A refusal the model can answer is a value (`ReplanApply.Refused`, `RevisionGuards.Rejected`,
+`ReplanDeclarations.Refused`); an `IllegalStateException` is a fault of the caller, such as a state entered without a
+pending trigger.
+
+== Alternatives Considered
+
+1. *Call the writers directly.* Rejected: the engine would depend on the writer of each store, two of which do not
+   exist here, and a test of a guard would need every store of the plan wired.
+2. *A service object that owns the transaction.* Rejected: each state of the unit is one transaction of the engine's
+   advance, which the caller opens; a second owner would split one state change into two.
+3. *Read the scope from the transaction.* Not possible without a change of `core.store`: the accessor is
+   package-private.
+4. *Put the gap members and the composition into the engine.* Rejected: the shape of a gap record is the caller's
+   writer's, and the composition is `workflow.plan`'s over inputs the engine of re-planning does not hold.
+
+== Consequences
+
+* The assembly wires `ReplanPorts` once and calls the functions from the states of the unit and from the checkpoints.
+  Until it does, no production caller reaches them.
+* The tests pass EasyMock doubles of the ports (`ReplanFixtures.strictPorts` and `nicePorts`); no hand-written fake is
+  added.
+* A new store a re-planning has to write through a foreign writer is a new port of `ReplanPorts`, not a dependency.
+* A caller must hand the same transaction to the function and to nothing that commits it in between.
+
+== Source
+
+* PLAN-CL-43 deliverables 2 to 5; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[Phase Workflows § Apply, Re-Entry & Instance Version].
+* link:../../developer/workflow-engine.adoc#_re_planning_ports[Workflow Engine Developer Guide § The Ports and Who Wires Them].
+* link:032-a-remediation-decision-record-travels-through-a-port.adoc[ADR 032].

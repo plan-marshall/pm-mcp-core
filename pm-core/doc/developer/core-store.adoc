@@ -4264,6 +4264,14 @@ deliverable number, a `write-conditional` file without its gate and a file of an
 `OutlineRenderer` renders `outline.md` in the section form of the solution outline, deliverable by deliverable; the
 rendered document is never read back.
 
+`OutlineStore.accept(next, moved)` accepts the revision of a re-planning: besides what `accept(next)` does, every
+deliverable named in `moved` takes the state named for it, `deferred` or `removed`, and stays in the record of the
+revision, so its number is never free again. The store refuses a moved number that is no deliverable of the revision, a
+moved state `active` and a revision that leaves the plan no active deliverable. `OutlineStoreFile.accept(transaction,
+next, moved)` is the same act in the caller's transaction; `active(number)` tells a reader which deliverables of the
+record still count (link:../adr/core-store/149-a-revision-of-the-outline-moves-deliverables-out-of-the-plan.adoc[ADR
+core-store/149]). `OutlineRecordTest` holds the moved state with its codec round trip and the three refusals.
+
 `OutlineValidator` (in `core.spi.validation`) checks the record against the intent record: every `satisfies` entry is
 an item of the record, every criterion is covered, no deliverable's `satisfies` is empty, and the guard of an
 `unchanged` criterion verified by `test` does not depend, directly or through others, on the deliverable that changes
@@ -5050,3 +5058,70 @@ Tests: `ReferencesCodecTest`, `ReferencesSchemaParityTest`, `ReferencesStoreTest
 and `ChangeSizeSchemaParityTest` in `pm-workflow`. The codec in `pm-core` is the decision of
 link:../adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142], which supersedes the
 "no codec" sentence of link:../../../pm-workflow/doc/adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR workflow-finalize/005].
+
+[#_the_re_planning_members_of_the_status]
+== The Re-Planning Members of the Status
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-17[PM-WF-17], link:{docs}/Requirements.adoc#PM-WF-24[PM-WF-24]_
+
+A plan's status document carries the state of its re-plannings in three typed members (Store Schemas § Re-Planning
+Record; link:../adr/core-store/148-the-replan-record-is-a-typed-member-of-the-status.adoc[ADR core-store/148]). The
+engine of re-planning that reads and writes them is described in
+link:../../../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning[Workflow Engine Developer Guide § Re-Planning
+a Running Plan].
+
+[horizontal]
+`ReplanTrigger`:: The value of `replan_pending` while the unit has not judged it, and the `trigger` of a record once
+it has: the `Kind` (`infeasible`, `merge_conflict`, `ceiling`), the evidence key, the checkpoint and its phase, the
+base and head commits of a trial merge, the measurement and the instant. The measurement is the free object of the
+schema and is kept as the JSON text it was written with. `names(kind, evidenceKey)` tells whether a trigger is the same
+judged situation.
+`ReplanRecord`:: One entry of `replans[]`: the id `RP-<n>`, the trigger, who decided (`task`, `fallback`, `operator`),
+the chat of an operator's revision, the queue task, the fallback reason, the action, the re-entry, the rationale, the
+deliverable changes, the new task ids, the follow-up ids, the prerequisite with the start, the deadline and the
+outcome of its wait, the split ref, the instance version, the exit of the unit and the instant. `charged()` is true
+when the task decided the record or a queue task is named.
+`FollowUpRecord`:: One entry of `follow_ups[]`: the id `FU-<n>`, the re-planning that recorded it, the kind (`split`,
+`deferred`, `prerequisite`), the title (1 to 200 characters), the scope text (1 to 2000), the moved deliverables, the
+split ref and the epic row.
+`WireNamed`:: The package-private form the closed values of these records share: each enum value carries its wire
+name, and `WireNamed.of` resolves a name within one closed set.
+`ReplanCodec`:: The package-private reader and writer of the three members, called by `WorkflowStatusCodec`.
+
+`WorkflowStatus` gives the engine four reads: `pendingReplan()`, `replanJudged(kind, evidenceKey)` (whether a record
+carries a trigger of that kind and key), `chargedReplans()` (the records charged against the re-planning budget) and
+`replan(replanId)`. A record is changed by replacing it in the list through `WorkflowStatusStore.update`; the ids
+`RP-<n>` and `FU-<n>` come from the counters `replan_id` and `follow_up_id`
+(<<_identifier_counters_and_the_allocator>>).
+
+=== Reading and Writing
+
+* *Strict reading.* A member the schema of a record does not declare, a member twice, a missing required member and a
+  value outside a closed set are refused as a `StoreRefusal` that names the file and the member. A status document of a
+  newer format is refused before a re-planning member is read.
+* *Schema order.* The three members are written in their position of the status schema, after `gaps` and before
+  `settle_trigger`. A record is written with every member of its schema in schema order, an unset one as `null`, so a
+  document in that form is read and written back byte for byte.
+* *Omitted when empty.* `replan_pending` is written only while a trigger is pending, `replans` and `follow_ups` only
+  when they hold a record. An absent member, a stored `null` and a stored `[]` read alike, and the next write of the
+  status drops the stored empty member, which changes the bytes of the document and its digest in the sidecar once.
+* *The schemas* are the files `replan-record.schema.json` and `follow-up-record.schema.json` beside the codec; the
+  records the codec writes for each decider, and a pending trigger of each kind, are validated against them in
+  `ReplanRecordTest`.
+
+=== Invariants
+
+* The three members are plan-scope members: a status of an epic or of the workspace that carries one is refused, in
+  the record and in a document.
+* `replans` holds each re-planning id once and `follow_ups` each follow-up id once.
+* A record of the operator carries its chat and no trigger; a record of the task or of the fallback carries its
+  trigger.
+* An identifier lies in its grammar (`RP-<digits>`, `FU-<digits>`, `D<digits>`, `TASK-<3 or more digits>`,
+  `qt-<16 hex>`, `dev-<12 hex>`), a commit is 40 hex digits, the rationale has at most 2000 code points, the instance
+  version is at least 1, and the deadline of a prerequisite does not lie before its start.
+* The chat of a record carries `queue_task_id`, `channel` (`cli` or `web`) and `device_id`, as the schema declares
+  it. The `chat_id` and `turn_id` the specification names for the origin of a chat are not members of the schema and
+  not of the type (ADR core-store/148).
+
+`ReplanRecordTest` holds the strict reading with its matched control, the round trip in schema order, the omitted
+members, the records against their schemas and the invariants. The generators `ReplanTriggerGenerator`,
+`ReplanRecordGenerator` and `FollowUpRecordGenerator` of `pm-core:tests` are registered in `CoreGenerators`.

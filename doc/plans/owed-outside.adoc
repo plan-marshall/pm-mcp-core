@@ -479,6 +479,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`re-planning`
 
+|The wiring of the re-planning ports and the calls at the checkpoints
+|`PLAN-CL-43` deliverables 2 to 5
+|The calls of `ReplanTriggers.check` in the transaction of each checkpoint (`execute.evaluate-envelope-return`, `execute.exit-barrier`, the `exhausted` outcome of every remediation call, and `finalize.sync-baseline`, `finalize.merge-sync` and `finalize.land-main` with the result of the trial merge as `ReplanTriggers.TrialMerge`, the row _PLAN-PV-09's trial merge at the re-plan checkpoint_); the calls of `ReplanUnit.gather`, `conservative` and `terminal` and of `ReplanApply.submit`, `apply` and `endWait` from the states of the unit `replan`, whose default text is the row _The re-planning unit_; the reading of `ReplanDeclarations` from the bound unit; the wiring of `ReplanPorts`: `DecisionLogPort` to the plan's `DecisionLog`, `AmendmentPort` to `AmendmentAppender.append`, `DeclaredFootprintPort` to `ReferencesStore.rederiveDeclaredFiles` with the origin of a re-planning, `PrerequisiteWaitRowPort` to the wait-row seam with the reason `prerequisite`, and `ReportSink`; the task of `replan.review` with its facts and links, the states `replan.integrate-base` and `replan.hand-back`, the observation that ends a prerequisite wait, the preserved ref of a split and the staging of a follow-up in an epic; and the list of the running plans with their open waits and recorded pull requests that `PrerequisiteCycle` is handed (`PM-WATCH-PHASE-133`), with the reviewed criteria of the revision current at the operator's `approve` that `RevisionGuards` is handed (`PM-WATCH-PHASE-134`). The functions and the ports are `workflow.engine` (ADR `workflow-engine/034`); no production caller reaches them yet.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`re-planning`
+
+|A writer of the gap records behind `GapPort`
+|`PLAN-CL-43` deliverables 3 to 5
+|A writer of the status's `gaps[]` records for the gaps a re-planning hands to `ReplanPorts.GapPort` as `ReplanPorts.Gap`: the fallback's (`infeasible`, `exhausted` with its policy), the decided hand-back's (`decided`), the expired or closed prerequisite wait's (`exhausted`, budget `prerequisite_wait`) and one per moved deliverable (`deliverable_removed`, with the follow-up id of a deferred one). The status keeps `gaps` as a retained member, and no Java writer of a gap record exists in this repository.
+|`plan-marshall-mcp` (`pm-mcp-server`), or a plan of this repository (`pm-core` `core.store`) that types the member; `unowned` until one carries it
+|`re-planning`
+
+|The instance version of the event `replan` behind `InstanceVersionPort`
+|`PLAN-CL-43` deliverable 4
+|The composition of the plan instance version of the composition event `replan` inside the apply transaction, with the re-planning id as its cause, and its record in the plan-instance store: `ReplanPorts.InstanceVersionPort.compose(transaction, replanId)` returns the version the re-planning record carries. The composer and its inputs (the units, the configuration, the facts of the plan) are the caller's.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`re-planning`
+
 |The Q-Gate's unit text and the lane budget
 |staged `PLAN-CL-44` (qgate-build-scope-and-lane-gate)
 |The unit text of the Q-Gate, the light gate and `init.classify`; the audit and decision-log appends of the gate's returned `lane_budget` and `lane.budget` records and the read of the `outline.domain-narrowing` record's presence, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
