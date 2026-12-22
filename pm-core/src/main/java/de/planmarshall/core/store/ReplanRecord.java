@@ -14,11 +14,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
-
-
-import org.jspecify.annotations.Nullable;
-
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One entry of {@code replans[]} in a plan's status document (PM-WF-17, PM-WF-24): the record of one judged

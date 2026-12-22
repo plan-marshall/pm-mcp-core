@@ -171,7 +171,7 @@ public final class ReferencesStore {
                 || status.outlineLoopBacks() > 0
                 || STATES_BEHIND_THE_GATE.contains(status.state())
                 || status.callStack().stream()
-                        .anyMatch(frame -> STATES_BEHIND_THE_GATE.contains(frame.callerStateId()));
+                .anyMatch(frame -> STATES_BEHIND_THE_GATE.contains(frame.callerStateId()));
     }
 
     /**

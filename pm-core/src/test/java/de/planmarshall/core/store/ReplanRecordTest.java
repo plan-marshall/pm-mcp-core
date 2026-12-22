@@ -16,14 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonGenerator;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Stream;
-
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -32,9 +32,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.StoreRefusal.Outcome;
@@ -181,7 +178,7 @@ class ReplanRecordTest {
                     () -> assertEquals(FollowUpRecord.Kind.DEFERRED, status.followUps().getFirst().kind(),
                             "the follow-up's kind should be typed"),
                     () -> assertEquals(List.of(), List.copyOf(status.retained().keySet()).stream()
-                            .filter(member -> member.startsWith("replan") || member.equals("follow_ups")).toList(),
+                                    .filter(member -> member.startsWith("replan") || "follow_ups".equals(member)).toList(),
                             "no re-planning member stays retained"),
                     () -> assertEquals(document, written(status), "the document should round-trip"));
         }

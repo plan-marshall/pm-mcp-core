@@ -9,11 +9,11 @@
  */
 package de.planmarshall.core.testing.generators;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.TypedGenerator;
 import java.time.Instant;
 import java.util.List;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.TypedGenerator;
 import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.FollowUpRecord.Kind;
 import de.planmarshall.core.store.FollowUpRecord.MovedDeliverable;

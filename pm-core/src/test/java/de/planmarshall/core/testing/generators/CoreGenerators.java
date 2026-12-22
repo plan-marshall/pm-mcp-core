@@ -10,7 +10,6 @@
 package de.planmarshall.core.testing.generators;
 
 import de.cuioss.test.generator.TypedGenerator;
-import de.planmarshall.core.store.FollowUpRecord;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.findings.Finding;
@@ -27,6 +26,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MergeMutex.Holder;

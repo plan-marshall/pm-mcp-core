@@ -9,11 +9,11 @@
  */
 package de.planmarshall.core.testing.generators;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.TypedGenerator;
 import java.time.Instant;
 import java.util.HexFormat;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.TypedGenerator;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReplanTrigger.Kind;
 

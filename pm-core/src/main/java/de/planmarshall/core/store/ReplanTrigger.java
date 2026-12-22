@@ -13,11 +13,8 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
-
-
-import org.jspecify.annotations.Nullable;
-
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A re-planning trigger a server checkpoint raised (PM-WF-17): the value of {@code replan_pending} in a plan's status

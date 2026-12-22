@@ -21,22 +21,19 @@ import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 import static de.planmarshall.core.store.StrictJson.writeInstant;
 
-import java.io.IOException;
-import java.util.HashSet;
-import java.util.List;
-
-
-import org.jspecify.annotations.Nullable;
-
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.FollowUpRecord.MovedDeliverable;
 import de.planmarshall.core.store.ReplanRecord.Chat;
 import de.planmarshall.core.store.ReplanRecord.DeliverableChange;
 import de.planmarshall.core.store.ReplanRecord.Prerequisite;
-import lombok.experimental.UtilityClass;
 
 /**
  * Reads and writes the re-planning members of a plan's status document (PM-WF-17): the pending trigger, the

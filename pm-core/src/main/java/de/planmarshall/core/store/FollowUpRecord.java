@@ -13,11 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
-
-
-import org.jspecify.annotations.Nullable;
-
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * One entry of {@code follow_ups[]} in a plan's status document (PM-WF-17): a follow-up plan a re-planning recorded,
