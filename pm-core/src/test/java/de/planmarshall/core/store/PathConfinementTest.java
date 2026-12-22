@@ -667,7 +667,7 @@ class PathConfinementTest {
             var longLogBound = 2 * (32 - Integer.numberOfLeadingZeros(longCount + root.getNameCount() + 2));
 
             assertAll("The logarithmic classification probe counts (short " + shortProbes + " of at most "
-                            + shortLogBound + ", long " + longProbes + " of at most " + longLogBound + ")",
+                    + shortLogBound + ", long " + longProbes + " of at most " + longLogBound + ")",
                     () -> assertTrue(shortProbes > 0, "The short control exercises the classification probe"),
                     () -> assertTrue(shortProbes <= shortLogBound,
                             "The short control finishes within O(log N) probes"),
