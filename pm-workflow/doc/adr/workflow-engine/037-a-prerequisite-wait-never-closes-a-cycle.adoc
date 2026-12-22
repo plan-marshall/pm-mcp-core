@@ -1,0 +1,63 @@
+= ADR 037: A Prerequisite Wait Never Closes a Cycle
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+The action `wait_for_prerequisite` holds a plan until a named pull request or plan lands. Two plans that wait on each
+other rest until both waits expire, up to the declared `prerequisite_wait_seconds`, and neither is ever stalled,
+because each awaits an event. The cycle can run through a third plan, and through a pull request named by its number
+that is the pull request of a running plan.
+
+== Decision
+
+`PrerequisiteCycle.find(submittingPlan, prerequisite, running)` is a pure walk over the waits of the project's running
+plans, handed in as `RunningPlan` values (the plan id, the number of its recorded pull request, the prerequisites it
+waits for now).
+
+* A prerequisite `plan:<plan_id>` stands for the running plan of that id. A prerequisite `pull_request:<number>` that
+  is the recorded pull request of a running plan counts as that plan.
+* The walk follows the waits of the plan behind the prerequisite, depth first, and visits a plan once. It finds a
+  cycle when it reaches `plan:<submitting plan>` or a running plan whose id is the submitting plan's, also through
+  that plan's own recorded pull request.
+* A prerequisite no running plan stands behind (a pull request of nobody, a follow-up of the submit) waits on nothing
+  and closes no cycle. A cycle among other plans that does not reach the submitting plan is not this plan's.
+* The submitting plan need not be in the list: the walk starts from its id and the prerequisite it submits.
+
+`ReplanApply.submit` runs the check for a `wait_for_prerequisite` before anything is written. A cycle is answered with
+the value `Refused` of code `rejected` and reason `prerequisite_cycle`; its detail names the plans of the cycle in the
+order of their waits, starting and ending with the submitting plan (`A -> B -> C -> A`). No record, no wait and no
+follow-up is written, and the pending trigger stays.
+
+== Alternatives Considered
+
+1. *Check the named plan alone.* Rejected: a cycle through a third plan passes.
+2. *Check `plan:` prerequisites alone.* Rejected: a cycle through the pull request of a running plan passes.
+3. *Let the waits expire.* Rejected: both plans hold their worktrees for the whole wait and hand back with nothing
+   done.
+4. *Read the stores of the other plans inside the check.* Rejected: the submitting transaction holds the lock of its
+   own plan only; the caller reads the running plans and hands them in as values, which also keeps the walk testable
+   without a store.
+
+== Consequences
+
+* The guard is as complete as the list it is handed. The caller has to hand in every running plan of the project with
+  its open waits and its recorded pull request; a plan left out hides the cycle through it.
+* Two submits in two plans at the same time each see the other without its wait. Closing that window is the caller's,
+  by the order in which it reads the plans and accepts the submits.
+* A follow-up of the submit is never a member of a cycle here; the ordering of a staged follow-up row with this plan's
+  row is the epic's.
+
+== Source
+
+* PLAN-CL-43 deliverable 4; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Actions & Guards] (`wait_for_prerequisite`).
+* link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee].
+* link:../../developer/workflow-engine.adoc#_re_planning_cycle[Workflow Engine Developer Guide § The Prerequisite Cycle Check].

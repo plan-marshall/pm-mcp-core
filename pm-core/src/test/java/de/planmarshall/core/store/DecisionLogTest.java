@@ -643,4 +643,186 @@ class DecisionLogTest {
         assertFalse(Files.exists(plan.journalFile()), "the recovery should close the journal");
     }
 
+    /** Stops a commit once the target of that index was applied, as a crash between two targets would. */
+    private static ScopeTransaction.StepHook stopAfterApplied(int target) {
+        return (step, index) -> {
+            if (step == Step.APPLY && index == target) {
+                throw new StopWrite(step);
+            }
+        };
+    }
+
+    private void recover() {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            JournalRecovery.recover(transaction, plan, audit);
+        }
+    }
+
+    @Test
+    @DisplayName("a crash after the log append and before the status replace rolls the pair forward")
+    void crashAfterLogAppendBeforeStatusReplace() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        var store = new WorkflowStatusStore(plan);
+        appendDecided(plan, log, "D-0001");
+        var stateBefore = store.read().orElseThrow().state();
+        var stateAfter = "state-" + CoreGenerators.lowerCaseWords(3, 12).next();
+
+        assertThrows(StopWrite.class, () -> {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                var write = ScopeTransaction.open(transaction, plan, audit, CLOCK, stopAfterApplied(0));
+                log.append(write, corrected("D-0001"));
+                store.update(write, status -> status.withState(stateAfter));
+                write.commit();
+            }
+        }, "the commit should stop after the log append");
+        var linesAtCrash = log.read().records();
+        var stateAtCrash = store.read().orElseThrow().state();
+        recover();
+
+        assertAll("The log line and the status change are one pair",
+                () -> assertEquals(List.of(decided("D-0001", null), corrected("D-0001")), linesAtCrash,
+                        "the crash should leave the appended line"),
+                () -> assertEquals(stateBefore, stateAtCrash, "the crash should leave the old status"),
+                () -> assertEquals(stateAfter, store.read().orElseThrow().state(),
+                        "the recovery should replace the status"),
+                () -> assertEquals(List.of(decided("D-0001", null), corrected("D-0001")), log.read().records(),
+                        "the recovery should not append the line twice"),
+                () -> assertFalse(Files.exists(plan.journalFile()), "the recovery should close the journal"));
+    }
+
+    @Test
+    @DisplayName("a crash after the status replace and before the log append rolls the pair forward")
+    void crashAfterStatusReplaceBeforeLogAppend() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        var store = new WorkflowStatusStore(plan);
+
+        assertThrows(StopWrite.class, () -> {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                var write = ScopeTransaction.open(transaction, plan, audit, CLOCK, stopAfterApplied(0));
+                var id = log.allocateDecisionId(write);
+                log.append(write, decided(id, null));
+                write.commit();
+            }
+        }, "the commit should stop after the status replace");
+        var counterAtCrash = store.read().orElseThrow().counters().counter(IdentifierCounters.Kind.DECISION_ID);
+        var linesAtCrash = log.read().records();
+        recover();
+
+        assertAll("The counted identifier and its line are one pair",
+                () -> assertEquals(1, counterAtCrash, "the crash should leave the counted identifier"),
+                () -> assertEquals(List.of(), linesAtCrash, "the crash should leave the log without the line"),
+                () -> assertEquals(List.of(decided("D-0001", null)), log.read().records(),
+                        "the recovery should append the counted line"),
+                () -> assertEquals(1, store.read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the recovery should keep the counter"));
+    }
+
+    @Test
+    @DisplayName("matched control: the same pair without a crash commits both and leaves nothing to recover")
+    void pairCommitsWithoutACrash() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        var store = new WorkflowStatusStore(plan);
+        appendDecided(plan, log, "D-0001");
+        var stateAfter = "state-" + CoreGenerators.lowerCaseWords(3, 12).next();
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            log.append(write, corrected("D-0001"));
+            store.update(write, status -> status.withState(stateAfter));
+            write.commit();
+        }
+
+        assertAll(
+                () -> assertEquals(stateAfter, store.read().orElseThrow().state(),
+                        "the commit should replace the status"),
+                () -> assertEquals(List.of(decided("D-0001", null), corrected("D-0001")), log.read().records(),
+                        "the commit should append the correction"),
+                () -> assertFalse(Files.exists(plan.journalFile()), "the commit should close the journal"));
+    }
+
+    @Test
+    @DisplayName("a second append to one log in one transaction is refused: the log is one target of it")
+    void secondAppendInOneTransactionIsRefused() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        appendDecided(plan, log, "D-0001");
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            var id = log.allocateDecisionId(write);
+            assertEquals(Optional.empty(), log.append(write, decided(id, null)),
+                    "the first append of the transaction is taken");
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> log.append(write, corrected("D-0001")), "a second append should be refused");
+            write.commit();
+
+            assertTrue(refusal.getMessage().contains(DecisionLog.FILE_NAME),
+                    "the refusal should name the decision log");
+        }
+        assertEquals(List.of(decided("D-0001", null), decided("D-0002", null)), log.read().records(),
+                "only the first append should be committed");
+    }
+
+    @Test
+    @DisplayName("matched control: the two lines of one transaction append as one block through the list append")
+    void twoLinesOfOneTransactionAppendAsOneBlock() {
+        writeStatus(plan, statusFor(plan));
+        var log = new DecisionLog(plan);
+        appendDecided(plan, log, "D-0001");
+
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, CLOCK);
+            var id = log.allocateDecisionId(write);
+            assertEquals(Optional.empty(), log.append(write, List.of(decided(id, null), corrected("D-0001"))),
+                    "the block of two lines should be taken");
+            write.commit();
+        }
+
+        assertEquals(List.of(decided("D-0001", null), decided("D-0002", null), corrected("D-0001")),
+                log.read().records(), "both lines should be committed in their order");
+    }
+
+    @Test
+    @DisplayName("an entry log refuses a decided id it did not allocate or that is not after its highest id")
+    void entryLogRefusesAWrongId() throws Exception {
+        var entry = new EntryId("ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next()));
+        var entryLog = DecisionLog.ofEntry(workspace, entry);
+        Files.createDirectories(entryLog.store().getParent());
+        Files.writeString(entryLog.store(),
+                new String(DecisionRecordCodec.write(decided("D-0007", null)), UTF_8) + "\n", UTF_8);
+
+        Optional<DecisionLog.Refusal> unallocated;
+        Optional<DecisionLog.Refusal> notAfter;
+        Optional<DecisionLog.Refusal> allocated;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            var write = ScopeTransaction.open(transaction, workspace, audit, CLOCK);
+            var id = entryLog.allocateDecisionId(write);
+            unallocated = entryLog.append(write, decided("D-0009", null));
+            notAfter = entryLog.append(write, decided("D-0007", null));
+            assertFalse(write.isTarget(entryLog.store()), "a refused append adds no log target");
+            allocated = entryLog.append(write, decided(id, null));
+            write.commit();
+        }
+
+        assertAll("An entry log takes only the id it allocated",
+                () -> assertTrue(unallocated.orElseThrow().detail().contains("D-0009"),
+                        "the refusal should name the unallocated id"),
+                () -> assertTrue(notAfter.orElseThrow().detail().contains("D-0007"),
+                        "the refusal should name the reused id"),
+                () -> assertEquals(Optional.empty(), allocated, "matched control: the allocated id is taken"),
+                () -> assertEquals(List.of(decided("D-0007", null), decided("D-0008", null)),
+                        entryLog.read().records(), "the entry log should hold only the allocated line"));
+    }
+
 }

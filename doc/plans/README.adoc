@@ -321,7 +321,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestones 8 and 10
 
 |link:re-planning.adoc[`re-planning`]
-|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback
+|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback. The record, the trigger detection, the engine's reading of the unit, the actions and guards with the apply, and the budget and fallback are built by PLAN-CL-43 as functions over the caller's transaction, their wiring owed to `plan-marshall-mcp`; the apply path of a revision from a chat remains
 |`open`
 |`phase-sub-workflows` (the Q-Gate and execute parts)
 |Milestones 9 and 10

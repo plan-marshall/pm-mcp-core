@@ -1,0 +1,81 @@
+= ADR 035: A Trigger Is Raised Once per Evidence, by Its Key
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+The server detects the re-planning triggers itself at fixed checkpoints. A checkpoint is passed again after the unit
+`replan` judged a situation: the same infeasible tasks are still infeasible, the same base still conflicts with the
+same head. Without a memory of what was judged, the same situation would be judged at every checkpoint until the
+re-planning budget is spent. The memory has to survive a restart and has to tell a new situation from a judged one.
+
+== Decision
+
+Every trigger carries an evidence key, and `ReplanTriggers.evaluate` raises a trigger of `infeasible` or
+`merge_conflict` only when no re-planning record of the plan carries the same kind and key
+(`WorkflowStatus.replanJudged`). The keys are:
+
+[cols="1,3"]
+|===
+|Kind |Evidence key
+
+|`infeasible`
+|The ids of the infeasible plan tasks, sorted and joined by `,`.
+
+|`ceiling`
+|`<policy class>:<renewal>`, where the renewal is the id of the re-planning that last renewed the policy's budgets
+(`policy_counters.<policy>.renewed_from`), or `initial` while none did.
+
+|`merge_conflict`
+|`<base commit>..<head commit>`, both full commit ids.
+|===
+
+`ceiling` is raised for every `exhausted` outcome of a remediation call, also for a key a record already judged: the
+call state is always entered. `ReplanUnit.gather` then takes the fallback without a task for the judged key.
+
+One checkpoint raises at most one trigger, in the order `infeasible`, `ceiling`, `merge_conflict`. A trial merge is
+not evaluated at a checkpoint that raised one of the first two. A checkpoint is refused with an
+`IllegalStateException` while the status still carries a pending trigger.
+
+Every evaluation of a measured trial merge hands one line of the decision point `replan.trigger` to the decision-log
+port, with the count of distinct conflicted paths against `conflict_min_files` and the digest of the unit that
+declares it, and the choice `raise` or `hold`. A merge at or above the threshold whose base and head a record already
+judged is logged `hold`. A checkpoint that hands in no trial merge appends no line.
+
+The raised trigger is written to `replan_pending` in the checkpoint's transaction (`ReplanTriggers.check`). The key is
+judged when a record with the trigger is appended, by the task's accepted submit or by the fallback.
+
+== Alternatives Considered
+
+1. *A flag per trigger kind.* Rejected: a new base commit or a new set of infeasible tasks is a new situation and must
+   raise the trigger again.
+2. *Suppress a judged `ceiling` at the checkpoint.* Rejected: the `exhausted` outcome of a remediation call has no
+   other route than the call state, so the unit must be entered and take the fallback there.
+3. *Key `ceiling` by the policy class alone.* Rejected: a re-planning that re-entered Phase 5 renews the policy's
+   budgets, and the renewed budget spent is a new situation.
+4. *Raise every trigger a checkpoint observed.* Rejected: the status holds one pending trigger and the unit judges one
+   at a time; the others are evaluated again at the next checkpoint.
+
+== Consequences
+
+* The caller derives nothing: it hands in the outcome name with the task ids, the refused charge, and the trial merge
+  with its commits and paths, and `ReplanTriggers` computes the keys.
+* A consumer of the decision log finds every measured merge evaluation, raised or not, under the subject
+  `trigger` / `<kind>:<evidence key>`.
+* A change of a key's form makes the judged records of running plans unmatched, so the same situation would be raised
+  once more; the forms are part of the stored record.
+* The number of renewals, and with it the number of distinct `ceiling` keys per policy, is bounded by `replan_budget`.
+
+== Source
+
+* PLAN-CL-43 deliverable 2; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-triggers[Phase Workflows § Triggers & Detection].
+* link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model Work § Decision Points].
+* link:../../developer/workflow-engine.adoc#_re_planning_triggers[Workflow Engine Developer Guide § The Triggers and Their Evidence Keys].
