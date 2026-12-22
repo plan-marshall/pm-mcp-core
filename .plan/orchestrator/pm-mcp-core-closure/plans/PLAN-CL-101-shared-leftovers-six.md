@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
+runner: land-spec
 package: process-and-overview and plan-footprint (open items; the package rows stay `open` until their owed-outside rows land)
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-101-shared-leftovers-six.md` and is queued as one row file, `queue/PLAN-CL-101.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. This is the successor of `PLAN-CL-100` as the epic's ONE shared leftover plan (operator rule of 2026-12-13): `PLAN-CL-87` and `PLAN-CL-100` shipped and their landings left majors that sit on no staged plan's location.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-101-shared-leftovers-six.md` and is queued as one row file, `queue/PLAN-CL-101.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. This is the successor of `PLAN-CL-100` as the epic's ONE shared leftover plan (operator rule of 2026-12-13): `PLAN-CL-87` and `PLAN-CL-100` shipped and their landings left majors that sit on no staged plan's location.
 
 ## First Instruction: Read The Standing Rules
 
@@ -57,13 +58,14 @@ Five deliverables (two as staged, D3 to D5 leftover additions of the `PLAN-CL-55
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the callers themselves (they are the recipients' plans), the routes and transport, and every wiring the register names as owed to the assembly.
 - Owed outside: see Provenance.
 - Orchestrator (2026-12-22, ~80 %): this plan is the sixth shared leftover plan, opened because `PLAN-CL-87` and `PLAN-CL-100` shipped and no staged plan sits on the location of these items; later leftovers that fit no staged plan on a similar location are appended here (cap 8 for additions, 5 as staged) until it is launched.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
-- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Claim Labels
@@ -118,7 +120,7 @@ Read from the `PLAN-CL-87` landing at `a4aa8658c` and the `PLAN-CL-100` landing 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-101-shared-leftovers-six.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-101-shared-leftovers-six.md
 ```
 
 ## Write-Boundary

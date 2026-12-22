@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-08-task-path-own-calls-change-map
 lane: runbook
+runner: land-spec
 package: none (the five Phase 5 remediation states no plan built; grilling pass 4, E-12, operator answer J2)
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-88-phase-5-remediation-routing.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-88-phase-5-remediation-routing.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -63,13 +64,14 @@ Six deliverables (four as staged, D5 and D6 leftover additions), one pull reques
 - D3: `execute.route-commit-cause` routes every cause of its row and clears it in the routing transaction; it reads no lane.
 - D4: both entries reach the commit decision in `interactive` mode with the optional `{remediation_class, round}` value; the dirty entry writes `exit_barrier`; only the real changes are committed; `done` and `stepped_out` route as the row fixes.
 - **No claim that outruns the evidence:** the commit decision, the plan-task writer and the graph check are reached as landed by `PLAN-CL-83`, `PLAN-CL-46` and `PLAN-CL-87`, or over EasyMock doubles where they offer a port, and a routing shown only over a fixture unit is reported as such; the unit text, the routes, the `commit-message` task and the gathering of the build-failure evidence are listed as owed; a Done-when met by form is reported as such.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 - every kind a gathering emits is a kind of the envelope schema for its class and FailureEnvelope refuses an off-schema kind for every class (fails at 874ed1c03: timed_out, gate_failed, not_wired and refused_hard are emitted and only BUILD is validated); an empty check result does not route RESOLVED (fails at 874ed1c03: it resolves); rebase clean with a non-empty conflicts list refuses (fails at 874ed1c03: clean wins); a base verdict built from the schema's own example envelope matches the gathering's envelope for the same failure (fails at 874ed1c03: the kinds differ so the fingerprints differ); the ADR number is unique in its directory.
 - every public remediation entry point of PLAN-CL-41 and every calibration entry point of PLAN-CL-38 (`CalibrationCheck`, `QuorumCalibrationRun.calibrate`, the corpus and harness adapters, `DecisionLogs.project`) that has no src/main caller has an owed-outside row naming its owner (fails at 874ed1c03: choice validation, call sites and ceiling, the screening cache and the charge caller have none); a check-budgets unit with no action settles exhausted for every remediation unit and a matched control passes (fails at 874ed1c03: no such test exists and the watch was deleted); the line count of hand-written-doubles.txt for pm-workflow is not higher than before PLAN-CL-41 (fails at 874ed1c03: MergeDecisionOutcome#1 was added) or ADR 026 names it.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Operator (2026-12-11, grilling pass 4, J2): this plan builds the five Phase 5 remediation states in four deliverables: `execute.route-build-cause` with the `sweep` cause of `execute.remediate-build` (D1), `execute.allocate-remediation` with `plan.allocate-remediation-tasks` (D2), `execute.route-commit-cause` (D3) and the routing into `execute.remediation-commit` (D4), whose commit decision is `PLAN-CL-83` D2's (E-11). Its edges are `PLAN-CL-83` and `PLAN-CL-41`.
 - Edge policy (Operator decision (2026-12-11, grilling G4)): a plan that only hands a value to another plan's seam takes no edge. The `ceiling` trigger reaches `PLAN-CL-43` as a value, and no edge is taken to it; the real changes of a dirty tree reach `PLAN-CL-47` D5 through the change ledger's rows, not as a value (grilling pass 5, G-6). `PLAN-CL-46` and `PLAN-CL-87` (the plan-task writer and the graph check of deliverable 2) land before this plan through `PLAN-CL-83` (`PLAN-CL-83` builds on `PLAN-CL-46` and on `PLAN-CL-44`, which builds on `PLAN-CL-87`).
 - Module placement: the logic of the five states lives in `pm-workflow` `workflow.execute` (the package `PLAN-CL-83` creates), which may use `pm-core` alone among the product's modules (`CLAUDE.md` Dependency Rules); the status member, the plan-task record and its writer are `pm-core` `core.store`'s and are read and written, not changed; no `pm-runtime` file, no provider module and no `pom.xml` is touched.
@@ -80,7 +82,7 @@ Six deliverables (four as staged, D5 and D6 leftover additions), one pull reques
 - Orchestrator (2026-12-11, grilling pass 5, G-6, ~70 %): the value hand-off to `PLAN-CL-47` D5 is dropped: the remediation commit's `change` and `commit` rows already carry the real changes into the ledger it reads.
 - **Operator decisions still owed (R07):** none (J2 fixed the scope, the deliverables and the edges).
 - **ADR rule:** the next free number of the ADR directory at outline time and again before finalize (R11); never assume a number.
-- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit or dismissed with a stated reason through `plan-marshall:workflow-integration-sonar:sonar_rest transition`.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; no `pom.xml` edit. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code. Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -148,7 +150,7 @@ Not surface (R19): the `pm-core` stores and `status.schema.json` (no member chan
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-88-phase-5-remediation-routing.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-88-phase-5-remediation-routing.md
 ```
 
 ## Write-Boundary
