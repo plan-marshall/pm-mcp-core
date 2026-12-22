@@ -255,29 +255,30 @@ class EntryQuestionMoveTest {
     }
 
     @Test
-    @DisplayName("is refused for an epic target: an entry creates no epic, so its questions move into a plan alone")
-    void refusesAnEpicTarget() throws Exception {
+    @DisplayName("moves the entry's log into the new epic's machine scope, where it is read")
+    void movedIntoEpic() throws Exception {
         var epic = JournalScope.epic(base, project,
                 CoreGenerators.lowerCaseWords(3, 20).next());
         Files.createDirectories(epic.pathBase());
         askInEntry();
         var entryBytes = Files.readAllBytes(entryLog.store());
 
+        int moved;
         try (var transaction = locks.openTransaction()) {
             var creation = open(transaction, epic);
-            var workspaceWrite = creation.workspace();
-            var epicWrite = creation.target();
-            var refusal = assertThrows(IllegalArgumentException.class,
-                    () -> QuestionLog.moveEntryQuestions(workspaceWrite, ENTRY, epicWrite),
-                    "an epic receives no entry questions");
-            assertAll(
-                    () -> assertTrue(refusal.getMessage().contains("epic"),
-                            "the refusal should name the epic target"),
-                    () -> assertFalse(epicWrite.isTarget(new QuestionLog(epic).store()),
-                            "no epic log should be created"));
+            moved = QuestionLog.moveEntryQuestions(creation.workspace(), ENTRY, creation.target());
+            creation.target().commit();
+            creation.workspace().commit();
         }
-        assertArrayEquals(entryBytes, Files.readAllBytes(entryLog.store()),
-                "the still-refused entry log should stay in place");
+
+        var epicLog = new QuestionLog(epic);
+        assertAll("the entry log is moved into the epic",
+                () -> assertEquals(2, moved, "both complete lines are moved"),
+                () -> assertArrayEquals(entryBytes, Files.readAllBytes(epicLog.store()),
+                        "the moved log is the entry log byte for byte"),
+                () -> assertEquals(List.of(asked("Q-001", "Q-001"), delivered("Q-001", 1)),
+                        epicLog.read().records(), "the epic reads the moved questions in order"),
+                () -> assertFalse(Files.exists(entryLog.store()), "the entry's log is gone from the workspace"));
     }
 
     @Test

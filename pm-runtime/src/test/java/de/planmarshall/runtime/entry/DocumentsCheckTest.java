@@ -1,0 +1,370 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.entry;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.entry.DocumentsCheck.Admitted;
+import de.planmarshall.runtime.entry.DocumentsCheck.Checked;
+import de.planmarshall.runtime.entry.DocumentsCheck.Document;
+import de.planmarshall.runtime.entry.DocumentsCheck.Pick;
+import de.planmarshall.runtime.entry.DocumentsCheck.Refusal;
+import de.planmarshall.runtime.entry.DocumentsCheck.Refused;
+import de.planmarshall.runtime.entry.DocumentsCheck.Root;
+import de.planmarshall.runtime.entry.DocumentsCheck.Roots;
+
+/**
+ * The check of the documents an operator picked as a source (State Catalogue § Documents as a Source,
+ * {@code source-documents.check}): each refusal code for its fixture, and the admitted picks of the checkout and of
+ * the home directory with their stored paths. The refusal codes and the wire names of the roots are the contract; the
+ * names of files and directories carry a fixed first letter, which fixes their order, and a generated word; the
+ * contents are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Documents check")
+class DocumentsCheckTest {
+
+    @TempDir
+    Path temp;
+
+    private Path checkout;
+    private Path home;
+    private Path elsewhere;
+    private Roots roots;
+
+    @BeforeEach
+    void createRoots() throws IOException {
+        checkout = Files.createDirectory(temp.resolve("checkout")).toRealPath();
+        home = Files.createDirectory(temp.resolve("home")).toRealPath();
+        elsewhere = Files.createDirectory(temp.resolve("elsewhere")).toRealPath();
+        roots = new Roots(checkout, home);
+    }
+
+    /** @return a name that sorts by its fixture prefix and is otherwise generated */
+    private static String name(String prefix) {
+        return prefix + "-" + CoreGenerators.lowerCaseWords(4, 10).next();
+    }
+
+    private static Path write(Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        return Files.write(file, Generators.letterStrings(1, 200).next().getBytes(UTF_8));
+    }
+
+    private Checked check(Path... paths) {
+        return DocumentsCheck.check(roots, new Pick(List.of(paths), false));
+    }
+
+    private List<Refusal> refusals(Path... paths) {
+        return assertInstanceOf(Refused.class, check(paths), "the pick should be refused as a whole").refusals();
+    }
+
+    private Admitted admitted(Path... paths) {
+        return assertInstanceOf(Admitted.class, check(paths), "the pick should be admitted as a whole");
+    }
+
+    @Nested
+    @DisplayName("refuses not_found")
+    class NotFound {
+
+        @Test
+        @DisplayName("a path that does not exist")
+        void missingPath() {
+            var missing = checkout.resolve(name("m"));
+
+            assertEquals(List.of(new Refusal(missing.toString(), "not_found")), refusals(missing),
+                    "a missing path is refused not found");
+        }
+
+        @Test
+        @DisplayName("a chosen directory that holds no file")
+        void emptyDirectory() throws IOException {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            Files.createDirectory(directory.resolve(name("e")));
+
+            assertEquals(List.of(new Refusal(directory.toString(), "not_found")), refusals(directory),
+                    "a directory without a file is refused");
+        }
+
+        @Test
+        @DisplayName("a missing path beside an existing one refuses the whole pick")
+        void missingBesideExisting() throws IOException {
+            var existing = write(checkout.resolve(name("a")));
+            var missing = checkout.resolve(name("m"));
+
+            assertEquals(List.of(new Refusal(missing.toString(), "not_found")), refusals(existing, missing),
+                    "one missing path refuses the whole pick");
+        }
+    }
+
+    @Nested
+    @DisplayName("refuses not_readable")
+    class NotReadable {
+
+        @Test
+        @DisplayName("a directory among several picked paths")
+        void directoryAmongSeveral() throws IOException {
+            var file = write(checkout.resolve(name("a")));
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            write(directory.resolve(name("b")));
+
+            assertEquals(List.of(new Refusal(directory.toString(), "not_readable")), refusals(file, directory),
+                    "a directory beside a file is refused");
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a file without any permission (POSIX: ---------)")
+        void fileWithoutPermission() throws IOException {
+            var file = write(checkout.resolve(name("a")));
+            // Contract literal: the POSIX permission string of a file nobody may read
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+            assumeFalse(Files.isReadable(file), "a superuser reads every file; the fixture needs an unreadable one");
+
+            assertEquals(List.of(new Refusal(file.toString(), "not_readable")), refusals(file),
+                    "an unreadable file is refused not readable");
+        }
+    }
+
+    @Nested
+    @DisplayName("refuses too_large")
+    class TooLarge {
+
+        @Test
+        @DisplayName("a document one byte over the bound of the size")
+        void oneByteOverTheBound() throws IOException {
+            var file = checkout.resolve(name("a"));
+            try (var sparse = new RandomAccessFile(file.toFile(), "rw")) {
+                sparse.setLength(DocumentsCheck.MAX_DOCUMENT_BYTES + 1);
+            }
+
+            assertEquals(List.of(new Refusal(file.toString(), "too_large")), refusals(file),
+                    "a document over the size bound is refused");
+        }
+
+        @Test
+        @DisplayName("matched control: a document of exactly the bound of the size is admitted")
+        void exactlyTheBound() throws IOException {
+            var file = checkout.resolve(name("a"));
+            try (var sparse = new RandomAccessFile(file.toFile(), "rw")) {
+                sparse.setLength(DocumentsCheck.MAX_DOCUMENT_BYTES);
+            }
+
+            assertEquals(DocumentsCheck.MAX_DOCUMENT_BYTES, admitted(file).documents().getFirst().size(),
+                    "a document of the size bound is admitted");
+        }
+
+        @Test
+        @DisplayName("a directory of one document more than the bound of the count")
+        void oneDocumentOverTheBound() throws IOException {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            for (var index = 0; index <= DocumentsCheck.MAX_DOCUMENTS; index++) {
+                Files.write(directory.resolve("f%03d".formatted(index)), new byte[] {(byte) index});
+            }
+
+            assertEquals(List.of(new Refusal(directory.toString(), "too_large")), refusals(directory),
+                    "a pick over the count bound is refused");
+        }
+
+        @Test
+        @DisplayName("matched control: a directory of exactly the bound of the count is admitted")
+        void exactlyTheBoundOfTheCount() throws IOException {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            for (var index = 0; index < DocumentsCheck.MAX_DOCUMENTS; index++) {
+                Files.write(directory.resolve("f%03d".formatted(index)), new byte[] {(byte) index});
+            }
+
+            assertEquals(DocumentsCheck.MAX_DOCUMENTS, admitted(directory).documents().size(),
+                    "a pick of the count bound is admitted");
+        }
+    }
+
+    @Nested
+    @DisplayName("refuses outside_allowed")
+    class OutsideAllowed {
+
+        @Test
+        @DisplayName("a path in neither root")
+        void pathInNeitherRoot() throws IOException {
+            var file = write(elsewhere.resolve(name("a")));
+
+            assertEquals(List.of(new Refusal(file.toString(), "outside_allowed")), refusals(file),
+                    "a path outside both roots is refused");
+        }
+
+        @Test
+        @DisplayName("a link inside a chosen directory that points outside it")
+        void linkLeavesTheChosenDirectory() throws IOException {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            write(directory.resolve(name("a")));
+            var target = write(checkout.resolve(name("t")));
+            var link = Files.createSymbolicLink(directory.resolve(name("l")), target);
+
+            assertEquals(List.of(new Refusal(link.toString(), "outside_allowed")), refusals(directory),
+                    "a link out of the chosen directory is refused");
+        }
+
+        @Test
+        @DisplayName("a picked link whose target is outside both roots")
+        void pickedLinkLeavesTheRoots() throws IOException {
+            var target = write(elsewhere.resolve(name("t")));
+            var link = Files.createSymbolicLink(checkout.resolve(name("l")), target);
+
+            assertEquals(List.of(new Refusal(link.toString(), "outside_allowed")), refusals(link),
+                    "a picked link out of the roots is refused");
+        }
+
+        @Test
+        @DisplayName("a document of the checkout in a pick of the home directory, the checkout lying outside home")
+        void pickOfBothRoots() throws IOException {
+            var ofCheckout = write(checkout.resolve(name("a")));
+            var ofHome = write(home.resolve(name("b")));
+
+            assertEquals(List.of(new Refusal(ofCheckout.toString(), "outside_allowed")),
+                    refusals(ofCheckout, ofHome), "one root holds the whole pick or none does");
+        }
+    }
+
+    @Nested
+    @DisplayName("admits")
+    class Admits {
+
+        @Test
+        @DisplayName("files of the checkout: root checkout, stored by their path below it, in that order")
+        void filesOfTheCheckout() throws IOException {
+            var directory = name("d");
+            var later = write(checkout.resolve(directory).resolve(name("b")));
+            var earlier = write(checkout.resolve(directory).resolve(name("a")));
+            var earlierPath = directory + "/" + earlier.getFileName();
+            var laterPath = directory + "/" + later.getFileName();
+
+            var admitted = admitted(later, earlier);
+
+            assertAll(
+                    () -> assertEquals(Root.CHECKOUT, admitted.root(), "the pick lies in the checkout"),
+                    () -> assertEquals("checkout", admitted.root().wireName(),
+                            "the wire name of the root is the contract"),
+                    () -> assertEquals(List.of(
+                            new Document(earlier, earlierPath, Files.size(earlier), earlierPath),
+                            new Document(later, laterPath, Files.size(later), laterPath)), admitted.documents(),
+                            "documents are stored by their checkout path"),
+                    () -> assertFalse(admitted.byOthers(), "an unmarked pick is not by others"));
+        }
+
+        @Test
+        @DisplayName("a path relative to the checkout is resolved against it")
+        void relativePath() throws IOException {
+            var file = write(checkout.resolve(name("a")));
+
+            var admitted = admitted(Path.of(file.getFileName().toString()));
+
+            assertEquals(List.of(file), admitted.documents().stream().map(Document::file).toList(),
+                    "a relative pick is a file of the checkout");
+        }
+
+        @Test
+        @DisplayName("a directory with its tree keeps the tree")
+        void directoryKeepsItsTree() throws IOException {
+            var directory = name("d");
+            var nested = name("n");
+            var top = write(checkout.resolve(directory).resolve(name("a")));
+            var deep = write(checkout.resolve(directory).resolve(nested).resolve(name("b")));
+
+            var admitted = admitted(checkout.resolve(directory));
+
+            assertAll(
+                    () -> assertEquals(List.of(directory + "/" + top.getFileName(),
+                            directory + "/" + nested + "/" + deep.getFileName()),
+                            admitted.documents().stream().map(Document::storedPath).toList(),
+                            "the tree of the directory is kept"),
+                    () -> assertEquals(List.of(top, deep), admitted.documents().stream().map(Document::file).toList(),
+                            "every file of the tree is a document"));
+        }
+
+        @Test
+        @DisplayName("a file of the home directory: root home, stored below home, no checkout path")
+        void fileOfHome() throws IOException {
+            var directory = name("d");
+            var file = write(home.resolve(directory).resolve(name("a")));
+
+            var admitted = admitted(file);
+
+            assertAll(
+                    () -> assertEquals(Root.HOME, admitted.root(), "the pick lies in the home directory"),
+                    () -> assertEquals("home", admitted.root().wireName(),
+                            "the wire name of the root is the contract"),
+                    () -> assertEquals(directory + "/" + file.getFileName(),
+                            admitted.documents().getFirst().storedPath(), "the document is stored below home"),
+                    () -> assertNull(admitted.documents().getFirst().checkoutPath(),
+                            "a file outside the checkout has no checkout path"));
+        }
+
+        @Test
+        @DisplayName("a link inside a chosen directory that stays inside it is followed")
+        void linkInsideTheChosenDirectory() throws IOException {
+            var directory = Files.createDirectory(checkout.resolve(name("d")));
+            var target = write(directory.resolve(name("a")));
+            var link = Files.createSymbolicLink(directory.resolve(name("l")), target);
+
+            var admitted = admitted(directory);
+
+            assertAll(
+                    () -> assertEquals(List.of(target, link),
+                            admitted.documents().stream().map(Document::file).toList(),
+                            "the link is a document beside its target"),
+                    () -> assertEquals(Files.size(target), admitted.documents().getLast().size(),
+                            "the link is checked where it leads"));
+        }
+
+        @Test
+        @DisplayName("the operator's mark that the documents are written by others is carried")
+        void byOthersIsCarried() throws IOException {
+            var file = write(checkout.resolve(name("a")));
+
+            var checked = DocumentsCheck.check(roots, new Pick(List.of(file), true));
+
+            assertTrue(assertInstanceOf(Admitted.class, checked, "the marked pick should be admitted").byOthers(),
+                    "the mark of the pick is carried");
+        }
+    }
+
+    @Test
+    @DisplayName("a pick that names no path is no pick")
+    void emptyPick() {
+        List<Path> none = List.of();
+
+        assertThrows(IllegalArgumentException.class, () -> new Pick(none, false),
+                "a pick names at least one path");
+    }
+}
