@@ -129,7 +129,7 @@ class CreateScopeReconcilersTest {
         @ParameterizedTest(name = "stopped after step {0}")
         @ValueSource(ints = {0, 1, 2, 3})
         @DisplayName("is completed by the restart to the end state of an uninterrupted creation, each write once")
-        void completedByRestart(int stopAfter) throws IOException {
+        void completedByRestart(int stopAfter) throws Exception {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var port = CreateScopeFixture.refsIn(refs);
@@ -158,7 +158,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("a second reconciliation in a row applies nothing, writes nothing and records nothing more")
-        void secondReconciliation() throws IOException {
+        void secondReconciliation() throws Exception {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var port = CreateScopeFixture.refsIn(refs);
@@ -182,7 +182,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("matched control: a reconciliation after an uninterrupted creation changes and records nothing")
-        void consistentStore() throws IOException {
+        void consistentStore() throws Exception {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var port = CreateScopeFixture.refsIn(refs);
@@ -223,7 +223,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("restores the missing ref of a non-terminal local_changes plan at its snapshot_sha")
-        void restoresMissingRef() throws IOException {
+        void restoresMissingRef() throws Exception {
             var snapshotSha = CreateScopeFixture.sha();
             var planId = createPlan(CreateScopeFixture.RUNNING_PHASE, null, null, fixture.captured(snapshotSha))
                     .scopeId();
@@ -246,7 +246,7 @@ class CreateScopeReconcilersTest {
         @ParameterizedTest(name = "{0}")
         @EnumSource(NotRestored.class)
         @DisplayName("writes no ref for a terminal plan, a plan without captured changes and a ref that exists")
-        void writesNoRef(NotRestored variant) throws IOException {
+        void writesNoRef(NotRestored variant) throws Exception {
             var phase = variant == NotRestored.TERMINAL_PLAN ? CreateScopeFixture.COMPLETED_PHASE
                     : CreateScopeFixture.RUNNING_PHASE;
             var captured = variant == NotRestored.PLAN_WITHOUT_CAPTURED_CHANGES ? null
@@ -283,7 +283,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("sets the unstarted row of a non-terminal plan running with the plan's creation instant")
-        void startsUnstartedRow() throws IOException {
+        void startsUnstartedRow() throws Exception {
             var epicId = fixture.epicId();
             var status = createPlan(CreateScopeFixture.RUNNING_PHASE, epicId, null, null);
             var planId = status.scopeId();
@@ -304,7 +304,7 @@ class CreateScopeReconcilersTest {
         @EnumSource(LeftAlone.class)
         @DisplayName("leaves a started row whatever its status, a terminal plan's row, a plan of no epic and an"
                 + " epic without the row")
-        void leavesRowAlone(LeftAlone variant) throws IOException {
+        void leavesRowAlone(LeftAlone variant) throws Exception {
             var epicId = fixture.epicId();
             var phase = variant == LeftAlone.ROW_OF_TERMINAL_PLAN ? CreateScopeFixture.COMPLETED_PHASE
                     : CreateScopeFixture.RUNNING_PHASE;
@@ -347,7 +347,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("claims the unclaimed lesson of a non-terminal plan at the plan's creation instant")
-        void claimsUnclaimedLesson() throws IOException {
+        void claimsUnclaimedLesson() throws Exception {
             var lesson = fixture.createLesson();
             var lessonId = lesson.frontMatter().lessonId();
             var status = createPlan(CreateScopeFixture.RUNNING_PHASE, null, lesson, null);
@@ -366,7 +366,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("leaves a lesson another plan claimed, applies nothing and logs the claim it left")
-        void leavesLessonOfAnotherPlan() throws IOException {
+        void leavesLessonOfAnotherPlan() throws Exception {
             var lesson = fixture.createLesson();
             var lessonId = lesson.frontMatter().lessonId();
             var otherPlan = fixture.planId();
@@ -389,7 +389,7 @@ class CreateScopeReconcilersTest {
         @ParameterizedTest(name = "{0}")
         @EnumSource(Untouched.class)
         @DisplayName("applies nothing and warns of nothing for its own claim, a terminal plan and a plan of no lesson")
-        void appliesNothing(Untouched variant) throws IOException {
+        void appliesNothing(Untouched variant) throws Exception {
             var lesson = fixture.createLesson();
             var lessonId = lesson.frontMatter().lessonId();
             var phase = variant == Untouched.LESSON_OF_TERMINAL_PLAN ? CreateScopeFixture.COMPLETED_PHASE
@@ -426,7 +426,7 @@ class CreateScopeReconcilersTest {
 
         @Test
         @DisplayName("ignores a directory of plans/ without mcp/status.json and one whose name is no plan id")
-        void ignoresWhatIsNoLivePlan() throws IOException {
+        void ignoresWhatIsNoLivePlan() throws Exception {
             var live = new FullStart(fixture);
             fixture.createScopeOnly(live.request);
             var notLive = fixture.planId();

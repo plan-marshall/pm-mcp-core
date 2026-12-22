@@ -76,7 +76,7 @@ class DocumentsListingTest {
     @ParameterizedTest(name = "the listing of the root {0} is refused from the network")
     @EnumSource(Root.class)
     @DisplayName("a device on the network is refused loopback_only, for the checkout as for home")
-    void refusedFromTheNetwork(Root root) throws IOException {
+    void refusedFromTheNetwork(Root root) throws Exception {
         Files.write(base(root).resolve(name("a")), content());
 
         assertEquals(new Refused("loopback_only"), DocumentsListing.list(roots, root, "", Origin.NETWORK_DEVICE),
@@ -86,7 +86,7 @@ class DocumentsListingTest {
     @ParameterizedTest(name = "the listing is answered for the origin {0}")
     @EnumSource(value = Origin.class, names = {"TERMINAL_CLIENT", "LOOPBACK_LISTENER"})
     @DisplayName("this machine is listed the directory: directories first, by name, files with their size")
-    void listedOnThisMachine(Origin origin) throws IOException {
+    void listedOnThisMachine(Origin origin) throws Exception {
         var laterDirectory = name("y");
         var earlierDirectory = name("x");
         var laterFile = name("b");
@@ -101,14 +101,14 @@ class DocumentsListingTest {
         var listing = DocumentsListing.list(roots, Root.CHECKOUT, "", origin);
 
         assertEquals(new Listed(List.of(new Entry(earlierDirectory, true, 0), new Entry(laterDirectory, true, 0),
-                new Entry(earlierFile, false, earlierContent.length),
-                new Entry(laterFile, false, laterContent.length))), listing,
+                        new Entry(earlierFile, false, earlierContent.length),
+                        new Entry(laterFile, false, laterContent.length))), listing,
                 "directories come first, each group by name");
     }
 
     @Test
     @DisplayName("a directory below the home root is listed by its path below the root")
-    void listedBelowHome() throws IOException {
+    void listedBelowHome() throws Exception {
         var directory = name("d");
         var nested = name("n");
         var file = name("f");
@@ -124,7 +124,7 @@ class DocumentsListingTest {
 
     @Test
     @DisplayName("a path that leaves the root with .. is refused outside_allowed")
-    void parentSegmentLeavesTheRoot() throws IOException {
+    void parentSegmentLeavesTheRoot() throws Exception {
         Files.write(elsewhere.resolve(name("a")), content());
 
         assertEquals(new Refused("outside_allowed"),
@@ -142,7 +142,7 @@ class DocumentsListingTest {
 
     @Test
     @DisplayName("a linked directory inside the root whose target is outside is refused outside_allowed")
-    void linkedDirectoryLeavesTheRoot() throws IOException {
+    void linkedDirectoryLeavesTheRoot() throws Exception {
         var link = name("l");
         Files.write(elsewhere.resolve(name("a")), content());
         Files.createSymbolicLink(checkout.resolve(link), elsewhere);
@@ -154,7 +154,7 @@ class DocumentsListingTest {
 
     @Test
     @DisplayName("a link whose target leaves the root is not listed; a link that stays inside is")
-    void linkEntryThatLeavesTheRootIsNotListed() throws IOException {
+    void linkEntryThatLeavesTheRootIsNotListed() throws Exception {
         var file = name("a");
         var inside = name("b");
         var outside = name("c");

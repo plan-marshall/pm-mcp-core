@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -30,8 +32,8 @@ import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
-import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.spi.ReferencesCreatePort;
+import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
@@ -39,8 +41,8 @@ import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LockKey;
-import de.planmarshall.core.store.OrderedWrite.WriteStep;
 import de.planmarshall.core.store.OrderedWrite;
+import de.planmarshall.core.store.OrderedWrite.WriteStep;
 import de.planmarshall.core.store.PendingEntryCreation;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.PlanOverridesStore;

@@ -109,7 +109,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a chosen directory that holds no file")
-        void emptyDirectory() throws IOException {
+        void emptyDirectory() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             Files.createDirectory(directory.resolve(name("e")));
 
@@ -119,7 +119,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a missing path beside an existing one refuses the whole pick")
-        void missingBesideExisting() throws IOException {
+        void missingBesideExisting() throws Exception {
             var existing = write(checkout.resolve(name("a")));
             var missing = checkout.resolve(name("m"));
 
@@ -134,7 +134,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a directory among several picked paths")
-        void directoryAmongSeveral() throws IOException {
+        void directoryAmongSeveral() throws Exception {
             var file = write(checkout.resolve(name("a")));
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             write(directory.resolve(name("b")));
@@ -146,7 +146,7 @@ class DocumentsCheckTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("a file without any permission (POSIX: ---------)")
-        void fileWithoutPermission() throws IOException {
+        void fileWithoutPermission() throws Exception {
             var file = write(checkout.resolve(name("a")));
             // Contract literal: the POSIX permission string of a file nobody may read
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
@@ -163,7 +163,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a document one byte over the bound of the size")
-        void oneByteOverTheBound() throws IOException {
+        void oneByteOverTheBound() throws Exception {
             var file = checkout.resolve(name("a"));
             try (var sparse = new RandomAccessFile(file.toFile(), "rw")) {
                 sparse.setLength(DocumentsCheck.MAX_DOCUMENT_BYTES + 1);
@@ -175,7 +175,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("matched control: a document of exactly the bound of the size is admitted")
-        void exactlyTheBound() throws IOException {
+        void exactlyTheBound() throws Exception {
             var file = checkout.resolve(name("a"));
             try (var sparse = new RandomAccessFile(file.toFile(), "rw")) {
                 sparse.setLength(DocumentsCheck.MAX_DOCUMENT_BYTES);
@@ -187,10 +187,10 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a directory of one document more than the bound of the count")
-        void oneDocumentOverTheBound() throws IOException {
+        void oneDocumentOverTheBound() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             for (var index = 0; index <= DocumentsCheck.MAX_DOCUMENTS; index++) {
-                Files.write(directory.resolve("f%03d".formatted(index)), new byte[] {(byte) index});
+                Files.write(directory.resolve("f%03d".formatted(index)), new byte[]{(byte) index});
             }
 
             assertEquals(List.of(new Refusal(directory.toString(), "too_large")), refusals(directory),
@@ -199,10 +199,10 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("matched control: a directory of exactly the bound of the count is admitted")
-        void exactlyTheBoundOfTheCount() throws IOException {
+        void exactlyTheBoundOfTheCount() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             for (var index = 0; index < DocumentsCheck.MAX_DOCUMENTS; index++) {
-                Files.write(directory.resolve("f%03d".formatted(index)), new byte[] {(byte) index});
+                Files.write(directory.resolve("f%03d".formatted(index)), new byte[]{(byte) index});
             }
 
             assertEquals(DocumentsCheck.MAX_DOCUMENTS, admitted(directory).documents().size(),
@@ -216,7 +216,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a path in neither root")
-        void pathInNeitherRoot() throws IOException {
+        void pathInNeitherRoot() throws Exception {
             var file = write(elsewhere.resolve(name("a")));
 
             assertEquals(List.of(new Refusal(file.toString(), "outside_allowed")), refusals(file),
@@ -225,7 +225,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a link inside a chosen directory that points outside it")
-        void linkLeavesTheChosenDirectory() throws IOException {
+        void linkLeavesTheChosenDirectory() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             write(directory.resolve(name("a")));
             var target = write(checkout.resolve(name("t")));
@@ -237,7 +237,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a picked link whose target is outside both roots")
-        void pickedLinkLeavesTheRoots() throws IOException {
+        void pickedLinkLeavesTheRoots() throws Exception {
             var target = write(elsewhere.resolve(name("t")));
             var link = Files.createSymbolicLink(checkout.resolve(name("l")), target);
 
@@ -247,7 +247,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a document of the checkout in a pick of the home directory, the checkout lying outside home")
-        void pickOfBothRoots() throws IOException {
+        void pickOfBothRoots() throws Exception {
             var ofCheckout = write(checkout.resolve(name("a")));
             var ofHome = write(home.resolve(name("b")));
 
@@ -262,7 +262,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("files of the checkout: root checkout, stored by their path below it, in that order")
-        void filesOfTheCheckout() throws IOException {
+        void filesOfTheCheckout() throws Exception {
             var directory = name("d");
             var later = write(checkout.resolve(directory).resolve(name("b")));
             var earlier = write(checkout.resolve(directory).resolve(name("a")));
@@ -276,15 +276,15 @@ class DocumentsCheckTest {
                     () -> assertEquals("checkout", admitted.root().wireName(),
                             "the wire name of the root is the contract"),
                     () -> assertEquals(List.of(
-                            new Document(earlier, earlierPath, Files.size(earlier), earlierPath),
-                            new Document(later, laterPath, Files.size(later), laterPath)), admitted.documents(),
+                                    new Document(earlier, earlierPath, Files.size(earlier), earlierPath),
+                                    new Document(later, laterPath, Files.size(later), laterPath)), admitted.documents(),
                             "documents are stored by their checkout path"),
                     () -> assertFalse(admitted.byOthers(), "an unmarked pick is not by others"));
         }
 
         @Test
         @DisplayName("a path relative to the checkout is resolved against it")
-        void relativePath() throws IOException {
+        void relativePath() throws Exception {
             var file = write(checkout.resolve(name("a")));
 
             var admitted = admitted(Path.of(file.getFileName().toString()));
@@ -295,7 +295,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a directory with its tree keeps the tree")
-        void directoryKeepsItsTree() throws IOException {
+        void directoryKeepsItsTree() throws Exception {
             var directory = name("d");
             var nested = name("n");
             var top = write(checkout.resolve(directory).resolve(name("a")));
@@ -305,7 +305,7 @@ class DocumentsCheckTest {
 
             assertAll(
                     () -> assertEquals(List.of(directory + "/" + top.getFileName(),
-                            directory + "/" + nested + "/" + deep.getFileName()),
+                                    directory + "/" + nested + "/" + deep.getFileName()),
                             admitted.documents().stream().map(Document::storedPath).toList(),
                             "the tree of the directory is kept"),
                     () -> assertEquals(List.of(top, deep), admitted.documents().stream().map(Document::file).toList(),
@@ -314,7 +314,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a file of the home directory: root home, stored below home, no checkout path")
-        void fileOfHome() throws IOException {
+        void fileOfHome() throws Exception {
             var directory = name("d");
             var file = write(home.resolve(directory).resolve(name("a")));
 
@@ -332,7 +332,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("a link inside a chosen directory that stays inside it is followed")
-        void linkInsideTheChosenDirectory() throws IOException {
+        void linkInsideTheChosenDirectory() throws Exception {
             var directory = Files.createDirectory(checkout.resolve(name("d")));
             var target = write(directory.resolve(name("a")));
             var link = Files.createSymbolicLink(directory.resolve(name("l")), target);
@@ -349,7 +349,7 @@ class DocumentsCheckTest {
 
         @Test
         @DisplayName("the operator's mark that the documents are written by others is carried")
-        void byOthersIsCarried() throws IOException {
+        void byOthersIsCarried() throws Exception {
             var file = write(checkout.resolve(name("a")));
 
             var checked = DocumentsCheck.check(roots, new Pick(List.of(file), true));

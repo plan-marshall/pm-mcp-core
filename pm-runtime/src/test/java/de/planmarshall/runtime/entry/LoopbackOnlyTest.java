@@ -87,11 +87,11 @@ class LoopbackOnlyTest {
             assertAll(
                     () -> assertEquals(marked, refused, "the refused acts are the loopback-only acts"),
                     () -> assertEquals(EnumSet.of(Act.FILE_LISTING, Act.DOCUMENTS_MOVE,
-                            Act.DOCUMENTS_OUTSIDE_CHECKOUT), marked,
+                                    Act.DOCUMENTS_OUTSIDE_CHECKOUT), marked,
                             "the catalogue names three loopback-only acts"),
                     () -> assertTrue(Arrays.stream(Act.values()).allMatch(act ->
-                            LoopbackOnly.admits(act, Origin.TERMINAL_CLIENT)
-                                    && LoopbackOnly.admits(act, Origin.LOOPBACK_LISTENER)),
+                                    LoopbackOnly.admits(act, Origin.TERMINAL_CLIENT)
+                                            && LoopbackOnly.admits(act, Origin.LOOPBACK_LISTENER)),
                             "this machine is admitted every act of the intake"));
         }
     }
@@ -157,7 +157,7 @@ class LoopbackOnlyTest {
         void noRefusedAct() {
             assertAll(
                     () -> assertEquals(Optional.empty(), LoopbackOnly.refused(
-                            Set.of(Act.DOCUMENTS_IN_CHECKOUT, Act.DOCUMENTS_COPY), Origin.NETWORK_DEVICE),
+                                    Set.of(Act.DOCUMENTS_IN_CHECKOUT, Act.DOCUMENTS_COPY), Origin.NETWORK_DEVICE),
                             "a checkout copy is refused no act on the network"),
                     () -> assertEquals(Optional.empty(), LoopbackOnly.refused(EnumSet.allOf(Act.class),
                             Origin.LOOPBACK_LISTENER), "the loopback listener is refused no act"),

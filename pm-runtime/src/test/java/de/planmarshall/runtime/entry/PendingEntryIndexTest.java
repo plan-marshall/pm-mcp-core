@@ -165,7 +165,7 @@ class PendingEntryIndexTest {
                 () -> assertEquals(new EntryRead.Live("epic"), index.resolve(projectA, epic),
                         "an epic entry is addressed with the kind epic"),
                 () -> assertEquals(Stream.of(entryId, epic).sorted(Comparator.comparing(EntryId::value))
-                        .toList(), index.entries(projectA).stream().map(Listed::entryId).toList(),
+                                .toList(), index.entries(projectA).stream().map(Listed::entryId).toList(),
                         "the listing is in the order of the entry ids"));
     }
 
@@ -213,7 +213,7 @@ class PendingEntryIndexTest {
 
     @Test
     @DisplayName("an entry whose record does not parse is listed and found unreadable, never dropped")
-    void unreadableRecord() throws IOException {
+    void unreadableRecord() throws Exception {
         var store = create(projectA, entryId, Kind.PLAN);
         // Fixture: a torn record, cut off inside its first member
         Files.writeString(store.store(entryId), "{\"format_version\":1,");

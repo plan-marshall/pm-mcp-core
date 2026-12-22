@@ -229,7 +229,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a pick the check refuses leaves the manifest and the source directory as they were")
-        void refusedCheck() throws IOException {
+        void refusedCheck() throws Exception {
             var existing = write(checkout.resolve(name("a")));
             var missing = checkout.resolve(name("m"));
 
@@ -242,7 +242,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a document deleted between check and store fails not_found, and a move deletes no original")
-        void deletedBetweenCheckAndStore() throws IOException {
+        void deletedBetweenCheckAndStore() throws Exception {
             var kept = write(checkout.resolve(name("a")));
             var gone = write(checkout.resolve(name("b")));
             var admitted = checked(false, kept, gone);
@@ -260,7 +260,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a move from a device on the network fails loopback_only")
-        void moveFromTheNetwork() throws IOException {
+        void moveFromTheNetwork() throws Exception {
             var file = write(checkout.resolve(name("a")));
             var admitted = checked(false, file);
             replay(tracked);
@@ -276,7 +276,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("documents of the home directory from a device on the network fail loopback_only")
-        void homeFromTheNetwork() throws IOException {
+        void homeFromTheNetwork() throws Exception {
             var file = write(home.resolve(name("a")));
             var admitted = checked(false, file);
             replay(tracked);
@@ -292,7 +292,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("matched control: a copy of checkout documents from a device on the network is stored")
-        void checkoutCopyFromTheNetwork() throws IOException {
+        void checkoutCopyFromTheNetwork() throws Exception {
             var file = write(checkout.resolve(name("a")));
             var admitted = checked(false, file);
             replay(tracked);
@@ -391,7 +391,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("stores the tree under documents/1, keeps the originals and records one trusted source")
-        void storesTheTree() throws IOException {
+        void storesTheTree() throws Exception {
             var directory = name("d");
             var nested = name("n");
             var top = write(checkout.resolve(directory).resolve(name("a")));
@@ -428,7 +428,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("keeps every original as it was after the commit")
-        void keepsTheOriginals() throws IOException {
+        void keepsTheOriginals() throws Exception {
             var file = write(checkout.resolve(name("a")));
             var content = Files.readAllBytes(file);
             replay(tracked);
@@ -441,7 +441,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a second store of the entry uses documents/2")
-        void secondStoreUsesTheNextNumber() throws IOException {
+        void secondStoreUsesTheNextNumber() throws Exception {
             var first = write(checkout.resolve(name("a")));
             var second = write(home.resolve(name("b")));
             replay(tracked);
@@ -491,7 +491,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("the entry verifies under the workspace lock after the commit")
-        void entryVerifiesAfterTheCommit() throws IOException {
+        void entryVerifiesAfterTheCommit() throws Exception {
             var file = write(checkout.resolve(name("a")));
             replay(tracked);
             storedSource(checked(false, file), DocumentsMode.COPY, Origin.TERMINAL_CLIENT);
@@ -508,7 +508,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a pick marked as written by others is recorded third_party, never screened, and round-trips")
-        void byOthersIsThirdParty() throws IOException {
+        void byOthersIsThirdParty() throws Exception {
             var file = write(checkout.resolve(name("a")));
             replay(tracked);
 
@@ -534,7 +534,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("matched control: an unmarked pick is recorded trusted and holds no third-party content")
-        void unmarkedIsTrusted() throws IOException {
+        void unmarkedIsTrusted() throws Exception {
             var file = write(checkout.resolve(name("a")));
             replay(tracked);
 
@@ -555,7 +555,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("deletes a file git does not track where it was, after the commit and not before")
-        void deletesAnUntrackedOriginalAfterTheCommit() throws IOException {
+        void deletesAnUntrackedOriginalAfterTheCommit() throws Exception {
             var directory = name("d");
             var file = write(checkout.resolve(directory).resolve(name("a")));
             var content = Files.readAllBytes(file);
@@ -586,7 +586,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("a stop before the commit leaves the originals in place")
-        void aStopBeforeTheCommitDeletesNothing() throws IOException {
+        void aStopBeforeTheCommitDeletesNothing() throws Exception {
             var file = write(checkout.resolve(name("a")));
             var admitted = checked(false, file);
             expect(tracked.isTracked(file.getFileName().toString())).andReturn(false);
@@ -604,7 +604,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("deletes a file of the home directory without asking whether git tracks it")
-        void deletesAHomeOriginalWithoutAskingGit() throws IOException {
+        void deletesAHomeOriginalWithoutAskingGit() throws Exception {
             var file = write(home.resolve(name("a")));
             var admitted = checked(false, file);
             replay(tracked);
@@ -622,7 +622,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("never deletes a file git tracks: it stays and the removal request names its checkout path")
-        void leavesATrackedOriginalToTheRemovalLanding() throws IOException {
+        void leavesATrackedOriginalToTheRemovalLanding() throws Exception {
             var directory = name("d");
             var trackedFile = write(checkout.resolve(directory).resolve(name("a")));
             var untrackedFile = write(checkout.resolve(directory).resolve(name("b")));
@@ -646,7 +646,7 @@ class DocumentsIntakeTest {
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("an original that cannot be deleted is logged MOVED_DOCUMENT_NOT_DELETED and stays stored")
-        void logsAnOriginalThatCannotBeDeleted() throws IOException {
+        void logsAnOriginalThatCannotBeDeleted() throws Exception {
             var parent = Files.createDirectory(home.resolve(name("d")));
             var file = write(parent.resolve(name("a")));
             var admitted = checked(false, file);
@@ -662,7 +662,7 @@ class DocumentsIntakeTest {
                 assertAll(
                         () -> assertTrue(Files.exists(file), "the original that cannot be deleted stays"),
                         () -> assertTrue(Files.isRegularFile(store.sourcesDirectory(entryId)
-                                .resolve(stored.source().files().getFirst().path())),
+                                        .resolve(stored.source().files().getFirst().path())),
                                 "the document is stored all the same"));
                 LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
@@ -675,7 +675,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("matched control: a move whose originals are deleted logs no warning")
-        void aCleanMoveLogsNothing() throws IOException {
+        void aCleanMoveLogsNothing() throws Exception {
             var file = write(home.resolve(name("a")));
             replay(tracked);
 
@@ -692,7 +692,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("the mode ask is decided before the store")
-        void askIsNoMode() throws IOException {
+        void askIsNoMode() throws Exception {
             var admitted = checked(false, write(checkout.resolve(name("a"))));
             replay(tracked);
 
@@ -705,7 +705,7 @@ class DocumentsIntakeTest {
 
         @Test
         @DisplayName("an entry that does not exist")
-        void unknownEntry() throws IOException {
+        void unknownEntry() throws Exception {
             var admitted = checked(false, write(checkout.resolve(name("a"))));
             var unknown = new EntryId(entryId.value() + "0");
             replay(tracked);

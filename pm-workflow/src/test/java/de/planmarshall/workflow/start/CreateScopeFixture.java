@@ -424,7 +424,7 @@ final class CreateScopeFixture {
                 .recheck(recheck(planId).build()).source(captured == null ? "description" : "local_changes")
                 .capturedChanges(captured == null ? null
                         : new ReferencesCreatePort.CapturedChanges(captured.snapshotSha(),
-                                captured.paths().stream().map(ReferencesRecord.CapturedPath::path).toList()))
+                        captured.paths().stream().map(ReferencesRecord.CapturedPath::path).toList()))
                 .scopeWrites(target -> {
                     new WorkflowStatusStore(plan).write(target, status);
                     if (captured != null) {

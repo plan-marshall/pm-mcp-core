@@ -53,8 +53,8 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
-import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.spi.ReferencesCreatePort;
+import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.JournalScope;
@@ -138,7 +138,7 @@ class CreateScopeSequenceTest {
                     () -> assertTrue(Files.isRegularFile(plan.resolve("sources/sources.json")),
                             "The plan should hold its source manifest"),
                     () -> assertEquals(fixture.description, Files.readString(plan.resolve("sources")
-                            .resolve(CreateScopeFixture.DESCRIPTION_FILE), UTF_8),
+                                    .resolve(CreateScopeFixture.DESCRIPTION_FILE), UTF_8),
                             "The description should be moved in"),
                     () -> assertTrue(Files.isRegularFile(plan.resolve("sources")
                                     .resolve("lesson-" + start.lessonId.value() + ".md")),
@@ -148,7 +148,7 @@ class CreateScopeSequenceTest {
                     () -> assertTrue(Files.isRegularFile(plan.resolve("mcp/status.json")),
                             "The plan's record should make it live"),
                     () -> assertEquals(Optional.of(start.status), new WorkflowStatusStore(
-                                    JournalScope.plan(fixture.base, fixture.projectId, start.planId)).read(),
+                            JournalScope.plan(fixture.base, fixture.projectId, start.planId)).read(),
                             "The staged status should be the plan's record"));
         }
 
@@ -196,7 +196,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("carries the base branch of a pr start in overrides.json; pr is the source kind's wire value")
-        void baseBranchOfPullRequest() throws IOException {
+        void baseBranchOfPullRequest() throws Exception {
             var planId = fixture.planId();
             var branch = "release/" + CoreGenerators.lowerCaseWords(3, 12).next();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, null);
@@ -211,7 +211,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("writes no overrides.json for a start that is no pr start")
-        void noBaseBranchOtherwise() throws IOException {
+        void noBaseBranchOtherwise() throws Exception {
             var planId = fixture.planId();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, null);
             var request = fixture.request(fixture.newEntry(null), status, null).build();
@@ -227,7 +227,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("asks for the initial references once, with the plan, the source kind and the captured changes")
-        void initialReferences() throws IOException {
+        void initialReferences() throws Exception {
             var start = new FullStart(fixture);
             ReferencesCreatePort port = createMock(ReferencesCreatePort.class);
             Capture<InitialReferences> asked = newCapture();
@@ -254,7 +254,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("is written once after the order ended, from the plan, with plan_id and epic_id as arguments")
-        void onceAfterTheOrder() throws IOException {
+        void onceAfterTheOrder() throws Exception {
             var start = new FullStart(fixture);
             var orderEnded = new AtomicBoolean();
             ReportSink sink = createMock(ReportSink.class);
@@ -278,7 +278,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("names no epic in its body for a plan of no epic")
-        void withoutEpic() throws IOException {
+        void withoutEpic() throws Exception {
             var planId = fixture.planId();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, null);
             ReportSink sink = createMock(ReportSink.class);
@@ -296,7 +296,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("is not written after a refused re-check, which writes nothing and calls no port")
-        void noneAfterRefusal() throws IOException {
+        void noneAfterRefusal() throws Exception {
             var start = new FullStart(fixture);
             var closed = fixture.recheck(start.planId).lifecycle(StartGate.LifecycleState.LIFECYCLE_CLOSED).build();
             var request = fixture.request(start.entryId, start.status, start.captured).epicId(start.epicId)
@@ -326,7 +326,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("is not written when the order is stopped after its last write")
-        void noneWhenStopped() throws IOException {
+        void noneWhenStopped() throws Exception {
             var start = new FullStart(fixture);
             ReportSink sink = createMock(ReportSink.class);
             replay(sink);
@@ -348,7 +348,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("is not taken: the plan is created, the refusal claimed is recorded and logged")
-        void notTaken() throws IOException {
+        void notTaken() throws Exception {
             var start = new FullStart(fixture);
             var otherPlan = fixture.planId();
             var otherAt = fixture.createdAt();
@@ -376,7 +376,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("matched control: a claimed lesson logs no refused claim")
-        void claimedLogsNothing() throws IOException {
+        void claimedLogsNothing() throws Exception {
             var start = new FullStart(fixture);
 
             sequence(new HashMap<>()).run(start.request);
@@ -393,7 +393,7 @@ class CreateScopeSequenceTest {
         @Test
         @DisplayName("leaves the entry whole, and a repeated creation is refused by the creates of the new scope;"
                 + " the recovery of this window is owed to the assembly (ADR core-store/086)")
-        void entryLeftWholeAndRepeatRefused() throws IOException {
+        void entryLeftWholeAndRepeatRefused() throws Exception {
             var start = new FullStart(fixture);
             var refs = new HashMap<String, List<String>>();
             var entry = fixture.entryDirectory(start.entryId);
@@ -444,7 +444,7 @@ class CreateScopeSequenceTest {
 
         @Test
         @DisplayName("refuses an epic that holds no queue row of the plan")
-        void epicWithoutRow() throws IOException {
+        void epicWithoutRow() throws Exception {
             var planId = fixture.planId();
             var epicId = fixture.epicId();
             var status = fixture.status(planId, fixture.createdAt(), CreateScopeFixture.RUNNING_PHASE, epicId);
