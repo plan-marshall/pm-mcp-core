@@ -367,7 +367,7 @@ class MergeGateEntryTest {
                                 adoption, log),
                         "the gate entry refuses an unread base head"),
                 () -> assertFalse(MergeGateEntry.adopt(PLAN, PLAN_BASE,
-                        observation(PullRequestObservation.State.OPEN, PLAN_BASE), null, adoption, log).retargeted(),
+                                observation(PullRequestObservation.State.OPEN, PLAN_BASE), null, adoption, log).retargeted(),
                         "an unchanged base needs no base head"));
         verify(retry, adoption, log);
     }
