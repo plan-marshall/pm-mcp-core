@@ -91,6 +91,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String ALREADY_PRESENT = "already present";
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
+    private static final String WITHOUT_BASELINE_RED_ROW = " recorded without a baseline_red row; ";
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
@@ -119,6 +120,26 @@ public final class ChangeLedgerRowStep implements SettlementStep {
          * @return the result of the population check
          */
         PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<FootprintLabels.ModuleInput> modules);
+    }
+
+    /**
+     * The two things the step reads a gate through: the adapter that supplies the gate inputs of a settled job and
+     * the examined-population check. They are one argument of the package-private constructor so that a test can
+     * replace the check without a constructor of more than seven parameters.
+     *
+     * @param inputs              the gate inputs of a settled job
+     * @param populationEvaluator the examined-population check the step applies
+     * @since 0.1
+     */
+    record GateReading(GateInputs inputs, PopulationEvaluator populationEvaluator) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        GateReading {
+            Objects.requireNonNull(inputs, "inputs");
+            Objects.requireNonNull(populationEvaluator, "populationEvaluator");
+        }
     }
 
     /**
@@ -237,31 +258,31 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      */
     public ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
             JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs) {
-        this(records, lockManager, ledger, ledgerScope, auditSink, clock, inputs, FootprintLabels::evaluate);
+        this(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                new GateReading(inputs, FootprintLabels::evaluate));
     }
 
     /**
-     * @param records             the job records of the job's store
-     * @param lockManager         the lock manager of the runtime
-     * @param ledger              the change ledger of the ledger scope
-     * @param ledgerScope         the scope whose lock the ledger append holds
-     * @param auditSink           where the append's audit record is delivered
-     * @param clock               the clock of the row's instant
-     * @param inputs              the gate inputs of a settled job
-     * @param populationEvaluator the examined-population check the step applies
+     * @param records     the job records of the job's store
+     * @param lockManager the lock manager of the runtime
+     * @param ledger      the change ledger of the ledger scope
+     * @param ledgerScope the scope whose lock the ledger append holds
+     * @param auditSink   where the append's audit record is delivered
+     * @param clock       the clock of the row's instant
+     * @param reading     the gate inputs of a settled job and the examined-population check the step applies
      * @throws NullPointerException if a component is {@code null}
      */
     ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
-            JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs,
-            PopulationEvaluator populationEvaluator) {
-        this.populationEvaluator = Objects.requireNonNull(populationEvaluator, "populationEvaluator");
+            JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateReading reading) {
+        Objects.requireNonNull(reading, "reading");
+        this.populationEvaluator = reading.populationEvaluator();
         this.records = Objects.requireNonNull(records, "records");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.ledgerScope = Objects.requireNonNull(ledgerScope, "ledgerScope");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.inputs = Objects.requireNonNull(inputs, "inputs");
+        this.inputs = reading.inputs();
     }
 
     @Override
@@ -492,32 +513,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
-        boolean unattributedTests = unattributedFailingTests(input, verdict);
-        boolean explainsRed = BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure());
-        if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
-            var remainder = verdict.planCaused().stream()
-                    .map(FailureFingerprint::of).sorted().toList();
-            var coverageModules = verdict.planCausedCoverageFailures().stream()
-                    .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
-            return stampFailedGateRow(input, "gate_facts persisted; plan-caused red recorded without a "
-                    + "baseline_red row: failed build row ",
-                    "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
-                            + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
-                            + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
-        }
-        if (unattributedTests) {
-            return stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered by "
-                    + "baseline diagnostics; failed build row ",
-                    " recorded without a baseline_red row; " + factsText);
-        }
-        if (!explainsRed && BaselineRedRow.explainsRed(verdict, true)) {
-            return stampFailedGateRow(input, "gate_facts persisted; coverage is not shown to be the gate's only "
-                    + "failure, so the baseline debt alone explains no red; failed build row ",
-                    " recorded without a baseline_red row; " + baselineDebtReport(verdict) + "; " + factsText);
-        }
-        if (!explainsRed) {
-            return stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic explains the "
-                    + "red; failed build row ", " recorded without a baseline_red row; " + factsText);
+        var failedRow = failedRowOfUnexplainedRed(input, verdict, factsText);
+        if (failedRow.isPresent()) {
+            return failedRow.get();
         }
         var modules = input.derived().modules();
         boolean baselineProofDurable = false;
@@ -555,6 +553,41 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             }
             throw e;
         }
+    }
+
+    /**
+     * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
+     * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
+     * only failure, or no error-severity baseline diagnostic at all.
+     *
+     * @return the outcome of the failed row, or empty where the baseline explains the red
+     */
+    private Optional<Outcome> failedRowOfUnexplainedRed(GateInput input, BaselineVerdict verdict, String factsText) {
+        if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
+            var remainder = verdict.planCaused().stream()
+                    .map(FailureFingerprint::of).sorted().toList();
+            var coverageModules = verdict.planCausedCoverageFailures().stream()
+                    .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; plan-caused red recorded without a "
+                    + "baseline_red row: failed build row ",
+                    "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
+                            + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
+                            + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText));
+        }
+        if (unattributedFailingTests(input, verdict)) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered "
+                    + "by baseline diagnostics; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
+        }
+        if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
+            return Optional.empty();
+        }
+        if (BaselineRedRow.explainsRed(verdict, true)) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; coverage is not shown to be the gate's "
+                    + "only failure, so the baseline debt alone explains no red; failed build row ",
+                    WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
+        }
+        return Optional.of(stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic "
+                + "explains the red; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
     }
 
     private Outcome stampFailedGateRow(GateInput input, String prefix, String suffix) {

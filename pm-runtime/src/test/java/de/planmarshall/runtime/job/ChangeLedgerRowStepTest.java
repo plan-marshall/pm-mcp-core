@@ -585,7 +585,7 @@ class ChangeLedgerRowStepTest {
                 .andThrow(failure);
         replay(throwing);
         var step = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                _ -> Optional.of(input), throwing);
+                new ChangeLedgerRowStep.GateReading(_ -> Optional.of(input), throwing));
 
         var outcome = settle(step, Fate.FAILED);
 
@@ -614,7 +614,7 @@ class ChangeLedgerRowStepTest {
                 .andThrow(failure);
         replay(throwing);
         var step = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                _ -> Optional.of(input), throwing);
+                new ChangeLedgerRowStep.GateReading(_ -> Optional.of(input), throwing));
 
         var outcome = settle(step, Fate.SUCCEEDED);
 
