@@ -24,6 +24,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
 import de.planmarshall.core.spi.WorktreeGitRead.Result;
@@ -32,29 +34,44 @@ import de.planmarshall.core.store.ReferencesRecord.Cause;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
 import de.planmarshall.core.store.ReferencesRecord.RealizedState;
 import de.planmarshall.core.store.ReferencesRecord.State;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The footprint resolver ({@link FootprintResolver}): a fresh capture from the live worktree, the persisted capture
  * of the references record when the worktree is gone, and {@code unresolved} with cause {@code pending} when neither
  * exists; a failed live capture is never measured.
+ * <p>
+ * Paths, commit ids, the base branch, the counts and the capture instant are generated. The literals that stay are
+ * the contract: the name-status letter, the numstat line and the fragments of the reason a resolution states.
  */
 @SuppressWarnings("java:S5778")
+@EnableGeneratorController
 @DisplayName("Footprint resolver")
 class FootprintResolverTest {
 
-    private static final String HEAD = "a".repeat(40);
-    private static final String BASE_REF = "b".repeat(40);
-    private static final Instant AT = Instant.parse("2026-12-21T10:15:30Z");
+    private final String head = WorkflowGenerators.commitShas().next();
+    private final String baseRef = WorkflowGenerators.commitShas().next();
+    private final String baseBranch = WorkflowGenerators.identifiers(4, 12).next();
+    private final Instant at = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
 
-    private static WorktreeGitRead livePort() {
+    private WorktreeGitRead livePort(String livePath) {
         WorktreeGitRead git = createMock(WorktreeGitRead.class);
-        expect(git.mergeBase("main")).andReturn(Result.of(BASE_REF));
-        expect(git.commitsBehind("main")).andReturn(Result.of(0));
-        expect(git.diffNameStatus(BASE_REF)).andReturn(Result.of(List.of(new DiffEntry('A', "live.java", null))));
+        expect(git.mergeBase(baseBranch)).andReturn(Result.of(baseRef));
+        expect(git.commitsBehind(baseBranch)).andReturn(Result.of(Generators.integers(0, 50).next()));
+        expect(git.diffNameStatus(baseRef)).andReturn(Result.of(List.of(new DiffEntry('A', livePath, null))));
         expect(git.statusPorcelain()).andReturn(Result.of(""));
-        expect(git.diffNumstat(BASE_REF)).andReturn(Result.of("1\t0\tlive.java\n"));
+        // The numstat wire format: <insertions>\t<deletions>\t<path>\n.
+        expect(git.diffNumstat(baseRef)).andReturn(Result.of(Generators.integers(0, 500).next() + "\t"
+                + Generators.integers(0, 500).next() + "\t" + livePath + "\n"));
         replay(git);
         return git;
+    }
+
+    private RealizedState measuredState() {
+        return RealizedState.builder()
+                .state(State.MEASURED).baseRef(baseRef).baseCommitsBehind(Generators.integers(0, 50).next())
+                .capturedAt(at).head(head).filesTotal(1).insertionsTotal(Generators.integers(0, 500).next())
+                .deletionsTotal(Generators.integers(0, 500).next()).build();
     }
 
     private static ReferencesRecord persisted(RealizedState state, List<String> realizedFiles) {
@@ -72,40 +89,40 @@ class FootprintResolverTest {
     @Test
     @DisplayName("answers with a fresh capture from the live worktree")
     void answersFromLiveWorktree() {
-        var resolution = FootprintResolver.resolve(livePort(), null, "main", HEAD, AT);
+        var livePath = WorkflowGenerators.repoPaths().next();
+
+        var resolution = FootprintResolver.resolve(livePort(livePath), null, baseBranch, head, at);
 
         assertAll("The live resolution",
                 () -> assertEquals(FootprintResolver.Source.LIVE_WORKTREE, resolution.source(),
                         "The live worktree has the first tier"),
                 () -> assertTrue(resolution.measured(), "The live capture is measured"),
-                () -> assertEquals(List.of("live.java"), resolution.realizedFiles(),
+                () -> assertEquals(List.of(livePath), resolution.realizedFiles(),
                         "The fresh capture names the realized file"));
     }
 
     @Test
     @DisplayName("answers from the persisted capture when the worktree is gone")
     void answersFromPersistedCapture() {
-        var state = RealizedState.builder()
-                .state(State.MEASURED).baseRef(BASE_REF).baseCommitsBehind(1).capturedAt(AT)
-                .head(HEAD).filesTotal(1).insertionsTotal(1).deletionsTotal(0).build();
-        var persisted = persisted(state, List.of("persisted.java"));
+        var persistedPath = WorkflowGenerators.repoPaths().next();
+        var persisted = persisted(measuredState(), List.of(persistedPath));
 
-        var resolution = FootprintResolver.resolve(null, persisted, "main", HEAD, AT);
+        var resolution = FootprintResolver.resolve(null, persisted, baseBranch, head, at);
 
         assertAll("The persisted resolution",
                 () -> assertEquals(FootprintResolver.Source.PERSISTED_CAPTURE, resolution.source(),
                         "The persisted capture is the second tier"),
                 () -> assertTrue(resolution.measured(), "The persisted state is measured"),
-                () -> assertEquals(List.of("persisted.java"), resolution.realizedFiles(),
+                () -> assertEquals(List.of(persistedPath), resolution.realizedFiles(),
                         "The persisted files are answered"));
     }
 
     @Test
     @DisplayName("answers unresolved with cause pending when neither exists")
     void answersUnresolvedWithoutWorktreeOrCapture() {
-        var resolution = FootprintResolver.resolve(null, null, "main", HEAD, AT);
+        var resolution = FootprintResolver.resolve(null, null, baseBranch, head, at);
         var notCaptured = FootprintResolver.resolve(null,
-                persisted(RealizedState.notCaptured(), List.of()), "main", HEAD, AT);
+                persisted(RealizedState.notCaptured(), List.of()), baseBranch, head, at);
 
         assertAll("The unresolved resolution",
                 () -> assertEquals(FootprintResolver.Source.UNRESOLVED, resolution.source(),
@@ -123,10 +140,10 @@ class FootprintResolverTest {
     @DisplayName("a failed live capture is never measured")
     void failedLiveCaptureIsNeverMeasured() {
         WorktreeGitRead failing = createMock(WorktreeGitRead.class);
-        expect(failing.mergeBase("main")).andReturn(Result.failed("git missing"));
+        expect(failing.mergeBase(baseBranch)).andReturn(Result.failed(Generators.nonBlankStrings().next()));
         replay(failing);
 
-        var resolution = FootprintResolver.resolve(failing, null, "main", HEAD, AT);
+        var resolution = FootprintResolver.resolve(failing, null, baseBranch, head, at);
 
         assertAll("The failed live resolution",
                 () -> assertFalse(resolution.measured(), "A failed read is never measured"),
@@ -137,14 +154,12 @@ class FootprintResolverTest {
     @Test
     @DisplayName("a live worktree without a head never falls back to a persisted capture")
     void liveWorktreeWithoutHeadDoesNotFallBack() {
-        var state = RealizedState.builder()
-                .state(State.MEASURED).baseRef(BASE_REF).baseCommitsBehind(1).capturedAt(AT)
-                .head(HEAD).filesTotal(1).insertionsTotal(1).deletionsTotal(0).build();
-        var persisted = persisted(state, List.of("persisted.java"));
+        var persistedPath = WorkflowGenerators.repoPaths().next();
+        var persisted = persisted(measuredState(), List.of(persistedPath));
         WorktreeGitRead git = createMock(WorktreeGitRead.class);
         replay(git);
 
-        var resolution = FootprintResolver.resolve(git, persisted, "main", null, AT);
+        var resolution = FootprintResolver.resolve(git, persisted, baseBranch, null, at);
 
         assertAll("The live worktree without a head",
                 () -> assertEquals(FootprintResolver.Source.UNRESOLVED, resolution.source(),

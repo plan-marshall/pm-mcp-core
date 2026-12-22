@@ -44,18 +44,22 @@ import de.planmarshall.core.store.WorkflowStatusStore;
  * its own first setup and the workspace setups once, under the workspace address, as separate {@code setup} entries,
  * so the composer's same-address merge counts a shared workspace setup once however many plans a project has.
  * <p>
- * The status is read once per {@link #contributions()} call: an absent status leaves the plan's questions
- * contributing and its waiver requests empty, while an unreadable status throws, so the composer marks the plan's
- * kinds unavailable instead of counting {@code 0}.
+ * The status is read once per {@link #contributions()} call, through {@link Records#status()}, the one member of the
+ * seam that reaches the status document: everything the summary takes from the status is taken from that one value.
+ * An absent status leaves the plan's questions contributing and its waiver requests empty, while an unreadable status
+ * throws, so the composer marks the plan's kinds unavailable instead of counting {@code 0}.
  *
  * @since 0.1
  */
 public final class PlanNeedsOperator implements NeedsOperatorSource {
 
     /**
-     * The records a plan's summary is derived from: its question log, its waiver requests and the workspace scope's
-     * setup questions. A read that fails throws, so the composer marks the summary unavailable instead of counting
+     * The records a plan's summary is derived from: its question log, its status and the workspace scope's setup
+     * questions. A read that fails throws, so the composer marks the summary unavailable instead of counting
      * {@code 0}.
+     * <p>
+     * {@link #status()} is the only member that reads the status document, and each call of it is one read of that
+     * document: a source that needs a second value of the status takes it from the value it already holds.
      *
      * @since 0.1
      */
@@ -70,8 +74,8 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         /** @return every readable record of the plan's question log, in log order */
         List<QuestionRecord> planQuestions();
 
-        /** @return the plan's waiver requests, in the order the status lists them */
-        List<WaiverRequest> waiverRequests();
+        /** @return the plan's status as one read of the status document; empty when the plan has none yet */
+        Optional<WorkflowStatus> status();
 
         /** @return every readable record of the workspace scope's question log, in log order */
         List<QuestionRecord> workspaceQuestions();
@@ -120,17 +124,13 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         }
 
         @Override
-        public List<WaiverRequest> waiverRequests() {
-            return status().map(WorkflowStatus::waiverRequests).orElse(List.of());
+        public Optional<WorkflowStatus> status() {
+            return new WorkflowStatusStore(planScope).read();
         }
 
         @Override
         public List<QuestionRecord> workspaceQuestions() {
             return readableRecords(workspaceScope);
-        }
-
-        private Optional<WorkflowStatus> status() {
-            return new WorkflowStatusStore(planScope).read();
         }
 
         private static List<QuestionRecord> readableRecords(JournalScope scope) {
@@ -166,7 +166,8 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         classifyPlan(records.planQuestions(), path, grouped);
         var workspaceSetups = new ArrayList<String>();
         classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), workspaceSetups);
-        for (var request : records.waiverRequests()) {
+        var waiverRequests = records.status().map(WorkflowStatus::waiverRequests).orElse(List.<WaiverRequest>of());
+        for (var request : waiverRequests) {
             if (request.outcome() == null) {
                 add(grouped, Kind.WAIVER_REQUEST, path + "/waiver-requests/" + request.requestId());
             }

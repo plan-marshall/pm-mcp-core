@@ -902,8 +902,12 @@ class `SETUP` (in the plan's own question log) is a `setup`; and a `waiver_reque
 `PlanNeedsOperator.Records` seam; `storeRecords(planScope, workspaceScope)` reads them from the two question logs and the
 plan's status. A paused plan contributes exactly as a running plan does: a pause adds no item of its own and shows by
 the plan's activity (Runtime Lifecycle § Pausing and Starting a Plan). The plan's status is read once per
-`contributions()` call, for its waiver requests; an absent status contributes no waiver requests and an unreadable
-status throws, so the composer marks the plan's kinds unavailable. The plan reports its own setups as one `setup` entry
+`contributions()` call, for its waiver requests: `Records.status()` is the only member of the seam that reads the
+status document, each call of it is one read, and `contributions()` calls it once and takes everything it needs of the
+status from that one value (PLAN-CL-101 replaced `Records.waiverRequests()` by it, so that
+`PlanNeedsOperatorTest.contributionsReadStatusOncePerCall` counts the reads of the status and fails on a second one).
+An absent status contributes no waiver requests and an unreadable status throws, so the composer marks the plan's kinds
+unavailable. The plan reports its own setups as one `setup` entry
 under the address of its own first setup and the workspace setups as a separate `setup` entry under the workspace
 address, with the count of each; `NeedsOperator.mergeContributions` keeps its same-address dedupe (`Math::max` per
 address), so the project summary counts a shared workspace setup once however many plans a project has

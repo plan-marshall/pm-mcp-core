@@ -49,4 +49,14 @@ public class WorkflowGenerators {
     public static TypedGenerator<String> identifiers(int minLength, int maxLength) {
         return new IdentifierGenerator(minLength, maxLength);
     }
+
+    /** @return a generator of full commit ids, forty lower-case hexadecimal digits */
+    public static TypedGenerator<String> commitShas() {
+        return new CommitShaGenerator();
+    }
+
+    /** @return a generator of repository-relative paths of Java source files */
+    public static TypedGenerator<String> repoPaths() {
+        return new RepoPathGenerator();
+    }
 }
