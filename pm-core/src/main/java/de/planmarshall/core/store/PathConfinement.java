@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileSystemLoopException;
@@ -60,6 +61,12 @@ import de.planmarshall.core.store.ConfinementOutcome.Rejected;
  */
 @UtilityClass
 public final class PathConfinement {
+
+    /** The longest file name, in bytes, the common file systems take. */
+    private static final int MAX_NAME_BYTES = 255;
+
+    /** The longest path, in bytes, the common operating systems take. */
+    private static final int MAX_PATH_BYTES = 4095;
 
     private static final String GIT = ".git";
 
@@ -270,10 +277,18 @@ public final class PathConfinement {
         return Optional.empty();
     }
 
-    /** Classifies an I/O failure best effort from its JDK or operating-system message; unknown falls to OTHER. */
+    /**
+     * Classifies an I/O failure best effort: a refused path with a name or a length beyond what a file system takes is
+     * a name too long whatever the language of the operating system's message, and the rest is read from the JDK or
+     * operating-system message; unknown falls to OTHER.
+     */
     private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
         if (exception instanceof FileSystemLoopException) {
             return CanonicalizationFailure.SYMLINK_LOOP;
+        }
+        if (exception instanceof FileSystemException fileException && fileException.getFile() != null
+                && overLong(fileException.getFile())) {
+            return CanonicalizationFailure.NAME_TOO_LONG;
         }
         var text = exception instanceof FileSystemException fileException && fileException.getReason() != null
                 ? fileException.getReason() : exception.getClass().getSimpleName();
@@ -285,6 +300,19 @@ public final class PathConfinement {
             return CanonicalizationFailure.NAME_TOO_LONG;
         }
         return CanonicalizationFailure.OTHER;
+    }
+
+    /** Whether the path holds a name beyond {@value #MAX_NAME_BYTES} bytes or is longer than a path may be. */
+    private static boolean overLong(String file) {
+        if (file.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
+            return true;
+        }
+        for (var name : file.split("[/\\\\]")) {
+            if (name.getBytes(StandardCharsets.UTF_8).length > MAX_NAME_BYTES) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
