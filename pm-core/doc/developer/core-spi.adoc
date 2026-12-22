@@ -473,8 +473,59 @@ Two properties of the validators are deliberate:
   list from its marker line to the next line that starts with `+**+` or `+#+`. A bullet with a typing error therefore
   surfaces with its line number instead of silently dropping an entry.
 
-`OutlineValidator` decides only what the text decides on its own. It does not check that the files exist, that the tasks
-of the outline can be derived, or that a deliverable declares what its files require.
+`OutlineValidator` decides the outline text and the record's structural invariants on its own. It does not check
+that the files exist or that a deliverable declares the profiles its files require. When the validator is given the
+plan's bound method variant, the skill resolution and the `VerificationDerivation` port, it also runs the Phase 4
+derivation dry-run (`TaskDerivation.derive`) and reports a derivation failure, including the `TaskGraphValidator`
+refusal of the derived graph, as a violation with `RULE_TASK_DERIVATION`; it writes nothing.
+
+[#_the_verification_derivation_port]
+== The Verification Derivation Port
+
+`core.spi.VerificationDerivation` is the port through which the task derivation asks the project's build map for the
+verification commands of a task's declared paths (`derive-verification`). `derive(declaredPaths)` answers `Derived`
+with the commands, or `Refused` with `build_map_unseeded` or `build_map_invalid`; it is an interface implemented by
+the assembly and doubled with EasyMock in the tests of `TaskDerivationTest`. `PLAN-CL-44` Deliverable 3 reuses the
+port for the second derivation over the declared paths plus `target_files`.
+
+[#_the_worktree_read_port]
+== The Worktree-Read Port
+
+`core.spi.WorktreeGitRead` is the one worktree-read port of the plans of the epic (Operator decision 2026-12-11,
+grilling pass 4, J4): `mergeBase(baseBranch)`, `commitsBehind(baseBranch)`, `diffNameStatus(baseRef)`,
+`statusPorcelain()` and `diffNumstat(baseRef)`, each answering a `Result` that is a value or a failure. It names
+`DiffEntry` (a status letter, the path, and the original path for a rename or copy). `PLAN-CL-47` adds the
+content-digest read, `PLAN-CL-49` the tree at a revision and `PLAN-CL-83` reuses the status read; its one adapter is
+owed to `plan-marshall-mcp`. The capture in `pm-workflow` `finalize` consumes the port
+(link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline § The Realized Footprint Capture, Resolver and Reconciliation]).
+
+[#_the_task_derivation_and_the_outline_dry_run]
+== The Task Derivation and the Outline Dry-Run
+
+`de.planmarshall.core.spi.validation.TaskDerivation` is the pure Phase 4 derivation (Phase Workflows § Deterministic
+Task Derivation, items 1 and 2; State Catalogue § `plan.derive-tasks`), beside `OutlineValidator` in `core.spi.validation`
+so `core.store` does not depend on the `core.spi` port. `derive(outline, methodVariant, skillResolution, verification)`
+creates one task per declared profile of every deliverable, ordering `implementation` and `module_testing` by the bound
+method variant (`method.test-first` or `method.tests-after`), then `verification`; the `intent_gloss` is copied
+verbatim into the task title and first step, a verification task carries the universal verification skill alone, the
+commands of the port precede the deliverable's declared commands verbatim, and a declared command whose tasks receive
+none fails the derivation. The edges are the predecessor chain within a deliverable and the head task's dependency on
+the tail task of each prerequisite deliverable; `TaskGraphValidator` checks the derived graph. A `Refused`
+`build_map_unseeded` or `build_map_invalid` is the `PreconditionUnmet` outcome naming the aspect `build_map`.
+
+`deriveAtEntry(transaction, existing, ...)` writes all tasks in one atomic batch through `PlanTaskWriter` and writes
+nothing when task files already exist; `deriveAfterLoopBack(transaction, existing, revised, ...)` adds only the tasks of
+profiles not yet present, rebuilds each retained deliverable's nonterminal chain in the bound method order (inserting a
+new profile task at its method position and amending retained nonterminal predecessor edges while leaving completed and
+infeasible tasks and their evidence untouched), puts the revised prerequisite tails (the tail task and its last
+nonterminal task) on the first nonterminal task including a new task after completed history, retires only superseded
+derivation-owned edges recorded in the task's `derivation_depends_on` while preserving task-owned dependencies, and
+sets the non-completed tasks of a deliverable the revised outline dropped to
+`removed` with disposition `outline_gate`. The gate's evaluation of
+the dry-run (`outline.gate`), the filing of a derivation failure as a blocking finding, the second
+`derive-verification` over `target_files`, the envelope packing and the `plan` instance composition are not built
+here. Tests: `TaskDerivationTest`, `OutlineValidatorTest`; the placement beside `OutlineValidator` is recorded in
+link:../adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025].
 
 === The Block Delimiters of `AsciiDocValidator`
 

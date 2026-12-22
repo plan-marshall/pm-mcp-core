@@ -76,6 +76,7 @@ class PlanTaskRecordTest {
                 .profile(Profile.IMPLEMENTATION)
                 .status(status)
                 .dependsOn(List.of())
+                .derivationDependsOn(List.of())
                 .skills(List.of("skill:" + path()))
                 .targetFiles(List.of(path()))
                 .steps(List.of(Step.builder().stepNumber(1).description(title()).status(StepStatus.PENDING).build()));
@@ -89,7 +90,8 @@ class PlanTaskRecordTest {
 
     private static PlanTaskRecord fullRecord() {
         return base("TASK-001", "D1", Status.PENDING)
-                .dependsOn(List.of())
+                .dependsOn(List.of("TASK-002"))
+                .derivationDependsOn(List.of("TASK-002"))
                 .disposition(null)
                 .costSize(CostSize.M)
                 .predictedCostTokens(60_000L)
@@ -125,7 +127,7 @@ class PlanTaskRecordTest {
             assertAll("The full record",
                     () -> assertTrue(violations.isEmpty(), "The written record passes its schema"),
                     () -> assertEquals(planTask, readBack, "The record round-trips through the codec"),
-                    () -> assertEquals(16, SchemaParity.members(document).size(),
+                    () -> assertEquals(17, SchemaParity.members(document).size(),
                             "The full record writes every schema member"),
                     () -> assertEquals(SchemaParity.properties(schemaObject), SchemaParity.members(document),
                             "The members follow the schema's order"));
@@ -193,6 +195,18 @@ class PlanTaskRecordTest {
                 assertTrue(violations.isEmpty(),
                         "The " + status.wireName() + " record passes its schema");
             }
+        }
+
+        @Test
+        @DisplayName("refuses a derivation dependency that is not an effective dependency")
+        void refusesDerivationDependencyOutsideDependsOn() {
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> base("TASK-001", "D1", Status.PENDING).dependsOn(List.of())
+                            .derivationDependsOn(List.of("TASK-002")).build(),
+                    "A derivation dependency must be an effective dependency");
+
+            assertTrue(refusal.getMessage().contains("derivation dependency"),
+                    "The refusal names the derivation dependency");
         }
 
         @Test

@@ -14,7 +14,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.IntentRecord.Criterion;
 import de.planmarshall.core.store.IntentRecord.CriterionKind;
@@ -31,9 +33,11 @@ import de.planmarshall.core.store.OutlineRecord.Deliverable;
  * {@code write-replace}, {@code write-conditional} and {@code delete} in parentheses. A line of the list that is not
  * a bullet of that form is a violation; it is never skipped, so the list cannot lose an entry to a typing error.
  * <p>
- * Whether the tasks of an outline can be derived, whether their dependencies form a graph without a cycle, and
- * whether a deliverable declares the profiles its files require is not decided here: these checks need the task
- * model and the build extensions of a project.
+ * When the validator carries the plan's bound method variant, the skill resolution and the verification derivation
+ * port, it also runs the Phase 4 derivation dry-run ({@link TaskDerivation#derive}) over the outline record and reports
+ * a derivation failure, including the {@link de.planmarshall.core.store.TaskGraphValidator} refusal of the derived
+ * graph, as a violation with {@value #RULE_TASK_DERIVATION}. It writes nothing. The profile requirement of a
+ * deliverable's files is checked by the domain build extensions, not here.
  * <p>
  * The record-based overload additionally refuses a read-only deliverable ({@code verification} or {@code analysis})
  * that declares a mutating intent on one of its affected files, with the detail
@@ -42,6 +46,9 @@ import de.planmarshall.core.store.OutlineRecord.Deliverable;
  * @since 0.1
  */
 public final class OutlineValidator implements ContentValidator {
+
+    /** The derivation dry-run refused the outline. */
+    public static final String RULE_TASK_DERIVATION = "outline.task-derivation";
 
     /** The outline is empty or consists of white space only. */
     public static final String RULE_BLANK = "outline.blank";
@@ -77,6 +84,39 @@ public final class OutlineValidator implements ContentValidator {
 
     private static final Pattern AFFECTED_FILE = Pattern.compile(
             "\\s*- `[^`]+`\\s+\\((?:read|write-new|write-replace|write-conditional|delete)\\)\\s*");
+
+    private final TaskDerivation.@Nullable MethodVariant methodVariant;
+    private final TaskDerivation.@Nullable SkillResolution skillResolution;
+    private final @Nullable VerificationDerivation verificationDerivation;
+
+    /**
+     * The text validator without the derivation dry-run.
+     */
+    public OutlineValidator() {
+        this(null, null, null);
+    }
+
+    /**
+     * The validator that also runs the Phase 4 derivation dry-run; all three inputs are supplied or none is.
+     *
+     * @param methodVariant          the plan's bound method variant
+     * @param skillResolution        the skill resolution of the plan
+     * @param verificationDerivation the verification-command derivation port
+     * @throws IllegalArgumentException if only some of the three inputs are supplied
+     */
+    public OutlineValidator(TaskDerivation.@Nullable MethodVariant methodVariant,
+            TaskDerivation.@Nullable SkillResolution skillResolution,
+            @Nullable VerificationDerivation verificationDerivation) {
+        var supplied = (methodVariant == null ? 0 : 1) + (skillResolution == null ? 0 : 1)
+                + (verificationDerivation == null ? 0 : 1);
+        if (supplied != 0 && supplied != 3) {
+            throw new IllegalArgumentException(
+                    "The derivation dry-run takes the method variant, the skill resolution and the port together");
+        }
+        this.methodVariant = methodVariant;
+        this.skillResolution = skillResolution;
+        this.verificationDerivation = verificationDerivation;
+    }
 
     @Override
     public List<ContentViolation> validate(String text) {
@@ -120,6 +160,18 @@ public final class OutlineValidator implements ContentValidator {
         Objects.requireNonNull(outline, "outline");
         Objects.requireNonNull(intent, "intent");
         var violations = new ArrayList<ContentViolation>();
+        var covered = satisfiesViolations(outline, intent, violations);
+        addCoverageViolations(intent, covered, violations);
+        for (var deliverable : outline.deliverables()) {
+            violations.addAll(downstreamGuards(outline, intent, deliverable));
+            violations.addAll(readOnlyScope(deliverable));
+        }
+        validateDerivation(outline, violations);
+        return List.copyOf(violations);
+    }
+
+    private static HashSet<String> satisfiesViolations(OutlineRecord outline, IntentRecord intent,
+            List<ContentViolation> violations) {
         var covered = new HashSet<String>();
         for (var deliverable : outline.deliverables()) {
             if (deliverable.satisfies().isEmpty()) {
@@ -136,17 +188,54 @@ public final class OutlineValidator implements ContentValidator {
                 covered.add(entry);
             }
         }
+        return covered;
+    }
+
+    private static void addCoverageViolations(IntentRecord intent, HashSet<String> covered,
+            List<ContentViolation> violations) {
         for (var criterion : intent.criteria()) {
             if (!covered.contains(criterion.id())) {
                 violations.add(new ContentViolation(RULE_SATISFIES_UNCOVERED, 0,
                         "the criterion '%s' is named by no deliverable".formatted(criterion.id())));
             }
         }
-        for (var deliverable : outline.deliverables()) {
-            violations.addAll(downstreamGuards(outline, intent, deliverable));
-            violations.addAll(readOnlyScope(deliverable));
+    }
+
+    private void validateDerivation(OutlineRecord outline, List<ContentViolation> violations) {
+        if (methodVariant == null || skillResolution == null || verificationDerivation == null) {
+            return;
         }
-        return List.copyOf(violations);
+        var derivation = TaskDerivation.derive(outline, methodVariant, skillResolution, verificationDerivation);
+        switch (derivation) {
+            case TaskDerivation.Applied _ -> {
+                // the outline is derivable
+            }
+            case TaskDerivation.Failed(var reason) -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
+                    "the outline cannot be derived: " + reason));
+            case TaskDerivation.PreconditionUnmet(var aspect, var reason) -> violations.add(new ContentViolation(
+                    RULE_TASK_DERIVATION, 0, "the outline cannot be derived: precondition_unmet aspect=%s reason=%s"
+                    .formatted(aspect, reason)));
+            case TaskDerivation.Unchanged _ -> violations.add(new ContentViolation(RULE_TASK_DERIVATION, 0,
+                    "the outline dry-run writes nothing and is never unchanged"));
+        }
+    }
+
+    /**
+     * Validates the outline record with an explicit derivation dry-run input.
+     *
+     * @param outline                the accepted outline record
+     * @param intent                 the accepted intent record
+     * @param methodVariant          the plan's bound method variant
+     * @param skillResolution        the skill resolution of the plan
+     * @param verificationDerivation the verification-command derivation port
+     * @return the violations, empty when the outline passes
+     * @throws NullPointerException if a value is {@code null}
+     */
+    public List<ContentViolation> validate(OutlineRecord outline, IntentRecord intent,
+            TaskDerivation.MethodVariant methodVariant, TaskDerivation.SkillResolution skillResolution,
+            VerificationDerivation verificationDerivation) {
+        return new OutlineValidator(methodVariant, skillResolution, verificationDerivation)
+                .validate(outline, intent);
     }
 
     /**
