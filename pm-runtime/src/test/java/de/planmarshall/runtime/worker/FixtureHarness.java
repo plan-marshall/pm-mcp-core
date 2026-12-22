@@ -163,7 +163,7 @@ final class FixtureHarness {
          * @throws IllegalStateException if the process did not exit within the timeout
          */
         int awaitExit(Duration timeout) throws InterruptedException {
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(timeout.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 throw new IllegalStateException("The fixture harness did not exit within " + timeout);
             }
             return process.exitValue();
@@ -175,7 +175,7 @@ final class FixtureHarness {
          * @throws InterruptedException if the wait is interrupted
          */
         boolean survives(Duration timeout) throws InterruptedException {
-            return !process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            return !process.waitFor(Duration.of(timeout.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()));
         }
 
         /** Sends the termination request the operating system maps to {@code SIGTERM}. */

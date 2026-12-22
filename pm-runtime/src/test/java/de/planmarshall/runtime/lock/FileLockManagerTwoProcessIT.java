@@ -98,9 +98,9 @@ class FileLockManagerTwoProcessIT {
             return;
         }
         holder.getOutputStream().close();
-        if (!holder.waitFor(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS)) {
+        if (!holder.waitFor(Duration.of(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
             holder.destroyForcibly();
-            holder.waitFor(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS);
+            holder.waitFor(Duration.of(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()));
         }
     }
 
@@ -151,7 +151,7 @@ class FileLockManagerTwoProcessIT {
     /** Lets the other process release the lock and end, and returns its exit code. */
     private int releaseHolder() throws IOException, InterruptedException {
         holder.getOutputStream().close();
-        assertTrue(holder.waitFor(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS),
+        assertTrue(holder.waitFor(Duration.of(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit())),
                 "the other process ends once its input is closed");
         return holder.exitValue();
     }
