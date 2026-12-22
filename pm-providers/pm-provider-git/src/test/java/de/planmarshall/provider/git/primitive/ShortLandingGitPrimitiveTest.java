@@ -286,6 +286,27 @@ class ShortLandingGitPrimitiveTest {
     }
 
     @Test
+    @DisplayName("a symbolic link at a change path is refused before any file change")
+    void symbolicLinkTargetIsRefused() throws Exception {
+        Files.createDirectories(repo.resolve(".marshall/config"));
+        var outside = temp.resolve("outside-" + Generators.letterStrings(4, 8).next() + ".md");
+        Files.writeString(outside, "outside\n", StandardCharsets.UTF_8);
+        var link = repo.resolve(".marshall/config/link.md");
+        Files.createSymbolicLink(link, outside);
+
+        var failure = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> primitive.prepare(request(ShortLandingKind.SETUP, "landing.main",
+                        List.of(".marshall/config/link.md"), null)),
+                "a symbolic link is never followed");
+
+        assertAll("the symbolic link refusal",
+                () -> assertTrue(failure.getMessage().contains("symbolic link"),
+                        "the refusal names the symbolic link"),
+                () -> assertEquals("outside\n", Files.readString(outside, StandardCharsets.UTF_8),
+                        "the outside file is unchanged"));
+    }
+
+    @Test
     @DisplayName("the primitive reports the landed head and facts through its execute contract")
     void executeCarriesFacts() {
         WorkflowExecutionContext context =

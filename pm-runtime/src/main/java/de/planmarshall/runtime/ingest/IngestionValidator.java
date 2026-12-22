@@ -119,6 +119,8 @@ public class IngestionValidator {
         }
     }
 
+    private static final String IMAGE_KIND = "image";
+
     private static final Pattern COMMENTS = Pattern.compile("(?is)<!--.*?-->");
     private static final Pattern DETAILS = Pattern.compile("(?is)<details\\b[^>]*>.*?</details\\s*>");
     private static final Pattern RAW_HTML = Pattern.compile("(?is)</?[a-z][a-z0-9:-]*(\\s[^>]*)?/?>");
@@ -229,7 +231,7 @@ public class IngestionValidator {
 
             @Override
             public void visit(Image image) {
-                findings.add(new Finding("image", image.getDestination()));
+                findings.add(new Finding(IMAGE_KIND, image.getDestination()));
                 removed.append('\n').append(image.getDestination());
                 visitChildren(image);
             }
@@ -269,25 +271,27 @@ public class IngestionValidator {
         var index = 0;
         while (index < text.length()) {
             var tick = text.indexOf('`', index);
-            if (tick < 0) {
-                out.append(cleanFragment(text.substring(index), findings, removed));
-                break;
-            }
-            var run = 0;
-            while (tick + run < text.length() && text.charAt(tick + run) == '`') {
-                run++;
-            }
-            var marker = "`".repeat(run);
-            var close = text.indexOf(marker, tick + run);
+            var close = tick < 0 ? -1 : closingTickEnd(text, tick);
             if (close < 0) {
                 out.append(cleanFragment(text.substring(index), findings, removed));
-                break;
+                index = text.length();
+                continue;
             }
             out.append(cleanFragment(text.substring(index, tick), findings, removed));
-            out.append(text, tick, close + run);
-            index = close + run;
+            out.append(text, tick, close);
+            index = close;
         }
         return out.toString();
+    }
+
+    private static int closingTickEnd(String text, int tick) {
+        var run = 0;
+        while (tick + run < text.length() && text.charAt(tick + run) == '`') {
+            run++;
+        }
+        var marker = "`".repeat(run);
+        var close = text.indexOf(marker, tick + run);
+        return close < 0 ? -1 : close + run;
     }
 
     private String cleanFragment(String text, List<Finding> findings, StringBuilder removed) {
@@ -296,8 +300,8 @@ public class IngestionValidator {
         for (var footer : FOOTERS) {
             cleaned = replaceMatches(footer, cleaned, findings, removed, "footer");
         }
-        cleaned = replaceMatches(IMAGE, cleaned, findings, removed, "image");
-        cleaned = replaceMatches(REFERENCE_IMAGE, cleaned, findings, removed, "image");
+        cleaned = replaceMatches(IMAGE, cleaned, findings, removed, IMAGE_KIND);
+        cleaned = replaceMatches(REFERENCE_IMAGE, cleaned, findings, removed, IMAGE_KIND);
         cleaned = neutralizeLinks(cleaned, findings);
         cleaned = replaceMatches(REFERENCE_DEFINITION, cleaned, findings, removed, "reference_definition");
         return replaceMatches(RAW_HTML, cleaned, findings, removed, "raw_html");

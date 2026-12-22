@@ -164,6 +164,7 @@ class IngestionValidatorStagesTest {
         var refImage = validator.validate("![alt][i]\n\n[i]: https://example.com/i.png", Mode.CLEANING, null);
         var code = validator.validate("`<div>literal</div>` and <div>raw</div>", Mode.CLEANING, null);
         var exposed = validator.validate("!<i></i>[x](https://example.com/p.png)", Mode.CLEANING, null);
+        var unclosed = validator.validate("`unclosed <div>raw</div>", Mode.CLEANING, null);
 
         assertAll("the cleaning edges",
                 () -> assertFalse(reference.cleaned().contains("http://example.com"),
@@ -174,7 +175,9 @@ class IngestionValidatorStagesTest {
                         "the code span is preserved"),
                 () -> assertFalse(code.cleaned().contains("<div>raw</div>"), "raw HTML outside code is removed"),
                 () -> assertFalse(exposed.cleaned().contains("!["),
-                        "markup exposed by a removal is cleaned in a later pass"));
+                        "markup exposed by a removal is cleaned in a later pass"),
+                () -> assertFalse(unclosed.cleaned().contains("<div>raw</div>"),
+                        "an unclosed code marker leaves trailing markup cleanable"));
     }
 
     @Test
@@ -183,7 +186,7 @@ class IngestionValidatorStagesTest {
         var bounds = new BoundsStage.Bounds(50, 2, 5, 2);
         var lines = BoundsStage.clampText("note", "one\ntwo\nthree", bounds);
         var longLine = BoundsStage.clampText("note", "abcdefgh", bounds);
-        var items = BoundsStage.clampItems("list", List.of("a", "b", "c"), bounds);
+        var items = BoundsStage.clampItems("list", List.of("a", "abcdefgh", "c"), bounds);
 
         assertAll("the line and item bounds",
                 () -> assertEquals("one\ntwo", lines.text(), "the lines beyond the bound are clamped"),
@@ -193,8 +196,11 @@ class IngestionValidatorStagesTest {
                 () -> assertTrue(longLine.clamps().stream()
                                 .anyMatch(clamp -> clamp.bound().equals("max_line_length")),
                         "the line-length clamp is reported"),
-                () -> assertEquals(List.of("a", "b"), items.items(), "the items beyond the bound are dropped"),
+                () -> assertEquals(List.of("a", "abcde"), items.items(), "the items beyond the bound are clamped"),
                 () -> assertTrue(items.clamps().stream().anyMatch(clamp -> clamp.bound().equals("max_items")),
-                        "the item clamp is reported"));
+                        "the item clamp is reported"),
+                () -> assertTrue(items.clamps().stream()
+                                .anyMatch(clamp -> clamp.bound().equals("max_line_length")),
+                        "the per-item clamp is reported"));
     }
 }

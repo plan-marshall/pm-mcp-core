@@ -196,25 +196,8 @@ public final class ShortLandingGitPrimitive
         if (startPoint.isEmpty() && existingBranchHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
-        var worktree = primary.resolve(WORKTREES)
-                .resolve("_short-landing-" + request.kind().name().toLowerCase(Locale.ROOT) + "-"
-                        + System.nanoTime())
-                .normalize();
-        if (!worktree.startsWith(primary)) {
-            return refused(PATH_OUTSIDE_SET, worktree.toString());
-        }
-        try {
-            Files.createDirectories(worktree.getParent());
-        } catch (IOException e) {
-            throw new UncheckedIOException("The worktree root cannot be prepared under " + WORKTREES, e);
-        }
-        var added = git.worktreeAdd(WorktreeAddInput.builder()
-                .root(primary)
-                .path(worktree)
-                .branch(pullRequest ? request.branch() : null)
-                .createBranch(pullRequest && existingBranchHead.isEmpty())
-                .startPoint(existingBranchHead.isPresent() ? request.branch() : startPoint.orElseThrow())
-                .build());
+        var worktree = createWorktreePath(primary, request.kind());
+        var added = addWorktree(primary, worktree, request, pullRequest, existingBranchHead, startPoint);
         if (!added.isOk()) {
             return refused(BASE_UNREACHABLE, added.outcome().name());
         }
@@ -224,24 +207,54 @@ public final class ShortLandingGitPrimitive
             if (positioned instanceof Positioned.Refused(var refusal, var detail)) {
                 return refused(refusal, detail);
             }
-            var head = ((Positioned.Committed) positioned).head();
-            var remoteRef = HEADS + (pullRequest ? request.branch() : request.baseBranch());
-            var localRef = pullRequest ? HEADS + request.branch() : head;
-            var pushed = git.push(PushInput.builder()
-                    .root(worktree)
-                    .remote(REMOTE)
-                    .localRef(localRef)
-                    .remoteRef(remoteRef)
-                    .build());
-            if (!pushed.isOk()) {
-                return refused(PUSH_REFUSED, pushed.outcome().name());
-            }
-            return pullRequest
-                    ? new Result(Outcome.BRANCH_PUSHED, null, null, head, request.branch())
-                    : new Result(Outcome.LANDED, null, null, head, request.baseBranch());
+            return publish(worktree, request, pullRequest, ((Positioned.Committed) positioned).head());
         } finally {
             removeWorktree(primary, worktree, originals);
         }
+    }
+
+    private static Path createWorktreePath(Path primary, ShortLandingKind kind) {
+        var worktree = primary.resolve(WORKTREES)
+                .resolve("_short-landing-" + kind.name().toLowerCase(Locale.ROOT) + "-" + System.nanoTime())
+                .normalize();
+        if (!worktree.startsWith(primary)) {
+            throw new IllegalArgumentException("The worktree path leaves the primary checkout: " + worktree);
+        }
+        try {
+            Files.createDirectories(worktree.getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The worktree root cannot be prepared under " + WORKTREES, e);
+        }
+        return worktree;
+    }
+
+    private de.cuioss.git.document.core.GitResult<GitOperations.Worktree> addWorktree(Path primary, Path worktree,
+            PrepareRequest request, boolean pullRequest, Optional<String> existingBranchHead,
+            Optional<String> startPoint) {
+        return git.worktreeAdd(WorktreeAddInput.builder()
+                .root(primary)
+                .path(worktree)
+                .branch(pullRequest ? request.branch() : null)
+                .createBranch(pullRequest && existingBranchHead.isEmpty())
+                .startPoint(existingBranchHead.orElseGet(() -> startPoint.orElseThrow()))
+                .build());
+    }
+
+    private Result publish(Path worktree, PrepareRequest request, boolean pullRequest, String head) {
+        var remoteRef = HEADS + (pullRequest ? request.branch() : request.baseBranch());
+        var localRef = pullRequest ? HEADS + request.branch() : head;
+        var pushed = git.push(PushInput.builder()
+                .root(worktree)
+                .remote(REMOTE)
+                .localRef(localRef)
+                .remoteRef(remoteRef)
+                .build());
+        if (!pushed.isOk()) {
+            return refused(PUSH_REFUSED, pushed.outcome().name());
+        }
+        return pullRequest
+                ? new Result(Outcome.BRANCH_PUSHED, null, null, head, request.branch())
+                : new Result(Outcome.LANDED, null, null, head, request.baseBranch());
     }
 
     private sealed interface Positioned permits Positioned.Committed, Positioned.Refused {
@@ -330,36 +343,40 @@ public final class ShortLandingGitPrimitive
 
     private static void apply(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
         switch (request.kind()) {
-            case SETUP -> {
-                for (var path : request.paths()) {
-                    var source = confined(request.primaryCheckout(), path);
-                    var target = confined(worktree, path);
-                    remember(worktree, path, originals);
-                    try {
-                        if (Files.exists(source)) {
-                            if (target.getParent() != null) {
-                                Files.createDirectories(target.getParent());
-                            }
-                            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-                        } else {
-                            Files.deleteIfExists(target);
-                        }
-                    } catch (IOException e) {
-                        throw new UncheckedIOException("The setup change cannot be copied: " + path, e);
-                    }
-                }
-            }
+            case SETUP -> applySetup(worktree, request, originals);
             case UNIT -> applyUnit(worktree, request, originals);
-            case REMOVAL -> {
-                for (var path : request.paths()) {
-                    var target = confined(worktree, path);
-                    remember(worktree, path, originals);
-                    try {
-                        Files.deleteIfExists(target);
-                    } catch (IOException e) {
-                        throw new UncheckedIOException("The tracked document cannot be removed: " + path, e);
+            case REMOVAL -> applyRemoval(worktree, request, originals);
+        }
+    }
+
+    private static void applySetup(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+        for (var path : request.paths()) {
+            var source = confined(request.primaryCheckout(), path);
+            var target = confined(worktree, path);
+            remember(worktree, path, originals);
+            try {
+                if (Files.exists(source)) {
+                    if (target.getParent() != null) {
+                        Files.createDirectories(target.getParent());
                     }
+                    Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+                } else {
+                    Files.deleteIfExists(target);
                 }
+            } catch (IOException e) {
+                throw new UncheckedIOException("The setup change cannot be copied: " + path, e);
+            }
+        }
+    }
+
+    private static void applyRemoval(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+        for (var path : request.paths()) {
+            var target = confined(worktree, path);
+            remember(worktree, path, originals);
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException e) {
+                throw new UncheckedIOException("The tracked document cannot be removed: " + path, e);
             }
         }
     }
@@ -419,17 +436,21 @@ public final class ShortLandingGitPrimitive
                     throw new IllegalArgumentException("A symbolic link is never followed: " + path);
                 }
             }
-            var parent = resolved.getParent();
-            if (Files.exists(resolved) && !resolved.toRealPath().startsWith(realBase)) {
-                throw new IllegalArgumentException("The path resolves outside the checkout: " + path);
-            }
-            if (parent != null && Files.exists(parent) && !parent.toRealPath().startsWith(realBase)) {
-                throw new IllegalArgumentException("The path parent resolves outside the checkout: " + path);
-            }
+            requireInside(realBase, resolved, path);
         } catch (IOException e) {
             throw new UncheckedIOException("The target cannot be confined inside the checkout: " + path, e);
         }
         return resolved;
+    }
+
+    private static void requireInside(Path realBase, Path resolved, String path) throws IOException {
+        if (Files.exists(resolved) && !resolved.toRealPath().startsWith(realBase)) {
+            throw new IllegalArgumentException("The path resolves outside the checkout: " + path);
+        }
+        var parent = resolved.getParent();
+        if (parent != null && Files.exists(parent) && !parent.toRealPath().startsWith(realBase)) {
+            throw new IllegalArgumentException("The path parent resolves outside the checkout: " + path);
+        }
     }
 
     private static Result refused(String refusal, String detail) {

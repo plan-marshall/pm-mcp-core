@@ -77,8 +77,10 @@ class RuleTableStageTest {
         }
         eleven.append(encoded);
         var beyondTen = RuleTableStage.evaluateEncoded(eleven.toString());
+        var undecodable = RuleTableStage.evaluateEncoded("A".repeat(33));
 
         assertAll("Base64 boundaries",
+                () -> assertTrue(undecodable.isEmpty(), "an undecodable run is skipped"),
                 () -> assertTrue(once.stream().anyMatch(hit -> "instruction_override".equals(hit.ruleId())),
                         "a single encoded instruction is matched"),
                 () -> assertEquals(RuleTableStage.INSTRUCTION_IN_ENCODED_CONTENT, once.getFirst().finding(),

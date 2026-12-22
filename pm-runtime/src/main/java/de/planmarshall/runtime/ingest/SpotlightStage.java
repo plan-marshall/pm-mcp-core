@@ -72,17 +72,17 @@ public final class SpotlightStage {
     public static Delivery deliver(String cleaned, Supplier<String> nonceSource) {
         Objects.requireNonNull(cleaned, "cleaned");
         Objects.requireNonNull(nonceSource, "nonceSource");
-        var nonce = Objects.requireNonNull(nonceSource.get(), "nonce");
+        var nonce = Objects.requireNonNull(nonceSource.get(), NONCE);
         var attempts = 0;
         while (cleaned.contains(nonce)) {
             attempts++;
-            var candidate = Objects.requireNonNull(nonceSource.get(), "nonce");
+            var candidate = Objects.requireNonNull(nonceSource.get(), NONCE);
             if (candidate.equals(nonce)) {
                 candidate = candidate + "-" + HexFormat.of().formatHex(randomBytes(4)) + "-" + attempts;
             }
             nonce = candidate;
             if (attempts > 10_000) {
-                nonce = nonce + "-x";
+                nonce = new StringBuilder(nonce).append("-x").toString();
             }
         }
         var wrapped = "<untrusted-content " + NONCE + "=\"" + nonce + "\">\n" + cleaned + "\n</untrusted-content "

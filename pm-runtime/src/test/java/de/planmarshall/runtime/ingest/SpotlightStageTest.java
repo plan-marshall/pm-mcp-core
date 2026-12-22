@@ -48,18 +48,13 @@ class SpotlightStageTest {
     @DisplayName("a repeated nonce that the test contains is varied until it does not occur")
     void repeatedNonceIsVaried() {
         var text = "the text holds nonce and nonce-deadbeef and nonce-deadbeef-1";
-        var supplier = new java.util.function.Supplier<String>() {
-            @Override
-            public String get() {
-                return "nonce";
-            }
-        };
+        java.util.function.Supplier<String> supplier = () -> "nonce";
 
         var delivery = SpotlightStage.deliver(text, supplier);
 
         assertAll("the repeated nonce",
                 () -> assertFalse(text.contains(delivery.nonce()), "the final nonce is not in the text"),
-                () -> assertEquals(SpotlightStage.NONCE, "nonce", "the member name is the documented one"),
+                () -> assertEquals("nonce", SpotlightStage.NONCE, "the member name is the documented one"),
                 () -> assertTrue(delivery.content().contains(delivery.nonce()), "the delimiters carry the nonce"));
     }
 
