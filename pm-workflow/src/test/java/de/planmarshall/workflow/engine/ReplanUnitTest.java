@@ -94,7 +94,7 @@ class ReplanUnitTest {
 
     private Capture<Gap> expectGap() {
         Capture<Gap> gap = newCapture();
-        ports.gaps().record(anyObject(ScopeTransaction.class), capture(gap));
+        ports.gaps().write(anyObject(ScopeTransaction.class), capture(gap));
         return gap;
     }
 

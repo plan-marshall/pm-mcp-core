@@ -64,14 +64,18 @@ import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 @UtilityClass
 public class ReplanUnit {
 
+    private static final String SCOPE = "scope";
+
+    private static final String TRANSACTION = "transaction";
+
     /** The state that reads the trigger and decides between the task and the fallback. */
-    public static final String GATHER = "replan.gather";
+    public static final String GATHER_STATE = "replan.gather";
 
     /** The state of the re-planning task. */
     public static final String REVIEW = "replan.review";
 
     /** The state that takes the fallback without a task. */
-    public static final String CONSERVATIVE = "replan.conservative";
+    public static final String CONSERVATIVE_STATE = "replan.conservative";
 
     /** The state that applies a revision. */
     public static final String APPLY = "replan.apply";
@@ -317,8 +321,8 @@ public class ReplanUnit {
      * @throws IllegalStateException if the scope has no status or no pending trigger
      */
     public static Gathered gather(JournalScope scope, ScopeTransaction transaction, GatherInput input, DecisionLogPort decisionLog) {
-        Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(decisionLog, "decisionLog");
         var status = status(scope, transaction);
@@ -336,29 +340,32 @@ public class ReplanUnit {
         } else {
             gathered = new Review(trigger, facts(trigger, input, budget - used - 1));
         }
-        decisionLog.append(transaction, List.of(Decided.builder().decisionPoint(BUDGET_POINT).stateId(GATHER)
+        decisionLog.append(transaction, List.of(Decided.builder().decisionPoint(BUDGET_POINT).stateId(GATHER_STATE)
                 .subject(ReplanTriggers.subject(trigger.kind(), trigger.evidenceKey()))
-                .decisionKind(DecisionKind.SCOPE).decider(DecisionLogPort.serverRule(GATHER))
+                .decisionKind(DecisionKind.SCOPE).decider(DecisionLogPort.serverRule(GATHER_STATE))
                 .measurements(List.of(Measurement.builder().name(REPLANS_USED).value(BigDecimal.valueOf(used))
                         .comparator(Measurement.Comparator.LT).threshold(BigDecimal.valueOf(budget))
                         .source(Measurement.Source.UNIT).key(ReplanDeclarations.REPLAN_BUDGET)
                         .unitDigest(input.declarations().unitDigest()).build()))
                 .options(List.of(TASK, FALLBACK)).choice(gathered instanceof Review ? TASK : FALLBACK)
-                .reason(gathered instanceof Fallback(var _, var reason) && reason != null ? reason.wireName()
+                .reason(gathered instanceof Fallback(_, var reason) && reason != null ? reason.wireName()
                         : null)
                 .at(input.at()).build()));
         return gathered;
     }
 
+    private static InfeasibleTask infeasible(PlanTaskRecord task, List<PlanTaskRecord> tasks) {
+        var disposition = task.disposition();
+        return new InfeasibleTask(task.taskId(), task.deliverableId(), disposition == null ? null : disposition.reason(),
+                disposition == null ? null : disposition.evidence(), dependents(task.taskId(), tasks));
+    }
+
     private static Facts facts(ReplanTrigger trigger, GatherInput input, long replansLeft) {
         var offered = offered(trigger);
-        var infeasible = trigger.kind() != Kind.INFEASIBLE ? List.<InfeasibleTask>of()
-                : input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
-                .map(task -> new InfeasibleTask(task.taskId(), task.deliverableId(),
-                        task.disposition() == null ? null : task.disposition().reason(),
-                        task.disposition() == null ? null : task.disposition().evidence(),
-                        dependents(task.taskId(), input.tasks())))
-                .toList();
+        var infeasible = trigger.kind() == Kind.INFEASIBLE
+                ? input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
+                        .map(task -> infeasible(task, input.tasks())).toList()
+                : List.<InfeasibleTask>of();
         return new Facts(trigger, infeasible, offered, input.outlineLoopBackOffered(), replansLeft);
     }
 
@@ -435,8 +442,8 @@ public class ReplanUnit {
      * @throws IllegalStateException if the scope has no status or no pending trigger
      */
     public static Conserved conservative(JournalScope scope, ScopeTransaction transaction, ConservativeInput input, ReplanPorts ports) {
-        Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(ports, "ports");
         var trigger = status(scope, transaction).pendingReplan().orElseThrow(
@@ -448,20 +455,22 @@ public class ReplanUnit {
                 .recordedAt(input.at()).build();
         append(scope, transaction, replan);
         if (action == Action.HAND_BACK) {
-            ports.gaps().record(transaction, Gap.builder()
+            ports.gaps().write(transaction, Gap.builder()
                     .cause(trigger.kind() == Kind.INFEASIBLE ? Gap.INFEASIBLE : Gap.EXHAUSTED)
                     .policy(trigger.kind() == Kind.CEILING ? policyOf(trigger) : null).phase(input.phase())
-                    .stateId(CONSERVATIVE).replanId(replanId).queueTaskId(input.queueTaskId())
+                    .stateId(CONSERVATIVE_STATE).replanId(replanId).queueTaskId(input.queueTaskId())
                     .taskReason(taskReason(input)).recordedAt(input.at()).build());
         }
         ports.decisionLog().append(transaction, List.of(Decided.builder().decisionPoint(CONSERVATIVE_POINT)
-                .stateId(CONSERVATIVE).subject(ReplanTriggers.subject(trigger.kind(), trigger.evidenceKey()))
-                .decisionKind(DecisionKind.SCOPE).decider(DecisionLogPort.serverRule(CONSERVATIVE))
+                .stateId(CONSERVATIVE_STATE).subject(ReplanTriggers.subject(trigger.kind(), trigger.evidenceKey()))
+                .decisionKind(DecisionKind.SCOPE).decider(DecisionLogPort.serverRule(CONSERVATIVE_STATE))
                 .measurements(List.of()).options(List.of(Action.CONTINUE.wireName(), Action.HAND_BACK.wireName()))
                 .choice(action.wireName()).reason(input.reason() == null ? null : input.reason().wireName())
                 .at(input.at()).build()));
-        return new Conserved(replan, action,
-                action == Action.HAND_BACK ? input.committedWork() ? HANDED_BACK : RETURNED : null);
+        if (action != Action.HAND_BACK) {
+            return new Conserved(replan, action, null);
+        }
+        return new Conserved(replan, action, input.committedWork() ? HANDED_BACK : RETURNED);
     }
 
     private static @Nullable String taskReason(ConservativeInput input) {
@@ -510,8 +519,8 @@ public class ReplanUnit {
      * @throws IllegalStateException if the scope has no status or no trigger is pending
      */
     public static void steppedOutUndecided(JournalScope scope, ScopeTransaction transaction) {
-        Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(transaction, TRANSACTION);
         new WorkflowStatusStore(scope).update(transaction, status -> {
             if (status.pendingReplan().isEmpty()) {
                 throw new IllegalStateException("no re-planning trigger is pending");
@@ -534,8 +543,8 @@ public class ReplanUnit {
      *                               completed already
      */
     public static ReplanRecord terminal(JournalScope scope, ScopeTransaction transaction, String replanId, Exit exit) {
-        Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(replanId, "replanId");
         Objects.requireNonNull(exit, "exit");
         var store = new WorkflowStatusStore(scope);

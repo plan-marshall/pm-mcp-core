@@ -41,6 +41,12 @@ import de.planmarshall.core.store.ReplanRecord.Reentry;
 @UtilityClass
 public class ReplanActions {
 
+    private static final String TITLE = "title";
+
+    private static final String JUDGMENT = "judgment";
+
+    private static final String REVISION = "revision";
+
     /** The longest rationale, in code points. */
     public static final int MAX_RATIONALE = 2000;
 
@@ -107,7 +113,7 @@ public class ReplanActions {
          */
         public RevisedDeliverable {
             Objects.requireNonNull(change, "change");
-            Objects.requireNonNull(title, "title");
+            Objects.requireNonNull(title, TITLE);
             if (change.revises() && fields == null) {
                 throw new IllegalArgumentException(
                         "the %s deliverable %d carries its outline fields".formatted(change.wireName(), number));
@@ -148,7 +154,7 @@ public class ReplanActions {
          */
         public NewTask {
             Objects.requireNonNull(key, "key");
-            Objects.requireNonNull(title, "title");
+            Objects.requireNonNull(title, TITLE);
             Objects.requireNonNull(profile, "profile");
             dependsOn = List.copyOf(dependsOn);
             steps = List.copyOf(steps);
@@ -248,8 +254,8 @@ public class ReplanActions {
          * @throws NullPointerException if a component is {@code null}
          */
         public Reintegrate {
-            Objects.requireNonNull(judgment, "judgment");
-            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(judgment, JUDGMENT);
+            Objects.requireNonNull(revision, REVISION);
             Objects.requireNonNull(reentry, "reentry");
         }
 
@@ -277,8 +283,8 @@ public class ReplanActions {
          * @throws NullPointerException if a component is {@code null}
          */
         public Split {
-            Objects.requireNonNull(judgment, "judgment");
-            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(judgment, JUDGMENT);
+            Objects.requireNonNull(revision, REVISION);
             followUps = List.copyOf(followUps);
         }
 
@@ -306,8 +312,8 @@ public class ReplanActions {
          * @throws NullPointerException if a component is {@code null}
          */
         public Defer {
-            Objects.requireNonNull(judgment, "judgment");
-            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(judgment, JUDGMENT);
+            Objects.requireNonNull(revision, REVISION);
             followUps = List.copyOf(followUps);
         }
 
@@ -337,7 +343,7 @@ public class ReplanActions {
          *                                  the submit
          */
         public Wait {
-            Objects.requireNonNull(judgment, "judgment");
+            Objects.requireNonNull(judgment, JUDGMENT);
             Objects.requireNonNull(prerequisite, "prerequisite");
             followUps = List.copyOf(followUps);
             if (!PREREQUISITE.matcher(prerequisite).matches()) {
@@ -380,7 +386,7 @@ public class ReplanActions {
          * @throws NullPointerException if the judgment is {@code null}
          */
         public Rebase {
-            Objects.requireNonNull(judgment, "judgment");
+            Objects.requireNonNull(judgment, JUDGMENT);
         }
 
         @Override
@@ -400,7 +406,7 @@ public class ReplanActions {
          * @throws NullPointerException if the judgment is {@code null}
          */
         public HandBack {
-            Objects.requireNonNull(judgment, "judgment");
+            Objects.requireNonNull(judgment, JUDGMENT);
         }
 
         @Override

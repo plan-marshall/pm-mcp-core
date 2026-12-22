@@ -205,10 +205,10 @@ class ReplanRecordTest {
             var schema = SchemaValidation.compile(SchemaResource.text(STORE + "replan-record.schema.json"));
 
             var status = read(WorkflowStatusCodecTest.DOCUMENT).withReplans(List.of(replan));
-            var record = json(generator -> ReplanCodec.writeRecord(generator, replan));
+            var written = json(generator -> ReplanCodec.writeRecord(generator, replan));
 
             assertAll(
-                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, record),
+                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, written),
                             "the written record should match its schema"),
                     () -> assertEquals(List.of(replan), read(written(status)).replans(),
                             "the record should be read back equal"));
@@ -221,10 +221,10 @@ class ReplanRecordTest {
             var schema = SchemaValidation.compile(SchemaResource.text(STORE + "follow-up-record.schema.json"));
 
             var status = read(WorkflowStatusCodecTest.DOCUMENT).withFollowUps(List.of(followUp));
-            var record = json(generator -> ReplanCodec.writeFollowUp(generator, followUp));
+            var written = json(generator -> ReplanCodec.writeFollowUp(generator, followUp));
 
             assertAll(
-                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, record),
+                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, written),
                             "the written follow-up should match its schema"),
                     () -> assertEquals(List.of(followUp), read(written(status)).followUps(),
                             "the follow-up should be read back equal"));
@@ -277,12 +277,14 @@ class ReplanRecordTest {
             var plan = read(WorkflowStatusCodecTest.DOCUMENT);
             var replan = CoreGenerators.replanRecords().next();
             var followUp = CoreGenerators.followUpRecords().next();
+            var replansTwice = List.of(replan, replan);
+            var followUpsTwice = List.of(followUp, followUp);
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> plan.withReplans(List.of(replan, replan)), "a re-planning id twice is refused"),
+                            () -> plan.withReplans(replansTwice), "a re-planning id twice is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> plan.withFollowUps(List.of(followUp, followUp)),
+                            () -> plan.withFollowUps(followUpsTwice),
                             "a follow-up id twice should be refused"));
         }
 
@@ -326,16 +328,16 @@ class ReplanRecordTest {
         void formPerDecider() {
             var operator = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR);
             var task = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.TASK);
+            var operatorWithTrigger = operator.toBuilder().trigger(task.trigger());
+            var operatorWithoutChat = operator.toBuilder().chat(null);
+            var taskWithoutTrigger = task.toBuilder().trigger(null);
 
             assertAll(
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> operator.toBuilder().trigger(task.trigger()).build(),
+                    () -> assertThrows(IllegalArgumentException.class, operatorWithTrigger::build,
                             "an operator record with a trigger is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> operator.toBuilder().chat(null).build(),
+                    () -> assertThrows(IllegalArgumentException.class, operatorWithoutChat::build,
                             "an operator record without chat is refused"),
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> task.toBuilder().trigger(null).build(),
+                    () -> assertThrows(IllegalArgumentException.class, taskWithoutTrigger::build,
                             "a task record without trigger is refused"));
         }
     }

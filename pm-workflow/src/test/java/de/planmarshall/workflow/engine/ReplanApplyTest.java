@@ -195,7 +195,7 @@ class ReplanApplyTest {
 
     private Capture<Gap> expectGaps() {
         Capture<Gap> gaps = newCapture(CaptureType.ALL);
-        ports.gaps().record(anyObject(ScopeTransaction.class), capture(gaps));
+        ports.gaps().write(anyObject(ScopeTransaction.class), capture(gaps));
         expectLastCall().atLeastOnce();
         return gaps;
     }

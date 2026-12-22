@@ -144,7 +144,7 @@ public final class WorkflowStatusStore {
     private Optional<IdentifierCounters> storedCounters() {
         try {
             return read().map(WorkflowStatus::counters);
-        } catch (StoreRefusal unreadable) {
+        } catch (StoreRefusal _) {
             return Optional.empty();
         }
     }

@@ -259,29 +259,41 @@ public class RevisionGuards {
         return change != null ? !change.moves() : outline.active(number);
     }
 
+    private static Optional<Rejected> reused(ReplanActions.RevisedDeliverable revised, boolean named) {
+        return named ? Optional.of(Rejected.of(DELIVERABLE_ID_REUSED,
+                "the new deliverable takes the number %d, which the outline holds or held"
+                        .formatted(revised.number()))) : Optional.empty();
+    }
+
+    private static Optional<Rejected> unknownOrChanged(Input input, ReplanActions.RevisedDeliverable revised,
+            Optional<Deliverable> known, boolean namedBefore) {
+        if (known.isEmpty() || !input.outline().active(revised.number()) || namedBefore) {
+            return Optional.of(Rejected.of(DELIVERABLE_UNKNOWN,
+                    "the deliverable %d is no active deliverable of the plan named once"
+                            .formatted(revised.number())));
+        }
+        var differs = !revised.title().equals(known.get().title())
+                || revised.fields() != null && !revised.fields().equals(known.get());
+        if (revised.change() == Change.KEPT && differs) {
+            return Optional.of(Rejected.of(KEPT_DELIVERABLE_CHANGED,
+                    "the kept deliverable %d differs from the deliverable as it stands"
+                            .formatted(revised.number())));
+        }
+        return Optional.empty();
+    }
+
     private static Optional<Rejected> structure(Input input, Revision revision, Map<Integer, Change> changes,
             Map<Integer, Deliverable> deliverables) {
         var current = input.outline().current().outlineRecord();
         var held = heldNumbers(input.outline());
         current.deliverables().forEach(deliverable -> deliverables.put(deliverable.number(), deliverable));
         for (var revised : revision.outline()) {
-            var known = current.deliverable(revised.number());
-            if (revised.change() == Change.NEW) {
-                if (held.contains(revised.number()) || changes.containsKey(revised.number())) {
-                    return Optional.of(Rejected.of(DELIVERABLE_ID_REUSED,
-                            "the new deliverable takes the number %d, which the outline holds or held"
-                                    .formatted(revised.number())));
-                }
-            } else if (known.isEmpty() || !input.outline().active(revised.number())
-                    || changes.containsKey(revised.number())) {
-                return Optional.of(Rejected.of(DELIVERABLE_UNKNOWN,
-                        "the deliverable %d is no active deliverable of the plan named once"
-                                .formatted(revised.number())));
-            } else if (revised.change() == Change.KEPT && (!revised.title().equals(known.get().title())
-                    || revised.fields() != null && !revised.fields().equals(known.get()))) {
-                return Optional.of(Rejected.of(KEPT_DELIVERABLE_CHANGED,
-                        "the kept deliverable %d differs from the deliverable as it stands"
-                                .formatted(revised.number())));
+            var named = held.contains(revised.number()) || changes.containsKey(revised.number());
+            var refusal = revised.change() == Change.NEW ? reused(revised, named)
+                    : unknownOrChanged(input, revised, current.deliverable(revised.number()),
+                            changes.containsKey(revised.number()));
+            if (refusal.isPresent()) {
+                return refusal;
             }
             changes.put(revised.number(), revised.change());
             if (revised.change().revises()) {
@@ -350,6 +362,34 @@ public class RevisionGuards {
                 "the revision changes, removes or defers the reviewed criteria " + changed));
     }
 
+    /** Gives every new task its id and builds it into {@code created}; the refusal of the first task that fails. */
+    private static Optional<Rejected> createTasks(Input input, Revision revision, Map<Integer, Change> changes,
+            List<PlanTaskRecord> created) {
+        var keys = new HashMap<String, String>();
+        var next = input.tasks().stream().mapToInt(task -> Integer.parseInt(task.taskId().substring(5))).max()
+                .orElse(0);
+        for (var task : revision.newTasks()) {
+            if (keys.put(task.key(), "TASK-%03d".formatted(++next)) != null) {
+                return Optional.of(Rejected.of(NEW_TASK_INVALID,
+                        "the new task key '%s' is used twice".formatted(task.key())));
+            }
+        }
+        for (var task : revision.newTasks()) {
+            var change = changes.get(task.deliverable());
+            if (change == null || !change.revises()) {
+                return Optional.of(Rejected.of(NEW_TASK_DELIVERABLE,
+                        "the new task '%s' belongs to the deliverable %d, which is neither amended nor new"
+                                .formatted(task.key(), task.deliverable())));
+            }
+            try {
+                created.add(created(task, keys));
+            } catch (IllegalArgumentException refused) {
+                return Optional.of(Rejected.of(NEW_TASK_INVALID, refused.getMessage()));
+            }
+        }
+        return Optional.empty();
+    }
+
     private static Checked tasks(Input input, Revision revision, Map<Integer, Change> changes, OutlineRecord stored,
             OutlineRecord active,
             @Nullable IntentRecord intent) {
@@ -366,27 +406,10 @@ public class RevisionGuards {
             var index = removedIds.indexOf(task.taskId());
             existing.add(index < 0 ? task : removed.get(index));
         }
-        var keys = new HashMap<String, String>();
-        var next = input.tasks().stream().mapToInt(task -> Integer.parseInt(task.taskId().substring(5))).max()
-                .orElse(0);
-        for (var task : revision.newTasks()) {
-            if (keys.put(task.key(), "TASK-%03d".formatted(++next)) != null) {
-                return Rejected.of(NEW_TASK_INVALID, "the new task key '%s' is used twice".formatted(task.key()));
-            }
-        }
         var created = new ArrayList<PlanTaskRecord>();
-        for (var task : revision.newTasks()) {
-            var change = changes.get(task.deliverable());
-            if (change == null || !change.revises()) {
-                return Rejected.of(NEW_TASK_DELIVERABLE,
-                        "the new task '%s' belongs to the deliverable %d, which is neither amended nor new"
-                                .formatted(task.key(), task.deliverable()));
-            }
-            try {
-                created.add(created(task, keys));
-            } catch (IllegalArgumentException refused) {
-                return Rejected.of(NEW_TASK_INVALID, refused.getMessage());
-            }
+        var refusal = createTasks(input, revision, changes, created);
+        if (refusal.isPresent()) {
+            return refusal.get();
         }
         var combined = new ArrayList<>(existing);
         combined.addAll(created);

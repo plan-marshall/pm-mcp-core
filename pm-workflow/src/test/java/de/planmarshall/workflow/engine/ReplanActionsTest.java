@@ -191,6 +191,8 @@ class ReplanActionsTest {
             }
             var eleven = new ArrayList<>(ten);
             eleven.add("D-0011");
+            var twice = List.of("D-0001", "D-0001");
+            var otherKind = List.of("RP-1");
 
             assertAll(
                     () -> assertEquals(ten, new Judgment("a rationale", 50, ten).corrects(),
@@ -198,10 +200,10 @@ class ReplanActionsTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new Judgment("a rationale", 50, eleven), "an eleventh decision is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Judgment("a rationale", 50, List.of("D-0001", "D-0001")),
+                            () -> new Judgment("a rationale", 50, twice),
                             "a decision named twice is refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Judgment("a rationale", 50, List.of("RP-1")),
+                            () -> new Judgment("a rationale", 50, otherKind),
                             "an id of another kind is refused"));
         }
     }

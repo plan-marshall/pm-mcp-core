@@ -65,7 +65,7 @@ PrerequisiteWaitRowPort waitRows, ReportSink reports) {
          * @param transaction the open transaction of the plan's scope
          * @param gap         the gap
          */
-        void record(ScopeTransaction transaction, Gap gap);
+        void write(ScopeTransaction transaction, Gap gap);
     }
 
     /**

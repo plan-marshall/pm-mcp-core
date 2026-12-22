@@ -237,7 +237,7 @@ public class ReplanApply {
             }
             case ReplanActions.Rebase _ -> next = "replan.integrate-base";
             case ReplanActions.HandBack _ -> {
-                ports.gaps().record(transaction, Gap.builder().cause(Gap.DECIDED).phase(input.phase())
+                ports.gaps().write(transaction, Gap.builder().cause(Gap.DECIDED).phase(input.phase())
                         .stateId(ReplanUnit.REVIEW).replanId(replanId).queueTaskId(input.queueTaskId())
                         .recordedAt(input.at()).build());
                 planOutcome = input.committedWork() ? ReplanUnit.HANDED_BACK : ReplanUnit.RETURNED;
@@ -447,7 +447,7 @@ public class ReplanApply {
                 input.replanId() != null ? input.replanId() : peekReplanId(scope, transaction));
         var replan = recorded(scope, transaction, input, passed, followUps, version);
         for (var moved : passed.moved().entrySet()) {
-            ports.gaps().record(transaction, Gap.builder().cause(Gap.DELIVERABLE_REMOVED).phase(input.phase())
+            ports.gaps().write(transaction, Gap.builder().cause(Gap.DELIVERABLE_REMOVED).phase(input.phase())
                     .stateId(ReplanUnit.APPLY).replanId(replan.replanId()).deliverableId("D" + moved.getKey())
                     .followUpId(moved.getValue() == OutlineStore.DeliveryStatus.DEFERRED && !followUps.isEmpty()
                             ? followUps.getFirst().followUpId() : null)
@@ -643,7 +643,7 @@ public class ReplanApply {
         if (outcome == WaitOutcome.LANDED) {
             return new WaitEnded(after, "replan.integrate-base");
         }
-        ports.gaps().record(transaction, Gap.builder().cause(Gap.EXHAUSTED).budget(Gap.PREREQUISITE_WAIT)
+        ports.gaps().write(transaction, Gap.builder().cause(Gap.EXHAUSTED).budget(Gap.PREREQUISITE_WAIT)
                 .phase(phase).stateId(ReplanUnit.AWAIT_PREREQUISITE).replanId(replanId).recordedAt(now).build());
         return new WaitEnded(after, "replan.hand-back");
     }

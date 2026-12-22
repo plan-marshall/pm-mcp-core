@@ -210,6 +210,13 @@ public class ReplanTriggers {
         String evidenceKey() {
             return baseSha + ".." + headSha;
         }
+
+        private static void requireSha(String value, String name) {
+            Objects.requireNonNull(value, name);
+            if (!SHA.matcher(value).matches()) {
+                throw new IllegalArgumentException("'%s' is no full commit id in lower case: %s".formatted(name, value));
+            }
+        }
     }
 
     /**
@@ -351,10 +358,4 @@ public class ReplanTriggers {
         return new Subject(SubjectKind.TRIGGER, kind.wireName() + ":" + evidenceKey);
     }
 
-    private static void requireSha(String value, String name) {
-        Objects.requireNonNull(value, name);
-        if (!SHA.matcher(value).matches()) {
-            throw new IllegalArgumentException("'%s' is no full commit id in lower case: %s".formatted(name, value));
-        }
-    }
 }
