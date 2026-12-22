@@ -113,7 +113,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |link:phase-sub-workflows.adoc[`phase-sub-workflows`]
 |The seven phases as sub-workflows of the plan unit (the `sanity-check` phase between `execute` and `finalize`, the land lane's `land.*` states within `execute`), and the plan's history
 |`open`
-|`domain-extensions-and-architecture` (the build map and `derive-verification` task)
+|
 |Milestones 3, 7, 8, 9 and 10, per task; the client work of `pm-mcp-clients`
 
 |link:process-and-overview.adoc[`process-and-overview`]
@@ -275,7 +275,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |link:own-calls.adoc[`own-calls`]
 |Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions
 |`blocked`
-|`decision-engine` (the decision-log records); `phase-sub-workflows` (the Q-Gate and execute parts); `task-diff-record`
+|`decision-engine` (the decision-log records); `task-diff-record`
 |Milestone 9
 
 |link:change-map.adoc[`change-map`]
@@ -317,13 +317,13 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |link:remediation-units.adoc[`remediation-units`]
 |The six remediation policy units with their evidence, their closed action set, the shared template and the call-site budgets, the compiled invariants, and the findings write seam. Tasks 1 to 4 and the per-round record are built by PLAN-CL-41; task 5 (the compiled invariants) was already present; task 6's seam was built in part by PLAN-CL-51, its adapters and wiring remain owed to `plan-marshall-mcp`
 |`open`
-|`decision-engine`; `phase-sub-workflows` (the Q-Gate and execute parts)
+|`decision-engine`
 |Milestones 8 and 10
 
 |link:re-planning.adoc[`re-planning`]
 |The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback. The record, the trigger detection, the engine's reading of the unit, the actions and guards with the apply, and the budget and fallback are built by PLAN-CL-43 as functions over the caller's transaction, their wiring owed to `plan-marshall-mcp`; the apply path of a revision from a chat remains
 |`open`
-|`phase-sub-workflows` (the Q-Gate and execute parts)
+|
 |Milestones 9 and 10
 
 |link:access-grants.adoc[`access-grants`]
@@ -350,16 +350,16 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |
 |Milestone 10
 
-|link:initial-lane-router.adoc[`initial-lane-router`]
-|The light gate `outline.light-gate` and the tie rule of `init.classify`; the initial planning-lane router with its `lane_route` record, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan, and the evidence class of the refine score were built by PLAN-CL-42; outside the window: starts when its milestone is planned
-|`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows, the outline record); `domain-extensions-and-architecture` (the module graph of the light gate)
+|`initial-lane-router`
+|The initial planning-lane router with its `lane_route` record, the bound of the clarification batch, the builder check's overflow, the outline review's revisions of a light plan and the evidence class of the refine score (PLAN-CL-42); the light gate `outline.light-gate` and the caller side of the tie rule of `init.classify` (PLAN-CL-44)
+|`done`
+|
 |Milestone 8
 
 |link:finalize-prune-and-land-files.adoc[`finalize-prune-and-land-files`]
 |The `no_production_delta` prune of the mutation step on the event `realized` (the event composed by `phase-sub-workflows`; the `no_code_delta` prune is built by `workflow.plan`), the hand-over `default:land-files` in the default roster, and rule 1 of the pipeline validator per composed instance; outside the window: starts when its milestone is planned
 |`blocked` — recipient `plan-marshall-mcp` (the default roster entry `default:land-files` and the unit text of the state `finalize.land-files`), as `owed-outside.adoc` records
-|`phase-sub-workflows` (the composition of `realized` entering `execute.verify-sweep`); `plan-marshall-mcp` (`default-units-and-drift-tests`)
+|`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |Milestone 10
 
 |link:commit-boundary.adoc[`commit-boundary`]

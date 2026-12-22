@@ -385,6 +385,36 @@ The internal fault reasons `undeclared_outcome`, `unresolved_name` and `unbounde
 `InternalFaultException.Reason` in `pm-core`.
 
 [#_call_stack_and_exit_contracts]
+[#_the_pure_decisions_of_the_planning_and_execute_states]
+== The Pure Decisions of the Planning and Execute States
+
+The interpreter runs the states; five of them take their decision from a pure function of another package, which
+reads no store and is called by the assembly's handler of the state:
+
+[cols="2,3"]
+|===
+|State |Decision
+
+|`outline.qgate`
+|`workflow.classification.QgateBypass`: whether the gate is bypassed.
+
+|`outline.light-gate`
+|`workflow.classification.LightGate`: `light` or the ratchet to `deep`.
+
+|`init.classify` and the narrowing of Phase 3
+|`workflow.classification.DomainTieRule` over `DomainDetectionPort`.
+
+|`execute.deliverable-build`
+|`workflow.plan.DeliverableBuildScope`: the modules to build, or nothing with the end `succeeded`.
+
+|`execute.verify-sweep`
+|`workflow.plan.PlanInstanceComposer.composeRealized` and `workflow.plan.VerificationScope`.
+|===
+
+They are described in the link:workflow-classification.adoc[Classification Developer Guide] and the
+link:workflow-plan.adoc#_the_realized_composition_and_the_verification_scope[Plan Instance Developer Guide § The
+Realized Composition and the Verification Scope].
+
 == Call Stack and Exit Contracts
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16], link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1]_
 

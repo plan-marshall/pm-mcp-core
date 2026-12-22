@@ -506,10 +506,22 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`re-planning`
 
 |The Q-Gate's unit text and the lane budget
-|staged `PLAN-CL-44` (qgate-build-scope-and-lane-gate)
-|The unit text of the Q-Gate, the light gate and `init.classify`; the audit and decision-log appends of the gate's returned `lane_budget` and `lane.budget` records and the read of the `outline.domain-narrowing` record's presence, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
-|`plan-marshall-mcp`
-|`phase-sub-workflows`
+|PLAN-CL-44 (Provenance; Standing Constraints; R24)
+|The unit text of the Q-Gate, the light gate and `init.classify`; the call of `QgateBypass.decide` with the audit sink; the audit and decision-log appends of the light gate's returned `lane_budget` and `lane.budget` contents and the locking of its ratchet values; the read of the `outline.domain-narrowing` record's presence handed to `DomainTieRule.narrowOnce` and the append of that record, in the caller that wires `PLAN-CL-32`'s writer and the audit sink.
+|`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
+|none
+
+|The adapters of the ports of the build scope, the light gate and the tie rule
+|PLAN-CL-44 deliverables 2 to 5 (operator decision H1; ADRs `workflow-plan/042`, `043` and `046`)
+|The adapters behind three ports `pm-workflow` declares and tests with EasyMock only: `workflow.plan.BuildMapRouting` over the build map's route precedence and the owning-module lookup of `core.discovery` (module, build-neutral `no_module` or unclaimed per path); `workflow.classification.FileNeighbourSource` over the file-level neighbours resource of the module graph; `workflow.classification.DomainDetectionPort` over `DomainDetector` and `DomainNarrowing`. What only the real readers prove (that `.github/**` routes build-neutral, which module owns a path, the neighbours of a file, the union of a tie) is shown after the wiring.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The callers of the realized composition, the scopes and the Phase 4 wiring
+|PLAN-CL-44 deliverables 1 to 3 and 6 (ADRs `workflow-plan/042`, `044` and `045`)
+|In the transaction that enters `execute.verify-sweep`: resolve the footprint (`FootprintResolver`), call `PlanInstanceComposer.composeRealized`, call it again when a loop-back or a re-planning added tasks and the last committed, read the deleted paths of the same name-status capture and call `VerificationScope.ofRealized`; in `execute.deliverable-build`: call `DeliverableBuildScope.of` with the change ledger's rows and the relocated paths of the deliverable's commits, and record the empty scope with the end `succeeded`. In `plan.describe-tasks` and `plan.revise-tasks`: hand in the `VerificationDerivation` adapter and the `Packing` values (the operator's `envelope_budget_tokens` through `PLAN-CL-86`'s effective-configuration resolver, the role's `context_budget_tokens`, the harness fallback, `LongContextThresholds.forModel`, the role, the `tools` set and the module of each deliverable) and persist the returned envelopes. In `plan.qgate`: bind `PlanQGateVerdict.FindingFiler` to the findings ledger's append and allocate the first finding number in the gate's transaction.
+|`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
+|none
 
 |The envelope units and the task routes
 |staged `PLAN-CL-46` (task-envelope-execution)
@@ -1748,6 +1760,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |The "Remaining:" text of `doc/roadmap.adoc:615`: the Phase 4 remainder is shipped except the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files`, which stay `PLAN-CL-44` Deliverable 3.
 |`plan-marshall-documentation` (`doc/roadmap.adoc`)
 |none
+
+|The roadmap's text on the envelope packing and the second derivation
+|PLAN-CL-44 deliverable 3 (R24)
+|The roadmap text that names the envelope packing wired into `plan.describe-tasks` and the second derivation over `target_files` as remaining: both are built in `TaskDescriptionSubmission` and `TaskRevision`; what stays open is the composition of the event `plan` (Unowned).
+|`plan-marshall-documentation` (`doc/roadmap.adoc`)
+|none
 |===
 
 == To `pm-mcp-parent`
@@ -1930,6 +1948,12 @@ Items whose recipient repository has no package for them. The operator names the
 |The verification of every store the engine reads inside a transition against its sidecar under the scope lock, raising `store_tampered` on the scope's next read: it needs a read hook in each `pm-core` store class that opens a `ScopeTransaction` and a read method on `ScopeTransaction`, which has none; building it is a plan of its own. Today `ScopeIntegrity.verifyAll` runs at startup recovery (`JournalRollForwardStep`), the transactional read of `LessonStore` verifies its own store under the scope lock and the lock-free reads of `PendingEntryStore` do not verify the sidecar (callers invoke its separate `verify` operation under the workspace lock); `IntegrityBreachRaise.raise` reads the store, so an unparseable `status.json` cannot take the breach and raising without reading is not built; the specification sentence is corrected to state what is built.
 |this repository (`pm-core` `core.store`), recipient `pm-mcp-core` (no plan yet; a future `pm-mcp-core` plan carries the read hooks on `ScopeTransaction` and the stores)
 |none
+
+|The composition of the event `plan` over the task list
+|PLAN-CL-87 landing (m5); PLAN-CL-44 deliverable 3
+|`PlanInstanceComposer` takes a `CompositionRequest` without the task list, so the description submission of `plan.describe-tasks` composes no instance version of the event `plan`. Neither PLAN-CL-87 nor PLAN-CL-44 builds the change of the composer and its request; no staged plan names it.
+|this repository (`pm-workflow` `workflow.plan`), `unowned` until a plan carries it
+|`phase-sub-workflows`
 |===
 
 == Not in this register

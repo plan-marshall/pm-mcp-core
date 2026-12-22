@@ -1,0 +1,62 @@
+= ADR workflow-plan/042: The Scope of a Verification Follows the Realized Footprint
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+The end-of-phase sweep and each deliverable's build are scoped by the change the plan made, not by what the outline
+declared (link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#footprint-driven-scope[Phase Workflows § Footprint-Driven
+Scope & Relocation Override]). The realized footprint is answered by the footprint resolver
+(`workflow.finalize.FootprintResolver`), a static function over the git port `WorktreeGitRead` and the references
+record; its `Resolution` carries the changed paths and the rename pairs and no deletion status. The build map lives in
+`pm-core`'s `core.discovery` and `core.domain`, and this package may compile against none of the types the architecture
+plans built there (operator decision H1, 2026-12-11). The existing route type `core.domain.BuildMapRoute` is a pair of a
+glob and a role and names no module, so it cannot answer which module claims a path.
+
+== Decision
+
+1. `VerificationScope` is a pure function over changed paths, relocated paths and the port `BuildMapRouting`. The port
+   answers one sealed route per path: `Module(moduleId)`, `NoModule` (build-neutral) or `Unclaimed`. The assembly wires
+   the build map's route precedence and the owning-module lookup behind it.
+2. The decision has three kinds. `modules` names the claiming modules; `whole_tree` is taken when a deleted or renamed
+   path that a module claims is among the change; `indeterminate` is the answer for a footprint the resolver did not
+   measure. A `no_module` path and an unclaimed path are listed in the decision and never dropped.
+3. The function takes no declared intent. A declared `delete` is therefore no input and widens nothing.
+4. The deleted paths are a value the caller hands in, read from the name-status of the same capture.
+5. `PlanInstanceComposer.composeRealized` composes the event `realized` over the resolver's answer: a measured
+   footprint replaces the footprint of the request's facts, an unmeasured one is supplied as absent.
+6. `DeliverableBuildScope` applies the same rules to the `changed_paths` of a deliverable's `change` rows of the change
+   ledger; an empty scope carries the end `succeeded`.
+
+== Alternatives Considered
+
+* *Take the routes as a list of `BuildMapRoute`.* Rejected: the record carries a glob and a role and no module, so the
+  scope function would have to re-implement the owning-module attribution of `core.discovery`.
+* *Call `core.discovery` directly.* Rejected by the operator's decision H1: this plan compiles against no type of the
+  architecture plans, so that none of them holds it.
+* *Widen to the whole tree for a footprint that is not measured.* Rejected: the specification asks that nothing is
+  widened silently; the caller sees `indeterminate` with the resolver's reason and decides.
+* *Extend the resolver's `Resolution` with the deleted paths.* Not taken here: the resolver and the references record
+  are another plan's, and the deletion status is in the name-status the caller already reads.
+
+== Consequences
+
+* The scope is reproducible from values, and the tests reach the real resolver through an EasyMock double of its git
+  port.
+* What only the real build map proves — that `.github/**` routes as build-neutral and which module owns a path — is
+  shown after the assembly wires the port; it is recorded in `doc/plans/owed-outside.adoc`.
+* A null route is not representable: the three routes are distinct types, so a path without a module cannot be
+  mistaken for an unknown one.
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverables 2 and 3
+* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#footprint-driven-scope[Phase Workflows § Footprint-Driven Scope &
+  Relocation Override]

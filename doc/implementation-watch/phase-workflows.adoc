@@ -473,19 +473,6 @@ Guard:: Scope evaluation in the `remediation.build-failure` evidence gathering r
 worktree; the test uses a foreign checkout with divergent content.
 Source:: plan-marshall defect code-intelligence-substrate PLAN-CIS-050 D3(a).
 
-[#PM-WATCH-PHASE-66]
-=== PM-WATCH-PHASE-66: A path outside every module never widens a scoped gate
-
-Anchor:: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#_whole_tree_verification_gates_triage_required_routing[Phase Workflows § Whole-Tree Verification Gates],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3]
-Hazard:: A path with no owning module resolved to a null indistinguishable from the attributors, which silently
-widened scoped gates to the whole tree.
-Guard:: A test edits only `.github/**`: the path resolves to the explicit no-module state, no whole-tree warning is
-raised and no scoped gate demands a whole-tree build.
-Fixture:: `.github/**` edits produced two whole-tree warnings and a `build_scope_narrow` refusal demanding a 2157 s
-verify.
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-150 item 3.
-
 [#PM-WATCH-PHASE-16]
 === PM-WATCH-PHASE-16: The verification command reaches what the criterion names
 

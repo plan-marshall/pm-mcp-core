@@ -1,0 +1,53 @@
+= ADR core-spi/026: An Unverified Path Is Carried and a Task Without a Criterion Is Refused
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+`derive-verification` answers, beside the commands, the declared paths that derive no verification: a path no route of
+the build map claims, and a build-neutral path whose domain declares no validating verb. The port
+`VerificationDerivation.Derived` carried the commands only, so the list was dropped at `TaskDerivation.planTask`, and a
+deliverable whose paths were all unclaimed derived an empty command list that passed. The task record's schema asks
+for a criterion on every task that implements or tests
+(link:../../../../doc/specification/store-schemas/06-task-and-references.adoc[Store Schemas § Task Record]); the derivation, the amendment and the
+Q-Gate checked the commands only (landing record of `PLAN-CL-87`, findings M1 and M2).
+
+== Decision
+
+1. `Derived` carries `unverified` beside `commands`; the one-argument constructor stays for a derivation of paths that
+   are all verified.
+2. `TaskDerivation` fails with `verification_paths_unverified`, naming the paths, when a deliverable derives no command
+   and has unverified paths. When commands are derived and some paths are unverified, the deliverable is accepted and
+   `Applied.unverified()` names the paths per deliverable: a flag, not a refusal.
+3. `PlanTaskRecord.lacksRequiredCriterion()` states the criterion rule once: the profiles `implementation`,
+   `module_testing` and `integration_testing` need at least one criterion; `verification` does not.
+4. `TaskDerivation` fails with `verification_criterion_missing` for such a task, and `PlanTaskWriter.amend` refuses an
+   amendment that leaves one, before the graph check, with the same code.
+
+== Alternatives Considered
+
+* *Refuse a partly verified deliverable.* Rejected: a documentation file beside code is a common, valid deliverable;
+  the unverified path is named so that the gate and the operator see it.
+* *Refuse the criterion in the record's constructor.* Rejected: stored tasks of running plans would no longer read
+  back; the rule is enforced where a task is created or changed.
+* *Add the list to a second port method.* Rejected: the list belongs to the same derivation call, and two calls could
+  disagree.
+
+== Consequences
+
+* An adapter of the port must supply the list; the existing one-argument constructor keeps a caller that has none
+  compiling, and it then states that every path is verified.
+* The Q-Gate and the description and revision submissions of `pm-workflow` read both rules through the same port and
+  the same predicate.
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverable 6
+* link:../../../../doc/specification/store-schemas/06-task-and-references.adoc[Store Schemas § Task Record]

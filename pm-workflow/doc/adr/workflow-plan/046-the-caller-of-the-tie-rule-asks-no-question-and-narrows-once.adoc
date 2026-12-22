@@ -1,0 +1,50 @@
+= ADR workflow-plan/046: The Caller of the Tie Rule Asks No Question and Narrows Once
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+An ambiguous domain detection asks no operator question: the domain set is the union of the tied top candidates,
+narrowed exactly once in Phase 3 (link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#_deterministic_init_classifiers_workflow_settings[Phase
+Workflows § Deterministic Init Classifiers]; link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_3_single_domain_narrowing_pass[§
+Single Domain Narrowing Pass]). The tie rule and the narrowing are built by the domain detector in `pm-core`; this
+package builds the caller side and may compile against none of the detector's types (operator decision H1,
+2026-12-11). The narrowing pass appends an `outline.domain-narrowing` decision-log record, and the decision log's
+reader and writer are not ports of this package.
+
+== Decision
+
+1. `DomainDetectionPort` names domain ids and paths only: `detect(filePaths)` answers the offered set and whether it
+   is the union of a tie, `narrow(domains, declaredFiles)` the narrowed set.
+2. `DomainTieRule.classify` takes the port's answer as `metadata.domains`. The function has no branch that opens a
+   question, on a tie or otherwise.
+3. `DomainTieRule.narrowOnce` takes the presence of the plan's `outline.domain-narrowing` record as a `boolean` the
+   caller hands in. When the record exists it answers `already_narrowed` and calls no port.
+4. The first narrowing returns the narrowed set and the removed domains, the content of the record the caller appends.
+   A narrowing that answers a domain the plan does not hold is an `IllegalStateException`.
+
+== Alternatives Considered
+
+* *Keep an in-memory flag for "narrowed".* Rejected: the guard must hold across a restart and a loop-back, so it is
+  keyed on the persisted record.
+* *Declare a decision-log port here.* Rejected by the staged decision (grilling pass 5, F-15): no edge to the decision
+  log's plan; the presence is a value.
+* *Import `DomainDetector`.* Rejected by the operator's decision H1.
+
+== Consequences
+
+* The once-only guard is as strong as the caller's read of the record: the assembly reads it in the same transaction
+  that appends it (`doc/plans/owed-outside.adoc`).
+* The detector can change its tie rule without a change here.
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverable 5
+* link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model Work § Decision Points]

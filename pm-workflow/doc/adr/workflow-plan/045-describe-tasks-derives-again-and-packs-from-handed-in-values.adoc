@@ -1,0 +1,59 @@
+= ADR workflow-plan/045: Describe-Tasks Derives Again and Packs from Handed-In Values
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+The description submission of `plan.describe-tasks` and the revision of `plan.revise-tasks` are pure logic of this
+package. Two steps were named and not built: the second `derive-verification` over a task's declared paths plus its
+submitted `target_files`, and the packing of the described tasks into envelopes
+(link:../../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc[Model Work § Envelopes]). The budget of an envelope has four
+sources in a fixed precedence, three of which live in files `pm-workflow` does not read (`local-config.json`, the role
+artifact, the harness profile). `EnvelopeBudget.resolve` already takes the four values and `EnvelopePacker` already
+packs; neither had a caller.
+
+== Decision
+
+1. `describe` and `revise` take the port `core.spi.VerificationDerivation` and derive again per task, over the
+   declared paths plus the submitted `target_files`.
+2. The task's commands become the newly derived commands followed by its own commands the derivation does not repeat.
+   The deliverable's declared command therefore stays, and the criteria are unchanged.
+3. A path the port returns unverified is carried in the result. A refusal of the build map refuses the submission with
+   `precondition_unmet`; an implementing or testing task without a criterion is refused with
+   `verification_criterion_missing`.
+4. `describe` takes a `Packing` value: the operator's `envelope_budget_tokens`, the role's `context_budget_tokens`,
+   the harness fallback and the long-context threshold, each absent as `null`, and the role, the `tools` set and the
+   module of each deliverable. It resolves the budget, packs in the dependency order of `TaskGraphValidator` and stamps
+   every task with its `envelope_id`.
+5. The composition of the event `plan` stays not built: the composer takes no task list.
+
+== Alternatives Considered
+
+* *Replace the task's commands by the newly derived ones.* Rejected: the deliverable's declared command, which the
+  first derivation appended, would be lost with every description.
+* *Read `envelope_budget_tokens` here.* Rejected by the staged decision (grilling pass 2): the value is the caller's,
+  through the effective-configuration resolver.
+* *Pack in the recorded description order.* Rejected: the packer's contract is a topological order over the
+  dependencies, which a description may extend.
+* *Take the module of a task from its target files.* Rejected: that is the build map's attribution, which this package
+  does not import; the caller names the module per deliverable.
+
+== Consequences
+
+* A described task leaves the submission with its verification scope re-derived and its envelope assigned.
+* The caller supplies the port and the packing values (`doc/plans/owed-outside.adoc`); no task record carries
+  `tools[]` yet, so the caller hands one set for all tasks.
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverable 3
+* link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#_deterministic_task_derivation_dag_cycle_detection[Phase
+  Workflows § Deterministic Task Derivation]
+* link:../../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc[Model Work § Envelopes, Questions & Deadlines]

@@ -484,9 +484,22 @@ refusal of the derived graph, as a violation with `RULE_TASK_DERIVATION`; it wri
 
 `core.spi.VerificationDerivation` is the port through which the task derivation asks the project's build map for the
 verification commands of a task's declared paths (`derive-verification`). `derive(declaredPaths)` answers `Derived`
-with the commands, or `Refused` with `build_map_unseeded` or `build_map_invalid`; it is an interface implemented by
-the assembly and doubled with EasyMock in the tests of `TaskDerivationTest`. `PLAN-CL-44` Deliverable 3 reuses the
-port for the second derivation over the declared paths plus `target_files`.
+with the commands and the `unverified` paths, or `Refused` with `build_map_unseeded` or `build_map_invalid`; it is an
+interface implemented by the assembly and doubled with EasyMock in the tests. The description and revision
+submissions and the Q-Gate of the plan (`pm-workflow`) read the second derivation, over the declared paths plus
+`target_files`, through the same port.
+
+`unverified` is `derive-verification`'s own list: a path no route of the build map claims, and a build-neutral path
+whose domain declares no validating verb. It is carried, never dropped
+(link:../adr/core-spi/026-an-unverified-path-is-carried-and-a-task-without-a-criterion-is-refused.adoc[ADR
+core-spi/026]). `TaskDerivation` reads it per deliverable: when no command is derived and paths are unverified, the
+derivation fails with `verification_paths_unverified` naming them, so an all-unclaimed deliverable never derives an
+empty command list that passes; when commands are derived and some paths are unverified, the deliverable is accepted
+and `Applied.unverified()` names the paths per deliverable. An `implementation`, `module_testing` or
+`integration_testing` task whose deliverable declares no criterion fails the derivation with
+`verification_criterion_missing`; `PlanTaskRecord.lacksRequiredCriterion()` is the one statement of that rule, and
+`PlanTaskWriter.amend` refuses an amendment that leaves such a task without a criterion with the same code before the
+graph check.
 
 [#_the_worktree_read_port]
 == The Worktree-Read Port
