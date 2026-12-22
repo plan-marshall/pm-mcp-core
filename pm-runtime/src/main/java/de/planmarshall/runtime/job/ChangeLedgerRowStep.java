@@ -39,11 +39,11 @@ import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
-import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
+import de.planmarshall.core.discovery.RoutePrecedence;
 import de.planmarshall.core.domain.BuildMapRole;
-import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.domain.CanonicalBuildVerb;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -473,9 +473,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                         && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
                 Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
                         : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                        .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                        .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                        .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
+                                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
+                                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
                         measuredRed);
                 if (maybeRow.isPresent()) {
                     appendIn(transaction, maybeRow.get());
