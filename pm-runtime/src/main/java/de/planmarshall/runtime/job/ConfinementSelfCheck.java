@@ -102,9 +102,9 @@ public final class ConfinementSelfCheck {
         builder.environment().putAll(environment);
         var process = builder.start();
         try {
-            if (!process.waitFor(budget.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(budget.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 process.destroyForcibly();
-                process.waitFor(GRACE.toMillis(), TimeUnit.MILLISECONDS);
+                process.waitFor(Duration.of(GRACE.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()));
                 throw new IOException("The confinement self-check outlived its budget of " + budget);
             }
         } catch (InterruptedException e) {

@@ -21,7 +21,6 @@ import java.time.InstantSource;
 import java.util.HexFormat;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
@@ -314,7 +313,7 @@ public final class UpstreamServerInstance {
         process.destroyForcibly();
         termination.killGroupNow(process.pid());
         try {
-            process.waitFor(FORCE_WAIT_SECONDS, TimeUnit.SECONDS);
+            process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
