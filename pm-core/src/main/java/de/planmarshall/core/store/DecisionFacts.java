@@ -30,7 +30,8 @@ import de.planmarshall.core.toon.ToonValue;
  * <p>
  * The snapshot is immutable: an existing file is never written again, and a snapshot whose task closed without a
  * decision is kept with the others; snapshots go only with their scope's store, or in the workspace scope with their
- * decisions. The snapshot is written as a create target of the caller's {@link ScopeTransaction}, so the file and the
+ * decisions or, once nothing references them and the retention period has passed, on their own with the periodic
+ * sweep. The snapshot is written as a create target of the caller's {@link ScopeTransaction}, so the file and the
  * decision record's {@code evidence.facts_digest} are committed together. The canonical TOON text is produced by
  * {@link ToonEncoder}.
  *
@@ -78,7 +79,9 @@ public final class DecisionFacts {
      * @param transaction an open transaction of the scope the snapshot belongs to
      * @param facts       the facts as their TOON value
      * @return the snapshot, with whether this call created its target
-     * @throws IllegalArgumentException if the transaction was committed or its scope does not own the snapshot path
+     * @throws IllegalArgumentException if the scope of the transaction is no plan, epic or workspace scope or does not
+     *                                  own the snapshot path
+     * @throws IllegalStateException    if the transaction was committed
      * @throws UncheckedIOException     if the snapshot directory cannot be created
      */
     public static Snapshot write(ScopeTransaction transaction, ToonValue facts) {

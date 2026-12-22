@@ -1,0 +1,136 @@
+# PLAN-CL-102: The local speech program called and checked as it is, the language and the silence of a dictation, and the ignored secret files withheld from a worker
+
+epic: pm-mcp-core-closure
+workstream: WS-11-worker-and-job-runtime
+lane: runbook
+runner: land-spec
+package: transcribe-real-program (closed by this plan but for the real run), job-confinement-and-environment (its last task, _The withheld secret files of a worker_; the row stays `open`)
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. Two follow-ups of 2026-12-22 whose specifications have landed are one plan, because both change how `pm-runtime` composes and starts a job.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file names, and repeat the revision and the rule ids in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R19, R20, R24. (R10: every claim is proved by a test that fails first; R13: `machine-config.schema.json` changes in place, format version 1; R24: an entry point with no caller is a row of `owed-outside.adoc`.)
+
+Plan parameters:
+
+- R06 developer documentation: `pm-runtime/doc/developer/runtime-job.adoc` (it also describes `runtime.speech`); one ADR per decision, among them the successor of ADR `runtime-job/035`, which fixes the wrapper's arguments (next free number at outline time, R11).
+- R12 log message holder: `RuntimeLogMessages` (one record: the withheld paths of a job).
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+The specification of the local speech program and of the withheld secret files changed on 2026-12-22 (#1175, #1181) and the code does what the old text said. The runtime starts the speech program with the recording alone, looks for a program name that does not exist, checks it on a generated tone, knows no language, and calls an empty text a failure. A worker can read an ignored `.env` of the project it works on. This plan builds both. The specification sections named are the single statement of what each deliverable builds; this spec repeats them only as far as the order needs.
+
+## Provenance
+
+- Deliverables 1 to 4: the inbox message `freefall-ingestion-2026-12-22-001` (the operator's decisions, specifications landed in #1175 `c3b1897ac`), package file `doc/plans/transcribe-real-program.adoc`; findings L3-3 and L3-5 of `landings/PLAN-CL-95.md`.
+- Deliverable 5: the inbox message `secure-local-environment-ingestion-2026-12-22-001` (the operator's decision, specification landed in #1181 `7d7ba1382`), the last task of `doc/plans/job-confinement-and-environment.adoc`.
+- Both were re-read by the orchestrator against `89abdf9b2` on 2026-12-22 (Claim Labels).
+
+## Deliverables
+
+Five deliverables, one pull request, one commit per concern, tests first. Each re-reads its points at the head of `main` first and says in the progress note what it found. Deliverables 1 to 4 build in this order; deliverable 5 is independent of them.
+
+1. **The program, its model file and its full call (tests first, R10).** `doc/specification/model-work/01-roles-and-configuration.adoc` `#transcribe-role` and `#transcribe-call`. (a) Verify first: `SubprocessJobRunner.speechWrapper`, `SpeechStart`, both callers (`SpeechTranscription`, `SpeechModelCheck`), `JobConfinementComposer.forSpeech` and the member `transcribe.local_model` of the schema and its codec. (b) `transcribe.local_model` gains `model_path` and `model_sha256` (schema, `MachineConfigurationCodec` and their parity test together); the model file is named by the operator and verified by its digest before every run, like the command, and it is in the speech job's read set. (c) The call names the model (`-m`), the recording (`-f`), the language (`-l`) and no timestamps (`-nt`), as an argument vector and never as shell text; the ADR that succeeds `runtime-job/035` states it. (d) The program looked for is `whisper-cli`; a symbolic link is resolved and the path and digest recorded are those of the file it leads to.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+2. **The check on recorded speech and the model that knows English only (tests first, R10).** `#transcribe-check`, `#transcribe-speed`, `#transcribe-english-only`. (a) The fixed sample is a recording of 30 s of English speech with known words, shipped as a resource with its licence and source beside it; it replaces the generated 440 Hz tone. The run may not choose the recording by itself: it proposes one or two with their licences to the operator (Operator decisions owed). (b) The check passes when at least half of the sample's words are in the text, whatever their case and punctuation, and names the shortfall otherwise; the real-time factor is measured on this sample. (c) The check calls the program with `auto`, reads the warning on standard error and records `english_only`; the wording of the warning is a compiled constant with its source named. (d) An `english_only` model transcribes a request for `en` and refuses every other, one without a language included, with `transcription_not_allowed` before a job starts.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+3. **The language of a request, for both methods (tests first, R10).** `#transcribe-language`. A request carries an ISO 639-1 code of two letters or none (`Optional` at the return, `@Nullable` at the parameter); a value of another form is refused before anything starts, so that it can never be read as an option of the program. It reaches the local program as `-l` (`auto` where none) and the provider as the field `language`, left out where none. It is never derived from the interface or the model languages.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+4. **Nothing heard (tests first, R10).** `#transcribe-nothing-heard` and the silence level of `doc/specification/timeouts/02-runtime-leases-operator-web.adoc#transcription-bounds`. (a) One function decides silence before either method and one decides an empty text after either; no second spelling. (b) A recording that stays below the level throughout starts no job and opens no connection; the level is taken over short stretches and never over the whole recording. (c) A text without a letter or digit outside bracketed, parenthesised or starred passages is empty; a passage beside other words stays unchanged. (d) An empty text is an answer of both methods: today the local method refuses it (`SpeechTranscription.outcome`) and so does the provider client.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+5. **Ignored secret files are listed at every worker start and handed to the launcher (tests first, R10).** `doc/specification/job-runtime/02-confinement-and-environment.adoc#withheld-secret-files`, `PM-WATCH-JOB-54`, `PM-SEC-5`. (a) Verify first: `JobConfinementComposer` (the worker's branch), `JobConfinement`, `WorktreeStatusReader` with `getIgnoredNotInIndex` and the ports `runtime.job` can reach; `pm-runtime` depends on `pm-core` alone, so the listing comes through a `core.spi` port whose git adapter is `pm-provider-git`'s. Say whether an existing port serves. (b) The compiled list is `.env*`, `*.pem`, `*.key`, matched against the file name at any depth. The roots are the main checkout, every linked worktree below it and every project root granted across projects. A directory git ignores as a whole is one entry and is not searched. A tracked file of such a name stays readable. A symbolic link is withheld together with the untracked file it names. (c) A listing that fails fails the worker's start; a project without git has no ignored file. (d) `JobConfinement` gains the withheld list and renders it as an option of the launcher. The launcher does not know it yet: agree its name with `pm-mcp-clients` first (the specification there is landed, #931), and until the launcher parses it the option is composed and logged but not rendered, so that no worker start breaks, with an owed-outside row that names the switch. (e) One log record names the withheld paths with the job, never a content. (f) `build` and `project_script` jobs are unchanged.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:java-security, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) with a stand-in program that records its arguments and fails without `-m`: a transcription passes the recorded model file, the recording, the request's language or `auto`, and `-nt` (fails at `89abdf9b2`: the wrapper passes `-f` and the recording only); a model file changed after the check refuses the job; a program reached through a symbolic link is recorded by the file it leads to (fails at `89abdf9b2`: a link is refused); `local_model` with the two new members round-trips and the parity test holds; (2) a check whose text holds fewer than half of the sample's words fails and names it, and the sample's words in another case and punctuation pass; a tone or an invented text fails the check (fails at `89abdf9b2`: any text that is not blank passes); a stand-in that writes the program's warning is recorded `english_only`, after which a request for `de` and one without a language are refused with no job started and one for `en` is transcribed; the licence and source of the recording stand beside it; (3) a request's language reaches the local program and the provider's form field, none gives `auto` and no field, and a value that is no two-letter code is refused with nothing started; (4) for both methods a silent recording is answered with an empty text with no job started and no connection opened, `[BLANK_AUDIO]`, `(coughing)` and `*laughs*` alone are answered empty (each fails at `89abdf9b2`); as matched controls 100 ms of speech level in 110 s of silence is transcribed and `Rename the method (the old one stays)` returns unchanged; (5) on a real repository fixture an ignored `.env` in the main checkout, `app/.env.local` and one in a linked worktree are in the worker's withheld list (fails at `89abdf9b2`: nothing is withheld); a tracked `.env` and a `.pem` inside `target/` ignored as a whole are not; a failing listing fails the start; a `build` job's confinement holds no withheld path; the log record is asserted by its constant. `PM-WATCH-DISP-91` and `-92` are deleted only where a named test covers each clause, and what needs the real `whisper-cli` stays with an owed-outside row; `PM-WATCH-JOB-54` stays, reduced to the confined runs its guard names.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- Out of scope: the route `POST /api/v1/transcriptions` and the `roles.speech*` unit text (`plan-marshall-mcp`); the microphone, the language's choice and the client contract (`pm-mcp-clients`, `web-voice-input`); the refusal of a withheld file by the launcher and the launcher option that lifts `local_transcription_unavailable` (`pm-exec`).
+- `local` stays refused with `local_transcription_unavailable` until the launcher option exists (operator, 2026-12-19). The run on a real `whisper-cli` stays owed as the register says; the rows of `owed-outside.adoc` that say `whisper.cpp` or leave the program name open are corrected.
+- **Operator decision owed (R07), asked by the run before it builds deliverable 2 (a):** which recording is shipped. Recommended: a public-domain recording, so that no attribution duty travels with the artifact. No recording is downloaded into the repository before the answer.
+- `PLAN-KIT-14` of the epic `pm-mcp-core-kit` names `JobConfinement` as well: re-read that spec at outline; the later plan merges `main` first.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. No `catch` of `Exception` or `RuntimeException` in production code.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Claim Labels
+
+Read by the orchestrator at `89abdf9b2` (2026-12-22); the plan re-grounds each claim at its start.
+
+- OBSERVED: the speech wrapper runs `"$@" -f "$recording"` (`SubprocessJobRunner.java:1189-1198`), and both callers pass `List.of()` as arguments (`SpeechTranscription.java:154`, `SpeechModelCheck.java:365`).
+- OBSERVED: `SpeechModelCheck.PROGRAM` is `whisper.cpp` (`:62`) and a symbolic link is refused (`:236-238`); the sample is a 440 Hz tone of 10 s (`:65`, `:428-447`) and the check fails only on a blank text (`:377`).
+- OBSERVED: `SpeechTranscription.outcome` refuses an empty text with `transcription_failed` (`:181-185`); the provider form holds `model`, `response_format` and the file (`SpeechProviderClient.java:359-366`).
+- OBSERVED: a worker's read set holds the whole project root (`JobConfinementComposer.java:337`), and `JobConfinement` has no option for a withheld file (`:63-78`).
+- OBSERVED: `WorktreeStatusReader` (`:59-64`) lists the ignored entries and marks a directory with a trailing `/`; it walks a full status, whose cost at every worker start is to be measured.
+- HYPOTHESIS: a `core.spi` port of the worktree read can carry the ignored listing without a second git read path — confirm at outline (`WorktreeGitRead`).
+- HYPOTHESIS: the model file needs its own read grant in `forSpeech` — confirm at outline.
+
+## Expected Surface
+
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/SpeechStart.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinement.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechModelCheck.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechTranscription.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/speech/SpeechProviderClient.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/speech/TranscriptionBounds.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java`
+- `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json`
+- `pm-core/src/main/java/de/planmarshall/core/config/TranscribeMethods.java`
+- `pm-core/src/main/java/de/planmarshall/core/spi/WorktreeGitRead.java`
+- `pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/WorktreeStatusReader.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechModelCheckTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechTranscriptionTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/speech/SpeechProviderClientTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/SpeechJobTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/JobConfinementComposerTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/JobConfinementTest.java`
+- `pm-runtime/doc/developer/runtime-job.adoc`
+- `pm-runtime/doc/adr/runtime-job/035-the-local-speech-refusal-and-the-wrapper-contract.adoc`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java` [append]
+- `doc/log-messages/pm-runtime.adoc` [append]
+- `doc/implementation-watch/model-work.adoc`
+- `doc/implementation-watch/job-runtime.adoc`
+- `doc/plans/transcribe-real-program.adoc`
+- `doc/plans/job-confinement-and-environment.adoc`
+- `doc/plans/owed-outside.adoc`
+- `doc/plans/README.adoc` [append]
+- `doc/Traceability.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: none that hold the emit; the launcher's option (deliverable 5 (d)) and the real run are owed.
+- Overlaps: the shared bookkeeping files with every plan; `RuntimeLogMessages.java` with PLAN-CL-61. The gate decides at emit; the later plan merges `main` first.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-102-transcribe-real-program-and-withheld-files.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

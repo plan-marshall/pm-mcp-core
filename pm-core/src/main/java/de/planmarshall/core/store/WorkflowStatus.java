@@ -91,10 +91,19 @@ import de.planmarshall.core.id.RoleName;
  * @param updatedAt          the instant of the last write
  * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
  *                           order
- * @param counters           the scope's identifier counters; empty before the first allocation and when absent
- * @param amendments         the append-only intent amendments of the scope; empty when none was recorded
+ * @param counters           the scope's identifier counters; empty before the first allocation and when absent. A
+ *                           {@code null} is read as no kind counted, as the other optional collections of the
+ *                           status are, and is not refused
+ * @param amendments         the append-only intent amendments of the scope; empty when none was recorded. A
+ *                           {@code null} is read as none and is not refused
  * @param steps              the typed step records by step id; empty when none was recorded
  * @param watchRestarts      explicit restarts of the current wait-region firing, at least 0
+ * @param replanPending      the re-planning trigger a checkpoint raised and the re-planning unit has not yet judged
+ *                           (PM-WF-17); plan scopes only, {@code null} otherwise
+ * @param replans            the append-only re-planning records, each re-planning id once; plan scopes only, empty
+ *                           otherwise and when the plan was never re-planned
+ * @param followUps          the append-only follow-up plans the re-plannings recorded, each follow-up id once; plan
+ *                           scopes only, empty otherwise
  * @since 0.1
  */
 @With
@@ -131,7 +140,10 @@ Map<String, String> retained,
 IdentifierCounters counters,
 List<Amendment> amendments,
 Map<String, StepRecord> steps,
-long watchRestarts) {
+long watchRestarts,
+@Nullable ReplanTrigger replanPending,
+List<ReplanRecord> replans,
+List<FollowUpRecord> followUps) {
 
     /** The deepest call stack the schema admits. */
     public static final int MAX_CALL_DEPTH = 5;
@@ -274,6 +286,79 @@ long watchRestarts) {
         steps = steps == null ? Map.of()
                 : orderedCopy(steps, "steps", (stepId, stepRecord) -> requireNonBlank(stepId, "steps key"));
         requireNotNegative(watchRestarts, "watch_restarts");
+        replans = replans == null ? List.of() : List.copyOf(replans);
+        followUps = followUps == null ? List.of() : List.copyOf(followUps);
+        requireReplanning(scopeType, replanPending, replans, followUps);
+    }
+
+    /**
+     * Replaces the identifier counters. Written by hand in place of the generated method, because a counter is never
+     * decremented or reset (PM-WF-19) and only here the previous counters are at hand.
+     *
+     * @param counters the new counters
+     * @return the status with the counters
+     * @throws IllegalArgumentException if a kind would count less than in this status, naming the kind
+     */
+    public WorkflowStatus withCounters(IdentifierCounters counters) {
+        Objects.requireNonNull(counters, "counters");
+        return toBuilder().counters(counters.requireNotBelow(this.counters)).build();
+    }
+
+    /** @return the trigger the re-planning unit has not yet judged; empty when none is pending */
+    public Optional<ReplanTrigger> pendingReplan() {
+        return Optional.ofNullable(replanPending);
+    }
+
+    /**
+     * Whether a re-planning record of the plan already judged that situation, so no checkpoint raises it again
+     * (PM-WF-17).
+     *
+     * @param kind        a trigger kind
+     * @param evidenceKey an evidence key of that kind
+     * @return whether a record carries a trigger of that kind and key
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public boolean replanJudged(ReplanTrigger.Kind kind, String evidenceKey) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(evidenceKey, "evidenceKey");
+        return replans.stream().anyMatch(replan -> replan.judged(kind, evidenceKey));
+    }
+
+    /** @return the re-planning records charged against the re-planning budget of the plan */
+    public long chargedReplans() {
+        return replans.stream().filter(ReplanRecord::charged).count();
+    }
+
+    /**
+     * @param replanId a re-planning id
+     * @return the record of that re-planning; empty when the plan holds none
+     * @throws NullPointerException if the id is {@code null}
+     */
+    public Optional<ReplanRecord> replan(String replanId) {
+        Objects.requireNonNull(replanId, "replanId");
+        return replans.stream().filter(replan -> replan.replanId().equals(replanId)).findFirst();
+    }
+
+    private static void requireReplanning(JournalScopeType scopeType, @Nullable ReplanTrigger replanPending,
+            List<ReplanRecord> replans, List<FollowUpRecord> followUps) {
+        if (scopeType != JournalScopeType.PLAN
+                && (replanPending != null || !replans.isEmpty() || !followUps.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "'replan_pending', 'replans' and 'follow_ups' are plan-scope members");
+        }
+        var replanIds = new HashSet<String>();
+        for (var replan : replans) {
+            if (!replanIds.add(replan.replanId())) {
+                throw new IllegalArgumentException("'replans' holds '%s' twice".formatted(replan.replanId()));
+            }
+        }
+        var followUpIds = new HashSet<String>();
+        for (var followUp : followUps) {
+            if (!followUpIds.add(followUp.followUpId())) {
+                throw new IllegalArgumentException(
+                        "'follow_ups' holds '%s' twice".formatted(followUp.followUpId()));
+            }
+        }
     }
 
     /** @return the binding of the current state to its job; empty when the current state is no job or task state */

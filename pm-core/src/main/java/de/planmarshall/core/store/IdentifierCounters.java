@@ -23,14 +23,25 @@ import java.util.Optional;
  * <p>
  * The next identifier of a kind is {@code counter + 1}, allocated and counted as a target of the caller's
  * {@link ScopeTransaction} ({@link #allocate(Kind, ScopeTransaction)}), so a rolled-back transaction leaves the
- * counter unchanged and an identifier that committed is never reused. A counter is never decremented or reset.
+ * counter unchanged and an identifier that committed is never reused. A counter is never decremented or reset
+ * (PM-WF-19): {@link #with(Kind, long)} refuses a lower value, and because the canonical constructor and a builder
+ * have no previous value to compare with, {@link #requireNotBelow(IdentifierCounters)} holds the rule wherever
+ * counters built that way replace others: in {@link WorkflowStatus#withCounters(IdentifierCounters)} against the
+ * status's own counters, and in {@link WorkflowStatusStore#update} and {@link WorkflowStatusStore#write} against the
+ * staged or stored document.
  *
  * @param values the counter of every counted kind present in the document, each at least 0
  * @since 0.1
  */
 public record IdentifierCounters(Map<Kind, Long> values) {
 
-    /** @throws NullPointerException     if the map, a key or a value is {@code null} */
+    /**
+     * Builds the counters from a map. The constructor knows no previous value, so it cannot refuse a decrease; the
+     * places that replace counters compare through {@link #requireNotBelow(IdentifierCounters)}.
+     *
+     * @throws NullPointerException     if the map or a value is {@code null}
+     * @throws IllegalArgumentException if a value is negative
+     */
     public IdentifierCounters {
         Objects.requireNonNull(values, "values");
         var copy = new LinkedHashMap<Kind, Long>();
@@ -90,6 +101,26 @@ public record IdentifierCounters(Map<Kind, Long> values) {
         var copy = new LinkedHashMap<>(values);
         copy.put(kind, value);
         return new IdentifierCounters(copy);
+    }
+
+    /**
+     * Refuses these counters as the replacement of others when a kind would count less than before; a kind these
+     * counters omit counts 0.
+     *
+     * @param previous the counters these replace
+     * @return these counters
+     * @throws IllegalArgumentException if a kind counts less than in the previous counters, naming the kind
+     */
+    public IdentifierCounters requireNotBelow(IdentifierCounters previous) {
+        Objects.requireNonNull(previous, "previous");
+        previous.values.forEach((kind, current) -> {
+            var value = counter(kind);
+            if (value < current) {
+                throw new IllegalArgumentException(
+                        "the counter '%s' must not decrease from %d to %d".formatted(kind.wireName(), current, value));
+            }
+        });
+        return this;
     }
 
     /** @return whether no kind is counted */

@@ -127,6 +127,41 @@ class OutlineRecordTest {
                         "the revised store should round-trip"));
     }
 
+    @Test
+    @DisplayName("A re-planning's revision gives a moved deliverable its state and keeps it in the record")
+    void replanRevisionMovesDeliverables() {
+        var store = OutlineStore.first(revision(1, valid()));
+
+        var after = store.accept(revision(2, valid()), Map.of(2, OutlineStore.DeliveryStatus.DEFERRED));
+        var again = OutlineCodec.read(FILE, OutlineCodec.write(after));
+
+        assertAll(
+                () -> assertFalse(after.active(2), "the deferred deliverable is not active"),
+                () -> assertTrue(after.active(1), "the other deliverable stays active"),
+                () -> assertEquals(2, after.current().outlineRecord().deliverables().size(),
+                        "the moved deliverable stays in the record"),
+                () -> assertEquals(after, again, "the moved state round-trips the codec"));
+    }
+
+    @Test
+    @DisplayName("A re-planning's revision is refused for a moved number it lacks, an active state, or no one left")
+    void replanRevisionRefusals() {
+        var store = OutlineStore.first(revision(1, valid()));
+        var second = revision(2, valid());
+        var unknown = Map.of(9, OutlineStore.DeliveryStatus.REMOVED);
+        var active = Map.of(1, OutlineStore.DeliveryStatus.ACTIVE);
+        var all = Map.of(1, OutlineStore.DeliveryStatus.REMOVED, 2, OutlineStore.DeliveryStatus.DEFERRED);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> store.accept(second, unknown),
+                        "a moved number outside the revision is refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> store.accept(second, active),
+                        "a moved deliverable is never active"),
+                () -> assertThrows(IllegalArgumentException.class, () -> store.accept(second, all),
+                        "one deliverable stays active in the plan"),
+                () -> assertTrue(store.active(2), "a refused revision leaves the store as it was"));
+    }
+
     @DisplayName("A deferred deliverable keeps its state in the record")
     @Test
     void deliverableStatusIsServerOwned() {

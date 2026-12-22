@@ -126,7 +126,7 @@ public class UnplannedChanges {
                 .realizedState(references.realizedState())
                 .capturedChanges(references.capturedChanges())
                 .build();
-        var written = store.write(transaction, next, ReferencesStore.GateState.AFTER_OUTLINE_GATE);
+        var written = store.write(transaction, next);
         return written instanceof ReferencesStore.Written ? Optional.of(added) : Optional.empty();
     }
 

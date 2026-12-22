@@ -9,7 +9,6 @@
  */
 package de.planmarshall.workflow.plan;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -18,14 +17,11 @@ import java.util.Optional;
 import java.util.TreeMap;
 
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.store.RetryCounters;
-import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.engine.LoopBackBudget;
@@ -154,7 +150,7 @@ public record PlanCounters(List<Counter> counters) {
         counters.add(cappedOrUncapped("outline_loop_backs", status.outlineLoopBacks(),
                 Optional.of(LoopBackBudget.OUTLINE_LOOP_BACK_BUDGET), "compiled outline loop-back budget",
                 "no outline loop-back cap is declared"));
-        var chargedReplans = chargedReplans(status.retained().get("replans"));
+        var chargedReplans = status.chargedReplans();
         if (replanBudget != null) {
             counters.add(new Counter("replan_budget", chargedReplans, replanBudget.longValue(),
                     "replan unit replan_budget declaration", null));
@@ -219,53 +215,5 @@ public record PlanCounters(List<Counter> counters) {
                 && frame.callerStateId().equals(call.callSite())
                 && (call.inUnit() == null ? "plan".equals(frame.callerWorkflowId())
                 : call.inUnit().equals(frame.callerWorkflowId())));
-    }
-
-    private static long chargedReplans(@Nullable String raw) {
-        if (raw == null || raw.isBlank()) {
-            return 0L;
-        }
-        try (JsonParser parser = StrictJson.factory().createParser(raw)) {
-            if (parser.nextToken() != JsonToken.START_ARRAY) {
-                return 0L;
-            }
-            long count = 0L;
-            while (nextArrayValue(parser)) {
-                if (parser.currentToken() == JsonToken.START_OBJECT && replanCharged(parser)) {
-                    count++;
-                } else if (parser.currentToken() == JsonToken.START_OBJECT
-                        || parser.currentToken() == JsonToken.START_ARRAY) {
-                    parser.skipChildren();
-                }
-            }
-            return count;
-        } catch (IOException _) {
-            return 0L;
-        }
-    }
-
-    private static boolean nextArrayValue(JsonParser parser) throws IOException {
-        return parser.nextToken() != JsonToken.END_ARRAY && parser.currentToken() != null;
-    }
-
-    private static boolean replanCharged(JsonParser parser) throws IOException {
-        var charged = false;
-        while (parser.nextToken() != JsonToken.END_OBJECT && parser.currentToken() != null) {
-            var field = parser.currentName();
-            var token = parser.nextToken();
-            if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY) {
-                parser.skipChildren();
-            } else if (isChargedField(field, token, parser.getText())) {
-                charged = true;
-            }
-        }
-        return charged;
-    }
-
-    private static boolean isChargedField(String field, JsonToken token, String text) {
-        if ("decided_by".equals(field)) {
-            return token == JsonToken.VALUE_STRING && "task".equals(text);
-        }
-        return "queue_task_id".equals(field) && token != JsonToken.VALUE_NULL && !text.isBlank();
     }
 }

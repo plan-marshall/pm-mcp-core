@@ -26,6 +26,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MergeMutex.Holder;
@@ -184,5 +185,20 @@ public class CoreGenerators {
      */
     public static TypedGenerator<String> lowerCaseWords(int minLength, int maxLength) {
         return new WordGenerator(minLength, maxLength);
+    }
+
+    /** @return a generator of valid re-planning triggers of a generated kind */
+    public static ReplanTriggerGenerator replanTriggers() {
+        return new ReplanTriggerGenerator();
+    }
+
+    /** @return a generator of valid re-planning records in the form of a generated decider */
+    public static ReplanRecordGenerator replanRecords() {
+        return new ReplanRecordGenerator();
+    }
+
+    /** @return a generator of valid follow-up records of a generated kind */
+    public static TypedGenerator<FollowUpRecord> followUpRecords() {
+        return new FollowUpRecordGenerator();
     }
 }
