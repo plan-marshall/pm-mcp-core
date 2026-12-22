@@ -135,6 +135,13 @@ the review's own (D3, D4, D5, D6, D7, R4-5, Z1). The "Built today" claims of tho
   (`plan-marshall-mcp`); the onboarding's write of `kit` and `ecosystems`, `pm-operator kit` and the forms, real `pm-exec` enforcement
   (`pm-mcp-clients`); the git fetch of a pin (`pm-mcp-core-providers`); the roadmap statuses and the user documentation of the kit
   (`plan-marshall-documentation`); the public data set rows (`pm-mcp-verification`). Each plan records its own rows in `doc/plans/owed-outside.adoc`.
+- 2026-12-22 (operator: "for the next plans until further notice we change to run at fable with .claude/skills/land-spec/SKILL.md as actual command") — Every plan
+  emitted from now on is `/land-spec <spec> effort=<level>` in a session on Fable; this replaces the runbook-lane form of 2026-11-27. PLAN-KIT-09 had started and keeps
+  its lane. Adapted: the 12 other staged specs (First Instruction, build and Sonar lines after the skill's gates, "outline" wording, Hand-Off Command; the waits of KIT-16
+  and KIT-17 for PLAN-CL-38 removed, landed as #1141; the 100-file split named in KIT-18). No deliverable and no "Done when" changed, except that KIT-19
+  deliverable 4 names both `owed-outside.adoc` rows instead of one. Orchestrator's choices, the operator can reverse them: `effort=high`; the First Instruction binds the rule
+  ids a spec cites, and those `land-spec` cites, to the closure epic's `standing-rules.md`, because the kit specs cited R10 to R13 with no file behind them; the row `lane` is
+  `runbook`, because the vocabulary has no `land-spec` and the skill uses that lane's worktree and inbox.
 
 ## Open Defects
 

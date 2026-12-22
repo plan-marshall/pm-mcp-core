@@ -3,13 +3,19 @@
 epic: pm-mcp-core-kit
 workstream: WS-06
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not `zero_tool` is graded nowhere, `MachineQualification` is lenient about its inputs, two tests cannot fail, and a generator for `QueueTaskRecord.Scope` is missing.
 
 ## Deliverables
 
-1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic. OPERATOR DECISION 2026-12-21: refuse such an item at corpus load with a named reason (a `zero_tool` role's `kit-item` item is unchanged); build it, test it, and state it in the ADRs `core-role/012` and `workflow-model/004`'s successors (next free numbers at outline).
+1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic. OPERATOR DECISION 2026-12-21: refuse such an item at corpus load with a named reason (a `zero_tool` role's `kit-item` item is unchanged); build it, test it, and state it in the ADRs `core-role/012` and `workflow-model/004`'s successors (next free numbers on `origin/main`).
    - Done when: failing at `2e4b02acc`: the rule is recorded in the spec and an ADR and a fixture with such an item is refused with its named reason; a `zero_tool` role's item still gets `kit-item`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -28,17 +34,17 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`core-role`, `workflow-model` guides and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
-- Waits outside this epic: the closure plan on branch `feature/cl-38-quorum-roles-calibration-and-corrections` changes `ModelCaller.java`, `MachineQualification.java` and their tests (OBSERVED by branch diff at the head); start after it lands.
+- Workflow rules: tests first; R10; R13; R11 (`core-role`, `workflow-model` guides and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- The closure plan PLAN-CL-38, which this plan waited for, landed as #1141 (`a552a5aea`): re-read the files it changed on `origin/main`.
 - Owed outside: the artifact-set record writer for a machine-scope task, the assembly adapting to `ModelJob`/`ModelQueue` carrying `Scope` (`plan-marshall-mcp`).
 
 ## Claim Labels
 
 - OBSERVED: `own` excludes a `kit-item` item of any role, `KIT_ITEM` is given only to a `ZERO_TOOL` role — `pm-core/src/main/java/de/planmarshall/core/role/qualification/RoleTopics.java:66,91,151`.
 - OBSERVED: `MachineQualification` names the fields `skip_roles` and `skip_decisions` — `pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java:73-74`.
-- HYPOTHESIS: no type check of those two fields, unknown top-level members ignored, bounds hand-copied without a parity test — confirm in `MachineQualification.java` (verify-at-outline).
-- HYPOTHESIS: the two tests and the three exception records as described; the exceptions file is `generated-builder-refusal-exceptions.txt` under `pm-core/src/test/resources` (locate at outline).
+- HYPOTHESIS: no type check of those two fields, unknown top-level members ignored, bounds hand-copied without a parity test — confirm in `MachineQualification.java` (verify before you build on it).
+- HYPOTHESIS: the two tests and the three exception records as described; the exceptions file is `generated-builder-refusal-exceptions.txt` under `pm-core/src/test/resources` (locate it before you build on it).
 - HYPOTHESIS: a generator for `Scope` is placed in `de.planmarshall.core.testing.generators` registered by `CoreGenerators` (ADR 012 of the repository).
 
 ## Expected Surface
@@ -58,7 +64,7 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-17-kit-model-work-leftovers.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-17-kit-model-work-leftovers.md effort=high
 ```
 
 ## Write-Boundary

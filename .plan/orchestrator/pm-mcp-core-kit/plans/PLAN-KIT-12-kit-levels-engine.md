@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-04
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Build the levels of the kit as plain values: the default whitelist of a project without `kit` (the deliverable PLAN-KIT-05 cut), the narrowing operations with their refusals and the `provides` check at every level, the discovery of a checkout's own skills, and the epic's selection store.
@@ -28,8 +34,8 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13 (the epic schema is new under `format_version` 1, a `local-config` change stays in place); R11 (`core-kit.adoc`, `core-config.adoc`, one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13 (the epic schema is new under `format_version` 1, a `local-config` change stays in place); R11 (`core-kit.adoc`, `core-config.adoc`, one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: the operator acts `pm-operator kit allow|deny`, the onboarding and epic-start forms and the default units (item 18) (`plan-marshall-mcp`, `pm-mcp-clients`). A change reaching a running plan is PLAN-KIT-16.
 
 ## Claim Labels
@@ -38,8 +44,8 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 - OBSERVED: the default whitelist was cut because no typed source existed — `doc/Traceability.adoc:3207-3212` and ADR core-config/016 Consequences.
 - OBSERVED: the levels table and the adoption rules — `doc/specification/kits/04-levels-and-selection.adoc:17-59`.
 - OBSERVED: the machine's `ecosystems` default is `["general"]` — `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json:105-112`; the Kits spec says `docs` is chosen by default (`kits/03-labels-and-match.adoc:93`): see the open question.
-- HYPOTHESIS: no writer of `local-config.json` exists in this repository (`ConfigFileReader` only reads); confirm by searching `core/config` and `runtime/config` (verify-at-outline). If none exists, serialisation yields the member only.
-- HYPOTHESIS: the checkout is read through a confined file port of `pm-runtime` (`runtime/workspace/WorkspaceConfinement.java`); confirm (verify-at-outline).
+- HYPOTHESIS: no writer of `local-config.json` exists in this repository (`ConfigFileReader` only reads); confirm by searching `core/config` and `runtime/config` (verify before you build on it). If none exists, serialisation yields the member only.
+- HYPOTHESIS: the checkout is read through a confined file port of `pm-runtime` (`runtime/workspace/WorkspaceConfinement.java`); confirm (verify before you build on it).
 
 ## Expected Surface
 
@@ -59,7 +65,7 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-12-kit-levels-engine.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-12-kit-levels-engine.md effort=high
 ```
 
 ## Write-Boundary

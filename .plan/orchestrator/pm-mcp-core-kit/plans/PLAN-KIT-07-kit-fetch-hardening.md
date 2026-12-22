@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-05
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Close the open defects of PLAN-KIT-03 before the intake driver calls the fetchers: a credential origin with a password in an exception message, a failing secret store read as "no entry", the unbound operator proxy, the unchecked digest and duration, the overwritable archive name, a quadratic scan and two tests that cannot fail.
@@ -28,8 +34,8 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (update `pm-runtime/doc/developer/runtime-kit.adoc`, remove the documented proxy gap, one ADR per decision; next free ADR number at outline); R12 (new records in `RuntimeLogMessages` with `doc/LogMessages.adoc`); no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (update `pm-runtime/doc/developer/runtime-kit.adoc`, remove the documented proxy gap, one ADR per decision; next free ADR number on `origin/main`); R12 (new records in `RuntimeLogMessages` with `doc/LogMessages.adoc`); no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - No widening of the outbound-call guard; the two fetchers stay destination classes by name.
 - Owed outside: `ReleaseLookup` comparison and `releaseUrl` belong to PLAN-KIT-11.
 
@@ -37,9 +43,9 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 
 - OBSERVED: the userinfo-bearing origin is refused with a message that includes the origin — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java:57-61`.
 - OBSERVED: a failing store reads as empty — `SourceCredential.java:99-109` (catch of `SecretStoreException`).
-- HYPOTHESIS: the digest is checked only for blank, a huge `Duration` throws `ArithmeticException`, the archive name is the redirect's last segment with `REPLACE_EXISTING`, neither fetcher binds the proxy — carried from the landing analysis; confirm in `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java` (verify-at-outline).
-- HYPOTHESIS: the scan regex is worst-case quadratic — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java` (verify-at-outline).
-- HYPOTHESIS: the two tests are as described in `ArchiveFetcherTest`/`KitFetchIT`/`OutboundCallsArchTest` (verify-at-outline).
+- HYPOTHESIS: the digest is checked only for blank, a huge `Duration` throws `ArithmeticException`, the archive name is the redirect's last segment with `REPLACE_EXISTING`, neither fetcher binds the proxy — carried from the landing analysis; confirm in `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java` (verify before you build on it).
+- HYPOTHESIS: the scan regex is worst-case quadratic — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java` (verify before you build on it).
+- HYPOTHESIS: the two tests are as described in `ArchiveFetcherTest`/`KitFetchIT`/`OutboundCallsArchTest` (verify before you build on it).
 - Verify-first clause: confirm each HYPOTHESIS by a failing test before changing code; a refuted one is dropped and recorded.
 
 ## Expected Surface
@@ -61,7 +67,7 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-07-kit-fetch-hardening.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-07-kit-fetch-hardening.md effort=high
 ```
 
 ## Write-Boundary

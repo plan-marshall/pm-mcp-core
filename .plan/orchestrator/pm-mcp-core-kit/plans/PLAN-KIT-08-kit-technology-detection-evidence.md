@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-04
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 The module record carries no ecosystems or technologies, so KIT-05's default whitelist was cut. This plan runs the technologies' detection rules with the module discovery, records per detected technology the first predicate that held and what it matched, attributes each changed file to one technology, and exposes the typed "detected kit facts" of a project.
@@ -28,8 +34,8 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (developer guide of `core.discovery`/`core.kit` and one ADR per design decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (developer guide of `core.discovery`/`core.kit` and one ADR per design decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Waits outside this epic: any running `PLAN-AR-*` plan of the architecture epic on `core/discovery` (read-only guess; confirm with the gate). Align the record shape with it first.
 - Owed outside: the detection rules of operator technologies are data of the machine store (PLAN-KIT-09); nothing here writes it.
 
@@ -39,8 +45,8 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 - OBSERVED: no main code in pm-core, pm-workflow or pm-runtime outside `domain/` mentions a technology — grep of `technolog` over the three main trees.
 - OBSERVED: `ModuleDiscoveryFact.moduleValue` writes the module record — `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java:140-187`.
 - OBSERVED: spec fixes the evidence record and "first predicate that held" — `doc/specification/kits/03-labels-and-match.adoc:61`.
-- HYPOTHESIS: the snapshot schema is a resource of `pm-core` whose file name is found at outline (`ModuleDiscoverySnapshot.java`); the sibling-carrier versus extended-record choice is an ADR at outline.
-- HYPOTHESIS: the glob claim machinery of Axis D (`PathClaimSet`, `PathOwnershipClaim`) can attribute a file to one technology — confirm in `core/domain/PathClaimSet.java` (verify-at-outline).
+- HYPOTHESIS: the snapshot schema is a resource of `pm-core` whose file name is found before the change (`ModuleDiscoverySnapshot.java`); the sibling-carrier versus extended-record choice is an ADR of this plan.
+- HYPOTHESIS: the glob claim machinery of Axis D (`PathClaimSet`, `PathOwnershipClaim`) can attribute a file to one technology — confirm in `core/domain/PathClaimSet.java` (verify before you build on it).
 - Verify-first clause: before scoping, read the open `PLAN-AR-*` surfaces for `core/discovery` and record the alignment; a refutation re-scopes deliverable 2.
 
 ## Expected Surface
@@ -62,7 +68,7 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-08-kit-technology-detection-evidence.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-08-kit-technology-detection-evidence.md effort=high
 ```
 
 ## Write-Boundary

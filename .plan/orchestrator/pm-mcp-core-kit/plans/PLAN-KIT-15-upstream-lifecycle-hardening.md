@@ -3,6 +3,12 @@
 epic: pm-mcp-core-kit
 workstream: WS-07
 
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
+
 ## Objective
 
 Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths, the idle timer's thread and clock, the spawn under the registry monitor, and tests that cannot tell the launcher from the fixture.
@@ -28,15 +34,15 @@ Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R13; R11 (`runtime-upstream` guide and one ADR per decision; next free ADR number at outline); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R13; R11 (`runtime-upstream` guide and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: none new.
 
 ## Claim Labels
 
 - OBSERVED: `forceKill`, the `leaderMayLive` read and the lifecycle monitor — `pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerInstance.java:262-266,310`; the idle timer takes `WorkerTimers` — `UpstreamIdleTimer.java:41,57,99`.
-- HYPOTHESIS: each defect listed in deliverables 1-3 and the fixture's own `setsid()` (deliverable 4) — carried from the PLAN-KIT-02 landing analysis; confirm each with a failing test first (verify-at-outline); a refuted one is dropped and recorded.
-- HYPOTHESIS: the idle clock is touched on write, flush and completed read only — `UpstreamServerInstance.java` (verify-at-outline).
+- HYPOTHESIS: each defect listed in deliverables 1-3 and the fixture's own `setsid()` (deliverable 4) — carried from the PLAN-KIT-02 landing analysis; confirm each with a failing test first (verify before you build on it); a refuted one is dropped and recorded.
+- HYPOTHESIS: the idle clock is touched on write, flush and completed read only — `UpstreamServerInstance.java` (verify before you build on it).
 
 ## Expected Surface
 
@@ -57,7 +63,7 @@ Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-15-upstream-lifecycle-hardening.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-15-upstream-lifecycle-hardening.md effort=high
 ```
 
 ## Write-Boundary
