@@ -4,9 +4,11 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-09 shipped 2026-12-22 (#1163), landing landings/PLAN-KIT-09.md, no major. Emits are /land-spec on Fable (operator, until further notice). PLAN-KIT-19 (kit-item-corpus-items) is EMITTED and holds the one slot of scope 1, awaiting the operator's word that it is running; its adapted spec has to be on main first, which the ledger land of 2026-12-22 (#1166) brings. Next candidate: PLAN-KIT-07, whose dependency-free security item is on the way to PLAN-KIT-11; it overlaps PLAN-CL-82 (#1159) and PLAN-CL-43 at weight 2.0, so it needs the operator's word or their landing. KIT-08, 10, 14, 17 and 18 overlap CL-82 on code; KIT-11, 12, 13, 15 and 16 wait on staged plans. Open: layer-3 major L3-1 of PLAN-KIT-06 (ShippedLabelsCheck duplicate rule), carried by no plan.
+**Resume anchor**: PLAN-KIT-19 (kit-item-corpus-items) is RUNNING (operator, 2026-12-22, /land-spec on Fable) and holds the one slot of scope 1. Next: 'analyze, land and emit' once its pull request has merged. PLAN-KIT-09 shipped 2026-12-22 (#1163), no major. Emits are /land-spec on Fable (operator, until further notice). Next candidate: PLAN-KIT-07, on the way to PLAN-KIT-11; it overlaps PLAN-CL-82 (#1159) and PLAN-CL-43 at weight 2.0, so it needs the operator's word (asked 2026-12-22, not answered) or their landing. KIT-08, 10, 14, 17 and 18 overlap CL-82 on code; KIT-11, 12, 13, 15 and 16 wait on staged plans. Open: layer-3 major L3-1 of PLAN-KIT-06 (ShippedLabelsCheck duplicate rule), carried by no plan.
 **Phase**: orchestrating
 **Archived**: 7 rows in queue/archive/, 7 files in plans/archive/ and 3 charters in workstreams/archive/
+**Running**:
+- PLAN-KIT-19 (WS-06)
 **Queue** (staged, in order):
 1. PLAN-KIT-07 (WS-05)
 2. PLAN-KIT-08 (WS-04)
@@ -19,7 +21,6 @@
 9. PLAN-KIT-16 (WS-06)
 10. PLAN-KIT-17 (WS-06)
 11. PLAN-KIT-18 (WS-07)
-12. PLAN-KIT-19 (WS-06)
 
 ## Ordered Queue
 
@@ -36,4 +37,4 @@
 | 9 | PLAN-KIT-16 | WS-06 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/implementation-watch/model-work.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java; pm-core/src/main/resources/de/planmarshall/core/store/task-record.schema.json; pm-core/src/test/; pm-workflow/doc/developer/workflow-envelope.adoc; pm-workflow/doc/developer/workflow-plan.adoc; pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java; pm-workflow/src/main/java/de/planmarshall/workflow/plan/; pm-workflow/src/test/ | runbook |
 | 10 | PLAN-KIT-17 | WS-06 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-core/src/main/java/de/planmarshall/core/role/qualification/RoleTopics.java; pm-core/src/test/java/de/planmarshall/core/role/qualification/; pm-core/src/test/java/de/planmarshall/core/testing/generators/; pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java; pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopePackerTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/model/MachineQualificationTest.java; pm-workflow/src/test/java/de/planmarshall/workflow/model/ModelCallerTest.java | runbook |
 | 11 | PLAN-KIT-18 | WS-07 | staged | pm-core/src/test/; pm-runtime/src/test/; pm-workflow/doc/adr/; pm-workflow/src/test/ | runbook |
-| 12 | PLAN-KIT-19 | WS-06 | staged | doc/Traceability.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; pm-corpus/README.adoc; pm-corpus/src/main/resources/corpus/kit-item/; pm-corpus/src/main/resources/corpus/kit-labelling/; pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java | runbook |
+| 12 | PLAN-KIT-19 | WS-06 | running | doc/Traceability.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; pm-corpus/README.adoc; pm-corpus/src/main/resources/corpus/kit-item/; pm-corpus/src/main/resources/corpus/kit-labelling/; pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java | runbook |
