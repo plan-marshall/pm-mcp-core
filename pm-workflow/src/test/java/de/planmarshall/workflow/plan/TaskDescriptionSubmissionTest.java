@@ -9,21 +9,35 @@
  */
 package de.planmarshall.workflow.plan;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.VerificationDerivation.Derived;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.CostSize;
 import de.planmarshall.core.store.PlanTaskRecord.PredictedCostBasis;
@@ -34,6 +48,7 @@ import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.PlanTaskRecord.Verification;
 import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.core.store.TaskSnapshot;
+import de.planmarshall.workflow.envelope.EnvelopeBudget;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 
@@ -66,6 +81,25 @@ class TaskDescriptionSubmissionTest {
                 .verification(Verification.builder().commands(List.of("mvn test"))
                         .criteria(List.of("the test is green")).manual(false).build())
                 .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING).build()))
+                .build();
+    }
+
+    private static VerificationDerivation derivation(List<String> commands, List<String> unverified) {
+        VerificationDerivation mock = createMock(VerificationDerivation.class);
+        expect(mock.derive(EasyMock.anyObject())).andReturn(new Derived(commands, unverified)).anyTimes();
+        replay(mock);
+        return mock;
+    }
+
+    private static VerificationDerivation derivation() {
+        return derivation(List.of("mvn test"), List.of());
+    }
+
+    private static TaskDescriptionSubmission.Packing packing() {
+        return TaskDescriptionSubmission.Packing.builder()
+                .role("execute-implementer")
+                .tools(Set.of("pm.files.write"))
+                .moduleByDeliverable(Map.of("D1", "pm-core", "D2", "pm-core", "D3", "pm-workflow"))
                 .build();
     }
 
@@ -135,7 +169,7 @@ class TaskDescriptionSubmissionTest {
             var submissions = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table, derivation(), packing());
 
             var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "The in-order submission is accepted");
@@ -164,7 +198,7 @@ class TaskDescriptionSubmissionTest {
             var submissions = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table, derivation(), packing());
 
             var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "The submission is accepted");
@@ -183,10 +217,10 @@ class TaskDescriptionSubmissionTest {
                     submission("TASK-002", List.of("TASK-001")));
 
             var orderRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
-                    TaskDescriptionSubmission.describe(tasks, order, outOfOrder, table),
+                    TaskDescriptionSubmission.describe(tasks, order, outOfOrder, table, derivation(), packing()),
                     "An out-of-order submission is refused");
             var unknownRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
-                    TaskDescriptionSubmission.describe(tasks, order, unknown, table),
+                    TaskDescriptionSubmission.describe(tasks, order, unknown, table, derivation(), packing()),
                     "An unknown task is refused");
 
             assertAll("The refusals",
@@ -210,12 +244,12 @@ class TaskDescriptionSubmissionTest {
 
             var shortRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
                     TaskDescriptionSubmission.describe(tasks, shortened,
-                            List.of(submission("TASK-001", List.of())), table),
+                            List.of(submission("TASK-001", List.of())), table, derivation(), packing()),
                     "A shortened order is refused");
             var duplicateRefused = assertInstanceOf(TaskDescriptionSubmission.Refused.class,
                     TaskDescriptionSubmission.describe(tasks, duplicated,
                             List.of(submission("TASK-001", List.of()), submission("TASK-001", List.of()),
-                                    submission("TASK-003", List.of("TASK-001"))), table),
+                                    submission("TASK-003", List.of("TASK-001"))), table, derivation(), packing()),
                     "A duplicated order is refused");
 
             assertAll("The task order refusals",
@@ -234,7 +268,7 @@ class TaskDescriptionSubmissionTest {
                     submission("TASK-002", List.of("TASK-001", "TASK-001")),
                     submission("TASK-003", List.of("TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, duplicates, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, duplicates, table, derivation(), packing());
 
             var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
                     "A duplicate dependency is refused");
@@ -250,7 +284,7 @@ class TaskDescriptionSubmissionTest {
             var reversed = List.of(submission("TASK-001", List.of("TASK-002")), submission("TASK-002", List.of()),
                     submission("TASK-003", List.of("TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, reversed, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, reversed, table, derivation(), packing());
 
             var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
                     "A reversed method-order dependency is refused");
@@ -269,7 +303,7 @@ class TaskDescriptionSubmissionTest {
             var cyclic = List.of(submission("TASK-001", List.of("TASK-002")),
                     submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, cyclic, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, cyclic, table, derivation(), packing());
 
             var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
                     "A cycle-closing submission is refused");
@@ -288,8 +322,8 @@ class TaskDescriptionSubmissionTest {
             var kept = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")));
 
-            var refusedResult = TaskDescriptionSubmission.describe(tasks, order, omitted, table);
-            var acceptedResult = TaskDescriptionSubmission.describe(tasks, order, kept, table);
+            var refusedResult = TaskDescriptionSubmission.describe(tasks, order, omitted, table, derivation(), packing());
+            var acceptedResult = TaskDescriptionSubmission.describe(tasks, order, kept, table, derivation(), packing());
 
             var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, refusedResult,
                     "A submission dropping the prerequisite is refused");
@@ -312,7 +346,7 @@ class TaskDescriptionSubmissionTest {
             var submissions = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table, derivation(), packing());
 
             assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "An optional cross-deliverable dependency is accepted");
@@ -327,9 +361,184 @@ class TaskDescriptionSubmissionTest {
                     submission("TASK-002", List.of("TASK-001")),
                     submission("TASK-003", List.of("TASK-001", "TASK-002")));
 
-            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table, derivation(), packing());
 
             assertInstanceOf(TaskDescriptionSubmission.Described.class, result, "An acyclic submission in the recorded order is accepted");
+        }
+    }
+
+    @Nested
+    @DisplayName("second derive-verification and envelope packing")
+    class VerifyAndPack {
+
+        private final SizeTokenTable table = SizeTokenTable.COMPILED_DEFAULTS;
+
+        private TaskDescriptionSubmission.Result describe(VerificationDerivation port,
+                TaskDescriptionSubmission.Packing packing) {
+            var tasks = derivedTestFirst();
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var submissions = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
+            return TaskDescriptionSubmission.describe(tasks, order, submissions, table, port, packing);
+        }
+
+        @Test
+        @DisplayName("derives again over the declared paths plus the submitted target files")
+        void derivesOverDeclaredAndSubmittedPaths() {
+            var declared = task("TASK-001", "D1", Profile.IMPLEMENTATION, List.of());
+            var submitted = submission("TASK-001", List.of());
+            var paths = new ArrayList<>(declared.targetFiles());
+            paths.addAll(submitted.targetFiles());
+            VerificationDerivation port = createMock(VerificationDerivation.class);
+            expect(port.derive(paths)).andReturn(new Derived(List.of("mvn -pl pm-core verify"), List.of())).once();
+            replay(port);
+            var order = TaskDescriptionSubmission.orderTasks(List.of(declared),
+                    DeclarationBounds.METHOD_TEST_FIRST);
+
+            var result = TaskDescriptionSubmission.describe(List.of(declared), order, List.of(submitted), table,
+                    port, packing());
+
+            verify(port);
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                    "The submission is accepted");
+            assertEquals(List.of("mvn -pl pm-core verify", "mvn test"),
+                    described.tasks().getFirst().verification().commands(),
+                    "The new command leads, the declared one stays");
+        }
+
+        @Test
+        @DisplayName("reports the target files the second derivation returns unverified")
+        void reportsUnverifiedTargets() {
+            var result = describe(derivation(List.of("mvn test"), List.of("doc/unclaimed.txt")), packing());
+
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                    "A partly verified submission is accepted");
+            assertAll("The unverified targets",
+                    () -> assertEquals(3, described.unverified().size(), "Every task names its unverified paths"),
+                    () -> assertEquals(List.of("doc/unclaimed.txt"), described.unverified().getFirst().paths(),
+                            "The unverified path is carried, not dropped"));
+        }
+
+        @Test
+        @DisplayName("refuses precondition_unmet when the build map refuses the derivation")
+        void refusesOnBuildMapRefusal() {
+            VerificationDerivation refusing = createMock(VerificationDerivation.class);
+            expect(refusing.derive(EasyMock.anyObject())).andReturn(
+                    new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_INVALID)).anyTimes();
+            replay(refusing);
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, describe(refusing, packing()),
+                    "A refusing build map refuses the submission");
+
+            assertAll("The build map refusal",
+                    () -> assertEquals("precondition_unmet", refused.detail(), "The detail is precondition_unmet"),
+                    () -> assertTrue(refused.message().contains(VerificationDerivation.Refused.BUILD_MAP_INVALID),
+                            "The message names the build map refusal"));
+        }
+
+        @Test
+        @DisplayName("refuses verification_criterion_missing for an implementing task without a criterion")
+        void refusesTaskWithoutCriterion() {
+            var bare = PlanTaskRecord.builder().taskId("TASK-001").deliverableId("D1").title(text())
+                    .profile(Profile.IMPLEMENTATION).status(Status.PENDING).dependsOn(List.of())
+                    .derivationDependsOn(List.of()).skills(List.of("skill://pm/core/SKILL.md"))
+                    .targetFiles(List.of("pm-core/src/main/java/" + text() + ".java"))
+                    .verification(Verification.builder().commands(List.of("mvn test")).criteria(List.of())
+                            .manual(false).build())
+                    .steps(List.of(Step.builder().stepNumber(1).description(text()).status(StepStatus.PENDING)
+                            .build()))
+                    .build();
+            var order = TaskDescriptionSubmission.orderTasks(List.of(bare), DeclarationBounds.METHOD_TEST_FIRST);
+
+            var result = TaskDescriptionSubmission.describe(List.of(bare), order,
+                    List.of(submission("TASK-001", List.of())), table, derivation(), packing());
+
+            var refused = assertInstanceOf(TaskDescriptionSubmission.Refused.class, result,
+                    "A task without a criterion is refused");
+            assertEquals("verification_criterion_missing", refused.detail(),
+                    "The detail is verification_criterion_missing");
+        }
+
+        @Test
+        @DisplayName("packs the tasks into envelopes and stamps each task with its envelope id")
+        void packsAndStamps() {
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class,
+                    describe(derivation(), packing()), "The submission is accepted");
+
+            var packedIds = described.envelopes().stream().flatMap(envelope -> envelope.taskIds().stream()).toList();
+            assertAll("The packing",
+                    () -> assertFalse(described.envelopes().isEmpty(), "The tasks are packed into envelopes"),
+                    () -> assertEquals(List.of("TASK-001", "TASK-002", "TASK-003"), packedIds,
+                            "Every task is packed once in dependency order"),
+                    () -> assertTrue(described.tasks().stream().allMatch(task -> task.envelopeId() != null),
+                            "Every task carries its envelope id"),
+                    () -> assertEquals(described.envelopes().getFirst().envelopeId(),
+                            described.tasks().getFirst().envelopeId(), "The first task is in the first envelope"));
+        }
+
+        @Test
+        @DisplayName("splits the envelopes when the operator budget holds one task only")
+        void operatorBudgetSplitsTheEnvelopes() {
+            var tight = TaskDescriptionSubmission.Packing.builder().envelopeBudgetTokens(25_000L)
+                    .roleContextBudgetTokens(400_000L).role("execute-implementer").tools(Set.of("pm.files.write"))
+                    .moduleByDeliverable(Map.of("D1", "pm-core")).build();
+
+            var wide = assertInstanceOf(TaskDescriptionSubmission.Described.class,
+                    describe(derivation(), packing()), "The wide budget is accepted");
+            var split = assertInstanceOf(TaskDescriptionSubmission.Described.class,
+                    describe(derivation(), tight), "The tight budget is accepted");
+
+            assertAll("The operator budget",
+                    () -> assertEquals(EnvelopeBudget.Source.OPERATOR, split.budget().source(),
+                            "The operator value wins over the role"),
+                    () -> assertEquals(25_000L, split.budget().tokens(), "The budget is the operator value"),
+                    () -> assertTrue(split.envelopes().size() > wide.envelopes().size(),
+                            "A tighter budget opens more envelopes"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(nullValues = "-", value = {
+            "ROLE, -, 200000, 150000, 200000",
+            "PROFILE, -, -, 150000, 150000",
+            "COMPILED, -, -, -, 400000"})
+        @DisplayName("resolves the budget by precedence: operator, role, harness, compiled fallback")
+        void budgetPrecedence(EnvelopeBudget.Source source, Long operator, Long role, Long harness, long expected) {
+            var packing = TaskDescriptionSubmission.Packing.builder().envelopeBudgetTokens(operator)
+                    .roleContextBudgetTokens(role).harnessFallbackTokens(harness).role("execute-implementer")
+                    .tools(Set.of("pm.files.write")).moduleByDeliverable(Map.of("D1", "pm-core")).build();
+
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class,
+                    describe(derivation(), packing), "The submission is accepted");
+
+            assertAll("The resolved budget",
+                    () -> assertEquals(source, described.budget().source(), "The source follows the precedence"),
+                    () -> assertEquals(expected, described.budget().tokens(), "The budget is the source's value"));
+        }
+
+        @Test
+        @DisplayName("caps a fallback at the long-context threshold of the role's model")
+        void fallbackIsCappedAtTheThreshold() {
+            var packing = TaskDescriptionSubmission.Packing.builder().longContextThresholdTokens(200_000L)
+                    .role("execute-implementer").tools(Set.of("pm.files.write"))
+                    .moduleByDeliverable(Map.of("D1", "pm-core")).build();
+
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class,
+                    describe(derivation(), packing), "The submission is accepted");
+
+            assertAll("The threshold",
+                    () -> assertEquals(200_000L, described.budget().tokens(), "The fallback is capped"),
+                    () -> assertTrue(described.budget().capped(), "The resolution names the cap"));
+        }
+
+        @Test
+        @DisplayName("refuses a packing that names no module for a deliverable")
+        void refusesPackingWithoutModule() {
+            var packing = TaskDescriptionSubmission.Packing.builder().role("execute-implementer")
+                    .tools(Set.of()).moduleByDeliverable(Map.of()).build();
+            var port = derivation();
+
+            assertThrows(IllegalArgumentException.class, () -> describe(port, packing),
+                    "A deliverable without a module is refused");
         }
     }
 }

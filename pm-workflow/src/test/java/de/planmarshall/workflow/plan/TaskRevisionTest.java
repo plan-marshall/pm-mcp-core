@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.plan;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -18,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -31,6 +36,8 @@ import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.VerificationDerivation.Derived;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Profile;
 import de.planmarshall.core.store.PlanTaskRecord.Status;
@@ -76,6 +83,17 @@ class TaskRevisionTest {
                 .build();
     }
 
+    private static VerificationDerivation derivation(List<String> commands, List<String> unverified) {
+        VerificationDerivation mock = createMock(VerificationDerivation.class);
+        expect(mock.derive(EasyMock.anyObject())).andReturn(new Derived(commands, unverified)).anyTimes();
+        replay(mock);
+        return mock;
+    }
+
+    private static VerificationDerivation derivation() {
+        return derivation(List.of("mvn test"), List.of());
+    }
+
     private static Finding finding(boolean blocking, Resolution resolution) {
         return Finding.builder()
                 .formatVersion(Finding.FORMAT_VERSION)
@@ -111,7 +129,7 @@ class TaskRevisionTest {
         @DisplayName("offers and applies the revision only for a task with a blocking finding")
         void revisesOnlyWithBlockingFinding() {
             var result = TaskRevision.revise(tasks, revision("TASK-001"),
-                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var done = assertInstanceOf(TaskRevision.Done.class, result, "The revision is accepted");
             var revised = done.tasks().getFirst();
@@ -128,7 +146,7 @@ class TaskRevisionTest {
         @DisplayName("refuses a task without a blocking finding")
         void refusesWithoutBlockingFinding() {
             var result = TaskRevision.revise(tasks, revision("TASK-001"),
-                    List.of(finding(false, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+                    List.of(finding(false, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "A task without a blocking finding is refused");
@@ -140,7 +158,7 @@ class TaskRevisionTest {
         @DisplayName("refuses a revision that would add a task")
         void refusesAddingTask() {
             var result = TaskRevision.revise(tasks, revision("TASK-003"),
-                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS);
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "A revision naming a new task is refused");
@@ -156,7 +174,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of());
 
             var result = TaskRevision.revise(tasks, missing, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "A revision omitting its predecessor is refused");
@@ -180,7 +198,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
 
             var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var done = assertInstanceOf(TaskRevision.Done.class, result,
                     "A revision dropping only the optional dependency is accepted");
@@ -206,7 +224,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-001"));
 
             var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var done = assertInstanceOf(TaskRevision.Done.class, result,
                     "A removed task is not a required predecessor");
@@ -230,7 +248,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
 
             var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "Dropping the approved prerequisite is refused");
@@ -252,7 +270,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of());
 
             var result = TaskRevision.revise(chain, revision, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var done = assertInstanceOf(TaskRevision.Done.class, result,
                     "A task-owned cross dependency may be removed");
@@ -269,7 +287,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-002", "TASK-002"));
 
             var result = TaskRevision.revise(tasks, repeated, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "A repeated dependency is refused");
@@ -285,7 +303,7 @@ class TaskRevisionTest {
                     List.of("pm-core/src/main/java/B.java"), List.of("TASK-002"));
 
             var result = TaskRevision.revise(tasks, cyclic, List.of(finding(true, Resolution.PENDING)),
-                    SizeTokenTable.COMPILED_DEFAULTS);
+                    SizeTokenTable.COMPILED_DEFAULTS, derivation());
 
             var refused = assertInstanceOf(TaskRevision.Refused.class, result,
                     "A revision closing a cycle is refused");
@@ -341,6 +359,72 @@ class TaskRevisionTest {
             assertAll("The reason bounds",
                     () -> assertInstanceOf(TaskRevision.Done.class, accepted, "2000 characters are accepted"),
                     () -> assertInstanceOf(TaskRevision.Refused.class, refused, "2001 characters are refused"));
+        }
+    }
+
+    @Nested
+    @DisplayName("second derive-verification of a revision")
+    class Rederivation {
+
+        private final List<PlanTaskRecord> tasks = List.of(task("TASK-001", "D1", List.of()));
+
+        @Test
+        @DisplayName("derives again over the paths before the revision plus the revised target files")
+        void derivesOverOldAndRevisedPaths() {
+            VerificationDerivation port = createMock(VerificationDerivation.class);
+            expect(port.derive(List.of("pm-core/src/main/java/A.java", "pm-core/src/main/java/B.java")))
+                    .andReturn(new Derived(List.of("mvn -pl pm-core verify"), List.of("doc/unclaimed.txt")))
+                    .once();
+            replay(port);
+
+            var result = TaskRevision.revise(tasks, revision("TASK-001"),
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, port);
+
+            verify(port);
+            var done = assertInstanceOf(TaskRevision.Done.class, result, "The revision is accepted");
+            assertAll("The re-derived revision",
+                    () -> assertEquals(List.of("mvn -pl pm-core verify", "mvn test"),
+                            done.tasks().getFirst().verification().commands(),
+                            "The revised scope adds its command"),
+                    () -> assertEquals(List.of("doc/unclaimed.txt"), done.unverified(),
+                            "The unverified path is carried"));
+        }
+
+        @Test
+        @DisplayName("refuses precondition_unmet when the build map refuses the derivation")
+        void refusesOnBuildMapRefusal() {
+            VerificationDerivation refusing = createMock(VerificationDerivation.class);
+            expect(refusing.derive(EasyMock.anyObject())).andReturn(
+                    new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_UNSEEDED)).once();
+            replay(refusing);
+
+            var result = TaskRevision.revise(tasks, revision("TASK-001"),
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, refusing);
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result, "The revision is refused");
+            assertEquals("precondition_unmet", refused.detail(), "The detail is precondition_unmet");
+        }
+
+        @Test
+        @DisplayName("refuses verification_criterion_missing for a revised task without a criterion")
+        void refusesRevisionWithoutCriterion() {
+            var bare = PlanTaskRecord.builder().taskId("TASK-001").deliverableId("D1")
+                    .title(Generators.letterStrings(4, 20).next()).profile(Profile.MODULE_TESTING)
+                    .status(Status.PENDING).dependsOn(List.of()).derivationDependsOn(List.of())
+                    .skills(List.of("skill://pm/core/SKILL.md"))
+                    .targetFiles(List.of("pm-core/src/test/java/ATest.java"))
+                    .verification(Verification.builder().commands(List.of("mvn test")).criteria(List.of())
+                            .manual(false).build())
+                    .steps(List.of(Step.builder().stepNumber(1).description(Generators.letterStrings(4, 20).next())
+                            .status(StepStatus.PENDING).build()))
+                    .build();
+
+            var result = TaskRevision.revise(List.of(bare), revision("TASK-001"),
+                    List.of(finding(true, Resolution.PENDING)), SizeTokenTable.COMPILED_DEFAULTS, derivation());
+
+            var refused = assertInstanceOf(TaskRevision.Refused.class, result, "The revision is refused");
+            assertEquals("verification_criterion_missing", refused.detail(),
+                    "The detail is verification_criterion_missing");
         }
     }
 }

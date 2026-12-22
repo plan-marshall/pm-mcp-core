@@ -21,6 +21,7 @@ import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
@@ -33,7 +34,9 @@ import de.planmarshall.workflow.envelope.SizeTokenTable;
  * whose resolution is {@code pending}); the revision carries the same free parameters and the same validation as
  * {@link TaskDescriptionSubmission#describe}, keeps every edge of the task's derivation-owned dependency set while
  * letting a revision add or remove task-owned dependencies, and it changes only the named task, never adding or deleting
- * a task.
+ * a task. The revision runs {@code derive-verification} again through the {@link VerificationDerivation} port, over the
+ * task's paths before the revision plus the revised {@code target_files}, so a task revised after planning re-derives
+ * its verification scope; a revised implementing or testing task without a criterion is refused.
  * {@code revalidate} is refused with {@value #FIX_UNCHANGED} while no task changed since the last verdict.
  * {@code loop_back_outline} carries a {@code reason} of 1 to 2000 characters and is guarded by the loop-back budget
  * read as a value.
@@ -110,11 +113,13 @@ public final class TaskRevision {
     /**
      * An accepted transition.
      *
-     * @param outcome {@code revised}, {@code revalidated} or {@value #LOOP_BACK_OUTLINE}
-     * @param tasks   the tasks after the transition; empty for a revalidation or a loop-back
+     * @param outcome    {@code revised}, {@code revalidated} or {@value #LOOP_BACK_OUTLINE}
+     * @param tasks      the tasks after the transition; empty for a revalidation or a loop-back
+     * @param unverified the target files of the revised task that the second derivation returned unverified; empty
+     *                   for a revalidation or a loop-back
      * @since 0.1
      */
-    public record Done(String outcome, List<PlanTaskRecord> tasks) implements Result {
+    public record Done(String outcome, List<PlanTaskRecord> tasks, List<String> unverified) implements Result {
 
         /**
          * @throws NullPointerException if a value is {@code null}
@@ -122,6 +127,7 @@ public final class TaskRevision {
         public Done {
             Objects.requireNonNull(outcome, "outcome");
             tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+            unverified = List.copyOf(Objects.requireNonNull(unverified, "unverified"));
         }
     }
 
@@ -165,11 +171,13 @@ public final class TaskRevision {
      * @param revision     the revision
      * @param taskFindings the findings attributed to the revised task
      * @param table        the size-to-token table
+     * @param verification the port of {@code derive-verification}
      * @return the revised tasks or the refusal
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Result revise(List<PlanTaskRecord> tasks, Revision revision, List<Finding> taskFindings,
-            SizeTokenTable table) {
+            SizeTokenTable table, VerificationDerivation verification) {
+        Objects.requireNonNull(verification, "verification");
         Objects.requireNonNull(tasks, "tasks");
         Objects.requireNonNull(revision, "revision");
         Objects.requireNonNull(taskFindings, "taskFindings");
@@ -206,14 +214,26 @@ public final class TaskRevision {
         }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
                 revision.steps(), revision.targetFiles(), revision.dependsOn());
-        var revised = TaskDescriptionSubmission.stamped(target, submission, table);
+        var rederivation = TaskDescriptionSubmission.rederive(target,
+                TaskDescriptionSubmission.stamped(target, submission, table), verification);
+        if (rederivation instanceof TaskDescriptionSubmission.DerivationRefused(var reason)) {
+            return new Refused(TaskDescriptionSubmission.PRECONDITION_UNMET,
+                    "the build map refuses derive-verification: " + reason);
+        }
+        var rederived = (TaskDescriptionSubmission.Rederived) rederivation;
+        var revised = rederived.task();
+        if (revised.lacksRequiredCriterion()) {
+            return new Refused(PlanTaskRecord.VERIFICATION_CRITERION_MISSING,
+                    "the revision of task '%s' of profile %s carries no criterion"
+                            .formatted(revised.taskId(), revised.profile().wireName()));
+        }
         var updated = new ArrayList<>(tasks);
         updated.set(index, revised);
         var graph = TaskGraphValidator.validate(updated);
         if (graph instanceof TaskGraphValidator.Refused refused) {
             return new Refused(refused.detail(), refused.message());
         }
-        return new Done("revised", updated);
+        return new Done("revised", updated, rederived.unverified());
     }
 
     private static Optional<PlanTaskRecord> taskById(List<PlanTaskRecord> tasks, String taskId) {
@@ -230,7 +250,7 @@ public final class TaskRevision {
         if (!taskChangedSinceLastVerdict) {
             return new Refused(FIX_UNCHANGED, "no task changed since the last verdict");
         }
-        return new Done("revalidated", List.of());
+        return new Done("revalidated", List.of(), List.of());
     }
 
     /**
@@ -255,6 +275,6 @@ public final class TaskRevision {
             return new Refused(LOOP_BACK_BUDGET_EXHAUSTED,
                     "the loop-back budget %d is spent".formatted(loopBackBudget));
         }
-        return new Done(LOOP_BACK_OUTLINE, List.of());
+        return new Done(LOOP_BACK_OUTLINE, List.of(), List.of());
     }
 }
