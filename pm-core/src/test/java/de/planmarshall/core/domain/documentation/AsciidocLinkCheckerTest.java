@@ -923,11 +923,21 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), """
                     xref:block.adoc#_heading[block]
                     xref:hash.adoc#_heading[hash]
+                    xref:block.adoc#custom[x]
+                    xref:hash.adoc#custom[x]
                     """);
 
             var findings = findings(root, "source.adoc");
 
-            assertTrue(findings.isEmpty(), "Both attribute-value targets keep the generated heading id");
+            assertAll("The anchor-shaped attribute entry values",
+                    () -> assertEquals(2, findings.size(), "Only the two value-shaped references are reported"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() <= 2),
+                            "The generated heading ids stay resolvable"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "The [[custom]] value is no anchor"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 4).rule(),
+                            "The [#custom] value is no anchor"));
         }
 
         @Test
