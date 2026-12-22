@@ -15,6 +15,7 @@ import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.finalize.FootprintResolver;
 import de.planmarshall.workflow.plan.LandingVariantValidation.Project;
 import de.planmarshall.workflow.unit.UnitLoadResult;
 import de.planmarshall.workflow.unit.UnitResolver;
@@ -48,6 +49,10 @@ final class FixtureComposer {
 
     CompositionResult compose(CompositionRequest request, @Nullable Project project) {
         return composer.compose(request, project, UNRESOLVED);
+    }
+
+    CompositionResult composeRealized(CompositionRequest request, FootprintResolver.Resolution footprint) {
+        return composer.composeRealized(request, footprint, null, UNRESOLVED);
     }
 
     private static UnitResolver unresolved() {

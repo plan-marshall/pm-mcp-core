@@ -39,6 +39,7 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
+import de.planmarshall.workflow.finalize.FootprintResolver;
 import de.planmarshall.workflow.model.CompositionRefusal;
 import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.RoleComposition;
@@ -199,6 +200,51 @@ public final class PlanInstanceComposer {
         var verdict = LandingVariantValidation.validate(landing, project);
         return verdict.valid() ? null
                 : "landing: the variant '%s' does not fit the project: %s".formatted(landing, verdict.reason());
+    }
+
+    /**
+     * Composes the version of the event {@code realized} in the transaction that enters {@code execute.verify-sweep},
+     * and again when a loop-back or a re-planning added tasks and the last of them committed (Phase Workflows §
+     * Footprint-Driven Scope). The realized footprint is the one the footprint resolver answered
+     * ({@link FootprintResolver}): a measured footprint replaces the footprint of the request's facts, and a footprint
+     * that is not measured is supplied as absent, so the version keeps the steps a prune over the plan's change would
+     * remove and records no footprint digest.
+     *
+     * @param request   what the composition reads; its event is {@link CompositionEvent#REALIZED}
+     * @param footprint the realized footprint, as the footprint resolver answered it
+     * @param project   what the project provides for the landing check; {@code null} where no project is known
+     * @param resolver  the resolved units of the project, the machine and the compiled defaults
+     * @return the composed version, or its refusal
+     * @throws NullPointerException     if the request, the footprint or the resolver is {@code null}
+     * @throws IllegalArgumentException if the request's event is not {@link CompositionEvent#REALIZED}
+     */
+    public CompositionResult composeRealized(CompositionRequest request, FootprintResolver.Resolution footprint,
+            LandingVariantValidation.@Nullable Project project, UnitResolver resolver) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(footprint, "footprint");
+        Objects.requireNonNull(resolver, "resolver");
+        if (request.event() != CompositionEvent.REALIZED) {
+            throw new IllegalArgumentException(
+                    "the realized composition composes the event realized, not " + request.event().wireName());
+        }
+        var facts = footprint.measured()
+                ? request.facts().withRealizedFootprint(footprint.realizedFiles())
+                : request.facts().withoutRealizedFootprint();
+        return compose(CompositionRequest.builder()
+                .planId(request.planId())
+                .event(request.event())
+                .template(request.template())
+                .templates(request.templates())
+                .subUnits(request.subUnits())
+                .facts(facts)
+                .configHash(request.configHash())
+                .providersDigest(request.providersDigest())
+                .waivers(request.waivers())
+                .position(request.position())
+                .previous(request.previous())
+                .verificationSteps(request.verificationSteps())
+                .finalizeSteps(request.finalizeSteps())
+                .build(), project, resolver);
     }
 
     /**
