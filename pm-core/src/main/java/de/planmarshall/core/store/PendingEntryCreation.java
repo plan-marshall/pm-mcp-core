@@ -541,7 +541,7 @@ public final class PendingEntryCreation {
      */
     @Builder
     public record Moved(int sources, int sourceFiles, int chatFiles, int questionLines, int decisionStores,
-            List<EpicHeader.Source> headerSources) {
+    List<EpicHeader.Source> headerSources) {
 
         /** @throws NullPointerException if the header's sources are {@code null} */
         public Moved {
