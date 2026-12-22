@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -493,6 +495,10 @@ class CompositeWaitEvaluatorTest {
         var targets = TARGETS.lines().map(line -> line.trim().split("\\s+"))
                 .collect(Collectors.toMap(cells -> cells[0], cells -> cells[1]));
         var used = new LinkedHashSet<MatrixRow>();
+        var declared = new HashSet<>(targets.keySet());
+        declared.remove("-");
+        assertEquals(Arrays.stream(CompositeOutcome.values()).map(CompositeOutcome::wireName)
+                .collect(Collectors.toSet()), declared, "every composite outcome declares its target state");
         for (var ci : CiStatus.values()) {
             for (var analysis : AnalysisStatus.values()) {
                 for (var bot : BotStatus.values()) {

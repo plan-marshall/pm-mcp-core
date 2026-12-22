@@ -58,6 +58,10 @@ Each of these effects is a value or a port of the decision that causes it.
   on the machine store, so an interruption between it and the recorded route must be recoverable in both orders, and
   `MergeMutex` matches a release by the owning scope and not by the acquisition, so a late release must not clear a
   lease the plan has taken again.
+* The adoption commits before the gate entry's result is recorded, and the next gate entry then sees no retarget.
+  The sync that follows a retarget is therefore the assembly's to keep across an interruption: it records the route
+  with the adoption or reconstructs it from the retarget's decision-log entry, until the sync has discharged it. The
+  same owed row says so.
 * `MergeGateEntryTest` asserts the adoption on the overrides document, with the unchanged base leaving it
   byte-identical; `MergeRefusalRoutingTest` asserts `leaseReleased` for every refusal class and the control;
   `CiWaitObservationTest` asserts the outcomes and the verdict; `MergeSyncTest` the hand-back.
