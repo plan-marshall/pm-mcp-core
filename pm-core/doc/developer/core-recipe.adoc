@@ -80,7 +80,7 @@ refused readings.
 
 == Specification Tracing
 
-* Requirements: link:../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-4[PM-EXT-4]
+* Requirements: link:../../../../plan-marshall-documentation/doc/requirements/15-extensions-and-recipes.adoc#PM-EXT-4[PM-EXT-4]
 * Specification: `doc/specification/domain-extensions/05-recipes-and-extension-points.adoc` (A Recipe Is a Workflow,
   Declarative Recipe Descriptor Schema, Recipe Plan ID, Recipe Parameters)
 * Decisions: `pm-core/doc/adr/core-recipe/001`, `002`
