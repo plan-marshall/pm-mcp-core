@@ -191,8 +191,8 @@ public final class KitVocabularyStore {
         }
         compiled.axisOf(name).ifPresent(axis -> {
             throw KitVocabularyRefusal.of(axis == KitAxis.TECHNOLOGY
-                    ? KitVocabularyRefusal.Reason.OPERATOR_TECHNOLOGY_SHADOWS_COMPILED
-                    : KitVocabularyRefusal.Reason.LABEL_ON_TWO_AXES,
+                            ? KitVocabularyRefusal.Reason.OPERATOR_TECHNOLOGY_SHADOWS_COMPILED
+                            : KitVocabularyRefusal.Reason.LABEL_ON_TWO_AXES,
                     "the release compiles '%s' on the axis '%s'".formatted(name, axis.wire()));
         });
     }

@@ -52,10 +52,9 @@ class KitItemReader {
             KitFields.RECORDED_AT, KitFields.LICENCE, KitFields.DIGESTS, KitFields.VERDICTS, KitFields.LABELS,
             KitFields.PROVIDES, KitFields.REFINES, KitFields.USE, KitFields.STATUS, KitFields.SERVER};
 
-    /** What an entry of either form holds while it is read. */
+    /** What an entry of either form holds beside the item's own members while it is read. */
     private static final class Entry {
 
-        private final KitItemRecord.KitItemRecordBuilder item = KitItemRecord.builder();
         private final Set<String> seen = new HashSet<>();
         private @Nullable KitOrigin origin;
         private @Nullable String replacedBy;
@@ -81,22 +80,46 @@ class KitItemReader {
     }
 
     private static KitEntry readEntry(JsonParser parser, String id) throws IOException {
+        // Javadoc runs without Lombok, so the builder's type is named in no signature and no field.
+        var item = KitItemRecord.builder().id(id);
         var entry = new Entry();
         KitJson.object(parser, id, field -> {
             entry.seen.add(field);
-            member(parser, field, entry);
+            switch (field) {
+                case KitFields.KIND -> item.kind(wire(parser, field, KitItemKind::ofWire));
+                case KitFields.ORIGIN -> {
+                    entry.origin = new KitOrigin(string(parser, field));
+                    item.origin(entry.origin);
+                }
+                case KitFields.REPLACED_BY -> entry.replacedBy = nullableString(parser, field).orElse(null);
+                case KitFields.SOURCE -> item.source(source(parser, field));
+                case KitFields.RECORDED_AT -> item.recordedAt(instant(parser, field));
+                case KitFields.LICENCE -> item.licence(isNull(parser) ? null : licence(parser));
+                case KitFields.DIGESTS -> item.digests(map(parser, field, StrictJson::string));
+                case KitFields.VERDICTS -> item.verdicts(verdicts(parser));
+                case KitFields.LABELS -> item.labels(labels(parser));
+                case KitFields.PROVIDES -> item.provides(nullableString(parser, field).orElse(null));
+                case KitFields.REFINES -> item.refines(nullableString(parser, field).orElse(null));
+                case KitFields.USE -> item.reference(reference(parser));
+                case KitFields.STATUS -> item.status(status(parser));
+                case KitFields.SERVER -> {
+                    entry.server = isNull(parser) ? null : server(parser);
+                    item.server(entry.server == null ? null : entry.server.server());
+                }
+                default -> throw undeclared(field);
+            }
         }, KitFields.ORIGIN);
         if (KitOrigin.SHIPPED.equals(entry.origin)) {
             requireOnly(entry.seen, KitFields.ORIGIN, KitFields.REPLACED_BY);
             return new KitEntry.Shipped(new ShippedOverride(id, entry.replacedBy));
         }
         requireOnly(entry.seen, ITEM_MEMBERS);
-        var item = entry.item.id(id).build();
+        var built = item.build();
         var named = Optional.ofNullable(entry.server).map(ServerMembers::credentialKey);
-        if (!item.credentialKey().equals(named)) {
+        if (!built.credentialKey().equals(named)) {
             throw KitRefusal.item("the credential key is not 'mcp-<server_id>'");
         }
-        return new KitEntry.Registered(item);
+        return new KitEntry.Registered(built);
     }
 
     private static void requireOnly(Set<String> seen, String... members) {
@@ -105,32 +128,6 @@ class KitItemReader {
         others.removeAll(Set.of(members));
         if (!others.isEmpty()) {
             throw undeclared(others.iterator().next());
-        }
-    }
-
-    private static void member(JsonParser parser, String field, Entry entry) throws IOException {
-        switch (field) {
-            case KitFields.KIND -> entry.item.kind(wire(parser, field, KitItemKind::ofWire));
-            case KitFields.ORIGIN -> {
-                entry.origin = new KitOrigin(string(parser, field));
-                entry.item.origin(entry.origin);
-            }
-            case KitFields.REPLACED_BY -> entry.replacedBy = nullableString(parser, field).orElse(null);
-            case KitFields.SOURCE -> entry.item.source(source(parser, field));
-            case KitFields.RECORDED_AT -> entry.item.recordedAt(instant(parser, field));
-            case KitFields.LICENCE -> entry.item.licence(isNull(parser) ? null : licence(parser));
-            case KitFields.DIGESTS -> entry.item.digests(map(parser, field, StrictJson::string));
-            case KitFields.VERDICTS -> entry.item.verdicts(verdicts(parser));
-            case KitFields.LABELS -> entry.item.labels(labels(parser));
-            case KitFields.PROVIDES -> entry.item.provides(nullableString(parser, field).orElse(null));
-            case KitFields.REFINES -> entry.item.refines(nullableString(parser, field).orElse(null));
-            case KitFields.USE -> entry.item.reference(reference(parser));
-            case KitFields.STATUS -> entry.item.status(status(parser));
-            case KitFields.SERVER -> {
-                entry.server = isNull(parser) ? null : server(parser);
-                entry.item.server(entry.server == null ? null : entry.server.server());
-            }
-            default -> throw undeclared(field);
         }
     }
 
@@ -160,7 +157,7 @@ class KitItemReader {
         KitJson.object(parser, KitFields.LICENCE, field -> {
             switch (field) {
                 case KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME ->
-                        values.put(field, nullableString(parser, field).orElse(null));
+                    values.put(field, nullableString(parser, field).orElse(null));
                 default -> throw undeclared(field);
             }
         }, KitFields.NAME, KitFields.NOTICE, KitFields.RESERVED_NAME);
@@ -226,14 +223,14 @@ class KitItemReader {
         var server = KitServer.builder();
         var key = new HashMap<String, String>();
         KitJson.object(parser, KitFields.SERVER, field -> {
-            switch (field) {
-                case KitFields.CREDENTIAL_KEY -> nullableString(parser, field).ifPresent(name -> key.put(field, name));
-                case KitFields.CONNECT_TIMEOUT_SECONDS -> server.connectTimeoutSeconds(seconds(parser, field).orElse(null));
-                case KitFields.READ_TIMEOUT_SECONDS -> server.readTimeoutSeconds(seconds(parser, field).orElse(null));
-                case KitFields.TOOLS -> server.tools(array(parser, field, KitItemReader::tool));
-                default -> throw undeclared(field);
-            }
-        }, KitFields.CREDENTIAL_KEY, KitFields.CONNECT_TIMEOUT_SECONDS, KitFields.READ_TIMEOUT_SECONDS,
+                    switch (field) {
+                        case KitFields.CREDENTIAL_KEY -> nullableString(parser, field).ifPresent(name -> key.put(field, name));
+                        case KitFields.CONNECT_TIMEOUT_SECONDS -> server.connectTimeoutSeconds(seconds(parser, field).orElse(null));
+                        case KitFields.READ_TIMEOUT_SECONDS -> server.readTimeoutSeconds(seconds(parser, field).orElse(null));
+                        case KitFields.TOOLS -> server.tools(array(parser, field, KitItemReader::tool));
+                        default -> throw undeclared(field);
+                    }
+                }, KitFields.CREDENTIAL_KEY, KitFields.CONNECT_TIMEOUT_SECONDS, KitFields.READ_TIMEOUT_SECONDS,
                 KitFields.TOOLS);
         var credentialKey = key.get(KitFields.CREDENTIAL_KEY);
         return new ServerMembers(server.authenticated(credentialKey != null).build(), credentialKey);
@@ -242,15 +239,15 @@ class KitItemReader {
     private static KitTool tool(JsonParser parser, String name) throws IOException {
         var tool = KitTool.builder();
         KitJson.object(parser, name, field -> {
-            switch (field) {
-                case KitFields.NAME -> tool.name(string(parser, field));
-                case KitFields.DESCRIPTION -> tool.description(nullableString(parser, field).orElse(null));
-                case KitFields.INPUT_SCHEMA -> tool.inputSchema(json(parser, field));
-                case KitFields.OUTPUT_SCHEMA -> tool.outputSchema(isNull(parser) ? null : json(parser, field));
-                case KitFields.ANNOTATIONS -> tool.annotations(isNull(parser) ? null : json(parser, field));
-                default -> throw undeclared(field);
-            }
-        }, KitFields.NAME, KitFields.DESCRIPTION, KitFields.INPUT_SCHEMA, KitFields.OUTPUT_SCHEMA,
+                    switch (field) {
+                        case KitFields.NAME -> tool.name(string(parser, field));
+                        case KitFields.DESCRIPTION -> tool.description(nullableString(parser, field).orElse(null));
+                        case KitFields.INPUT_SCHEMA -> tool.inputSchema(json(parser, field));
+                        case KitFields.OUTPUT_SCHEMA -> tool.outputSchema(isNull(parser) ? null : json(parser, field));
+                        case KitFields.ANNOTATIONS -> tool.annotations(isNull(parser) ? null : json(parser, field));
+                        default -> throw undeclared(field);
+                    }
+                }, KitFields.NAME, KitFields.DESCRIPTION, KitFields.INPUT_SCHEMA, KitFields.OUTPUT_SCHEMA,
                 KitFields.ANNOTATIONS);
         return tool.build();
     }

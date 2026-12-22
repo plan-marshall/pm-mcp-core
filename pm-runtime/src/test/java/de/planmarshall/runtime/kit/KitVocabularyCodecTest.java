@@ -107,8 +107,8 @@ class KitVocabularyCodecTest {
     @DisplayName("a technology whose rule names no predicate would match every module and is refused")
     void emptyRule() {
         var refusal = assertThrows(StoreRefusal.class, () -> read("""
-                {"format_version":1,"revision":1,"technologies":{"jpa":{"ecosystem":"java","parent":"java",
-                 "concerns":[],"detection_rule":{},"file_globs":[]}},"aliases":{}}"""),
+                        {"format_version":1,"revision":1,"technologies":{"jpa":{"ecosystem":"java","parent":"java",
+                         "concerns":[],"detection_rule":{},"file_globs":[]}},"aliases":{}}"""),
                 "an empty rule should be refused");
 
         assertTrue(refusal.getMessage().contains("technology_without_detection_rule"),

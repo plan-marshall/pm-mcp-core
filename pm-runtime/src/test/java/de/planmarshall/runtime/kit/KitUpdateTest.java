@@ -135,10 +135,10 @@ class KitUpdateTest {
 
         assertAll(
                 () -> assertEquals(KitRefusal.Reason.ITEM_INVALID, assertThrows(KitRefusal.class,
-                        () -> KitUpdate.of(item, item.source(), digests), "the same pin is refused").reason(),
+                                () -> KitUpdate.of(item, item.source(), digests), "the same pin is refused").reason(),
                         "the recorded pin is no update"),
                 () -> assertEquals(KitRefusal.Reason.ITEM_INVALID, assertThrows(KitRefusal.class,
-                        () -> KitUpdate.of(item, otherKind, digests), "another kind is refused").reason(),
+                                () -> KitUpdate.of(item, otherKind, digests), "another kind is refused").reason(),
                         "another kind of source is no update"));
     }
 }

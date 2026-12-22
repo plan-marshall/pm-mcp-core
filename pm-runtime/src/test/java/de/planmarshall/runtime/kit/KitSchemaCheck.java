@@ -72,7 +72,7 @@ class KitSchemaCheck {
         return switch (value) {
             case JsonObject object when object.get("$ref").orElse(null) instanceof JsonString(var reference)
                     && reference.startsWith(LOCAL) ->
-                    resolve(member(root, "$defs", reference.substring(LOCAL.length())), root);
+                resolve(member(root, "$defs", reference.substring(LOCAL.length())), root);
             case JsonObject(var members) -> {
                 var resolved = new LinkedHashMap<String, JsonValue>();
                 members.forEach((name, member) -> resolved.put(name, resolve(member, root)));
