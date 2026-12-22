@@ -11,6 +11,7 @@ package de.planmarshall.runtime.metrics;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,7 +57,7 @@ class MetricCatalogueTest {
                     () -> assertEquals(20, names.size(), "the catalogue should hold the specification's figures"),
                     () -> {
                         for (var definition : definitions) {
-                            assertTrue(!definition.unit().isBlank() && !definition.owner().isBlank(),
+                            assertFalse(definition.unit().isBlank() || definition.owner().isBlank(),
                                     "a figure should name its unit and its owner");
                         }
                     });

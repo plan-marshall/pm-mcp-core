@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-12-chat
 lane: runbook
+runner: land-spec
 package: chat-plan-revision, re-planning
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-77-chat-plan-revision.md` and is queued as one row file, `queue/PLAN-CL-77.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-77-chat-plan-revision.md` and is queued as one row file, `queue/PLAN-CL-77.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -49,11 +50,12 @@ The operator can steer a running plan by chatting with the planning role: the ch
 
 **Done when (plan level):**
 - Re-read first at the head of `main` (the spec was written at `820d9a5c`; drop what a merge since then settled and name the commit).
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (issues plus the security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **Out of scope:** the chat identity and the engine (PLAN-CL-75), the reply and its turns, and the within-chat replacement with the refused accept of a replaced proposal (PLAN-CL-78), the origin members on the re-planning record (PLAN-CL-79), the lapse of `queued_revision`, its restart behaviour and the lines that report it, and the instance-version `conflict` at accept (PLAN-CL-80), `EpicPlanFollow` itself (PLAN-CL-08), the re-planning triggers, `replan.review`, the guards of the re-planning actions and the apply of `revised_intent` with its guard (PLAN-CL-43), the operator's endpoints.
 - **Owed outside (recipients):** the routes and events of a plan's chat and the status line of a queued revision (`plan-marshall-mcp`); `replan.pmwf` and `chat.pmwf` text (`plan-marshall-mcp`); the clients' proposal view (`pm-mcp-clients`).
 - **Operator decisions still owed (R07):** none.
@@ -74,7 +76,7 @@ The operator can steer a running plan by chatting with the planning role: the ch
 - **ADR rule (R11):** one ADR per design decision (the window's pause form; the apply's guard order); the next free number per directory at outline time, never assumed.
 - A revision is applied only after the operator's accept, at a task boundary, and never changes a task in progress. The operator's messages are not interpreted. A server rule never proposes a revision through a chat.
 - Format versions stay 1 (R13); the `status` schema changes in place with `WorkflowStatusSchemaParityTest`; `replan-record.schema.json` is read only (B-25). Quality must not fall; no new hand-written double (EasyMock); no dependency or plugin added.
-- Where the project analyses its pull requests with Sonar: an open Sonar issue is fixed in a pushed commit, or dismissed only on the operator's selection, transmitted through `plan-marshall:workflow-integration-sonar:sonar_rest transition --issue-key {key} --transition {falsepositive|wontfix}`. A dismissal the run cannot transmit is a blocker.
+- Where the project analyses its pull requests with Sonar: Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -124,7 +126,7 @@ Not surface (R19): the re-planning triggers and `replan.review` (PLAN-CL-43), `r
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-77-chat-plan-revision.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-77-chat-plan-revision.md
 ```
 
 ## Write-Boundary

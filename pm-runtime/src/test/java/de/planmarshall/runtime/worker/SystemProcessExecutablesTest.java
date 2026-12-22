@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -121,9 +122,9 @@ class SystemProcessExecutablesTest {
                 () -> assertTrue(unknown.of(CURRENT_PID).isEmpty(), "an unknown platform answers nothing"),
                 () -> assertEquals(onLinux(), linux.of(CURRENT_PID).isPresent(),
                         "the Linux branch reads /proc, which exists on Linux only"),
-                () -> assertTrue(!onMac() || mac.of(CURRENT_PID).isPresent(),
+                () -> assertFalse(onMac() && mac.of(CURRENT_PID).isEmpty(),
                         "the macOS branch answers where libproc exists"),
-                () -> assertTrue(!onLinux() || mac.of(CURRENT_PID).isEmpty(),
+                () -> assertFalse(onLinux() && mac.of(CURRENT_PID).isPresent(),
                         "the macOS branch of another platform answers nothing"));
     }
 

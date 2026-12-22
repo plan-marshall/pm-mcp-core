@@ -72,7 +72,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitFetchIT.java[Kit
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java[OutboundCallsArchTest] (the kit
 destination entries and the exemption-map test)
 
-Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
 link:../pm-runtime/doc/developer/runtime-guard.adoc[Outbound-Call Guard Developer Guide],
 link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-30[PM-WATCH-TOOL-30]
@@ -2031,6 +2031,33 @@ link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-lev
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 
+Implementation (the short landings of State Catalogue § Short Landings: the `ShortLandingGitPort` primitive and the pure
+`ShortLanding` sequence per kind and landing in force with the refusal causes `nothing_to_land`, `path_outside_set` and
+`base_unreachable`; the `ShortLandingWait` settlement and the `landing_failed` hold; the `ShortLandingStates` in-flight
+port; the `RemovalRequest` value; the `CaptureRefPort` and `ReferencesCreatePort` declarations; the compiled
+sub-workflows, their unit text, the registration and the hold rendering are owed outside to `plan-marshall-mcp`; the
+`CreateScopeSequence` and its reconcilers are not built):
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingKind.java[ShortLandingKind],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingGitPort.java[ShortLandingGitPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/RemovalRequest.java[RemovalRequest],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/CaptureRefPort.java[CaptureRefPort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/ReferencesCreatePort.java[ReferencesCreatePort],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java[EpicLandingPort],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitive.java[ShortLandingGitPrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java[ShortLanding],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingWait.java[ShortLandingWait],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingStates.java[ShortLandingStates]
+
+Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitiveTest.java[ShortLandingGitPrimitiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingTest.java[ShortLandingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingWaitTest.java[ShortLandingWaitTest]
+
+Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_short_landing_git_primitive[Commit Primitives Developer Guide § The Short-Landing Git Primitive],
+link:../pm-workflow/doc/developer/workflow-land.adoc#_short_landings[The Landing Package Developer Guide § Short Landings],
+link:../pm-workflow/doc/developer/workflow-start.adoc[The Start Package Developer Guide],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/016],
+link:../pm-workflow/doc/adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002]
+
 Implementation (the `scope subworkflow` header with its `result` declaration and its inputs in the unit frontmatter (`InputDecl`, `InputType`, `UnitFrontmatter` with `readsConfig`, `readsFact` and `inputs`), the `call` states with their bound arguments, the result guards on call-site transitions, and the call frame type, parsed into and printed from the immutable tree; the execution of bullets 1 and 3, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: a `call` pushes a frame with the bound arguments and `pushed_at` onto the persisted `call_stack` of at most five frames, and the phase of the scope is the phase sub-workflow on that stack, which every unit called within the phase shares, a resting state inside a sub-workflow is persisted with the call stack, a terminal pops exactly one frame and the calling state routes its outcome, choosing among the routes of `done` by the result guard that holds, and the server step-out and the implicit `step_out` of a resting link state unwind one frame; bullet 2 as the static verifier's call-graph check (Rule 7, at most five frames) and exit-contract check (Rule 6); the plan unit calling the seven phase sub-workflows, each a unit of its own, with the compiled invariants decided over the call-resolved graph of the composed version and each phase unit held to its own phase's invariants; and, for the project-owned units, the compiled invariants `INV-GIT-1` (the six stages of `git.commit_and_push` in order on every path, its exit contract `done` plus `stepped_out`, no force push but the lease-protected one) and `INV-REM-5` (every call site of a remediation unit routes `exhausted` and `stepped_out` to the phase fallback or the re-planning state and binds every budget within its hard cap); the representation of the call path and the shipped `git.commit_and_push` unit are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/UnitFrontmatter.java[UnitFrontmatter],
@@ -3377,7 +3404,7 @@ followed by `://` with offset, length, matched text and reason `absolute_url` in
 any language and a supporting file, and `IntakeVerdict` flags a `clean` verdict with a span suspicious, computing the
 flag from the cleaned text on every call and returning the flag spans beside the screener's spans. The scan has no
 caller outside `IntakeVerdict` until the intake driver exists; the intake driver, the `kit add`, `kit update` and `kit check` acts
-and their screens, the registry stores and the route of `kit-intake.screen` sending a `clean` verdict with a flag span
+and their screens, and the route of `kit-intake.screen` sending a `clean` verdict with a flag span
 to `kit-intake.suspicious` are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`, and the git fetch of a pin to
 the providers epic): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java[SourceCredential],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java[AbsoluteAddressScan],
@@ -3387,7 +3414,7 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/Source
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/AbsoluteAddressScanTest.java[AbsoluteAddressScanTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/IntakeVerdictTest.java[IntakeVerdictTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide],
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
 link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
 
@@ -3396,7 +3423,7 @@ label ids holding `general` — with its general-holding value in `MachineConfig
 whitelist of `local-config.json`, its closed schema and its typed `ProjectKit` reader; the pure default whitelist of a
 project without `kit` is not built in this node because the project's detected ecosystems and technologies have no
 typed source at the head, and it is re-staged by the orchestrator once the module discovery carries them. The
-machine's kit registry stores, the label match engine and the per-task selection stay unbuilt and owed; the
+per-task selection stays unbuilt and owed; the
 onboarding's write of `kit` and `ecosystems` is owed outside): link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
 link:../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json[machine-config.schema.json],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java[ProjectKit],
@@ -3420,8 +3447,8 @@ technologies and aliases with its typed refusals, the task labels closure and pe
 unlabelled and universal cases, the layer order with a refining item after its target, and the `provides` check over
 an enabled set with `provides_conflict` naming the other holder, replacement for one level and whole-set re-check; the
 plain-name id correction of the specification in the identifier registry, the levels and project-kit
-specifications. The registry stores, technology detection and the per-task selection stay unbuilt for PLAN-KIT-08,
-09, 12 and 13; the real shipped descriptors and the assembly's build test are owed outside to `plan-marshall-mcp`,
+specifications. Technology detection and the per-task selection stay unbuilt for PLAN-KIT-08,
+12 and 13; the real shipped descriptors and the assembly's build test are owed outside to `plan-marshall-mcp`,
 and the cross-repository specification cells to `plan-marshall-documentation`):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java[ShippedLabelsCheck],
 link:../pm-core/src/main/java/de/planmarshall/core/kit/KitVocabulary.java[KitVocabulary],
@@ -3454,6 +3481,44 @@ link:../pm-core/doc/adr/core-kit/004-the-provides-check-runs-per-level-with-repl
 link:../pm-core/doc/adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-26[PM-WATCH-TOOL-26],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-29[PM-WATCH-TOOL-29]
+
+Implementation (PLAN-KIT-09's share: the machine's kit stores. The registry `kit/registry.json` and the operator's
+vocabulary `kit/vocabulary.json` are closed documents under `locks/kit.lock`, changed by revision with the first change
+winning; a shipped item is switched off or replaced and never recorded; a removal is refused `item_in_use` naming the
+projects and epics a port answers, and returns the credential key its caller deletes. The report of `kit check` and the
+diff of `kit update` are values that change nothing, and an import of a `skills-lock.json` or an agent-skills index becomes
+intake requests at their pins. The intake, the acts, their endpoints and screens are not built here):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitItemRecord.java[KitItemRecord],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitRegistry.java[KitRegistry],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitRegistryCodec.java[KitRegistryCodec],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitRegistryStore.java[KitRegistryStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitVocabularyCodec.java[KitVocabularyCodec],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitVocabularyStore.java[KitVocabularyStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitCheckReport.java[KitCheckReport],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitUpdate.java[KitUpdate],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitImport.java[KitImport],
+link:../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-registry.schema.json[kit-registry.schema.json],
+link:../pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-vocabulary.schema.json[kit-vocabulary.schema.json]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitSourceTest.java[KitSourceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitItemRecordTest.java[KitItemRecordTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryTest.java[KitRegistryTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryCodecTest.java[KitRegistryCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistrySchemaParityTest.java[KitRegistrySchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitDocumentFileTest.java[KitDocumentFileTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryStoreTest.java[KitRegistryStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitVocabularyCodecTest.java[KitVocabularyCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitVocabularyStoreTest.java[KitVocabularyStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitCheckReportTest.java[KitCheckReportTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitUpdateTest.java[KitUpdateTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitImportTest.java[KitImportTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
+link:../pm-runtime/doc/adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc[ADR runtime-kit/001],
+link:../pm-runtime/doc/adr/runtime-kit/002-the-registry-store-sees-users-through-a-port-and-returns-the-credential-key.adoc[ADR runtime-kit/002],
+link:../pm-runtime/doc/adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc[ADR runtime-kit/003],
+link:../pm-runtime/doc/adr/runtime-kit/004-check-and-update-are-values-that-apply-nothing.adoc[ADR runtime-kit/004],
+link:../pm-runtime/doc/adr/runtime-kit/005-an-import-reads-a-closed-subset-and-reports-per-entry.adoc[ADR runtime-kit/005]
 
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
@@ -4413,7 +4478,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/SourceCredentialTest.java[SourceCredentialTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest]
 
-Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Fetches Developer Guide]
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide]
 
 == link:../../plan-marshall-documentation/doc/requirements/08-security.adoc[Security]
 
@@ -4470,6 +4535,24 @@ not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/text/H
 Verified by (the hidden-character table's share): link:../pm-core/src/test/java/de/planmarshall/core/text/HiddenCharactersTest.java[HiddenCharactersTest]
 (every class with its position, the line feed and tab exception, the whole ANSI sequence and the stability of a second
 removal)
+
+Implementation (the level-1 validator's share: stage 1 `UnicodeStage`, stage 2 refusing and cleaning mode of
+`IngestionValidator`, stage 3 `BoundsStage`, stage 4 `RuleTableStage` and stage 5 `SpotlightStage` composed in the
+specification's order; the assembly's corpus, fuzz and bot-catalogue footer wiring remains owed):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java[IngestionValidator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/UnicodeStage.java[UnicodeStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/BoundsStage.java[BoundsStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/RuleTableStage.java[RuleTableStage],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/ingest/SpotlightStage.java[SpotlightStage]
+
+Verified by (the level-1 validator's share):
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorTest.java[IngestionValidatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[IngestionValidatorStagesTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[RuleTableStageTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/SpotlightStageTest.java[SpotlightStageTest]
+
+Documentation (the level-1 validator's share): link:../pm-runtime/doc/developer/runtime-ingest.adoc[The Ingestion Validator Developer Guide],
+link:../pm-runtime/doc/adr/runtime-ingest/001-the-validator-cleans-once-in-the-first-stage.adoc[ADR runtime-ingest/001]
 
 Implementation (the protected-path hold's share: the matcher covers every protected family with case-insensitive NFC
 matching and the one admitted server-written sanity team file, and the footprint check of `git.stage-and-commit` holds a

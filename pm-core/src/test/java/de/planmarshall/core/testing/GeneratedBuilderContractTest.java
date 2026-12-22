@@ -219,7 +219,8 @@ class GeneratedBuilderContractTest {
     }
 
     /** The records of four or more components this module knows to carry no Lombok builder. */
-    private static final Set<String> WITHOUT_LOMBOK_BUILDER = Set.of();
+    private static final Set<String> WITHOUT_LOMBOK_BUILDER = Set.of(
+            "de.planmarshall.core.build.UncoveredChanges$JoinIndex");
 
     /**
      * The records whose canonical constructor refuses the generated placeholders, with the reason per record: either

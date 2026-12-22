@@ -72,7 +72,7 @@ in this package reaches it through `noTestsRanFrom`.
 
 == Source
 
-Work package `doc/plans/build-parsers-and-gate-honesty.adoc`; plan `PLAN-V2-08-native-build-parsers-jvm`; specification
+Work package link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package]; plan `PLAN-V2-08-native-build-parsers-jvm`; specification
 `doc/specification/job-runtime/03-parsers-and-gates.adoc` § Native Build Output Parsers; the watch items this package
 closed (PM-WATCH-JOB-10, whose item was deleted; the test-filter and pytest-xdist defects that PLAN-V2-28 closes are
 recorded in ADR `core-build/003`);

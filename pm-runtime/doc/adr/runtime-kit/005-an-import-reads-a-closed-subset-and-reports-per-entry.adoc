@@ -1,0 +1,50 @@
+= ADR runtime-kit/005: An import reads a named subset of one version of each document and reports per entry
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+The kit imports a `skills-lock.json` of `npx skills` and an index `/.well-known/agent-skills/index.json` (Kits § Import
+Formats). Both formats belong to others and change without us; both carry entries that name no pin, which the registry
+refuses. The operator confirmed the accepted subset of each on 2026-12-22.
+
+== Decision
+
+The lock is read in version 2 only, the index in version 0.2.0 only. Of each, the members the specification names are
+read, and every other one is ignored. A document of another version, a member in another shape and a name used twice
+refuse the whole document (`import_invalid`), because its meaning is then unknown. A document is bounded at 1 MiB.
+
+Every other finding is one of an entry: `pin_missing`, `pin_invalid`, `source_invalid` or `type_unsupported`. The entry
+is reported beside the requests of the others. No reason repeats an address, which may carry a credential.
+
+A request is a name and a `KitSource`, so the pin rules of the registry are the import's too. The name is the text of the
+document; whether it can be an item's id, and whether it is taken, is decided by the intake.
+
+An SSH address becomes `<host>/<owner>/<repo>` without its port, which is the port of the SSH service. A short form
+`<owner>/<repo>` is read for GitHub only: for another host it does not say which.
+
+== Alternatives Considered
+
+Read version 1 of the lock and 0.1.0 of the index too:: Rejected by the operator. Neither pins what it names.
+
+Refuse the whole document for one bad entry:: Rejected. A lock with one local skill, which is the usual case, could never
+be imported.
+
+Pin an entry without a pin at what the source has now:: Rejected. The import would vouch for content nobody locked.
+
+== Consequences
+
+A new version of either format is refused until the import learns it. An imported archive or file has no release URL, so
+`kit check` reports `no_release_source` for it.
+
+== Source
+
+Plan PLAN-KIT-09 (Deliverable 5);
+link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-import[Kits § Import Formats].

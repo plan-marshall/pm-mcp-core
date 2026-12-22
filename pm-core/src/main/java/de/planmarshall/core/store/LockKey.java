@@ -259,6 +259,15 @@ public record LockKey(LockLevel level, Path lockFile, String id) implements Comp
 
     /**
      * @param base the base directory of the runtime
+     * @return the key of the lock of the kit's registry, its vocabulary and the machine skill directory,
+     *         {@code locks/kit.lock}
+     */
+    public static LockKey kit(Path base) {
+        return ofMachineStore(base, "kit");
+    }
+
+    /**
+     * @param base the base directory of the runtime
      * @return the key of the lock of the machine configuration
      */
     public static LockKey machineConfiguration(Path base) {

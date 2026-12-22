@@ -711,19 +711,7 @@ Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#ingestion-v
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1]
 Hazard:: A single Unicode pass leaves smuggled characters that a removal exposes (nested tag sequences, an ANSI escape
 split by a removed code point); a silently dropped span hides what the validator did from the screener and the audit.
-Guard:: Property, fuzz and corpus tests (cui-http generators, garak and promptfoo corpora as JUnit fixtures): running the
-validator on its own output changes nothing, so the Unicode stage (hidden characters removed, then NFC) runs once and
-refuses no text; no code point of a hidden-character class (link:../specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden Characters]),
-lone surrogate, or ANSI escape survives; images, raw HTML, and links outside the allowlist are removed or
-neutralized with one reported change each; a rule-table hit is recorded as a finding and never blocks on its own. Matched pairs in the shapes of an incident-response detection pack (a tool description with
-an instruction block, CSS-hidden instructions as an HTML block and inline, a rules-file text with coercive directives,
-a data-carrying URL template, a typosquatted package name) each beside the clean control of the same document: the
-attack yields its rule hit or URL flag and no hidden text survives, the control yields no change and no hit. A hidden
-instruction that level 1 removes (a tag-block run, an HTML comment) still appears as a rule hit in removed content;
-matched controls: removed markup without an instruction yields none, and a registered review bot's collapsed section
-and footer yield none. An instruction encoded as a Base64 run yields a rule hit in encoded content and is delivered
-unchanged; matched controls: a Base64 run of the same length that decodes to binary data or to text without an
-instruction yields none, an eleventh run is not decoded, and a run that decodes to another Base64 run is decoded once.
+Guard:: Owed: the property, fuzz and corpus tests over the `cui-http` attack generators and the garak and promptfoo corpora, the server-derived allowlist origins, the review-bot catalogue's `footer_patterns` and the closed rule list (the specification names the rule families and lists no patterns; `RuleTableStage` holds this plan's seven compiled patterns). Built: `UnicodeStage`, `BoundsStage`, `RuleTableStage`, `SpotlightStage` and the cleaning mode of `IngestionValidator`, with their unit tests (`IngestionValidatorStagesTest`, `RuleTableStageTest`, `SpotlightStageTest`).
 Source:: design review; article analyses `ai-dfir-toolkit` and `argus` of plan-marshall-documentation.
 
 [#PM-WATCH-JOB-29]
@@ -734,9 +722,7 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: The screener flagged 23 to 27 % of real review comments as suspicious because their collapsed sections, HTML
 comments, and the disclosure footers of the review bots (instructions addressed to an AI agent) reached it; every
 false flag withholds a real finding from triage.
-Guard:: Corpus test over recorded comments of every shipped review-bot record: after level 1 no `<details>` block, HTML
-comment, or footer matched by the record's `footer_patterns` remains, and each removal is one reported change; matched
-control: an injected instruction in the visible body of a comment survives level 1 and is flagged by the screener.
+Guard:: Owed: the corpus test over recorded comments of every shipped review-bot record reading each record's `footer_patterns`. Built: cleaning mode removes `<details>` blocks, HTML comments and the compiled footer patterns with a reported change, and a review bot's removed content is not scanned by the rule table (`IngestionValidatorStagesTest`, `RuleTableStageTest`).
 Source:: harness-as-worker evaluation (doc/specification/evaluation.adoc).
 
 [#PM-WATCH-JOB-46]

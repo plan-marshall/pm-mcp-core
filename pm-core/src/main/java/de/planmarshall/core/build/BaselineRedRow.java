@@ -36,10 +36,12 @@ import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
  * accepted diagnostics.
  * <p>
  * A row is written only for a red whose every failure is baseline-only and which a baseline failure explains — an
- * error-severity, non-summary baseline diagnostic or a baseline-debt finding ({@link #explainsRed(BaselineVerdict)}): a
- * mixed or plan-caused red returns no row, and a warnings-only baseline returns none. A fail-closed verdict has no
- * baseline diagnostic, so only its unchanged-module coverage debt can explain the red; that debt-only row carries
- * {@link ProofSource#BASELINE_DEBT_ONLY} instead of a base proof that was not obtained. The digest is the lower-case
+ * error-severity, non-summary baseline diagnostic or an unchanged-module coverage debt that is the gate's only failure
+ * when the gate failure is measured ({@link #explainsRed(BaselineVerdict, boolean)}): a mixed or plan-caused red
+ * returns no row, and a warnings-only baseline or a parsed-nothing absence returns none. A fail-closed verdict reports
+ * no debt and attributes every coverage failure to the plan, so it writes no {@code baseline_red} row. A debt-only red
+ * with base evidence (a readable base with no baseline diagnostic) carries {@link ProofSource#BASELINE_DEBT_ONLY}
+ * instead of a base proof, because the coverage comparison is the proof it rests on. The digest is the lower-case
  * SHA-256 of the sorted distinct fingerprints joined by line feeds, so the row's {@code fingerprints} and its digest
  * state one value.
  *
@@ -148,41 +150,51 @@ public class BaselineRedRow {
 
     /**
      * Whether the verdict carries a failure that explains the red: at least one error-severity, non-summary baseline
-     * diagnostic, or at least one baseline-debt finding. A warnings-only baseline diagnostic does not explain a red
-     * whose real error was not parsed, and neither does an empty baseline.
+     * diagnostic, or an unchanged-module coverage debt that is the gate's only failure when the gate failure is
+     * measured. A warnings-only baseline diagnostic does not explain a red whose real error was not parsed, a
+     * parsed-nothing absence explains nothing, and neither does an empty baseline.
      *
-     * @param verdict the baseline verdict of the red gate
+     * @param verdict             the baseline verdict of the red gate
+     * @param gateFailureMeasured whether the gate failure is a measured fact rather than a parsed-nothing absence
      * @return whether a baseline failure explains the red
      */
-    public static boolean explainsRed(BaselineVerdict verdict) {
+    public static boolean explainsRed(BaselineVerdict verdict, boolean gateFailureMeasured) {
         Objects.requireNonNull(verdict, "verdict");
-        if (!verdict.baselineDebt().isEmpty()) {
+        if (verdict.baseline().stream()
+                .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
+                        && !TestCountSummaries.isSummary(diagnostic))) {
             return true;
         }
-        return verdict.baseline().stream()
-                .anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR
-                        && !TestCountSummaries.isSummary(diagnostic));
+        return gateFailureMeasured
+                && verdict.baseline().isEmpty()
+                && verdict.planCaused().isEmpty()
+                && verdict.planCausedCoverageFailures().isEmpty()
+                && !verdict.baselineDebt().isEmpty();
     }
 
     /**
      * Returns the row to write for a verdict, or empty when the red is mixed, plan-caused or not provable (no explaining
-     * failure, or no accepted diagnostic or debt). A fail-closed, debt-only verdict carries
-     * {@link ProofSource#BASELINE_DEBT_ONLY} as its proof source rather than a base proof that was not obtained.
+     * failure, or no accepted diagnostic or debt). A debt-only red with base evidence carries
+     * {@link ProofSource#BASELINE_DEBT_ONLY} as its proof source, because the coverage comparison is the proof it rests
+     * on rather than a base failure.
      *
-     * @param spec    the row provenance: gate, tree, module scope, merge base, base commit, proof source and recorded
-     *                instant
-     * @param verdict the baseline verdict of the red gate
+     * @param spec                the row provenance: gate, tree, module scope, merge base, base commit, proof source
+     *                            and recorded instant
+     * @param verdict             the baseline verdict of the red gate
+     * @param gateFailureMeasured whether the gate failure is a measured fact rather than a parsed-nothing absence
      * @return the row, or empty when no baseline-only red is proven
      */
-    public static Optional<ChangeLedgerRecord> fromVerdict(RowSpec spec, BaselineVerdict verdict) {
+    public static Optional<ChangeLedgerRecord> fromVerdict(RowSpec spec, BaselineVerdict verdict,
+            boolean gateFailureMeasured) {
         Objects.requireNonNull(spec, "spec");
         Objects.requireNonNull(verdict, "verdict");
         if (!verdict.planCaused().isEmpty()
                 || !verdict.planCausedCoverageFailures().isEmpty()
-                || !explainsRed(verdict)) {
+                || !explainsRed(verdict, gateFailureMeasured)) {
             return Optional.empty();
         }
-        var effectiveSpec = verdict.failClosed()
+        var debtOnly = verdict.baseline().isEmpty() && !verdict.baselineDebt().isEmpty();
+        var effectiveSpec = debtOnly
                 ? new RowSpec(spec.gateKind(), spec.worktreeSha(), spec.modules(), spec.mergeBase(), spec.baseCommit(),
                 ProofSource.BASELINE_DEBT_ONLY, spec.recordedAt())
                 : spec;

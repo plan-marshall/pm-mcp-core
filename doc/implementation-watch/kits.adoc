@@ -131,8 +131,9 @@ fetchers) and the integration guard `KitFetchIT` against a recording fixture arc
 steps, a plan's worker-ending request and a project's enrolment without a kit act and records that the fixture server
 saw no request. The git fetch of a pin, its destination
 class and the recording fixture git host half of the Guard remain owed to the providers epic
-(`pm-mcp-core-providers`). The intake driver that calls the fetchers, the `kit add`, `kit update` and `kit check` acts
-and their screens, and the registry stores the fetched item is recorded in are owed to `plan-marshall-mcp` and
+(`pm-mcp-core-providers`). The registry stores the fetched item is recorded in and the pure report of `kit check` are in
+`pm-runtime` package `runtime.kit` (PLAN-KIT-09, 2026-12-22); they open no connection. The intake driver that calls the
+fetchers, the `kit add`, `kit update` and `kit check` acts and their screens are owed to `plan-marshall-mcp` and
 `pm-mcp-clients`; both are recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review.
 

@@ -35,7 +35,10 @@ class LedgerPathsTest {
             "'.marshall/archived-epics/epic-a-2026-12-18/epic.json', true, true",
             "'.marshall/config/project.json', false, false",
             "'.marshall/epicsX/epic.json', true, false",
-            "'.marshall/epics', false, false"
+            "'.marshall/epics', false, false",
+            "'.marshall/epics/../config/project.json', false, false",
+            "'.marshall/epics/./epic-a/epic.json', false, false",
+            "'/abs/.marshall/epics/epic-a/epic.json', false, false"
     })
     @DisplayName("is a ledger path only under the epic root and, while archiving, the archived root")
     void ledgerPathRule(String path, boolean archiving, boolean expected) {

@@ -1,0 +1,22 @@
+= The Start Package Developer Guide
+:spec: ../../../doc/specification
+:docs: ../../../../plan-marshall-documentation/doc
+_Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
+:nofooter:
+
+Package `de.planmarshall.workflow.start` is reserved for the `start.create-scope` write order and its reconcilers.
+
+== What is built and what is owed
+
+The pure decisions of the start gate and its re-checks live in `de.planmarshall.workflow.primitive.StartGate` and are
+built. The ordered write sequence (`CreateScopeSequence`) and the three cross-scope reconcilers (`CaptureRefReconciler`,
+`EpicRowStartedReconciler`, `LessonClaimReconciler`) are **not built** by PLAN-CL-82; the decision is recorded in
+link:../adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001].
+The git capture-ref port (`CaptureRefPort`) and the `references.json` factory port (`ReferencesCreatePort`) are
+declared in `pm-core` `core.spi` for the assembly to wire.
+
+== Specification Tracing
+
+* Specification: link:{spec}/store-schemas/01-format-and-session-log.adoc[Store Schemas § Writes Outside the Scope],
+  link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc[State Catalogue § Starting from the Clients]
+* link:../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]

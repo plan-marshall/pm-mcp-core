@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.EpicLandingPort.Dispatch;
 import de.planmarshall.core.spi.EpicLandingPort.DispatchRequest;
+import de.planmarshall.core.spi.EpicLandingPort.LandingAttempt;
 import de.planmarshall.core.spi.EpicLandingPort.OpenPullRequest;
 import de.planmarshall.workflow.plan.PlanFacts;
 
@@ -67,10 +68,11 @@ public class EpicLandingPlan {
      * @param requiredChecks    the required CI checks, the whole gate of the landing
      * @param mergeQueueRequired whether the pull request observation requires the merge queue
      * @param archiving         whether the epic archives, so the archived ledger root is a ledger path too
+     * @param lastAttempt       what the last landing attempt recorded, or {@code null} when none is known
      */
     @Builder
     public record Request(EpicLandingSnapshot snapshot, String landingVariant, Set<String> requiredChecks,
-    boolean mergeQueueRequired, boolean archiving) {
+    boolean mergeQueueRequired, boolean archiving, @Nullable LandingAttempt lastAttempt) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -108,6 +110,9 @@ public class EpicLandingPlan {
 
         /** The project's landing variant is not one of the three closed variants. */
         public static final String UNKNOWN_LANDING_VARIANT = "unknown_landing_variant";
+
+        /** The head's last landing attempt failed and is not retried: the same head lands nothing. */
+        public static final String FAILED_HEAD = "failed_head";
 
         /**
          * @throws NullPointerException if the reason is {@code null}
@@ -200,6 +205,10 @@ public class EpicLandingPlan {
         var mainPush = LANDING_MAIN.equals(variant);
         if (!PlanFacts.Axis.LANDING.variants().contains(variant)) {
             return new Refused(Refused.UNKNOWN_LANDING_VARIANT, variant);
+        }
+        var lastAttempt = request.lastAttempt();
+        if (lastAttempt != null && lastAttempt.failed() && lastAttempt.head().equals(snapshot.head())) {
+            return new Refused(Refused.FAILED_HEAD, snapshot.head());
         }
         var epics = List.copyOf(snapshot.changedPathsByEpic().keySet());
         var title = title(epics);

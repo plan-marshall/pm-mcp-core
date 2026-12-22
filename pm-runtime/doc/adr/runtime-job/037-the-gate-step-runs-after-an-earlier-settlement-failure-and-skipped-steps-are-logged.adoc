@@ -1,0 +1,45 @@
+= ADR 037: The gate step runs after an earlier settlement failure and skipped steps are logged
+
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21
+
+== Context
+
+The settlement skipped every later non-cleanup step after a failed earlier step. When `WORKER_QUEUE_TASK` or
+`METRICS_ROW` failed, `CHANGE_LEDGER_ROW` did not run: no `gate_facts` and no failed `build` row were written for a red
+run, and a later green rerun left an older fresh green row as the latest evidence. The operator decided on 2026-12-19
+that the gate step runs regardless of a failed `WORKER_QUEUE_TASK` or `METRICS_ROW`, so a red run always records its
+failed row. `Report.skippedSteps()` had no consumer.
+
+== Decision
+
+`JobSettlement.settle` runs `CHANGE_LEDGER_ROW` after a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (and after any
+earlier non-fate failure), while a failed `FATE` still stops every later step including the cleanup steps. The gate step
+relies on nothing the skipped-before steps wrote. `SubprocessJobRunner.settleRecord` logs every skipped step as the
+`PM_RUNTIME` WARN record `JOB_SETTLEMENT_STEP_SKIPPED`, and `JobRecoveryStep` reads the skipped steps into its failure
+report.
+
+== Alternatives Considered
+
+* *Keep skipping the gate step after an earlier failure.* Not taken: the operator's decision of 2026-12-19 requires the
+  red row to be recorded regardless of a failed worker-queue or metrics step.
+* *Remove `Report.skippedSteps()`.* Not taken: the report is the settlement's own statement of what it skipped and the
+  runner and recovery now consume it.
+
+== Consequences
+
+A red run always records its failed `build` row even when the worker-queue or metrics step failed first. A failed fate
+still leaves the record for recovery and skips every later step, cleanup included.
+
+== Source
+
+* Specification: link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#outcome-derivation[Job Runtime § Outcome Derivation]
+* Operator decision: 2026-12-19 (Standing Constraints of PLAN-AR-23)
+* Tests: `JobSettlementTest`, `SubprocessJobRunnerTest`

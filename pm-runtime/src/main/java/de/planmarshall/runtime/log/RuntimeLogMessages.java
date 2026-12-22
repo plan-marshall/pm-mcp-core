@@ -1495,6 +1495,18 @@ public final class RuntimeLogMessages {
                 .identifier(168)
                 .template("The decision.closed_elsewhere report of question '%s' could not be handed over: %s")
                 .build();
+
+        /**
+         * Logged by the runner for every settlement step it skipped after an earlier step failed; names the job and
+         * the skipped step. The report's skipped steps are thus consumed instead of silent.
+         * <p>
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord JOB_SETTLEMENT_STEP_SKIPPED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(169)
+                .template("Settlement of job '%s' skipped step '%s' after an earlier step failed")
+                .build();
     }
 
     /** ERROR level messages. */

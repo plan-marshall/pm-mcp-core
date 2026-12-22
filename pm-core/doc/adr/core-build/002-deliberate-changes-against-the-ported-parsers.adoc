@@ -25,7 +25,7 @@ the Maven parser drops the trailer with a `fullmatch` table and skips a passing 
 
 The port reproduces the originals' parsing exactly, and records every behaviour it changes as a deliberate change with a
 fixture of its own (`deliberate:` header) that asserts the corrected behaviour, never a value of the original. There are
-five:
+six:
 
 [cols="2,3",options="header"]
 |===
@@ -59,6 +59,12 @@ a blank capture, a colon-less identifier or a location outside the {@code int} r
 `RewriteVerdict.PARSE_ERROR`. The original silently ignores such a line, so a format drift would read as zero findings.
 |`ported/build/openrewrite/deliberate-rewrite-parse-error.txt`,
 `deliberate-rewrite-colonless-identifier.txt`
+
+|A Gradle skipped test's module label is the full project path of its current task with the leading colon removed (the
+same rule as the failure label), never the last segment the original printed; the ported golden case
+`a_gradle_nested_project_task_names_its_full_project_path` therefore expects `pm-providers:pm-provider-http` where the
+original fixture named `pm-provider-http`.
+|`ported/gate/test-scope-divergence-cases.json`
 |===
 
 Two behaviours that do not exist in this package's model are *inputs*, not changes of the parse: the java-cui domain
@@ -88,7 +94,7 @@ line is filed again (`ported/build/maven/maven-trailer-dropped.txt`,
 
 == Consequences
 
-A consumer that compares a `plan-marshall` result with this one sees the five differences listed above and the two input
+A consumer that compares a `plan-marshall` result with this one sees the six differences listed above and the two input
 differences, and no others. A change of any ported behaviour must now either keep its fixture green or change the fixture
 and this record with it.
 
@@ -97,7 +103,7 @@ guide, so a sibling port (the npm and Python parsers) can adopt them rather than
 
 == Source
 
-Work package `doc/plans/build-parsers-and-gate-honesty.adoc`; plan `PLAN-V2-08-native-build-parsers-jvm`; specification
+Work package link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package]; plan `PLAN-V2-08-native-build-parsers-jvm`; specification
 `doc/specification/job-runtime/03-parsers-and-gates.adoc` § Native Build Output Parsers; watch items PM-WATCH-JOB-10 and
 PM-WATCH-JOB-18 (closed here and deleted from the watch document), and the test-filter and pytest-xdist defects
 PM-WATCH-JOB-11 and PM-WATCH-JOB-12, which the six remaining parsers close (ADR `core-build/003`); requirement

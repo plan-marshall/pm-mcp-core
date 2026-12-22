@@ -98,14 +98,22 @@ public interface SettlementStep {
         }
 
         /**
-         * The step failed; a failed fate stops every later step, while after the fate is recorded only the remaining
-         * cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still run and the report names every
-         * failed step.
+         * The step failed; a failed fate stops every later step, while after the fate is recorded the gate step
+         * ({@code CHANGE_LEDGER_ROW}) and the cleanup steps ({@code SLOT_RELEASE}, {@code JOB_PRIVATE_DIRECTORY}) still
+         * run and the report names every failed step.
          *
          * @param reason why the step failed
+         * @param cause  the runtime fault that caused the failure, or {@code null} when reported as a value
          * @since 0.1
          */
-        record Failed(String reason) implements Outcome {
+        record Failed(String reason, @Nullable Throwable cause) implements Outcome {
+
+            /**
+             * @param reason why the step failed
+             */
+            public Failed(String reason) {
+                this(reason, null);
+            }
 
             /** @throws NullPointerException if the reason is {@code null} */
             public Failed {

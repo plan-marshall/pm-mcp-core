@@ -15,11 +15,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +29,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The pure diagnostic-path relativising helper: recorded Maven and Gradle compile-error logs from two worktrees of one
  * repository give one fingerprint and one baseline match, while a different relative path stays different and a path
- * outside the root or merely containing it as a substring is kept absolute.
+ * outside the root or merely containing it as a substring is kept absolute. The worktree roots and fixture paths
+ * ({@code /work/plan}, {@code /worktree/one}) are the contract literal under test, not test data.
  */
 @DisplayName("Diagnostic paths")
 class DiagnosticPathsTest {
@@ -339,6 +342,34 @@ class DiagnosticPathsTest {
         var result = DiagnosticPaths.relativize(sibling, Path.of("/work/plan"));
 
         assertEquals(sibling, result.diagnostic(), "a sibling root path in a message is kept absolute");
+    }
+
+    @Test
+    @DisplayName("a relative root never resolves against the JVM working directory")
+    void relativeRootDoesNotDependOnWorkingDirectory() {
+        var file = Path.of("").toAbsolutePath().resolve("src/App.java").toString();
+        var diagnostic = new Diagnostic(file, 1, null, file + ":1 boom",
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        var result = DiagnosticPaths.relativize(diagnostic, Path.of("."));
+
+        assertAll("relative root",
+                () -> assertEquals(file, result.diagnostic().file(),
+                        "an absolute file is not matched against a relative root"),
+                () -> assertTrue(result.pathOutsideRoot(), "the absolute path lies outside a relative root"));
+    }
+
+    @Test
+    @DisplayName("a pathological quoted message scans linearly and completes within the bound")
+    void pathologicalQuotedMessageScansLinearly() {
+        var root = Path.of("/work/plan");
+        var message = "\"" + "/work/plan/a ".repeat(100_000);
+        var diagnostic = new Diagnostic(null, null, null, message,
+                Category.COMPILATION_ERROR, Severity.ERROR, null);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> DiagnosticPaths.relativize(diagnostic, root),
+                "the quote-closing scan is linear in the message length");
     }
 
     @Test
