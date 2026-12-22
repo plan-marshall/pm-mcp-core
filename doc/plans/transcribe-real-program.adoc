@@ -16,6 +16,7 @@ The specification sections named are the single statement of what each task buil
 . *The call of the program* `whisper-cli` with its model, recording, language, and no timestamps: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-call[§ The call of the local program].
 . *The program found* through a symbolic link, recorded by the file it leads to: § Speech Transcription.
 . *The check on speech*: the fixed sample with its known words, its licence recorded beside it, in place of the generated tone: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-check[§ The check].
+. *A model that knows English only*, recorded by the check (`english_only`) and used for English alone: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-english-only[§ A model that knows English only].
 . *The language* of a request, passed to the local program and to the provider: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-language[§ The language].
 . *Nothing heard* for both methods, before and after the transcription: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-nothing-heard[§ Nothing heard].
 
