@@ -15,7 +15,8 @@ and their import are in the repository `plan-marshall/pm-mcp-verification`. The 
 The only listing of the repositories, the modules, their responsibilities and allowed dependencies is the Module
 Structure Specification of the product (`doc/specification/module-structure.adoc` in
 `plan-marshall/plan-marshall-documentation`); name modules from there and
-never repeat the listing here. The specifications this repository implements live here, beside the code
+never copy the listing here. This file names modules only where a build command, an artifact or a dependency rule of
+this repository needs them. The specifications this repository implements live here, beside the code
 (ADR `doc/adr/007-specifications-of-the-engine-in-this-repository.adoc`): `doc/Specification.adoc` with
 `doc/specification/`, their implementation watch `doc/ImplementationWatch.adoc` with `doc/implementation-watch/`, and
 `doc/Traceability.adoc`, which records what each requirement implemented here is implemented by, verified by and
@@ -129,16 +130,11 @@ convention and the consumers of each artifact are recorded in
 - The coding-skill dependencies are allowed (operator decision 2026-10-30; ADR `doc/adr/010`):
   `de.cuioss.test:cui-test-generator` (test), `de.cuioss.test:cui-test-value-objects` (test),
   `org.jspecify:jspecify` (compile), `org.projectlombok:lombok` (provided and annotation processor), and
-  `org.easymock:easymock` (test). The modules that declare Lombok are `pm-core`, `pm-workflow`, `pm-runtime`,
-  `pm-provider-sonar`, `pm-provider-http`, `pm-provider-ci`, `pm-provider-git`, `pm-provider-github`,
-  `pm-provider-gitlab` and `pm-provider-forgejo`; the operator's word of 2026-10-30 covers `pm-core`, `pm-workflow`,
-  `pm-runtime` and `pm-provider-sonar`, and the other six carry it as a fact of their POMs that this plan did not
-  add. `de.cuioss.test:cui-test-mockwebserver-junit5`
-  (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`, `pm-provider-gitlab`,
-  `pm-provider-forgejo` and `pm-provider-sonar` is the
-  R04 dependency (operator decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it
-  is the operator's word of 2026-11-28. Their versions come from the parent POM; a module POM carries no version
-  literal.
+  `org.easymock:easymock` (test). Every module except `pm-corpus` declares Lombok.
+  `de.cuioss.test:cui-test-mockwebserver-junit5` (test) in `pm-runtime`, `pm-provider-http`, `pm-provider-github`,
+  `pm-provider-gitlab`, `pm-provider-forgejo` and `pm-provider-sonar` is the R04 dependency (operator
+  decision 2026-10-09), and in `pm-core`, for the shared routing helper of `pm-core:tests`, it is the operator's word of
+  2026-11-28. Their versions come from the parent POM; a module POM carries no version literal.
 - `com.tngtech.archunit:archunit-junit5` (test) in `pm-runtime` and in `pm-core`, the version from the parent POM. In
   `pm-runtime` it carries the architecture guard `OutboundCallsArchTest`, for which the operator gave the word on
   2026-10-29 (decision A1 of the spec of PLAN-V2-53; ADR `doc/adr/023`). `pm-core` has carried it for its `*ArchTest`
@@ -207,11 +203,8 @@ them with a fixture project below `src/guard-controls`:
   literal stays only where it is the contract — a wire format, an error or reason code, a schema or specification
   string, a golden file or a fixture path — and the test says so in its display name or a one-line comment. No
   `Random`, no `UUID.randomUUID()` as test data. The reusable generators of a module live in that module's
-  generator artifact (a test JAR deployed with the `SNAPSHOT`): `pm-core`'s are usable by `pm-workflow`,
-  `pm-runtime` and the providers; `pm-provider-http`'s by `-github`, `-gitlab` and `-sonar`; `pm-provider-ci`'s by
-  `-github` and `-gitlab`; `pm-provider-git`'s by no module here (the assembly may); those of `pm-workflow` and
-  `pm-runtime` by the assembly only. A test that needs a generator for another module's type takes it from that
-  module's artifact.
+  generator artifact (a test JAR deployed with the `SNAPSHOT`); _Generator Artifacts_ above lists which modules may
+  consume each one. A test that needs a generator for another module's type takes it from that module's artifact.
 - A class with a hand-written `equals`/`hashCode` (not a record or an enum) has a contract test through
   `ShouldHandleObjectContracts` (`cui-test-value-objects`).
 - Every assertion carries a message of 20 to 60 characters that says what is checked (`junit-core`). The heading of
@@ -219,10 +212,7 @@ them with a fixture project below `src/guard-controls`:
 - Every `LogRecord` a class logs is asserted by its constant with `LogAsserts` (`@EnableTestLogger`); no hand-made
   log handler.
 - HTTP tests use `@EnableMockWebServer` with `@MockResponseConfig` or `@ModuleDispatcher` and an injected
-  `URIBuilder`; no hand-written `Dispatcher` (R20 replaces ADR `doc/adr/002`, which ADR `doc/adr/017` superseded;
-  its migration carried the existing test classes).
-- Until a plan of the conformance family has landed, the existing code of its module is not a precedent for a new
-  class.
+  `URIBuilder`; no hand-written `Dispatcher` (ADR `doc/adr/017`).
 - OS-specific behaviour (Secret Service, Keychain) is tested with `@EnabledOnOs`.
 - `pm-runtime` builds a test JAR with the fixtures the assembly's tests share (`TestBases`, `FakeBus`,
   `FakeSecretService`); it is deployed with the `SNAPSHOT`.
@@ -266,4 +256,5 @@ Use `.plan/temp/` for ALL temporary and generated files (covered by `Edit(.plan/
 ## Tool Usage
 
 - Use proper tools (Edit, Read, Write) instead of shell commands (echo, cat)
-- Never use Bash for file operations (find, grep, cat, ls) — use Glob, Read, Grep tools instead
+- List and search files with Glob and Grep where the session has them. Where it does not, use read-only Bash
+  (`find`, `grep`, `ls`).
