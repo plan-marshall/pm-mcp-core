@@ -1,0 +1,72 @@
+= ADR 036: A Revision Is Checked Before the First Write and Again at Apply
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+A revision of a running plan is submitted in one transaction (the closing link of the re-planning task, or the
+operator's acceptance in a chat) and applied in a later one (`replan.apply`, or the plan's next task boundary). The
+plan may change between the two. The apply writes several stores, and three of the checks it depends on are not the
+guards' own: the intent record's acceptance of a revised intent, the references store's re-derive of the declared
+footprint, and the outline loop-back budget.
+
+== Decision
+
+`RevisionGuards.check` is pure: it reads the plan as values (`RevisionGuards.Input`) and returns `Passed` with the
+values to write, or `Rejected` with the code `invalid_link_args` and the failed check. It runs twice:
+
+* in `ReplanApply.submit`, before the re-planning record is appended. A refused submit is the value
+  `ReplanApply.Refused`; nothing is written and the pending trigger stays, so the task continues;
+* in `ReplanApply.apply`, first of all, against the plan as it is then.
+
+In `apply` everything that may refuse is asked before the first write of the engine: the guards, then for a re-entry
+at the outline the outline loop-back budget (`outline_loop_back_spent`), else the intent record's acceptance of a
+revised intent (`revised_intent_refused`) and the re-derive of the declared footprint through `DeclaredFootprintPort`
+(the entry's own code). A refusal returns `Refused` and applies nothing. The writes follow: the outline with
+`outline.md`, the intent revision, the removed and the new plan tasks, the follow-up record, the instance version,
+the re-planning record, the gaps, the amendment and the corrections.
+
+A new task names itself and the new tasks it depends on by a key that is local to the submit. The guards give each
+new task an id after the highest existing task number, in the order of the submit, and resolve the keys in
+`depends_on` to those ids; an id of an existing task is kept as it is.
+
+The report `plan.revised` is registered with `ScopeTransaction.afterCommit` and is written only when the transaction
+committed. A re-entry at the outline writes no outline and no report.
+
+== Alternatives Considered
+
+1. *Check at the submit only.* Rejected: a plan task may end, or a chat revision may wait for a task boundary, between
+   the two transactions, and the apply would write values computed against an older plan.
+2. *Check at the apply only.* Rejected: the task would close on a revision that is refused afterwards, with no worker
+   left to correct it.
+3. *Let the stores refuse during the writes and rely on the rollback.* Rejected: a refusal is an answer to a model or
+   to the operator with the failed check named, not a fault; it has to be a value before anything is staged.
+4. *Let the model name the ids of its new tasks.* Rejected: an id is the server's, and a submit that guessed a taken
+   id would have to be refused for it.
+5. *Write the report inside the transaction.* Rejected: a report of a revision that was rolled back would tell the
+   operator of a change that did not happen.
+
+== Consequences
+
+* The caller builds `RevisionGuards.Input` anew for the apply, from the plan as it is in the apply transaction; an
+  input kept from the submit defeats the second check.
+* The re-derive of the footprint is the first call that may stage a write. A later step of `apply` that could refuse
+  would have to move before it.
+* A refusal at the apply of the task's revision leaves the appended re-planning record without the applied values; what
+  the unit does then is its text's.
+* The two reasons `outline_loop_back_spent` and `revised_intent_refused` are checks of `ReplanApply`, beside the
+  checks `RevisionGuards` names.
+
+== Source
+
+* PLAN-CL-43 deliverables 3 and 4; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-actions[Phase Workflows § Actions & Guards].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[Phase Workflows § Apply, Re-Entry & Instance Version].
+* link:../../developer/workflow-engine.adoc#_re_planning_submit_apply[Workflow Engine Developer Guide § Submit, Apply and the End of a Wait].

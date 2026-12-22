@@ -267,9 +267,8 @@ class TaskSubmitVerificationTest {
                 transaction.replace(PlanTaskWriter.storePath("TASK-001"), PlanTaskCodec.write(first));
                 transaction.replace(PlanTaskWriter.storePath("TASK-002"), PlanTaskCodec.write(second));
                 references.write(transaction, ReferencesRecord.builder().declaredFiles(List.of(declared))
-                                .derivedFiles(Derived.empty()).unplannedChanges(List.of()).realizedFiles(List.of())
-                                .realizedRenames(List.of()).realizedState(RealizedState.notCaptured()).build(),
-                        ReferencesStore.GateState.BEFORE_OUTLINE_GATE);
+                        .derivedFiles(Derived.empty()).unplannedChanges(List.of()).realizedFiles(List.of())
+                        .realizedRenames(List.of()).realizedState(RealizedState.notCaptured()).build());
                 return true;
             }, null);
         }
