@@ -26,7 +26,8 @@ import de.planmarshall.core.kit.KitItem;
  * The machine's registry as every reader sees it (PM-SKILL-6): the items of the release laid over the recorded
  * document. An item of the release is present without an entry; an entry only switches it off or replaces it. Where a
  * later release ships an item under the id of a registered one, the shipped item stands and the registered one is
- * hidden and reported, so a downloaded text never takes the place of one the release vouches for.
+ * hidden and reported, so a downloaded text never takes the place of one the release vouches for. A hidden item replaces
+ * nothing either: the shipped item it stood in for is active again.
  *
  * @param document the recorded document
  * @param shipped  the items of the release, in their order
@@ -43,7 +44,7 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
         /** The operator switched the item off for the machine. */
         SWITCHED_OFF,
 
-        /** A registered item takes the item's place on the machine. */
+        /** A registered item that is available takes the item's place on the machine. */
         REPLACED
     }
 
@@ -116,7 +117,10 @@ public record KitRegistry(KitRegistryCodec.Document document, List<ShippedItem> 
         if (override == null) {
             return ShippedState.ACTIVE;
         }
-        return override.replacement() == null ? ShippedState.SWITCHED_OFF : ShippedState.REPLACED;
+        if (override.replacement() == null) {
+            return ShippedState.SWITCHED_OFF;
+        }
+        return isShipped(override.replacement()) ? ShippedState.ACTIVE : ShippedState.REPLACED;
     }
 
     private Map<String, ShippedItem> shippedById() {

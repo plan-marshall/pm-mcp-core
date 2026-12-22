@@ -84,6 +84,8 @@ public record KitItemRecord(String id, KitItemKind kind, KitOrigin origin, KitSo
         require(!status.usable() || verdicts.passed(), "an item that did not pass its intake cannot be used");
         require(status.newSource() == null || status.newSource().kind() == source.kind(),
                 "the new source is of another kind");
+        require(status.newSource() == null || !status.newSource().pin().equals(source.pin()),
+                "the new source has the recorded pin");
     }
 
     private static void require(boolean holds, String detail) {
@@ -136,6 +138,11 @@ public record KitItemRecord(String id, KitItemKind kind, KitOrigin origin, KitSo
 
     /** @return the key of the server's credential, {@code mcp-<server_id>}; empty where none is used */
     public Optional<String> credentialKey() {
-        return server != null && server.authenticated() ? Optional.of(CREDENTIAL_KEY_PREFIX + id) : Optional.empty();
+        return ownedCredentialKey().filter(_ -> server != null && server.authenticated());
+    }
+
+    /** @return the credential key no other item can have, whether the server uses it or not; empty for a skill */
+    Optional<String> ownedCredentialKey() {
+        return kind == KitItemKind.SERVER ? Optional.of(CREDENTIAL_KEY_PREFIX + id) : Optional.empty();
     }
 }

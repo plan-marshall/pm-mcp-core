@@ -8,7 +8,7 @@
   "additionalProperties": false,
   "$defs": {
     "label": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
-    "predicate": { "type": "string", "minLength": 1 },
+    "predicate": { "type": "string", "pattern": "\\S" },
     "technology": {
       "type": "object",
       "required": ["ecosystem", "parent", "concerns", "detection_rule", "file_globs"],
@@ -31,7 +31,7 @@
             "file_exists": { "$ref": "#/$defs/predicate" }
           }
         },
-        "file_globs": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "file_globs": { "type": "array", "items": { "type": "string", "pattern": "\\S" } }
       }
     }
   },

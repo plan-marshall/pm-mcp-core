@@ -82,7 +82,6 @@ class KitVocabularyCodecTest {
                 Arguments.of("an undeclared predicate", "\"dependency_contains\": ", "\"language\": "),
                 Arguments.of("a blank predicate", "\"dependency_contains\": \"",
                         "\"file_exists\": \" \", \"dependency_contains\": \""),
-                Arguments.of("a concern named twice", "\"concerns\": [\"data\"]", "\"concerns\": [\"data\", \"data\"]"),
                 Arguments.of("a missing parent", "\"parent\": \"java\", ", ""),
                 Arguments.of("a missing detection rule", "\"detection_rule\": ", "\"rule\": "),
                 Arguments.of("an ecosystem outside its grammar", "\"ecosystem\": \"java\"",
@@ -104,6 +103,16 @@ class KitVocabularyCodecTest {
                 () -> assertThrows(StoreRefusal.class, () -> read(broken), "the codec should refuse the document"),
                 () -> assertFalse(violations(SCHEMA, "technology", brokenEntry).isEmpty(),
                         "the schema should refuse the technology"));
+    }
+
+    @Test
+    @DisplayName("a concern named twice is refused, as the schema's uniqueItems says")
+    void concernTwice() {
+        var valid = new String(KitVocabularyCodec.write(document(technology(id("t")))), UTF_8);
+        var broken = valid.replace("\"concerns\":[\"data\"]", "\"concerns\":[\"data\",\"data\"]");
+        assertNotEquals(valid, broken, "the case must change the valid document");
+
+        assertThrows(StoreRefusal.class, () -> read(broken), "a repeated concern should be refused");
     }
 
     @Test

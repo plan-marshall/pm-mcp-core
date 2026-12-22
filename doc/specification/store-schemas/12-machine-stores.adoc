@@ -152,7 +152,7 @@ The machine's kit (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Spe
 * *Intake area*: `kit/intake/<intake_id>/` holds an item's fetched files while it is `unscreened`; it is never served, never in a job's read set except the screener's and the labeller's in-band input, and deleted when the intake ends.
 * *Writer*: the runtime alone, on those acts; a plain set of `machine-config.json` changes neither store, and repository content never adds an item, a tool, or a label.
 
-Both files are closed documents with a `format_version` and the `revision` a change names: the first change wins, and a later one is refused with `conflict`. `kit/registry.json`, read and written by `KitRegistryCodec` of `pm-runtime`; its `shipped` holds the operator's switch-offs and replacements of shipped items:
+Both files are closed documents with a `format_version` and the `revision` a change names: the first change wins, and a later one is refused with `conflict`. `kit/registry.json`, read and written by `KitRegistryCodec` of `pm-runtime`; an entry of `items` with the origin `shipped` holds the operator's switch-off or replacement of a shipped item:
 
 [source,json]
 ----

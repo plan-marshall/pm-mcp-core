@@ -13,6 +13,7 @@ import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.nextField;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
+import static de.planmarshall.core.store.StrictJson.stringList;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -21,6 +22,8 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.function.Supplier;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -87,6 +90,21 @@ class KitJson {
             throw unreadable("'%s' must not be negative: %d".formatted(field, revision));
         }
         return revision;
+    }
+
+    /**
+     * @param parser the parser, positioned on the array
+     * @param field  the member's name
+     * @return the labels in their order
+     * @throws IOException if the document does not parse as JSON
+     */
+    static Set<String> labels(JsonParser parser, String field) throws IOException {
+        var names = stringList(parser, field);
+        var unique = new LinkedHashSet<>(names);
+        if (unique.size() != names.size()) {
+            throw unreadable("'%s' names a label twice".formatted(field));
+        }
+        return unique;
     }
 
     static void writeStrings(JsonGenerator generator, String field, Collection<String> values) throws IOException {

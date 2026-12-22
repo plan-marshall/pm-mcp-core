@@ -73,7 +73,7 @@ class KitGrammar {
 
     /**
      * @param address an address
-     * @return the address as a URI; empty unless it is HTTPS with a host and without a user or a fragment
+     * @return the address as a URI; empty unless it is HTTPS, the scheme in lower case, with a host and without a user or a fragment
      */
     static Optional<URI> httpsUrl(String address) {
         try {
@@ -85,10 +85,10 @@ class KitGrammar {
 
     /**
      * @param url a URI
-     * @return whether it is HTTPS with a host and without a user or a fragment
+     * @return whether it is HTTPS, the scheme in lower case, with a host and without a user or a fragment
      */
     static boolean isHttpsUrl(URI url) {
-        return "https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
+        return "https".equals(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null
                 && url.getRawFragment() == null;
     }
 

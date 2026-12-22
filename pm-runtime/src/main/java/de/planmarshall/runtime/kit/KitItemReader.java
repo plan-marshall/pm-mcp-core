@@ -18,7 +18,6 @@ import static de.planmarshall.core.store.StrictJson.nullableString;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
 import static de.planmarshall.core.store.StrictJson.string;
-import static de.planmarshall.core.store.StrictJson.stringList;
 import static de.planmarshall.core.store.StrictJson.undeclared;
 import static de.planmarshall.core.store.StrictJson.unreadable;
 
@@ -27,7 +26,6 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -193,9 +191,9 @@ class KitItemReader {
         KitJson.object(parser, KitFields.LABELS, field -> {
             switch (field) {
                 case KitFields.ECOSYSTEM -> labels.ecosystem(nullableString(parser, field).orElse(null));
-                case KitFields.TECHNOLOGIES -> labels.technologies(names(parser, field));
-                case KitFields.CONCERNS -> labels.concerns(names(parser, field));
-                case KitFields.ACTIVITIES -> labels.activities(names(parser, field));
+                case KitFields.TECHNOLOGIES -> labels.technologies(KitJson.labels(parser, field));
+                case KitFields.CONCERNS -> labels.concerns(KitJson.labels(parser, field));
+                case KitFields.ACTIVITIES -> labels.activities(KitJson.labels(parser, field));
                 default -> throw undeclared(field);
             }
         }, KitFields.ECOSYSTEM, KitFields.TECHNOLOGIES, KitFields.CONCERNS, KitFields.ACTIVITIES);
@@ -274,15 +272,6 @@ class KitItemReader {
             throw unreadable("'%s' is out of range".formatted(field));
         }
         return Optional.of((int) value);
-    }
-
-    private static Set<String> names(JsonParser parser, String field) throws IOException {
-        var names = stringList(parser, field);
-        var unique = new LinkedHashSet<>(names);
-        if (unique.size() != names.size()) {
-            throw unreadable("'%s' names a label twice".formatted(field));
-        }
-        return unique;
     }
 
     private static <V> V wire(JsonParser parser, String field, Function<String, Optional<V>> lookup)

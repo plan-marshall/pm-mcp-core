@@ -25,7 +25,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -195,7 +194,7 @@ public class KitVocabularyCodec {
             switch (field) {
                 case FIELD_ECOSYSTEM -> technology.ecosystem(string(parser, field));
                 case FIELD_PARENT -> technology.parent(string(parser, field));
-                case FIELD_CONCERNS -> technology.concerns(new LinkedHashSet<>(stringList(parser, field)));
+                case FIELD_CONCERNS -> technology.concerns(KitJson.labels(parser, field));
                 case FIELD_DETECTION_RULE -> technology.detectionRule(rule(parser));
                 case FIELD_FILE_GLOBS -> technology.fileGlobs(stringList(parser, field));
                 default -> throw undeclared(field);

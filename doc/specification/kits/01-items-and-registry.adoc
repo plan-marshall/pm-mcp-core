@@ -77,7 +77,7 @@ The skill files of a registered item lie in the machine skill directory, written
 === Import Formats
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 
-An import reads a document of another tool and makes one intake request per entry, with the entry's pin; it registers nothing, and each request passes the whole intake (xref:02-intake.adoc#kit-intake[Intake]). An entry that names no pin is reported `pin_missing`, and an entry that cannot become a request is reported with its reason beside the others. A document of another version, or one that lacks a member the table names, is refused as a whole with `import_invalid`. Members the table does not name are ignored. Built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_import[The Import]).
+An import reads a document of another tool and makes one intake request per entry, with the entry's pin; it registers nothing, and each request passes the whole intake (xref:02-intake.adoc#kit-intake[Intake]). An entry that names no pin is reported `pin_missing`, and an entry that cannot become a request is reported with its reason beside the others. A document of another version is refused as a whole with `import_invalid`, and so is one whose shape is broken: no JSON object, no `skills`, a member of another type, an entry of the lock with a `commit` but no `sourceType` or address, or an element of the index with no `name` or with a `digest` but no `type` or `url`. Members the table does not name are ignored. Built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_import[The Import]).
 
 [cols="1,2,3",options="header"]
 |===
@@ -85,7 +85,7 @@ An import reads a document of another tool and makes one intake request per entr
 
 |`skills-lock.json` of `npx skills`
 |`version` 2; per name in `skills`: `sourceType`, `source`, `sourceUrl`, `commit`, `skillPath`
-|A `sourceType` of `github`, `gitlab`, or `git` with a `commit` of 40 hexadecimal digits: the git repository `<host>/<owner>/<repo>@<commit>`, its subpath the directory of `skillPath`. An SSH address is mapped to the same form; `<owner>/<repo>` of `github` lies on `github.com`. An entry without a `commit`, which every `local`, `download`, and `well-known` one is, is `pin_missing`.
+|A `sourceType` of `github`, `gitlab`, or `git` with a `commit` of 40 hexadecimal digits: the git repository `<host>/<owner>/<repo>@<commit>`, its subpath the directory of `skillPath`. An SSH address is mapped to the same form; `<owner>/<repo>` of `github` lies on `github.com`. Without a `skillPath` the subpath is empty, and `source` stands in for a missing `sourceUrl`. An entry without a `commit`, which every `local`, `download`, and `well-known` one is, is `pin_missing`, and one with a `commit` and another `sourceType` is `type_unsupported`.
 
 |`/.well-known/agent-skills/index.json`
 |`$schema` `https://schemas.agentskills.io/discovery/0.2.0/schema.json`; per element of `skills`: `name`, `type`, `url`, `digest`

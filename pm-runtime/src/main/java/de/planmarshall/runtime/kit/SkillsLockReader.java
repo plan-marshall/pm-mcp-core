@@ -68,7 +68,8 @@ class SkillsLockReader {
         }
         var address = optionalText(entry, "sourceUrl").orElseGet(() -> text(entry, "source"));
         return new KitSource(KitSourceKind.GIT, location(type, address),
-                optionalText(entry, "skillPath").flatMap(SkillsLockReader::directory).orElse(null), commit, null);
+                optionalText(entry, "skillPath").flatMap(SkillsLockReader::directory).orElse(null),
+                KitImportJson.pin(commit), null);
     }
 
     private static String location(String type, String address) {

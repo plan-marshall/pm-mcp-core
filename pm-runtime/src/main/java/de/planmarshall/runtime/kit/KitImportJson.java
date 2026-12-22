@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.kit;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -89,6 +90,11 @@ class KitImportJson {
             }
             return new KitImport.Refused(name, refusal.reason(), refusal.getMessage());
         }
+    }
+
+    /** A hexadecimal pin in the lower case the registry records; the other tools do not state the case. */
+    static String pin(String hexadecimal) {
+        return hexadecimal.toLowerCase(Locale.ROOT);
     }
 
     static KitRefusal pinMissing(String member) {

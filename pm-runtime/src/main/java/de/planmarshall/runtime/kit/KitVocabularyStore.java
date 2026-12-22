@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
@@ -69,7 +70,7 @@ public final class KitVocabularyStore {
      *
      * @return the vocabulary; the compiled one at revision 0 if there is no document
      * @throws StoreRefusal         if the document is unreadable, in another format version or holds a broken entry
-     * @throws KitVocabularyRefusal if an entry names a label the release no longer has
+     * @throws KitVocabularyRefusal if the operator's technologies form a parent cycle
      * @throws UncheckedIOException if the document exists and cannot be read
      */
     public KitVocabularyView read() {
@@ -88,10 +89,10 @@ public final class KitVocabularyStore {
      */
     public KitVocabularyView putTechnology(OperatorTechnology technology, long revision) {
         Objects.requireNonNull(technology, "technology");
-        return change(revision, document -> {
+        return change(revision, technology.name(), document -> {
             requireNotCompiled(technology.name());
             var present = document.technologies().get(technology.name());
-            if (present != null && !present.equals(technology)) {
+            if (present != null && !present.equals(technology) && takesEffect(document, technology.name())) {
                 requireUnused(technology.name());
             }
             var technologies = new HashMap<>(document.technologies());
@@ -113,12 +114,12 @@ public final class KitVocabularyStore {
      */
     public KitVocabularyView removeTechnology(String name, long revision) {
         Objects.requireNonNull(name, "name");
-        return change(revision, document -> {
+        return change(revision, name, document -> {
             var technologies = new HashMap<>(document.technologies());
             if (technologies.remove(name) == null) {
                 throw unknown(name);
             }
-            if (!compiled.isLabel(name)) {
+            if (takesEffect(document, name)) {
                 requireUnused(name);
             }
             return next(document, technologies, document.aliases());
@@ -139,7 +140,7 @@ public final class KitVocabularyStore {
     public KitVocabularyView putAlias(String alias, String label, long revision) {
         OperatorTechnology.requireLabel(Objects.requireNonNull(alias, "alias"));
         OperatorTechnology.requireLabel(Objects.requireNonNull(label, "label"));
-        return change(revision, document -> {
+        return change(revision, alias, document -> {
             if (compiled.isLabel(alias)) {
                 throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.ALIAS_IS_A_LABEL,
                         "the release compiles '%s'".formatted(alias));
@@ -161,7 +162,7 @@ public final class KitVocabularyStore {
      */
     public KitVocabularyView removeAlias(String alias, long revision) {
         Objects.requireNonNull(alias, "alias");
-        return change(revision, document -> {
+        return change(revision, alias, document -> {
             var aliases = new HashMap<>(document.aliases());
             if (aliases.remove(alias) == null) {
                 throw unknown(alias);
@@ -170,13 +171,22 @@ public final class KitVocabularyStore {
         });
     }
 
-    /** Writes the changed document only after it merged with the compiled vocabulary. */
-    private KitVocabularyView change(long revision, UnaryOperator<KitVocabularyCodec.Document> change) {
+    /**
+     * Writes the changed document only after it merged with the compiled vocabulary. An entry a release already hid does
+     * not stand in the way of another change; the changed entry itself must merge.
+     */
+    private KitVocabularyView change(long revision, String name, UnaryOperator<KitVocabularyCodec.Document> change) {
         return KitVocabularyView.merge(compiled, file.change(revision, document -> {
+            var others = new HashSet<>(KitVocabularyView.merge(compiled, document).hidden());
+            others.remove(name);
             var changed = change.apply(document);
-            KitVocabularyView.merge(compiled, changed);
+            KitVocabularyView.mergeWithout(compiled, changed, others);
             return changed;
         }));
+    }
+
+    private boolean takesEffect(KitVocabularyCodec.Document document, String name) {
+        return !KitVocabularyView.merge(compiled, document).hidden().contains(name);
     }
 
     private static KitVocabularyCodec.Document next(KitVocabularyCodec.Document document,

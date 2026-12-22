@@ -80,7 +80,8 @@ has the registry at revision 0.
 
 Every change names the revision the operator saw. The store takes the lock, reads the file again and compares: the first
 change wins, and a later one is refused with a `SettingsConflict` that carries the current document. `KitDocumentFile`
-holds this transaction for both stores of the kit.
+holds this transaction for both stores of the kit, and reads a new document back before it replaces the file, so a store
+never writes what it would refuse to read.
 
 [cols="1,3",options="header"]
 |===
@@ -90,10 +91,13 @@ holds this transaction for both stores of the kit.
 |`update` |Replaces a registered item of the same kind. `item_unknown`; `name_taken` for an item of the other kind.
 |`changeStatus` |Changes the status alone; the recorded pin stays in use. `item_unknown`.
 |`switchOff`, `replace`, `restore` |Switches an item of the release off, replaces it, or takes that back. `item_unknown`;
-`replacement_invalid` unless the replacing item is usable and has the same `provides`.
+`replacement_invalid` unless the replacing item is usable, not hidden, and has the same `provides`; `name_taken` while a
+registered item of the shipped id is hidden.
 |`remove` |Removes a registered item and takes back the replacement it stood for. `item_unknown`; `item_in_use` with the
 projects and epics that have it switched on.
 |===
+
+The store does not check that one item alone holds a `provides`; the levels of the selection do (PLAN-KIT-12).
 
 An `update` or `changeStatus` that would leave a replacement without a fitting item is refused `replacement_invalid` too.
 
@@ -104,7 +108,8 @@ caller deletes the secret and the files of a skill after the entry is gone
 runtime-kit/002]).
 
 An item of the release is no entry of the file. `ShippedItems` answers them on every read, and `KitRegistry` lays them over
-the entries: an id the release now ships hides the registered item of that id, which `hiddenByShipped()` names
+the entries: an id the release now ships hides the registered item of that id, which `hiddenByShipped()` names. A hidden
+item replaces nothing, and it is removed without asking for its users
 (link:../adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc[ADR runtime-kit/001]).
 
 == The Vocabulary
@@ -117,8 +122,9 @@ A change is written only if the merged vocabulary keeps every rule of `KitVocabu
 broken one. A technology that a registered item carries is neither changed nor removed (`technology_in_use`), and an entry
 the operator never made is `label_unknown`.
 
-A name that a later release compiles is hidden, not refused: the compiled label stands, and `hidden()` names the entry the
-operator can remove
+An entry that a later release leaves no place for is hidden, not refused: its name is compiled now, or what it refers to is
+gone, means something else or is hidden itself. The compiled labels stand, and `hidden()` names the entries the operator can
+repair or remove
 (link:../adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc[ADR runtime-kit/003]).
 
 == Check and Update

@@ -36,7 +36,7 @@ in the predicate grammar of the domain descriptors) and their file globs, the fi
 `KitVocabulary.compiled(declarations, rules, globs, operatorTechnologies, aliases)` builds a vocabulary from the
 `KitDeclaration`s of the shipped descriptors, the detection rules and file globs of their technologies, the operator
 technologies and the aliases. `withOperatorTechnologies(operators, aliases)` merges operator technologies and aliases
-into an existing vocabulary; the machine's vocabulary store (PLAN-KIT-09, not built yet) will call it on read. A
+into an existing vocabulary; the machine's vocabulary store `KitVocabularyStore` of `pm-runtime` calls it on read. A
 vocabulary build throws a typed `KitVocabularyRefusal` for each rule: a label claimed on two axes, a technology
 declared in two ecosystems or with two different definitions, a parent outside its ecosystem (or a parent cycle), a
 technology without a detection rule, an alias that is already a label, an unknown alias target, an operator technology

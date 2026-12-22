@@ -12,7 +12,7 @@
     "label": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "labelSet": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/label" } },
     "providesOrNull": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$" },
-    "timeoutOrNull": { "type": ["integer", "null"], "minimum": 1 },
+    "timeoutOrNull": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
     "pinnedSource": {
       "description": "git: <host>/<owner>/<repo> at a commit; directory: an absolute path at the digest over its files; checkout: an absolute path at a commit; remote: an HTTPS URL at the digest of its tool list; template: template_id@version at the digest of its effective record.",
       "type": "object",

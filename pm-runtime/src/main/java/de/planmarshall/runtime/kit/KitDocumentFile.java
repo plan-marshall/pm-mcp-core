@@ -24,13 +24,15 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.runtime.start.PosixModes;
 
 /**
  * One document of the kit directory under {@code locks/kit.lock}: read without a lock, and changed in one short
  * transaction that reads the document again, refuses a change against another revision with a {@link SettingsConflict}
- * carrying the current document, and replaces the file.
+ * carrying the current document, and replaces the file. The new document is read back before the file is replaced, so a
+ * store never writes what it would refuse to read.
  *
  * @param <D> the document
  * @since 0.1
@@ -94,6 +96,7 @@ final class KitDocumentFile<D> {
      *                 file as it is
      * @return the document as it was written
      * @throws SettingsConflict if the document holds another revision
+     * @throws StoreRefusal     if the next document could not be read back
      */
     D change(long revision, UnaryOperator<D> change) {
         try (var transaction = lockManager.openTransaction()) {
@@ -104,8 +107,10 @@ final class KitDocumentFile<D> {
                 throw new SettingsConflict(storeFile.store(), revision, currentRevision, current);
             }
             var next = change.apply(current);
+            var written = format.write().apply(next);
+            parse(written);
             createDirectory();
-            storeFile.write(transaction, format.write().apply(next));
+            storeFile.write(transaction, written);
             return next;
         }
     }

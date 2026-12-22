@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,9 +52,12 @@ public final class KitRegistryStore {
      */
     public record Removed(KitItemRecord item, KitRegistry registry) {
 
-        /** @return the key of the server's credential that the caller deletes; empty where there is none */
+        /**
+         * @return the credential key that belongs to the removed server and that the caller deletes, also where the
+         *         server is called without a credential now and an earlier entry left one; empty for a skill
+         */
         public Optional<String> credentialKey() {
-            return item.credentialKey();
+            return item.ownedCredentialKey();
         }
     }
 
@@ -156,12 +160,13 @@ public final class KitRegistryStore {
      * @param shippedId the shipped item
      * @param revision  the revision the operator saw
      * @return the registry as it was written
-     * @throws KitStoreRefusal  {@code item_unknown} if the release ships no such item
+     * @throws KitStoreRefusal  {@code item_unknown} if the release ships no such item, {@code name_taken} while a
+     *                          registered item of the id is hidden by it
      * @throws SettingsConflict if the document holds another revision
      */
     public KitRegistry switchOff(String shippedId, long revision) {
         return change(revision, registry -> with(registry,
-                ShippedOverride.switchedOff(requireShipped(registry, shippedId).id())));
+                ShippedOverride.switchedOff(requireChangeable(registry, shippedId).id())));
     }
 
     /**
@@ -171,15 +176,21 @@ public final class KitRegistryStore {
      * @param replacementId the registered item
      * @param revision      the revision the operator saw
      * @return the registry as it was written
-     * @throws KitStoreRefusal  {@code item_unknown} if either item is unknown, {@code replacement_invalid} if the
-     *                          registered one is refused or has another {@code provides}
+     * @throws KitStoreRefusal  {@code item_unknown} if either item is unknown, {@code name_taken} while a registered
+     *                          item of the shipped id is hidden by it, {@code replacement_invalid} if the registered
+     *                          one is hidden, is refused or has another {@code provides}
      * @throws SettingsConflict if the document holds another revision
      */
     public KitRegistry replace(String shippedId, String replacementId, long revision) {
         Objects.requireNonNull(replacementId, "replacementId");
         return change(revision, registry -> {
-            var shipped = requireShipped(registry, shippedId);
-            requireReplaces(registered(registry, replacementId), shipped);
+            var shipped = requireChangeable(registry, shippedId);
+            var replacement = registered(registry, replacementId);
+            if (registry.isShipped(replacementId)) {
+                throw KitStoreRefusal.of(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
+                        "'%s' is hidden by the shipped item of its name".formatted(replacementId));
+            }
+            requireReplaces(replacement, shipped);
             return with(registry, ShippedOverride.replacedBy(shippedId, replacementId));
         });
     }
@@ -205,7 +216,8 @@ public final class KitRegistryStore {
     }
 
     /**
-     * Removes a registered item. A shipped item it replaced is available again.
+     * Removes a registered item. A shipped item it replaced is available again. An item hidden by a shipped one of its
+     * id is in nobody's use, because the id names the shipped item.
      *
      * @param id       the item
      * @param revision the revision the operator saw
@@ -221,7 +233,7 @@ public final class KitRegistryStore {
         };
         var registry = change(revision, current -> {
             removed.item = registered(current, id);
-            var using = users.usersOf(id);
+            var using = current.isShipped(id) ? List.<KitItemUser>of() : users.usersOf(id);
             if (!using.isEmpty()) {
                 throw KitStoreRefusal.inUse(id, using);
             }
@@ -272,9 +284,14 @@ public final class KitRegistryStore {
         return Optional.ofNullable(registry.registered().get(id)).orElseThrow(() -> unknown(id));
     }
 
-    private static ShippedItem requireShipped(KitRegistry registry, String id) {
-        return registry.shipped().stream().filter(item -> item.id().equals(id)).findFirst()
+    /** An id has one entry, so a hidden registered item is removed before the shipped one gets an entry. */
+    private static ShippedItem requireChangeable(KitRegistry registry, String id) {
+        var shipped = registry.shipped().stream().filter(item -> item.id().equals(id)).findFirst()
                 .orElseThrow(() -> unknown(id));
+        if (registry.registered().containsKey(id)) {
+            throw nameTaken(id);
+        }
+        return shipped;
     }
 
     private static void requireReplaces(KitItemRecord item, ShippedItem shipped) {

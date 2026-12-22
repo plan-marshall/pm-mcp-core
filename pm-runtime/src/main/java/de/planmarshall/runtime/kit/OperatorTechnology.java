@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import lombok.Builder;
 
 import de.planmarshall.core.domain.ActivatableProfile;
@@ -42,7 +43,7 @@ WhenPredicate detectionRule, List<String> fileGlobs) {
 
     /**
      * @throws NullPointerException if a component is {@code null}
-     * @throws KitRefusal           if a name is outside the label grammar or a glob is blank
+     * @throws KitRefusal           if a name is outside the label grammar, or a predicate or a glob is blank
      * @throws KitVocabularyRefusal if the detection rule names no predicate, so it would match every module
      */
     public OperatorTechnology {
@@ -55,10 +56,18 @@ WhenPredicate detectionRule, List<String> fileGlobs) {
             throw KitVocabularyRefusal.of(KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE,
                     "the detection rule of '%s' names no predicate".formatted(name));
         }
+        if (predicates(detectionRule).anyMatch(String::isBlank)) {
+            throw KitRefusal.of(KitRefusal.Reason.VOCABULARY_INVALID, "a predicate of '%s' is blank".formatted(name));
+        }
         fileGlobs = List.copyOf(Objects.requireNonNull(fileGlobs, "fileGlobs"));
         if (fileGlobs.stream().anyMatch(String::isBlank)) {
             throw KitRefusal.of(KitRefusal.Reason.VOCABULARY_INVALID, "a glob of '%s' is blank".formatted(name));
         }
+    }
+
+    private static Stream<String> predicates(WhenPredicate rule) {
+        return Stream.of(rule.buildSystem(), rule.packagingEquals(), rule.packagingNotEquals(),
+                rule.dependencyContains(), rule.pathMatches(), rule.fileExists()).filter(Objects::nonNull);
     }
 
     static void requireLabel(String name) {

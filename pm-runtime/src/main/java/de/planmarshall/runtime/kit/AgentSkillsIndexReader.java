@@ -67,7 +67,7 @@ class AgentSkillsIndexReader {
             throw KitRefusal.of(KitRefusal.Reason.PIN_INVALID, "'%s' is no SHA-256".formatted(FIELD_DIGEST));
         }
         return new KitSource(kind, location(index, text(entry, "url")), null,
-                digest.substring(DIGEST_PREFIX.length()), KitReleaseUrl.none());
+                KitImportJson.pin(digest.substring(DIGEST_PREFIX.length())), KitReleaseUrl.none());
     }
 
     private static String location(URI index, String url) {
