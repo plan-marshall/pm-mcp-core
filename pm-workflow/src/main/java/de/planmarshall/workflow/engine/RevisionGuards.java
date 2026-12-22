@@ -291,7 +291,7 @@ public class RevisionGuards {
             var named = held.contains(revised.number()) || changes.containsKey(revised.number());
             var refusal = revised.change() == Change.NEW ? reused(revised, named)
                     : unknownOrChanged(input, revised, current.deliverable(revised.number()),
-                            changes.containsKey(revised.number()));
+                    changes.containsKey(revised.number()));
             if (refusal.isPresent()) {
                 return refusal;
             }

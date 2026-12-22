@@ -364,7 +364,7 @@ public class ReplanUnit {
         var offered = offered(trigger);
         var infeasible = trigger.kind() == Kind.INFEASIBLE
                 ? input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
-                        .map(task -> infeasible(task, input.tasks())).toList()
+                .map(task -> infeasible(task, input.tasks())).toList()
                 : List.<InfeasibleTask>of();
         return new Facts(trigger, infeasible, offered, input.outlineLoopBackOffered(), replansLeft);
     }
