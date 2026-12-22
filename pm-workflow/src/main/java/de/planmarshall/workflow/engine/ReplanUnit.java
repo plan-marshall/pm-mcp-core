@@ -18,9 +18,15 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.DecisionRecord.DecisionKind;
 import de.planmarshall.core.store.DecisionRecord.Measurement;
 import de.planmarshall.core.store.IdentifierCounters;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
@@ -28,16 +34,12 @@ import de.planmarshall.core.store.ReplanRecord.DecidedBy;
 import de.planmarshall.core.store.ReplanRecord.FallbackReason;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReplanTrigger.Kind;
-import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
 import de.planmarshall.workflow.engine.ReplanPorts.Gap;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The engine's reading of the unit {@code replan} (PM-WF-17, PM-WF-7): its closed outcomes with the route each takes
@@ -268,6 +270,7 @@ public class ReplanUnit {
      * @param outlineReentry  whether {@code reintegrate_in_plan} offers the re-entry {@code outline}
      * @param replansLeft     the re-planning tasks left after this one
      */
+    @Builder
     public record Facts(ReplanTrigger trigger, List<InfeasibleTask> infeasible, List<Action> offeredActions,
     boolean outlineReentry, long replansLeft) {
 
@@ -290,6 +293,7 @@ public class ReplanUnit {
      * @param evidence      the evidence of its disposition; may be {@code null}
      * @param dependents    the plan tasks that depend on it, directly or through others, computed by the server
      */
+    @Builder
     public record InfeasibleTask(String taskId, String deliverableId, @Nullable String reason,
     @Nullable String evidence, List<String> dependents) {
 
@@ -356,11 +360,11 @@ public class ReplanUnit {
         }
         var infeasible = trigger.kind() != Kind.INFEASIBLE ? List.<InfeasibleTask>of()
                 : input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
-                        .map(task -> new InfeasibleTask(task.taskId(), task.deliverableId(),
-                                task.disposition() == null ? null : task.disposition().reason(),
-                                task.disposition() == null ? null : task.disposition().evidence(),
-                                dependents(task.taskId(), input.tasks())))
-                        .toList();
+                .map(task -> new InfeasibleTask(task.taskId(), task.deliverableId(),
+                        task.disposition() == null ? null : task.disposition().reason(),
+                        task.disposition() == null ? null : task.disposition().evidence(),
+                        dependents(task.taskId(), input.tasks())))
+                .toList();
         return new Facts(trigger, infeasible, offered, input.outlineLoopBackOffered(), replansLeft);
     }
 

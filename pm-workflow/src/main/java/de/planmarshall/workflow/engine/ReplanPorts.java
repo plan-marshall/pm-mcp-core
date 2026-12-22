@@ -12,10 +12,12 @@ package de.planmarshall.workflow.engine;
 import java.time.Instant;
 import java.util.Objects;
 
-import de.planmarshall.core.service.ReportSink;
-import de.planmarshall.core.store.ScopeTransaction;
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.store.ScopeTransaction;
 
 /**
  * The ports a re-planning crosses (PM-WF-17), wired by the caller: the engine of re-planning writes the plan's own

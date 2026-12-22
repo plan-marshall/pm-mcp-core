@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+
 import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +51,7 @@ import de.planmarshall.core.store.ReplanRecord.FallbackReason;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReplanTrigger.Kind;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
 import de.planmarshall.workflow.engine.DecisionLogPort.Line;
@@ -132,7 +134,7 @@ class ReplanUnitTest {
     class Routes {
 
         @ParameterizedTest(name = "{0} {1} runnable={2} -> {3}")
-        @CsvSource({ "EXECUTE, DONE, true, execute.envelope-ready, false",
+        @CsvSource({"EXECUTE, DONE, true, execute.envelope-ready, false",
                 "EXECUTE, DONE, false, execute.verify-sweep, false",
                 "EXECUTE, REENTERED, false, execute.envelope-ready, false",
                 "EXECUTE, REAUTHOR, false, loop_back_outline, true", "EXECUTE, HAND_BACK, false, hand_back, true",
@@ -141,7 +143,7 @@ class ReplanUnitTest {
                 "FINALIZE, REENTERED, false, finalize.reenter-execute, false",
                 "FINALIZE, REAUTHOR, false, finalize.loop-back-outline, false",
                 "FINALIZE, HAND_BACK, false, finalize.hand-back, false",
-                "FINALIZE, STEPPED_OUT, false, finalize.hand-back, false" })
+                "FINALIZE, STEPPED_OUT, false, finalize.hand-back, false"})
         @DisplayName("each exit takes the route of its call state")
         void routePerExit(CallState callState, Exit exit, boolean runnable, String target, boolean phaseExit) {
             assertEquals(new ReplanUnit.Route(target, phaseExit), callState.route(exit, runnable),
@@ -206,7 +208,7 @@ class ReplanUnitTest {
             var reference = ReplanFixtures.bound(ReplanFixtures.unitText());
 
             var refused = assertInstanceOf(ReplanDeclarations.Refused.class, ReplanDeclarations
-                    .read(List.of(reference), _ -> Optional.of(unit("replan_budget", 5))),
+                            .read(List.of(reference), _ -> Optional.of(unit("replan_budget", 5))),
                     "an edited text under the bound digest is refused");
 
             assertAll(
@@ -225,8 +227,8 @@ class ReplanUnitTest {
         }
 
         @ParameterizedTest(name = "{0} = {1}")
-        @CsvSource({ "replan_budget, 6", "conflict_min_files, 51", "prerequisite_wait_seconds, 3599",
-                "prerequisite_wait_seconds, 604801" })
+        @CsvSource({"replan_budget, 6", "conflict_min_files, 51", "prerequisite_wait_seconds, 3599",
+                "prerequisite_wait_seconds, 604801"})
         @DisplayName("beyond a compiled bound are refused with the unit and the declaration named")
         void refusedBeyondBound(String declaration, int value) {
             var text = unit(declaration, value);
@@ -271,7 +273,7 @@ class ReplanUnitTest {
             assertAll(
                     () -> assertEquals(trigger, review.facts().trigger(), "the facts carry the trigger"),
                     () -> assertEquals(List.of(new ReplanUnit.InfeasibleTask("TASK-001", "D1", "no such interface",
-                            "pm://plan/plan-replan/evidence/E-1", List.of("TASK-002", "TASK-003"))),
+                                    "pm://plan/plan-replan/evidence/E-1", List.of("TASK-002", "TASK-003"))),
                             review.facts().infeasible(), "the facts carry the task and its dependents"),
                     () -> assertFalse(review.facts().offeredActions().contains(Action.REBASE_AND_REVERIFY_ONLY),
                             "a rebase is not offered for infeasible"),
@@ -297,7 +299,7 @@ class ReplanUnitTest {
                     gather(input(ReplanFixtures.declarations()).build()), "the task is offered here");
 
             assertEquals(List.of(Action.REINTEGRATE_IN_PLAN, Action.SPLIT_CHANGE, Action.DEFER_TO_FOLLOW_UP_PLAN,
-                    Action.WAIT_FOR_PREREQUISITE, Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK),
+                            Action.WAIT_FOR_PREREQUISITE, Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK),
                     review.facts().offeredActions(), "every action is offered in the specified order");
         }
 
@@ -370,8 +372,8 @@ class ReplanUnitTest {
     class Conservative {
 
         @ParameterizedTest(name = "{0} committed={1} -> {2}")
-        @CsvSource({ "INFEASIBLE, true, handed_back, infeasible", "INFEASIBLE, false, returned, infeasible",
-                "CEILING, true, handed_back, exhausted", "CEILING, false, returned, exhausted" })
+        @CsvSource({"INFEASIBLE, true, handed_back, infeasible", "INFEASIBLE, false, returned, infeasible",
+                "CEILING, true, handed_back, exhausted", "CEILING, false, returned, exhausted"})
         @DisplayName("hands the plan back with the trigger's gap, handed_back after committed work, else returned")
         void handsBack(Kind kind, boolean committedWork, String planOutcome, String cause) {
             var trigger = plan.pending(kind);
@@ -479,9 +481,9 @@ class ReplanUnitTest {
 
         private void spend() {
             plan.update(status -> LoopBackBudget.policyFix(LoopBackBudget.policyRetry(status, "ci-failure", 3)
-                    instanceof LoopBackBudget.Charge.Granted granted ? granted.status() : status, "build-failure", 2,
+                            instanceof LoopBackBudget.Charge.Granted granted ? granted.status() : status, "build-failure", 2,
                     LoopBackBudget.FixAttempt.FIXED) instanceof LoopBackBudget.Charge.Granted fixed ? fixed.status()
-                            : status);
+                    : status);
         }
 
         @Test
@@ -497,16 +499,16 @@ class ReplanUnitTest {
             var counters = plan.status().policyCounters();
             var renewedAgain = LoopBackBudget.renewAll(plan.status(), replan.replanId());
             assertAll(
-                    () -> assertEquals(new de.planmarshall.core.store.WorkflowStatus.Renewal(1, 0, replan.replanId()),
+                    () -> assertEquals(new WorkflowStatus.Renewal(1, 0, replan.replanId()),
                             counters.get("ci-failure").renewedFrom(), "the retry policy is renewed from its counter"),
-                    () -> assertEquals(new de.planmarshall.core.store.WorkflowStatus.Renewal(0, 1, replan.replanId()),
+                    () -> assertEquals(new WorkflowStatus.Renewal(0, 1, replan.replanId()),
                             counters.get("build-failure").renewedFrom(), "the fix policy is renewed from its counter"),
                     () -> assertEquals(1, counters.get("ci-failure").retryUsed(), "the counter continues on"),
                     () -> assertEquals(plan.status(), renewedAgain, "the same re-planning renews nothing twice"));
         }
 
         @ParameterizedTest(name = "{0} by {1}")
-        @CsvSource({ "DONE, TASK", "HAND_BACK, TASK", "REENTERED, FALLBACK" })
+        @CsvSource({"DONE, TASK", "HAND_BACK, TASK", "REENTERED, FALLBACK"})
         @DisplayName("no other exit and no other decider renews a budget")
         void renewsOnlyOnTaskReentry(Exit exit, DecidedBy decidedBy) {
             spend();

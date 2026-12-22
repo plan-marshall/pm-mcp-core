@@ -36,13 +36,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -58,11 +60,14 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.AmendmentAppender;
 import de.planmarshall.core.store.DeciderKind;
+import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.FollowUpRecord;
+import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.OutlineStore.DeliveryStatus;
 import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
 import de.planmarshall.core.store.ReplanRecord.Change;
@@ -74,6 +79,7 @@ import de.planmarshall.core.store.ReplanTrigger.Kind;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.DecisionLogPort.Corrected;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
@@ -129,7 +135,7 @@ class ReplanApplyTest {
     private List<RevisedDeliverable> allKeptBut(RevisedDeliverable... changed) {
         var revised = new ArrayList<RevisedDeliverable>();
         for (var deliverable : outline.deliverables()) {
-            revised.add(java.util.Arrays.stream(changed)
+            revised.add(Arrays.stream(changed)
                     .filter(candidate -> candidate.number() == deliverable.number()).findFirst()
                     .orElseGet(() -> kept(outline, deliverable.number())));
         }
@@ -277,7 +283,7 @@ class ReplanApplyTest {
                     () -> assertEquals("replan.integrate-base", accepted.next(), "a rebase integrates the base"),
                     () -> assertEquals(3, lines.getValue().size(), "one call carries the decision and corrections"),
                     () -> assertEquals(new Corrected("D-0001", "RP-1",
-                            ((Corrected) lines.getValue().get(1)).decider(), AT), lines.getValue().get(1),
+                                    ((Corrected) lines.getValue().get(1)).decider(), AT), lines.getValue().get(1),
                             "the first correction names its decision"),
                     () -> assertEquals("replanned", ((Corrected) lines.getValue().get(2)).toRecord().cause()
                             .wireName(), "the correction's cause is replanned"),
@@ -316,7 +322,7 @@ class ReplanApplyTest {
         }
 
         @ParameterizedTest(name = "committed={0} -> {1}")
-        @CsvSource({ "true, handed_back", "false, returned" })
+        @CsvSource({"true, handed_back", "false, returned"})
         @DisplayName("hand_back records the gap decided and ends the plan by its committed work")
         void handBack(boolean committedWork, String planOutcome) {
             plan.pending(Kind.INFEASIBLE);
@@ -424,11 +430,11 @@ class ReplanApplyTest {
         void twoPlanCycleRejected() {
             plan.pending(Kind.MERGE_CONFLICT);
             replay(mocks(ports));
-            var other = "plan-" + Generators.letterStrings(4, 8).next().toLowerCase(java.util.Locale.ROOT);
+            var other = "plan-" + Generators.letterStrings(4, 8).next().toLowerCase(Locale.ROOT);
 
             var refused = assertInstanceOf(Refused.class,
                     submit(submitInput(new Wait(judgment(), "plan:" + other, List.of()))
-                            .runningPlans(List.of(new RunningPlan(other, null, List.of("plan:" + PLAN)))).build(),
+                                    .runningPlans(List.of(new RunningPlan(other, null, List.of("plan:" + PLAN)))).build(),
                             ports),
                     "the wait is rejected");
 
@@ -454,7 +460,7 @@ class ReplanApplyTest {
                     new Wait(judgment(), "plan:plan-second", List.of())).runningPlans(running).build(), ports),
                     "the three-plan cycle is rejected");
             var byPullRequest = assertInstanceOf(Refused.class, submit(submitInput(
-                    new Wait(judgment(), "pull_request:" + pullRequest, List.of())).runningPlans(running).build(),
+                            new Wait(judgment(), "pull_request:" + pullRequest, List.of())).runningPlans(running).build(),
                     ports), "the pull-request cycle is rejected");
 
             assertAll(
@@ -471,7 +477,7 @@ class ReplanApplyTest {
                     new RunningPlan("plan-third", null, List.of()));
 
             assertInstanceOf(Accepted.class, submit(submitInput(
-                    new Wait(judgment(), "plan:plan-second", List.of())).runningPlans(running).build(),
+                            new Wait(judgment(), "plan:plan-second", List.of())).runningPlans(running).build(),
                     ReplanFixtures.nicePorts()), "a chain that ends is accepted");
         }
 
@@ -504,7 +510,7 @@ class ReplanApplyTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @CsvSource({ "CLOSED, 60", "EXPIRED, 604800" })
+        @CsvSource({"CLOSED, 60", "EXPIRED, 604800"})
         @DisplayName("hands back with the gap exhausted / prerequisite_wait when the wait does not end landed")
         void handsBackOtherwise(WaitOutcome outcome, long seconds) {
             waiting();
@@ -529,7 +535,7 @@ class ReplanApplyTest {
         @DisplayName("expires by the persisted deadline: a status read anew after a restart gives the same instant")
         void expiresFromPersistedStart() {
             waiting();
-            var afterRestart = new de.planmarshall.core.store.WorkflowStatusStore(plan.scope()).read().orElseThrow()
+            var afterRestart = new WorkflowStatusStore(plan.scope()).read().orElseThrow()
                     .replan("RP-1").orElseThrow().prerequisite();
             var deadline = AT.plusSeconds(604800);
 
@@ -551,7 +557,7 @@ class ReplanApplyTest {
             replay(mocks(ports));
 
             assertThrows(IllegalStateException.class, () -> ReplanApply.endWait(scope, transaction, "RP-1",
-                    WaitOutcome.EXPIRED, EXECUTE, declarations, early, ports),
+                            WaitOutcome.EXPIRED, EXECUTE, declarations, early, ports),
                     "the wait has not reached its deadline");
             verify(mocks(ports));
         }
@@ -599,7 +605,7 @@ class ReplanApplyTest {
                             "the new task is stored"),
                     () -> assertEquals(List.of("TASK-004"), stored.newTaskIds(), "the record names the new task"),
                     () -> assertEquals(List.of(new DeliverableChange("D1", Change.KEPT),
-                            new DeliverableChange("D2", Change.KEPT), new DeliverableChange("D3", Change.AMENDED)),
+                                    new DeliverableChange("D2", Change.KEPT), new DeliverableChange("D3", Change.AMENDED)),
                             stored.deliverables(), "the record names every deliverable's change"),
                     () -> assertEquals(2, stored.instanceVersion(), "the record names the instance version"),
                     () -> assertEquals(stored, revised.replan(), "the returned record is the stored one"),
@@ -607,7 +613,7 @@ class ReplanApplyTest {
                     () -> assertTrue(draft.getValue().text().startsWith(replan.replanId() + ": "),
                             "the amendment names the re-planning"),
                     () -> assertEquals(List.of(new Corrected("D-0002", replan.replanId(),
-                            ((Corrected) lines.getValue().getFirst()).decider(), AT)), lines.getValue(),
+                                    ((Corrected) lines.getValue().getFirst()).decider(), AT)), lines.getValue(),
                             "the correction is appended once"),
                     () -> assertEquals(1, plan.intentStore().current().revision(), "the intent record is kept"));
             verify(mocks(ports));
@@ -702,8 +708,8 @@ class ReplanApplyTest {
             expectApplied(replan.replanId());
             expectGaps();
             replay(mocks(ports));
-            // The ref form is the contract of the split's preserved branch head.
-            var splitRef = "refs/pm/split/" + replan.replanId();
+            // The ref form refs/pm-mcp/splits/<plan_id>/<n> is the contract of the split's preserved branch head.
+            var splitRef = "refs/pm-mcp/splits/%s/1".formatted(PLAN);
 
             var revised = assertInstanceOf(Revised.class,
                     apply(applyInput(submit, replan.replanId()).splitRef(splitRef).build()),
@@ -747,7 +753,7 @@ class ReplanApplyTest {
             var submit = amendWithTask();
             var replan = submitted(submit);
             var stale = applyInput(submit, replan.replanId()).build();
-            plan.committed(transaction -> de.planmarshall.core.store.PlanTaskWriter.writeBatch(transaction,
+            plan.committed(transaction -> PlanTaskWriter.writeBatch(transaction,
                     plan.storedTasks(), List.of(ReplanFixtures.task("TASK-004", "D1", List.of()))));
             var current = stale.toBuilder().guards(plan.guards(new Reintegrate(judgment(),
                     new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
@@ -770,10 +776,10 @@ class ReplanApplyTest {
                     List.of(), plan.intentStore().current().intentRecord()), Reentry.EXECUTE);
             var replan = submitted(submit);
             replay(mocks(ports));
-            var question = new de.planmarshall.core.store.IntentAcceptance.Context(PLAN,
+            var question = new IntentAcceptance.Context(PLAN,
                     questionId -> Optional.empty(),
-                    new de.planmarshall.core.store.IntentAcceptance.EpicSeed(
-                            new de.planmarshall.core.store.EpicIntent("The epic states its goal for the plans",
+                    new IntentAcceptance.EpicSeed(
+                            new EpicIntent("The epic states its goal for the plans",
                                     List.of("A first claim the plan's record never states",
                                             "A second claim the record never states",
                                             "A third claim the record never states"),

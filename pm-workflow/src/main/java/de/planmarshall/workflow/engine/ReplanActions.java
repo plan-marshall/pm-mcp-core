@@ -15,15 +15,17 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
 import de.planmarshall.core.store.ReplanRecord.Change;
 import de.planmarshall.core.store.ReplanRecord.Reentry;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The six actions of a re-planning and their parameters (PM-WF-17), as the closing links of the re-planning task and
@@ -94,6 +96,7 @@ public class ReplanActions {
      * @param fields for {@code amended} and {@code new}: the outline fields as a first outline carries them; for
      *               the others {@code null}, or the deliverable unchanged
      */
+    @Builder
     public record RevisedDeliverable(int number, Change change, String title, @Nullable Deliverable fields) {
 
         /**

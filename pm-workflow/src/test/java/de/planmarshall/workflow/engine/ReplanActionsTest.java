@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -74,8 +75,8 @@ class ReplanActionsTest {
 
             assertAll(
                     () -> assertEquals(List.of(Action.REINTEGRATE_IN_PLAN, Action.SPLIT_CHANGE,
-                            Action.DEFER_TO_FOLLOW_UP_PLAN, Action.WAIT_FOR_PREREQUISITE,
-                            Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK),
+                                    Action.DEFER_TO_FOLLOW_UP_PLAN, Action.WAIT_FOR_PREREQUISITE,
+                                    Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK),
                             submits.stream().map(Submit::action).toList(), "each submit names its action"),
                     () -> assertEquals(List.of(true, true, true, false, false, false),
                             submits.stream().map(submit -> submit.revised().isPresent()).toList(),
@@ -97,8 +98,8 @@ class ReplanActionsTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "pull_request:0", "pull_request:abc", "plan:", "follow_up:0", "branch:main",
-                "pull_request" })
+        @ValueSource(strings = {"pull_request:0", "pull_request:abc", "plan:", "follow_up:0", "branch:main",
+                "pull_request"})
         @DisplayName("a wait refuses a prerequisite of no known form")
         void waitRefusesUnknownForm(String prerequisite) {
             var judgment = judgment();
@@ -143,7 +144,7 @@ class ReplanActionsTest {
         }
 
         @ParameterizedTest(name = "confidence {0}")
-        @ValueSource(ints = { -1, 101 })
+        @ValueSource(ints = {-1, 101})
         @DisplayName("refuses a confidence outside 0 to 100")
         void confidenceBounds(int confidence) {
             var corrects = List.<String>of();

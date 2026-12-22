@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+
 import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -132,7 +133,7 @@ class ReplanTriggersTest {
     class InfeasibleTrigger {
 
         @ParameterizedTest(name = "{1} at {0}")
-        @CsvSource({ "execute.evaluate-envelope-return, infeasible_pending", "execute.exit-barrier, none_runnable" })
+        @CsvSource({"execute.evaluate-envelope-return, infeasible_pending", "execute.exit-barrier, none_runnable"})
         @DisplayName("is raised from the handed-in outcome with the sorted task ids as its evidence key")
         void raisedFromHandedInOutcome(String stateId, String outcome) {
             replay(decisionLog);
@@ -152,7 +153,7 @@ class ReplanTriggersTest {
         }
 
         @ParameterizedTest(name = "outcome {0}")
-        @ValueSource(strings = { "continue", "yielded", "completed" })
+        @ValueSource(strings = {"continue", "yielded", "completed"})
         @DisplayName("is not raised without the infeasible outcome, whatever task ids are handed in")
         void notRaisedWithoutOutcome(String outcome) {
             replay(decisionLog);
@@ -239,7 +240,7 @@ class ReplanTriggersTest {
         }
 
         @ParameterizedTest(name = "outcome {0}")
-        @ValueSource(strings = { "resolved", "stepped_out", "returned" })
+        @ValueSource(strings = {"resolved", "stepped_out", "returned"})
         @DisplayName("is not raised by another outcome of the remediation call")
         void notRaisedByOtherOutcome(String outcome) {
             replay(decisionLog);
@@ -394,7 +395,7 @@ class ReplanTriggersTest {
     class LaneWithoutOutline {
 
         @ParameterizedTest(name = "lane {0}")
-        @CsvSource({ "LAND", "ADOPT" })
+        @CsvSource({"LAND", "ADOPT"})
         @DisplayName("takes the fallback without a task, with the reason no_outline")
         void takesFallback(Lane lane) {
             var trigger = plan.pending(Kind.MERGE_CONFLICT);
@@ -421,7 +422,7 @@ class ReplanTriggersTest {
         }
 
         @ParameterizedTest(name = "{0} files")
-        @ValueSource(ints = { 1, 50 })
+        @ValueSource(ints = {1, 50})
         @DisplayName("is read at its compiled bounds 1 and 50")
         void readAtBounds(int bound) {
             assertEquals(bound, ReplanFixtures.declarations(unit(bound)).conflictMinFiles(),
@@ -429,7 +430,7 @@ class ReplanTriggersTest {
         }
 
         @ParameterizedTest(name = "{0} files")
-        @ValueSource(ints = { 0, 51 })
+        @ValueSource(ints = {0, 51})
         @DisplayName("is refused beyond its bounds as declaration_invalid, with the unit named")
         void refusedBeyondBounds(int beyond) {
             var text = unit(beyond);

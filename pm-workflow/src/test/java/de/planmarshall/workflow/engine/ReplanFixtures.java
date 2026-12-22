@@ -27,9 +27,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.service.ReportSink;
@@ -66,6 +68,7 @@ import de.planmarshall.core.store.OutlineStoreFile;
 import de.planmarshall.core.store.PlanTaskCodec;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskWriter;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -166,7 +169,7 @@ final class ReplanFixtures {
         return new WorkflowStatusStore(scope).read().orElseThrow();
     }
 
-    void update(java.util.function.UnaryOperator<WorkflowStatus> change) {
+    void update(UnaryOperator<WorkflowStatus> change) {
         committed(transaction -> new WorkflowStatusStore(scope).update(transaction, change));
     }
 
@@ -276,12 +279,12 @@ final class ReplanFixtures {
 
     static RevisedDeliverable kept(OutlineRecord outline, int number) {
         var deliverable = outline.deliverable(number).orElseThrow();
-        return new RevisedDeliverable(number, de.planmarshall.core.store.ReplanRecord.Change.KEPT,
+        return new RevisedDeliverable(number, ReplanRecord.Change.KEPT,
                 deliverable.title(), null);
     }
 
     static RevisedDeliverable changed(OutlineRecord outline, int number,
-            de.planmarshall.core.store.ReplanRecord.Change change) {
+            ReplanRecord.Change change) {
         var deliverable = outline.deliverable(number).orElseThrow();
         return new RevisedDeliverable(number, change, deliverable.title(), change.revises() ? deliverable : null);
     }
@@ -304,7 +307,7 @@ final class ReplanFixtures {
 
     static String unitText() {
         try (var in = ReplanFixtures.class.getClassLoader().getResourceAsStream(UNIT_FIXTURE)) {
-            return new String(java.util.Objects.requireNonNull(in, UNIT_FIXTURE).readAllBytes(),
+            return new String(Objects.requireNonNull(in, UNIT_FIXTURE).readAllBytes(),
                     StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -364,8 +367,8 @@ final class ReplanFixtures {
     }
 
     static Object[] mocks(ReplanPorts ports) {
-        return new Object[] { ports.decisionLog(), ports.amendments(), ports.declaredFootprint(), ports.gaps(),
-                ports.instanceVersions(), ports.waitRows(), ports.reports() };
+        return new Object[]{ports.decisionLog(), ports.amendments(), ports.declaredFootprint(), ports.gaps(),
+                ports.instanceVersions(), ports.waitRows(), ports.reports()};
     }
 
     private static String text(int min, int max) {

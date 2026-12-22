@@ -11,6 +11,7 @@ package de.planmarshall.workflow.engine;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.validation.OutlineValidator;
 import de.planmarshall.core.store.IntentRecord;
@@ -36,13 +42,9 @@ import de.planmarshall.core.store.ReplanRecord.Change;
 import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.workflow.engine.ReplanActions.NewTask;
-import de.planmarshall.workflow.engine.ReplanActions.RevisedDeliverable;
 import de.planmarshall.workflow.engine.ReplanActions.Revision;
 import de.planmarshall.workflow.engine.ReplanActions.Submit;
 import de.planmarshall.workflow.plan.PlanQGateVerdict;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The guards a revision of a running plan passes before anything is applied (PM-WF-17): the guards of a first plan,
@@ -158,15 +160,19 @@ public class RevisionGuards {
      * @param created   the new plan tasks with their new ids
      * @param intent    the intent record the revision carries; {@code null} when it keeps the plan's
      */
+    @Builder
     public record Passed(OutlineRecord outline, Map<Integer, DeliveryStatus> moved, Map<Integer, Change> changes,
     List<PlanTaskRecord> removed, List<PlanTaskRecord> created, @Nullable IntentRecord intent) implements Checked {
 
         /**
          * Copies the collections, keeping their order.
+         *
+         * @throws NullPointerException if the outline or a collection is {@code null}
          */
         public Passed {
+            Objects.requireNonNull(outline, "outline");
             moved = Map.copyOf(moved);
-            changes = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(changes));
+            changes = Collections.unmodifiableMap(new LinkedHashMap<>(changes));
             removed = List.copyOf(removed);
             created = List.copyOf(created);
         }
@@ -196,7 +202,7 @@ public class RevisionGuards {
     public static Optional<Rejected> corrects(Submit submit, Set<String> knownDecisions) {
         return submit.judgment().corrects().stream().filter(decisionId -> !knownDecisions.contains(decisionId))
                 .findFirst().map(decisionId -> Rejected.of(CORRECTS_UNKNOWN,
-                        "the plan holds no decision '%s' to correct".formatted(decisionId)));
+                "the plan holds no decision '%s' to correct".formatted(decisionId)));
     }
 
     /**
@@ -332,14 +338,14 @@ public class RevisionGuards {
         var revised = revision.revisedIntent();
         if (reviewed == null || revised == null || input.operatorRevision()
                 || input.submit() instanceof ReplanActions.Reintegrate reintegrate
-                        && reintegrate.reentry() == Reentry.OUTLINE) {
+                && reintegrate.reentry() == Reentry.OUTLINE) {
             return Optional.empty();
         }
         var changed = reviewed.stream().filter(criterion -> !revised.criterion(criterion.id())
                 .filter(criterion::equals).isPresent()).map(Criterion::id).toList();
         return changed.isEmpty() ? Optional.empty()
                 : Optional.of(Rejected.of(REVIEWED_CRITERION_CHANGED,
-                        "the revision changes, removes or defers the reviewed criteria " + changed));
+                "the revision changes, removes or defers the reviewed criteria " + changed));
     }
 
     private static Checked tasks(Input input, Revision revision, Map<Integer, Change> changes, OutlineRecord stored,

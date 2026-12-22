@@ -14,10 +14,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.AmendmentAppender;
 import de.planmarshall.core.store.DeciderKind;
@@ -31,6 +38,7 @@ import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.IntentStore;
 import de.planmarshall.core.store.IntentStoreFile;
 import de.planmarshall.core.store.IntentSubmission;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.OutlineRenderer;
 import de.planmarshall.core.store.OutlineStore;
 import de.planmarshall.core.store.OutlineStoreFile;
@@ -38,7 +46,6 @@ import de.planmarshall.core.store.PlanTaskCodec;
 import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
-import de.planmarshall.core.store.ReplanRecord.Change;
 import de.planmarshall.core.store.ReplanRecord.DecidedBy;
 import de.planmarshall.core.store.ReplanRecord.DeliverableChange;
 import de.planmarshall.core.store.ReplanRecord.Prerequisite;
@@ -47,7 +54,6 @@ import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
-import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -59,9 +65,6 @@ import de.planmarshall.workflow.engine.ReplanActions.Submit;
 import de.planmarshall.workflow.engine.ReplanPorts.Gap;
 import de.planmarshall.workflow.engine.RevisionGuards.Passed;
 import de.planmarshall.workflow.engine.RevisionGuards.Rejected;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Taking an action of a re-planning and applying its revision (PM-WF-17, PM-WF-7).
@@ -130,7 +133,7 @@ public class ReplanApply {
      */
     @Builder
     public record SubmitInput(String planId, String phase, String queueTaskId, RevisionGuards.@Nullable Input guards,
-    Submit submit, java.util.Set<String> knownDecisions, List<RunningPlan> runningPlans,
+    Submit submit, Set<String> knownDecisions, List<RunningPlan> runningPlans,
     ReplanDeclarations declarations, boolean committedWork, Instant at) {
 
         /**
@@ -141,7 +144,7 @@ public class ReplanApply {
             Objects.requireNonNull(phase, "phase");
             Objects.requireNonNull(queueTaskId, "queueTaskId");
             Objects.requireNonNull(submit, "submit");
-            knownDecisions = java.util.Set.copyOf(knownDecisions);
+            knownDecisions = Set.copyOf(knownDecisions);
             runningPlans = List.copyOf(runningPlans);
             Objects.requireNonNull(declarations, "declarations");
             Objects.requireNonNull(at, "at");
@@ -467,7 +470,7 @@ public class ReplanApply {
                 .filter(entry -> entry.getValue() == OutlineStore.DeliveryStatus.DEFERRED)
                 .map(entry -> new MovedDeliverable("D" + entry.getKey(),
                         passed.outline().deliverable(entry.getKey()).orElseThrow().title()))
-                .sorted(java.util.Comparator.comparing(MovedDeliverable::deliverableId)).toList();
+                .sorted(Comparator.comparing(MovedDeliverable::deliverableId)).toList();
         var followUpId = "FU-" + IdentifierCounters.allocate(IdentifierCounters.Kind.FOLLOW_UP_ID, transaction);
         var followUp = FollowUpRecord.builder().followUpId(followUpId)
                 .replanId(input.replanId() != null ? input.replanId() : peekReplanId(scope, transaction)).kind(kind)

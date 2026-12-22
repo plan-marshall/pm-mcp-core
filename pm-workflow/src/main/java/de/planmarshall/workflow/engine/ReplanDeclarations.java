@@ -15,6 +15,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
+
+import lombok.Builder;
+
 import de.planmarshall.core.store.AuditCodec;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.UnitOrigin;
@@ -23,7 +26,6 @@ import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
 import de.planmarshall.workflow.plan.UnitReference;
 import de.planmarshall.workflow.verify.DeclarationBounds;
-import lombok.Builder;
 
 /**
  * The thresholds and the budget of re-planning (PM-WF-17), read from the unit {@code replan} a plan instance binds by
@@ -78,6 +80,7 @@ String unitDigest) {
      * @param digest the digest the instance binds; empty when it binds none
      * @param detail what was refused, one entry per finding
      */
+    @Builder
     public record Refused(String code, String unit, String digest, List<String> detail) implements Reading {
 
         /**

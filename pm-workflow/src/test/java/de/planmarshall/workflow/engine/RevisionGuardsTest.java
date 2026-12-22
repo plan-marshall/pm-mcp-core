@@ -19,8 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -31,7 +34,9 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.OutlineStore;
 import de.planmarshall.core.store.OutlineStore.DeliveryStatus;
+import de.planmarshall.core.store.OutlineStoreFile;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord.Change;
 import de.planmarshall.core.store.ReplanRecord.Reentry;
@@ -69,13 +74,13 @@ class RevisionGuardsTest {
     }
 
     private List<RevisedDeliverable> allKeptBut(RevisedDeliverable... changed) {
-        var revised = new java.util.ArrayList<RevisedDeliverable>();
+        var revised = new ArrayList<RevisedDeliverable>();
         for (var deliverable : outline.deliverables()) {
-            var replaced = java.util.Arrays.stream(changed)
+            var replaced = Arrays.stream(changed)
                     .filter(candidate -> candidate.number() == deliverable.number()).findFirst();
             revised.add(replaced.orElseGet(() -> kept(outline, deliverable.number())));
         }
-        java.util.Arrays.stream(changed).filter(candidate -> outline.deliverable(candidate.number()).isEmpty())
+        Arrays.stream(changed).filter(candidate -> outline.deliverable(candidate.number()).isEmpty())
                 .forEach(revised::add);
         return revised;
     }
@@ -215,8 +220,8 @@ class RevisionGuardsTest {
         @Test
         @DisplayName("refuses a new deliverable under the number of a deliverable removed earlier")
         void reusedNumberOfRemoved() {
-            plan.committed(transaction -> new de.planmarshall.core.store.OutlineStoreFile(plan.scope()).accept(
-                    transaction, new de.planmarshall.core.store.OutlineStore.Revision(2, ReplanFixtures.AT,
+            plan.committed(transaction -> new OutlineStoreFile(plan.scope()).accept(
+                    transaction, new OutlineStore.Revision(2, ReplanFixtures.AT,
                             "TASK-001", new OutlineRecord(outline.summary(), outline.overview(),
                                     List.of(outline.deliverable(1).orElseThrow(),
                                             outline.deliverable(2).orElseThrow()))),
@@ -439,7 +444,7 @@ class RevisionGuardsTest {
         @DisplayName("a task's revision that rewords a reviewed criterion is refused")
         void taskCannotRewordReviewedCriterion() {
             var reworded = ReplanFixtures.intent(plan.intentStore().current().intentRecord().criteria().stream()
-                    .map(criterion -> criterion.id().equals("AC-2") ? new IntentRecord.Criterion("AC-2",
+                    .map(criterion -> "AC-2".equals(criterion.id()) ? new IntentRecord.Criterion("AC-2",
                             "WHEN a plan is revised THE system SHALL do something else entirely",
                             criterion.kind(), criterion.verifiedBy()) : criterion)
                     .toList());
@@ -447,7 +452,7 @@ class RevisionGuardsTest {
                     Reentry.EXECUTE);
 
             assertEquals(RevisionGuards.REVIEWED_CRITERION_CHANGED, assertInstanceOf(Rejected.class,
-                    RevisionGuards.check(reviewed(submit).build()), "the revision is rejected").check(),
+                            RevisionGuards.check(reviewed(submit).build()), "the revision is rejected").check(),
                     "a reworded criterion is a changed one");
         }
 
@@ -478,7 +483,7 @@ class RevisionGuardsTest {
         @Test
         @DisplayName("a revision that keeps every reviewed criterion and adds one passes")
         void passesWhenCriteriaKept() {
-            var criteria = new java.util.ArrayList<>(plan.intentStore().current().intentRecord().criteria());
+            var criteria = new ArrayList<>(plan.intentStore().current().intentRecord().criteria());
             criteria.add(ReplanFixtures.criterion("AC-4"));
             var added = new RevisedDeliverable(4, Change.NEW, "Deliverable four",
                     ReplanFixtures.deliverable(4, List.of(), "AC-4"));

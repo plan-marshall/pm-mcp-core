@@ -17,20 +17,22 @@ import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.DecisionRecord.DecisionKind;
 import de.planmarshall.core.store.DecisionRecord.Measurement;
 import de.planmarshall.core.store.DecisionRecord.Subject;
 import de.planmarshall.core.store.DecisionRecord.SubjectKind;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReplanTrigger.Kind;
-import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The detection of the re-planning triggers at the server's fixed checkpoints (PM-WF-17): the server detects every
@@ -135,6 +137,7 @@ public class ReplanTriggers {
      * @param used        the budget the policy spent; may be {@code null} when only the name is known
      * @param budget      the budget of the call; may be {@code null} when only the name is known
      */
+    @Builder
     public record Ceiling(String policyClass, String outcome, @Nullable Long used, @Nullable Long budget) {
 
         /**

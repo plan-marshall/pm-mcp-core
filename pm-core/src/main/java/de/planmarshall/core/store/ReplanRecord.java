@@ -426,7 +426,7 @@ List<String> newTaskIds, List<String> followUpIds, @Nullable Prerequisite prereq
      * declared wait, so a restart never extends it.
      *
      * @param kind          what the prerequisite is
-     * @param ref           the pull request number, the plan id or the follow-up index; never blank
+     * @param ref           the pull request number, the plan id or the follow-up id; never blank
      * @param waitStartedAt when the wait began
      * @param deadlineAt    when the wait expires
      * @param outcome       how the wait ended; {@code null} while the plan waits

@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,7 @@ import de.planmarshall.workflow.engine.PrerequisiteCycle.RunningPlan;
 class PrerequisiteCycleTest {
 
     private static String plan(String name) {
-        return name + "-" + Generators.letterStrings(4, 8).next().toLowerCase(java.util.Locale.ROOT);
+        return name + "-" + Generators.letterStrings(4, 8).next().toLowerCase(Locale.ROOT);
     }
 
     @Test

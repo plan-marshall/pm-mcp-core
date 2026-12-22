@@ -13,6 +13,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.DecisionRecord.Cause;
@@ -23,8 +27,6 @@ import de.planmarshall.core.store.DecisionRecord.Evidence;
 import de.planmarshall.core.store.DecisionRecord.Measurement;
 import de.planmarshall.core.store.DecisionRecord.Subject;
 import de.planmarshall.core.store.ScopeTransaction;
-import lombok.Builder;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The port through which a re-planning appends its lines to the plan's decision log (PM-WF-17, PM-WF-19): the
@@ -114,6 +116,7 @@ public interface DecisionLogPort {
      * @param decider    who decided the re-planning
      * @param at         when the re-planning was applied
      */
+    @Builder
     record Corrected(String decisionId, String replanId, Decider decider, Instant at) implements Line {
 
         /**
