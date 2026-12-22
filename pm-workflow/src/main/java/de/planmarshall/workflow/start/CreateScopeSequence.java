@@ -1,0 +1,369 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.start;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.cuioss.tools.logging.CuiLogger;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.EpicLedgerResolverPort;
+import de.planmarshall.core.spi.ReferencesCreatePort.InitialReferences;
+import de.planmarshall.core.spi.ReferencesCreatePort;
+import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.OrderedWrite.WriteStep;
+import de.planmarshall.core.store.OrderedWrite;
+import de.planmarshall.core.store.PendingEntryCreation;
+import de.planmarshall.core.store.PendingEntryStore;
+import de.planmarshall.core.store.PlanOverridesStore;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.primitive.StartGate;
+import de.planmarshall.workflow.primitive.StartSources;
+
+/**
+ * The write order of {@code start.create-scope} for a plan (Store Schemas § Writes Outside the Scope; State Catalogue
+ * § Starting from the Clients), run as one {@link OrderedWrite}: the new scope first, the authoritative write, then
+ * each later write as a transaction of its own store under that store's lock.
+ * <ol>
+ * <li>The re-checks of the start ({@link StartGate#recheck}) run before any write; a refusal writes nothing and
+ * reports nothing. They carry the lifecycle admission, so the sequence calls no gate of its own.</li>
+ * <li>The new scope: the caller's own stores of the plan, the entry's source directory, transcript, question log and
+ * decision store moved in by {@link PendingEntryCreation#move} as it is, the base branch of a start from a pull
+ * request in {@code overrides.json}, and the initial {@code references.json} through its factory port. They are the
+ * targets of one transaction of the plan scope: there is no step and no crash window between them.</li>
+ * <li>For a plan from local changes, the capture ref at the recorded {@code captured_changes.snapshot_sha}, which
+ * the sequence takes as a value; the snapshot commit is not made here.</li>
+ * <li>For a plan of an epic, the epic queue row set {@code running} with {@code started_at}, under the epic
+ * lock.</li>
+ * <li>For a plan from a lesson, the lesson claim through {@link LessonStore#claim} with its refusals as they are: a
+ * refusal is recorded in the outcome and the log, never overridden.</li>
+ * <li>The deletion of the entry: its stores in a transaction of the workspace, then its directory.</li>
+ * </ol>
+ * After the order ended, outside every transaction, the operator report {@code plan.started} is written once.
+ * <p>
+ * The entry is deleted last, so the workspace's deletions {@link PendingEntryCreation#move} stages are not committed
+ * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step stages
+ * the same deletions again ({@link PendingEntryStore#remove}) and commits them. A stop after the new scope therefore
+ * leaves the entry whole. The three reconcilers of this package complete the capture ref, the epic row and the lesson
+ * claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
+ * create targets of the new scope, and its recovery is owed to the assembly (ADR core-store/086).
+ * <p>
+ * The epic row and the lesson claim are written with the plan's creation instant, the instant the reconcilers read
+ * from the plan's record, so a run a crash cut and its recovery end in the state of an uninterrupted run.
+ *
+ * @since 0.1
+ */
+public final class CreateScopeSequence {
+
+    private static final CuiLogger LOGGER = new CuiLogger(CreateScopeSequence.class);
+
+    private static final String REPORT_PLAN = "plan_id";
+    private static final String REPORT_EPIC = "epic_id";
+    private static final String PLAN_ADDRESS = "/api/v1/plans/";
+
+    private final Stores stores;
+    private final OrderedWrite.StepHook hook;
+
+    /**
+     * The stores and ports of one project the sequence writes.
+     *
+     * @param base        the base directory of the runtime
+     * @param projectId   the project
+     * @param lockManager the lock manager
+     * @param auditSink   the audit sink
+     * @param clock       the clock of the transactions
+     * @param ledgers     the resolver of the epic ledger directories
+     * @param captureRefs the capture-ref git port
+     * @param references  the factory port of {@code references.json}
+     * @param reports     the sink of the operator reports
+     * @since 0.1
+     */
+    @Builder
+    public record Stores(Path base, String projectId, LockManager lockManager, AuditSink auditSink, Clock clock,
+    EpicLedgerResolverPort ledgers, CaptureRefPort captureRefs, ReferencesCreatePort references, ReportSink reports) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Stores {
+            Objects.requireNonNull(base, "base");
+            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(lockManager, "lockManager");
+            Objects.requireNonNull(auditSink, "auditSink");
+            Objects.requireNonNull(clock, "clock");
+            Objects.requireNonNull(ledgers, "ledgers");
+            Objects.requireNonNull(captureRefs, "captureRefs");
+            Objects.requireNonNull(references, "references");
+            Objects.requireNonNull(reports, "reports");
+        }
+    }
+
+    /**
+     * The caller's own writes of the new scope, staged in its transaction before the entry moves in: the plan's
+     * record {@code mcp/status.json}, which makes the plan live, is the assembly's.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface ScopeWrites {
+
+        /** @param target the open transaction of the new plan scope */
+        void stage(ScopeTransaction target);
+    }
+
+    /**
+     * One creation.
+     *
+     * @param entryId               the entry the plan is created from
+     * @param planId                the new plan
+     * @param createdAt             the plan's creation instant, the one its record carries
+     * @param recheck               the input of the re-checks
+     * @param scopeWrites           the caller's own writes of the new scope
+     * @param source                the kind of the plan's source for {@code references.json}, for example {@code pr}
+     * @param pullRequestBaseBranch the base branch of a start from a pull request; {@code null} otherwise
+     * @param capturedChanges       the captured changes of a start from local changes, with the recorded
+     *                              {@code snapshot_sha}; {@code null} otherwise
+     * @param epicId                the epic of an entry that came from an epic row; {@code null} otherwise
+     * @param lessonId              the lesson of a lesson-sourced start; {@code null} otherwise
+     * @since 0.1
+     */
+    @Builder
+    public record Request(EntryId entryId, String planId, Instant createdAt, StartGate.RecheckInput recheck,
+    ScopeWrites scopeWrites, String source, @Nullable String pullRequestBaseBranch,
+    ReferencesCreatePort.@Nullable CapturedChanges capturedChanges, @Nullable String epicId,
+    @Nullable LessonId lessonId) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public Request {
+            Objects.requireNonNull(entryId, "entryId");
+            Objects.requireNonNull(planId, "planId");
+            Objects.requireNonNull(createdAt, "createdAt");
+            Objects.requireNonNull(recheck, "recheck");
+            Objects.requireNonNull(scopeWrites, "scopeWrites");
+            Objects.requireNonNull(source, "source");
+        }
+    }
+
+    /**
+     * The outcome of a creation.
+     *
+     * @since 0.1
+     */
+    public sealed interface Outcome permits Created, Refused {
+    }
+
+    /**
+     * The plan is created, every write of the order is made and {@code plan.started} is reported.
+     *
+     * @param moved         what the entry's move carried into the new scope
+     * @param lessonRefusal the refusal of the lesson claim, recorded and not overridden; {@code null} when the lesson
+     *                      was claimed or the start names no lesson
+     * @since 0.1
+     */
+    public record Created(PendingEntryCreation.Moved moved,
+    LessonResolution.@Nullable Unavailable lessonRefusal) implements Outcome {
+
+        /** @throws NullPointerException if the move is {@code null} */
+        public Created {
+            Objects.requireNonNull(moved, "moved");
+        }
+    }
+
+    /**
+     * A re-check refused the creation; nothing was written and nothing is reported.
+     *
+     * @param refusal the refusal of the re-check
+     * @since 0.1
+     */
+    public record Refused(StartGate.Refused refusal) implements Outcome {
+
+        /** @throws NullPointerException if the refusal is {@code null} */
+        public Refused {
+            Objects.requireNonNull(refusal, "refusal");
+        }
+    }
+
+    /**
+     * @param stores the stores and ports of the project
+     */
+    public CreateScopeSequence(Stores stores) {
+        this(stores, OrderedWrite.StepHook.NONE);
+    }
+
+    /**
+     * @param stores the stores and ports of the project
+     * @param hook   called after each write of the order; the crash tests stop there
+     */
+    public CreateScopeSequence(Stores stores, OrderedWrite.StepHook hook) {
+        this.stores = Objects.requireNonNull(stores, "stores");
+        this.hook = Objects.requireNonNull(hook, "hook");
+    }
+
+    /**
+     * Runs the creation.
+     *
+     * @param request the creation
+     * @return the created plan, or the refusal of a re-check
+     * @throws IllegalArgumentException if the entry does not exist, or a store of the new scope exists already, as it
+     *                                  does for a repeated creation
+     * @throws IllegalStateException    if the entry does not verify, or the epic holds no row of the plan
+     * @throws UncheckedIOException     if a store cannot be read or written
+     */
+    public Outcome run(Request request) {
+        Objects.requireNonNull(request, "request");
+        if (StartGate.recheck(request.recheck()) instanceof StartGate.Refused refusal) {
+            return new Refused(refusal);
+        }
+        var moved = new AtomicReference<PendingEntryCreation.Moved>();
+        var lessonRefusal = new AtomicReference<LessonResolution.Unavailable>();
+        var workspace = JournalScope.workspace(stores.base(), stores.projectId());
+        var plan = JournalScope.plan(stores.base(), stores.projectId(), request.planId());
+        var steps = new ArrayList<WriteStep>();
+        steps.add(new WriteStep(workspace.lockKey(),
+                transaction -> moved.set(createScope(transaction, workspace, plan, request))));
+        var captured = request.capturedChanges();
+        if (captured != null) {
+            steps.add(new WriteStep(plan.lockKey(), _ -> writeCaptureRef(request.planId(), captured.snapshotSha())));
+        }
+        var epicId = request.epicId();
+        if (epicId != null) {
+            steps.add(new WriteStep(LockKey.epic(stores.base(), stores.projectId(), epicId),
+                    _ -> startRow(epicId, request)));
+        }
+        var lessonId = request.lessonId();
+        if (lessonId != null) {
+            var lessons = JournalScope.lessons(stores.base(), stores.projectId());
+            steps.add(new WriteStep(lessons.lockKey(),
+                    transaction -> lessonRefusal.set(claim(transaction, lessons, lessonId, request).orElse(null))));
+        }
+        steps.add(new WriteStep(workspace.lockKey(),
+                transaction -> deleteEntry(transaction, workspace, request.entryId())));
+        new OrderedWrite(steps, hook).run(stores.lockManager());
+        new PendingEntryCreation(workspace).finish(request.entryId());
+        report(request);
+        return new Created(Objects.requireNonNull(moved.get(), "moved"), lessonRefusal.get());
+    }
+
+    /**
+     * The authoritative write. The step holds the workspace lock, under which the entry is verified and read, and
+     * acquires the plan lock after it, the order of the lock levels; the workspace transaction the move stages its
+     * deletions in is not committed, because the entry is deleted last.
+     */
+    private PendingEntryCreation.Moved createScope(LockTransaction transaction, JournalScope workspace,
+            JournalScope plan, Request request) {
+        transaction.acquire(plan.lockKey());
+        var integrity = new PendingEntryStore(workspace).verify(transaction, request.entryId(), stores.auditSink());
+        if (integrity instanceof PendingEntryStore.Integrity.Absent) {
+            throw new IllegalArgumentException("The pending entry %s does not exist".formatted(request.entryId()));
+        }
+        if (!(integrity instanceof PendingEntryStore.Integrity.Verified)) {
+            throw new IllegalStateException("The pending entry %s does not verify".formatted(request.entryId()));
+        }
+        try {
+            Files.createDirectories(plan.journalFile().getParent());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The directory of plan '%s' cannot be created".formatted(request.planId()),
+                    e);
+        }
+        var target = ScopeTransaction.open(transaction, plan, stores.auditSink(), stores.clock());
+        var staged = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
+        request.scopeWrites().stage(target);
+        var moved = new PendingEntryCreation(workspace).move(staged, target, request.entryId());
+        var baseBranch = request.pullRequestBaseBranch();
+        if (baseBranch != null) {
+            StartSources.writePullRequestBaseBranch(new PlanOverridesStore(plan), target, baseBranch,
+                    request.createdAt());
+        }
+        stores.references().createInitial(InitialReferences.builder().planId(request.planId())
+                .source(request.source()).capturedChanges(request.capturedChanges()).build());
+        target.commit();
+        return moved;
+    }
+
+    private void writeCaptureRef(String planId, String snapshotSha) {
+        if (!stores.captureRefs().exists(planId)) {
+            stores.captureRefs().write(planId, snapshotSha);
+        }
+    }
+
+    private void startRow(String epicId, Request request) {
+        var store = new EpicQueueStore(stores.ledgers().ledgerDirectory(epicId),
+                LockKey.epic(stores.base(), stores.projectId(), epicId), stores.lockManager());
+        if (store.read(request.planId()).isEmpty()) {
+            throw new IllegalStateException("The epic '%s' holds no queue row of plan '%s'".formatted(epicId,
+                    request.planId()));
+        }
+        CreateScopeFacts.startRow(store, request.planId(), request.createdAt(), () -> {
+            // the sequence owes no reconciliation record: this is the write itself
+        });
+    }
+
+    private Optional<LessonResolution.Unavailable> claim(LockTransaction transaction, JournalScope lessons, LessonId lessonId,
+            Request request) {
+        var write = ScopeTransaction.open(transaction, lessons, stores.auditSink(), stores.clock());
+        var outcome = new LessonStore(lessons).claim(write, lessonId, request.planId(), request.createdAt());
+        if (outcome instanceof LessonResolution.Unavailable unavailable) {
+            if (request.planId().equals(unavailable.claimingPlan())) {
+                return Optional.empty();
+            }
+            LOGGER.warn(WorkflowLogMessages.WARN.LESSON_CLAIM_REFUSED, request.planId(), lessonId.value(),
+                    describe(unavailable));
+            return Optional.of(unavailable);
+        }
+        write.commit();
+        return Optional.empty();
+    }
+
+    private void deleteEntry(LockTransaction transaction, JournalScope workspace, EntryId entryId) {
+        var write = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
+        if (new PendingEntryStore(workspace).remove(write, entryId)) {
+            write.commit();
+        }
+    }
+
+    private void report(Request request) {
+        var epicId = request.epicId();
+        stores.reports().report(ReportKind.PLAN_STARTED, ReportFrom.plan(stores.projectId(), request.planId()),
+                Map.of(REPORT_PLAN, request.planId()), epicId == null ? Map.of() : Map.of(REPORT_EPIC, epicId),
+                ReportKind.PLAN_STARTED.detailPath(PLAN_ADDRESS + request.planId()));
+    }
+
+    /**
+     * @param unavailable a refusal of the lesson store
+     * @return the refusal as the log names it: its wire name, and the claiming plan of a claimed lesson
+     */
+    static String describe(LessonResolution.Unavailable unavailable) {
+        var plan = unavailable.claimingPlan();
+        return plan == null ? unavailable.refusal().wireName()
+                : unavailable.refusal().wireName() + " by " + plan;
+    }
+}

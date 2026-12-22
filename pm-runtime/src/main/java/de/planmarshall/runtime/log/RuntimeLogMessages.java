@@ -1507,6 +1507,19 @@ public final class RuntimeLogMessages {
                 .identifier(169)
                 .template("Settlement of job '%s' skipped step '%s' after an earlier step failed")
                 .build();
+
+        /**
+         * Logged when a moved document could not be deleted where it was, after its source was stored; names the
+         * file and the failure. The stored source stands, so the move ended as a copy of that file and the operator
+         * removes the original.
+         * <p>
+         * The component is {@code DocumentsIntake}.
+         */
+        public static final LogRecord MOVED_DOCUMENT_NOT_DELETED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(170)
+                .template("The moved document '%s' is stored but could not be deleted where it was: %s")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -26,7 +26,9 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.EpicLedgerResolverPort;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
 import de.planmarshall.core.store.SourceManifest.SourceFile;
@@ -62,8 +64,15 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * transcript is guarded the same way, file by file. The decision store is not: {@code copyDecision} checks only that
  * the file exists before it reads, so a FIFO there blocks under the lock as well.
  * <p>
- * The move targets a plan's scope alone: an epic's sources belong to its git-tracked ledger and its machine store keeps
- * none, so an epic target is refused until the ledger copy of the sources exists. The caller holds the workspace lock
+ * The move targets a plan's scope or an epic's. A plan's scope takes the source directory as create targets of its
+ * transaction. An epic's machine store keeps no source: its sources belong to its git-tracked ledger, so for an epic
+ * target the source directory is copied, verified against the manifest, into {@code sources/} of the ledger directory
+ * {@link EpicLedgerResolver} answers ({@link EpicSources}), before the epic's machine scope is written, and the epic's
+ * machine scope takes the transcript, the question log and the decision store alone; no {@code request.md} is
+ * composed, because the epic header lists the sources ({@link EpicSources#headerSources}). The ledger copy is no
+ * target of a transaction: a stop after it and before the commit of the epic's scope leaves a ledger the repeated
+ * creation completes, since a file that is there with the same content is kept. A creation built without a ledger
+ * resolver refuses an epic target, because it has no directory to copy into. The caller holds the workspace lock
  * and verifies the entry under it ({@link PendingEntryStore#verify}) before the move, and the source directory is the
  * whole of what is carried: a file no manifest entry names refuses the move instead of being dropped.
  * <p>
@@ -85,20 +94,40 @@ public final class PendingEntryCreation {
 
     private final JournalScope workspace;
     private final PendingEntryStore entries;
+    @Nullable
+    private final EpicLedgerResolverPort ledgers;
 
     /**
+     * A creation of plans alone: it knows no epic ledger, so an epic target is refused.
+     *
      * @param workspace the workspace scope of the project
      * @throws IllegalArgumentException if the scope is no workspace scope
      */
     public PendingEntryCreation(JournalScope workspace) {
         this.workspace = Objects.requireNonNull(workspace, "workspace");
         this.entries = new PendingEntryStore(workspace);
+        this.ledgers = null;
+    }
+
+    /**
+     * A creation of plans and epics.
+     *
+     * @param workspace the workspace scope of the project
+     * @param ledgers   the resolver of the epic ledger directories inside the shared epic worktree; the copy of an
+     *                  epic's sources goes into the directory it answers and nowhere else
+     * @throws IllegalArgumentException if the scope is no workspace scope
+     */
+    public PendingEntryCreation(JournalScope workspace, EpicLedgerResolverPort ledgers) {
+        this.workspace = Objects.requireNonNull(workspace, "workspace");
+        this.entries = new PendingEntryStore(workspace);
+        this.ledgers = Objects.requireNonNull(ledgers, "ledgers");
     }
 
     /**
      * Adds the entry's source directory, transcript, decision store, question log and composed request document to the
      * new scope's transaction, and the deletions of the entry's question and decision stores to the workspace's
-     * transaction.
+     * transaction. For an epic target the source directory goes into the epic's ledger instead ({@link EpicSources}),
+     * written at once and before the epic's scope commits, and no request document is composed.
      * <p>
      * The caller holds the workspace lock and has verified the entry under it ({@link PendingEntryStore#verify})
      * before the move: the move itself reads the record, the manifest and the stores without a verification, so a
@@ -106,21 +135,24 @@ public final class PendingEntryCreation {
      * of the new scope, in the same lock session, so an entry verified there cannot change under the move.
      *
      * @param workspaceTransaction an open transaction of the workspace scope, whose lock the caller holds
-     * @param target               an open transaction of the plan scope the entry creates
+     * @param target               an open transaction of the plan or epic scope the entry creates; for an epic the
+     *                             caller holds the epic lock with it, under which the ledger copy is written
      * @param entryId              the entry
-     * @return what the move carried
-     * @throws IllegalArgumentException if a transaction belongs to another scope, the target is no plan (an epic's
-     *                                  sources belong to its ledger, which this move does not write), the entry does
-     *                                  not exist, or a store is a target of its transaction already
+     * @return what the move carried; for an epic {@code sourceFiles} counts the files of the ledger copy
+     * @throws IllegalArgumentException if a transaction belongs to another scope, the target is neither a plan nor
+     *                                  an epic, the target is an epic and this creation knows no ledger resolver or a
+     *                                  source is an epic's queue row, the entry does not exist, or a store is a target
+     *                                  of its transaction already
      * @throws IllegalStateException    if a transaction was committed, or a facts snapshot referenced by the entry's
      *                                  decision log is absent
      * @throws StoreRefusal             if the manifest is unreadable, a stored file differs from its manifest entry, a
      *                                  stored file the manifest names is a symbolic link, leaves the source directory,
      *                                  or is no regular file (a FIFO or another special file is refused instead of
      *                                  being opened), the source directory holds a file no manifest entry names or a
-     *                                  link, or the transcript is a link, holds one, or holds a file that is no regular
-     *                                  file
-     * @throws UncheckedIOException     if the entry's files cannot be read
+     *                                  link, the transcript is a link, holds one, or holds a file that is no regular
+     *                                  file, or the epic's ledger holds a source file of another content, one the
+     *                                  manifest does not name, or a link
+     * @throws UncheckedIOException     if the entry's files cannot be read or the ledger cannot be written
      */
     public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
         Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
@@ -128,13 +160,14 @@ public final class PendingEntryCreation {
         Objects.requireNonNull(entryId, "entryId");
         requireOwnWorkspace(workspaceTransaction);
         var type = target.scope().type();
-        if (type == JournalScopeType.EPIC) {
-            throw new IllegalArgumentException(("The pending entry %s creates no epic: an epic's sources belong to its "
-                    + "git-tracked ledger, and this move writes a plan's scope alone until the ledger copy of the "
-                    + "entry's sources exists").formatted(entryId));
+        if (type != JournalScopeType.PLAN && type != JournalScopeType.EPIC) {
+            throw new IllegalArgumentException("An entry creates a plan or an epic, not a " + type.wireName());
         }
-        if (type != JournalScopeType.PLAN) {
-            throw new IllegalArgumentException("An entry creates a plan, not a " + type.wireName());
+        var resolver = ledgers;
+        if (type == JournalScopeType.EPIC && resolver == null) {
+            throw new IllegalArgumentException(("The pending entry %s creates no epic here: an epic's sources belong to "
+                    + "its git-tracked ledger, and this creation was built without the resolver of the ledger "
+                    + "directory").formatted(entryId));
         }
         if (entries.read(entryId).isEmpty()) {
             throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
@@ -145,19 +178,28 @@ public final class PendingEntryCreation {
         var sourceDirectory = entries.sourcesDirectory(entryId);
         requireOnlyManifestFiles(sourceDirectory, manifest);
         var files = 0;
-        for (var source : manifest.sources()) {
-            for (var stored : source.files()) {
-                put(target, SOURCE_DIRECTORY + "/" + stored.path(), verified(sourceDirectory, stored));
-                files++;
+        if (resolver != null && type == JournalScopeType.EPIC) {
+            // The header's list is derived first: a source no epic starts from refuses before the ledger is written
+            EpicSources.headerSources(manifest);
+            // The ledger before the machine scope: a stop after it leaves a ledger the repeated creation completes
+            files = new EpicSources(resolver.ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
+        } else {
+            for (var source : manifest.sources()) {
+                for (var stored : source.files()) {
+                    put(target, SOURCE_DIRECTORY + "/" + stored.path(), verified(sourceDirectory, stored));
+                    files++;
+                }
             }
+            put(target, SOURCE_DIRECTORY + "/" + SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest));
         }
-        put(target, SOURCE_DIRECTORY + "/" + SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest));
         workspaceTransaction.delete(PendingEntryStore.directoryPath(entryId) + "/"
                 + PendingEntryStore.SOURCE_MANIFEST);
         var chat = copyChat(target, entryId);
         var decisions = copyDecision(workspaceTransaction, target, entryId);
         var questions = QuestionLog.moveEntryQuestions(workspaceTransaction, entryId, target);
-        put(target, REQUEST, composeRequest(sourceDirectory, manifest).getBytes(StandardCharsets.UTF_8));
+        if (type == JournalScopeType.PLAN) {
+            put(target, REQUEST, composeRequest(sourceDirectory, manifest).getBytes(StandardCharsets.UTF_8));
+        }
         // The record is the last store the workspace transaction deletes: it drives the recovery of the removal
         workspaceTransaction.delete(PendingEntryStore.storePath(entryId));
         return new Moved(manifest.sources().size(), files, chat, questions, decisions);
@@ -222,7 +264,7 @@ public final class PendingEntryCreation {
      * workspace lock. The check and the open are two calls, so a file replaced by a FIFO between them is opened; the
      * window is narrowed to that order alone, because plain Java has no open that waits for no peer (ADR core-store/084).
      */
-    private static byte[] verified(Path sourceDirectory, SourceFile stored) {
+    static byte[] verified(Path sourceDirectory, SourceFile stored) {
         var directory = sourceDirectory.normalize();
         var file = directory.resolve(stored.path()).normalize();
         if (!file.startsWith(directory)) {
@@ -264,7 +306,7 @@ public final class PendingEntryCreation {
      * @throws StoreRefusal         if a file of the directory has no manifest entry, or an entry of it is a link
      * @throws UncheckedIOException if the directory cannot be listed
      */
-    private static void requireOnlyManifestFiles(Path sourceDirectory, SourceManifest manifest) {
+    static void requireOnlyManifestFiles(Path sourceDirectory, SourceManifest manifest) {
         if (!Files.exists(sourceDirectory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
@@ -417,9 +459,9 @@ public final class PendingEntryCreation {
         if (highest <= 0) {
             return;
         }
-        // Layout contract: the plan status document below the plan's metadata directory.
-        var statusPath = "mcp/status.json";
         var store = new WorkflowStatusStore(target.scope());
+        // Layout contract: the status document of the scope, mcp/status.json of a plan and status.json of an epic.
+        var statusPath = slashPath(target.scope().pathBase(), store.store());
         WorkflowStatus status;
         if (target.isTarget(store.store())) {
             var content = target.targetContent(statusPath).orElseThrow(() -> new IllegalStateException(
