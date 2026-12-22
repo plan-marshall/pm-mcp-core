@@ -520,6 +520,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 13
 
+|`kit-registry-stores`
+|The machine's kit stores (PLAN-KIT-09): the registry `kit/registry.json` and the vocabulary `kit/vocabulary.json` under `locks/kit.lock` with their closed schemas, the pure `kit check` report and `kit update` diff, and the import of a `skills-lock.json` and an agent-skills index; the acts, endpoints and screens are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`
+|`done`
+|nothing
+|Milestone 13
+
 |`kit-levels-engine`
 |The levels of the kit's selection (PLAN-KIT-12): the default whitelist of a project without `kit` (deliverable 3 of `kit-selection-data`), the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
 |`open`

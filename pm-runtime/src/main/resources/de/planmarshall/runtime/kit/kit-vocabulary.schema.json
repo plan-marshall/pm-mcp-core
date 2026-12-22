@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/kit-vocabulary.json",
+  "title": "Kit Label Vocabulary",
+  "description": "kit/vocabulary.json: the technologies and aliases the operator added. The compiled vocabulary is merged before them on every read and is never written here.",
+  "type": "object",
+  "required": ["format_version", "revision", "technologies", "aliases"],
+  "additionalProperties": false,
+  "$defs": {
+    "label": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "predicate": { "type": "string", "pattern": "\\S" },
+    "technology": {
+      "type": "object",
+      "required": ["ecosystem", "parent", "concerns", "detection_rule", "file_globs"],
+      "additionalProperties": false,
+      "properties": {
+        "ecosystem": { "$ref": "#/$defs/label" },
+        "parent": { "$ref": "#/$defs/label", "description": "The ecosystem, or another technology of it." },
+        "concerns": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/label" } },
+        "detection_rule": {
+          "type": "object",
+          "description": "The predicates of a domain's applicability rule, all of which must hold on a module.",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "build_system": { "$ref": "#/$defs/predicate" },
+            "packaging_equals": { "$ref": "#/$defs/predicate" },
+            "packaging_not_equals": { "$ref": "#/$defs/predicate" },
+            "dependency_contains": { "$ref": "#/$defs/predicate" },
+            "path_matches": { "$ref": "#/$defs/predicate" },
+            "file_exists": { "$ref": "#/$defs/predicate" }
+          }
+        },
+        "file_globs": { "type": "array", "items": { "type": "string", "pattern": "\\S" } }
+      }
+    }
+  },
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "revision": { "type": "integer", "minimum": 0 },
+    "technologies": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/label" },
+      "additionalProperties": { "$ref": "#/$defs/technology" }
+    },
+    "aliases": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/label" },
+      "additionalProperties": { "$ref": "#/$defs/label" },
+      "description": "The label per alias."
+    }
+  }
+}

@@ -1,0 +1,316 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.kit;
+
+import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
+
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+
+import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.StoreRefusal;
+
+/**
+ * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). Only an operator's
+ * confirmed act changes it, and every change names the {@code revision} the operator saw: the first one wins, and a later
+ * one against an older revision is refused with a {@link SettingsConflict} carrying the current document.
+ * <p>
+ * The store knows neither the projects nor the credentials. Who uses an item comes from {@link KitItemUsers}, and a
+ * removal returns the key of the server's credential, which its caller deletes; the files of a skill are its caller's too.
+ *
+ * @since 0.1
+ */
+public final class KitRegistryStore {
+
+    /** The name of the file in the kit directory. */
+    public static final String FILE_NAME = "registry.json";
+
+    private final KitDocumentFile<KitRegistryCodec.Document> file;
+    private final ShippedItems shippedItems;
+    private final KitItemUsers users;
+
+    /**
+     * What a removal did.
+     *
+     * @param item     the removed item
+     * @param registry the registry after the removal
+     * @since 0.1
+     */
+    public record Removed(KitItemRecord item, KitRegistry registry) {
+
+        /**
+         * @return the credential key that belongs to the removed server and that the caller deletes, also where the
+         *         server is called without a credential now and an earlier entry left one; empty for a skill
+         */
+        public Optional<String> credentialKey() {
+            return item.ownedCredentialKey();
+        }
+    }
+
+    /**
+     * @param storeFile    the registry's file with the key of the kit's lock
+     * @param lockManager  the lock manager of the runtime
+     * @param shippedItems the items of the release
+     * @param users        the projects and epics that have an item switched on
+     * @throws IllegalArgumentException if another lock guards the file
+     */
+    public KitRegistryStore(AtomicStoreFile storeFile, LockManager lockManager, ShippedItems shippedItems,
+            KitItemUsers users) {
+        this.file = new KitDocumentFile<>(storeFile, lockManager, new KitDocumentFile.Format<>(KitRegistryCodec::read,
+                KitRegistryCodec::write, KitRegistryCodec.Document::revision), KitRegistryCodec.Document.empty());
+        this.shippedItems = Objects.requireNonNull(shippedItems, "shippedItems");
+        this.users = Objects.requireNonNull(users, "users");
+    }
+
+    /**
+     * @param base the base directory of the runtime
+     * @return the registry's file with the key of the kit's lock
+     */
+    public static AtomicStoreFile file(Path base) {
+        return KitDocumentFile.file(base, FILE_NAME);
+    }
+
+    /**
+     * Reads the registry without a lock and lays the items of the release over it.
+     *
+     * @return the registry; at revision 0 with the shipped items alone if there is no document
+     * @throws StoreRefusal         if the document is unreadable, in another format version or holds a broken item
+     * @throws UncheckedIOException if the document exists and cannot be read
+     */
+    public KitRegistry read() {
+        return KitRegistry.of(file.read(), shippedItems.items());
+    }
+
+    /**
+     * Records an item the operator confirmed. A decision about a shipped item of the id that the release no longer has is
+     * dropped with it.
+     *
+     * @param item     the item
+     * @param revision the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code name_taken} if a shipped or a registered item has the id
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry add(KitItemRecord item, long revision) {
+        Objects.requireNonNull(item, "item");
+        return change(revision, registry -> {
+            if (registry.isShipped(item.id()) || registry.registered().containsKey(item.id())) {
+                throw nameTaken(item.id());
+            }
+            // An entry of the id that is left here belongs to an item the release no longer ships.
+            var shipped = new HashMap<>(registry.document().shipped());
+            shipped.remove(item.id());
+            var items = new HashMap<>(registry.registered());
+            items.put(item.id(), item);
+            return next(registry, items, shipped);
+        });
+    }
+
+    /**
+     * Replaces a registered item by the one the operator confirmed on its update.
+     *
+     * @param item     the item at its new pin
+     * @param revision the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if the id is not registered, {@code name_taken} if an item of
+     *                          another kind has it, {@code replacement_invalid} if the item replaces a shipped one and
+     *                          no longer can
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry update(KitItemRecord item, long revision) {
+        Objects.requireNonNull(item, "item");
+        return change(revision, registry -> {
+            if (registered(registry, item.id()).kind() != item.kind()) {
+                throw nameTaken(item.id());
+            }
+            return withReplacing(registry, item);
+        });
+    }
+
+    /**
+     * Changes the status of a registered item and nothing else.
+     *
+     * @param id       the item
+     * @param status   its new status
+     * @param revision the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if the id is not registered, {@code replacement_invalid} if the
+     *                          item replaces a shipped one and would be refused
+     * @throws KitRefusal       if the item cannot have the status
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry changeStatus(String id, KitStatus status, long revision) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(status, "status");
+        return change(revision, registry -> withReplacing(registry,
+                registered(registry, id).toBuilder().status(status).build()));
+    }
+
+    /**
+     * Switches a shipped item off for the machine.
+     *
+     * @param shippedId the shipped item
+     * @param revision  the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if the release ships no such item, {@code name_taken} while a
+     *                          registered item of the id is hidden by it
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry switchOff(String shippedId, long revision) {
+        return change(revision, registry -> with(registry,
+                ShippedOverride.switchedOff(requireChangeable(registry, shippedId).id())));
+    }
+
+    /**
+     * Replaces a shipped item by a registered one that does the same job.
+     *
+     * @param shippedId     the shipped item
+     * @param replacementId the registered item
+     * @param revision      the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if either item is unknown, {@code name_taken} while a registered
+     *                          item of the shipped id is hidden by it, {@code replacement_invalid} if the registered
+     *                          one is hidden, is refused or has another {@code provides}
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry replace(String shippedId, String replacementId, long revision) {
+        Objects.requireNonNull(replacementId, "replacementId");
+        return change(revision, registry -> {
+            var shipped = requireChangeable(registry, shippedId);
+            requireReplaces(registry, registered(registry, replacementId), shipped);
+            return with(registry, ShippedOverride.replacedBy(shippedId, replacementId));
+        });
+    }
+
+    /**
+     * Takes the switch-off or replacement of a shipped item back.
+     *
+     * @param shippedId the shipped item
+     * @param revision  the revision the operator saw
+     * @return the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if the operator decided nothing about such an item
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public KitRegistry restore(String shippedId, long revision) {
+        Objects.requireNonNull(shippedId, "shippedId");
+        return change(revision, registry -> {
+            var shipped = new HashMap<>(registry.document().shipped());
+            if (shipped.remove(shippedId) == null) {
+                throw unknown(shippedId);
+            }
+            return next(registry, registry.registered(), shipped);
+        });
+    }
+
+    /**
+     * Removes a registered item. A shipped item it replaced is available again. An item hidden by a shipped one of its
+     * id is in nobody's use, because the id names the shipped item.
+     *
+     * @param id       the item
+     * @param revision the revision the operator saw
+     * @return the removed item with the key of its credential, and the registry as it was written
+     * @throws KitStoreRefusal  {@code item_unknown} if the id is not registered, {@code item_in_use} naming the
+     *                          projects and epics that have the item switched on
+     * @throws SettingsConflict if the document holds another revision
+     */
+    public Removed remove(String id, long revision) {
+        Objects.requireNonNull(id, "id");
+        var removed = new Object() {
+            private KitItemRecord item;
+        };
+        var registry = change(revision, current -> {
+            removed.item = registered(current, id);
+            var using = current.isShipped(id) ? List.<KitItemUser>of() : users.usersOf(id);
+            if (!using.isEmpty()) {
+                throw KitStoreRefusal.inUse(id, using);
+            }
+            var items = new HashMap<>(current.registered());
+            items.remove(id);
+            var shipped = new HashMap<>(current.document().shipped());
+            shipped.values().removeIf(override -> id.equals(override.replacement()));
+            return next(current, items, shipped);
+        });
+        return new Removed(removed.item, registry);
+    }
+
+    private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change) {
+        var shipped = shippedItems.items();
+        UnaryOperator<KitRegistryCodec.Document> step = document -> change.apply(KitRegistry.of(document, shipped));
+        return KitRegistry.of(file.change(revision, step), shipped);
+    }
+
+    private static KitRegistryCodec.Document with(KitRegistry registry, KitItemRecord item) {
+        var items = new HashMap<>(registry.registered());
+        items.put(item.id(), item);
+        return next(registry, items, registry.document().shipped());
+    }
+
+    private static KitRegistryCodec.Document with(KitRegistry registry, ShippedOverride override) {
+        var shipped = new HashMap<>(registry.document().shipped());
+        shipped.put(override.id(), override);
+        return next(registry, registry.registered(), shipped);
+    }
+
+    /** Records a changed item, which must still fit every shipped item it takes the place of now. */
+    private static KitRegistryCodec.Document withReplacing(KitRegistry registry, KitItemRecord item) {
+        for (var shipped : registry.shipped()) {
+            var override = registry.document().shipped().get(shipped.id());
+            if (override != null && item.id().equals(override.replacement())
+                    && registry.shippedState(shipped.id()).filter(REPLACED::equals).isPresent()) {
+                requireReplaces(registry, item, shipped);
+            }
+        }
+        return with(registry, item);
+    }
+
+    private static KitRegistryCodec.Document next(KitRegistry registry, Map<String, KitItemRecord> items,
+            Map<String, ShippedOverride> shipped) {
+        return new KitRegistryCodec.Document(items, shipped, registry.revision() + 1);
+    }
+
+    private static KitItemRecord registered(KitRegistry registry, String id) {
+        return Optional.ofNullable(registry.registered().get(id)).orElseThrow(() -> unknown(id));
+    }
+
+    /** An id has one entry, so a hidden registered item is removed before the shipped one gets an entry. */
+    private static ShippedItem requireChangeable(KitRegistry registry, String id) {
+        var shipped = registry.shipped().stream().filter(item -> item.id().equals(id)).findFirst()
+                .orElseThrow(() -> unknown(id));
+        if (registry.registered().containsKey(id)) {
+            throw nameTaken(id);
+        }
+        return shipped;
+    }
+
+    private static void requireReplaces(KitRegistry registry, KitItemRecord item, ShippedItem shipped) {
+        if (!registry.canReplace(item, shipped)) {
+            throw KitStoreRefusal.of(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
+                    "'%s' is hidden, is refused or does not provide what '%s' provides".formatted(item.id(),
+                            shipped.id()));
+        }
+    }
+
+    private static KitStoreRefusal nameTaken(String id) {
+        return KitStoreRefusal.of(KitStoreRefusal.Reason.NAME_TAKEN, "another item has the name '%s'".formatted(id));
+    }
+
+    private static KitStoreRefusal unknown(String id) {
+        return KitStoreRefusal.of(KitStoreRefusal.Reason.ITEM_UNKNOWN, "no such item: '%s'".formatted(id));
+    }
+}

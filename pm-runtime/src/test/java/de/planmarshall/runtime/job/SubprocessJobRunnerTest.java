@@ -866,7 +866,7 @@ class SubprocessJobRunnerTest {
                                 "the process group of the reported PID was not signalled"));
             } finally {
                 foreign.destroyForcibly();
-                foreign.waitFor(10, TimeUnit.SECONDS);
+                foreign.waitFor(Duration.ofSeconds(10));
             }
         }
     }
@@ -1785,7 +1785,7 @@ class SubprocessJobRunnerTest {
             var first = new ProcessBuilder(FakePmExec.tool("setsid").toString(), FakePmExec.tool("sleep").toString(),
                     "30").start();
             // the start instant has the clock tick's granularity: a later start makes the two distinguishable
-            first.waitFor(50, TimeUnit.MILLISECONDS);
+            first.waitFor(Duration.ofMillis(50));
             var second = new ProcessBuilder(FakePmExec.tool("setsid").toString(), FakePmExec.tool("sleep").toString(),
                     "30").start();
             try {
@@ -1819,8 +1819,8 @@ class SubprocessJobRunnerTest {
             } finally {
                 first.destroyForcibly();
                 second.destroyForcibly();
-                first.waitFor(10, TimeUnit.SECONDS);
-                second.waitFor(10, TimeUnit.SECONDS);
+                first.waitFor(Duration.ofSeconds(10));
+                second.waitFor(Duration.ofSeconds(10));
             }
         }
 

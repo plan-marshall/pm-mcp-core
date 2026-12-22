@@ -61,10 +61,16 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
-|The kit's intake driver, acts and registry stores in the assembly
+|The kit's intake driver and acts in the assembly
 |PLAN-KIT-03 (Standing Constraints; ADR `runtime-guard/001`)
-|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens, and the registry stores the fetched item is recorded in; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
+|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
 |`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`)
+|none
+
+|The kit's acts on the registry stores: endpoints
+|PLAN-KIT-09 (Standing Constraints; ADR `runtime-kit/002`)
+|The Local API endpoints of `kit add`, `remove`, `check`, `update`, the switch-off and replacement of a shipped item, the vocabulary's changes and the import; the wiring of `KitRegistryStore` and `KitVocabularyStore` with `ShippedItems` from the shipped descriptors and `KitItemUsers` from the enrolled projects' `kit` and the epics' selections; after a removal the deletion of the returned credential key `mcp-<server_id>`, which may name no stored secret, and of the skill's files. The stores, the report, the diff and the import are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The kit's absolute-address flag route and intake units (item 18)
@@ -1455,6 +1461,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `pm-operator catalogue` verbs and the web app's catalogue settings
 |PLAN-CL-93 (deliverable 1), `PM-WATCH-CLI-33`
 |`pm-operator catalogue show\|set\|unset\|enable\|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`. The waiting package `catalogues` is done.
+|`pm-mcp-clients`
+|none
+
+|The kit's acts on the registry stores: verbs and screens
+|PLAN-KIT-09 (Standing Constraints)
+|`pm-operator kit add\|remove\|check\|update` and their screens in both clients, over the endpoints owed by `plan-marshall-mcp`; the stores, the check report, the update diff and the import are in `pm-runtime` package `runtime.kit`.
 |`pm-mcp-clients`
 |none
 

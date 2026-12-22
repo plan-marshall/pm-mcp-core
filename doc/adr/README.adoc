@@ -108,6 +108,7 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 * link:../../pm-runtime/doc/adr/runtime-endpoint/[`pm-runtime/doc/adr/runtime-endpoint/`]: the endpoint harness: the chat path, the owner check, the closed answer schema subset and the context-budget estimate. The numbers 005 to 007 were removed with the code they decided.
 * link:../../pm-runtime/doc/adr/runtime-enrolment/[`pm-runtime/doc/adr/runtime-enrolment/`]: the integrity of the project enrolments.
 * link:../../pm-runtime/doc/adr/runtime-job/[`pm-runtime/doc/adr/runtime-job/`]: the verification of a job and the job runner.
+* link:../../pm-runtime/doc/adr/runtime-kit/[`pm-runtime/doc/adr/runtime-kit/`]: the machine's kit: the registry file under the shipped items, the users and the credential key of a removal, the vocabulary under the compiled labels, the check and update values, and the import.
 * link:../../pm-runtime/doc/adr/runtime-launch/[`pm-runtime/doc/adr/runtime-launch/`]: the worker launch from the profile's headless block, the harness verification before every spawn, the start through the job runner, the model-slot admission, the events stage and the usage report kept with an enrolment. Number 009 is held by an unmerged branch and not reused.
 * link:../../pm-runtime/doc/adr/runtime-lock/[`pm-runtime/doc/adr/runtime-lock/`]: the lock manager and the stale lease sweep.
 * link:../../pm-runtime/doc/adr/runtime-lsp/[`pm-runtime/doc/adr/runtime-lsp/`]: the language-server client and the condition its diagnostics are waited on.
