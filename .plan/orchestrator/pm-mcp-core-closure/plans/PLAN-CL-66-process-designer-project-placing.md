@@ -5,9 +5,10 @@ status: staged — un-parked by Operator decision (2026-12-11, grilling G1): PLA
 epic: pm-mcp-core-closure
 workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
+runner: land-spec
 package: process-designer
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-66-process-designer-project-placing.md` and is queued as one row file, `queue/PLAN-CL-66.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-66-process-designer-project-placing.md` and is queued as one row file, `queue/PLAN-CL-66.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -46,10 +47,11 @@ Done when: a unit text of MAX_UNIT_FILE_BYTES plus one byte validates to a findi
 
 Documentation inside the deliverables (R06): the placing section of `workflow-unit.adoc`, one ADR per decision, the Traceability rows (PM-WF-22, PM-WF-16), the package file `process-designer.adoc` deleted when T1 to T6 are built (T7, the routes, stays owed outside), the index row.
 
-Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
+Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end. The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the decision of a placing (PLAN-CL-64), the confinement (PLAN-CL-63), the levels (PLAN-CL-62); the short landing's change set per landing variant, prepare, commit, wait, hold `landing_failed` and its acts (PLAN-CL-82 deliverables 1 and 2); the listing of a short landing in flight in the project's running work (PLAN-CL-24 deliverable 2, `RunningWork`, all kinds).
 - **Owed outside (plan-marshall-mcp):** the unit text of the compiled sub-workflow `git-land-unit` (state catalogue 18), its routes and wiring; the registration of any primitive it needs; the raise of `config_drift` at the phase handshake from deliverable 1's verdict (with `PLAN-CL-86`'s owed `config_hash` recomputation).
 - Operator decision (2026-12-11, grilling G1): the plan is un-parked to `staged`, builds on PLAN-CL-64 and PLAN-CL-82, and is cut to the in-force rule plus the unit-specific glue PLAN-CL-82 does not cover.
@@ -94,7 +96,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-66-process-designer-project-placing.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-66-process-designer-project-placing.md
 ```
 
 ## Write-Boundary

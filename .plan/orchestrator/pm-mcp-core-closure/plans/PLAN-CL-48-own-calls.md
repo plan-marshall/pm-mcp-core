@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-08-task-path-own-calls-change-map
 lane: runbook
+runner: land-spec
 package: own-calls
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -57,13 +58,14 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 - Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
 - D1 to D3: each behaviour named in the deliverable is shown by a test that fails at `820d9a5c` with a failing run id.
 - **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; a check proved over a fixture intent record is reported as such, with the real stores' integration listed as owed.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 - a resume gate that refuses, then a new TaskProtocol over the same stores (a restart), then the next task of that scope, role and kind offered: its facts.answers carries the answer (fails at a655157bb: the sidecar was deleted and nextAnswers is process-local, so the successor starts without the answer); the same sequence without a restart still delivers it (matched control); the answer is deleted only by the transaction that records the successor's offer; a corrupt sidecar on the fallback path yields a refusal result and no exception after the queue commit (fails at a655157bb: StoreRefusal propagates out of the close method); the ADR number is unique in its directory.
 - an offTrack with action yield, whose staged early end is then refused by the commit, has handed no report to the sink (fails at a655157bb: the sink was called before endEarly); the same call whose commit succeeds hands exactly one report after the commit (matched control); an offTrack with action restart owes one report and a repeat after the entity left task_active owes none; an offTrack in a state other than task_active owes none and is refused with link_not_available; the report owed is a value on the result, and the entity calls no ReportSink.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the reading of own calls (`## Own Calls` of the pull-request body, the landing record, the completion report, the self-review's `conflicts[]`, the `simplify` review's facts: `PLAN-CL-50`), the guidance of the `implement` role skill and the writer scenarios (`plan-marshall-mcp`), the clients' rendering, the Task Diff Record itself (`PLAN-CL-47`) and the envelope entity unit (`PLAN-CL-46`), the decision-log writer (`PLAN-CL-32`).
 - Owed outside: see Provenance.
 - Operator decisions still owed (R07): none.
@@ -75,7 +77,7 @@ Three deliverables, one pull request, one commit per concern, in this order. Eac
 - Orchestrator (2026-12-11, grilling pass 4, E-24, ~70 %): the edge to `PLAN-CL-42` is dropped: it consumed nothing, because the intent record and the outline record deliverable 2 reads exist at the head (`IntentRecord`, `OutlineRecord`).
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
-- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -126,7 +128,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md
 ```
 
 ## Write-Boundary

@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
+runner: land-spec
 package: access-grants
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-69-access-grants-record-and-check.md` and is queued as one row file, `queue/PLAN-CL-69.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-69-access-grants-record-and-check.md` and is queued as one row file, `queue/PLAN-CL-69.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -45,10 +46,11 @@ A plan reads and writes its own project only; another enrolled project, an organ
 
 Documentation inside the deliverables (R06): the grant section of `core-store.adoc`, the workspace section of `runtime-workspace.adoc`, one ADR per decision (the three stores; the check as one function used by every access), the Traceability rows (PM-SEC-2, PM-SEC-6, PM-WF-10), the log records in `doc/log-messages/`, the index row; if PLAN-PV-07 has landed, the watch item `PM-WATCH-CLI-31` is deleted (where its guard is covered) and the package `access-grants` retired (`access-grants.adoc` deleted, the row flipped); otherwise `PM-WATCH-CLI-31` is trimmed to the part that needs PLAN-PV-07 and `access-grants.adoc` to T5.
 
-Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module and the integration tests of `pm-core` and `pm-runtime` (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
+Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module and the integration tests of `pm-core` and `pm-runtime`. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end. The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the granted provider reads, their completeness and rate limit (PLAN-PV-07); the screening cache and batch; the multi-repo epic landing.
 - **Owed outside (plan-marshall-mcp):** the `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (that none writes a grant; deliverable 3 proves it for this repository's `Primitive` implementations), and the wiring of every access path through the check. **Owed outside (pm-mcp-clients):** the clients' grant surface.
 - Operator decisions still owed (R07): none.
@@ -110,7 +112,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-69-access-grants-record-and-check.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-69-access-grants-record-and-check.md
 ```
 
 ## Write-Boundary

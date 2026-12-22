@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
+runner: land-spec
 package: start-source-intake
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-61-source-intake-documents-and-ledger.md` and is queued as one row file, `queue/PLAN-CL-61.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-61-source-intake-documents-and-ledger.md` and is queued as one row file, `queue/PLAN-CL-61.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -49,10 +50,11 @@ Build the second half of the intake of the sources of a start: documents taken i
 
 Documentation inside the deliverables (R06): the developer guides named above, one ADR per decision taken (the third_party trust value; the epic ledger copy path), the Traceability rows (PM-WF-10, PM-SEC-1), the package file `start-source-intake.adoc` trimmed of what is built, the index row, a spec condense of the implemented sections.
 
-Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module and the integration tests of `pm-core` and `pm-runtime` (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
+Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module and the integration tests of `pm-core` and `pm-runtime`. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end. The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: fetch, screening, fail closed, the lesson end, the instruction-file flag (PLAN-CL-60); the source stores (PLAN-CL-59); the grants (PLAN-CL-69, which appends the entry's `grants.jsonl` to the move of deliverable 2).
 - **Owed outside (plan-marshall-mcp):** `source-documents.pmwf` and its states; the unit text of the `git-land-removal` short landing (its logic is `PLAN-CL-82`'s); the git adapter of the tracked-path port and the hand-over of the removal request value to `ShortLanding`; the `/api/v1/projects/{project_id}/entries` and `/api/v1/entries/{entry_id}` routes and the file-listing route; the machine-settings link of `documents_mode`. **Owed outside (plan-marshall-documentation):** none.
 - Operator decisions still owed (R07): none. The short-landing family (`git.land-removal`, `git.land-unit`, `git.land-setup`) is built by `PLAN-CL-82` (Orchestrator (2026-12-11, grilling pass)); deliverable 1 builds the request only.
@@ -116,7 +118,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-61-source-intake-documents-and-ledger.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-61-source-intake-documents-and-ledger.md
 ```
 
 ## Write-Boundary

@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-10-start-sources-units-lessons-grants
 lane: runbook
+runner: land-spec
 package: start-source-intake
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-CL-60-source-intake-external-sources.md` and is queued as one row file, `queue/PLAN-CL-60.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-CL-60-source-intake-external-sources.md` and is queued as one row file, `queue/PLAN-CL-60.json`, in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -52,10 +53,11 @@ Build the intake logic of the external sources of a start that this repository o
 
 Documentation inside the deliverables (R06): `workflow-screening.adoc` (new) with its ADR for the flow of deliverables 2 and 3, the lesson-claim section of `core-store.adoc`, the Traceability rows (PM-WF-10, PM-SEC-1), the watch items PM-WATCH-STORE-58 and PM-WATCH-DISP-75 deleted when their guard is a test, the package file `start-source-intake.adoc` trimmed, the index row.
 
-Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module, the integration tests of the touched modules (targeted `-Dtest`, per-module, with `--timeout`). The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
+Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite in its own commit), `verify -Pcoverage` per module, the integration tests of the touched modules. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end. The Sonar open-finding read at the head is `0` or every remaining key is selected for dismissal by the operator (`unknown` for a failed read, never `0`).
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: documents, the epic ledger copy, entries, the loopback restriction (PLAN-CL-61); the sources' stores (PLAN-CL-59); the cross-project grants (PLAN-CL-69); the write order of `start.create-scope` with the claim's write and its recovery, and the validator's stages 1, 3, 4 and 5 (PLAN-CL-82).
 - Orchestrator (2026-12-11, grilling pass): `PLAN-CL-82` deliverable 3 owns the claim's write and recovery in the create-scope sequence; this plan's deliverable 4 keeps the end of the claim (revised by G-4 below: not the refusal states). This plan writes the report kind `source.flagged`.
 - Orchestrator (2026-12-11, grilling pass 3, G-3, ~85 %): deliverable 4 drops the retirement of a handed-back plan's lesson on the observed merge; `PLAN-CL-12` deliverable 1 is its single owner. The `PLAN-PV-02` note and the `PLAN-CL-08` sentence for that item are gone.
@@ -125,7 +127,7 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-60-source-intake-external-sources.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-60-source-intake-external-sources.md
 ```
 
 ## Write-Boundary
