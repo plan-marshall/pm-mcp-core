@@ -1,0 +1,62 @@
+= ADR 007: The Verification Re-Run Is a Build Job Through the Job Starter
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+On `submit:TASK-NNN` the server never trusts a task's self-reported completion and runs the task's declared
+verification again (PM-WF-11). `pm-workflow` may depend on `pm-core` alone, so it reaches the job runtime only through
+a port. The operator decided (2026-12-11, grilling pass 2, H15 and H17, amended by pass 3, I3) that the re-run goes
+the build-job path that slots, queueing and gate honesty govern, through `core.spi.JobStarter` with `JobKind.BUILD`,
+widened and never a new port, the verb taken from the task's declaration and passed as an argument of
+`StartRequest`. `JobStarter.start` answers `Started` or `Refused`, never the job's end (E-14). The specification
+named a "passing verdict artifact" and not what it is.
+
+== Decision
+
+* `TaskSubmitVerification.start(starter, scopeId, task)` builds a `StartRequest` with the state
+  `envelope.task.active`, the primitive `build.verify-task` (which the assembly's mapping resolves to a build job; no
+  code of this repository maps the name to a kind) and the task's declared
+  verification commands as arguments: `verb` for the first, `verb_2`, `verb_3` and so on for the others. The commands
+  are read from the `PlanTaskRecord`; the method takes no input of the submit.
+* `Started(jobId)` answers `Held` with `WorkflowStatus.ActiveJob("envelope.task.active", jobId)`: the task stays
+  `in_progress` and the job is the state's `active_job` binding. `Refused(reason)`, a task without a declared command
+  (`verification_not_declared`) and a command that is no legal argument value (`verification_command_invalid`) answer
+  `NotStarted`, whose decision is `Indeterminate`.
+* `TaskSubmitVerification.judge(outcome)` is a pure function over the job's end outcome
+  (`ChangeLedgerRecord.Outcome`), which is the passing verdict: `succeeded` is `Accept`; `failed` and
+  `failed_unparsed` are `Rejected` with the outcome; `refused`, `cancelled`, `timed_out`, `killed` and `indeterminate`
+  are `Indeterminate`. Nothing but `Accept` reaches the accepting transaction.
+
+== Alternatives Considered
+
+* A port of `pm-workflow`'s own for the re-run: rejected by H15; the engine has one port that starts jobs.
+* Running the command inside the submit's transaction: rejected because a build outlasts a transaction and would
+  bypass the slots and the queue.
+* Reading a result the worker reports: rejected by the requirement; the server verifies independently.
+* One argument holding every command: rejected because an argument value is bounded printable ASCII and the commands
+  are separate verbs; one argument per command keeps each within the port's grammar.
+* A verdict type of its own for the job's end: rejected because the build row's `Outcome` is the closed list of job
+  ends the ledger already records.
+
+== Consequences
+
+* The engine starts and judges; it runs no build. The mapping of the arguments into the verified job's target by the
+  assembly's `PrimitiveJobs`, the wiring of `SubprocessJobRunner` into the submit and the call of `settle` at the job's
+  end are owed to `plan-marshall-mcp`; here the route is proved against an EasyMock double of `JobStarter` only.
+* A task with several declared commands is verified by one job; how the job runs them is the mapping's.
+* A task that declares no command cannot be completed through this route; the profiles that must declare one are
+  fixed by the Task Record rules of the Store Schemas Specification.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Task Envelope Execution], item 2 (b)
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-47-task-diff-record.md` Deliverable 3 and the operator's
+  decisions H15, H17, I3 and E-14 of 2026-12-11

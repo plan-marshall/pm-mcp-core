@@ -72,3 +72,4 @@ de.planmarshall.workflow.finalize.FootprintReconciliation$Reconciliation=validat
 de.planmarshall.workflow.finalize.FootprintResolver$Resolution=validated
 de.planmarshall.workflow.start.CreateScopeSequence$Request=null
 de.planmarshall.workflow.start.CreateScopeSequence$Stores=null
+de.planmarshall.workflow.envelope.TaskSubmitVerification$Acceptance=null

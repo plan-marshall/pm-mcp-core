@@ -757,10 +757,12 @@ public final class JGitOperations implements GitOperations {
     }
 
     /**
-     * Reads the raw blob of a path at a commit of a git directory that belongs to a working repository. The library
-     * serves a bare cache only and answers {@link GitOutcome#NOT_A_REPOSITORY} for a working repository's git
-     * directory; this module's contract has always served that directory as well, and two tests pin it, so the
-     * behaviour stays here. The gap is an upstream request (a cache read of any git directory).
+     * Reads the raw blob of a path at a commit of a git directory that belongs to a working repository, where the
+     * library answers {@link GitOutcome#NOT_A_REPOSITORY} for it. The library served a bare cache only when this
+     * was written; it now serves a working repository's git directory itself, and its answer, a refusal with its
+     * own detail included, passes through {@link #readFile(ReadFileInput)} unchanged. This reading stays for a
+     * library that still answers {@code NOT_A_REPOSITORY}; this module's contract serves that directory in both
+     * cases, and two tests pin it.
      *
      * @param input the input
      * @return {@code OK} with the bytes, or the refusal

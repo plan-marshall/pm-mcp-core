@@ -266,9 +266,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`phase-sub-workflows` (the execute unit); `decision-engine` (the question record of `ask:TASK-NNN`)
 |Milestone 9
 
-|link:task-diff-record.adoc[`task-diff-record`]
+|`task-diff-record`
 |The Task Diff Record of a `submit:TASK-NNN`: the task snapshot and the paths changed since the previous task's, the non-empty diff and the boundary check, the independent re-run of the declared verification command, the appended `task_diff` row with the derived `change_attribution`, and the unplanned changes with their provenance
-|`open`
+|`done`
 |nothing
 |Milestone 9
 
