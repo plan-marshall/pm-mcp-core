@@ -357,17 +357,17 @@ class MergeGateEntryTest {
         var retry = silentRetry();
         var adoption = silentAdoption();
         var log = silentLog();
+        var withoutBaseHead = input(retargeted).observedBaseMainSha(null).build();
+        var unchanged = observation(PullRequestObservation.State.OPEN, PLAN_BASE);
 
         assertAll("a retarget without its base head",
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> MergeGateEntry.adopt(PLAN, PLAN_BASE, retargeted, null, adoption, log),
                         "the adoption refuses an unread base head"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> MergeGateEntry.evaluate(input(retargeted).observedBaseMainSha(null).build(), retry,
-                                adoption, log),
+                        () -> MergeGateEntry.evaluate(withoutBaseHead, retry, adoption, log),
                         "the gate entry refuses an unread base head"),
-                () -> assertFalse(MergeGateEntry.adopt(PLAN, PLAN_BASE,
-                                observation(PullRequestObservation.State.OPEN, PLAN_BASE), null, adoption, log).retargeted(),
+                () -> assertFalse(MergeGateEntry.adopt(PLAN, PLAN_BASE, unchanged, null, adoption, log).retargeted(),
                         "an unchanged base needs no base head"));
         verify(retry, adoption, log);
     }
