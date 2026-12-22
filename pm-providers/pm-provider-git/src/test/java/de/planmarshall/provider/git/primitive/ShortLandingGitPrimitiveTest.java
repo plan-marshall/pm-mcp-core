@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.RemotePolicy;
@@ -38,6 +39,7 @@ import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.PushInput;
+import de.planmarshall.provider.git.GitOperations.ReadTreeAtInput;
 import de.planmarshall.provider.git.JGitOperations;
 
 /**
@@ -58,6 +60,7 @@ class ShortLandingGitPrimitiveTest {
     private Identity author;
     private Identity committer;
     private String defaultBranch;
+    private String baseHead;
     private ShortLandingGitPrimitive primitive;
     private String baseMessage;
 
@@ -83,6 +86,7 @@ class ShortLandingGitPrimitiveTest {
                 .paths(List.of("README.md")).build()).isOk(), "the base commit is recorded");
         assertTrue(git.push(PushInput.builder().root(repo).remote("origin").localRef("refs/heads/" + defaultBranch)
                 .remoteRef("refs/heads/" + defaultBranch).build()).isOk(), "the base commit is pushed");
+        baseHead = git.open(repo).value().head();
         primitive = new ShortLandingGitPrimitive(git, author, committer);
     }
 
@@ -130,16 +134,18 @@ class ShortLandingGitPrimitiveTest {
 
     @Test
     @DisplayName("unit writes the unit at its confined path and commits it on the base branch")
-    void unitLandsOnBaseBranch() throws Exception {
+    void unitLandsOnBaseBranch() {
         var path = ".marshall/recipes/unit-" + Generators.letterStrings(4, 8).next() + ".adoc";
         var content = "# " + Generators.letterStrings(4, 20).next() + "\n";
 
         var result = primitive.prepare(request(ShortLandingKind.UNIT, "landing.main", List.of(path), content));
+        var originHead = git.log(origin, "refs/heads/" + defaultBranch, 1).value().getFirst().id();
 
         assertAll("the unit landing",
                 () -> assertEquals(Outcome.LANDED, result.outcome(), "the main landing lands"),
                 () -> assertTrue(worktreeGone(), "the short-lived worktree is removed"),
-                () -> assertTrue(git.log(origin, "refs/heads/" + defaultBranch, 1).isOk(), "the base branch moved"));
+                () -> assertEquals(result.head(), originHead, "the base branch moved to the landed head"),
+                () -> assertNotEquals(baseHead, originHead, "the base branch differs from the seeded head"));
     }
 
     @Test
@@ -147,13 +153,76 @@ class ShortLandingGitPrimitiveTest {
     void pathOutsideSetRefused() {
         var refused = primitive.prepare(request(ShortLandingKind.SETUP, "landing.pull-request",
                 List.of(".marshall/recipes/a.adoc"), null));
+        var trailing = primitive.prepare(request(ShortLandingKind.SETUP, "landing.files",
+                List.of(".marshall/config/project.json/"), null));
         var admitted = ShortLandingGitPrimitive.admitted(ShortLandingKind.UNIT, ".marshall/recipes/a.adoc");
 
         assertAll("the path rule",
                 () -> assertEquals(Outcome.REFUSED, refused.outcome(), "the outside path is refused"),
                 () -> assertEquals(ShortLandingGitPort.PATH_OUTSIDE_SET, refused.refusal(),
                         "the cause is path_outside_set"),
+                () -> assertEquals(Outcome.REFUSED, trailing.outcome(), "the trailing-slash path is refused"),
+                () -> assertEquals(ShortLandingGitPort.PATH_OUTSIDE_SET, trailing.refusal(),
+                        "the trailing-slash cause is path_outside_set"),
                 () -> assertTrue(admitted, "the unit kind admits the recipes path"));
+    }
+
+    @Test
+    @DisplayName("a unit under landing.files is written and deleted in the primary checkout")
+    void unitFilesWritesAndDeletesInPrimaryCheckout() throws Exception {
+        var path = ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
+        var written = primitive.prepare(request(ShortLandingKind.UNIT, "landing.files", List.of(path), "# unit\n"));
+        var content = Files.readString(repo.resolve(path), StandardCharsets.UTF_8);
+        var deleted = primitive.prepare(request(ShortLandingKind.UNIT, "landing.files", List.of(path), null));
+
+        assertAll("the unit files landing",
+                () -> assertEquals(Outcome.LEFT, written.outcome(), "the write is left uncommitted"),
+                () -> assertEquals("# unit\n", content, "the unit is written in the primary checkout"),
+                () -> assertEquals(Outcome.LEFT, deleted.outcome(), "the delete is left uncommitted"),
+                () -> assertFalse(Files.exists(repo.resolve(path)), "the unit is deleted in the primary checkout"));
+    }
+
+    @Test
+    @DisplayName("a removal commits the deleted path on a pull-request branch and leaves the primary checkout intact")
+    void removalCommitsOnPullRequestBranch() throws Exception {
+        var relative = "moved-doc-" + Generators.letterStrings(4, 8).next() + ".md";
+        Files.writeString(repo.resolve(relative), "doc\n", StandardCharsets.UTF_8);
+        var moved = repo.resolve(relative);
+        assertTrue(git.commit(CommitInput.builder().root(repo).message("docs: track the moved document").author(author)
+                .committer(committer).paths(List.of(relative)).build()).isOk(), "the document is tracked");
+        assertTrue(git.push(PushInput.builder().root(repo).remote("origin").localRef("refs/heads/" + defaultBranch)
+                .remoteRef("refs/heads/" + defaultBranch).build()).isOk(), "the tracked document is pushed");
+        var request = request(ShortLandingKind.REMOVAL, "landing.pull-request", List.of(relative), null);
+
+        var result = primitive.prepare(request);
+        var tree = git.readTreeAt(new ReadTreeAtInput(origin, result.head(), null));
+
+        assertAll("the removal landing",
+                () -> assertEquals(Outcome.BRANCH_PUSHED, result.outcome(), "the branch is pushed"),
+                () -> assertTrue(Files.exists(moved), "the primary checkout keeps its document"),
+                () -> assertTrue(tree.isOk(), "the pushed tree is readable"),
+                () -> assertTrue(tree.value().stream().noneMatch(entry -> entry.path().equals(relative)),
+                        "the pushed tree lacks the removed document"),
+                () -> assertTrue(worktreeGone(), "the worktree is removed"));
+    }
+
+    @Test
+    @DisplayName("an existing pushed branch is resumed with the same head instead of creating a second branch")
+    void existingPushedBranchIsResumed() throws Exception {
+        Files.createDirectories(repo.resolve(".marshall/config"));
+        Files.writeString(repo.resolve(".marshall/config/project.json"), "{\"resume\":true}\n",
+                StandardCharsets.UTF_8);
+        var request = request(ShortLandingKind.SETUP, "landing.pull-request",
+                List.of(".marshall/config/project.json"), null);
+
+        var first = primitive.prepare(request);
+        var second = primitive.prepare(request);
+
+        assertAll("the branch resume",
+                () -> assertEquals(Outcome.BRANCH_PUSHED, first.outcome(), "the first attempt pushes"),
+                () -> assertEquals(Outcome.BRANCH_PUSHED, second.outcome(), "the resume reports the pushed branch"),
+                () -> assertEquals(first.head(), second.head(), "the resume keeps the pushed head"),
+                () -> assertTrue(worktreeGone(), "the worktree is removed after both attempts"));
     }
 
     @Test

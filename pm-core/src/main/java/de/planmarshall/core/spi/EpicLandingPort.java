@@ -68,7 +68,7 @@ public interface EpicLandingPort {
          */
         public OpenRequest {
             Objects.requireNonNull(branch, "branch");
-            Objects.requireNonNull(baseBranch, "baseBranch");
+            Objects.requireNonNull(baseBranch, "a request names its base branch");
             Objects.requireNonNull(head, "head");
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(body, "body");
@@ -110,7 +110,7 @@ public interface EpicLandingPort {
          */
         public DispatchRequest {
             Objects.requireNonNull(head, "head");
-            Objects.requireNonNull(baseBranch, "baseBranch");
+            Objects.requireNonNull(baseBranch, "a dispatch names its base branch");
         }
     }
 
@@ -134,7 +134,7 @@ public interface EpicLandingPort {
          */
         public BranchObservation {
             Objects.requireNonNull(head, "head");
-            Objects.requireNonNull(baseBranch, "baseBranch");
+            Objects.requireNonNull(baseBranch, "an observation names its base branch");
             Objects.requireNonNull(baseCommit, "baseCommit");
             commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
             changedPaths = List.copyOf(Objects.requireNonNull(changedPaths, "changedPaths"));

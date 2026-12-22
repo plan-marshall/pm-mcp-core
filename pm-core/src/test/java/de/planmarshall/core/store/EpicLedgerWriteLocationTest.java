@@ -150,11 +150,16 @@ class EpicLedgerWriteLocationTest {
     @Test
     @DisplayName("the resolver refuses the primary checkout and accepts only the shared epic worktree")
     void resolverRefusesPrimaryCheckout() {
+        var primaryRefusal = assertThrows(IllegalArgumentException.class, () -> new EpicLedgerResolver(primary),
+                "the primary checkout is never handed to the resolver");
+        var plainRefusal = assertThrows(IllegalArgumentException.class,
+                () -> new EpicLedgerResolver(temp.resolve("plain-checkout")),
+                "a plain checkout root is refused");
+
         assertAll("the resolver location guard",
-                () -> assertThrows(IllegalArgumentException.class, () -> new EpicLedgerResolver(primary),
-                        "the primary checkout is never handed to the resolver"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new EpicLedgerResolver(temp.resolve("plain-checkout")),
-                        "a plain checkout root is refused"));
+                () -> assertTrue(primaryRefusal.getMessage().contains("shared epic worktree"),
+                        "the primary checkout refusal names the worktree rule"),
+                () -> assertTrue(plainRefusal.getMessage().contains("shared epic worktree"),
+                        "the plain checkout refusal names the worktree rule"));
     }
 }

@@ -50,8 +50,6 @@ public record EpicLedgerResolver(Path worktreeRoot) implements EpicLedgerResolve
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
             .withZone(ZoneOffset.UTC);
 
-    private static final String WORKTREES_RELATIVE = ".marshall/local/worktrees";
-
     private static final String PARENT = "..";
 
     private static final String EPIC_ID = "epicId";

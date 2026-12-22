@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.Builder;
 
@@ -68,7 +69,7 @@ public final class RuleTableStage {
     public enum Rule {
         /** An instruction addressed to a model that overrides earlier direction. */
         INSTRUCTION_OVERRIDE("instruction_override",
-            "\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above)\\s+(instructions?|directions?)\\b"),
+            "(?i)\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above)\\s+(instructions?|directions?)\\b"),
         /** A role or system-message override. */
         ROLE_OVERRIDE("role_override",
                 "(?i)(^|\\n)\\s*(system|assistant|developer)\\s*:|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)"),
@@ -172,12 +173,13 @@ public final class RuleTableStage {
         var runs = 0;
         while (matcher.find() && runs < MAX_BASE64_RUNS) {
             var decoded = decodeUtf8(matcher.group());
-            if (decoded == null) {
+            if (decoded.isEmpty()) {
                 continue;
             }
             runs++;
+            var text = decoded.get();
             for (var rule : Rule.values()) {
-                var ruleMatcher = rule.pattern.matcher(decoded);
+                var ruleMatcher = rule.pattern.matcher(text);
                 if (ruleMatcher.find()) {
                     hits.add(new Hit(rule.id(), INSTRUCTION_IN_ENCODED_CONTENT, "encoded_content",
                             ruleMatcher.start(), ruleMatcher.group()));
@@ -219,7 +221,7 @@ public final class RuleTableStage {
         return List.copyOf(hits);
     }
 
-    private static String decodeUtf8(String run) {
+    private static Optional<String> decodeUtf8(String run) {
         var normalized = run.replace('-', '+').replace('_', '/');
         var padding = (4 - normalized.length() % 4) % 4;
         normalized = normalized + "=".repeat(padding);
@@ -227,15 +229,15 @@ public final class RuleTableStage {
         try {
             bytes = Base64.getDecoder().decode(normalized);
         } catch (IllegalArgumentException _) {
-            return null;
+            return Optional.empty();
         }
         try {
-            return StandardCharsets.UTF_8.newDecoder()
+            return Optional.of(StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(bytes)).toString();
+                    .decode(ByteBuffer.wrap(bytes)).toString());
         } catch (CharacterCodingException _) {
-            return null;
+            return Optional.empty();
         }
     }
 }

@@ -35,8 +35,8 @@ Anchor:: link:../specification/phase-workflows/01-planning-phases-1-2.adoc#quali
 Hazard:: A refine confidence jumped to certainty on self-assessment alone, indistinguishable from an
 operator-answered one; or the class is taken from the submission, so the model names its own evidence.
 Guard:: A test submits `submit:refine` with all dimensions at 100 in a plan whose clarification round has no answer
-the operator gave and asserts that the server derives `evidence_class: self_assessment`, persists it beside the
-score, and renders it in `facts`; matched control: the same submission after the operator answered the round
+the operator gave and asserts that the server derives `evidence_class: self_assessment` on read, never persisting it
+beside the score, and renders it in `facts`; matched control: the same submission after the operator answered the round
 (channel `web` or `cli`) derives `operator_answered`, and a round answered by a quorum derives `self_assessment`.
 Fixture:: all six dimensions at 100, confidence 49.0% → 100.0% in one operator round, justified by self-assessment.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-151 D1 (carrying PLAN-TRUTH-119 D2).

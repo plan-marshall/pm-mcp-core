@@ -243,7 +243,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return stampByFate(job, input);
     }
 
-    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the ledger append fault must still record the failed row
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); a fault is reported and the failed row is recorded only when the recovery append succeeds
     private Outcome stampByFate(JobRecord job, GateInput input) {
         try {
             return switch (job.fate()) {

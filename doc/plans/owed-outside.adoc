@@ -1437,7 +1437,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The production callers of the lane router and refine routing
 |PLAN-CL-42 (L3-1 and L2-1; PLAN-CL-82 deliverable 7)
-|The assembly's duties that have no production caller in this repository: call `LaneRouter` from `init.classify`; call `RefineSubmission.route` and `BuilderCheck.route` from the refine and builder-check primitives; render `IntentAcceptance.evidenceClassFact` when `submit:refine` renders facts; and call `LoopBackBudget.outlineReviewRevision` from `outline.route-review` for the light lane only.
+|The assembly's duties that have no production caller in this repository: call `LaneRouter` from `init.classify`; call `RefineSubmission.route` from the refine primitive and `BuilderCheck.route` from the builder-check primitive (keeping Q-Gate remediation passes out of the first-pass clarification branch, where the remediation policy handles them); render `IntentAcceptance.evidenceClassFact` when `submit:refine` renders facts; and call `LoopBackBudget.outlineReviewRevision` from `outline.route-review` for the light lane only.
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
 

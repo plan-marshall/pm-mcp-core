@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -154,5 +155,46 @@ class IngestionValidatorStagesTest {
                 () -> assertTrue(validation.ruleHits().stream()
                                 .anyMatch(hit -> RuleTableStage.RISK_SIGNAL.equals(hit.finding())),
                         "the hit is recorded as a risk signal"));
+    }
+
+    @Test
+    @DisplayName("cleaning neutralises reference links and images, keeps code spans and re-clears exposed markup")
+    void cleaningReferencesCodeAndIteration() {
+        var reference = validator.validate("[label][r]\n\n[r]: http://example.com/a", Mode.CLEANING, null);
+        var refImage = validator.validate("![alt][i]\n\n[i]: https://example.com/i.png", Mode.CLEANING, null);
+        var code = validator.validate("`<div>literal</div>` and <div>raw</div>", Mode.CLEANING, null);
+        var exposed = validator.validate("!<i></i>[x](https://example.com/p.png)", Mode.CLEANING, null);
+
+        assertAll("the cleaning edges",
+                () -> assertFalse(reference.cleaned().contains("http://example.com"),
+                        "the reference definition is removed"),
+                () -> assertTrue(reference.cleaned().contains("label"), "the reference link label remains"),
+                () -> assertFalse(refImage.cleaned().contains("![alt]"), "the reference image is removed"),
+                () -> assertTrue(code.cleaned().contains("`<div>literal</div>`"),
+                        "the code span is preserved"),
+                () -> assertFalse(code.cleaned().contains("<div>raw</div>"), "raw HTML outside code is removed"),
+                () -> assertFalse(exposed.cleaned().contains("!["),
+                        "markup exposed by a removal is cleaned in a later pass"));
+    }
+
+    @Test
+    @DisplayName("bounds clamp lines, line lengths and item counts with reports")
+    void boundsClampLinesAndItems() {
+        var bounds = new BoundsStage.Bounds(50, 2, 5, 2);
+        var lines = BoundsStage.clampText("note", "one\ntwo\nthree", bounds);
+        var longLine = BoundsStage.clampText("note", "abcdefgh", bounds);
+        var items = BoundsStage.clampItems("list", List.of("a", "b", "c"), bounds);
+
+        assertAll("the line and item bounds",
+                () -> assertEquals("one\ntwo", lines.text(), "the lines beyond the bound are clamped"),
+                () -> assertTrue(lines.clamps().stream().anyMatch(clamp -> clamp.bound().equals("max_lines")),
+                        "the line clamp is reported"),
+                () -> assertEquals("abcde", longLine.text(), "the long line is clamped"),
+                () -> assertTrue(longLine.clamps().stream()
+                                .anyMatch(clamp -> clamp.bound().equals("max_line_length")),
+                        "the line-length clamp is reported"),
+                () -> assertEquals(List.of("a", "b"), items.items(), "the items beyond the bound are dropped"),
+                () -> assertTrue(items.clamps().stream().anyMatch(clamp -> clamp.bound().equals("max_items")),
+                        "the item clamp is reported"));
     }
 }

@@ -41,6 +41,9 @@ import de.planmarshall.core.spi.ShortLandingKind;
 @UtilityClass
 public class ShortLanding {
 
+    /** An open pull request on the branch reports another head than the pushed one. */
+    public static final String PULL_REQUEST_HEAD_MISMATCH = "pull_request_head_mismatch";
+
     /** The change set is empty: there is nothing to land. */
     public static final String NOTHING_TO_LAND = ShortLandingGitPort.NOTHING_TO_LAND;
 
@@ -165,30 +168,34 @@ public class ShortLanding {
             case REFUSED -> new Refused(Objects.requireNonNull(result.refusal(), "refusal"), result.detail());
             case LEFT -> new Left();
             case LANDED -> new Landed(Objects.requireNonNull(result.head(), "head"));
-            case BRANCH_PUSHED -> new PullRequestOpened(ensurePullRequest(request, result, epicLanding));
+            case BRANCH_PUSHED -> ensurePullRequest(request, result, epicLanding);
         };
     }
 
     /**
-     * Opens the pull request of a pushed branch, or reuses the one the provider already shows as open, so a crash
-     * between the push and the open is resumed with one pull request and a retry opens no second one.
+     * Opens the pull request of a pushed branch, or reuses the one the provider already shows as open for the same
+     * pushed head, so a crash between the push and the open is resumed with one pull request and a retry opens no
+     * second one; an open pull request reporting another head is refused.
      */
-    private static OpenPullRequest ensurePullRequest(Request request, ShortLandingGitPort.Result result,
+    private static Outcome ensurePullRequest(Request request, ShortLandingGitPort.Result result,
             EpicLandingPort epicLanding) {
         var branch = result.branch() != null ? result.branch() : request.branch();
         Objects.requireNonNull(branch, "branch");
-        Objects.requireNonNull(result.head(), "head");
+        var head = Objects.requireNonNull(result.head(), "head");
         var existing = epicLanding.openPullRequest(branch);
         if (existing.isPresent()) {
-            return existing.get();
+            var open = existing.get();
+            return open.head().equals(head)
+                    ? new PullRequestOpened(open)
+                    : new Refused(PULL_REQUEST_HEAD_MISMATCH, open.head());
         }
-        return epicLanding.openPullRequest(OpenRequest.builder()
+        return new PullRequestOpened(epicLanding.openPullRequest(OpenRequest.builder()
                 .branch(branch)
                 .baseBranch(request.baseBranch())
-                .head(result.head())
+                .head(head)
                 .title(request.title() != null ? request.title() : branch)
                 .body(request.body() != null ? request.body() : "")
-                .build());
+                .build()));
     }
 
     private static boolean isKnownLanding(String landing) {

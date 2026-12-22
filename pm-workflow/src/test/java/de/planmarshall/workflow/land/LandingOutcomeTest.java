@@ -62,8 +62,8 @@ class LandingOutcomeTest {
     @Test
     @DisplayName("a merged observation without a merge commit is refused instead of an exit-less outcome")
     void mergedWithoutCommitIsRefused() {
-        var failure = assertThrows(IllegalArgumentException.class,
-                () -> LandingOutcome.stamp(true, new Observation(Observed.MERGED, null)),
+        var observation = new Observation(Observed.MERGED, null);
+        var failure = assertThrows(IllegalArgumentException.class, () -> LandingOutcome.stamp(true, observation),
                 "a merged observation must name its merge commit");
         assertTrue(failure.getMessage().contains("merge commit"), "the refusal names the missing merge commit");
     }

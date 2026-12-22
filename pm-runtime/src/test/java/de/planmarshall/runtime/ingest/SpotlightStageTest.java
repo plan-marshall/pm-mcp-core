@@ -11,6 +11,7 @@ package de.planmarshall.runtime.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,6 +42,25 @@ class SpotlightStageTest {
                 () -> assertTrue(second.untrusted(), "the second delivery is marked untrusted"),
                 () -> assertTrue(first.content().contains(first.nonce()), "the delimiters carry the nonce"),
                 () -> assertTrue(first.content().contains(text), "the delivery carries the text"));
+    }
+
+    @Test
+    @DisplayName("a repeated nonce that the test contains is varied until it does not occur")
+    void repeatedNonceIsVaried() {
+        var text = "the text holds nonce and nonce-deadbeef and nonce-deadbeef-1";
+        var supplier = new java.util.function.Supplier<String>() {
+            @Override
+            public String get() {
+                return "nonce";
+            }
+        };
+
+        var delivery = SpotlightStage.deliver(text, supplier);
+
+        assertAll("the repeated nonce",
+                () -> assertFalse(text.contains(delivery.nonce()), "the final nonce is not in the text"),
+                () -> assertEquals(SpotlightStage.NONCE, "nonce", "the member name is the documented one"),
+                () -> assertTrue(delivery.content().contains(delivery.nonce()), "the delimiters carry the nonce"));
     }
 
     @Test

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.spi;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -60,10 +61,11 @@ public enum ShortLandingKind {
      * @return whether the path is admitted; a parent segment, an absolute path or a backslash is never admitted
      */
     public boolean admits(String path) {
-        if (path == null || path.isBlank() || path.startsWith("/") || path.contains("\\")) {
+        Objects.requireNonNull(path, "path");
+        if (path.isBlank() || path.startsWith("/") || path.contains("\\")) {
             return false;
         }
-        for (var segment : path.split("/")) {
+        for (var segment : path.split("/", -1)) {
             if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
                 return false;
             }

@@ -40,7 +40,7 @@ public record RemovalRequest(List<String> paths) {
     }
 
     private static boolean hasParentSegment(String path) {
-        for (var segment : path.split("/")) {
+        for (var segment : path.split("/", -1)) {
             if ("..".equals(segment) || segment.isEmpty()) {
                 return true;
             }

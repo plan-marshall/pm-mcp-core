@@ -18,7 +18,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
@@ -82,6 +84,8 @@ public final class ShortLandingGitPrimitive
     public static final String PUSH_REFUSED = "push_refused";
 
     private static final String REMOTE = "origin";
+
+    private static final String HEADS = "refs/heads/";
 
     private static final String WORKTREES = ".marshall/local/worktrees";
 
@@ -175,14 +179,21 @@ public final class ShortLandingGitPrimitive
                     throw new UncheckedIOException("The tracked document cannot be deleted: " + path, e);
                 }
             }
+        } else if (request.kind() == ShortLandingKind.UNIT) {
+            applyPrimary(request.primaryCheckout(), request);
         }
         return new Result(Outcome.LEFT, null, null, null, null);
     }
 
     private Result prepareWorktree(PrepareRequest request) {
         var primary = request.primaryCheckout();
+        var pullRequest = LANDING_PULL_REQUEST.equals(request.landing());
+        if (pullRequest && (request.branch() == null || request.branch().isBlank())) {
+            throw new IllegalArgumentException("A pull-request short landing names the branch to push");
+        }
+        var existingBranchHead = pullRequest ? branchHead(primary, request.branch()) : Optional.<String>empty();
         var startPoint = baseStartPoint(primary, request.baseBranch());
-        if (startPoint == null) {
+        if (startPoint.isEmpty() && existingBranchHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
         var worktree = primary.resolve(WORKTREES)
@@ -197,39 +208,25 @@ public final class ShortLandingGitPrimitive
         } catch (IOException e) {
             throw new UncheckedIOException("The worktree root cannot be prepared under " + WORKTREES, e);
         }
-        var pullRequest = LANDING_PULL_REQUEST.equals(request.landing());
-        if (pullRequest && (request.branch() == null || request.branch().isBlank())) {
-            throw new IllegalArgumentException("A pull-request short landing names the branch to push");
-        }
         var added = git.worktreeAdd(WorktreeAddInput.builder()
                 .root(primary)
                 .path(worktree)
                 .branch(pullRequest ? request.branch() : null)
-                .createBranch(pullRequest)
-                .startPoint(startPoint)
+                .createBranch(pullRequest && existingBranchHead.isEmpty())
+                .startPoint(existingBranchHead.isPresent() ? request.branch() : startPoint.orElseThrow())
                 .build());
         if (!added.isOk()) {
             return refused(BASE_UNREACHABLE, added.outcome().name());
         }
+        var originals = new LinkedHashMap<String, Optional<byte[]>>();
         try {
-            apply(worktree, request);
-            var committed = git.commit(CommitInput.builder()
-                    .root(worktree)
-                    .message(request.message())
-                    .author(author)
-                    .committer(committer)
-                    .paths(request.paths())
-                    .build());
-            if (committed.outcome() == GitOutcome.NOTHING_TO_COMMIT) {
-                return refused(NOTHING_TO_LAND, null);
+            var positioned = position(worktree, request, existingBranchHead, originals);
+            if (positioned instanceof Positioned.Refused(var refusal, var detail)) {
+                return refused(refusal, detail);
             }
-            if (!committed.isOk()) {
-                return refused(PUSH_REFUSED, committed.outcome().name());
-            }
-            var head = committed.value().id();
-            var remoteRef = pullRequest ? "refs/heads/" + request.branch()
-                    : "refs/heads/" + request.baseBranch();
-            var localRef = pullRequest ? "refs/heads/" + request.branch() : head;
+            var head = ((Positioned.Committed) positioned).head();
+            var remoteRef = HEADS + (pullRequest ? request.branch() : request.baseBranch());
+            var localRef = pullRequest ? HEADS + request.branch() : head;
             var pushed = git.push(PushInput.builder()
                     .root(worktree)
                     .remote(REMOTE)
@@ -243,33 +240,101 @@ public final class ShortLandingGitPrimitive
                     ? new Result(Outcome.BRANCH_PUSHED, null, null, head, request.branch())
                     : new Result(Outcome.LANDED, null, null, head, request.baseBranch());
         } finally {
-            removeWorktree(primary, worktree);
+            removeWorktree(primary, worktree, originals);
         }
     }
 
-    private void removeWorktree(Path primary, Path worktree) {
-        if (Files.exists(worktree)) {
-            git.worktreeRemove(primary, worktree);
+    private sealed interface Positioned permits Positioned.Committed, Positioned.Refused {
+        record Committed(String head) implements Positioned {
+        }
+
+        record Refused(String refusal, String detail) implements Positioned {
         }
     }
 
-    private String baseStartPoint(Path primary, String baseBranch) {
+    private Positioned position(Path worktree, PrepareRequest request, Optional<String> existingBranchHead,
+            Map<String, Optional<byte[]>> originals) {
+        if (existingBranchHead.isPresent()) {
+            return new Positioned.Committed(existingBranchHead.get());
+        }
+        apply(worktree, request, originals);
+        var committed = git.commit(CommitInput.builder()
+                .root(worktree)
+                .message(request.message())
+                .author(author)
+                .committer(committer)
+                .paths(request.paths())
+                .build());
+        if (committed.outcome() == GitOutcome.NOTHING_TO_COMMIT) {
+            return new Positioned.Refused(NOTHING_TO_LAND, null);
+        }
+        if (!committed.isOk()) {
+            return new Positioned.Refused(PUSH_REFUSED, committed.outcome().name());
+        }
+        return new Positioned.Committed(committed.value().id());
+    }
+
+    private Optional<String> branchHead(Path primary, String branch) {
+        var ref = git.log(primary, HEADS + branch, 1);
+        return ref.isOk() && ref.value() != null && !ref.value().isEmpty()
+                ? Optional.of(ref.value().getFirst().id())
+                : Optional.empty();
+    }
+
+    private void removeWorktree(Path primary, Path worktree, Map<String, Optional<byte[]>> originals) {
+        if (!Files.exists(worktree)) {
+            return;
+        }
+        var removed = git.worktreeRemove(primary, worktree);
+        if (removed.isOk()) {
+            return;
+        }
+        for (var entry : originals.entrySet()) {
+            var target = worktree.resolve(entry.getKey());
+            try {
+                if (entry.getValue().isPresent()) {
+                    if (target.getParent() != null) {
+                        Files.createDirectories(target.getParent());
+                    }
+                    Files.write(target, entry.getValue().get());
+                } else {
+                    Files.deleteIfExists(target);
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("The preparation could not be cleaned before removing the worktree: "
+                        + entry.getKey(), e);
+            }
+        }
+        var retried = git.worktreeRemove(primary, worktree);
+        if (!retried.isOk()) {
+            throw new IllegalStateException(
+                    "The short-lived worktree could not be removed after restoring its owned paths ("
+                            + retried.outcome() + "): " + worktree);
+        }
+    }
+
+    private Optional<String> baseStartPoint(Path primary, String baseBranch) {
         var remote = "origin/" + baseBranch;
         if (git.log(primary, remote, 1).isOk()) {
-            return remote;
+            return Optional.of(remote);
         }
         if (git.log(primary, baseBranch, 1).isOk()) {
-            return baseBranch;
+            return Optional.of(baseBranch);
         }
-        return null;
+        return Optional.empty();
     }
 
-    private static void apply(Path worktree, PrepareRequest request) {
+    private static void applyPrimary(Path primary, PrepareRequest request) {
+        applyUnit(primary, request, new LinkedHashMap<>());
+    }
+
+    private static void apply(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
         switch (request.kind()) {
             case SETUP -> {
                 for (var path : request.paths()) {
                     var source = confined(request.primaryCheckout(), path);
                     var target = confined(worktree, path);
+                    remember(worktree, path, originals);
                     try {
                         if (Files.exists(source)) {
                             if (target.getParent() != null) {
@@ -284,25 +349,11 @@ public final class ShortLandingGitPrimitive
                     }
                 }
             }
-            case UNIT -> {
-                var path = request.paths().getFirst();
-                var target = confined(worktree, path);
-                try {
-                    if (request.unitContent() == null) {
-                        Files.deleteIfExists(target);
-                    } else {
-                        if (target.getParent() != null) {
-                            Files.createDirectories(target.getParent());
-                        }
-                        Files.writeString(target, request.unitContent(), StandardCharsets.UTF_8);
-                    }
-                } catch (IOException e) {
-                    throw new UncheckedIOException("The unit cannot be written: " + path, e);
-                }
-            }
+            case UNIT -> applyUnit(worktree, request, originals);
             case REMOVAL -> {
                 for (var path : request.paths()) {
                     var target = confined(worktree, path);
+                    remember(worktree, path, originals);
                     try {
                         Files.deleteIfExists(target);
                     } catch (IOException e) {
@@ -310,6 +361,37 @@ public final class ShortLandingGitPrimitive
                     }
                 }
             }
+        }
+    }
+
+    private static void applyUnit(Path root, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+        var path = request.paths().getFirst();
+        var target = confined(root, path);
+        remember(root, path, originals);
+        try {
+            if (request.unitContent() == null) {
+                Files.deleteIfExists(target);
+            } else {
+                if (target.getParent() != null) {
+                    Files.createDirectories(target.getParent());
+                }
+                Files.writeString(target, request.unitContent(), StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The unit cannot be written: " + path, e);
+        }
+    }
+
+    private static void remember(Path root, String path, Map<String, Optional<byte[]>> originals) {
+        if (originals.containsKey(path)) {
+            return;
+        }
+        var target = confined(root, path);
+        try {
+            originals.put(path, Files.isRegularFile(target) ? Optional.of(Files.readAllBytes(target))
+                    : Optional.empty());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The target of the change cannot be read: " + path, e);
         }
     }
 
@@ -327,6 +409,25 @@ public final class ShortLandingGitPrimitive
         var resolved = base.resolve(path).normalize();
         if (!resolved.startsWith(base)) {
             throw new IllegalArgumentException("The path leaves the checkout: " + path);
+        }
+        try {
+            var realBase = base.toRealPath();
+            var current = base;
+            for (var segment : Path.of(path).normalize()) {
+                current = current.resolve(segment);
+                if (Files.isSymbolicLink(current)) {
+                    throw new IllegalArgumentException("A symbolic link is never followed: " + path);
+                }
+            }
+            var parent = resolved.getParent();
+            if (Files.exists(resolved) && !resolved.toRealPath().startsWith(realBase)) {
+                throw new IllegalArgumentException("The path resolves outside the checkout: " + path);
+            }
+            if (parent != null && Files.exists(parent) && !parent.toRealPath().startsWith(realBase)) {
+                throw new IllegalArgumentException("The path parent resolves outside the checkout: " + path);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The target cannot be confined inside the checkout: " + path, e);
         }
         return resolved;
     }

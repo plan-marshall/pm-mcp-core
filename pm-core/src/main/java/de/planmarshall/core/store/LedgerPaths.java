@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -45,31 +46,32 @@ public class LedgerPaths {
     public static boolean isLedgerPath(String path, boolean archiving) {
         Objects.requireNonNull(path, "path");
         var normal = normalForm(path);
-        if (normal == null) {
+        if (normal.isEmpty()) {
             return false;
         }
-        return normal.startsWith(ACTIVE_DIRECTORY + "/")
-                || archiving && normal.startsWith(ARCHIVED_DIRECTORY + "/");
+        var normalized = normal.get();
+        return normalized.startsWith(ACTIVE_DIRECTORY + "/")
+                || archiving && normalized.startsWith(ARCHIVED_DIRECTORY + "/");
     }
 
     /**
      * @param path a repository-relative path
-     * @return the path in normal form, or {@code null} when it is absolute, carries a backslash, cannot be parsed,
-     *         or is not already normal
+     * @return the path in normal form, or empty when it is absolute, carries a backslash, cannot be parsed, or is
+     *         not already normal
      */
-    private static String normalForm(String path) {
+    private static Optional<String> normalForm(String path) {
         if (path.isEmpty() || path.startsWith("/") || path.contains("\\")) {
-            return null;
+            return Optional.empty();
         }
         Path candidate;
         try {
             candidate = Path.of(path);
         } catch (InvalidPathException _) {
-            return null;
+            return Optional.empty();
         }
         if (candidate.isAbsolute() || !candidate.normalize().equals(candidate)) {
-            return null;
+            return Optional.empty();
         }
-        return candidate.toString();
+        return Optional.of(candidate.toString());
     }
 }

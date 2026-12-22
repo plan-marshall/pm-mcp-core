@@ -23,6 +23,11 @@ import java.util.function.Supplier;
  */
 public final class SpotlightStage {
 
+    /**
+     * The name of the nonce member of a delivery and of its delimiters.
+     */
+    public static final String NONCE = "nonce";
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private SpotlightStage() {
@@ -43,7 +48,7 @@ public final class SpotlightStage {
          */
         public Delivery {
             Objects.requireNonNull(content, "content");
-            Objects.requireNonNull(nonce, "nonce");
+            Objects.requireNonNull(nonce, NONCE);
         }
     }
 
@@ -69,15 +74,19 @@ public final class SpotlightStage {
         Objects.requireNonNull(nonceSource, "nonceSource");
         var nonce = Objects.requireNonNull(nonceSource.get(), "nonce");
         var attempts = 0;
-        while (cleaned.contains(nonce) && attempts < 100) {
-            nonce = Objects.requireNonNull(nonceSource.get(), "nonce");
+        while (cleaned.contains(nonce)) {
             attempts++;
+            var candidate = Objects.requireNonNull(nonceSource.get(), "nonce");
+            if (candidate.equals(nonce)) {
+                candidate = candidate + "-" + HexFormat.of().formatHex(randomBytes(4)) + "-" + attempts;
+            }
+            nonce = candidate;
+            if (attempts > 10_000) {
+                nonce = nonce + "-x";
+            }
         }
-        if (cleaned.contains(nonce)) {
-            nonce = nonce + "-" + HexFormat.of().formatHex(randomBytes(4));
-        }
-        var wrapped = "<untrusted-content nonce=\"" + nonce + "\">\n" + cleaned + "\n</untrusted-content nonce=\""
-                + nonce + "\">";
+        var wrapped = "<untrusted-content " + NONCE + "=\"" + nonce + "\">\n" + cleaned + "\n</untrusted-content "
+                + NONCE + "=\"" + nonce + "\">";
         return new Delivery(wrapped, nonce, true);
     }
 

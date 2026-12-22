@@ -142,14 +142,25 @@ class EpicLandingStateStoreTest {
     @Test
     @DisplayName("the state record refuses a failed landing without a cause and a landed one with a cause")
     void stateRecordRefusesInconsistentOutcomes() {
+        var failedWithoutCause = assertThrows(IllegalArgumentException.class, this::invalidFailedLanding,
+                "a failed landing names its cause");
+        var landedWithCause = assertThrows(IllegalArgumentException.class, this::invalidLandedLanding,
+                "a landed state carries no cause");
+
         assertAll("the state record",
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION)
-                                .head(head()).outcome(Outcome.FAILED).cause(null).retried(false).updatedAt(now)
-                                .build(), "a failed landing names its cause"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION)
-                                .head(head()).outcome(Outcome.LANDED).cause("timed_out").retried(false).updatedAt(now)
-                                .build(), "a landed state carries no cause"));
+                () -> assertTrue(failedWithoutCause.getMessage().contains("cause"),
+                        "the failed refusal names the cause"),
+                () -> assertTrue(landedWithCause.getMessage().contains("cause"),
+                        "the landed refusal names the cause"));
+    }
+
+    private EpicLandingState invalidFailedLanding() {
+        return EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION).head(head())
+                .outcome(Outcome.FAILED).cause(null).retried(false).updatedAt(now).build();
+    }
+
+    private EpicLandingState invalidLandedLanding() {
+        return EpicLandingState.builder().formatVersion(EpicLandingState.FORMAT_VERSION).head(head())
+                .outcome(Outcome.LANDED).cause("timed_out").retried(false).updatedAt(now).build();
     }
 }

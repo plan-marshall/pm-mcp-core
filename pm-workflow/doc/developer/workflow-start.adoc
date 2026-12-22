@@ -19,4 +19,4 @@ declared in `pm-core` `core.spi` for the assembly to wire.
 
 * Specification: link:{spec}/store-schemas/01-format-and-session-log.adoc[Store Schemas § Writes Outside the Scope],
   link:{spec}/state-catalogue/09-bootstrap-and-lessons.adoc[State Catalogue § Starting from the Clients]
-* ADR: link:../../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
+* link:../../../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]

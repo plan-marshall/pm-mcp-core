@@ -166,6 +166,25 @@ class ShortLandingTest {
     class Refusals {
 
         @Test
+        @DisplayName("an open pull request reporting another head is refused instead of reused")
+        void pullRequestHeadMismatchRefused() {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            var branch = "pm-mcp/land-unit";
+            expect(git.prepare(org.easymock.EasyMock.anyObject(PrepareRequest.class)))
+                    .andReturn(gitResult(ShortLandingGitPort.Outcome.BRANCH_PUSHED, null, "abc123", branch));
+            expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "other", branch)));
+            replay(git, epic);
+
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic);
+            verify(git, epic);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the mismatched pull request is refused");
+            assertEquals(ShortLanding.PULL_REQUEST_HEAD_MISMATCH, refused.cause(),
+                    "the cause names the head mismatch");
+        }
+
+        @Test
         @DisplayName("an empty change set is refused nothing_to_land without a git call")
         void emptyChangeSet() {
             ShortLandingGitPort git = createMock(ShortLandingGitPort.class);

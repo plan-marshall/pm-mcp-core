@@ -123,8 +123,8 @@ public final class EpicWorktree {
      */
     public EnsureOutcome ensure() {
         var verdict = guardStrandedChanges();
-        if (verdict instanceof GuardVerdict.Stranded stranded) {
-            throw new IllegalStateException(STRANDED_REFUSAL + ": " + stranded.paths());
+        if (verdict instanceof GuardVerdict.Stranded(var strandedPaths)) {
+            throw new IllegalStateException(STRANDED_REFUSAL + ": " + strandedPaths);
         }
         var path = worktreePath();
         var listed = git.worktreeList(projectRoot);
