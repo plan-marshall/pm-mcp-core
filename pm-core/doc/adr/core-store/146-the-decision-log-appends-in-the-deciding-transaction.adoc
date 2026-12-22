@@ -80,4 +80,4 @@ state transition compose in the deciding transaction.
 
 * PLAN-CL-32 deliverables 1, 3 and 4.
 * link:../../../../doc/specification/store-schemas/18-decision-records.adoc[Store Schemas § Decision Log].
-* link:145-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/145].
+* link:150-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/150].

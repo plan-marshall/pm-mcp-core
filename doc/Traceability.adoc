@@ -2578,7 +2578,7 @@ Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/D
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionCopyTest.java[EntryDecisionCopyTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decision_log_and_its_decider_kinds[Scope Stores Developer Guide § The Decision Log and Its Decider Kinds],
-link:../pm-core/doc/adr/core-store/145-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/145],
+link:../pm-core/doc/adr/core-store/150-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/150],
 link:../pm-core/doc/adr/core-store/146-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/146],
 link:../pm-core/doc/adr/core-store/147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147],
 link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007]
@@ -6489,7 +6489,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_task_snapshot_
 Developer Guide § The Task Snapshot and the Change Attribution],
 link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes Developer Guide
 § The Verification of a Submit],
-link:../pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc[ADR core-store/145],
+link:../pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc[ADR core-store/150],
 link:../pm-workflow/doc/adr/workflow-envelope/008-the-accepting-transaction-writes-status-row-and-unplanned-changes-in-that-order.adoc[ADR workflow-envelope/008]
 
 Implementation (the lesson store's share: `LessonOperatorActs.acceptEdit` re-baselines a tampered lesson's sidecar
