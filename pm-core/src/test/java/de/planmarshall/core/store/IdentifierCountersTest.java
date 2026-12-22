@@ -12,10 +12,13 @@ package de.planmarshall.core.store;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,9 +27,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Map;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -199,6 +204,129 @@ class IdentifierCountersTest {
 
         assertTrue(refusal.getMessage().contains("decision_id"),
                 "the decrease refusal should name the counter kind");
+    }
+
+    /**
+     * The never-decreases rule where a counter value built without {@link IdentifierCounters#with} meets the value it
+     * replaces: the canonical constructor has no previous value, so the rule holds in
+     * {@link WorkflowStatus#withCounters}, {@link WorkflowStatusStore#update} and {@link WorkflowStatusStore#write}.
+     */
+    @Nested
+    @DisplayName("the never-decreases rule on the construction paths")
+    class ConstructionPaths {
+
+        private final IdentifierCounters.Kind kind = Generators.enumValues(IdentifierCounters.Kind.class).next();
+        private final long stored = Generators.integers(10, 1_000).next();
+        private final long lower = stored - Generators.integers(1, 10).next();
+
+        private IdentifierCounters constructed(long value) {
+            return new IdentifierCounters(Map.of(kind, value));
+        }
+
+        @Test
+        @DisplayName("withCounters refuses constructed counters below the current ones, naming the kind")
+        void withCountersRefusesADecrease() {
+            var status = statusWithCounters(constructed(stored));
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> status.withCounters(constructed(lower)), "withCounters should refuse a lower counter");
+            var omitted = assertThrows(IllegalArgumentException.class,
+                    () -> status.withCounters(IdentifierCounters.empty()),
+                    "withCounters should refuse a dropped counter");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(kind.wireName()),
+                            "the refusal should name the counter kind"),
+                    () -> assertTrue(omitted.getMessage().contains(kind.wireName()),
+                            "the dropped counter should be named"));
+        }
+
+        @Test
+        @DisplayName("matched control: withCounters accepts the same and a higher counter")
+        void withCountersAcceptsEqualAndHigher() {
+            var status = statusWithCounters(constructed(stored));
+
+            assertAll(
+                    () -> assertEquals(stored, status.withCounters(constructed(stored)).counters().counter(kind),
+                            "the same counter should be accepted"),
+                    () -> assertEquals(stored + 1,
+                            status.withCounters(constructed(stored + 1)).counters().counter(kind),
+                            "a higher counter should be accepted"));
+        }
+
+        @Test
+        @DisplayName("update refuses a status whose counters lie below the stored ones and stages nothing")
+        void updateRefusesADecrease() {
+            writeStatus(statusWithCounters(constructed(stored)));
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+
+                var refusal = assertThrows(IllegalArgumentException.class,
+                        () -> store.update(write, current -> current.toBuilder().counters(constructed(lower)).build()),
+                        "update should refuse a lower counter");
+
+                assertAll(
+                        () -> assertTrue(refusal.getMessage().contains(kind.wireName()),
+                                "the refusal should name the counter kind"),
+                        () -> assertFalse(write.isTarget(store.store()),
+                                "the refused update should stage nothing"));
+            }
+            assertEquals(stored, store.read().orElseThrow().counters().counter(kind),
+                    "the stored counter should be unchanged");
+        }
+
+        @Test
+        @DisplayName("update refuses counters below the ones an allocation staged in the same transaction")
+        void updateRefusesADecreaseBelowTheStagedCounter() {
+            writeStatus(statusWithCounters(constructed(stored)));
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+                var allocated = IdentifierCounters.allocate(kind, write);
+
+                assertThrows(IllegalArgumentException.class,
+                        () -> store.update(write, current -> current.toBuilder().counters(constructed(stored)).build()),
+                        "update should refuse the pre-allocation counter");
+                assertEquals(allocated, store.read(write).orElseThrow().counters().counter(kind),
+                        "the staged counter should be the allocated one");
+            }
+        }
+
+        @Test
+        @DisplayName("write refuses a status whose counters lie below the stored ones")
+        void writeRefusesADecrease() {
+            writeStatus(statusWithCounters(constructed(stored)));
+            var lowered = statusWithCounters(constructed(lower));
+
+            var refusal = assertThrows(IllegalArgumentException.class, () -> writeStatus(lowered),
+                    "write should refuse a lower counter");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(kind.wireName()),
+                            "the refusal should name the counter kind"),
+                    () -> assertEquals(stored, store.read().orElseThrow().counters().counter(kind),
+                            "the stored counter should be unchanged"));
+        }
+
+        @Test
+        @DisplayName("matched control: update and write accept the same and a higher counter, write a first status")
+        void storeAcceptsEqualAndHigher() {
+            assertDoesNotThrow(() -> writeStatus(statusWithCounters(constructed(lower))),
+                    "the first status has no stored counter");
+            writeStatus(statusWithCounters(constructed(stored)));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(transaction, scope, audit, CLOCK);
+                store.update(write, current -> current.toBuilder().counters(constructed(stored + 1)).build());
+                write.commit();
+            }
+
+            assertEquals(stored + 1, store.read().orElseThrow().counters().counter(kind),
+                    "the higher counter should be stored");
+        }
     }
 
     @Test

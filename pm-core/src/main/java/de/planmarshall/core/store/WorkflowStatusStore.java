@@ -74,8 +74,9 @@ public final class WorkflowStatusStore {
      *
      * @param transaction an open transaction of this store's scope, opened by the caller's lock transaction
      * @param status      the new status
-     * @throws IllegalArgumentException if the status belongs to another scope, or the store is a target of the
-     *                                  transaction already
+     * @throws IllegalArgumentException if the transaction or the status belongs to another scope, the store is a
+     *                                  target of the transaction already, or an identifier counter of the status lies
+     *                                  below the one the readable stored document holds (PM-WF-19)
      * @throws IllegalStateException    if the transaction was committed
      */
     public void write(ScopeTransaction transaction, WorkflowStatus status) {
@@ -83,6 +84,7 @@ public final class WorkflowStatusStore {
         Objects.requireNonNull(status, "status");
         requireOwnScope(transaction);
         requireOwnScope(status);
+        storedCounters().ifPresent(status.counters()::requireNotBelow);
         transaction.replace(storePath, WorkflowStatusCodec.write(status));
     }
 
@@ -114,8 +116,9 @@ public final class WorkflowStatusStore {
      * @param transaction an open transaction of this scope
      * @param change      the change to apply to the current status
      * @return the status as written
-     * @throws IllegalArgumentException if the transaction belongs to another scope or the updated status is of another
-     *                                  scope
+     * @throws IllegalArgumentException if the transaction belongs to another scope, the updated status is of another
+     *                                  scope, or one of its identifier counters lies below the one of the status the
+     *                                  change was applied to (PM-WF-19)
      * @throws IllegalStateException    if the scope has no status document or the transaction was committed
      */
     public WorkflowStatus update(ScopeTransaction transaction, UnaryOperator<WorkflowStatus> change) {
@@ -124,6 +127,7 @@ public final class WorkflowStatusStore {
                 "The scope %s has no status document to update".formatted(scope.pathBase())));
         var updated = Objects.requireNonNull(change.apply(current), "updated status");
         requireOwnScope(updated);
+        updated.counters().requireNotBelow(current.counters());
         var document = WorkflowStatusCodec.write(updated);
         if (transaction.isTarget(store())) {
             transaction.replaceTargetContent(storePath, document);
@@ -131,6 +135,18 @@ public final class WorkflowStatusStore {
             transaction.replace(storePath, document);
         }
         return updated;
+    }
+
+    /**
+     * The counters of the stored document, the previous value a whole-document write is held against. A document that
+     * cannot be read holds no counter to compare with, so a write that replaces it is not held against it.
+     */
+    private Optional<IdentifierCounters> storedCounters() {
+        try {
+            return read().map(WorkflowStatus::counters);
+        } catch (StoreRefusal unreadable) {
+            return Optional.empty();
+        }
     }
 
     private void requireOwnScope(ScopeTransaction transaction) {

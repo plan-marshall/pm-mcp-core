@@ -288,6 +288,19 @@ List<FollowUpRecord> followUps) {
         requireReplanning(scopeType, replanPending, replans, followUps);
     }
 
+    /**
+     * Replaces the identifier counters. Written by hand in place of the generated method, because a counter is never
+     * decremented or reset (PM-WF-19) and only here the previous counters are at hand.
+     *
+     * @param counters the new counters
+     * @return the status with the counters
+     * @throws IllegalArgumentException if a kind would count less than in this status, naming the kind
+     */
+    public WorkflowStatus withCounters(IdentifierCounters counters) {
+        Objects.requireNonNull(counters, "counters");
+        return toBuilder().counters(counters.requireNotBelow(this.counters)).build();
+    }
+
     /** @return the trigger the re-planning unit has not yet judged; empty when none is pending */
     public Optional<ReplanTrigger> pendingReplan() {
         return Optional.ofNullable(replanPending);
