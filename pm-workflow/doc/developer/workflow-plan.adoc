@@ -900,12 +900,14 @@ link:../adr/workflow-plan/033-an-override-of-an-adopt-plans-landing-axis-is-refu
 class `SETUP` (in the plan's own question log) is a `setup`; and a `waiver_request` without an outcome is a
 `waiver_request`. A question is open while its last readable record does not close it. The records arrive through the
 `PlanNeedsOperator.Records` seam; `storeRecords(planScope, workspaceScope)` reads them from the two question logs and the
-plan's status. A plan whose stored status yields the activity `PAUSED` contributes no item: pausing is the operator's
-own choice and shows by the plan's activity. A running plan reports its own setups as one `setup` entry under the
-address of its own first setup and the workspace setups as a separate `setup` entry under the workspace address, with
-the count of each; `NeedsOperator.mergeContributions` keeps its same-address dedupe (`Math::max` per address), so the
-project summary counts a shared workspace setup once however many plans a project has
-(link:../adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-adds-no-item.adoc[ADR 041]).
+plan's status. A paused plan contributes exactly as a running plan does: a pause adds no item of its own and shows by
+the plan's activity (Runtime Lifecycle § Pausing and Starting a Plan). The plan's status is read once per
+`contributions()` call, for its waiver requests; an absent status contributes no waiver requests and an unreadable
+status throws, so the composer marks the plan's kinds unavailable. The plan reports its own setups as one `setup` entry
+under the address of its own first setup and the workspace setups as a separate `setup` entry under the workspace
+address, with the count of each; `NeedsOperator.mergeContributions` keeps its same-address dedupe (`Math::max` per
+address), so the project summary counts a shared workspace setup once however many plans a project has
+(link:../adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-keeps-contributing.adoc[ADR 041]).
 `NeedsOperator` in `core.service` composes the sources in the closed 14-kind order, applies the scope filter, marks a
 failed source as unavailable in `Summary.unavailableKinds()` from the source's `ownedKinds()` and announces a change
 once (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038] is the
