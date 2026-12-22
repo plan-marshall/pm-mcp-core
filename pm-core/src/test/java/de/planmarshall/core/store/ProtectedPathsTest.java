@@ -245,4 +245,64 @@ class ProtectedPathsTest {
                 () -> assertEquals(List.of(".husky/pre-commit"), protectedPath, "the hook definition is protected"),
                 () -> assertTrue(control.isEmpty(), "a changed README.md or CLAUDE.md is not protected"));
     }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".claude", ".opencode", ".agents", ".codex", ".github/workflows", ".github/actions",
+            ".gitlab/ci", ".husky", ".githooks", ".devcontainer", ".marshall", ".MARSHALL", ".GitHub/Workflows",
+            ".husky/"})
+    @DisplayName("a path that is a protected directory itself is protected (the family roots are the contract)")
+    void protectedDirectoryItselfIsProtected(String root) {
+        assertEquals(List.of(root), ProtectedPaths.of(List.of(root)), "the directory's own path is protected");
+    }
+
+    @Test
+    @DisplayName("a protected directory's own entry in a decomposed form is protected")
+    void decomposedProtectedDirectoryItselfIsProtected() {
+        var hooksDirectory = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFC);
+        var decomposedEntry = "hooks-" + Normalizer.normalize("é", Normalizer.Form.NFD);
+        var inputs = new ProtectedPaths.MatchInputs(hooksDirectory, List.of(), Map.of());
+
+        assertAll("The directory's own entry",
+                () -> assertTrue(ProtectedPaths.isProtected(decomposedEntry, inputs),
+                        "the decomposed hooks directory entry is protected"),
+                () -> assertTrue(ProtectedPaths.isProtected(hooksDirectory, inputs),
+                        "the effective hooks directory itself is protected"),
+                () -> assertFalse(ProtectedPaths.isProtected(hooksDirectory),
+                        "the entry is free when no hooks directory is set"));
+    }
+
+    @Test
+    @DisplayName("one level above a protected directory is not protected (.github and .gitlab are the controls)")
+    void parentOfProtectedDirectoryIsNotProtected() {
+        var controls = List.of(".github", ".gitlab", ".vscode", ".github/workflowsx", ".huskyx");
+
+        assertTrue(ProtectedPaths.of(controls).isEmpty(), "a parent or a sibling name is not a protected path");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"./.github/workflows/ci.yml", ".github//workflows/ci.yml",
+            "docs/../.github/workflows/x.yml", ".github\\workflows\\ci.yml", "./lefthook.yml",
+            "a/b/../../.envrc", ".github/./workflows/ci.yml"})
+    @DisplayName("a path is normalised lexically before the match and keeps its original string")
+    void pathIsNormalisedLexicallyBeforeTheMatch(String path) {
+        assertEquals(List.of(path), ProtectedPaths.of(List.of(path)),
+                "the unnormalised spelling is matched as given");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"../outside.txt", "docs/../../x", "..", "a/../../.github/workflows/ci.yml"})
+    @DisplayName("a path that climbs above the repository root is protected, failing closed")
+    void pathClimbingAboveTheRootIsProtected(String path) {
+        assertEquals(List.of(path), ProtectedPaths.of(List.of(path)), "a climbing path is held as protected");
+    }
+
+    @Test
+    @DisplayName("an ordinary nested path with dot segments is not protected")
+    void ordinaryNestedPathIsNotProtected() {
+        var segment = Generators.letterStrings(3, 8).next();
+        var controls = List.of("src/" + segment + "/Main.java", "./src/" + segment + ".txt",
+                "docs/sub/../" + segment + ".md", "docs//" + segment + ".md");
+
+        assertTrue(ProtectedPaths.of(controls).isEmpty(), "a normalised ordinary path stays unprotected");
+    }
 }

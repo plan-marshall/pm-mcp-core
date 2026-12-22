@@ -33,7 +33,13 @@ import org.jspecify.annotations.Nullable;
  * files, and the editor and shell auto-run files.
  * <p>
  * A family is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so
- * a decomposed name and a differently cased directory are the same protected path. A declaration lifts no protection:
+ * a decomposed name and a differently cased directory are the same protected path. A path is resolved lexically before
+ * the match: a backslash separates like a slash, an empty and a {@code .} segment are dropped and a {@code ..} segment
+ * removes the segment before it, so {@code ./.github/workflows/ci.yml} and {@code docs/../.github/workflows/x.yml} are
+ * the protected paths they name; a path that climbs above the repository root is reported as protected, because the
+ * matcher cannot tell what it names. A protected directory protects its own path as well as every path below it. The
+ * result always carries the path as it was given, which is the string an acceptance names. A declaration lifts no
+ * protection:
  * the matcher takes no declared files, so a path the plan's {@code declared_files} names is protected all the same.
  * {@code CLAUDE.md} and {@code AGENTS.md} are not protected paths.
  * <p>
@@ -175,8 +181,8 @@ public final class ProtectedPaths {
         var protectedPaths = new ArrayList<String>();
         for (var path : repositoryRelativePaths) {
             Objects.requireNonNull(path, "path");
-            var normalized = Normalizer.normalize(path, Normalizer.Form.NFC);
-            if (matches(path, normalized.toLowerCase(Locale.ROOT), inputs)) {
+            var lexical = lexicalPath(normalizeLower(path));
+            if (lexical.isEmpty() || matches(path, lexical.get(), inputs)) {
                 protectedPaths.add(path);
             }
         }
@@ -208,24 +214,48 @@ public final class ProtectedPaths {
         if (!matchesStatic(lowerPath)) {
             return false;
         }
-        if (lowerPath.startsWith(MARSHALL + SEPARATOR)) {
+        if (atOrUnder(lowerPath, MARSHALL)) {
             return !admittedSanityTeamFile(originalPath, lowerPath, inputs);
         }
         return true;
     }
 
     private static boolean matchesStatic(String lowerPath) {
-        return lowerPath.startsWith(MARSHALL + SEPARATOR) || PROTECTED_FILES.contains(lowerPath)
+        return atOrUnder(lowerPath, MARSHALL) || PROTECTED_FILES.contains(lowerPath)
                 || isRootWorkspaceFile(lowerPath) || underAnyDirectory(lowerPath, PROTECTED_DIRECTORIES);
     }
 
     private static boolean underAnyDirectory(String lowerPath, List<String> directories) {
         for (var directory : directories) {
-            if (lowerPath.startsWith(directory + SEPARATOR)) {
+            if (atOrUnder(lowerPath, directory)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * A protected directory protects its own path as well as every path below it: a file or a symbolic link that
+     * takes the directory's name stands where the harness, the forge or git looks for the directory.
+     */
+    private static boolean atOrUnder(String lowerPath, String directory) {
+        return lowerPath.equals(directory) || lowerPath.startsWith(directory + SEPARATOR);
+    }
+
+    /**
+     * Resolves a path lexically: a backslash separates like a slash, an empty and a {@code .} segment are dropped and
+     * a {@code ..} segment removes the segment before it.
+     *
+     * @return the resolved path, the empty string for the repository root; empty when the path climbs above the root
+     */
+    private static Optional<String> lexicalPath(String lowerPath) {
+        var segments = new ArrayList<String>();
+        for (var segment : lowerPath.replace('\\', '/').split(SEPARATOR, -1)) {
+            if (!applyDirectorySegment(segments, segment)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(String.join(SEPARATOR, segments));
     }
 
     private static boolean isRootWorkspaceFile(String lowerPath) {
@@ -239,7 +269,7 @@ public final class ProtectedPaths {
             return false;
         }
         var resolved = directory.get();
-        return ".".equals(resolved) || lowerPath.startsWith(resolved + SEPARATOR);
+        return ".".equals(resolved) || atOrUnder(lowerPath, resolved);
     }
 
     private static Optional<String> resolveHooksDirectory(@Nullable String hooksDirectory) {

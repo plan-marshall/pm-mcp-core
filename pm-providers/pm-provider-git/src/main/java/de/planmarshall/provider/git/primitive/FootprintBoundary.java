@@ -48,7 +48,10 @@ import de.planmarshall.provider.git.primitive.StagingSets.StagingSet;
  * is the part the dropped check no longer sees.
  * <p>
  * A violation names the offending files, bounded to {@value #OFFENDING_FILES_LIMIT} names with the total count; for a
- * protected-path breach the diff digest of each named path travels beside them, bounded the same way.
+ * protected-path breach the diff digest of each named path travels beside them, bounded the same way. Where more
+ * offenders exist than the bound names, the protected paths are named before the boundary offenders, so a breach of kind
+ * {@code protected_path} always carries at least one protected path and its diff; {@code offendingCount} minus the
+ * named files is the number left out.
  *
  * @since 0.1
  */
@@ -127,7 +130,7 @@ public final class FootprintBoundary {
         var kind = protectedBreaches.isEmpty() ? Kind.BOUNDARY : Kind.PROTECTED_PATH;
         var allOffending = new TreeSet<>(offending);
         allOffending.addAll(protectedBreaches.keySet());
-        var bounded = allOffending.stream().limit(OFFENDING_FILES_LIMIT).toList();
+        var bounded = bounded(protectedBreaches.keySet(), allOffending);
         var pathDiffs = new LinkedHashMap<String, String>();
         for (var path : bounded) {
             if (protectedBreaches.containsKey(path)) {
@@ -135,6 +138,23 @@ public final class FootprintBoundary {
             }
         }
         return new Violated(bounded, allOffending.size(), kind, pathDiffs);
+    }
+
+    /**
+     * Names at most {@value #OFFENDING_FILES_LIMIT} offenders, the protected paths first: a breach of kind
+     * {@code protected_path} never loses its protected paths to boundary offenders that sort before them. The named
+     * files stay sorted.
+     */
+    private static List<String> bounded(Collection<String> protectedOffenders, Collection<String> allOffending) {
+        var named = new TreeSet<String>();
+        protectedOffenders.stream().sorted().limit(OFFENDING_FILES_LIMIT).forEach(named::add);
+        for (var offender : allOffending) {
+            if (named.size() >= OFFENDING_FILES_LIMIT) {
+                break;
+            }
+            named.add(offender);
+        }
+        return List.copyOf(named);
     }
 
     private static Map<String, String> protectedBreaches(ScopeType scopeType, StagingSet stagingSet,
@@ -147,16 +167,8 @@ public final class FootprintBoundary {
                 protectedPaths.admittedServerFiles(), protectedPaths.changedPathContentDigests());
         var changedPaths = new TreeSet<>(protectedPaths.changedPathDiffs().keySet());
         changedPaths.addAll(stagingSet.staged());
-        var matched = ProtectedPaths.of(List.copyOf(changedPaths), inputs);
-        for (var path : matched) {
-            var diffDigest = protectedPaths.changedPathDiffs().get(path);
-            var accepted = diffDigest != null && protectedPaths.acceptedProtectedDiffs().stream()
-                    .anyMatch(acceptance -> acceptance.path().equals(path)
-                            && acceptance.diffDigest().equals(diffDigest));
-            if (!accepted) {
-                breaches.put(path, diffDigest == null ? "" : diffDigest);
-            }
-        }
+        breaches.putAll(ProtectedDiffAcceptance.unacceptedDiffs(changedPaths, protectedPaths.changedPathDiffs(),
+                protectedPaths.acceptedProtectedDiffs(), inputs));
         return breaches;
     }
 
