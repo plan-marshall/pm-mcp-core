@@ -63,7 +63,7 @@ are the scope members whose writers other plans own: the
 position (`scope_type`, `scope_id`, `title`, `phase`, `state`, `call_stack` with its `CallFrame` records and `BoundArg`
 values), the scope's creation and phase instants (`created_at`, `phase_entered_at`), the epic's end
 (`terminal_reason`), the workspace's setup aspect (`setup_aspect`, see
-<<_the_scope_s_title_its_instants_and_the_epic_s_terminal_reason>>), the loop-back accounting
+<<_the_scopes_title_its_instants_and_the_epics_terminal_reason>>), the loop-back accounting
 (`loop_back_iteration`, `outline_loop_backs`, `outline_review_revisions`, `policy_counters`), the retry counts
 (`retry_counters`), the watch-restart counter (`watch_restarts`), the two caps of the commit sub-process
 (`commit_attempt_caps`, see <<_commit_attempt_caps>>), the

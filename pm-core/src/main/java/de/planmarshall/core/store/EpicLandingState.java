@@ -73,6 +73,12 @@ public record EpicLandingState(int formatVersion, String head, Outcome outcome, 
             throw new IllegalArgumentException("'head' is not a commit head: " + head);
         }
         Objects.requireNonNull(outcome, "outcome");
+        if (outcome == Outcome.FAILED && cause == null) {
+            throw new IllegalArgumentException("A failed landing names its cause");
+        }
+        if (outcome == Outcome.LANDED && cause != null) {
+            throw new IllegalArgumentException("A landed state carries no failure cause");
+        }
         if (cause != null) {
             var length = cause.codePointCount(0, cause.length());
             if (length < 1 || length > CAUSE_MAX_LENGTH) {

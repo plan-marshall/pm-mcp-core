@@ -217,6 +217,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     @Override
+    @SuppressWarnings("java:S1181") // last-resort handlers recorded in ADR 035 class (c); gate-input and gate-fact seam faults yield a Failed outcome
     public Outcome run(Settled settled) {
         var job = Objects.requireNonNull(settled, "settled").job();
         Optional<GateInput> maybeInput;
@@ -243,6 +244,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return stampByFate(job, input);
     }
 
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); a fault is reported and the failed row is recorded only when the recovery append succeeds
     private Outcome stampByFate(JobRecord job, GateInput input) {
         try {
             return switch (job.fate()) {
@@ -267,6 +269,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return recordRowAfterFailure(job, input, message, failure);
     }
 
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the recovery append fault is reported with its cause, never thrown
     private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message, RuntimeException failure) {
         if (job.fate() == Fate.SUCCEEDED) {
             return new Outcome.Failed(message, failure);
@@ -427,6 +430,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
     }
 
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the baseline-red write keeps the durable proof or reports failure
     private Outcome stampRed(JobRecord job, GateInput input) {
         var problem = populationProblem(input, false);
         if (problem != null) {
@@ -532,6 +536,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
     }
 
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); a refused ledger row already fails, the failed row is reported
     private Outcome refusalOutcome(GateInput input, LockTransaction transaction, LedgerSnapshot snapshot, Fate fate) {
         var reason = snapshot.refusalReport();
         if (fate == Fate.SUCCEEDED) {
