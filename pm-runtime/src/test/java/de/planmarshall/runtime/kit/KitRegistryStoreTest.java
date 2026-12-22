@@ -66,6 +66,9 @@ class KitRegistryStoreTest {
 
     private final ShippedItem shipped = shipped(id("a"), JOB);
     private final KitItemUsers users = createMock(KitItemUsers.class);
+    /** One per process, as in the runtime. */
+    private final FileLockManager locks = new FileLockManager(_ -> {
+    });
     private KitRegistryStore store;
 
     @BeforeEach
@@ -76,8 +79,7 @@ class KitRegistryStoreTest {
     }
 
     private KitRegistryStore store() {
-        return new KitRegistryStore(KitRegistryStore.file(base), new FileLockManager(_ -> {
-        }), () -> List.of(shipped), users);
+        return new KitRegistryStore(KitRegistryStore.file(base), locks, () -> List.of(shipped), users);
     }
 
     private byte[] document() throws Exception {
@@ -109,8 +111,6 @@ class KitRegistryStoreTest {
         void fileAndLock() {
             var file = KitRegistryStore.file(base);
             var foreign = new AtomicStoreFile(file.store(), LockKey.icons(base));
-            var locks = new FileLockManager(_ -> {
-            });
 
             assertAll(
                     () -> assertEquals(base.resolve("kit/registry.json"), file.store(), "the store has its path"),
