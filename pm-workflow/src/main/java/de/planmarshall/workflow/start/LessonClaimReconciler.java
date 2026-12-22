@@ -66,10 +66,7 @@ public final class LessonClaimReconciler implements CrossScopeReconciler {
         var store = new LessonStore(lessons);
         var applied = new ArrayList<Reconciliation>();
         for (var plan : CreateScopeFacts.livePlans(base, projectId, lockManager)) {
-            if (plan.terminal()) {
-                continue;
-            }
-            var claimed = lessonOf(lockManager, plan.planId());
+            var claimed = plan.terminal() ? Optional.<LessonId>empty() : lessonOf(lockManager, plan.planId());
             if (claimed.isEmpty()) {
                 continue;
             }

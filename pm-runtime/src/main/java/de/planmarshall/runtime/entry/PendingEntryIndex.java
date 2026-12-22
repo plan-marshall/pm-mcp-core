@@ -39,6 +39,9 @@ import de.planmarshall.runtime.web.ScopeEvent;
  */
 public final class PendingEntryIndex {
 
+    private static final String ENTRY_ID = "entryId";
+    private static final String PROJECT_ID = "projectId";
+
     private final Path base;
     private final EnrolledProjects projects;
 
@@ -62,7 +65,7 @@ public final class PendingEntryIndex {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Listed {
-            Objects.requireNonNull(entryId, "entryId");
+            Objects.requireNonNull(entryId, ENTRY_ID);
             Objects.requireNonNull(read, "read");
         }
     }
@@ -87,8 +90,8 @@ public final class PendingEntryIndex {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Found {
-            Objects.requireNonNull(projectId, "projectId");
-            Objects.requireNonNull(entryId, "entryId");
+            Objects.requireNonNull(projectId, PROJECT_ID);
+            Objects.requireNonNull(entryId, ENTRY_ID);
             Objects.requireNonNull(read, "read");
         }
 
@@ -128,7 +131,7 @@ public final class PendingEntryIndex {
      * @throws IllegalArgumentException if the project id is no identifier
      */
     public List<Listed> entries(String projectId) {
-        Objects.requireNonNull(projectId, "projectId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
         var reader = new PendingEntryDirectoryReader(base, projectId);
         var listed = new ArrayList<Listed>();
         for (var entryId : new PendingEntryStore(JournalScope.workspace(base, projectId)).entryIds()) {
@@ -150,8 +153,8 @@ public final class PendingEntryIndex {
      * @throws IllegalArgumentException if the project id is no identifier
      */
     public EntryRead resolve(String projectId, EntryId entryId) {
-        Objects.requireNonNull(projectId, "projectId");
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(projectId, PROJECT_ID);
+        Objects.requireNonNull(entryId, ENTRY_ID);
         return new PendingEntryDirectoryReader(base, projectId).read(new ReadRequest(entryId));
     }
 
@@ -162,7 +165,7 @@ public final class PendingEntryIndex {
      * @return the project that holds the entry with what its reader answers, absent, or ambiguous
      */
     public Located locate(EntryId entryId) {
-        Objects.requireNonNull(entryId, "entryId");
+        Objects.requireNonNull(entryId, ENTRY_ID);
         var holders = new ArrayList<Found>();
         for (var projectId : projects.projectIds().stream().sorted().toList()) {
             var read = resolve(projectId, entryId);

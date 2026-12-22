@@ -49,7 +49,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
 public final class EpicSources {
 
     /** The name of the source directory inside the epic's ledger directory. */
-    public static final String DIRECTORY = "sources";
+    public static final String DIRECTORY_NAME = "sources";
 
     private static final String STAGED = ".sources-staged.tmp";
 
@@ -64,7 +64,7 @@ public final class EpicSources {
 
     /** @return the source directory of the ledger, absolute and normalized; it need not exist */
     public Path directory() {
-        return ledgerDirectory.resolve(DIRECTORY);
+        return ledgerDirectory.resolve(DIRECTORY_NAME);
     }
 
     /**

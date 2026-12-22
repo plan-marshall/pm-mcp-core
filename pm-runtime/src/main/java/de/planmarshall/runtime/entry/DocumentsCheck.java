@@ -299,19 +299,7 @@ public class DocumentsCheck {
                     refusals.add(new Refusal(directory.toString(), TOO_LARGE));
                     return;
                 }
-                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                    continue;
-                }
-                if (!Files.isSymbolicLink(entry)) {
-                    candidates.add(new Candidate(entry, entry, entry.toString()));
-                    continue;
-                }
-                var target = entry.toRealPath();
-                if (!target.startsWith(directory)) {
-                    refusals.add(new Refusal(entry.toString(), OUTSIDE_ALLOWED));
-                } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
-                    candidates.add(new Candidate(target, entry, entry.toString()));
-                }
+                gatherEntry(entry, directory, candidates, refusals);
             }
         } catch (IOException | UncheckedIOException _) {
             refusals.add(new Refusal(directory.toString(), NOT_READABLE));
@@ -319,6 +307,21 @@ public class DocumentsCheck {
         }
         if (candidates.size() == before && refusals.isEmpty()) {
             refusals.add(new Refusal(directory.toString(), NOT_FOUND));
+        }
+    }
+
+    /** Gathers one entry of the chosen directory's tree: a file, or a link that stays inside the directory. */
+    private static void gatherEntry(Path entry, Path directory, List<Candidate> candidates, List<Refusal> refusals)
+            throws IOException {
+        if (Files.isSymbolicLink(entry)) {
+            var target = entry.toRealPath();
+            if (!target.startsWith(directory)) {
+                refusals.add(new Refusal(entry.toString(), OUTSIDE_ALLOWED));
+            } else if (!Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+                candidates.add(new Candidate(target, entry, entry.toString()));
+            }
+        } else if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+            candidates.add(new Candidate(entry, entry, entry.toString()));
         }
     }
 

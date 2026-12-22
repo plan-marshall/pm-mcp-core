@@ -71,7 +71,7 @@ public final class EpicRowStartedReconciler implements CrossScopeReconciler {
             try (var transaction = lockManager.openTransaction()) {
                 transaction.acquire(epicLock);
                 if (CreateScopeFacts.startRow(store, plan.planId(), plan.createdAt(),
-                        () -> CreateScopeFacts.record(auditSink, clock, reconciliation))) {
+                        () -> CreateScopeFacts.appendRecord(auditSink, clock, reconciliation))) {
                     applied.add(reconciliation);
                 }
             }

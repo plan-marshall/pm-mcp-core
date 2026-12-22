@@ -229,7 +229,7 @@ class CreateScopeFacts {
      * @param clock          the clock the record id is drawn from
      * @param reconciliation the reconciliation about to be applied
      */
-    static void record(AuditSink auditSink, Clock clock, Reconciliation reconciliation) {
+    static void appendRecord(AuditSink auditSink, Clock clock, Reconciliation reconciliation) {
         Objects.requireNonNull(auditSink, "auditSink").append(AuditEvent.crossScopeReconciled(reconciliation.name(),
                 reconciliation.store(), TransactionId.generate(clock).value()));
     }

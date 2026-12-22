@@ -43,7 +43,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -675,7 +674,7 @@ class PendingEntryCreationEpicTest {
 
     private static List<Path> listed(Path directory) throws IOException {
         try (var files = Files.list(directory)) {
-            return files.sorted().collect(Collectors.toList());
+            return files.sorted().toList();
         }
     }
 }

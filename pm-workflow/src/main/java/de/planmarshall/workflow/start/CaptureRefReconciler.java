@@ -72,7 +72,7 @@ public final class CaptureRefReconciler implements CrossScopeReconciler {
                 var snapshotSha = CreateScopeFacts.running(scope) ? CreateScopeFacts.snapshotSha(scope)
                         : Optional.<String>empty();
                 if (snapshotSha.isPresent() && !captureRefs.exists(plan.planId())) {
-                    CreateScopeFacts.record(auditSink, clock, reconciliation);
+                    CreateScopeFacts.appendRecord(auditSink, clock, reconciliation);
                     captureRefs.write(plan.planId(), snapshotSha.get());
                     applied.add(reconciliation);
                 }

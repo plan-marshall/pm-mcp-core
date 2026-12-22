@@ -62,6 +62,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.PlanOverridesStore;
+import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -245,7 +246,7 @@ class CreateScopeSequenceTest {
             // local_changes is the source kind's wire value.
             assertEquals(InitialReferences.builder().planId(start.planId).source("local_changes")
                     .capturedChanges(new ReferencesCreatePort.CapturedChanges(start.snapshotSha,
-                            start.captured.paths().stream().map(path -> path.path()).toList()))
+                            start.captured.paths().stream().map(ReferencesRecord.CapturedPath::path).toList()))
                     .build(), asked.getValue(), "The initial references should name the capture");
         }
     }

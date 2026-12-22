@@ -183,10 +183,6 @@ public final class DocumentsIntake {
         }
     }
 
-    /** One document as it was read for the store. */
-    private record Read(DocumentsCheck.Document document, byte @Nullable [] content) {
-    }
-
     /**
      * Stages the checked documents as one source of the entry, and for a move the deletion of their originals after
      * the commit.
@@ -216,21 +212,21 @@ public final class DocumentsIntake {
         }
         var manifest = entries.readSources(entryId).orElseThrow(
                 () -> new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId)));
-        var read = new ArrayList<Read>();
+        // The content of each document as it was read, in the order of the documents
+        var read = new ArrayList<byte @Nullable []>();
         var refusals = new ArrayList<Refusal>();
         for (var document : admitted.documents()) {
-            var content = read(document, refusals);
-            read.add(new Read(document, content));
+            read.add(read(document, refusals));
         }
         if (!refusals.isEmpty()) {
             return new Failed(refusals.getFirst().cause(), refusals);
         }
         var directory = DIRECTORY + nextIndex(manifest) + "/";
         var files = new ArrayList<SourceFile>();
-        for (var one : read) {
-            var content = Objects.requireNonNull(one.content(), "content");
-            var digest = StoreDigest.of(content);
-            files.add(new SourceFile(directory + one.document().storedPath(), digest.size(), digest.sha256()));
+        for (var index = 0; index < read.size(); index++) {
+            var digest = StoreDigest.of(Objects.requireNonNull(read.get(index), "content"));
+            files.add(new SourceFile(directory + admitted.documents().get(index).storedPath(), digest.size(),
+                    digest.sha256()));
         }
         SourceManifest updated;
         Source source;
@@ -259,12 +255,12 @@ public final class DocumentsIntake {
             var path = files.get(index).path();
             entries.createSourceParent(entryId, path);
             transaction.create(PendingEntryStore.entryPath(entryId, PendingEntryStore.SOURCES + "/" + path),
-                    Objects.requireNonNull(read.get(index).content(), "content"));
+                    Objects.requireNonNull(read.get(index), "content"));
         }
         if (!originals.untracked().isEmpty()) {
             var stored = new LinkedHashMap<Path, String>();
             for (var index = 0; index < read.size(); index++) {
-                stored.putIfAbsent(read.get(index).document().file(), files.get(index).sha256());
+                stored.putIfAbsent(admitted.documents().get(index).file(), files.get(index).sha256());
             }
             var untracked = originals.untracked();
             transaction.afterCommit(() -> untracked.forEach(
