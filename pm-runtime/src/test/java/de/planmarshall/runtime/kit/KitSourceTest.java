@@ -103,6 +103,7 @@ class KitSourceTest {
                 Arguments.of(KitSourceKind.GIT, "user@github.com/owner/repo"),
                 Arguments.of(KitSourceKind.ARCHIVE, "http://host.example/a.zip"),
                 Arguments.of(KitSourceKind.ARCHIVE, "https://user:secret@host.example/a.zip"),
+                Arguments.of(KitSourceKind.ARCHIVE, "HTTPS://host.example/a.zip"),
                 Arguments.of(KitSourceKind.RELEASE_ASSET, "https://"),
                 Arguments.of(KitSourceKind.DIRECTORY, "relative/path"),
                 Arguments.of(KitSourceKind.DIRECTORY, "/srv/../etc"),

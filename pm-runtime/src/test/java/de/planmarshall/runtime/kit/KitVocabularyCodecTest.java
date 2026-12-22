@@ -80,6 +80,9 @@ class KitVocabularyCodecTest {
         return Stream.of(
                 Arguments.of("an undeclared technology member", "\"ecosystem\": ", "\"extra\": 1, \"ecosystem\": "),
                 Arguments.of("an undeclared predicate", "\"dependency_contains\": ", "\"language\": "),
+                Arguments.of("a blank predicate", "\"dependency_contains\": \"",
+                        "\"file_exists\": \" \", \"dependency_contains\": \""),
+                Arguments.of("a concern named twice", "\"concerns\": [\"data\"]", "\"concerns\": [\"data\", \"data\"]"),
                 Arguments.of("a missing parent", "\"parent\": \"java\", ", ""),
                 Arguments.of("a missing detection rule", "\"detection_rule\": ", "\"rule\": "),
                 Arguments.of("an ecosystem outside its grammar", "\"ecosystem\": \"java\"",

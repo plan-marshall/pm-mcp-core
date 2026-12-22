@@ -35,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.StoreRefusal;
 
@@ -129,6 +130,9 @@ class KitRegistryCodecTest {
                 Arguments.of("an unknown status", "\"state\":\"active\"", "\"state\":\"paused\"", "paused"),
                 Arguments.of("an unknown level 1 verdict", "\"level_1\":\"passed\"", "\"level_1\":\"maybe\"",
                         "maybe"),
+                Arguments.of("an unknown screener verdict", "\"screener\":\"clean\"", "\"screener\":\"odd\"", "odd"),
+                Arguments.of("a label named twice", "\"technologies\":[\"quarkus\"",
+                        "\"technologies\":[\"quarkus\",\"quarkus\"", "twice"),
                 Arguments.of("an unknown use", "\"use\":null", "\"use\":\"rule\"", "rule"),
                 Arguments.of("an untrusted mark without its verdict", "\"untrusted\":false", "\"untrusted\":true",
                         "untrusted"),
@@ -209,7 +213,43 @@ class KitRegistryCodecTest {
                         "a schema member named twice is refused"),
                 () -> assertThrows(StoreRefusal.class,
                         () -> read(valid.replace("\"tools\":[{", "\"tools\":[{\"extra\":1,")),
-                        "an undeclared tool member is refused"));
+                        "an undeclared tool member is refused"),
+                () -> assertThrows(StoreRefusal.class,
+                        () -> read(valid.replace("\"server\":{", "\"server\":{\"extra\":1,")),
+                        "an undeclared server member is refused"));
+    }
+
+    @ParameterizedTest(name = "{0} seconds")
+    @ValueSource(longs = {0L, Integer.MAX_VALUE + 1L})
+    @DisplayName("a call timeout out of its range is refused on read")
+    void timeoutOnRead(long seconds) {
+        var valid = text(document(server(id("s"), KitSourceKind.REMOTE)));
+        var broken = valid.replace("\"connect_timeout_seconds\":5", "\"connect_timeout_seconds\":" + seconds);
+        assertNotEquals(valid, broken, "the case must change the valid document");
+
+        assertThrows(StoreRefusal.class, () -> read(broken), "the timeout should be refused");
+    }
+
+    @Test
+    @DisplayName("an id has one entry, and a shipped entry names ids of the grammar and never itself")
+    void oneEntryPerId() {
+        var item = skill(id("a"));
+        var twice = List.of(item, item);
+        var off = List.of(ShippedOverride.switchedOff(item.id()));
+        var itemList = List.of(item);
+
+        assertAll(
+                () -> assertThrows(KitRefusal.class, () -> KitRegistryCodec.Document.of(twice, List.of(), 1L),
+                        "an id used twice should be refused"),
+                () -> assertThrows(KitRefusal.class, () -> KitRegistryCodec.Document.of(itemList, off, 1L),
+                        "an id has no entry of both forms"),
+                () -> assertThrows(KitRefusal.class, () -> ShippedOverride.switchedOff("Not-An-Id"),
+                        "a shipped id outside its grammar is refused"),
+                () -> assertThrows(KitRefusal.class, () -> ShippedOverride.replacedBy("shipped-item", "Not-An-Id"),
+                        "a replacement outside its grammar is refused"),
+                () -> assertThrows(KitRefusal.class,
+                        () -> ShippedOverride.replacedBy("shipped-item", "shipped-item"),
+                        "an item never replaces itself"));
     }
 
     @Test

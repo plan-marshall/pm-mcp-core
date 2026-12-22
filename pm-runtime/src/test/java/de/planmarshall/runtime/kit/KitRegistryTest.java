@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
+import static de.planmarshall.runtime.kit.KitItemFixtures.newer;
 import static de.planmarshall.runtime.kit.KitItemFixtures.shipped;
 import static de.planmarshall.runtime.kit.KitItemFixtures.skill;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -98,7 +99,7 @@ class KitRegistryTest {
     void statusDecidesAvailability() {
         var refused = skill(id("a")).toBuilder().status(KitStatus.refused("level_1")).build();
         var update = skill(id("b"));
-        var updated = update.toBuilder().status(KitStatus.updateAvailable(update.source())).build();
+        var updated = update.toBuilder().status(KitStatus.updateAvailable(newer(update))).build();
 
         var registry = KitRegistry.of(KitRegistryCodec.Document.of(List.of(refused, updated), List.of(), 1L),
                 List.of());
@@ -132,5 +133,22 @@ class KitRegistryTest {
 
         assertThrows(IllegalArgumentException.class, () -> KitRegistry.of(document, twice),
                 "a repeated shipped id should be refused");
+    }
+
+    @Test
+    @DisplayName("a shipped item whose replacement a later release hides is available again")
+    void hiddenReplacement() {
+        var replacing = skill(id("a")).toBuilder().provides(JOB).build();
+        var replaced = shipped(id("b"), JOB);
+        var sameId = shipped(replacing.id(), "standards:css");
+
+        var registry = KitRegistry.of(KitRegistryCodec.Document.of(List.of(replacing),
+                List.of(ShippedOverride.replacedBy(replaced.id(), replacing.id())), 1L), List.of(replaced, sameId));
+
+        assertAll(
+                () -> assertEquals(List.of(replaced.item(), sameId.item()), registry.available(),
+                        "the job never stays without an item"),
+                () -> assertEquals(KitRegistry.ShippedState.ACTIVE,
+                        registry.shippedState(replaced.id()).orElseThrow(), "a hidden item replaces nothing"));
     }
 }

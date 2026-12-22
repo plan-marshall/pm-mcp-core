@@ -74,7 +74,9 @@ class KitItemRecordTest {
                 broken("an active suspicious item nobody accepted", item -> item.verdicts(
                         new KitVerdicts(KitVerdicts.LevelOne.PASSED, IntakeVerdict.SUSPICIOUS, null))),
                 broken("a new pin of another kind", item -> item.status(KitStatus.updateAvailable(
-                        skill(id("o"), KitSourceKind.ARCHIVE).source()))));
+                        skill(id("o"), KitSourceKind.ARCHIVE).source()))),
+                broken("a new source at the recorded pin", item -> item.status(
+                        KitStatus.updateAvailable(item.build().source()))));
     }
 
     private static Arguments broken(String name, UnaryOperator<KitItemRecord.KitItemRecordBuilder> change) {
@@ -105,6 +107,37 @@ class KitItemRecordTest {
                         "another file set does not fit the pin"),
                 () -> assertThrows(KitRefusal.class, remote::build,
                         "another tool list does not fit the pin"));
+    }
+
+    @Test
+    @DisplayName("a server has exactly the digest of its tool list, and its tools have a name")
+    void serverContent() {
+        var withFiles = server(id("s"), KitSourceKind.TEMPLATE).toBuilder().digests(KitItemFixtures.skillDigests());
+
+        assertAll(
+                () -> assertThrows(KitRefusal.class, withFiles::build, "a server without its tool list is refused"),
+                () -> assertThrows(KitRefusal.class, () -> KitItemFixtures.tool(" "),
+                        "a tool without a name is refused"));
+    }
+
+    static Stream<Arguments> brokenStates() {
+        var source = skill(id("a")).source();
+        return Stream.of(
+                Arguments.of(KitStatus.State.REFUSED, null, null),
+                Arguments.of(KitStatus.State.REFUSED, " ", null),
+                Arguments.of(KitStatus.State.REFUSED, "level_1", source),
+                Arguments.of(KitStatus.State.ACTIVE, "level_1", null),
+                Arguments.of(KitStatus.State.ACTIVE, null, source),
+                Arguments.of(KitStatus.State.UPDATE_AVAILABLE, null, null),
+                Arguments.of(KitStatus.State.UPDATE_AVAILABLE, "level_1", source));
+    }
+
+    @ParameterizedTest(name = "{0}, reason {1}")
+    @MethodSource("brokenStates")
+    @DisplayName("a reason belongs to a refused item alone, and a new source to an available update alone")
+    void statusRefused(KitStatus.State state, String reason, KitSource newSource) {
+        assertThrows(KitRefusal.class, () -> new KitStatus(state, reason, newSource),
+                "the contradicting status is refused");
     }
 
     @Test

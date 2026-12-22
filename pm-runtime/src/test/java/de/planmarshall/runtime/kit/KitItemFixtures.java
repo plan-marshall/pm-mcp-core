@@ -103,6 +103,11 @@ class KitItemFixtures {
                 .status(KitStatus.active()).server(null).build();
     }
 
+    /** @return the source of an item from a repository at another commit */
+    static KitSource newer(KitItemRecord item) {
+        return new KitSource(KitSourceKind.GIT, item.source().location(), item.source().subpath(), commit(), null);
+    }
+
     static KitItemRecord server(String id, KitSourceKind kind) {
         var digests = Map.of(KitDigests.TOOL_LIST, digest());
         return KitItemRecord.builder().id(id).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)

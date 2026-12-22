@@ -75,11 +75,11 @@ class KitRegistryStoreTest {
     void createStore() {
         expect(users.usersOf(anyString())).andStubReturn(List.of());
         replay(users);
-        store = store();
+        store = store(shipped);
     }
 
-    private KitRegistryStore store() {
-        return new KitRegistryStore(KitRegistryStore.file(base), locks, () -> List.of(shipped), users);
+    private KitRegistryStore store(ShippedItem... release) {
+        return new KitRegistryStore(KitRegistryStore.file(base), locks, () -> List.of(release), users);
     }
 
     private byte[] document() throws Exception {
@@ -150,7 +150,7 @@ class KitRegistryStoreTest {
 
             assertAll(
                     () -> assertEquals(1L, written.revision(), "the write bumps the revision by one"),
-                    () -> assertEquals(item, store().read().registered().get(item.id()),
+                    () -> assertEquals(item, store(shipped).read().registered().get(item.id()),
                             "another store reads the item"),
                     () -> assertEquals(PosixFilePermissions.fromString("rwx------"),
                             Files.getPosixFilePermissions(base.resolve("kit")),
@@ -229,7 +229,7 @@ class KitRegistryStoreTest {
             var before = document();
             var late = skill(id("c"));
 
-            var conflict = assertThrows(SettingsConflict.class, () -> store().add(late, 0L),
+            var conflict = assertThrows(SettingsConflict.class, () -> store(shipped).add(late, 0L),
                     "a stale write should be refused");
 
             assertAll(
@@ -246,7 +246,7 @@ class KitRegistryStoreTest {
             var writers = new ArrayList<Callable<Optional<String>>>();
             for (var prefix : List.of("b", "c")) {
                 var item = skill(id(prefix));
-                var own = store();
+                var own = store(shipped);
                 writers.add(() -> {
                     barrier.await();
                     try {
@@ -345,6 +345,53 @@ class KitRegistryStoreTest {
     }
 
     @Nested
+    @DisplayName("a registered item whose id a later release ships")
+    class HiddenItem {
+
+        private final KitItemRecord hidden = skill(id("b")).toBuilder().provides(JOB).build();
+        private KitRegistryStore upgraded;
+
+        @BeforeEach
+        void upgrade() {
+            store.add(hidden, 0L);
+            upgraded = store(shipped, shipped(hidden.id(), "standards:css"));
+        }
+
+        @Test
+        @DisplayName("replaces nothing, and the shipped item of its id is not changed before it is removed")
+        void changesRefused() {
+            var other = skill(id("c")).toBuilder().provides("standards:css").build();
+            upgraded.add(other, 1L);
+
+            assertAll(
+                    () -> assertEquals(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
+                            refused(() -> upgraded.replace(shipped.id(), hidden.id(), 2L)),
+                            "a hidden item takes no other place"),
+                    () -> assertEquals(KitStoreRefusal.Reason.NAME_TAKEN,
+                            refused(() -> upgraded.switchOff(hidden.id(), 2L)), "the hidden entry holds the name"),
+                    () -> assertEquals(KitStoreRefusal.Reason.NAME_TAKEN,
+                            refused(() -> upgraded.replace(hidden.id(), other.id(), 2L)),
+                            "the hidden entry still holds the name"));
+        }
+
+        @Test
+        @DisplayName("is removed although projects use the shipped item of its id, which can then be switched off")
+        void removed() {
+            reset(users);
+            expect(users.usersOf(hidden.id())).andStubReturn(List.of(KitItemUser.project("my-project")));
+            replay(users);
+
+            var removed = upgraded.remove(hidden.id(), 1L);
+            var off = upgraded.switchOff(hidden.id(), 2L);
+
+            assertAll(
+                    () -> assertEquals(hidden, removed.item(), "the hidden item is removed"),
+                    () -> assertEquals(KitRegistry.ShippedState.SWITCHED_OFF,
+                            off.shippedState(hidden.id()).orElseThrow(), "the shipped item is free to change"));
+        }
+    }
+
+    @Nested
     @DisplayName("removal")
     class Removal {
 
@@ -372,7 +419,7 @@ class KitRegistryStoreTest {
         }
 
         @Test
-        @DisplayName("removing an unused server returns its credential key, and only where it has one")
+        @DisplayName("removing an unused server returns its credential key, also after it lost its credential")
         void credentialKey() {
             var authenticated = server(id("s"), KitSourceKind.REMOTE);
             var open = server(id("t"), KitSourceKind.TEMPLATE).toBuilder()
@@ -390,8 +437,8 @@ class KitRegistryStoreTest {
                             "the key to delete is returned"),
                     () -> assertEquals(Set.of(open.id(), skill.id()), removed.registry().registered().keySet(),
                             "only the server is removed"),
-                    () -> assertEquals(Optional.empty(), store.remove(open.id(), 4L).credentialKey(),
-                            "an open server has no key to delete"),
+                    () -> assertEquals(Optional.of("mcp-" + open.id()), store.remove(open.id(), 4L).credentialKey(),
+                            "no secret of an earlier entry is left"),
                     () -> assertEquals(Optional.empty(), store.remove(skill.id(), 5L).credentialKey(),
                             "a skill has no key to delete"));
         }

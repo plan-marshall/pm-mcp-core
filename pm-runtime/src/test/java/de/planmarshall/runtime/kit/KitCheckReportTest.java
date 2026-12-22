@@ -39,18 +39,18 @@ import de.planmarshall.runtime.kit.ReleaseLookup.Result;
 @DisplayName("Kit check report")
 class KitCheckReportTest {
 
-    private static final Duration AGE = Duration.ofDays(Generators.integers(1, 900).next());
+    private final Duration age = Duration.ofDays(Generators.integers(1, 900).next());
 
     private static KitRegistry registry(KitItemRecord... items) {
         return KitRegistry.of(KitRegistryCodec.Document.of(List.of(items), List.of(), 3L),
                 List.of(shipped(id("z"), "standards:shipped")));
     }
 
-    private static Instant after(KitItemRecord item) {
-        return item.recordedAt().plus(AGE);
+    private Instant after(KitItemRecord item) {
+        return item.recordedAt().plus(age);
     }
 
-    private static KitCheckReport.Entry only(KitItemRecord item, Map<String, Result> results) {
+    private KitCheckReport.Entry only(KitItemRecord item, Map<String, Result> results) {
         var entries = KitCheckReport.of(registry(item), results, after(item)).entries();
         assertEquals(1, entries.size(), "only the registered item is reported");
         return entries.getFirst();
@@ -62,12 +62,12 @@ class KitCheckReportTest {
         var item = skill(id("a"), KitSourceKind.ARCHIVE);
         var release = "v" + word();
 
-        var entry = only(item, Map.of(item.id(), new Result.Newer(release, AGE)));
+        var entry = only(item, Map.of(item.id(), new Result.Newer(release, age)));
 
         assertAll(
                 () -> assertEquals(KitCheckReport.Outcome.NEWER, entry.finding().outcome(), "a newer one is reported"),
                 () -> assertEquals(release, entry.finding().newer(), "the newer release is named"),
-                () -> assertEquals(AGE, entry.recordedPinAge(), "the age is the one of the lookup"),
+                () -> assertEquals(age, entry.recordedPinAge(), "the age is the one of the lookup"),
                 () -> assertEquals(item, entry.item(), "the reported item is unchanged"));
     }
 
@@ -77,7 +77,7 @@ class KitCheckReportTest {
         var item = skill(id("a"));
         var commit = KitItemFixtures.commit();
 
-        assertEquals(commit, only(item, Map.of(item.id(), new Result.Newer(commit, AGE))).finding().newer(),
+        assertEquals(commit, only(item, Map.of(item.id(), new Result.Newer(commit, age))).finding().newer(),
                 "the newer commit is named");
     }
 
@@ -86,11 +86,11 @@ class KitCheckReportTest {
     void none() {
         var item = skill(id("a"), KitSourceKind.ARCHIVE);
 
-        var entry = only(item, Map.of(item.id(), new Result.None(AGE)));
+        var entry = only(item, Map.of(item.id(), new Result.None(age)));
 
         assertAll(
                 () -> assertEquals(KitCheckReport.Finding.current(), entry.finding(), "the item is up to date"),
-                () -> assertEquals(AGE, entry.recordedPinAge(), "the age is the one of the lookup"));
+                () -> assertEquals(age, entry.recordedPinAge(), "the age is the one of the lookup"));
     }
 
     @Test
@@ -104,7 +104,7 @@ class KitCheckReportTest {
         assertAll(
                 () -> assertEquals(KitCheckReport.Outcome.FAILED, entry.finding().outcome(), "the failure is named"),
                 () -> assertEquals(failure, entry.finding().failure(), "the code and detail are kept"),
-                () -> assertEquals(AGE, entry.recordedPinAge(), "the age is known without the source"));
+                () -> assertEquals(age, entry.recordedPinAge(), "the age is known without the source"));
     }
 
     @Test
@@ -116,7 +116,7 @@ class KitCheckReportTest {
 
         assertAll(
                 () -> assertEquals("no_release_source", entry.finding().outcome().wire(), "the outcome is named"),
-                () -> assertEquals(AGE, entry.recordedPinAge(), "the age is reported all the same"));
+                () -> assertEquals(age, entry.recordedPinAge(), "the age is reported all the same"));
     }
 
     @ParameterizedTest
@@ -146,7 +146,7 @@ class KitCheckReportTest {
     @DisplayName("a result for an item that is not registered is a caller's error")
     void unknownItem() {
         var registry = registry(skill(id("a")));
-        Map<String, Result> results = Map.of("absent-item", new Result.None(AGE));
+        Map<String, Result> results = Map.of("absent-item", new Result.None(age));
 
         assertThrows(IllegalArgumentException.class, () -> KitCheckReport.of(registry, results, Instant.EPOCH),
                 "a foreign result should be refused");

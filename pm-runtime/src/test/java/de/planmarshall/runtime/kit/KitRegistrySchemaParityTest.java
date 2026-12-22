@@ -11,6 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static de.planmarshall.runtime.kit.KitItemFixtures.item;
+import static de.planmarshall.runtime.kit.KitItemFixtures.newer;
 import static de.planmarshall.runtime.kit.KitItemFixtures.skill;
 import static de.planmarshall.runtime.kit.KitSchemaCheck.member;
 import static de.planmarshall.runtime.kit.KitSchemaCheck.violations;
@@ -114,7 +115,7 @@ class KitRegistrySchemaParityTest {
     @DisplayName("every status, an untrusted verdict and both shipped entries are valid")
     void statesAreValid() {
         var updated = skill(id("u"));
-        var update = entry(updated.toBuilder().status(KitStatus.updateAvailable(updated.source())).build());
+        var update = entry(updated.toBuilder().status(KitStatus.updateAvailable(newer(updated))).build());
         var refused = entry(skill(id("r")).toBuilder().status(KitStatus.refused("level_1")).reference(true)
                 .licence(null).verdicts(KitVerdicts.acceptedAsUntrusted("read by hand")).build());
         var off = id("x");

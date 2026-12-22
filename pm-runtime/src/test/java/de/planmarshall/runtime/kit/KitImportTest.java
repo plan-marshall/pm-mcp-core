@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.net.URI;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -138,6 +139,15 @@ class KitImportTest {
         }
 
         @Test
+        @DisplayName("a commit in upper-case digits is the same pin")
+        void upperCaseCommit() {
+            var source = source(lock("\"sourceType\": \"github\", \"source\": \"acme/skills\", \"commit\": \"%s\""
+                    .formatted(commit.toUpperCase(Locale.ROOT))));
+
+            assertEquals(commit, source.pin(), "the pin is written in lower case");
+        }
+
+        @Test
         @DisplayName("a commit that is no full one is reported as pin_invalid")
         void shortCommit() {
             assertEquals(KitRefusal.Reason.PIN_INVALID, reason(lock(
@@ -209,6 +219,15 @@ class KitImportTest {
         void valid(String type, KitSourceKind kind, String url, String location) {
             assertEquals(new KitImport.Request(name, new KitSource(kind, location, null, digest,
                     KitReleaseUrl.none())), only(index(entry(type, url))), "the entry is resolved and pinned");
+        }
+
+        @Test
+        @DisplayName("a digest in upper-case digits is the same pin")
+        void upperCaseDigest() {
+            var source = source(index(entry("archive", "a.zip")
+                    .replace(digest, digest.toUpperCase(Locale.ROOT))));
+
+            assertEquals(digest, source.pin(), "the pin is written in lower case");
         }
 
         @Test

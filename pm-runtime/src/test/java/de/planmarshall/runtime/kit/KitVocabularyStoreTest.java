@@ -186,6 +186,42 @@ class KitVocabularyStoreTest {
     }
 
     @Test
+    @DisplayName("an entry whose parent or label a later release compiles as something else is hidden and repairable")
+    void laterReleaseBreaksReferences() {
+        var parent = technology(id("p"));
+        var child = technology(id("c")).toBuilder().parent(parent.name()).build();
+        var grandchild = technology(id("g")).toBuilder().parent(child.name()).build();
+        var label = technology(id("l"));
+        store.putTechnology(parent, 0L);
+        store.putTechnology(child, 1L);
+        store.putTechnology(grandchild, 2L);
+        store.putTechnology(label, 3L);
+        store.putAlias("short-name", label.name(), 4L);
+        var item = skill(id("i")).toBuilder()
+                .labels(new ItemLabels("java", Set.of(child.name()), Set.of(), Set.of())).build();
+        registry.add(item, 0L);
+        var elsewhere = parent.toBuilder().ecosystem("python").parent("python").build().technology();
+        var upgraded = store(compiled.withOperatorTechnologies(List.of(elsewhere), Map.of(label.name(), "junit")));
+
+        var view = upgraded.read();
+        var other = technology(id("o"));
+        var unrelated = upgraded.putTechnology(other, 5L);
+        var repaired = upgraded.putTechnology(child.toBuilder().parent("java").build(), 6L);
+
+        assertAll(
+                () -> assertEquals(Set.of(parent.name(), child.name(), grandchild.name(), label.name(), "short-name"),
+                        view.hidden(), "every entry that lost its label is named"),
+                () -> assertTrue(unrelated.vocabulary().isLabel(other.name()), "a hidden entry blocks no change"),
+                () -> assertEquals(Set.of(parent.name(), label.name(), "short-name"), repaired.hidden(),
+                        "a repaired parent brings its children back"),
+                () -> assertEquals(KitVocabularyRefusal.Reason.PARENT_OUTSIDE_ECOSYSTEM,
+                        refused(() -> upgraded.putTechnology(other.toBuilder().parent(parent.name()).build(), 7L)),
+                        "a change never adds an entry to hide"),
+                () -> assertEquals(Set.of(parent.name(), label.name()),
+                        upgraded.removeAlias("short-name", 7L).hidden(), "a hidden alias can be removed"));
+    }
+
+    @Test
     @DisplayName("a technology an item carries is neither changed nor removed, naming the items")
     void technologyInUse() throws Exception {
         var technology = technology(id("t"));
@@ -256,12 +292,14 @@ class KitVocabularyStoreTest {
         var matchesAll = valid.toBuilder().detectionRule(WhenPredicate.builder().build());
         var badName = valid.toBuilder().name("Not A Label");
         var blankGlob = valid.toBuilder().fileGlobs(List.of(" "));
+        var blankPredicate = valid.toBuilder().detectionRule(WhenPredicate.builder().fileExists(" ").build());
 
         assertAll(
                 () -> assertEquals(KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE,
                         refused(matchesAll::build), "a rule that matches everything is none"),
                 () -> assertThrows(KitRefusal.class, badName::build, "a name outside the grammar is refused"),
                 () -> assertThrows(KitRefusal.class, blankGlob::build, "a blank glob is refused"),
+                () -> assertThrows(KitRefusal.class, blankPredicate::build, "a blank predicate is refused"),
                 () -> assertThrows(KitRefusal.class, () -> store.putAlias("Not A Label", "junit", 0L),
                         "an alias outside the grammar is refused"));
     }
