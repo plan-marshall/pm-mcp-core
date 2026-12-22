@@ -20,7 +20,7 @@ request wrote no reader of an old name, and no ADR recorded that it did not. The
 
 == Decision
 
-* `IntentCodec` reads `choices` and the decider values of `DeciderKind` only (ADR core-store/126 replaced the former
+* `IntentCodec` reads `choices` and the decider values of `DeciderKind` only (ADR core-store/145 replaced the former
   `IntentRecord.Decider` with one closed set). A record that still carries
   `decisions`, or a choice whose decider is `model`, is refused whole, the refusal naming the member or the value, as
   every undeclared member of the strict reader is (standing rule R13; no backward-compatibility shims before 1.0). The

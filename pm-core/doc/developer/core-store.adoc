@@ -4808,7 +4808,7 @@ identifier after it.
 
 [#_one_decider_kind_type_with_subsets]
 === One Decider Kind Type with Subsets
-`DeciderKind` replaces the former `IntentRecord.Decider` without a mapping (ADR core-store/126). Its five kinds are
+`DeciderKind` replaces the former `IntentRecord.Decider` without a mapping (ADR core-store/145). Its five kinds are
 the one closed set of the specification; each record that names a decider validates against its subset in its
 constructor and reader, and a value outside the subset is refused naming the value. `IntentCodec` reads only the new
 wire names; a stored document naming an old value or an intent choice naming `server_rule` is refused whole.

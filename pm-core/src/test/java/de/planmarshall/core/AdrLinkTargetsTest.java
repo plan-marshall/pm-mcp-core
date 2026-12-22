@@ -16,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,15 @@ class AdrLinkTargetsTest {
     private static final Pattern LINK = Pattern.compile("link:([^\\[\\s]+)\\[");
     private static final Pattern DOC_CITATION =
             Pattern.compile("(?<![A-Za-z0-9_./-])(doc/specification/[A-Za-z0-9_./-]+\\.adoc)");
+    private static final Pattern NUMBERED_ADR = Pattern.compile("(\\d{3})-.+\\.adoc");
+
+    /**
+     * The ADR numbers of {@code pm-core/doc/adr/core-store/} that more than one file carries, each with the number of
+     * its files: the debt found when the guard was added (PLAN-CL-43). It may only fall: a renumbered duplicate is
+     * removed here, and no number is ever added.
+     */
+    private static final Map<String, Integer> DUPLICATE_NUMBER_BASELINE = Map.of(
+            "104", 2, "121", 2, "126", 2, "131", 2, "132", 2, "133", 2, "140", 2);
 
     private static Path repositoryRoot() {
         return Path.of("..").toAbsolutePath().normalize();
@@ -94,6 +105,25 @@ class AdrLinkTargetsTest {
             }
         }
         assertEquals(List.of(), broken, "every doc path citation resolves to a file");
+    }
+
+    @Test
+    @DisplayName("no ADR number of core-store is carried by two files beyond the pinned baseline")
+    void coreStoreAdrNumbersAreUniqueBeyondTheBaseline() throws Exception {
+        var directory = repositoryRoot().resolve("pm-core/doc/adr/core-store");
+        var filesPerNumber = new TreeMap<String, Integer>();
+        try (var files = Files.list(directory)) {
+            for (var file : files.toList()) {
+                var matcher = NUMBERED_ADR.matcher(file.getFileName().toString());
+                if (matcher.matches()) {
+                    filesPerNumber.merge(matcher.group(1), 1, Integer::sum);
+                }
+            }
+        }
+        filesPerNumber.values().removeIf(count -> count < 2);
+
+        assertEquals(new TreeMap<>(DUPLICATE_NUMBER_BASELINE), filesPerNumber,
+                "the duplicate ADR numbers are the pinned baseline");
     }
 
     private static void collectBrokenLinks(Path root, Path file, List<String> broken) throws IOException {

@@ -1,4 +1,4 @@
-= ADR 126: One Decider-Kind Type with a Subset per Record
+= ADR 145: One Decider-Kind Type with a Subset per Record
 :nofooter:
 
 == Status
