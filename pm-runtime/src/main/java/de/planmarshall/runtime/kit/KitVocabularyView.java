@@ -99,7 +99,7 @@ public record KitVocabularyView(KitVocabulary vocabulary, KitVocabularyCodec.Doc
                         .map(KitTechnology::ecosystem));
         return compiled.isLabelOnAxis(ecosystem, KitAxis.ECOSYSTEM) && isCompiledLabel(compiled, ecosystem)
                 && technology.concerns().stream().allMatch(concern -> isCompiledLabel(compiled, concern)
-                        && compiled.isLabelOnAxis(concern, KitAxis.CONCERN))
+                && compiled.isLabelOnAxis(concern, KitAxis.CONCERN))
                 && (parent.equals(ecosystem) || parentEcosystem.filter(ecosystem::equals).isPresent());
     }
 
