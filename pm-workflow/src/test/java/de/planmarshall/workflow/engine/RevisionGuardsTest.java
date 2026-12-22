@@ -30,8 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.IntentRecord;
@@ -459,17 +459,17 @@ class RevisionGuardsTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "kind", "verification method" })
+        @ValueSource(strings = {"kind", "verification method"})
         @DisplayName("a task's revision that changes a reviewed criterion's kind or verification method is refused")
         void taskCannotChangeKindOrMethod(String member) {
             var changed = ReplanFixtures.intent(plan.intentStore().current().intentRecord().criteria().stream()
-                    .map(criterion -> !criterion.id().equals("AC-2") ? criterion
-                            : "kind".equals(member)
-                                    ? new IntentRecord.Criterion("AC-2",
-                                            "WHEN a plan is revised THE system SHALL CONTINUE TO keep the criterion",
-                                            IntentRecord.CriterionKind.UNCHANGED, criterion.verifiedBy())
-                                    : new IntentRecord.Criterion("AC-2", criterion.text(), criterion.kind(),
-                                            IntentRecord.VerifiedBy.INSPECTION))
+                    .map(criterion -> "AC-2".equals(criterion.id()) ? "kind".equals(member)
+                            ? new IntentRecord.Criterion("AC-2",
+                            "WHEN a plan is revised THE system SHALL CONTINUE TO keep the criterion",
+                            IntentRecord.CriterionKind.UNCHANGED, criterion.verifiedBy())
+                            : new IntentRecord.Criterion("AC-2", criterion.text(), criterion.kind(),
+                            IntentRecord.VerifiedBy.INSPECTION)
+                            : criterion)
                     .toList());
             var submit = new Reintegrate(judgment(), new Revision(allKeptBut(amended(3)), List.of(), changed),
                     Reentry.EXECUTE);

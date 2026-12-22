@@ -447,7 +447,7 @@ class ReplanApplyTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = { "plan:plan-unknown", "pull_request:4711", "follow_up:1" })
+        @ValueSource(strings = {"plan:plan-unknown", "pull_request:4711", "follow_up:1"})
         @DisplayName("a prerequisite the server cannot observe is refused: no running plan, no open pull request, "
                 + "a follow-up of a plan without an epic")
         void unobservablePrerequisiteRefused(String prerequisite) {
@@ -752,7 +752,7 @@ class ReplanApplyTest {
                     () -> assertEquals(List.of("FU-1"), revised.replan().followUpIds(),
                             "the record names the follow-up"),
                     () -> assertEquals(List.of(1, 2), footprintOutline.getValue().deliverables().stream()
-                            .map(OutlineRecord.Deliverable::number).toList(),
+                                    .map(OutlineRecord.Deliverable::number).toList(),
                             "the footprint is derived from the deliverables that stay"),
                     () -> assertEquals(1, gaps.getValues().size(), "one gap per moved deliverable"),
                     () -> assertEquals("deliverable_removed", gaps.getValue().cause(),

@@ -20,8 +20,8 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.FollowUpRecord;
+import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
