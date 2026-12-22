@@ -185,8 +185,8 @@ public record TaskSnapshot(State state, @Nullable String reason, List<Entry> ent
         var seen = new HashSet<String>();
         for (var entry : entries) {
             seen.add(entry.path());
-            var previous = before.get(entry.path());
-            if (previous == null || !previous.equals(Optional.ofNullable(entry.digest()))) {
+            if (!before.containsKey(entry.path())
+                    || !before.get(entry.path()).equals(Optional.ofNullable(entry.digest()))) {
                 changed.add(entry.path());
             }
         }

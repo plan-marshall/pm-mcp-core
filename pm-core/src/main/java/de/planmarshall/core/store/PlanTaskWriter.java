@@ -30,6 +30,8 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class PlanTaskWriter {
 
+    private static final String TRANSACTION = "transaction";
+
     /** The relative path of one task record below the plan's path base. */
     public static final String TASKS_DIRECTORY = "tasks";
 
@@ -53,7 +55,7 @@ public class PlanTaskWriter {
      */
     public static TaskGraphValidator.Result writeBatch(ScopeTransaction transaction,
             List<PlanTaskRecord> existing, List<PlanTaskRecord> created) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(existing, "existing");
         Objects.requireNonNull(created, "created");
         var combined = new ArrayList<>(existing);
@@ -79,7 +81,7 @@ public class PlanTaskWriter {
      */
     public static TaskGraphValidator.Result amend(ScopeTransaction transaction,
             List<PlanTaskRecord> existing, PlanTaskRecord amended) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(existing, "existing");
         Objects.requireNonNull(amended, "amended");
         var combined = new LinkedHashMap<String, PlanTaskRecord>();
@@ -119,7 +121,7 @@ public class PlanTaskWriter {
      */
     public static Optional<PlanTaskRecord> complete(ScopeTransaction transaction, PlanTaskRecord task,
             TaskSnapshot end) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION);
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(end, "end");
         var path = storePath(task.taskId());
