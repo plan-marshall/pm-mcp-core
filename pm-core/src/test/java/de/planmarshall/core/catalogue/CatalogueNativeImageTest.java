@@ -10,6 +10,7 @@
 package de.planmarshall.core.catalogue;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,7 +44,8 @@ import de.planmarshall.core.SchemaResource;
  * {@code src/main} class loads is exempt from the registration through {@link #EXEMPT_SCHEMAS}, which maps its resource
  * name to the reason; every other schema the scan finds stays owed, so the guard is red for an unregistered schema
  * that carries no exemption. An exemption that names no shipped schema, carries no reason or names a registered
- * schema is itself a failure.
+ * schema is itself a failure, and so is a class of this module's {@code src/main} that reads the accessor the
+ * exemptions' reason calls test-only.
  */
 @DisplayName("Catalogue native-image registration")
 class CatalogueNativeImageTest {
@@ -57,6 +59,9 @@ class CatalogueNativeImageTest {
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([a-zA-Z0-9_.]+);");
     private static final String ACCESSOR_ONLY =
             "read through the public accessor Kind.schemaResource() by tests only";
+    /** A read of the accessor or of its field from outside the enum's own constructor assignment. */
+    private static final Pattern ACCESSOR_READ = Pattern.compile("(?<!this)\\.schemaResource\\b");
+    private static final Pattern ACCESSOR_DECLARATION = Pattern.compile("String\\s+schemaResource\\s*\\(\\s*\\)");
 
     /**
      * Contract fixture: the resource names of the schemas the scan finds and no {@code src/main} class loads, each
@@ -104,6 +109,29 @@ class CatalogueNativeImageTest {
                 () -> assertFalse(EXEMPT_SCHEMAS.isEmpty(), "The exemption population is not empty"),
                 () -> assertTrue(notShipped.isEmpty(), "Every exempt name is a shipped schema"),
                 () -> assertTrue(withoutReason.isEmpty(), "Every exemption carries a non-blank reason"));
+    }
+
+    @Test
+    @DisplayName("no class of src/main reads the accessor whose schemas are exempt as read by tests only")
+    void noMainClassReadsTheAccessorOfTheExemptSchemas() throws Exception {
+        var readers = new ArrayList<String>();
+        var declarations = new ArrayList<String>();
+        try (var sources = Files.walk(Path.of(SOURCES))) {
+            for (var file : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                var text = Files.readString(file);
+                if (ACCESSOR_DECLARATION.matcher(text).find()) {
+                    declarations.add(file.getFileName().toString());
+                }
+                if (ACCESSOR_READ.matcher(text).find()) {
+                    readers.add(file.getFileName().toString());
+                }
+            }
+        }
+
+        assertAll("The reason of the accessor-only exemptions",
+                () -> assertEquals(List.of("ConfigFileReader.java"), declarations,
+                        "The accessor is declared in ConfigFileReader"),
+                () -> assertEquals(List.of(), readers, "No src/main class reads the accessor"));
     }
 
     @ParameterizedTest(name = "{0}")

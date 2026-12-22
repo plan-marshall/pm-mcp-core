@@ -128,7 +128,8 @@ for one the scan does not find fails too.
 validator's `verification-item` and `imported-item` schemas. `CompiledDefaults`'s `machine-config.schema.json` is
 `pm-runtime`'s resource and an owner label only, not a resource of `pm-core`. The four schemas that are read by tests
 only (`build-system-v1`, `domain-descriptor-v1`, `job-record`, `language-server-v1`) are not registered either; the
-scan does not find them, so they need no exemption. A class of `src/main` that starts to load an exempt schema, here or
+scan does not find them, so they need no exemption. The guard also fails for a class of `pm-core`'s `src/main` that reads the accessor, because the
+reason of the exemptions says that only tests do. A class of `src/main` that starts to load an exempt schema, here or
 in the assembly through the accessor, registers it and removes its exemption in the same change. The native build of
 `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 
