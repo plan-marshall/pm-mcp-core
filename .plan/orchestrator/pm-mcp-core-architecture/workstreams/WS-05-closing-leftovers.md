@@ -22,7 +22,7 @@ The workstream exists because the charters of WS-02 and WS-04 (and, since the la
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-AR-28-closing-leftovers-docs-tests-and-registration | staged | The PLAN-AR-24, PLAN-AR-26 and PLAN-AR-23 findings and the PLAN-AR-07 owed-outside row; seven deliverables |
+| PLAN-AR-28-closing-leftovers-docs-tests-and-registration | running | The PLAN-AR-24, PLAN-AR-26 and PLAN-AR-23 findings and the PLAN-AR-07 owed-outside row; seven deliverables |
 
 ## Sequencing and Surface Notes
 
