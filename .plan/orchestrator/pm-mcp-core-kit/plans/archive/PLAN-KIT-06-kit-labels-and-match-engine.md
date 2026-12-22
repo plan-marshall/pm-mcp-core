@@ -42,15 +42,25 @@ A shipped skill's id is its plain name (operator decision 2026-12-21); `shipped:
 ## Claim Labels
 
 - OBSERVED: the cell says `shipped:<domain>/<name>` — `doc/specification/identifiers/02-registry-stores-to-web.adoc:195`; no other file under `doc/specification` holds that literal.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read at 2e4b02acc..b08c54128^1: the cell at identifiers/02:195 holds shipped:<domain>/<name>
 - OBSERVED: a shipped skill reference's short name grammar is `[a-z0-9][a-z0-9-]{0,63}`, wider than the item id grammar — `identifiers/02-registry-stores-to-web.adoc:230` against `:195`.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: identifiers/02:230 skill reference short name wider than the :195 id grammar [a-z][a-z0-9-]{1,47}
 - OBSERVED: an extension skill's second item of one name is refused `name_taken` — `identifiers/02-registry-stores-to-web.adoc:237`.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: identifiers/02:237 states a second item of one name is refused (name_taken)
 - OBSERVED: `ShippedLabelsCheck` keys skills as `skill://pm/domain/<domain>/<short>`, so no rule stops one short name in two domains — `pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.java:206-208`.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: ShippedLabelsCheck owningSkills (:206-) keys skills by full skill URI; the line span is approximate, no rule stopped one short name in two domains at the parent
 - OBSERVED: `ProjectKit.ITEM_ID_PATTERN` equals the id grammar — `pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java:52`.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: ProjectKit.java:52 ITEM_ID_PATTERN = ^[a-z][a-z0-9-]{1,47}$; ShippedLabelsCheck at b08c54128 compiles that same constant
 - OBSERVED: `KitDeclaration` carries ecosystem, optional technology (name, parent, concerns) and per-skill concerns, technology, use, refines, provides — `KitDeclaration.java:34-91`; no `core/kit` package exists at the head.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: KitDeclaration.java:34 record carries ecosystem, technology, skills; no core/kit path in the parent tree
 - OBSERVED: README row `kit-selection-data` is `done` while naming the cut — `doc/plans/README.adoc:517-521`.
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: doc/plans/README.adoc:517-521 at the parent, kit-selection-data status done
 - HYPOTHESIS: the real shipped short names fit the id grammar and are unique across domains — not shown by reading; the descriptors live in `plan-marshall-mcp`. The new rules decide: OPERATOR DECISION 2026-12-21, the build check FAILS on a violation and the assembly renames the skill; the owed-outside row says that the assembly's next build fails if an existing name violates.
+  - verdict: unverifiable | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: not decidable by reading: the descriptors live in plan-marshall-mcp; the new rules and the owed-outside row decide it. Note L3-1: the duplicate rule compares short names, not skill ids
 - HYPOTHESIS: the package is `de.planmarshall.core.kit` — confirm at `doc/specification/module-structure.adoc` in the documentation repository (verify-at-outline).
+  - verdict: unverifiable | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: module-structure.adoc is in the documentation repository and was not read; the package de.planmarshall.core.kit exists as specified at b08c54128
 - Verify-first clause: deliverables 3-5 hold no claim a Done-when rests on as "holds at".
+  - verdict: corroborated | checked_at: b08c54128a4dec21a4e26722aa265ba1c6c7a385 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: re-read: deliverables 3-5 build new code (kit/ package) and their Done-whens are tests of that code; no Done-when rests on a 'holds at' premise of the parent tree
 
 ## Expected Surface
 
