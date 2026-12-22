@@ -4974,11 +4974,23 @@ unplanned fields.
 an outline record's affected files, a `(write-conditional)` path in its own key. `ReferencesRecord.initial(captured,
 commitsAheadChangedPaths)` writes the initial `not_captured` record; for a plan from `local_changes` it copies
 `captured_changes` and derives `declared_files` from its paths and the commits ahead, and for every other plan it
-writes `captured_changes` null. `ReferencesStore` (a plan-scope store) writes through the scope's transaction:
-`write` creates the initial record and refuses a change of `declared_files` after `outline.gate` passed,
+writes `captured_changes` null. A protected path is a value at both entry points, never an exception: it is withheld
+from `declared_files` and named in `OutlineFootprint.protectedPaths()` and in `DeclaredPaths.protectedPaths()` of
+`initialDeclared(captured, commitsAheadChangedPaths)`, whose declared files `initial` writes; the derived key of its
+intent keeps it, and its change waits for the operator's decision on the diff (<<_protected_paths>>).
+
+`ReferencesStore` (a plan-scope store) writes through the scope's transaction. `write(transaction, next)` creates the
+initial record and refuses a change of `declared_files` once `outline.gate` passed (`declared_files_immutable`). It
+takes no gate flag: it reads the plan's status as the transaction would write it
+(`WorkflowStatusStore.read(transaction)`), and the gate has passed when the phase is after `phase-3-outline`, when
+`outline_loop_backs` is above 0, or when the current state or a calling state of the call stack is `outline.review` or
+`outline.route-review`; a changed `declared_files` of a plan without a status is refused (`plan_status_absent`). After a
+`revise` of the outline review a deep plan is back in `outline.deep` with no status member that says the gate had
+passed, so a write is accepted again until the gate passes again.
 `rederiveDeclaredFiles` is the one sanctioned re-derivation entry for `replan.apply` and the re-gate after a loop-back
-to the outline, and `persistCapture` replaces the realized fields while keeping the declared, derived and unplanned
-members. In `pm-workflow` `finalize`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` writes the change size into
+to the outline: it writes the stored record with the `declared_files` and `derived_files` of the record it is given and
+refuses a record that differs from the stored one in any other member (`rederive_changes_other_members`, naming the
+members). `persistCapture` replaces the realized fields while keeping the declared, derived and unplanned members. In `pm-workflow` `finalize`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` writes the change size into
 the typed realized state, keeping the capture's state, cause, base reference, commits behind and capture instant.
 
 Tests: `ReferencesCodecTest`, `ReferencesSchemaParityTest`, `ReferencesStoreTest` in `pm-core`, and `ChangeSizeTest`

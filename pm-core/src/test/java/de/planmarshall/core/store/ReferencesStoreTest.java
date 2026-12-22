@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,11 +24,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ReferencesRecord.Derived;
@@ -37,8 +45,9 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * {@link ReferencesStore} writes {@code references.json} through the plan's transaction: the initial record, the
- * refusal of a declared-file change after {@code outline.gate}, the one sanctioned re-derive entry for its two
- * callers, and the realized capture that leaves the declared and derived members unchanged.
+ * refusal of a declared-file change once the plan's status shows that {@code outline.gate} passed, the one sanctioned
+ * re-derive entry for its two callers, which changes the declared and the derived files only, and the realized capture
+ * that leaves the declared and derived members unchanged.
  */
 @EnableGeneratorController
 @SuppressWarnings("java:S5778")
@@ -92,70 +101,253 @@ class ReferencesStoreTest {
     }
 
     private ReferencesRecord seed(List<String> declared) {
-        var written = inTransaction(write -> store.write(write, references(declared),
-                ReferencesStore.GateState.BEFORE_OUTLINE_GATE));
+        var written = inTransaction(write -> store.write(write, references(declared)));
         return assertInstanceOf(ReferencesStore.Written.class, written, "The seed write should be accepted")
                 .references();
+    }
+
+    private WorkflowStatus status(String phase, String state, long outlineLoopBacks) {
+        return WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(scope.scopeId())
+                .phase(phase).state(state).outlineLoopBacks(outlineLoopBacks).build();
+    }
+
+    private void writeStatus(WorkflowStatus status) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, auditSink(), clock);
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
+    }
+
+    private static String path() {
+        return "pm-core/src/main/java/" + Generators.letterStrings(4, 10).next() + ".java";
+    }
+
+    private static ReferencesRecord withRealizedFiles(ReferencesRecord references, List<String> realizedFiles) {
+        return references.withRealized(realizedFiles, List.of(), references.realizedState());
     }
 
     @Test
     @DisplayName("writes the initial record and reads it back")
     void writesInitialRecord() {
-        var seeded = seed(List.of("a.java"));
+        var seeded = seed(List.of(path()));
 
         assertAll("The initial record",
-                () -> assertEquals(seeded, store.snapshot().orElseThrow(), "The record reads back"),
-                () -> assertTrue(Files.exists(store.store()), "The store file exists"));
+                () -> assertEquals(seeded, store.snapshot().orElseThrow(), "The record should read back"),
+                () -> assertTrue(Files.exists(store.store()), "The store file should exist"));
     }
 
-    @Test
-    @DisplayName("refuses a declared-file change after the gate and accepts an unchanged declared set")
-    void refusesDeclaredChangeAfterGate() {
-        seed(List.of("a.java"));
+    // The phases and state ids are the contract: the values of status.schema.json and of the State Catalogue.
+    @ParameterizedTest(name = "phase {0}, state {1}, outline loop-backs {2}")
+    @CsvSource({
+            "phase-4-plan, plan.derive-tasks, 0",
+            "phase-5-execute, execute.worktree-init, 0",
+            "phase-sanity-check, sanity.entry, 0",
+            "phase-6-finalize, finalize.merge-sync, 0",
+            "phase-3-outline, outline.review, 0",
+            "phase-3-outline, outline.route-review, 0",
+            "phase-3-outline, outline.deep, 1"
+    })
+    @DisplayName("refuses a declared-file change once the plan's status shows the gate passed")
+    void refusesDeclaredChangeByPlanState(String phase, String state, long outlineLoopBacks) {
+        var declared = path();
+        seed(List.of(declared));
+        writeStatus(status(phase, state, outlineLoopBacks));
 
-        var refused = inTransaction(write -> store.write(write, references(List.of("a.java", "b.java")),
-                ReferencesStore.GateState.AFTER_OUTLINE_GATE));
+        var refused = inTransaction(write -> store.write(write, references(List.of(declared, path()))));
         var accepted = inTransaction(write -> store.write(write,
-                guideWith(references(List.of("a.java")), List.of("realized.java")),
-                ReferencesStore.GateState.AFTER_OUTLINE_GATE));
+                withRealizedFiles(references(List.of(declared)), List.of(path()))));
 
         assertAll("The declared-file refusal",
                 () -> assertEquals("declared_files_immutable",
-                        assertInstanceOf(ReferencesStore.Refused.class, refused, "The change is refused").detail(),
-                        "The refusal names the immutable declared files"),
-                () -> assertEquals(List.of("a.java"), store.snapshot().orElseThrow().declaredFiles(),
-                        "The stored declared files are unchanged"),
+                        assertInstanceOf(ReferencesStore.Refused.class, refused,
+                                "The change after the gate should be refused").detail(),
+                        "The refusal should name the immutable files"),
+                () -> assertEquals(List.of(declared), store.snapshot().orElseThrow().declaredFiles(),
+                        "The stored declared files should be unchanged"),
                 () -> assertInstanceOf(ReferencesStore.Written.class, accepted,
-                        "A write keeping declared files is accepted"));
-    }
-
-    private static ReferencesRecord guideWith(ReferencesRecord references, List<String> realizedFiles) {
-        return references.withRealized(realizedFiles, List.of(), references.realizedState());
+                        "A write keeping declared files should be accepted"));
     }
 
     @Test
-    @DisplayName("accepts the re-derive entry for both sanctioned callers")
+    @DisplayName("refuses a declared-file change while the outline review is a calling state of the call stack")
+    void refusesDeclaredChangeInsideReviewCall() {
+        var declared = path();
+        seed(List.of(declared));
+        // The state ids are the contract: the review state of the State Catalogue calls the decision sub-workflow.
+        var golden = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.DOCUMENT).callStack().getFirst();
+        var frame = WorkflowStatus.CallFrame.builder().callerWorkflowId("outline").callerStateId("outline.review")
+                .subworkflowId("decision").entry(golden.entry()).boundArgs(Map.of()).argSources(Map.of())
+                .commandId(golden.commandId()).correlationId(golden.correlationId()).pushedAt(golden.pushedAt())
+                .build();
+        writeStatus(status("phase-3-outline", "decision.ask", 0).withCallStack(List.of(frame)));
+
+        var refused = inTransaction(write -> store.write(write, references(List.of(path()))));
+
+        assertEquals("declared_files_immutable",
+                assertInstanceOf(ReferencesStore.Refused.class, refused,
+                        "The change behind the gate should be refused").detail(),
+                "The refusal should name the immutable files");
+    }
+
+    @Test
+    @DisplayName("accepts a declared-file change while the plan's status shows the gate ahead (matched control)")
+    void acceptsDeclaredChangeBeforeGate() {
+        seed(List.of(path()));
+        writeStatus(status("phase-3-outline", "outline.gate", 0));
+        var changed = List.of(path(), path());
+
+        var accepted = inTransaction(write -> store.write(write, references(changed)));
+
+        assertAll("The write before the gate",
+                () -> assertInstanceOf(ReferencesStore.Written.class, accepted,
+                        "A change before the gate should be accepted"),
+                () -> assertEquals(changed, store.snapshot().orElseThrow().declaredFiles(),
+                        "The changed declared files should be stored"));
+    }
+
+    @Test
+    @DisplayName("reads the gate from the status staged in the same transaction")
+    void readsStagedStatus() {
+        var declared = path();
+        seed(List.of(declared));
+        writeStatus(status("phase-3-outline", "outline.gate", 0));
+
+        var refused = inTransaction(write -> {
+            new WorkflowStatusStore(scope).write(write, status("phase-4-plan", "plan.derive-tasks", 0));
+            return store.write(write, references(List.of(path())));
+        });
+
+        assertEquals("declared_files_immutable",
+                assertInstanceOf(ReferencesStore.Refused.class, refused,
+                        "The staged phase should refuse the change").detail(),
+                "The refusal should name the immutable files");
+    }
+
+    @Test
+    @DisplayName("refuses a declared-file change of a plan without a status document")
+    void refusesDeclaredChangeWithoutStatus() {
+        var declared = path();
+        seed(List.of(declared));
+
+        var refused = inTransaction(write -> store.write(write, references(List.of(path()))));
+
+        assertAll("The refusal without a status",
+                () -> assertEquals("plan_status_absent",
+                        assertInstanceOf(ReferencesStore.Refused.class, refused,
+                                "The change without a status should be refused").detail(),
+                        "The refusal should name the absent status"),
+                () -> assertEquals(List.of(declared), store.snapshot().orElseThrow().declaredFiles(),
+                        "The stored declared files should be unchanged"));
+    }
+
+    @Test
+    @DisplayName("the re-derive entry writes the declared and derived files for both sanctioned callers")
     void acceptsBothRederiveCallers() {
-        seed(List.of("a.java"));
+        var seeded = seed(List.of(path()));
+        writeStatus(status("phase-5-execute", "execute.worktree-init", 0));
+        var replanned = List.of(path(), path());
+        var regated = List.of(path());
+        var derived = new Derived(regated, List.of(), List.of(path()));
 
-        var replan = inTransaction(write -> store.rederiveDeclaredFiles(write, references(List.of("a.java", "b.java")),
-                ReferencesStore.RederiveOrigin.REPLAN_APPLY));
-        var regate = inTransaction(write -> store.rederiveDeclaredFiles(write, references(List.of("c.java")),
-                ReferencesStore.RederiveOrigin.REGATE_AFTER_LOOP_BACK));
+        var replan = inTransaction(write -> store.rederiveDeclaredFiles(write,
+                seeded.withFootprint(replanned, Derived.empty()), ReferencesStore.RederiveOrigin.REPLAN_APPLY));
+        var regate = inTransaction(write -> store.rederiveDeclaredFiles(write,
+                seeded.withFootprint(regated, derived), ReferencesStore.RederiveOrigin.REGATE_AFTER_LOOP_BACK));
 
+        var stored = store.snapshot().orElseThrow();
         assertAll("The re-derive entry",
                 () -> assertInstanceOf(ReferencesStore.Written.class, replan,
-                        "replan.apply may re-derive the declared files"),
+                        "replan.apply should re-derive the declared files"),
                 () -> assertInstanceOf(ReferencesStore.Written.class, regate,
-                        "The re-gate after a loop-back may re-derive"),
-                () -> assertEquals(List.of("c.java"), store.snapshot().orElseThrow().declaredFiles(),
-                        "The re-derived declared files are stored"));
+                        "The re-gate after a loop-back should re-derive"),
+                () -> assertEquals(regated, stored.declaredFiles(),
+                        "The re-derived declared files should be stored"),
+                () -> assertEquals(derived, stored.derivedFiles(),
+                        "The re-derived derived files should be stored"));
+    }
+
+    private static ReferencesRecord.ReferencesRecordBuilder copyOf(ReferencesRecord references) {
+        return ReferencesRecord.builder()
+                .declaredFiles(references.declaredFiles()).derivedFiles(references.derivedFiles())
+                .unplannedChanges(references.unplannedChanges()).realizedFiles(references.realizedFiles())
+                .realizedRenames(references.realizedRenames()).realizedState(references.realizedState())
+                .capturedChanges(references.capturedChanges());
+    }
+
+    static Stream<Arguments> recordsDifferingOutsideTheFootprint() {
+        var at = Instant.parse("2026-12-21T10:15:30Z");
+        UnaryOperator<ReferencesRecord> realizedFiles = seeded -> seeded.withRealized(List.of(path()), List.of(),
+                seeded.realizedState());
+        UnaryOperator<ReferencesRecord> realizedRenames = seeded -> seeded.withRealized(List.of(),
+                List.of(new ReferencesRecord.RealizedRename(path(), path())), seeded.realizedState());
+        UnaryOperator<ReferencesRecord> realizedState = seeded -> seeded.withRealized(List.of(), List.of(),
+                RealizedState.unresolvedPending());
+        UnaryOperator<ReferencesRecord> unplanned = seeded -> copyOf(seeded)
+                .unplannedChanges(List.of(ReferencesRecord.UnplannedChange.builder().path(path())
+                        .provenance(ReferencesRecord.Provenance.FINALIZE)
+                        .phase(ReferencesRecord.Phase.PHASE_6_FINALIZE).recordedAt(at).build()))
+                .build();
+        UnaryOperator<ReferencesRecord> captured = seeded -> copyOf(seeded)
+                .capturedChanges(ReferencesRecord.CapturedChanges.builder().capturedAt(at)
+                        .snapshotSha("a".repeat(40)).baseRef("b".repeat(40)).paths(List.of())
+                        .commitsAhead(List.of()).build())
+                .build();
+        // The member names are the contract: the members of references.schema.json the refusal names.
+        return Stream.of(
+                Arguments.of("realized_files", realizedFiles),
+                Arguments.of("realized_renames", realizedRenames),
+                Arguments.of("realized_state", realizedState),
+                Arguments.of("unplanned_changes", unplanned),
+                Arguments.of("captured_changes", captured));
+    }
+
+    @ParameterizedTest(name = "a record differing in {0}")
+    @MethodSource("recordsDifferingOutsideTheFootprint")
+    @DisplayName("the re-derive entry refuses a record that differs outside the declared and derived files")
+    void rederiveRefusesOtherMembers(String member, UnaryOperator<ReferencesRecord> change) {
+        var seeded = seed(List.of(path()));
+        var next = change.apply(seeded.withFootprint(List.of(path()), Derived.empty()));
+
+        var refused = inTransaction(write -> store.rederiveDeclaredFiles(write, next,
+                ReferencesStore.RederiveOrigin.REPLAN_APPLY));
+
+        var refusal = assertInstanceOf(ReferencesStore.Refused.class, refused,
+                "A re-derive changing another member is refused");
+        assertAll("The re-derive refusal",
+                () -> assertEquals("rederive_changes_other_members", refusal.detail(),
+                        "The refusal should name its detail code"),
+                () -> assertTrue(refusal.message().endsWith("the record differs in " + member),
+                        "The refusal should name the differing member"),
+                () -> assertEquals(seeded, store.snapshot().orElseThrow(),
+                        "The stored record should be unchanged"));
+    }
+
+    @Test
+    @DisplayName("the re-derive entry keeps the stored capture and unplanned changes")
+    void rederiveKeepsOtherMembers() {
+        seed(List.of(path()));
+        var realized = List.of(path());
+        inTransaction(write -> store.persistCapture(write, realized, List.of(), RealizedState.unresolvedPending()));
+        var captured = store.snapshot().orElseThrow();
+        var rederived = List.of(path());
+
+        var written = inTransaction(write -> store.rederiveDeclaredFiles(write,
+                captured.withFootprint(rederived, Derived.empty()), ReferencesStore.RederiveOrigin.REPLAN_APPLY));
+
+        assertAll("The re-derived record",
+                () -> assertInstanceOf(ReferencesStore.Written.class, written,
+                        "The re-derive of the two members is written"),
+                () -> assertEquals(captured.withFootprint(rederived, Derived.empty()),
+                        store.snapshot().orElseThrow(), "Only the footprint should differ from before"));
     }
 
     @Test
     @DisplayName("persists the realized capture and leaves the declared and derived members unchanged")
     void persistsCapture() {
-        var seeded = seed(List.of("a.java"));
+        var seeded = seed(List.of(path()));
         var state = RealizedState.builder()
                 .state(State.MEASURED)
                 .baseRef("a".repeat(40))

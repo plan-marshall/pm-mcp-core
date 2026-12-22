@@ -10,18 +10,22 @@
 package de.planmarshall.core.store;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The reader and writer of a plan's {@code references.json} ({@link ReferencesRecord}, {@link ReferencesCodec}) as a
  * target of the plan's {@link ScopeTransaction}.
  * <p>
  * {@code declared_files} is immutable once {@code outline.gate} passed: {@link #write} refuses a record that changes
- * it after the gate, and the one sanctioned entry {@link #rederiveDeclaredFiles} replaces it for the two callers
- * {@code replan.apply} and the re-gate after a loop-back. The realized capture is persisted apart through
- * {@link #persistCapture}, which leaves the declared, derived and unplanned members unchanged.
+ * it after the gate, which it reads from the plan's status in the caller's transaction and never takes from the
+ * caller, and the one sanctioned entry {@link #rederiveDeclaredFiles} replaces {@code declared_files} and
+ * {@code derived_files}, and no other member, for the two callers {@code replan.apply} and the re-gate after a
+ * loop-back. The realized capture is persisted apart through {@link #persistCapture}, which leaves the declared,
+ * derived and unplanned members unchanged.
  *
  * @since 0.1
  */
@@ -29,14 +33,6 @@ public final class ReferencesStore {
 
     /** The store path below the plan's path base. */
     public static final String STORE_PATH = "references.json";
-
-    /** Whether the outline gate has passed for the write. */
-    public enum GateState {
-        /** The write precedes the outline gate. */
-        BEFORE_OUTLINE_GATE,
-        /** The write follows the passed outline gate. */
-        AFTER_OUTLINE_GATE
-    }
 
     /** The sanctioned caller of a {@code declared_files} re-derivation after the gate. */
     public enum RederiveOrigin {
@@ -95,7 +91,15 @@ public final class ReferencesStore {
         }
     }
 
+    /** The phases of a plan whose outline gate has not passed yet, unless the status says otherwise. */
+    private static final Set<String> PHASES_UP_TO_THE_GATE = Set.of("phase-1-init", "phase-2-refine",
+            "phase-3-outline");
+
+    /** The states of the outline phase that only a passed outline gate reaches: its review and the review's router. */
+    private static final Set<String> STATES_BEHIND_THE_GATE = Set.of("outline.review", "outline.route-review");
+
     private final JournalScope scope;
+    private final WorkflowStatusStore statusStore;
 
     /**
      * @param scope the plan scope whose references this store holds
@@ -106,6 +110,7 @@ public final class ReferencesStore {
         if (scope.type() != JournalScopeType.PLAN) {
             throw new IllegalArgumentException("The references store lives in a plan scope: " + scope.type());
         }
+        this.statusStore = new WorkflowStatusStore(scope);
     }
 
     /**
@@ -120,43 +125,69 @@ public final class ReferencesStore {
     }
 
     /**
-     * Writes the record, refusing a change of {@code declared_files} after the outline gate passed.
+     * Writes the record, refusing a change of {@code declared_files} once the outline gate has passed.
+     * <p>
+     * Whether the gate has passed is read from the plan's status ({@code mcp/status.json}) as the caller's transaction
+     * would write it, under the lock the transaction holds; no caller states it. The gate has passed when the plan is
+     * in a phase after {@code phase-3-outline} (only the gate, or the approval of its review, leads into Phase 4), when
+     * the plan has taken a {@code loop_back_outline} ({@code outline_loop_backs} above 0: it left Phase 4, which it
+     * entered through the gate), or when its current state or a calling state of its call stack is the outline review
+     * or the review's router, which only a passed gate reaches. A changed {@code declared_files} of a plan without a
+     * status document is refused as well: nothing durable then says the gate is still ahead.
      *
      * @param transaction the open transaction of the plan scope
      * @param next        the record to write
-     * @param gate        whether the outline gate has passed
      * @return the written record or the refusal; a refusal stages nothing
      * @throws NullPointerException     if a value is {@code null}
      * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws StoreRefusal             if the references record or the plan's status is unreadable
      */
-    public WriteResult write(ScopeTransaction transaction, ReferencesRecord next, GateState gate) {
+    public WriteResult write(ScopeTransaction transaction, ReferencesRecord next) {
         requireOwnScope(transaction);
         Objects.requireNonNull(next, "next");
-        Objects.requireNonNull(gate, "gate");
         var current = snapshot();
-        if (current.isPresent() && gate == GateState.AFTER_OUTLINE_GATE
-                && !current.get().declaredFiles().equals(next.declaredFiles())) {
-            return new Refused("declared_files_immutable",
-                    "declared_files is immutable once outline.gate passed; only the re-derive entry may change it");
-        }
         if (current.isEmpty()) {
             transaction.create(STORE_PATH, ReferencesCodec.write(next));
-        } else {
-            transaction.replace(STORE_PATH, ReferencesCodec.write(next));
+            return new Written(next);
         }
+        if (!current.get().declaredFiles().equals(next.declaredFiles())) {
+            var status = statusStore.read(transaction);
+            if (status.isEmpty()) {
+                return new Refused("plan_status_absent",
+                        "declared_files is not changed for a plan without a status: nothing records that "
+                                + "outline.gate is still ahead");
+            }
+            if (outlineGatePassed(status.get())) {
+                return new Refused("declared_files_immutable",
+                        "declared_files is immutable once outline.gate passed; only the re-derive entry may change it");
+            }
+        }
+        transaction.replace(STORE_PATH, ReferencesCodec.write(next));
         return new Written(next);
+    }
+
+    private static boolean outlineGatePassed(WorkflowStatus status) {
+        return !PHASES_UP_TO_THE_GATE.contains(status.phase())
+                || status.outlineLoopBacks() > 0
+                || STATES_BEHIND_THE_GATE.contains(status.state())
+                || status.callStack().stream()
+                        .anyMatch(frame -> STATES_BEHIND_THE_GATE.contains(frame.callerStateId()));
     }
 
     /**
      * The one sanctioned re-derivation of {@code declared_files} after the outline gate passed, called by
-     * {@code replan.apply} and by the re-gate after a loop-back to the outline.
+     * {@code replan.apply} and by the re-gate after a loop-back to the outline. It changes {@code declared_files} and
+     * {@code derived_files} only: the record written is the stored one with these two members of {@code next}, and a
+     * {@code next} that differs from the stored record in {@code captured_changes}, {@code unplanned_changes},
+     * {@code realized_files}, {@code realized_renames} or {@code realized_state} is refused, naming the members.
      *
      * @param transaction the open transaction of the plan scope
-     * @param next        the record carrying the re-derived declared files
-     * @param origin      the sanctioned caller
-     * @return the written record or the refusal
+     * @param next        the stored record with the re-derived declared and derived files
+     * @param origin      the sanctioned caller, named in the refusal
+     * @return the written record or the refusal; a refusal stages nothing
      * @throws NullPointerException     if a value is {@code null}
      * @throws IllegalArgumentException if the transaction belongs to another scope
+     * @throws StoreRefusal             if the references record is unreadable
      */
     public WriteResult rederiveDeclaredFiles(ScopeTransaction transaction, ReferencesRecord next,
             RederiveOrigin origin) {
@@ -168,8 +199,36 @@ public final class ReferencesStore {
             return new Refused("references_absent",
                     "no references record exists for the re-derive of the caller " + origin.callerName());
         }
-        transaction.replace(STORE_PATH, ReferencesCodec.write(next));
-        return new Written(next);
+        var stored = current.get();
+        var changed = membersOutsideTheFootprint(stored, next);
+        if (!changed.isEmpty()) {
+            return new Refused("rederive_changes_other_members",
+                    ("the re-derive of the caller %s changes declared_files and derived_files only; "
+                            + "the record differs in %s").formatted(origin.callerName(), String.join(", ", changed)));
+        }
+        var updated = stored.withFootprint(next.declaredFiles(), next.derivedFiles());
+        transaction.replace(STORE_PATH, ReferencesCodec.write(updated));
+        return new Written(updated);
+    }
+
+    private static List<String> membersOutsideTheFootprint(ReferencesRecord stored, ReferencesRecord next) {
+        var changed = new ArrayList<String>();
+        if (!Objects.equals(stored.capturedChanges(), next.capturedChanges())) {
+            changed.add("captured_changes");
+        }
+        if (!stored.unplannedChanges().equals(next.unplannedChanges())) {
+            changed.add("unplanned_changes");
+        }
+        if (!stored.realizedFiles().equals(next.realizedFiles())) {
+            changed.add("realized_files");
+        }
+        if (!stored.realizedRenames().equals(next.realizedRenames())) {
+            changed.add("realized_renames");
+        }
+        if (!stored.realizedState().equals(next.realizedState())) {
+            changed.add("realized_state");
+        }
+        return changed;
     }
 
     /**

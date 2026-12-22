@@ -31,7 +31,9 @@ import org.jspecify.annotations.Nullable;
  * ({@link RealizedState#notCaptured()}); the factory {@link #initial(CapturedChanges, List)} derives the declared
  * files of a plan from {@code local_changes} out of its captured changes and leaves {@code captured_changes} null for
  * every other plan. {@link #deriveFootprint(OutlineRecord)} derives the declared files and the three disjoint keys
- * from an outline record's affected files.
+ * from an outline record's affected files. Both withhold a protected path from the declared files and name it in the
+ * value they return ({@link OutlineFootprint#protectedPaths()}, {@link DeclaredPaths#protectedPaths()}); neither
+ * refuses it and neither throws for it.
  *
  * @param declaredFiles     the plan's declared footprint
  * @param derivedFiles      the footprint derived from the outline, partitioned by intent
@@ -435,16 +437,22 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
     }
 
     /**
-     * The footprint derived from an outline record.
+     * The footprint derived from an outline record. A protected path the outline writes is a value of the footprint,
+     * never a refusal: it is withheld from the declared files, which never admit one, and named in
+     * {@code protectedPaths}, because a plan may change a protected path and the change then waits for the operator's
+     * decision on its diff (PM-WF-11). {@link #initialDeclared(CapturedChanges, List)} answers the same way for the
+     * captured changes of a {@code local_changes} plan.
      *
-     * @param declaredFiles the declared files: the expected and conditional modifications
-     * @param derivedFiles  the three disjoint derived keys
+     * @param declaredFiles  the declared files: the expected and conditional modifications that are not protected
+     * @param derivedFiles   the three disjoint derived keys, a protected path included in the key of its intent
+     * @param protectedPaths the expected and conditional modifications withheld from the declared files as protected
      * @since 0.1
      */
-    public record OutlineFootprint(List<String> declaredFiles, Derived derivedFiles) {
+    public record OutlineFootprint(List<String> declaredFiles, Derived derivedFiles, List<String> protectedPaths) {
 
         /**
-         * @throws NullPointerException if a value is {@code null}
+         * @throws NullPointerException     if a value is {@code null}
+         * @throws IllegalArgumentException if a declared file is a protected path
          */
         public OutlineFootprint {
             declaredFiles = copy(declaredFiles, "declaredFiles");
@@ -454,11 +462,43 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
                 }
             }
             Objects.requireNonNull(derivedFiles, "derivedFiles");
+            protectedPaths = copy(protectedPaths, "protectedPaths");
         }
     }
 
     /**
-     * Derives the declared footprint and the three disjoint derived keys from an outline record's affected files.
+     * The declared files of a set of candidate paths and the protected paths withheld from them: the one answer both
+     * entry points of the declared footprint give for a protected path ({@link #deriveFootprint(OutlineRecord)} and
+     * {@link #initialDeclared(CapturedChanges, List)}).
+     *
+     * @param declaredFiles  the candidates that are not protected, in the order given
+     * @param protectedPaths the candidates withheld as protected, in the order given
+     * @since 0.1
+     */
+    public record DeclaredPaths(List<String> declaredFiles, List<String> protectedPaths) {
+
+        /**
+         * @throws NullPointerException if a list is null or an element is null
+         */
+        public DeclaredPaths {
+            declaredFiles = copy(declaredFiles, "declaredFiles");
+            protectedPaths = copy(protectedPaths, "protectedPaths");
+        }
+
+        private static DeclaredPaths of(Iterable<String> candidates) {
+            var declared = new LinkedHashSet<String>();
+            var withheld = new LinkedHashSet<String>();
+            for (var path : candidates) {
+                (ProtectedPaths.isProtected(path) ? withheld : declared).add(path);
+            }
+            return new DeclaredPaths(List.copyOf(declared), List.copyOf(withheld));
+        }
+    }
+
+    /**
+     * Derives the declared footprint and the three disjoint derived keys from an outline record's affected files. A
+     * protected path among the expected or conditional modifications is withheld from the declared files and named in
+     * the footprint's {@code protectedPaths}; the derivation never refuses it.
      *
      * @param outline the accepted outline record
      * @return the derived footprint
@@ -481,22 +521,46 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
         conditional.removeAll(expected);
         readOnly.removeAll(expected);
         readOnly.removeAll(conditional);
-        var declared = new LinkedHashSet<String>();
+        var written = new LinkedHashSet<String>();
         for (var deliverable : outline.deliverables()) {
             for (var file : deliverable.affectedFiles()) {
                 if (expected.contains(file.path()) || conditional.contains(file.path())) {
-                    declared.add(file.path());
+                    written.add(file.path());
                 }
             }
         }
-        return new OutlineFootprint(List.copyOf(declared), new Derived(List.copyOf(expected),
-                List.copyOf(conditional), List.copyOf(readOnly)));
+        var declared = DeclaredPaths.of(written);
+        return new OutlineFootprint(declared.declaredFiles(), new Derived(List.copyOf(expected),
+                List.copyOf(conditional), List.copyOf(readOnly)), declared.protectedPaths());
+    }
+
+    /**
+     * The declared files of a plan at its creation and the protected paths withheld from them: the union of the
+     * captured paths and the paths the commits ahead changed for a {@code local_changes} plan, empty for every other
+     * plan. A protected path is withheld and named, as {@link #deriveFootprint(OutlineRecord)} does for an outline.
+     *
+     * @param capturedChanges          the plan's captured changes, or {@code null}
+     * @param commitsAheadChangedPaths the paths changed by the commits ahead of the captured base
+     * @return the declared files and the withheld protected paths
+     * @throws NullPointerException if {@code commitsAheadChangedPaths} is {@code null}
+     */
+    public static DeclaredPaths initialDeclared(@Nullable CapturedChanges capturedChanges,
+            List<String> commitsAheadChangedPaths) {
+        Objects.requireNonNull(commitsAheadChangedPaths, "commitsAheadChangedPaths");
+        if (capturedChanges == null) {
+            return new DeclaredPaths(List.of(), List.of());
+        }
+        var candidates = new LinkedHashSet<String>();
+        capturedChanges.paths().forEach(captured -> candidates.add(captured.path()));
+        candidates.addAll(commitsAheadChangedPaths);
+        return DeclaredPaths.of(candidates);
     }
 
     /**
      * The initial record the plan's creation writes: {@code not_captured}, with the declared files derived from the
      * captured changes of a {@code local_changes} plan, or empty for every other plan whose
-     * {@code captured_changes} is null.
+     * {@code captured_changes} is null. Its declared files are those of
+     * {@link #initialDeclared(CapturedChanges, List)}, which also names the protected paths withheld from them.
      *
      * @param capturedChanges          the plan's captured changes, or {@code null}
      * @param commitsAheadChangedPaths the paths changed by the commits ahead of the captured base
@@ -505,26 +569,23 @@ RealizedState realizedState, @Nullable CapturedChanges capturedChanges) {
      */
     public static ReferencesRecord initial(@Nullable CapturedChanges capturedChanges,
             List<String> commitsAheadChangedPaths) {
-        Objects.requireNonNull(commitsAheadChangedPaths, "commitsAheadChangedPaths");
-        List<String> declared;
-        if (capturedChanges == null) {
-            declared = List.of();
-        } else {
-            var union = new LinkedHashSet<String>();
-            capturedChanges.paths().forEach(captured -> {
-                if (!ProtectedPaths.isProtected(captured.path())) {
-                    union.add(captured.path());
-                }
-            });
-            for (var path : commitsAheadChangedPaths) {
-                if (!ProtectedPaths.isProtected(path)) {
-                    union.add(path);
-                }
-            }
-            declared = List.copyOf(union);
-        }
-        return new ReferencesRecord(declared, Derived.empty(), List.of(), List.of(), List.of(),
+        var declared = initialDeclared(capturedChanges, commitsAheadChangedPaths);
+        return new ReferencesRecord(declared.declaredFiles(), Derived.empty(), List.of(), List.of(), List.of(),
                 RealizedState.notCaptured(), capturedChanges);
+    }
+
+    /**
+     * Replaces the declared and the derived files of the record, keeping every other member.
+     *
+     * @param newDeclaredFiles the declared files
+     * @param newDerivedFiles  the derived files
+     * @return the record with the new declared and derived footprint
+     * @throws NullPointerException     if a value is {@code null}
+     * @throws IllegalArgumentException if a declared file is a protected path
+     */
+    public ReferencesRecord withFootprint(List<String> newDeclaredFiles, Derived newDerivedFiles) {
+        return new ReferencesRecord(newDeclaredFiles, newDerivedFiles, unplannedChanges, realizedFiles,
+                realizedRenames, realizedState, capturedChanges);
     }
 
     /**

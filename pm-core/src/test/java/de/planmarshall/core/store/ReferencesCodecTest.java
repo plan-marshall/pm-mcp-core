@@ -228,8 +228,9 @@ class ReferencesCodecTest {
     }
 
     @Test
-    @DisplayName("refuses a protected path in declared files and keeps it in captured evidence")
-    void refusesProtectedPathInDeclaredFiles() {
+    @DisplayName("withholds a protected path from the declared files as a value at both entry points")
+    void protectedPathIsAValueAtBothEntryPoints() {
+        // The path is the contract: a member of the protected family .github/workflows/**.
         var protectedPath = ".github/workflows/ci.yml";
         var normalPath = path();
         var deliverable = Deliverable.builder()
@@ -237,7 +238,8 @@ class ReferencesCodecTest {
                 .changeType(ChangeType.FEATURE).executionMode(ExecutionMode.AUTOMATED)
                 .domain("java-core").module("pm-core").depends(List.of())
                 .profiles(List.of(Profile.IMPLEMENTATION))
-                .affectedFiles(List.of(new AffectedFile(protectedPath, FileIntent.WRITE_REPLACE, null)))
+                .affectedFiles(List.of(new AffectedFile(protectedPath, FileIntent.WRITE_REPLACE, null),
+                        new AffectedFile(normalPath, FileIntent.WRITE_NEW, null)))
                 .changePerFile("Changes the behaviour the deliverable describes")
                 .verification(List.of(new Verification("mvn test", "the test is green")))
                 .satisfies(List.of("AC-1")).build();
@@ -247,10 +249,53 @@ class ReferencesCodecTest {
                 .paths(List.of(new CapturedPath(protectedPath, " M", "deleted")))
                 .commitsAhead(List.of(commit())).build();
 
-        assertAll("The protected path policy",
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> ReferencesRecord.deriveFootprint(outline),
-                        "A derived declared footprint refuses a protected path"),
+        var footprint = ReferencesRecord.deriveFootprint(outline);
+        var declared = ReferencesRecord.initialDeclared(captured, List.of(protectedPath, normalPath));
+        var initial = ReferencesRecord.initial(captured, List.of(protectedPath, normalPath));
+
+        assertAll("The outline entry point",
+                () -> assertEquals(List.of(normalPath), footprint.declaredFiles(),
+                        "The outline's protected path is not declared"),
+                () -> assertEquals(List.of(protectedPath), footprint.protectedPaths(),
+                        "The outline footprint names the protected path"),
+                () -> assertEquals(List.of(protectedPath, normalPath),
+                        footprint.derivedFiles().expectedModifications(),
+                        "The derived key keeps the protected path"));
+        assertAll("The local_changes entry point",
+                () -> assertEquals(List.of(normalPath), declared.declaredFiles(),
+                        "The captured protected path is not declared"),
+                () -> assertEquals(List.of(protectedPath), declared.protectedPaths(),
+                        "The creation value names the protected path"),
+                () -> assertEquals(List.of(normalPath), initial.declaredFiles(),
+                        "The initial record declares the same files"),
+                () -> assertEquals(captured, initial.capturedChanges(),
+                        "The captured evidence keeps the protected path"));
+    }
+
+    @Test
+    @DisplayName("an outline without a protected path names none (matched control)")
+    void unprotectedOutlineNamesNoProtectedPath() {
+        var normalPath = path();
+
+        var declared = ReferencesRecord.initialDeclared(CapturedChanges.builder()
+                .capturedAt(AT).snapshotSha(commit()).baseRef(commit())
+                .paths(List.of(new CapturedPath(normalPath, " M", "deleted")))
+                .commitsAhead(List.of()).build(), List.of());
+
+        assertAll("The value without a protected path",
+                () -> assertEquals(List.of(normalPath), declared.declaredFiles(),
+                        "The unprotected path should be declared"),
+                () -> assertTrue(declared.protectedPaths().isEmpty(),
+                        "No protected path should be named"));
+    }
+
+    @Test
+    @DisplayName("the record and the footprint value refuse a protected path handed to them as declared")
+    void constructorsRefuseDeclaredProtectedPath() {
+        // The path is the contract: a member of the protected family .github/workflows/**.
+        var protectedPath = ".github/workflows/ci.yml";
+
+        assertAll("The constructor invariant",
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> ReferencesRecord.builder()
                                 .declaredFiles(List.of(protectedPath)).derivedFiles(Derived.empty())
@@ -258,14 +303,9 @@ class ReferencesCodecTest {
                                 .realizedState(RealizedState.notCaptured()).capturedChanges(null).build(),
                         "The record constructor refuses declared protected paths"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ReferencesRecord.OutlineFootprint(List.of(protectedPath), Derived.empty()),
+                        () -> new ReferencesRecord.OutlineFootprint(List.of(protectedPath), Derived.empty(),
+                                List.of()),
                         "The footprint value refuses declared protected paths"));
-        var initial = ReferencesRecord.initial(captured, List.of(protectedPath, normalPath));
-        assertAll("The local_changes initialization",
-                () -> assertEquals(List.of(normalPath), initial.declaredFiles(),
-                        "Protected paths stay out of declared files"),
-                () -> assertEquals(captured, initial.capturedChanges(),
-                        "The captured evidence keeps the protected path"));
     }
 
     @Test

@@ -198,8 +198,9 @@
  * {@link de.planmarshall.core.store.ReferencesRecord} is the plan's {@code references.json} (declared, derived and
  * realized footprint, unplanned changes, realized state and captured changes), read and written strictly in schema
  * order by {@link de.planmarshall.core.store.ReferencesCodec} and written through the plan's transaction by
- * {@link de.planmarshall.core.store.ReferencesStore}, which refuses a declared-file change after the outline gate
- * except through its one re-derive entry.</li>
+ * {@link de.planmarshall.core.store.ReferencesStore}, which refuses a declared-file change after the outline gate,
+ * read from the plan's status and never taken from the caller, except through its one re-derive entry, which changes
+ * the declared and the derived files only.</li>
  * <li><em>The cross-plan merge mutex</em> (PM-WF-15): {@link de.planmarshall.core.store.MergeMutex} owns the machine
  * store {@code state/merge-queue.json} under {@code locks/merge.lock} with its FIFO admission queue, its holder lease
  * and its wait slice of reason {@code merge_mutex}, read and written strictly by

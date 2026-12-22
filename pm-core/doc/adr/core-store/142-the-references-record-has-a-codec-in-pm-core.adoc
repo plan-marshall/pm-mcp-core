@@ -33,6 +33,31 @@ for every other plan.
 `ReferencesStore` writes the record as a target of the plan's `ScopeTransaction`. `write` refuses a change of
 `declared_files` after `outline.gate` passed; `rederiveDeclaredFiles` is the one sanctioned re-derivation entry for the
 two callers `replan.apply` and the re-gate after a loop-back, and `persistCapture` replaces only the realized fields.
+
+Amended by PLAN-CL-43 (deliverable 8), three points:
+
+* *The gate is read, not passed in.* `write(transaction, next)` takes no gate flag (the enum `GateState` is removed).
+  It reads the plan's `mcp/status.json` through `WorkflowStatusStore.read(transaction)`, that is the status the
+  caller's transaction would write, under the scope lock the transaction holds. The gate has passed when the phase is
+  after `phase-3-outline` (only the gate, or the approval of its review, leads into Phase 4), when
+  `outline_loop_backs` is above 0 (the plan left Phase 4, which it entered through the gate), or when the current state
+  or a calling state of the call stack is `outline.review` or `outline.route-review`, which only a passed gate reaches.
+  A changed `declared_files` of a plan without a status document is refused with `plan_status_absent`. Not covered: a
+  `revise` of the outline review returns a deep plan to `outline.deep` in `phase-3-outline` and leaves no member of the
+  status that says the gate had passed (a light plan counts `outline_review_revisions`), so a write is accepted again
+  until the gate passes again; the `outline.gate` decision-log record would say it, and nothing writes that record yet.
+* *The re-derive entry writes two members.* `rederiveDeclaredFiles` writes the stored record with the
+  `declared_files` and `derived_files` of the record it is given, and refuses with `rederive_changes_other_members`,
+  naming them, a record that differs from the stored one in `captured_changes`, `unplanned_changes`, `realized_files`,
+  `realized_renames` or `realized_state`. Its `origin` names the caller in a refusal and is not checked against the
+  plan's status.
+* *A protected path is a value.* `deriveFootprint` and the creation factory answer a protected path the same way:
+  the path is withheld from `declared_files` and named in the value returned (`OutlineFootprint.protectedPaths()`,
+  `DeclaredPaths.protectedPaths()` of `initialDeclared`, whose declared files `initial` writes); neither throws. The
+  derived key of the path's intent keeps it. A refusal value was rejected: a plan may change a protected path, and the
+  change then waits for the operator's decision on its diff (Phase Workflows § Protected Paths), so an outline that
+  names one is not wrong. The canonical constructors of `ReferencesRecord` and `OutlineFootprint` still refuse a
+  protected path handed to them as declared, as the invariant `declared_files` never admits one.
 In `pm-workflow`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` updates the typed state instead of a member map.
 `references.schema.json` moves to the codec-backed set of `UnreadSchemaFilesTest`.
 
@@ -45,6 +70,10 @@ In `pm-workflow`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` updates t
    admit shapes the schema refuses; `ChangeSize` stays the numstat parser and writes the typed state.
 3. **Let any write change `declared_files` before the gate flag.** *Rejected*: the store's write names the gate state and
    every write after the gate is refused except the re-derive entry, which is the rule the specification states.
+4. **Keep the gate state a parameter of `write` (the first form of this decision).** *Rejected* by PLAN-CL-43: a
+   caller that passes "before the gate" after the gate bypasses the refusal; an authorization is checked against
+   durable state, never stated by the caller.
+5. **Refuse an outline that names a protected path, as a value.** *Rejected*: see the amendment above.
 
 == Consequences
 
