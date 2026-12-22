@@ -88,7 +88,9 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
  * {@code setup_aspect} always, as {@code null} for a scope that
  * carries none, {@code created_at} and {@code phase_entered_at} always as the instants they hold,
  * {@code counters} and {@code amendments} when they hold any entry (omitted when empty, as an absent one reads
- * empty), and {@code outline_loop_backs}, {@code outline_review_revisions}, {@code policy_counters} and
+ * empty), {@code replan_pending} when a trigger is pending and {@code replans} and {@code follow_ups} when they hold
+ * a record (omitted otherwise, as an absent one reads none; a stored {@code null} or {@code []} is rewritten without
+ * the member), each re-planning record with every member, an unset one as {@code null}, and {@code outline_loop_backs}, {@code outline_review_revisions}, {@code policy_counters} and
  * {@code waiver_requests} (as {@code []} when no
  * request was filed) for plan scopes only. A waiver request is written with every member, an unset one as
  * {@code null}. A document in that form round-trips byte for byte.
@@ -231,6 +233,9 @@ public class WorkflowStatusCodec {
     private static final String H_CUR = "h_cur";
     private static final String CHANGED_PATHS_COUNT = "changed_paths_count";
     private static final String INPUTS_TOUCHED = "inputs_touched";
+    private static final String REPLAN_PENDING = "replan_pending";
+    private static final String REPLANS = "replans";
+    private static final String FOLLOW_UPS = "follow_ups";
 
     /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -239,14 +244,14 @@ public class WorkflowStatusCodec {
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
             OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS, WAIVER_REQUESTS,
-            "gaps", "replan_pending", "replans", "follow_ups", "settle_trigger", WATCH_RESTARTS, "loop_backs",
+            "gaps", REPLAN_PENDING, REPLANS, FOLLOW_UPS, "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
-            POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS);
+            POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS, REPLAN_PENDING, REPLANS, FOLLOW_UPS);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -254,7 +259,7 @@ public class WorkflowStatusCodec {
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
-            PENDING_CONDITION, UPDATED_AT);
+            PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -363,6 +368,9 @@ public class WorkflowStatusCodec {
             case OUTLINE_REVIEW_REVISIONS -> generator.writeNumberField(member, status.outlineReviewRevisions());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
+            case REPLAN_PENDING -> writeReplanPending(generator, status.replanPending());
+            case REPLANS -> writeReplans(generator, status.replans());
+            case FOLLOW_UPS -> writeFollowUps(generator, status.followUps());
             case CI_WAITS -> writeCiWaits(generator, status.ciWaits());
             case ACTIVE_JOBS -> writeJobs(generator, status.activeJobs());
             case ACTIVE_JOB -> writeActiveJob(generator, status.activeJob());
@@ -446,6 +454,39 @@ public class WorkflowStatusCodec {
                 generator.writeEndArray();
             }
         }
+    }
+
+    /** Writes the member {@code replan_pending}; no pending trigger is omitted, as an absent one reads none. */
+    private static void writeReplanPending(JsonGenerator generator, @Nullable ReplanTrigger pending)
+            throws IOException {
+        if (pending != null) {
+            generator.writeFieldName(REPLAN_PENDING);
+            ReplanCodec.writeTrigger(generator, pending);
+        }
+    }
+
+    /** Writes the member {@code replans}; an empty list is omitted, as an absent one reads empty. */
+    private static void writeReplans(JsonGenerator generator, List<ReplanRecord> replans) throws IOException {
+        if (replans.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(REPLANS);
+        for (var replan : replans) {
+            ReplanCodec.writeRecord(generator, replan);
+        }
+        generator.writeEndArray();
+    }
+
+    /** Writes the member {@code follow_ups}; an empty list is omitted, as an absent one reads empty. */
+    private static void writeFollowUps(JsonGenerator generator, List<FollowUpRecord> followUps) throws IOException {
+        if (followUps.isEmpty()) {
+            return;
+        }
+        generator.writeArrayFieldStart(FOLLOW_UPS);
+        for (var followUp : followUps) {
+            ReplanCodec.writeFollowUp(generator, followUp);
+        }
+        generator.writeEndArray();
     }
 
     /** Writes the member {@code counters}; an empty member is omitted, as an absent one reads empty. */
@@ -915,6 +956,12 @@ public class WorkflowStatusCodec {
                             StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
                     case WAIVER_REQUESTS -> status.waiverRequests(
                             StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
+                    case REPLAN_PENDING -> status.replanPending(
+                            isNull(parser) ? null : ReplanCodec.readTrigger(parser, field, document));
+                    case REPLANS -> status.replans(StrictJson.array(parser, field,
+                            (element, name) -> ReplanCodec.readRecord(element, name, document)));
+                    case FOLLOW_UPS -> status.followUps(
+                            StrictJson.array(parser, field, ReplanCodec::readFollowUp));
                     case CI_WAITS -> status.ciWaits(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
                     case ACTIVE_JOBS -> status.activeJobs(

@@ -10,6 +10,7 @@
 package de.planmarshall.core.testing.generators;
 
 import de.cuioss.test.generator.TypedGenerator;
+import de.planmarshall.core.store.FollowUpRecord;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.findings.Finding;
@@ -184,5 +185,20 @@ public class CoreGenerators {
      */
     public static TypedGenerator<String> lowerCaseWords(int minLength, int maxLength) {
         return new WordGenerator(minLength, maxLength);
+    }
+
+    /** @return a generator of valid re-planning triggers of a generated kind */
+    public static ReplanTriggerGenerator replanTriggers() {
+        return new ReplanTriggerGenerator();
+    }
+
+    /** @return a generator of valid re-planning records in the form of a generated decider */
+    public static ReplanRecordGenerator replanRecords() {
+        return new ReplanRecordGenerator();
+    }
+
+    /** @return a generator of valid follow-up records of a generated kind */
+    public static TypedGenerator<FollowUpRecord> followUpRecords() {
+        return new FollowUpRecordGenerator();
     }
 }
