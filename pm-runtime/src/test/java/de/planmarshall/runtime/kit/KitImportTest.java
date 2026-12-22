@@ -178,7 +178,10 @@ class KitImportTest {
                 "{\"version\": 2, \"skills\": {\"a\": 1}}",
                 "{\"version\": 2, \"skills\": {\"a\": {\"commit\": 5}}}",
                 "{\"version\": 2, \"skills\": {\"a\": {\"commit\": \"abc\"}}}",
-                "{\"version\": 2, \"skills\": {\"a\": {}, \"a\": {}}}"
+                "{\"version\": 2, \"skills\": {\"a\": {}, \"a\": {}}}",
+                "{\"version\": 2, \"skills\": {\"a\": {\"sourceType\": 5}}}",
+                "{\"version\": 2, \"skills\": {\"a\": {\"skillPath\": []}}}",
+                "{\"version\": 2, \"skills\": {\"a\": {\"sourceUrl\": \"https://h.example/o/r\", \"source\": 5}}}"
         })
         @DisplayName("a malformed document or one of another version is refused as a whole")
         void malformed(String document) {
@@ -269,7 +272,11 @@ class KitImportTest {
                 "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.1.0/schema.json\", \"skills\": []}",
                 "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\"}",
                 "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\", \"skills\": {}}",
-                "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\", \"skills\": [{}]}"
+                "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\", \"skills\": [{}]}",
+                "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\", "
+                        + "\"skills\": [{\"name\": \"a\", \"type\": 5}]}",
+                "{\"$schema\": \"https://schemas.agentskills.io/discovery/0.2.0/schema.json\", "
+                        + "\"skills\": [{\"name\": \"a\", \"url\": 5}]}"
         })
         @DisplayName("a malformed index or one of another version is refused as a whole")
         void malformed(String document) {

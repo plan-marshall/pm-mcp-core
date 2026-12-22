@@ -151,6 +151,17 @@ class KitSourceTest {
     }
 
     @Test
+    @DisplayName("a location of many parts is read without a stack overflow")
+    void deepLocation() {
+        var location = "host.example" + "/part".repeat(20_000);
+
+        var source = assertDoesNotThrow(() -> new KitSource(KitSourceKind.GIT, location, null, commit(), null),
+                "a deep repository path is only long");
+
+        assertEquals(location, source.location(), "the location is kept as it is");
+    }
+
+    @Test
     @DisplayName("the text form is the specification's spelling of a pinned source")
     void textForm() {
         var pin = commit();

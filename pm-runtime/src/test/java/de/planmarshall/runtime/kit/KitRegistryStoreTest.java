@@ -111,6 +111,7 @@ class KitRegistryStoreTest {
         void fileAndLock() {
             var file = KitRegistryStore.file(base);
             var foreign = new AtomicStoreFile(file.store(), LockKey.icons(base));
+            var otherBase = new AtomicStoreFile(file.store(), LockKey.kit(base.resolve("other")));
 
             assertAll(
                     () -> assertEquals(base.resolve("kit/registry.json"), file.store(), "the store has its path"),
@@ -118,7 +119,10 @@ class KitRegistryStoreTest {
                             "the store has the kit's lock"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> new KitRegistryStore(foreign, locks, List::of, users),
-                            "another lock should be refused"));
+                            "another lock should be refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new KitRegistryStore(otherBase, locks, List::of, users),
+                            "the kit's lock of another base is refused"));
         }
 
         @Test
