@@ -249,10 +249,11 @@ The way from a branch to `main` is in Project Setup (_From a Branch to `main`_).
 rulesets and merges go through the merge queue, so nothing is pushed to `main`; commits end with
 `Co-Authored-By: plan-marshall <noreply@cuioss.de>`.
 
-Who merges: the merge of a plan's pull request is part of the process, so the plan lifecycle (`plan-marshall`) and the
-runbook lane (`runbook-lane`) merge their own pull request through the merge queue when the process reaches that step
+Who merges: the merge of a plan's pull request is part of the process, so the plan lifecycle (`plan-marshall`), the
+runbook lane (`runbook-lane`) and a `/land-spec` run (`.claude/skills/land-spec/SKILL.md`, which the user starts with
+the spec path to implement one staged orchestrator spec) merge their own pull request through the merge queue when the process reaches that step
 (checks green, review gate met) and do not ask the operator for another permission; the operator's decision to start
-the plan is the permission. Any other work, an ad-hoc change outside a plan or lane, never merges without the user's
+the plan is the permission. Any other work, an ad-hoc change outside a plan, lane or `/land-spec` run, never merges without the user's
 word. No session merges outside the merge queue.
 
 CI: reusable workflows of `cuioss/cuioss-organization`, pinned by full SHA with a version comment; configuration in

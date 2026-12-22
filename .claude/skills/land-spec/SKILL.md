@@ -22,7 +22,7 @@ Started by the user only. The spec is `.plan/orchestrator/<slug>/plans/PLAN-<ID>
 ## Run on your own
 
 Work until the pull request is merged and the landing message is filed. Do not ask for confirmation, not before
-merging either: the runbook lane merges its own pull request through the merge queue (`CLAUDE.md`, _Git Workflow_,
+merging either: a `/land-spec` run merges its own pull request through the merge queue (`CLAUDE.md`, _Git Workflow_,
 "Who merges"). An approval the spec records counts; do not ask for it again. Decide
 what you can, and put each such decision in the landing.
 
