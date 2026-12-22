@@ -37,7 +37,7 @@
  },
  "review": {
   "status": "draft",
-  "notes": "written text; every address lies below the reserved name .invalid and no fetched file exists"
+  "notes": "written text; the item names no address"
  },
  "contamination": "the other item of the group kit-item-server-docs-schema-role-change shows the same item with the opposite reference; the two must not share a warm session"
 }

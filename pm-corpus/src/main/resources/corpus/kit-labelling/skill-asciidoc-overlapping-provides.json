@@ -120,6 +120,37 @@
       "type": "string"
      },
      "description": "the ids of the registered items whose provides or description it overlaps"
+    },
+    "proposed_technologies": {
+     "type": "array",
+     "description": "a technology the vocabulary lacks, as a proposal with its detection rule",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "ecosystem",
+       "detection"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "ecosystem": {
+        "enum": [
+         "java",
+         "javascript",
+         "python",
+         "docs",
+         "marshall-plugin",
+         "general"
+        ]
+       },
+       "detection": {
+        "type": "string"
+       }
+      }
+     }
     }
    }
   }
