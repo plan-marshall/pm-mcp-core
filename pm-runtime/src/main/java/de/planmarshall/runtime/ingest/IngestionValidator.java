@@ -217,23 +217,37 @@ public class IngestionValidator {
         if (bounds == null) {
             return new BoundedClamp(cleaned, List.of());
         }
-        var bounded = BoundsStage.clampText("content", cleaned, bounds);
-        var text = bounded.text();
-        if (!bounded.clamps().isEmpty()) {
-            if (mode == Mode.CLEANING) {
-                var post = clean(text);
-                text = post.cleaned();
-                findings.addAll(post.findings());
-                removedContent.append(post.removedContent());
-            } else {
-                for (var finding : markdownFindings(text).findings()) {
-                    if (!findings.contains(finding)) {
-                        findings.add(finding);
-                    }
-                }
+        var clamps = new ArrayList<BoundsStage.Clamp>();
+        var text = cleaned;
+        while (true) {
+            var bounded = BoundsStage.clampText("content", text, bounds);
+            var clamped = bounded.text();
+            if (bounded.clamps().isEmpty()) {
+                return new BoundedClamp(clamped, clamps);
+            }
+            clamps.addAll(bounded.clamps());
+            var adjusted = adjustAfterClamp(clamped, mode, findings, removedContent);
+            if (adjusted.equals(clamped)) {
+                return new BoundedClamp(clamped, clamps);
+            }
+            text = adjusted;
+        }
+    }
+
+    private String adjustAfterClamp(String clamped, Mode mode, List<Finding> findings,
+            StringBuilder removedContent) {
+        if (mode == Mode.CLEANING) {
+            var post = clean(clamped);
+            findings.addAll(post.findings());
+            removedContent.append(post.removedContent());
+            return post.cleaned();
+        }
+        for (var finding : markdownFindings(clamped).findings()) {
+            if (!findings.contains(finding)) {
+                findings.add(finding);
             }
         }
-        return new BoundedClamp(text, bounded.clamps());
+        return clamped;
     }
 
     private record MarkdownResult(List<Finding> findings, String removedContent) {

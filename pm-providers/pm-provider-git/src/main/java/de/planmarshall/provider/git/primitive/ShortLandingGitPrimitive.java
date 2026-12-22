@@ -196,6 +196,7 @@ public final class ShortLandingGitPrimitive
         if (startPoint.isEmpty() && existingBranchHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
+        var baseHead = startPoint.flatMap(start -> logHead(primary, start));
         var worktree = createWorktreePath(primary, request.kind());
         var added = addWorktree(primary, worktree, request, pullRequest, existingBranchHead, startPoint);
         if (!added.isOk()) {
@@ -203,7 +204,7 @@ public final class ShortLandingGitPrimitive
         }
         var originals = new LinkedHashMap<String, Optional<byte[]>>();
         try {
-            var positioned = position(worktree, request, existingBranchHead, originals);
+            var positioned = position(worktree, request, existingBranchHead, baseHead, originals);
             if (positioned instanceof Positioned.Refused(var refusal, var detail)) {
                 return refused(refusal, detail);
             }
@@ -266,7 +267,7 @@ public final class ShortLandingGitPrimitive
     }
 
     private Positioned position(Path worktree, PrepareRequest request, Optional<String> existingBranchHead,
-            Map<String, Optional<byte[]>> originals) {
+            Optional<String> baseHead, Map<String, Optional<byte[]>> originals) {
         apply(worktree, request, originals);
         var committed = git.commit(CommitInput.builder()
                 .root(worktree)
@@ -276,7 +277,8 @@ public final class ShortLandingGitPrimitive
                 .paths(request.paths())
                 .build());
         if (committed.outcome() == GitOutcome.NOTHING_TO_COMMIT) {
-            if (existingBranchHead.isPresent()) {
+            if (existingBranchHead.isPresent() && baseHead.isPresent()
+                    && !existingBranchHead.equals(baseHead)) {
                 return new Positioned.Committed(existingBranchHead.get());
             }
             return new Positioned.Refused(NOTHING_TO_LAND, null);
@@ -289,7 +291,11 @@ public final class ShortLandingGitPrimitive
     }
 
     private Optional<String> branchHead(Path primary, String branch) {
-        var ref = git.log(primary, HEADS + branch, 1);
+        return logHead(primary, HEADS + branch);
+    }
+
+    private Optional<String> logHead(Path root, String revision) {
+        var ref = git.log(root, revision, 1);
         return ref.isOk() && ref.value() != null && !ref.value().isEmpty()
                 ? Optional.of(ref.value().getFirst().id())
                 : Optional.empty();

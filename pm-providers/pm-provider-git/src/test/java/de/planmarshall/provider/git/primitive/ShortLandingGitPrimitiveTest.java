@@ -258,6 +258,27 @@ class ShortLandingGitPrimitiveTest {
     }
 
     @Test
+    @DisplayName("a replayed empty request on a base-equal branch stays refused and unpushed")
+    void replayedBaseEqualBranchStaysRefused() {
+        var path = ".marshall/config/absent-" + Generators.letterStrings(4, 8).next() + ".pmwf";
+        var branch = "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
+        var request = request(ShortLandingKind.UNIT, "landing.pull-request", List.of(path), null, branch);
+        var first = primitive.prepare(request);
+        var second = primitive.prepare(request);
+        var remote = git.log(origin, "refs/heads/" + branch, 1);
+
+        assertAll("the base-equal branch replay",
+                () -> assertEquals(Outcome.REFUSED, first.outcome(), "the first empty request is refused"),
+                () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, first.refusal(),
+                        "the first refusal is nothing_to_land"),
+                () -> assertEquals(Outcome.REFUSED, second.outcome(), "the replay is refused too"),
+                () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, second.refusal(),
+                        "the replay refusal is nothing_to_land"),
+                () -> assertFalse(remote.isOk(), "the base-equal branch is not pushed"),
+                () -> assertTrue(worktreeGone(), "the worktree is removed after both refusals"));
+    }
+
+    @Test
     @DisplayName("an unchanged copied path commits nothing and still removes the worktree")
     void unchangedPathLeavesNothingToLand() throws Exception {
         Files.createDirectories(repo.resolve(".marshall/config"));
