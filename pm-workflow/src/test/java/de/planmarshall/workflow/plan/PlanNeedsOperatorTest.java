@@ -73,12 +73,20 @@ class PlanNeedsOperatorTest {
         return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
     }
 
+    private static String newProjectId() {
+        return "project-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
+    }
+
     private static String newQuestionId(Set<String> used) {
         String id;
         do {
             id = "Q-" + Generators.integers(100, 999_999).next();
         } while (!used.add(id));
         return id;
+    }
+
+    private static String newWaiverId() {
+        return "WR-" + Generators.integers(1000, 999_999).next();
     }
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
@@ -296,7 +304,7 @@ class PlanNeedsOperatorTest {
     @Test
     @DisplayName("a paused plan contributes its open items as a running plan does")
     void pausedPlanContributesLikeRunning(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = newProjectId();
         var planId = newPlanId();
         var questionIds = new LinkedHashSet<String>();
         var decisionId = newQuestionId(questionIds);
@@ -306,7 +314,7 @@ class PlanNeedsOperatorTest {
         writeLines(planScope.resolve("questions.jsonl"),
                 List.of(asked(decisionId, QuestionRecord.QuestionClass.TASK),
                         asked(waitId, QuestionRecord.QuestionClass.ASK)));
-        var waivers = List.of(waiver("WR-0001", null));
+        var waivers = List.of(waiver(newWaiverId(), null));
         writeStatus(planScope, planId, waivers, pausedRecord());
         var paused = new PlanNeedsOperator(planId, PlanNeedsOperator.storeRecords(planScope, workspaceScope));
 
@@ -330,7 +338,7 @@ class PlanNeedsOperatorTest {
     @Test
     @DisplayName("a project whose only plan is paused counts its open workspace setup")
     void pausedPlanProjectReportsWorkspaceSetup(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = newProjectId();
         var planId = newPlanId();
         var workspaceId = newQuestionId(new LinkedHashSet<>());
         var planScope = JournalScope.plan(base, projectId, planId);
@@ -347,14 +355,14 @@ class PlanNeedsOperatorTest {
                         "the project counts the workspace setup once"),
                 () -> assertEquals(Kind.SETUP, summary.entries().getFirst().kind(),
                         "the project entry is the setup kind"),
-                () -> assertEquals(WORKSPACE + "/setup/" + workspaceId, summary.entries().getFirst().address(),
-                        "the project entry addresses the workspace setup"));
+                () -> assertEquals("/api/v1/projects/" + projectId + "/workspace/setup/" + workspaceId,
+                        summary.entries().getFirst().address(), "the project entry addresses the workspace setup"));
     }
 
     @Test
     @DisplayName("a plan whose activity is PAUSING contributes as a running plan does")
     void pausingPlanContributesLikeRunning(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = newProjectId();
         var planId = newPlanId();
         var questionId = newQuestionId(new LinkedHashSet<>());
         var planScope = JournalScope.plan(base, projectId, planId);
@@ -378,19 +386,25 @@ class PlanNeedsOperatorTest {
     @Test
     @DisplayName("contributions reads the plan status once per call through a recording source")
     void contributionsReadStatusOncePerCall() {
+        var projectId = newProjectId();
+        var planId = newPlanId();
+        var questionId = newQuestionId(new LinkedHashSet<>());
+        var waiverId = newWaiverId();
+        var scopePath = "/api/v1/plans/" + planId;
+        var workspacePath = "/api/v1/projects/" + projectId + "/workspace";
         var statusReads = new AtomicInteger();
         PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
-        expect(records.scopePath()).andReturn(SCOPE).anyTimes();
-        expect(records.workspacePath()).andReturn(WORKSPACE).anyTimes();
+        expect(records.scopePath()).andReturn(scopePath).anyTimes();
+        expect(records.workspacePath()).andReturn(workspacePath).anyTimes();
         expect(records.planQuestions())
-                .andReturn(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK))).times(2);
+                .andReturn(List.of(asked(questionId, QuestionRecord.QuestionClass.TASK))).times(2);
         expect(records.waiverRequests()).andAnswer(() -> {
             statusReads.incrementAndGet();
-            return List.of(waiver("WR-0001", null));
+            return List.of(waiver(waiverId, null));
         }).anyTimes();
         expect(records.workspaceQuestions()).andReturn(List.of()).times(2);
         replay(records);
-        var source = new PlanNeedsOperator("plan-fixture", records);
+        var source = new PlanNeedsOperator(planId, records);
 
         var entries = source.contributions();
         var repeated = source.contributions();
@@ -406,7 +420,7 @@ class PlanNeedsOperatorTest {
     @Test
     @DisplayName("a plan with an absent status contributes as a running plan does")
     void absentStatusContributesAsRunning(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = newProjectId();
         var planId = newPlanId();
         var questionId = newQuestionId(new LinkedHashSet<>());
         var planScope = JournalScope.plan(base, projectId, planId);
@@ -427,7 +441,7 @@ class PlanNeedsOperatorTest {
     @Test
     @DisplayName("a plan with an unreadable status is reported unavailable by the composer")
     void unreadableStatusIsReportedUnavailable(@TempDir Path base) throws Exception {
-        var projectId = "project-fixture";
+        var projectId = newProjectId();
         var planId = newPlanId();
         var planScope = JournalScope.plan(base, projectId, planId);
         var workspaceScope = JournalScope.workspace(base, projectId);
@@ -440,8 +454,8 @@ class PlanNeedsOperatorTest {
 
         assertAll("an unreadable status marks the plan's kinds unavailable",
                 () -> assertTrue(summary.entries().isEmpty(), "an unreadable status contributes no entries"),
-                () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST, Kind.OPERATOR_WAIT, Kind.SETUP),
-                        summary.unavailableKinds(), "every owned kind is reported unavailable"));
+                () -> assertEquals(source.ownedKinds(), summary.unavailableKinds(),
+                        "every owned kind is reported unavailable"));
     }
 
     private static PlanPauseRecord pausedRecord() {
