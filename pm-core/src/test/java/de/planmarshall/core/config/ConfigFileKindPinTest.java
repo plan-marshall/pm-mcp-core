@@ -100,7 +100,10 @@ import org.junit.jupiter.api.io.TempDir;
  * <li>{@code de/planmarshall/core/store/task-record.schema.json}: adds {@code derivation_depends_on} in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/143-the-task-record-tracks-derivation-owned-dependencies.adoc} and PLAN-CL-87
- * deliverables 2 and 3.</li>
+ * deliverables 2 and 3; and adds the member {@code snapshot} in place under {@code format_version: 1} per standing
+ * rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc} and
+ * PLAN-CL-47 deliverable 1, which the pin names since.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -305,8 +308,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/status.schema.json",
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
-                a("pm-core/doc/adr/core-store/143-the-task-record-tracks-derivation-owned-dependencies.adoc",
-                        "a8e9374a18eef52a34d7c363f53a566c2e44a204deab585355edc5d8122f9797"));
+                a("pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc",
+                        "229246acaea2fbd727c48d187f68fd63b0c28f457582c82251c8373c88d487ce"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
                 p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",

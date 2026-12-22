@@ -371,6 +371,7 @@ public final class TaskDescriptionSubmission {
                 .targetFiles(submission.targetFiles())
                 .verification(task.verification())
                 .steps(submission.steps())
+                .snapshot(task.snapshot())
                 .build();
     }
 

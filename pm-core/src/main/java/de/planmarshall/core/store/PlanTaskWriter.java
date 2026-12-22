@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -97,5 +98,39 @@ public class PlanTaskWriter {
             transaction.replace(storePath(amended.taskId()), PlanTaskCodec.write(amended));
         }
         return result;
+    }
+
+    /**
+     * Stages the end of a task in the accepting transaction of its submit (PM-IMPL-7): the record in status
+     * {@code completed} with the snapshot taken when the task ended.
+     * <p>
+     * The caller's record is checked against the durable record first, under the scope lock the transaction holds: only
+     * a task whose stored record equals the given one and is in progress is completed. A task another writer already
+     * completed, moved or disposed of is left as it is and nothing is staged, so a submit accepted twice writes once.
+     * The graph is not checked again, because a status change adds no dependency.
+     *
+     * @param transaction the open transaction of the plan scope
+     * @param task        the task as the caller read it, in progress
+     * @param end         the snapshot taken when the task ended
+     * @return the completed record that was staged; empty when the durable record is absent, differs from the given
+     *         one or is not in progress, and nothing was staged
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws StoreRefusal         if the stored record is unreadable
+     */
+    public static Optional<PlanTaskRecord> complete(ScopeTransaction transaction, PlanTaskRecord task,
+            TaskSnapshot end) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(task, "task");
+        Objects.requireNonNull(end, "end");
+        var path = storePath(task.taskId());
+        var file = transaction.scope().resolve(path);
+        var durable = StoreSnapshot.read(file).content().map(document -> PlanTaskCodec.read(file, document));
+        if (durable.isEmpty() || !durable.get().equals(task)
+                || task.status() != PlanTaskRecord.Status.IN_PROGRESS) {
+            return Optional.empty();
+        }
+        var completed = task.complete(end);
+        transaction.replace(path, PlanTaskCodec.write(completed));
+        return Optional.of(completed);
     }
 }

@@ -482,6 +482,31 @@ Instant recordedAt) {
         }
     }
 
+    /**
+     * The Task Diff Record of an accepted {@code submit:TASK-NNN} (PM-IMPL-7): the row that attributes the paths a
+     * task changed to the task and its deliverable. {@code commit_sha} is {@code null}, because a task never commits.
+     *
+     * @param taskId             the task
+     * @param deliverableId      the task's deliverable
+     * @param changedPaths       the paths changed since the previous task's end snapshot, present and possibly empty
+     * @param worktreeSha        the working-tree digest at submit, or {@code unavailable}
+     * @param worktreeShaFailure why the digest is unavailable; non-null exactly then
+     * @param recordedAt         the instant the row is recorded
+     * @return the {@code task_diff} row
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if a value breaks its grammar
+     */
+    public static ChangeLedgerRecord taskDiff(String taskId, String deliverableId, List<String> changedPaths,
+            String worktreeSha, @Nullable WorktreeShaFailure worktreeShaFailure, Instant recordedAt) {
+        Objects.requireNonNull(taskId, "taskId");
+        Objects.requireNonNull(deliverableId, "deliverableId");
+        Objects.requireNonNull(changedPaths, "changedPaths");
+        requireDistinctNonBlank(changedPaths, "changed_paths");
+        return ChangeLedgerRecord.builder().kind(Kind.TASK_DIFF).worktreeSha(worktreeSha)
+                .worktreeShaVersion(WORKTREE_SHA_VERSION).worktreeShaFailure(worktreeShaFailure).taskId(taskId)
+                .deliverableId(deliverableId).changedPaths(changedPaths).recordedAt(recordedAt).build();
+    }
+
     private static void requireDistinctNonBlank(List<String> paths, String name) {
         var seen = new HashSet<String>();
         for (String path : paths) {

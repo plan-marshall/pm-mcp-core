@@ -76,6 +76,42 @@
           "status": { "type": "string", "enum": ["pending", "completed", "skipped", "failed"] }
         }
       }
+    },
+    "snapshot": {
+      "type": "object",
+      "description": "The task's snapshots (phase-workflows/03, Task Envelope Execution, item 2 (c)): start is taken when the task starts, end is written with status completed by the accepting transaction of submit:TASK-NNN. Absent on a pending task; end is non-null only on a completed task. changed_paths of the task's task_diff row are the paths whose digest differs between the previous task's end and this end.",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "$ref": "#/$defs/task_snapshot" },
+        "end": { "$ref": "#/$defs/task_snapshot" }
+      }
+    }
+  },
+  "$defs": {
+    "task_snapshot": {
+      "type": ["object", "null"],
+      "description": "The sorted path-and-content digest set of the worktree's paths changed since the base. state unavailable records that the set could not be read, with its reason and no entry; it is never an empty measured set.",
+      "required": ["state", "reason", "entries", "taken_at"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "type": "string", "enum": ["measured", "unavailable"] },
+        "reason": { "type": ["string", "null"], "minLength": 1, "description": "Non-null exactly when state is unavailable." },
+        "entries": {
+          "type": "array",
+          "description": "One entry per changed path, sorted by path, each path once; empty when state is unavailable.",
+          "items": {
+            "type": "object",
+            "required": ["path", "digest"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "minLength": 1 },
+              "digest": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the path's content in the worktree; null when the worktree no longer holds the path." }
+            }
+          }
+        },
+        "taken_at": { "type": "string", "format": "date-time" }
+      }
     }
   }
 }

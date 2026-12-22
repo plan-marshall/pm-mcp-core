@@ -114,7 +114,7 @@ class PlanTaskRecordTest {
     class RoundTrip {
 
         @Test
-        @DisplayName("a full record is written in schema order and passes the schema")
+        @DisplayName("a full pending record, which holds no snapshot, is written in schema order and passes the schema")
         void fullRecordPassesSchema() {
             var planTask = fullRecord();
 
@@ -129,7 +129,10 @@ class PlanTaskRecordTest {
                     () -> assertEquals(planTask, readBack, "The record round-trips through the codec"),
                     () -> assertEquals(17, SchemaParity.members(document).size(),
                             "The full record writes every schema member"),
-                    () -> assertEquals(SchemaParity.properties(schemaObject), SchemaParity.members(document),
+                    () -> assertEquals(
+                            SchemaParity.properties(schemaObject).stream()
+                                    .filter(member -> !"snapshot".equals(member)).toList(),
+                            SchemaParity.members(document),
                             "The members follow the schema's order"));
         }
 
