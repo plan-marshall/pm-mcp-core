@@ -4301,7 +4301,13 @@ The families are (`{spec}/phase-workflows/03-q-gate-and-execute.adoc#protected-p
 
 A path is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so a
 case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a decomposed name are the same protected
-path. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
+path. A protected directory's own path is protected like every path below it (a file or a symbolic link named
+`.claude`, `.github/workflows`, `.husky`, `.githooks`, `.devcontainer`, `.marshall` or the effective hooks directory
+would replace the directory), while its parent (`.github`) is not. The path is normalised lexically before the match:
+a backslash is a slash, an empty segment and `.` are dropped and `..` is resolved, so `./.github/workflows/ci.yml`,
+`.github//workflows/ci.yml` and `docs/../.github/workflows/x.yml` are the protected path they name. A path that climbs
+above the root is protected, fail closed. `of` returns the strings it was given, never the normalised form, so an
+acceptance names the path as the site reported it. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
 a commit changes is decided when it is made (link:../adr/core-store/091-a-declared-path-lifts-no-protection.adoc[ADR
 091]). The effective hooks directory enters as a value, normalized and lexically resolved: `.` and `./` name the
 repository root (protecting every path, the admitted sanity file included), `..` segments are resolved, a path that
@@ -4321,14 +4327,21 @@ its source path and commit (F-10); re-pinning the copy when `pm-mcp-clients` cha
 of its accepted diff. The footprint check of `git.stage-and-commit` compares it with the digest of the changed path's
 diff, so an acceptance covers exactly that diff and a later different change asks again. Where acceptance is kept is
 the assembly's; this repository builds the value and the comparison, and `CommitSite` hands the accepted values in.
+`ProtectedDiffAcceptance.unacceptedDiffs(changedPaths, diffDigests, accepted, inputs)` is the one comparison: the
+protected paths among the changed paths that no acceptance covers, each with the digest of its current diff (empty
+where none is known, which no acceptance covers). An acceptance of another path with the same digest covers nothing.
 
-The production caller of the matcher is the footprint check of `git.stage-and-commit` (`FootprintBoundary` of
-`pm-provider-git`, reason `footprint_violation`, kind `protected_path`), which reads the inputs through `CommitSite`.
+The production callers of the matcher and the comparison are the footprint check of `git.stage-and-commit`
+(`FootprintBoundary` of `pm-provider-git`, reason `footprint_violation`, kind `protected_path`), which reads the inputs
+through `CommitSite`, and its task-level counterpart `TaskBoundaryCheck` of `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes Developer
+Guide § The Verification of a Submit]).
 
 Tested by `ProtectedPathsTest` (every family, the watch item's paths and case variants, the NFC form, the admitted
-sanity team file, the effective hooks directory, the near misses and the matched controls, and the public surface that
-takes no declared files), `HarnessIntegrationTableTest` (the golden pin and the table accessors) and
-`ProtectedDiffAcceptanceTest`.
+sanity team file, the effective hooks directory, the near misses and the matched controls, a test per family root
+with the control one level above, the lexical normalisation with the path that climbs above the root, and the public
+surface that takes no declared files), `HarnessIntegrationTableTest` (the golden pin and the table accessors) and
+`ProtectedDiffAcceptanceTest` (the value and the comparison over a path and a digest).
 
 == The Operator's Projects
 
@@ -4925,6 +4938,46 @@ stay runnable.
 Tests: `PlanTaskRecordTest` round-trips the record against the schema, covers every transition and its refusals, the
 dependency order and the transitive dependents of an infeasible task. Design decision:
 link:../adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135].
+
+[#_the_task_snapshot_and_the_change_attribution]
+=== The Task Snapshot and the Change Attribution
+_Requirements: link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7], link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11]_
+
+`TaskSnapshot` is the snapshot of a plan task (Phase Workflows § Task Envelope Execution, item 2 (c);
+link:../adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc[ADR core-store/145]): the
+paths changed in the worktree since the base, sorted, each with the SHA-256 digest of its content or `null` for a path
+that no longer exists; a path is any non-empty name, a blank file name included, so a worker's file name cannot make
+a snapshot unavailable. `TaskSnapshot.measured(entries, takenAt)` and `unavailable(reason, takenAt)` build the two
+states; an unavailable snapshot carries its reason and no entry and is never an empty measured one.
+`changedPathsSince(previousEnd)` answers the paths whose entry differs, present and possibly empty, and an empty
+`Optional` when either snapshot is unavailable; a `null` previous snapshot is the base.
+
+The member `snapshot` of `PlanTaskRecord` (`Snapshots(start, end)`) persists both halves. A pending task carries none;
+`withStartSnapshot` records the start half of a task in progress; `complete(end)` completes the task with its end half,
+and only a completed task carries one (a task removed after it completed keeps it, because its changes stay in the
+worktree). `previousEndSnapshot(tasks, taskId)` reads the latest end snapshot of another task from the persisted
+records, by `takenAt` and then by task id, so the second task's diff is right after a restart.
+`PlanTaskWriter.complete(transaction, task, end)` stages the completion only when the durable record equals the
+in-progress record the caller read; otherwise it stages nothing and answers empty, so a submit settled twice writes
+once. The content digests come from `WorktreeGitRead.contentDigests(paths)` of `core.spi`, one `PathDigest` per asked
+path; no class of this repository implements the port.
+
+`ChangeLedgerRecord.taskDiff(taskId, deliverableId, changedPaths, worktreeSha, worktreeShaFailure, recordedAt)` builds
+the Task Diff Record (`kind: "task_diff"`, `commit_sha: null`), and `ChangeLedger.taskDiffs(transaction)` reads the
+readable rows of that kind under the scope lock. `ChangeAttribution.derive(rows, tasks)` derives `change_attribution`
+(Store Schemas § Change Ledger Record, Attribution State) from those rows and the task records, and is stored nowhere:
+`measured` when every completed task has a row, else `unavailable`; the same per deliverable. `taskPathCount` and
+`deliverablePathCount` answer the counts of changed paths; under an unavailable deliverable the keys of its tasks and
+its own key are absent, never zero, while a measured task that changed nothing counts zero.
+
+Pitfalls: a transaction appends to the ledger once, so one transaction settles one submit; a `ScopeTransaction`
+without a target cannot be committed, so a caller whose completion staged nothing does not commit.
+
+Tests: `TaskSnapshotTest` (the disjoint change sets of two tasks in turn, the content change, the deleted path and the
+return to the base, the present empty list, the unavailable snapshot, the refusals of the record, the codec and the
+schema, the round trip of the member in schema order, the previous end snapshot read back from the persisted records,
+and the completion written once) and `ChangeAttributionTest` (measured with counts, unavailable with absent keys, the
+row factory and the ledger's read of its `task_diff` rows).
 
 [#_the_plan_task_graph_check_and_guarded_writer]
 == The Plan-Task Graph Check and Guarded Writer

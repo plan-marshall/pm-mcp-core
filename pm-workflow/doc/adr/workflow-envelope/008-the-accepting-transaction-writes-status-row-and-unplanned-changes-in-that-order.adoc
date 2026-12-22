@@ -1,0 +1,63 @@
+= ADR 008: The Accepting Transaction Writes Status, Row and Unplanned Changes in That Order
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+When the re-run of a submit is accepted, three stores change: the task's record (`tasks/TASK-NNN.json`, status
+`completed` with the end snapshot), the change ledger (`change-ledger.jsonl`, the `task_diff` row) and the references
+record (`references.json`, the unplanned changes). The specification asks that the row is appended together with the
+status change, that a refused submit appends none, and that an interrupted transaction leaves neither or both
+(PM-IMPL-7). The spec of the plan carried the hypothesis that the existing scope-store lock makes this atomic; the
+package file named the ordering inside the transaction as an open point.
+
+== Decision
+
+* `TaskSubmitVerification.settle(decision, transaction, ledger, references, acceptance)` stages in the caller's one
+  `ScopeTransaction` of the plan scope, in this order: (1) `PlanTaskWriter.complete`, the task record in status
+  `completed` with its end snapshot; (2) `ChangeLedger.append` of `ChangeLedgerRecord.taskDiff`; (3)
+  `UnplannedChanges.stage`, the references record with the unplanned changes of that row. The caller commits; the
+  transaction journal makes the three targets one write.
+* The order is the order of dependence: the completion decides whether anything is written (a task whose durable
+  record is no longer the in-progress record the caller read stages nothing, so a submit settled twice writes once);
+  the row is computed from the completed task's end snapshot and the previous end snapshot; the unplanned changes are
+  computed from the row.
+* A decision other than `Accept` stages nothing and answers `NotAccepted`; the caller commits no empty transaction.
+* The acceptance carries the verdict of `TaskBoundaryCheck`: a verdict other than `Within` stages nothing and answers
+  `BoundaryRefused`, and `settle` refuses an empty measured diff of a task whose profile is not read-only itself, so
+  the row cannot exist for a submit the boundary check refuses, whatever its caller sequenced.
+* Where the changed paths cannot be measured, or hold a blank file name the ledger refuses in `changed_paths`, the
+  task is completed with its snapshot and no row is appended.
+
+== Alternatives Considered
+
+* A transaction per store: rejected because a crash between them would leave a completed task without its row, which
+  the attribution state would read as `unavailable` although the snapshot was taken.
+* Appending the row first: rejected because the row must not exist for a task that is not completed, and the
+  completion is the step that can refuse.
+* Writing the unplanned changes at the commit of the chain tail: rejected because the provenance is the task, known
+  at the submit, and the specification records them from the Task Diff Records.
+
+== Consequences
+
+* The hypothesis is confirmed: `ScopeTransaction` journals replace and append targets of one scope together
+  (`ScopeTransaction.java`, the `Step` values `STAGE`, `JOURNAL`, `APPLY`);
+  `TaskSubmitVerificationTest.crashAfterTheJournalLeavesAllWrites` and `crashWhileStagingLeavesNoWrite` show all and
+  none.
+* One transaction appends to the ledger once, so one transaction settles one submit.
+* The own-call check of `PLAN-CL-48` reads the Task Diff Record, which exists only after the acceptance; the order
+  between that check and this transaction, and the path-and-line `site` against a record of paths, stay open points
+  of that plan.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Task Envelope Execution], item 2 (c)
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Change Ledger Record]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-47-task-diff-record.md` Deliverable 4

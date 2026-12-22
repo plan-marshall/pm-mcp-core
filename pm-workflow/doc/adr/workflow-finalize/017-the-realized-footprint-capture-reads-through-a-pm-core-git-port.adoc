@@ -22,7 +22,7 @@ entry or at `finalize.settle-commit` for a re-capture.
 
 `core.spi.WorktreeGitRead` is the one worktree-read port of the plans of the epic (Operator 2026-12-11, grilling pass
 4, J4): `mergeBase`, `commitsBehind`, `diffNameStatus`, `statusPorcelain` and `diffNumstat`, each answering a value or
-a failure; its one adapter is owed to `plan-marshall-mcp`. `PLAN-CL-47` adds the content-digest read, `PLAN-CL-49` the
+a failure; its one adapter is owed to `plan-marshall-mcp`. `PLAN-CL-47` added the content-digest read (`contentDigests`), `PLAN-CL-49` adds the
 tree at a revision and `PLAN-CL-83` reuses the status read.
 
 In `pm-workflow` `finalize`, `FootprintCapture.capture` reads the port and builds the measured capture (rename-aware

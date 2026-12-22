@@ -1,0 +1,72 @@
+= ADR 145: The Task Snapshot Is a Sorted Path-and-Content-Digest Set
+:nofooter:
+
+== Status
+
+Accepted. Amends the task-record schema of ADR `core-store/135` in place under `format_version: 1`.
+
+== Date
+
+2026-12-22
+
+== Context
+
+The Task Diff Record of a `submit:TASK-NNN` lists the paths a task changed since the previous task's snapshot
+(PM-IMPL-7). Tasks never commit, so two tasks of one deliverable share one commit range, and a per-task change set
+read from a commit range reported identical or base-merged lists. The operator decided (2026-12-11, grilling G5) that
+the snapshot is the digest set of the paths changed in the worktree since the base, (J5) that it is persisted as a
+member of the plan-task record so that the previous task's snapshot survives a restart, and (J4) that the tree is read
+through the one worktree-read port of `core.spi`. The specification named the state `unavailable` and not the
+situations in which a snapshot could not be taken.
+
+== Decision
+
+* `TaskSnapshot` is a record of `state` (`measured` or `unavailable`), `reason`, `entries` and `takenAt`. A measured
+  snapshot holds one `Entry(path, digest)` per path changed in the worktree since the base, sorted by path, each path
+  once; the digest is the SHA-256 of the path's content, and `null` for a path that no longer exists. A path is any
+  non-empty name: a blank file name is a path like another, so the name of a file a worker creates cannot make the
+  snapshot unavailable. An unavailable
+  snapshot carries its reason and no entry and is never an empty measured one.
+* `TaskSnapshot.changedPathsSince(previousEnd)` answers the paths whose entry differs between two snapshots (added,
+  removed, or another digest), sorted, as a present and possibly empty list; it answers an empty `Optional` when either
+  snapshot is unavailable. A `null` previous snapshot is the base, the empty set, so the first task is measured against
+  the base and a chain-tail commit does not reset the snapshot.
+* `PlanTaskRecord` gains the member `snapshot` (`Snapshots(start, end)`), written by `PlanTaskCodec` and described by
+  `task-record.schema.json` in place under `format_version: 1` (standing rule R13). A pending task carries none; the
+  end snapshot is written with the status `completed` by `PlanTaskWriter.complete`; a task removed after it completed
+  keeps the one it has. `PlanTaskRecord.previousEndSnapshot(tasks, taskId)` is the latest end snapshot of another
+  task, by `takenAt` and then by task id.
+* `WorktreeGitRead.contentDigests(paths)` is the content-digest read on the one worktree-read port: one `PathDigest`
+  per asked path. A snapshot could not be taken when a read of the port fails, the porcelain status cannot be parsed,
+  or the digest answer does not hold exactly the asked paths with SHA-256 digests (`TaskSnapshotCapture` of
+  `pm-workflow`).
+
+== Alternatives Considered
+
+* The set of changed paths without digests: rejected because a second task that changes a path the first task already
+  changed would not be attributed; the digest shows the second change.
+* A digest of the whole worktree per task (`worktree_sha`): rejected because it says that something changed and not
+  which paths.
+* The delta of a commit range: rejected by the watch hazard this plan covers; tasks share commits.
+* A store of its own for the snapshots: rejected by the operator's decision J5; the plan-task record is the durable
+  record of the task and is already written in the accepting transaction.
+* A git-read port of this plan's own: rejected by J4; the read extends `WorktreeGitRead`.
+
+== Consequences
+
+* The per-task change sets of two tasks in turn are disjoint by construction, shown by
+  `TaskSnapshotTest.twoTasksInTurnAreAttributedDisjointly` and
+  `TaskSubmitVerificationTest.twoTasksInTurnAreAttributedDisjointly`.
+* A task whose own or whose predecessor's end snapshot is unavailable has no measurable change set: its accepting
+  transaction appends no `task_diff` row, and `ChangeAttribution` reads that as `unavailable`.
+* The record grows with the number of changed paths of the plan, once per snapshot.
+* No class of this repository implements `WorktreeGitRead`; the adapter of the content-digest read is owed to
+  `plan-marshall-mcp`, and the read is proved here against an EasyMock double only.
+* The pin of `task-record.schema.json` in `ConfigFileKindPinTest` names this ADR.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Task Envelope Execution], item 2 (c)
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#_task_record_schema_taskstask_nnn_json[Task Record Schema]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-47-task-diff-record.md` Deliverable 1 and the operator's
+  decisions G5, J4 and J5 of 2026-12-11

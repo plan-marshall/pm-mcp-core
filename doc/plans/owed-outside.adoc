@@ -486,8 +486,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`task-envelope-execution`
 
 |The task diff's unit and adapter
-|staged `PLAN-CL-47` (task-diff-record)
-|The unit text of `submit:TASK-NNN` and the route; the mapping of the re-run request's arguments into the verified job's target by the assembly's `PrimitiveJobs`. The `references.json` record that receives the unplanned changes is `PLAN-CL-87`'s deliverable 4 (in this epic).
+|`PLAN-CL-47` (task-diff-record)
+|The unit text of `submit:TASK-NNN` and the route, which calls `TaskSnapshotCapture`, `TaskBoundaryCheck` and `TaskSubmitVerification` and, at the end of the re-run's job, `settle` in one transaction of the plan scope; the adapter of `WorktreeGitRead` with its content-digest read `contentDigests`; the observation of the paths a worker dirtied outside the plan worktree and of the changed pinned files; the wiring of `SubprocessJobRunner` into the submit and the mapping of the re-run request's arguments (`verb`, `verb_2`, …, primitive `build.verify-task`) into the verified job's target by the assembly's `PrimitiveJobs`; the rendering of the refusal `invalid_link_args` / `empty_diff` and of `footprint_violation`; on the operator's accept or refuse route of protected diffs, the complete set of the protected paths with their diffs, read from the site and never from the bounded facts of the commit check.
 |`plan-marshall-mcp`
 |`task-diff-record`
 

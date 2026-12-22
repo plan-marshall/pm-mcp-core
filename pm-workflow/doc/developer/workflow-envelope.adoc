@@ -5,7 +5,7 @@
 
 == Purpose
 
-_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]_
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
 
 Package `de.planmarshall.workflow.envelope` sizes the plan tasks by their predicted cost and packs them into budget-bounded envelopes, the unit Phase 5 queues one envelope task for, and it holds the pure execution semantics of an envelope task: the entity state machine with its links, the early ends with their closed `yield_reason`, the return evaluation `execute.evaluate-envelope-return` and the allocation of the next envelope at `execute.envelope-ready`.
 The cost sizing, packing and allocation are pure computations over plain values; the entity state machine is a pure value over the plan-task records, which it imports from `core.store` (`PlanTaskRecord`, `PlanTaskCodec`). The caller passes every input, so the later wiring into `plan.describe-tasks` and Phase 5 only supplies values and the transaction.
@@ -61,8 +61,13 @@ The re-verification against `plan-marshall` found two further differences, repor
 * The wiring into `plan.describe-tasks` and the Phase 4 states.
 * The Phase 5 unit text, the routes and the link-schema declaration in the runtime, and the rendering in the clients
   (owed outside to `plan-marshall-mcp` and `pm-mcp-clients`).
-* The verification of a submit and the Task Diff Record (`PLAN-CL-47`), the own calls (`PLAN-CL-48`), the chain-tail
-  commit, the deliverable build, the verification sweep, re-planning and remediation.
+* The own calls (`PLAN-CL-48`), the chain-tail commit, the deliverable build, the verification sweep, re-planning and
+  remediation.
+* Of the verification of a submit (<<_the_verification_of_a_submit>>): the run of the re-run's job, the mapping of its
+  arguments into the verified job's target by the assembly's `PrimitiveJobs`, the wiring of the job's end to `settle`,
+  the adapter of the worktree-read port with its content-digest read, the observation of the paths outside the
+  worktree, and the unit text and route of `submit:TASK-NNN` (owed outside to `plan-marshall-mcp`); the provenance of
+  a loop-back round, because the `commit` row of the change ledger carries no round member yet (`PLAN-CL-85`).
 * The recalibration of the table and the derived fact `cost_calibration`.
 * The reading of `envelope_budget_tokens` from `local-config.json`, and the role view that shows a budget above the threshold.
 * The rendering of the fact `below_minimum_task`.
@@ -71,6 +76,55 @@ The re-verification against `plan-marshall` found two further differences, repor
 
 The threshold the fallbacks are capped at is read (`core.role.LongContextThresholds`, Harness Profiles § Model Tiers &
 Models of a Harness); what is owed is the caller that resolves the budget inside `plan.describe-tasks` and hands it over.
+
+[#_the_verification_of_a_submit]
+== The Verification of a Submit
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-11[PM-WF-11], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
+
+The server never trusts a task's self-reported completion (Phase Workflows § Task Envelope Execution, item 2). Four
+types carry what the engine owns of it; each is a pure judge or a stager in the caller's transaction, and none runs a
+build, reads the worktree itself or reads a clock; `settle` reads the durable task record and the references record of
+the plan scope it stages into.
+
+[horizontal]
+`TaskSnapshotCapture`:: `take(git, baseBranch, takenAt)` takes a task's snapshot from the plan's own worktree through `WorktreeGitRead`: the changed paths of `FootprintCapture.changedPaths` (the committed diff against the merge base and the porcelain status, a rename with both paths) and their content digests. A failed read, an unparseable status and a digest answer that does not hold exactly the asked paths with SHA-256 digests give an unavailable snapshot with its reason (`merge_base_failed`, `base_ref_invalid`, `diff_name_status_failed`, `status_porcelain_failed`, `status_porcelain_unparseable`, `content_digests_failed`, `content_digests_incomplete`, `content_digests_duplicate`, `content_digest_invalid`), never an empty one (link:../../../pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc[ADR core-store/145]).
+`TaskBoundaryCheck`:: `check(Inputs)`, item 2 (a): `FootprintViolation` (condition `footprint_violation`, the kind `boundary` or `protected_path`, the sorted breaching paths and the diff digest of each breaching protected path) for a path outside the worktree, a path of the main checkout where no job is confined, a changed pinned build file, or a protected path whose current diff the operator has not accepted; else `EmptyDiff` (refusal `invalid_link_args`, detail `empty_diff`) for a task that changed nothing, unless its profile is read-only (`PlanTaskRecord.Profile.readOnly()`, the profile `verification`); else `Within`. A path beyond the declared intents is no breach. The protected paths are decided by `ProtectedPaths` and `ProtectedDiffAcceptance.unacceptedDiffs`, the matcher and the comparison the commit's `FootprintBoundary` reads; there is no second one. With `changedPaths` `null` (a snapshot could not be taken) the empty diff and the protected paths are not judged here, and the observed breaches still raise.
+`TaskSubmitVerification`:: item 2 (b) and (c). `start(starter, scopeId, task)` starts the declared verification commands through `JobStarter` (primitive `build.verify-task`, which the assembly's mapping resolves to a build job; state `envelope.task.active`; arguments `verb`, `verb_2`, …) and answers `Held` with the `active_job` binding or `NotStarted` with its reason (the runtime's, `verification_not_declared` or `verification_command_invalid`), which is indeterminate; `judge(outcome)` decides over the job's end (`succeeded` accepts, `failed` and `failed_unparsed` reject, every other end is indeterminate); `settle(decision, transaction, ledger, references, acceptance)` is the accepting transaction (link:../adr/workflow-envelope/007-the-verification-rerun-is-a-build-job-through-the-job-starter.adoc[ADR 007], link:../adr/workflow-envelope/008-the-accepting-transaction-writes-status-row-and-unplanned-changes-in-that-order.adoc[ADR 008]).
+`UnplannedChanges`:: `of(references, taskDiffRow, recordedAt)` derives the unplanned changes of a Task Diff Record: every changed path `declared_files` does not name, a modified read entry included, with the provenance `task` and the row's task, once per task and path; `stage` writes them through `ReferencesStore` with the declared files unchanged, and stages nothing when the plan has no references record yet. `siblingOverlaps` notes, for the landing record only, where an unplanned path lies in a sibling plan's declared surface.
+
+The sequence of one submit, as its caller runs it:
+
+[source,java]
+----
+var end = TaskSnapshotCapture.take(git, baseBranch, clock.instant());
+var previous = PlanTaskRecord.previousEndSnapshot(planTasks, task.taskId());
+var verdict = TaskBoundaryCheck.check(TaskBoundaryCheck.Inputs.builder().profile(task.profile())
+        .changedPaths(end.changedPathsSince(previous.orElse(null)).orElse(null))
+        .outsideWorktree(outside).acceptedProtectedDiffs(accepted).changedPathDiffs(diffs).build());
+// Within: start the re-run; the task is held in envelope.task.active with the job as active_job
+var start = TaskSubmitVerification.start(jobStarter, planId, task);
+// when the job ends:
+var settlement = TaskSubmitVerification.settle(TaskSubmitVerification.judge(outcome), transaction, ledger,
+        references, TaskSubmitVerification.Acceptance.builder().task(task).planTasks(planTasks).endSnapshot(end)
+                .boundary(verdict).worktreeSha(worktreeSha).at(clock.instant()).build());
+if (settlement instanceof TaskSubmitVerification.Completed) {
+    transaction.commit();
+}
+----
+
+`settle` stages, in the caller's one transaction of the plan scope, the task record in status `completed` with its end
+snapshot, the `task_diff` row and the unplanned changes of that row, in that order; the journal makes them one write. A
+decision that does not accept, and a task whose durable record is no longer the in-progress record the caller read,
+stage nothing (`NotAccepted`); a boundary verdict other than `Within`, which the acceptance carries, and an empty
+measured diff of a task whose profile is not read-only stage nothing either (`BoundaryRefused`), whatever the re-run
+answered. In each case the caller commits nothing, because a transaction without a target cannot be committed. Where
+the changed paths cannot be measured, or hold a blank file name the ledger's `changed_paths` refuses, the task is
+completed with its snapshot and no row is appended, which `ChangeAttribution` reads as `unavailable`. An unplanned
+change is recorded for every undeclared path of the row, a path the task changed back to the base included.
+
+Pitfalls: the commands of the re-run come from the task's record alone, so `start` takes no input of the submit; a
+refused start and a task without a declared command are indeterminate and never a pass; one transaction settles one
+submit, because a transaction appends to the ledger once.
 
 == Usage
 
@@ -92,8 +146,21 @@ List<PackedEnvelope> envelopes = EnvelopePacker.packEnvelopes(orderedTasks, budg
 
 `TaskCostEstimatorTest` covers every band edge, each profile weight, monotonicity, the table and its basis; `EnvelopePackerTest` the Next-Fit closures, the `tools` set sharing and splitting, the three outcomes of the below-minimum merge (with the `tools` set as a merge criterion), contiguity, order, the skill union and the refused inputs; `EnvelopeBudgetTest` every precedence step, the cap of both fallbacks, the exact equality at the threshold and the flag on operator and role values above it; `EnvelopeBudgetProfileThresholdTest` the cap on a threshold read from a parsed profile document; `EnvelopeEntityTest` every state and link, the facts task id, the four early ends, the closed `yield_reason`, the off-track report through the `ReportSink` port and the one-transaction crash recovery; `EnvelopeReturnTest` each outcome, the precedence pairs, the re-offer boundary and the completed control; `EnvelopeAllocatorTest` the chain-tail, yield and remediation allocation, the one-envelope rule and the empty runnable set.
 
+`TaskSnapshotCaptureTest` covers the snapshot of two tasks in turn with their disjoint change sets, the committed,
+renamed and deleted paths, the clean worktree, and every reason of an unavailable snapshot; `TaskBoundaryCheckTest` the
+refused empty diff of every profile that must change something, the read-only exemption, the three boundary breaches
+and the unaccepted protected path with their paths, the acceptance of exactly the current diff, the path beyond the
+declared intents that is within, and the unknown change set; `TaskSubmitVerificationTest` the held start with its
+`active_job` and captured request, the refused and the undeclared start, the decision over every job end, the accepting
+transaction's three writes, two tasks in turn, no write for a failed or indeterminate re-run, for a boundary breach
+and for an empty diff of a writing task, the completion without a row for an unavailable snapshot and for a blank file
+name, the settlement written once, and the crash after the journal and while staging;
+`UnplannedChangesTest` the paths beyond the declared intents with their task, the modified read entry, once per task,
+and the sibling overlap. The port and the job starter are EasyMock doubles: no test here reads a real worktree or runs
+a job.
+
 == Specification Tracing
 
 * Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-5[PM-WF-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]
 * Specification: link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#cost-sizing[Model Work § Cost Sizing, Envelope Budget & Minimum Task Work], link:../../../doc/specification/model-work/06-envelopes-questions-deadlines.adoc#_deterministic_envelope_packing_algorithm_envelopepacker[§ Deterministic Envelope Packing Algorithm], link:../../../doc/specification/state-catalogue/10-entity-units.adoc#state-catalogue-other[State Catalogue § Entity Units], link:../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Phase Workflows § Task Envelope Execution], link:../../../doc/specification/model-work/09-completion-usage-and-spend.adoc#return-evaluation[Model Work § Return Evaluation]
-* Decisions: `pm-workflow/doc/adr/workflow-envelope/` ADRs 001 to 006
+* Decisions: `pm-workflow/doc/adr/workflow-envelope/` ADRs 001 to 008

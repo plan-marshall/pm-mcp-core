@@ -63,8 +63,13 @@ H19) and pinned against the table text by a golden copy naming its source path a
 * `ProtectedPaths` has a production caller (`FootprintBoundary.check`), closing the unused-matcher carry W9; the
   assembly's `CommitSite` implementation, the operator's `accept`/`refuse` route, the `fix` task and the question's
   text stay owed outside (`plan-marshall-mcp`).
-* The golden copy drifts only when `pm-mcp-clients` changes the Harness Integration Table; until re-pinned the pin test
-  fails, never silently accepting a different table.
+* The pin test compares the compiled table with the committed golden copy, so it fails when the two differ in this
+  repository. A change of the Harness Integration Table in `pm-mcp-clients` is not seen by it: that drift shows only
+  at the re-pin of the copy, which is owed to `PLAN-CL-01`.
+* A protected directory's own path is protected like a path below it, and a path is normalised lexically before the
+  match (a leading `./`, a doubled slash, a backslash, an inner `dir/../` segment); a path that climbs above the root
+  is protected, fail closed, and the result keeps the string it was given, so an acceptance still names the path as
+  the site reported it (amended by `PLAN-CL-47` deliverable 6).
 * `CLAUDE.md` and `AGENTS.md` are instruction files, not protected paths; the instruction-file column of the compiled
   table is read by a later plan (`PLAN-CL-60`), which compiles no table of its own.
 

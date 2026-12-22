@@ -99,7 +99,7 @@ artifact.
 * link:doc/adr/workflow-diagram/[`doc/adr/workflow-diagram/`]: the documentation generator of a workflow unit.
 * link:doc/adr/workflow-dsl/[`doc/adr/workflow-dsl/`]: the parser and printer of the workflow language.
 * link:doc/adr/workflow-engine/[`doc/adr/workflow-engine/`]: the interpreter of the state machine.
-* link:doc/adr/workflow-envelope/[`doc/adr/workflow-envelope/`]: the cost sizing, the size-to-token table and the envelope budget.
+* link:doc/adr/workflow-envelope/[`doc/adr/workflow-envelope/`]: the cost sizing, the size-to-token table, the envelope budget, the envelope entity and its return evaluation, and the verification of a submit.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.

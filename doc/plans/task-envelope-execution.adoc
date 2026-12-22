@@ -13,7 +13,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 The tasks of this package are delivered by `PLAN-CL-46`; the implementation and the tests are recorded in
 link:../Traceability.adoc#PM-WF-14[Traceability § PM-WF-14] and link:../Traceability.adoc#PM-WF-5[§ PM-WF-5].
 
-Left out: the verification of a submit and the Task Diff Record (link:task-diff-record.adoc[`task-diff-record`]); the own calls (link:own-calls.adoc[`own-calls`]); the wiring of the packing into `plan.describe-tasks`, which `PLAN-CL-44` Deliverable 3 builds; the chain-tail commit, the deliverable build, the verification sweep, re-planning and remediation; the continuation of a task after its question (link:question-continuation.adoc[`question-continuation`]); the rendering in the clients.
+Left out: the verification of a submit and the Task Diff Record (`task-diff-record`); the own calls (link:own-calls.adoc[`own-calls`]); the wiring of the packing into `plan.describe-tasks`, which `PLAN-CL-44` Deliverable 3 builds; the chain-tail commit, the deliverable build, the verification sweep, re-planning and remediation; the continuation of a task after its question (link:question-continuation.adoc[`question-continuation`]); the rendering in the clients.
 
 == Trace
 

@@ -1091,6 +1091,29 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_references_rec
 Developer Guide § The References Record, Codec and Store],
 link:../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]
 
+Implementation (the `PLAN-CL-47` share, the verification of `submit:TASK-NNN`: the non-empty-diff and boundary check
+with the read-only exemption and `footprint_violation` for a path outside the worktree, a main-checkout path, a pinned
+file or an unaccepted protected path; the independent re-run started as a build job through `JobStarter` with the task
+held in `envelope.task.active` and the decision over the job's end; the unplanned changes of a Task Diff Record with
+their task as provenance, never extending `declared_files`, and the sibling overlap noted for the landing. Proved
+against EasyMock doubles of the worktree-read port and the job starter only. Not built: the provenance of a loop-back
+round, because the `commit` row carries no round member yet (`PLAN-CL-85`); the run of the job, the mapping of its
+arguments, the adapter of the port, the observation of the paths outside the worktree and the unit text and route,
+owed to `plan-marshall-mcp`): link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskBoundaryCheck.java[TaskBoundaryCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/UnplannedChanges.java[UnplannedChanges],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProtectedDiffAcceptance.java[ProtectedDiffAcceptance]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskBoundaryCheckTest.java[TaskBoundaryCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSubmitVerificationTest.java[TaskSubmitVerificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/UnplannedChangesTest.java[UnplannedChangesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProtectedDiffAcceptanceTest.java[ProtectedDiffAcceptanceTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes
+Developer Guide § The Verification of a Submit],
+link:../pm-workflow/doc/adr/workflow-envelope/007-the-verification-rerun-is-a-build-job-through-the-job-starter.adoc[ADR workflow-envelope/007],
+link:../pm-workflow/doc/adr/workflow-envelope/008-the-accepting-transaction-writes-status-row-and-unplanned-changes-in-that-order.adoc[ADR workflow-envelope/008]
+
 Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
 compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
 `core.hooksPath` — the compiled harness-integration table pinned by its golden copy, the compared value
@@ -1619,7 +1642,7 @@ budget with its precedence, the cap of its two fallbacks at the long-context thr
 task carries an empty set until that source exists (link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[PM-WATCH-DISP-90]);
 the sequential task yield within an envelope is in the next implementation line.
 Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
-threshold there and the Task Diff Record of a submit (the package link:plans/task-diff-record.adoc[`task-diff-record`]),
+threshold there,
 the recalibration `cost_calibration`, the reading of
 `envelope_budget_tokens` from `local-config.json` and the rendering of `below_minimum_task`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskCostEstimator.java[TaskCostEstimator],
@@ -6275,6 +6298,38 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_build_output_parsing[Job Runt
 === PM-IMPL-7: Data Store Invariants, Footprint Reconciliation & Lock Ordering
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
+
+Implementation (the `PLAN-CL-47` share, the Task Diff Record: the task snapshot as the sorted path-and-content-digest
+set of the paths changed since the base, persisted as the member `snapshot` of the plan-task record and read back
+after a restart; the paths changed since the previous task's end snapshot; the content-digest read on the one
+worktree-read port and the capture that records a snapshot that could not be taken as `unavailable` with its reason;
+the `task_diff` row appended with the task's completion and the unplanned changes in one journaled transaction, never
+for a submit that is not accepted; and `change_attribution` derived from the rows, `measured` with the per-task and
+per-deliverable path counts or `unavailable` with those keys absent. The port has no adapter in this repository; the
+capture is proved against an EasyMock double): link:../pm-core/src/main/java/de/planmarshall/core/store/TaskSnapshot.java[TaskSnapshot],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java[PlanTaskCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedger.java[ChangeLedger],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeAttribution.java[ChangeAttribution],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorktreeGitRead.java[WorktreeGitRead],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSnapshotCapture.java[TaskSnapshotCapture],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FootprintCapture.java[FootprintCapture],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/TaskSnapshotTest.java[TaskSnapshotTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ChangeAttributionTest.java[ChangeAttributionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSnapshotCaptureTest.java[TaskSnapshotCaptureTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSubmitVerificationTest.java[TaskSubmitVerificationTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_task_snapshot_and_the_change_attribution[Scope Stores
+Developer Guide § The Task Snapshot and the Change Attribution],
+link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes Developer Guide
+§ The Verification of a Submit],
+link:../pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc[ADR core-store/145],
+link:../pm-workflow/doc/adr/workflow-envelope/008-the-accepting-transaction-writes-status-row-and-unplanned-changes-in-that-order.adoc[ADR workflow-envelope/008]
 
 Implementation (the lesson store's share: `LessonOperatorActs.acceptEdit` re-baselines a tampered lesson's sidecar
 entry through `ScopeIntegrity.rebaseline` with the `lesson_rebaselined` audit record; the maintenance submits and the

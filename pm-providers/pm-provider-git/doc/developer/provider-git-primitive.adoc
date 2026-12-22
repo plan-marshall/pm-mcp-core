@@ -193,6 +193,14 @@ link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014]
 kind (`boundary` or `protected_path`) and — for the protected paths among the bounded files — the diff digest of each.
 A path the outline declares lifts nothing: the check takes no declaration.
 
+The bound keeps the facts of the failed primitive, which travel in the pending condition and its rendering, from
+growing with the commit; the count minus the named files is what they leave out. When more offenders exist than the
+bound, the protected paths are named first and the boundary offenders fill the rest, so a `protected_path` breach
+always names a protected path with its diff digest. The bounded facts are no work list: the route on which the
+operator accepts or refuses protected diffs owes the complete set, read from the site (owed to `plan-marshall-mcp`;
+link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014]). The comparison with the accepted
+diffs is `ProtectedDiffAcceptance.unacceptedDiffs` of `pm-core`, which the task-level check of a submit reads as well.
+
 Check 4 applies to a plan's commit only (`ScopeType.PLAN`): an epic commit of `.marshall/epics/**` and a workspace
 commit of `.marshall/config/**` pass. `ProtectedPaths` decides the matched paths over `ProtectedPathInputs`
 (`changedPathDiffs`, `changedPathContentDigests`, `effectiveHooksDirectory`, `admittedServerFiles`) and the staged paths
@@ -406,7 +414,7 @@ shares them, in `JGitOperationsPathTest`.
 link:../../src/test/java/de/planmarshall/provider/git/CommitPathsTest.java[`CommitPathsTest`]:: The textual rule the commit and the staging set share: a
 pathspec magic, a backslash, a control character, a non-normal segment and a directory entry are refused, while a glob
 character, an option-shaped name and a plain relative name are literal commit paths.
-link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three boundary checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`), the protected-path check of a plan's commit (breach with its diff digest, accepted diff passing, declared path still raising, later different change raising again), the scope controls (epic and workspace commits pass), the hooks directory and admitted sanity file reaching the check, the offending-files bound and the violation invariants.
+link:{test}/FootprintBoundaryTest.java[`FootprintBoundaryTest`]:: The three boundary checks, the conditional main-checkout check (no reported breach is `Within`, a reported one `Violated`), the protected-path check of a plan's commit (breach with its diff digest, accepted diff passing, an acceptance of another path with the same digest not accepting, one accepted of several protected paths still raising for the others, later different change raising again, a protected path named before 60 boundary offenders), the scope controls (epic and workspace commits pass), the hooks directory and admitted sanity file reaching the check, the offending-files bound and the violation invariants.
 link:{test}/GitResolveMessagePrimitiveTest.java[`GitResolveMessagePrimitiveTest`]:: A case per mode and per presence of
 `message` and the clean-tree route; every `ready` message passes `CommitMessages.validate`.
 link:{test}/GitResolveMessagePrimitiveCallSiteTest.java[`GitResolveMessagePrimitiveCallSiteTest`]:: The fixed message of
