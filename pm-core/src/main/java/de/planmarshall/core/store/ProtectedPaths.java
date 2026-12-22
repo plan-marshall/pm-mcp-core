@@ -243,12 +243,6 @@ public final class ProtectedPaths {
     }
 
     /**
-     * Resolves a path lexically: a backslash separates like a slash, an empty and a {@code .} segment are dropped and
-     * a {@code ..} segment removes the segment before it.
-     *
-     * @return the resolved path, the empty string for the repository root; empty when the path climbs above the root
-     */
-    /**
      * A backslash is a separator on one platform and a character of a file name on another, and the matcher does not
      * know which wrote the path: the path is protected when either reading of it is, and when either leaves the root.
      */
@@ -264,6 +258,12 @@ public final class ProtectedPaths {
         return false;
     }
 
+    /**
+     * Resolves a path lexically: the slash separates, an empty and a {@code .} segment are dropped and
+     * a {@code ..} segment removes the segment before it.
+     *
+     * @return the resolved path, the empty string for the repository root; empty when the path climbs above the root
+     */
     private static Optional<String> lexicalPath(String lowerPath) {
         var segments = new ArrayList<String>();
         for (var segment : lowerPath.split(SEPARATOR, -1)) {
