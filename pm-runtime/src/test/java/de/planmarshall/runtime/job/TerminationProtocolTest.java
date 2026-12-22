@@ -366,7 +366,7 @@ class TerminationProtocolTest {
         void killLeftovers() throws InterruptedException {
             if (launched != null && launched.process().isAlive()) {
                 ProcessGroupSignals.system().signalGroup(launched.pid(), Signal.SIGKILL);
-                launched.process().waitFor(10, TimeUnit.SECONDS);
+                launched.process().waitFor(Duration.ofSeconds(10));
             }
         }
 
@@ -389,7 +389,7 @@ class TerminationProtocolTest {
             var report = new TerminationProtocol(signals).terminate(launched.pid());
 
             var elapsed = Duration.ofNanos(System.nanoTime() - started);
-            assertTrue(launched.process().waitFor(10, TimeUnit.SECONDS), "the leader should have ended");
+            assertTrue(launched.process().waitFor(Duration.ofSeconds(10)), "the leader should have ended");
             descendant.onExit().get(10, TimeUnit.SECONDS);
             assertAll("elapsed " + elapsed,
                     () -> assertEquals(new Report(Ending.GROUP_KILLED, false, null), report,
@@ -419,7 +419,7 @@ class TerminationProtocolTest {
                     () -> assertEquals(0, signals.count(true, Signal.SIGKILL), "the group is never sent SIGKILL"),
                     () -> assertTrue(elapsed.compareTo(TerminationProtocol.GRACE_PERIOD) < 0,
                             "the group exited within the grace period"),
-                    () -> assertTrue(launched.process().waitFor(10, TimeUnit.SECONDS), "the leader has ended"));
+                    () -> assertTrue(launched.process().waitFor(Duration.ofSeconds(10)), "the leader has ended"));
         }
 
         @Test

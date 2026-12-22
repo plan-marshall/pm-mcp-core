@@ -245,11 +245,11 @@ public final class LspClient implements AutoCloseable {
             LOGGER.warn(WARN.LSP_SHUTDOWN_FAILED, process.pid(), e.getMessage());
         }
         try {
-            if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(timeout.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 var reason = String.format("no exit within %s", timeout);
                 LOGGER.warn(WARN.LSP_SHUTDOWN_FAILED, process.pid(), reason);
                 process.destroy();
-                if (!process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                if (!process.waitFor(Duration.of(timeout.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                     process.destroyForcibly();
                 }
             }

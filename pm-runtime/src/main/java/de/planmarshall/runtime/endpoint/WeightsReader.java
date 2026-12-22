@@ -12,6 +12,7 @@ package de.planmarshall.runtime.endpoint;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -127,7 +128,7 @@ public final class WeightsReader {
             var started = new ProcessBuilder(argv).redirectErrorStream(true).start();
             process = started;
             var reader = Thread.ofVirtual().start(() -> drain(started, output));
-            if (!started.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!started.waitFor(Duration.ofSeconds(PROBE_TIMEOUT_SECONDS))) {
                 started.destroyForcibly();
                 return Optional.empty();
             }

@@ -1,0 +1,52 @@
+= ADR runtime-kit/004: The check report and the update are values computed from what was looked up, and apply nothing
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+`kit check` reports a newer commit or release per item and the age of the recorded pin, read-only; `kit update` shows the
+change of a new pin as a diff against the recorded digests, and only the operator's confirmation replaces the item (Kits
+§ The Machine Registry). `ReleaseLookup` looks a release up; the commit of a git source is looked up by a bounded
+operation of the providers. A failed lookup is never "no newer release" (ADR-019).
+
+== Decision
+
+`KitCheckReport.of` takes the registry and the lookup results by item id and opens no connection. A newer commit of a git
+source arrives as the same `ReleaseLookup.Result.Newer` as a release. Every registered item gets one entry, a refused one
+included.
+
+An item without a result is never reported as current. Where the operator recorded that an archive or a release asset has
+no release URL, the outcome is `no_release_source`; for every other item without a result it is `not_looked_up`.
+
+`KitUpdate` holds the recorded item, the source at the new pin and the `KitUpdateDiff`: the files added, removed and
+changed by digest. A moved file is one removed and one added. Its `status()` is what the registry may record:
+`update_available` with the new pin, or the recorded refusal, because a newer pin that passed no intake must not make a
+refused item usable. A source of another kind, or at the recorded pin, is refused.
+
+== Alternatives Considered
+
+Let the report make the lookups:: Rejected. The report could not be tested or shown again without the network, and the
+git lookup lives in another module.
+
+Leave an item without a lookup out of the report:: Rejected. The operator would read the missing line as "nothing
+newer".
+
+Detect a moved file by its digest:: Rejected. Two files of the same content make the pairing ambiguous, and the operator
+reviews paths.
+
+== Consequences
+
+The caller of `kit check` decides which items it looks up, and sees in the report which it did not. The intake's
+confirmation calls `KitRegistryStore.update`; nothing in the update does.
+
+== Source
+
+Plan PLAN-KIT-09 (Deliverable 4);
+link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry].
