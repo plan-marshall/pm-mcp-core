@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayDeque;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,7 +50,7 @@ class SpotlightStageTest {
     @DisplayName("a repeated nonce that the test contains is varied until it does not occur")
     void repeatedNonceIsVaried() {
         var text = "the text holds nonce and nonce-deadbeef and nonce-deadbeef-1";
-        java.util.function.Supplier<String> supplier = () -> "nonce";
+        Supplier<String> supplier = () -> "nonce";
 
         var delivery = SpotlightStage.deliver(text, supplier);
 
@@ -62,8 +64,8 @@ class SpotlightStageTest {
     @DisplayName("an alternating contained supplier reaches a checked suffix without cycling")
     void alternatingContainedSupplierTerminates() {
         var text = "a b a-x b-x a-1 b-1";
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        java.util.function.Supplier<String> supplier = () -> calls.getAndIncrement() % 2 == 0 ? "a" : "b";
+        var calls = new AtomicInteger();
+        Supplier<String> supplier = () -> calls.getAndIncrement() % 2 == 0 ? "a" : "b";
 
         var delivery = SpotlightStage.deliver(text, supplier);
 

@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -71,5 +73,37 @@ class ProtectedDiffAcceptanceTest {
                         "an absent path is refused by the value"),
                 () -> assertThrows(NullPointerException.class, () -> new ProtectedDiffAcceptance(value, null),
                         "an absent digest is refused by the value"));
+    }
+
+    @Test
+    @DisplayName("an acceptance covers exactly its own path and its own diff digest")
+    void acceptanceCoversExactlyItsPathAndDiff() {
+        var first = ".github/workflows/ci.yml";
+        var second = ".claude/settings.json";
+        var digest = Generators.letterStrings(8, 24).next();
+        var otherDigest = digest + "-other";
+        var diffs = Map.of(first, digest, second, digest);
+
+        var samePathAccepted = ProtectedDiffAcceptance.unacceptedDiffs(List.of(first), diffs,
+                List.of(new ProtectedDiffAcceptance(first, digest)), ProtectedPaths.MatchInputs.none());
+        var otherPathSameDigest = ProtectedDiffAcceptance.unacceptedDiffs(List.of(first), diffs,
+                List.of(new ProtectedDiffAcceptance(second, digest)), ProtectedPaths.MatchInputs.none());
+        var oneOfTwoAccepted = ProtectedDiffAcceptance.unacceptedDiffs(List.of(first, second), diffs,
+                List.of(new ProtectedDiffAcceptance(first, digest)), ProtectedPaths.MatchInputs.none());
+        var otherDigestAccepted = ProtectedDiffAcceptance.unacceptedDiffs(List.of(first), diffs,
+                List.of(new ProtectedDiffAcceptance(first, otherDigest)), ProtectedPaths.MatchInputs.none());
+        var withoutDiff = ProtectedDiffAcceptance.unacceptedDiffs(List.of(first, "README.md"), Map.of(),
+                List.of(new ProtectedDiffAcceptance(first, digest)), ProtectedPaths.MatchInputs.none());
+
+        assertAll("The exact-diff comparison",
+                () -> assertEquals(Map.of(), samePathAccepted, "the accepted diff of the path is covered"),
+                () -> assertEquals(Map.of(first, digest), otherPathSameDigest,
+                        "another path's acceptance does not cover it"),
+                () -> assertEquals(Map.of(second, digest), oneOfTwoAccepted,
+                        "the unaccepted second path still breaches"),
+                () -> assertEquals(Map.of(first, digest), otherDigestAccepted,
+                        "another diff digest of the path asks again"),
+                () -> assertEquals(Map.of(first, ""), withoutDiff,
+                        "a protected path without a diff fails closed"));
     }
 }
