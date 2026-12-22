@@ -487,7 +487,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The task diff's unit and adapter
 |staged `PLAN-CL-47` (task-diff-record)
-|The unit text of `submit:TASK-NNN` and the route; the mapping of the re-run request's arguments into the verified job's target by the assembly's `PrimitiveJobs`. The `references.json` record that receives the unplanned changes is `PLAN-CL-87`'s deliverable 4 (in this epic).
+|The unit text of `submit:TASK-NNN` and the route; the mapping of the re-run request's arguments into the verified job's target by the assembly's `PrimitiveJobs`. The `references.json` record that receives the unplanned changes shipped with `PLAN-CL-87` (deliverable 4, merge `a4aa8658c`): `ReferencesRecord` and `ReferencesStore` in `pm-core`.
 |`plan-marshall-mcp`
 |`task-diff-record`
 
@@ -594,7 +594,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`security-audit-and-code-scanning`
 
 |The Phase 4 remainder
-|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|`PLAN-CL-87` (phase-4-remainder-and-footprint-record; shipped, merge `a4aa8658c`)
 |The unit text of `phase-4-plan.pmwf` and of the two method variants, with their routes and links; the one git-job adapter behind that plan's worktree-read port (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of the verification derivation to `PLAN-AR-02`'s, and the triggers of the re-capture where no seam is found at the head. Its owed documentation item — the `roadmap.adoc:615` "Remaining" text — is the documentation table's row.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`phase-sub-workflows`
@@ -1440,6 +1440,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
 |`plan-marshall-mcp` (the assembly)
 |`process-and-overview`
+
+|The first write of a plan's `references.json` and the derivation of its footprint from the outline
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The callers of `ReferencesRecord.deriveFootprint` and of `ReferencesStore.write`: no class in `src/main` of this repository calls either (PLAN-CL-87, merge `a4aa8658c`). `deriveFootprint` turns an accepted outline record into the declared files and the three derived keys, and `ReferencesStore.write` stores the record in the plan scope's transaction and refuses a change of `declared_files` after the outline gate. The assembly calls both when Phase 3 accepts the outline; the re-planning apply calls the re-derive entry of the same store (`rederiveDeclaredFiles`) through a port, and the unplanned changes of a task are written through `write`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 3 and Phase 4 unit text and routes); in this repository the staged `PLAN-CL-43` (re-planning: the write guard and the re-derive entry) and the staged `PLAN-CL-47` (task-diff-record: the unplanned changes)
+|`phase-sub-workflows`
+
+|The read of a plan's `references.json` for the reconciliation and the task boundary
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `ReferencesStore.snapshot`: no class in `src/main` of this repository calls it outside the store. It returns the stored record, or empty when the plan has none, and is the read the footprint resolver's persisted tier, the three-way reconciliation and the task boundary check take their record from.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text and routes); in this repository the staged `PLAN-CL-47` (task-diff-record: the boundary check and the unplanned changes)
+|`phase-sub-workflows`
+
+|The persisting of a realized-footprint capture
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `ReferencesStore.persistCapture`: no class in `src/main` of this repository calls it. It writes the realized files, the renames and the realized state of one capture into the record, in the plan scope's transaction. The capture triggers of the row "The worktree-read adapter, the `VerificationDerivation` wiring and the re-capture triggers" above are its callers: each trigger captures through `FootprintCapture` and persists the result through this entry.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text)
+|`phase-sub-workflows`
+
+|The amendment of one plan task and the amend route for task status changes
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `PlanTaskWriter.amend` and the amend route for task status changes: no class in `src/main` of this repository calls `amend` (`TaskDerivation` writes through `writeBatch` and the transaction). `amend` checks the complete task graph with one existing task replaced and stages the amended record only when the graph is accepted. The route that changes a task's status (a task set to `done`, `infeasible` or `removed`) and its unit text are the assembly's; the re-planning apply sets the tasks of a moved deliverable to `removed`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 4 and Phase 5 unit text and routes); in this repository the staged `PLAN-CL-43` (re-planning: the tasks of a moved deliverable)
+|`process-and-overview`
 |===
 
 == To `pm-mcp-clients`
@@ -1670,7 +1694,7 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`domain-extensions-and-architecture`
 
 |The `roadmap.adoc:615` "Remaining" text
-|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|`PLAN-CL-87` (phase-4-remainder-and-footprint-record; shipped, merge `a4aa8658c`)
 |The "Remaining" text of `roadmap.adoc:615` is brought to what that plan's Phase 4 deliverables now do; it is owed to the documentation repository (R05), named in that plan's pull request and not edited there.
 |`plan-marshall-documentation`
 |`phase-sub-workflows`
