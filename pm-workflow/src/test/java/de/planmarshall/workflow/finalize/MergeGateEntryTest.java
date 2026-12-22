@@ -167,7 +167,8 @@ class MergeGateEntryTest {
                 .observation(PullRequestObservation.builder().state(PullRequestObservation.State.MERGED).headSha(HEAD)
                         .baseBranch(PLAN_BASE).mergedHeadSha(OTHER).build()).build(), retry, silentAdoption(), log);
         var unavailable = MergeGateEntry.evaluate(
-                input(observation(PullRequestObservation.State.UNAVAILABLE, PLAN_BASE)).build(), retry, silentAdoption(), log);
+                input(observation(PullRequestObservation.State.UNAVAILABLE, PLAN_BASE)).build(), retry,
+                silentAdoption(), log);
         var open = MergeGateEntry.evaluate(input(observation(PullRequestObservation.State.OPEN, PLAN_BASE)).build(),
                 retry, silentAdoption(), log);
 
@@ -267,7 +268,7 @@ class MergeGateEntryTest {
 
     @Test
     @DisplayName("a retargeted pull request is adopted by writing the observed base and main_sha through the port")
-    void adoptRetargetedPullRequest(@TempDir Path directory) throws IOException {
+    void adoptRetargetedPullRequest(@TempDir Path directory) throws Exception {
         var overrides = directory.resolve("overrides.json");
         writeOverrides(overrides, PLAN_BASE);
         var mainSha = new AtomicReference<String>();
@@ -296,7 +297,7 @@ class MergeGateEntryTest {
 
     @Test
     @DisplayName("an unchanged base leaves overrides.json byte-identical and calls neither port")
-    void adoptUnchangedBaseControl(@TempDir Path directory) throws IOException {
+    void adoptUnchangedBaseControl(@TempDir Path directory) throws Exception {
         var overrides = directory.resolve("overrides.json");
         writeOverrides(overrides, PLAN_BASE);
         var before = Files.readAllBytes(overrides);
@@ -320,7 +321,7 @@ class MergeGateEntryTest {
 
     @Test
     @DisplayName("the gate entry follows a retargeted base through the adoption port and logs it once")
-    void gateEntryRetargetsThroughPort(@TempDir Path directory) throws IOException {
+    void gateEntryRetargetsThroughPort(@TempDir Path directory) throws Exception {
         var overrides = directory.resolve("overrides.json");
         writeOverrides(overrides, PLAN_BASE);
         var mainSha = new AtomicReference<String>();

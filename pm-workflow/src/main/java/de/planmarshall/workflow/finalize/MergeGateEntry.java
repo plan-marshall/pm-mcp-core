@@ -41,8 +41,8 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness.PositionResult;
  * {@link #adopt} decides the adoption of a retargeted pull request and writes nothing itself: it hands the observed
  * base and the observed base head to the {@link AdoptionWritePort}, whose adapter writes the base as the plan's
  * {@code base_branch}, re-stamps {@code main_sha} and runs the append of the decision-log record naming both bases
- * (through the {@link DecisionLogPort}) in one transaction. {@link #evaluate} follows a retargeted base through the same
- * port. An unchanged base calls neither port, so the plan's overrides stay as they are, and a re-entry that reads the
+ * (through the {@link DecisionLogPort}) in one transaction. {@link #evaluate} follows a retargeted base through the
+ * same port. An unchanged base calls neither port, so the plan's overrides stay as they are, and a re-entry that reads the
  * adopted base as the plan's base logs no second retarget.
  * {@link #openPrRoute} routes a pull request observed merged at {@code finalize.open-pr} to
  * {@code finalize.merge-gate}.

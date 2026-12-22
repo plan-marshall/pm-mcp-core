@@ -133,7 +133,7 @@ class FootprintCaptureTest {
         // Porcelain v1 -z: a modified entry, an untracked entry and a rename whose source follows after a NUL.
         var status = " M " + modified + "\0?? " + untracked + "\0R  " + renamed + "\0" + original + "\0";
         var git = port(List.of(new DiffEntry('A', added, null), new DiffEntry('M', modified, null)),
-                status, numstatLine(1, 0, added));
+                status, numstatLine(Generators.integers(1, 500).next(), Generators.integers(0, 500).next(), added));
 
         var capture = assertInstanceOf(FootprintCapture.Captured.class,
                 FootprintCapture.capture(git, baseBranch, head, at), "The capture should measure").capture();
@@ -161,7 +161,8 @@ class FootprintCaptureTest {
     @Test
     @DisplayName("a failed git read is never measured and names the reason code merge_base_failed")
     void failedGitReadIsNeverMeasured() {
-        var git = port(List.of(), "", "", Result.failed(Generators.nonBlankStrings().next()), 0);
+        var git = port(List.of(), "", "", Result.failed(Generators.nonBlankStrings().next()),
+                Generators.integers(0, 50).next());
 
         var outcome = FootprintCapture.capture(git, baseBranch, head, at);
 

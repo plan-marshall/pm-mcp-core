@@ -1444,13 +1444,13 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The first write of a plan's `references.json` and the derivation of its footprint from the outline
 |PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
 |The callers of `ReferencesRecord.deriveFootprint` and of `ReferencesStore.write`: no class in `src/main` of this repository calls either (PLAN-CL-87, merge `a4aa8658c`). `deriveFootprint` turns an accepted outline record into the declared files and the three derived keys, and `ReferencesStore.write` stores the record in the plan scope's transaction and refuses a change of `declared_files` after the outline gate. The assembly calls both when Phase 3 accepts the outline; the re-planning apply calls the re-derive entry of the same store (`rederiveDeclaredFiles`) through a port, and the unplanned changes of a task are written through `write`.
-|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 3 and Phase 4 unit text and routes); in this repository the staged `PLAN-CL-43` (re-planning: the write guard and the re-derive entry) and the staged `PLAN-CL-47` (task-diff-record: the unplanned changes)
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 3 and Phase 4 unit text and routes); in this repository `PLAN-CL-43` (re-planning: the write guard and the re-derive entry) and `PLAN-CL-47` (task-diff-record: the unplanned changes)
 |`phase-sub-workflows`
 
 |The read of a plan's `references.json` for the reconciliation and the task boundary
 |PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
 |The caller of `ReferencesStore.snapshot`: no class in `src/main` of this repository calls it outside the store. It returns the stored record, or empty when the plan has none, and is the read the footprint resolver's persisted tier, the three-way reconciliation and the task boundary check take their record from.
-|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text and routes); in this repository the staged `PLAN-CL-47` (task-diff-record: the boundary check and the unplanned changes)
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text and routes); in this repository `PLAN-CL-47` (task-diff-record: the boundary check and the unplanned changes)
 |`phase-sub-workflows`
 
 |The persisting of a realized-footprint capture
@@ -1462,12 +1462,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The amendment of one plan task and the amend route for task status changes
 |PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
 |The caller of `PlanTaskWriter.amend` and the amend route for task status changes: no class in `src/main` of this repository calls `amend` (`TaskDerivation` writes through `writeBatch` and the transaction). `amend` checks the complete task graph with one existing task replaced and stages the amended record only when the graph is accepted. The route that changes a task's status (a task set to `done`, `infeasible` or `removed`) and its unit text are the assembly's; the re-planning apply sets the tasks of a moved deliverable to `removed`.
-|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 4 and Phase 5 unit text and routes); in this repository the staged `PLAN-CL-43` (re-planning: the tasks of a moved deliverable)
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 4 and Phase 5 unit text and routes); in this repository `PLAN-CL-43` (re-planning: the tasks of a moved deliverable)
 |`process-and-overview`
 
 |The adapter of `AdoptionWritePort` and the release of the merge lease a routing decision states
 |PLAN-CL-101 deliverable 3 (the `PLAN-CL-55` landing, M2; R24)
-|The adapter of `AdoptionWritePort`: in one transaction of the plan scope it writes the observed base as `base_branch` of the plan's overrides, re-stamps `main_sha` from the observed base head and runs the decision-log append it is handed, so the three happen together or not at all. And the lease release: `MergeRefusalRouting.Decision.leaseReleased` states for each routing decision whether the merge lease is released (every `not_mergeable` refusal, the first `checks_pending` at a head among them, a moved head, and an `enqueued_indeterminate` result); the caller releases through `MergeMutex.releaseKeepingPosition` when it is `true` and keeps the lease when it is `false`. This repository holds the decision and the port, no adapter and no caller.
+|The adapter of `AdoptionWritePort`: in one transaction of the plan scope it writes the observed base as `base_branch` of the plan's overrides, re-stamps `main_sha` from the observed base head and runs the decision-log append it is handed, so the three happen together or not at all. And the lease release: `MergeRefusalRouting.Decision.leaseReleased` states for each routing decision whether the merge lease is released (every `not_mergeable` refusal, the first `checks_pending` at a head among them, a moved head, and the result of an enqueue, observed or `enqueued_indeterminate`); the caller releases through `MergeMutex.releaseKeepingPosition` when it is `true`. It is `false` only for a returned plan, which is no refusal and has no lease to release. This repository holds the decision and the port, no adapter and no caller.
 |`plan-marshall-mcp` (`pm-mcp-server`, the adapters of the merge path and its routes)
 |`finalize-pipeline-and-merge`
 

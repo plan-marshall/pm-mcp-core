@@ -70,7 +70,8 @@ class FootprintResolverTest {
     private RealizedState measuredState() {
         return RealizedState.builder()
                 .state(State.MEASURED).baseRef(baseRef).baseCommitsBehind(Generators.integers(0, 50).next())
-                .capturedAt(at).head(head).filesTotal(1).insertionsTotal(Generators.integers(0, 500).next())
+                .capturedAt(at).head(head).filesTotal(Generators.integers(1, 50).next())
+                .insertionsTotal(Generators.integers(0, 500).next())
                 .deletionsTotal(Generators.integers(0, 500).next()).build();
     }
 

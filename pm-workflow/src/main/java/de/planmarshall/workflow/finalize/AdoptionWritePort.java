@@ -17,8 +17,8 @@ package de.planmarshall.workflow.finalize;
  * {@code finalize.adopt-pr}, § {@code finalize.merge-gate}).
  * <p>
  * {@link MergeGateEntry} decides the adoption and calls this port once per adoption; it writes no store itself. The
- * adapter owns the transaction: it opens the plan's transaction, writes {@link DecisionLogPort.BaseRetarget#newBaseBranch()}
- * as {@code base_branch} of the plan's {@code overrides.json}, re-stamps {@code main_sha} of the plan's status from
+ * adapter owns the transaction: it opens the plan's transaction, writes
+ * {@link DecisionLogPort.BaseRetarget#newBaseBranch()} as {@code base_branch} of the plan's {@code overrides.json}, re-stamps {@code main_sha} of the plan's status from
  * {@link DecisionLogPort.BaseRetarget#mainSha()} when the base head was read, runs the given decision-log append
  * inside the same transaction and commits. A failure of any of the three leaves none of them written. The caller wires
  * the adapter; this repository declares only the port.

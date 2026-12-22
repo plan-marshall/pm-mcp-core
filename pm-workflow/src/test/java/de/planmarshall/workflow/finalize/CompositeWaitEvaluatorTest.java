@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -422,39 +423,53 @@ class CompositeWaitEvaluatorTest {
      * The Composite Outcome Matrix as the specification states it (Hypermedia Format, Composite Wait): one row per
      * line, the first row that matches wins, {@code *} matches every value and {@code -} is the absent outcome of a
      * row that keeps waiting. The columns are the fate of the wait, {@code ci_status}, {@code analysis_status},
-     * {@code bot_status}, the open findings, the composite outcome and the target state. Every literal is the
+     * {@code bot_status}, the open findings and the composite outcome. Every literal is the
      * contract; the table shares no code with the evaluator.
      */
     private static final String MATRIX = """
-            cancelled   *             *           *                    * cancelled                finalize.restart-watch
-            interrupted *             *           *                    * watch_interrupted        finalize.restart-watch
-            none        failed        *           *                    * ci_failed                finalize.remediate-ci
-            none        not_triggered *           *                    * ci_failed                finalize.remediate-ci
-            none        cancelled     *           *                    * ci_failed                finalize.remediate-ci
-            none        running       *           *                    * -                        finalize.concurrent-wait
-            none        passed        running     *                    * -                        finalize.concurrent-wait
-            none        passed        gate_failed *                    * analysis_failed          finalize.remediate-analysis
-            none        passed        undecidable *                    * analysis_failed          finalize.remediate-analysis
-            none        passed        findings    *                    * analysis_failed          finalize.remediate-analysis
-            none        passed        *           refused_structural   * bot_refused_structural   finalize.remediate-review
-            none        passed        *           refused_hard         * review_evidence_missing  finalize.remediate-review
-            none        passed        *           unproven             * review_evidence_missing  finalize.remediate-review
-            none        passed        *           unestablished        * review_evidence_missing  finalize.remediate-review
-            none        passed        *           running              * -                        finalize.concurrent-wait
-            none        passed        *           pending              * -                        finalize.concurrent-wait
-            none        passed        *           no_unreviewed_commit * bot_no_unreviewed_commit finalize.review-full-trigger
-            none        passed        *           refused_awaitable    * bot_refused_awaitable    finalize.review-window-wait
-            none        passed        *           not_configured       * all_green                finalize.merge-gate
-            none        passed        *           completed            0 all_green                finalize.merge-gate
-            none        passed        *           completed            1 findings_open            finalize.remediate-review
+            cancelled   *             *           *                    * cancelled
+            interrupted *             *           *                    * watch_interrupted
+            none        failed        *           *                    * ci_failed
+            none        not_triggered *           *                    * ci_failed
+            none        cancelled     *           *                    * ci_failed
+            none        running       *           *                    * -
+            none        passed        running     *                    * -
+            none        passed        gate_failed *                    * analysis_failed
+            none        passed        undecidable *                    * analysis_failed
+            none        passed        findings    *                    * analysis_failed
+            none        passed        *           refused_structural   * bot_refused_structural
+            none        passed        *           refused_hard         * review_evidence_missing
+            none        passed        *           unproven             * review_evidence_missing
+            none        passed        *           unestablished        * review_evidence_missing
+            none        passed        *           running              * -
+            none        passed        *           pending              * -
+            none        passed        *           no_unreviewed_commit * bot_no_unreviewed_commit
+            none        passed        *           refused_awaitable    * bot_refused_awaitable
+            none        passed        *           not_configured       * all_green
+            none        passed        *           completed            0 all_green
+            none        passed        *           completed            1 findings_open
             """;
 
-    private record MatrixRow(String fate, String ci, String analysis, String bot, String open, String outcome,
-            String target) {
+    /** The target state of each composite outcome, as the same matrix states it; {@code -} keeps waiting. */
+    private static final String TARGETS = """
+            cancelled                finalize.restart-watch
+            watch_interrupted        finalize.restart-watch
+            ci_failed                finalize.remediate-ci
+            -                        finalize.concurrent-wait
+            analysis_failed          finalize.remediate-analysis
+            bot_refused_structural   finalize.remediate-review
+            review_evidence_missing  finalize.remediate-review
+            bot_no_unreviewed_commit finalize.review-full-trigger
+            bot_refused_awaitable    finalize.review-window-wait
+            all_green                finalize.merge-gate
+            findings_open            finalize.remediate-review
+            """;
+
+    private record MatrixRow(String fate, String ci, String analysis, String bot, String open, String outcome) {
 
         static MatrixRow parse(String line) {
             var cells = line.trim().split("\\s+");
-            return new MatrixRow(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5], cells[6]);
+            return new MatrixRow(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5]);
         }
 
         boolean matches(String rowFate, CiStatus rowCi, AnalysisStatus rowAnalysis, BotStatus rowBot, long rowOpen) {
@@ -471,6 +486,8 @@ class CompositeWaitEvaluatorTest {
     @DisplayName("the matrix is total over the closed statuses and the constituents' fates")
     void matrixIsTotal() {
         var rows = MATRIX.lines().map(MatrixRow::parse).toList();
+        var targets = TARGETS.lines().map(line -> line.trim().split("\\s+"))
+                .collect(Collectors.toMap(cells -> cells[0], cells -> cells[1]));
         var used = new LinkedHashSet<MatrixRow>();
         for (var ci : CiStatus.values()) {
             for (var analysis : AnalysisStatus.values()) {
@@ -488,14 +505,14 @@ class CompositeWaitEvaluatorTest {
                             var row = rows.stream().filter(candidate -> candidate.matches(rowFate, ci, analysis, bot,
                                     open)).findFirst();
                             var combination = fate + "/" + ci + "/" + analysis + "/" + bot + "/" + open;
-                            assertTrue(row.isPresent(), "the matrix has no row for " + combination);
+                            assertTrue(row.isPresent(), "the matrix has a row for the combination");
                             used.add(row.get());
                             var decision = CompositeWaitEvaluator.evaluate(builder.build());
                             var outcome = decision.outcome() == null ? "-" : decision.outcome().wireName();
                             assertAll("Matrix row of " + combination,
                                     () -> assertEquals(row.get().outcome(), outcome,
                                             "every combination reaches its matrix-row outcome"),
-                                    () -> assertEquals(row.get().target(), decision.targetState(),
+                                    () -> assertEquals(targets.get(row.get().outcome()), decision.targetState(),
                                             "every row routes to its declared target state"),
                                     () -> assertEquals("-".equals(row.get().outcome()), decision.keepWaiting(),
                                             "only keep-waiting rows have no composite outcome"),

@@ -118,7 +118,7 @@ public class CiWaitObservation {
             return verdict;
         }
 
-        /** @return the outcome as recorded: {@code timed_out} is recorded {@code no_verdict}, every other its wire name */
+        /** @return the outcome as recorded: {@code no_verdict} for {@code timed_out}, else the wire name */
         public String recorded() {
             return this == TIMED_OUT ? NO_VERDICT : wireName;
         }

@@ -316,4 +316,50 @@ class MergeRefusalRoutingTest {
                 () -> assertEquals(MergeRefusalRouting.HAND_BACK, headMovedSpent.targetState(),
                         "the spent fixture hands the plan back"));
     }
+
+    @ParameterizedTest
+    @EnumSource(value = MergeRefusalClass.class, names = {"BEHIND", "CONFLICT", "QUEUE_REQUIRED", "CHECKS_FAILED"})
+    @DisplayName("behind, conflict, queue_required and checks_failed re-enter the gate within the retry budget")
+    void retryableRefusalsReEnterTheGate(MergeRefusalClass refusalClass) {
+        var decision = MergeRefusalRouting.route(input(refusalClass).build(), silentPort());
+
+        assertAll("the re-entry of " + refusalClass.wireName(),
+                () -> assertEquals(Outcome.RE_ENTER, decision.outcome(), "the refusal re-enters within the budget"),
+                () -> assertEquals(MergeRefusalRouting.MERGE_GATE, decision.targetState(),
+                        "the re-entry goes to finalize.merge-gate"),
+                () -> assertEquals(RetryRule.MERGE_REFUSED_RE_ENTER, decision.chargedRule(),
+                        "the re-entry charges merge_refused_re_enter"),
+                () -> assertTrue(decision.gap().isEmpty(), "a re-entry hands nothing back"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MergeRefusalClass.class, names = {"BEHIND", "CONFLICT", "QUEUE_REQUIRED", "CHECKS_FAILED",
+        "REVIEW_REQUIRED", "BLOCKED", "DRAFT", "METHOD_NOT_ALLOWED", "UNKNOWN"})
+    @DisplayName("a spent budget and every protection refusal hand back with the gap cause provider_refused")
+    void spentBudgetAndProtectionRefusalsAreProviderRefused(MergeRefusalClass refusalClass) {
+        var decision = MergeRefusalRouting.route(
+                input(refusalClass).reEnterAttempts(MergeRefusalRouting.SERVER_RULE_RETRY_BUDGET).build(),
+                silentPort());
+
+        // provider_refused is the gap cause of State Catalogue, finalize.merge-refused.
+        assertAll("the hand-back of " + refusalClass.wireName(),
+                () -> assertEquals(MergeRefusalRouting.HAND_BACK, decision.targetState(),
+                        "the refusal hands the plan back"),
+                () -> assertEquals("provider_refused", decision.gap().orElseThrow(),
+                        "the gap cause is provider_refused"));
+    }
+
+    @Test
+    @DisplayName("a repeated checks_pending with a spent budget hands back with the gap cause provider_refused")
+    void spentChecksPendingIsProviderRefused() {
+        var decision = MergeRefusalRouting.route(input(MergeRefusalClass.CHECKS_PENDING)
+                .firstChecksPendingAtHead(false).allGreenSincePending(true)
+                .reEnterAttempts(MergeRefusalRouting.SERVER_RULE_RETRY_BUDGET).build(), silentPort());
+
+        // provider_refused is the gap cause of State Catalogue, finalize.merge-refused.
+        assertAll("the spent checks_pending",
+                () -> assertEquals(Outcome.RETRY_SPENT, decision.outcome(), "the spent repeat is retry_spent"),
+                () -> assertEquals("provider_refused", decision.gap().orElseThrow(),
+                        "the gap cause is provider_refused"));
+    }
 }

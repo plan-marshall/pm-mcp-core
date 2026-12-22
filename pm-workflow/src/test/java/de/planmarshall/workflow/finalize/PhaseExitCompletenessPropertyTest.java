@@ -14,7 +14,6 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -34,6 +33,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.StepRecord;
+import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.InputScope;
 import de.planmarshall.workflow.finalize.MergeGateEntry.Outcome;
 import de.planmarshall.workflow.finalize.PhaseExitCompleteness.CurrencyContext;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootprint;
@@ -45,7 +45,8 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
  * ({@link MergeGateEntry#evaluate}) and the shared evaluator ({@link PhaseExitCompleteness#shared()}), the one instance
  * {@code finalize.next-step} selects with, name the same unmet steps, and the gate never proceeds to the landing at
  * order {@code 70} while a lower-order step is unmet. The expected unmet steps are derived from how each record was
- * generated, not from either implementation.
+ * generated, not from either implementation. The scenario of the watch item, a {@code done} step of order {@code 20}
+ * made stale by a new commit, runs through the gate entry with its matched control at the recorded head.
  */
 @EnableGeneratorController
 @DisplayName("Phase-Exit Completeness has one decision path (PM-WATCH-PHASE-79)")
@@ -123,25 +124,33 @@ class PhaseExitCompletenessPropertyTest {
     }
 
     private CurrencyContext context() {
-        return CurrencyContext.builder().currentHeadSha(head).rebaseReplayedCommits(false)
-                .changedRepoRelativePathsByHead(Map.of(head, Set.of()))
+        return contextFrom(head, head, Set.of());
+    }
+
+    private static CurrencyContext contextFrom(String currentHead, String recordedHead, Set<String> changed) {
+        return CurrencyContext.builder().currentHeadSha(currentHead).rebaseReplayedCommits(false)
+                .changedRepoRelativePathsByHead(Map.of(recordedHead, changed))
                 .realizedFootprint(RealizedFootprint.unresolvable())
                 .evaluator(new VerdictCurrencyEvaluator(path -> false)).build();
     }
 
     private MergeGateEntry.Decision gateEntry(List<GeneratedStep> steps, Map<String, StepRecord> records) {
+        return gateEntry(steps.stream().map(GeneratedStep::descriptor).toList(), records, head, context());
+    }
+
+    private static MergeGateEntry.Decision gateEntry(List<FinalizeStepDescriptor> steps,
+            Map<String, StepRecord> records, String headSha, CurrencyContext context) {
         TransmissionRetryPort retry = createMock(TransmissionRetryPort.class);
         AdoptionWritePort adoption = createMock(AdoptionWritePort.class);
         DecisionLogPort log = createMock(DecisionLogPort.class);
         replay(retry, adoption, log);
         var base = WorkflowGenerators.identifiers(4, 12).next();
         return MergeGateEntry.evaluate(MergeGateEntry.Input.builder()
-                .planId(WorkflowGenerators.identifiers(4, 12).next()).planBaseBranch(base).headSha(head)
-                .observation(PullRequestObservation.builder().state(PullRequestObservation.State.OPEN).headSha(head)
-                        .baseBranch(base).mergeQueueRequired(false).build())
+                .planId(WorkflowGenerators.identifiers(4, 12).next()).planBaseBranch(base).headSha(headSha)
+                .observation(PullRequestObservation.builder().state(PullRequestObservation.State.OPEN)
+                        .headSha(headSha).baseBranch(base).mergeQueueRequired(false).build())
                 .findings(List.of()).hasPushRemote(true).terminusReviewOwed(false).targetOrder(LANDING_ORDER)
-                .steps(steps.stream().map(GeneratedStep::descriptor).toList()).records(records)
-                .currencyContext(context()).build(), retry, adoption, log);
+                .steps(steps).records(records).currencyContext(context).build(), retry, adoption, log);
     }
 
     @RepeatedTest(50)
@@ -169,29 +178,29 @@ class PhaseExitCompletenessPropertyTest {
     }
 
     @Test
-    @DisplayName("a stale lower-order step makes the gate incomplete and names the step next-step re-fires")
+    @DisplayName("a done step of order 20 made stale by a new commit ends the gate incomplete; the same head passes")
     void staleLowerOrderStepIsRefiredNeverTheLanding() {
-        // Order 20 below the landing's 70 is the scenario of the watch item; any lower order would do.
-        var stale = new GeneratedStep(FinalizeFixtures.step(stepName(), 20).build(), Settled.FAILED);
-        var settled = new GeneratedStep(FinalizeFixtures.step(stepName(), 40).build(), Settled.DONE);
-        var steps = List.of(settled, stale);
+        var input = WorkflowGenerators.repoPaths().next();
+        // Order 20 below the landing's 70 is the scenario of the watch item.
+        var stale = FinalizeFixtures.step(stepName(), 20).headDependent(InputScope.DECLARED, input).build();
+        var recorded = WorkflowGenerators.commitShas().next();
+        var done = PhaseExitCompleteness.completeFiring(
+                PhaseExitCompleteness.openFiring(null, instant(), Firing.Cause.FIRST, 0, null, List.of()),
+                Firing.Outcome.DONE, null).withHeadAtCompletion(recorded);
+        var records = Map.of(stale.name(), done);
 
-        var decision = gateEntry(steps, recordsOf(steps));
+        var afterCommit = gateEntry(List.of(stale), records, head, contextFrom(head, recorded, Set.of(input)));
+        var sameHead = gateEntry(List.of(stale), records, recorded, contextFrom(recorded, recorded, Set.of()));
 
-        assertAll("the stale step of order 20",
-                () -> assertEquals(Outcome.INCOMPLETE, decision.outcome(), "the gate entry ends incomplete"),
-                () -> assertEquals(List.of(stale.descriptor().name()), decision.missingSteps(),
+        assertAll("the done step of order 20",
+                () -> assertEquals(Outcome.INCOMPLETE, afterCommit.outcome(),
+                        "a commit that touched its input ends incomplete"),
+                () -> assertEquals(List.of(stale.name()), afterCommit.missingSteps(),
                         "missing_steps names the step of order 20"),
-                () -> assertNotEquals(MergeGateEntry.MERGE_LEASE, decision.targetState(),
-                        "the landing of order 70 is never entered"),
-                () -> assertTrue(stale.descriptor().order() < LANDING_ORDER,
-                        "the re-fired step is of a lower order"));
-    }
-
-    @Test
-    @DisplayName("every caller resolves the one shared evaluator instance")
-    void oneSharedInstance() {
-        assertSame(PhaseExitCompleteness.shared(), PhaseExitCompleteness.shared(),
-                "the shared evaluator is one instance");
+                () -> assertEquals(MergeGateEntry.NEXT_STEP, afterCommit.targetState(),
+                        "the gate re-enters next-step, not the landing"),
+                () -> assertNotEquals(Outcome.INCOMPLETE, sameHead.outcome(),
+                        "at the recorded head the step is current"),
+                () -> assertTrue(sameHead.missingSteps().isEmpty(), "at the recorded head no step is missing"));
     }
 }

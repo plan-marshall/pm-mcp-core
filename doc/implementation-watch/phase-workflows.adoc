@@ -1364,8 +1364,9 @@ register]): the architecture test, because `pm-workflow` carries no architecture
 dependency, and the call site of the selector `finalize.next-step`, which is unit text and a route of the assembly.
 Covered here: `PhaseExitCompletenessPropertyTest` proves over generated step records that `MergeGateEntry.evaluate`
 and `PhaseExitCompleteness.shared()` name the same unmet steps and that the gate never proceeds to the landing of
-order `70` while a lower-order step is unmet, and it holds the scenario of the stale step of order `20`
-(`incomplete` with `missing_steps` naming it).
+order `70` while a lower-order step is unmet, and it holds the scenario of the `done` step of order `20` made stale
+by a new commit (`incomplete` with `missing_steps` naming it, re-entering `finalize.next-step`) with its control at
+the recorded head; `PhaseExitCompletenessTest` holds the same stale step at the evaluator.
 Source:: design review.
 
 [#PM-WATCH-PHASE-80]
@@ -1415,8 +1416,9 @@ provider).
 Remaining:: These three clauses are open and owed to `plan-marshall-mcp` (link:../plans/owed-outside.adoc[owed-outside
 register]): the link-less unit text of `finalize.merge-refused`, the route of `finalize.merge-evidence-wait` on
 `all_green`, and the request log of the recorded provider that shows no administrative flag. Every other clause is
-covered here: `MergeRefusalRoutingTest` holds the route of every refusal class, the retry budget, the free first
-`checks_pending` and the gap of its spent repeat, the non-blocking finding made blocking, the `closed` and `merged`
+covered here: `MergeRefusalRoutingTest` holds the re-entry of `behind`, `conflict`, `queue_required` and
+`checks_failed` into the gate, the retry budget and the gap `provider_refused` of a spent one and of every protection
+refusal, the free first `checks_pending` and the gap of its spent repeat, the non-blocking finding made blocking, the `closed` and `merged`
 routes, and the lease each decision releases; `MergeGateEntryTest` holds the gate-entry observations, the adoption of
 a retargeted base through `AdoptionWritePort` and the hand-back fixtures `pr_closed`, `local_only` and `stepped_out`;
 `MergeSyncTest` holds the rebase after `behind` and after a footprint change, the matched control `not_required` after

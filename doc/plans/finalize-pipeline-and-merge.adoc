@@ -18,11 +18,12 @@ The specification sections named are the single statement of what each task buil
 
 *Status after PLAN-CL-55:* task 3 is built in this repository — the cross-plan merge mutex and its FIFO queue
 (`MergeMutex`, `MergeQueueCodec`, `merge-queue.schema.json`), `git.branch-sync-state` and `MergeSync`,
-`MergeRefusalRouting` with its value types and ports, `MergeGateEntry` with adoption and `finalize.open-pr`, and
+`MergeRefusalRouting` with its value types and ports, `MergeGateEntry` with the adoption decision (the write is a
+port, see the status after PLAN-CL-101) and `finalize.open-pr`, and
 `CiWaitObservation` with the wait slices and the merge-queue stall deadline; task 5's in-repo share (the observing
 writer of the CI-wait record and the wait slices) is built; the PLAN-CL-54 leftovers (skip-basis write, public
-completion entry, remediation round, schema parity and strict codec, test cleanups) and the operator-path directory
-rule are built. The CI adapters and the mapping onto `MergeRefusalClass` and `PullRequestObservation`, the states and
+completion entry, remediation round, schema parity and strict codec) and the operator-path directory rule are built;
+the skip-basis write has no caller here and the test cleanups were completed by PLAN-CL-101 (status below). The CI adapters and the mapping onto `MergeRefusalClass` and `PullRequestObservation`, the states and
 routes as unit text, the daemon wiring of the mutex and its plan-liveness read, and the port adapters stay owed to
 `plan-marshall-mcp`; task 10 remains.
 
