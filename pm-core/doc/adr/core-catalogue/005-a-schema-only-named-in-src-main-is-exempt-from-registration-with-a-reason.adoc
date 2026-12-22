@@ -33,8 +33,12 @@ resource name to the reason, and the scan applies it. The map names the three co
 "read through the public accessor `Kind.schemaResource()` by tests only". Every schema the scan finds and the map does
 not name stays owed, so the guard is red for any other unregistered schema. The guard proves that every exempt name is
 a shipped schema and carries a non-blank reason, and a negative control drops each exemption in turn and expects that
-schema to be reported as unregistered. Because the reason is a claim about the code ("by tests only"), the guard also
-scans `src/main/java` of `pm-core` for a read of the accessor and fails for the first class that reads it.
+schema to be reported as unregistered. The names of the map are derived from `ConfigFileReader.Kind`, so a new kind
+needs no second edit. Because the reason is a claim about the code ("by tests only"), the guard also scans
+`src/main/java` of `pm-core` and fails for a use of the accessor's name beyond its declaration (a call, a method
+reference, a read of the field), for an exempt schema named outside the two files that name them as values
+(`ConfigFileReader`, `CompiledDefaults`), and for a class-path resource opened in one of those two files; planted
+sources prove each case.
 
 == Alternatives Considered
 
@@ -53,8 +57,10 @@ and the two tests read the schemas through it; removing it is a change of the co
 
 A class of `src/main` that starts to load one of the exempt schemas, here or in the assembly through the accessor,
 registers the schema and removes its exemption in the same change; the negative control fails for an exemption that
-names a registered schema, and the accessor scan fails for a reading class of `pm-core`. A reader in another module
-(`pm-runtime`, the assembly) is outside that scan and is caught by the native build owed outside. The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` without the
+names a registered schema, and the scan of the reason fails for a reading or loading class of `pm-core`. A reader in
+another module (`pm-runtime`, the assembly) and a load in `pm-core` that goes through neither the accessor, the
+literal nor a class-path call in the two naming files are outside that scan and are caught by the native build owed
+outside. The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` without the
 three registrations is the verification owed outside (`doc/plans/owed-outside.adoc`). The guard of `pm-runtime` is not
 changed.
 

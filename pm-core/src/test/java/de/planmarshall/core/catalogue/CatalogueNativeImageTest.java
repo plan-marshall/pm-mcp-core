@@ -19,18 +19,23 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.config.ConfigFileReader;
 
 /**
  * Domain Extensions § One Mechanism: every shipped catalogue resource of this module and every schema a class of the
@@ -44,8 +49,9 @@ import de.planmarshall.core.SchemaResource;
  * {@code src/main} class loads is exempt from the registration through {@link #EXEMPT_SCHEMAS}, which maps its resource
  * name to the reason; every other schema the scan finds stays owed, so the guard is red for an unregistered schema
  * that carries no exemption. An exemption that names no shipped schema, carries no reason or names a registered
- * schema is itself a failure, and so is a class of this module's {@code src/main} that reads the accessor the
- * exemptions' reason calls test-only.
+ * schema is itself a failure. The reason of the exemptions is guarded as well: a class of this module's
+ * {@code src/main} that uses the accessor (a call, a method reference, a read of its field), names an exempt schema
+ * outside the two name-only files, or opens a class-path resource in one of those files is a failure.
  */
 @DisplayName("Catalogue native-image registration")
 class CatalogueNativeImageTest {
@@ -59,19 +65,31 @@ class CatalogueNativeImageTest {
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([a-zA-Z0-9_.]+);");
     private static final String ACCESSOR_ONLY =
             "read through the public accessor Kind.schemaResource() by tests only";
-    /** A read of the accessor or of its field from outside the enum's own constructor assignment. */
-    private static final Pattern ACCESSOR_READ = Pattern.compile("(?<!this)\\.schemaResource\\b");
-    private static final Pattern ACCESSOR_DECLARATION = Pattern.compile("String\\s+schemaResource\\s*\\(\\s*\\)");
+    private static final String ACCESSOR_OWNER = "ConfigFileReader.java";
+    private static final Pattern ACCESSOR_NAME = Pattern.compile("\\bschemaResource\\b");
+    /**
+     * Contract fixture: the occurrences of the accessor's name that are its own declaration in
+     * {@code ConfigFileReader} (the field, the constructor parameter, the assignment's two sides, the accessor and
+     * its return). Any further occurrence there, and any occurrence in another class, is a use.
+     */
+    private static final long ACCESSOR_DECLARATION_TOKENS = 6;
+    /**
+     * Contract fixture: the {@code src/main} files that name an exempt schema, each as a value and never as a
+     * resource it opens: the enum constants of {@code ConfigFileReader.Kind} and the owner labels of
+     * {@code CompiledDefaults}.
+     */
+    private static final List<String> NAME_ONLY_FILES = List.of("CompiledDefaults.java", ACCESSOR_OWNER);
+    private static final Pattern RESOURCE_LOADER = Pattern.compile("getResource|getSystemResource|ClassLoader");
 
     /**
-     * Contract fixture: the resource names of the schemas the scan finds and no {@code src/main} class loads, each
-     * with the reason it is not registered. {@code ConfigFileReader.Kind} names the three configuration schemas as
-     * the value of its accessor and {@code CompiledDefaults} as owner labels; neither opens the resource.
+     * The resource names of the schemas the scan finds and no {@code src/main} class loads, each with the reason it
+     * is not registered. The names are derived from {@code ConfigFileReader.Kind}: every kind names its schema as
+     * the value of its accessor, and {@code CompiledDefaults} names the same files as owner labels; neither opens
+     * the resource.
      */
-    private static final Map<String, String> EXEMPT_SCHEMAS = new TreeMap<>(Map.of(
-            "de/planmarshall/core/config/config-project.schema.json", ACCESSOR_ONLY,
-            "de/planmarshall/core/config/config-workflow.schema.json", ACCESSOR_ONLY,
-            "de/planmarshall/core/config/local-config.schema.json", ACCESSOR_ONLY));
+    private static final Map<String, String> EXEMPT_SCHEMAS = Arrays.stream(ConfigFileReader.Kind.values())
+            .collect(Collectors.toMap(ConfigFileReader.Kind::schemaResource, _ -> ACCESSOR_ONLY,
+                    (first, _) -> first, TreeMap::new));
 
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
@@ -112,26 +130,63 @@ class CatalogueNativeImageTest {
     }
 
     @Test
-    @DisplayName("no class of src/main reads the accessor whose schemas are exempt as read by tests only")
-    void noMainClassReadsTheAccessorOfTheExemptSchemas() throws Exception {
-        var readers = new ArrayList<String>();
-        var declarations = new ArrayList<String>();
+    @DisplayName("no src/main class reads the accessor or loads a schema that is exempt as read by tests only")
+    void noMainSourceBreaksTheReasonOfTheExemptions() throws Exception {
+        var breaches = new ArrayList<String>();
+        var naming = new TreeSet<String>();
         try (var sources = Files.walk(Path.of(SOURCES))) {
             for (var file : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                var name = file.getFileName().toString();
                 var text = Files.readString(file);
-                if (ACCESSOR_DECLARATION.matcher(text).find()) {
-                    declarations.add(file.getFileName().toString());
-                }
-                if (ACCESSOR_READ.matcher(text).find()) {
-                    readers.add(file.getFileName().toString());
+                breaches.addAll(exemptionBreaches(name, text, EXEMPT_SCHEMAS.keySet()));
+                if (namesAnExemptSchema(text, EXEMPT_SCHEMAS.keySet())) {
+                    naming.add(name);
                 }
             }
         }
 
         assertAll("The reason of the accessor-only exemptions",
-                () -> assertEquals(List.of("ConfigFileReader.java"), declarations,
-                        "The accessor is declared in ConfigFileReader"),
-                () -> assertEquals(List.of(), readers, "No src/main class reads the accessor"));
+                () -> assertEquals(NAME_ONLY_FILES, List.copyOf(naming),
+                        "The name-only files are the ones that name them"),
+                () -> assertEquals(List.of(), breaches, "No src/main source reads or loads an exempt schema"));
+    }
+
+    static Stream<Arguments> plantedBreaches() {
+        var schema = "\"de/planmarshall/core/config/config-project.schema.json\"";
+        return Stream.of(
+                Arguments.of("an ordinary call", "Planted.java", "var name = kind.schemaResource();",
+                        "Planted.java: uses the accessor's name 1 time(s), its declaration accounts for 0"),
+                Arguments.of("a method reference", "Planted.java", "kinds.map(Kind::schemaResource).toList();",
+                        "Planted.java: uses the accessor's name 1 time(s), its declaration accounts for 0"),
+                Arguments.of("a call with whitespace", "Planted.java", "kind . schemaResource ();",
+                        "Planted.java: uses the accessor's name 1 time(s), its declaration accounts for 0"),
+                Arguments.of("a use beside the declaration", ACCESSOR_OWNER,
+                        "schemaResource ".repeat((int) ACCESSOR_DECLARATION_TOKENS) + "open(schemaResource);",
+                        ACCESSOR_OWNER + ": uses the accessor's name 7 time(s), its declaration accounts for 6"),
+                Arguments.of("a literal in another class", "Planted.java", "var label = " + schema + ";",
+                        "Planted.java: names an exempt schema outside the name-only files"),
+                Arguments.of("a load in a name-only file", "CompiledDefaults.java",
+                        "var in = getClass().getResourceAsStream(" + schema + ");",
+                        "CompiledDefaults.java: names an exempt schema and opens a class-path resource"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("plantedBreaches")
+    @DisplayName("negative control: a planted read of the accessor or load of an exempt schema is reported")
+    void plantedBreachIsReported(String label, String fileName, String text, String expected) {
+        var breaches = exemptionBreaches(fileName, text, EXEMPT_SCHEMAS.keySet());
+
+        assertEquals(List.of(expected), breaches, "The planted source is reported as a breach");
+    }
+
+    @Test
+    @DisplayName("matched control: a name-only file that names an exempt schema as a label is not reported")
+    void labelInNameOnlyFileIsNotReported() {
+        var text = "private static final String PROJECT_SCHEMA = \"config-project.schema.json\";";
+
+        var breaches = exemptionBreaches("CompiledDefaults.java", text, EXEMPT_SCHEMAS.keySet());
+
+        assertEquals(List.of(), breaches, "A label in a name-only file is no breach");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -225,6 +280,33 @@ class CatalogueNativeImageTest {
                     .forEach(path -> schemas.add(Path.of(RESOURCES).relativize(path).toString().replace('\\', '/')));
         }
         return schemas;
+    }
+
+    private static boolean namesAnExemptSchema(String text, Collection<String> exemptNames) {
+        return exemptNames.stream().map(name -> name.substring(name.lastIndexOf('/') + 1)).anyMatch(text::contains);
+    }
+
+    /**
+     * What makes the reason of the exemptions false in one source of {@code src/main}: a use of the accessor's name
+     * beyond its declaration (a call, a method reference, a read of the field), an exempt schema named outside the
+     * name-only files, or a name-only file that also opens a class-path resource.
+     */
+    private static List<String> exemptionBreaches(String fileName, String text, Collection<String> exemptNames) {
+        var breaches = new ArrayList<String>();
+        long tokens = ACCESSOR_NAME.matcher(text).results().count();
+        long declared = ACCESSOR_OWNER.equals(fileName) ? ACCESSOR_DECLARATION_TOKENS : 0;
+        if (tokens != declared) {
+            breaches.add(fileName + ": uses the accessor's name " + tokens + " time(s), its declaration accounts for "
+                    + declared);
+        }
+        if (namesAnExemptSchema(text, exemptNames)) {
+            if (!NAME_ONLY_FILES.contains(fileName)) {
+                breaches.add(fileName + ": names an exempt schema outside the name-only files");
+            } else if (RESOURCE_LOADER.matcher(text).find()) {
+                breaches.add(fileName + ": names an exempt schema and opens a class-path resource");
+            }
+        }
+        return breaches;
     }
 
     private static List<String> loadedSchemas(Map<String, String> exemptions) throws IOException {
