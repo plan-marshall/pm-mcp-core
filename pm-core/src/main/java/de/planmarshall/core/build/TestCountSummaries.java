@@ -74,18 +74,42 @@ public class TestCountSummaries {
 
     private static boolean isJestSummary(String message) {
         var trimmed = message.strip();
-        if (!trimmed.startsWith("Tests:") && !trimmed.startsWith("Test Suites:")) {
+        String rest;
+        if (trimmed.startsWith("Tests:")) {
+            rest = trimmed.substring("Tests:".length()).strip();
+        } else if (trimmed.startsWith("Test Suites:")) {
+            rest = trimmed.substring("Test Suites:".length()).strip();
+        } else {
             return false;
         }
-        if (!trimmed.endsWith(" total")) {
-            return false;
-        }
-        for (int index = 0; index < trimmed.length() - " total".length(); index++) {
-            if (Character.isDigit(trimmed.charAt(index))) {
-                return true;
+        var entries = rest.split(",", -1);
+        for (int index = 0; index < entries.length; index++) {
+            var parts = whitespaceTokens(entries[index].strip());
+            if (parts.size() != 2 || !isDigits(parts.getFirst())) {
+                return false;
+            }
+            boolean total = "total".equals(parts.getLast());
+            if (index == entries.length - 1) {
+                if (!total) {
+                    return false;
+                }
+            } else if (total) {
+                return false;
             }
         }
-        return false;
+        return entries.length > 0;
+    }
+
+    private static boolean isDigits(String token) {
+        if (token.isEmpty()) {
+            return false;
+        }
+        for (int index = 0; index < token.length(); index++) {
+            if (!Character.isDigit(token.charAt(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

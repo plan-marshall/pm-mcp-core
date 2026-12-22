@@ -57,6 +57,7 @@ class TestCountSummariesTest {
         var foreignProse = unlocated("Tests: the suite total is unknown");
         var foreignCategory = new Diagnostic(null, null, null, "Tests: 1 failed, 2 total",
                 Category.COMPILATION_ERROR, Severity.ERROR, null);
+        var suiteName = unlocated("Test Suites: handles 1 total");
 
         assertAll("parser-scoped summaries",
                 () -> assertTrue(TestCountSummaries.isNpmSummary(unlocated("Test Suites: 1 passed, 1 total")),
@@ -64,7 +65,9 @@ class TestCountSummariesTest {
                 () -> assertFalse(TestCountSummaries.isSummary(foreignProse),
                         "prose mentioning Tests and total is not a summary"),
                 () -> assertFalse(TestCountSummaries.isSummary(foreignCategory),
-                        "a summary-shaped message of another parser category is kept"));
+                        "a summary-shaped message of another parser category is kept"),
+                () -> assertFalse(TestCountSummaries.isSummary(suiteName),
+                        "a suite name carrying a count word is not a summary"));
     }
 
     @Test
