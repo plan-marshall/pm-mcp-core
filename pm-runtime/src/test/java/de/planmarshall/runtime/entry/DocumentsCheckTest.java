@@ -404,7 +404,7 @@ class DocumentsCheckTest {
                             admitted.documents().stream().map(Document::storedPath).toList(),
                             "both documents are stored below home"),
                     () -> assertFalse(admitted.documents().stream().anyMatch(
-                            document -> document.storedPath().contains("..")),
+                                    document -> document.storedPath().contains("..")),
                             "no stored path leaves its root"),
                     () -> assertEquals(List.of(file, file), admitted.documents().stream().map(Document::file).toList(),
                             "the link is read at its target in the checkout"));

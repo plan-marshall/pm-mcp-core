@@ -445,11 +445,11 @@ class CreateScopeSequenceTest {
             // Step 0 is the new scope: the workspace lock is free from there until the entry's deletion.
             var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
                     references, sink), step -> {
-                        if (step == 0) {
-                            fixture.addLessonSource(start.entryId, gained);
-                            afterTheWrite.putAll(snapshotOf(entry));
-                        }
-                    });
+                if (step == 0) {
+                    fixture.addLessonSource(start.entryId, gained);
+                    afterTheWrite.putAll(snapshotOf(entry));
+                }
+            });
 
             var outcome = sequence.run(start.request);
 
