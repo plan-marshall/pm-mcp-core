@@ -186,6 +186,7 @@ class KitItemRecordTest {
     void credentialKey() {
         var serverId = id("s");
         var authenticated = server(serverId, KitSourceKind.TEMPLATE);
+        var hyphenated = authenticated.toBuilder().id("my-server");
         var open = authenticated.toBuilder().server(new KitServer(false, null, null, List.of())).build();
 
         assertAll(
@@ -193,7 +194,7 @@ class KitItemRecordTest {
                         "an authenticated server names its key"),
                 () -> assertEquals(Optional.empty(), open.credentialKey(), "an open server has no key"),
                 () -> assertEquals(Optional.empty(), skill(id("a")).credentialKey(), "a skill has no credential key"),
-                () -> assertThrows(KitRefusal.class, () -> authenticated.toBuilder().id("my-server").build(),
+                () -> assertThrows(KitRefusal.class, hyphenated::build,
                         "a server id carries no hyphen"));
     }
 

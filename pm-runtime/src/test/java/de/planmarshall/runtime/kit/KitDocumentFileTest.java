@@ -34,7 +34,7 @@ class KitDocumentFileTest {
 
     @Test
     @DisplayName("a document that could not be read back is refused and leaves the file as it is")
-    void unreadableDocument() throws Exception {
+    void unreadableDocument() {
         var kept = KitItemFixtures.word();
         var unreadable = kept + "!";
         var format = new KitDocumentFile.Format<String>((_, bytes) -> {
@@ -49,7 +49,8 @@ class KitDocumentFileTest {
         }), format, "");
         file.change(0L, _ -> kept);
 
-        var refusal = assertThrows(KitRefusal.class, () -> file.change(kept.length(), _ -> unreadable),
+        var revision = kept.length();
+        var refusal = assertThrows(KitRefusal.class, () -> file.change(revision, _ -> unreadable),
                 "an unreadable document should be refused");
 
         assertAll(

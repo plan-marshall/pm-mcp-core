@@ -147,7 +147,7 @@ class KitRegistryStoreTest {
 
         @Test
         @DisplayName("a confirmed item is recorded at the next revision in an owner-only directory")
-        void add() throws Exception {
+        void add() {
             var item = skill(id("b"));
 
             var written = store.add(item, 0L);
@@ -232,8 +232,9 @@ class KitRegistryStoreTest {
             store.add(first, 0L);
             var before = document();
             var late = skill(id("c"));
+            var other = store(shipped);
 
-            var conflict = assertThrows(SettingsConflict.class, () -> store(shipped).add(late, 0L),
+            var conflict = assertThrows(SettingsConflict.class, () -> other.add(late, 0L),
                     "a stale write should be refused");
 
             assertAll(
@@ -441,7 +442,8 @@ class KitRegistryStoreTest {
             expect(users.usersOf(item.id())).andReturn(using);
             replay(users);
 
-            var refusal = assertThrows(KitStoreRefusal.class, () -> store.remove(item.id(), 1L),
+            var used = item.id();
+            var refusal = assertThrows(KitStoreRefusal.class, () -> store.remove(used, 1L),
                     "a used item should not be removed");
 
             verify(users);
@@ -499,8 +501,9 @@ class KitRegistryStoreTest {
             reset(users);
             replay(users);
 
+            var registered = item.id();
             assertAll(
-                    () -> assertThrows(SettingsConflict.class, () -> store.remove(item.id(), 0L),
+                    () -> assertThrows(SettingsConflict.class, () -> store.remove(registered, 0L),
                             "a stale removal should be refused"),
                     () -> assertEquals(KitStoreRefusal.Reason.ITEM_UNKNOWN,
                             refused(() -> store.remove(shipped.id(), 1L)), "a shipped item is not registered"),

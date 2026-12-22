@@ -250,7 +250,8 @@ class KitVocabularyStoreTest {
 
         var change = assertThrows(KitStoreRefusal.class, () -> store.putTechnology(changed, 1L),
                 "a carried technology should not change");
-        var removal = assertThrows(KitStoreRefusal.class, () -> store.removeTechnology(technology.name(), 1L),
+        var carried = technology.name();
+        var removal = assertThrows(KitStoreRefusal.class, () -> store.removeTechnology(carried, 1L),
                 "a carried technology should not be removed");
 
         assertAll(

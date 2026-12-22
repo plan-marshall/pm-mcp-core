@@ -185,7 +185,9 @@ class KitImportTest {
         })
         @DisplayName("a malformed document or one of another version is refused as a whole")
         void malformed(String document) {
-            var refusal = assertThrows(KitRefusal.class, () -> KitImport.skillsLock(document.getBytes(UTF_8)),
+            var bytes = document.getBytes(UTF_8);
+
+            var refusal = assertThrows(KitRefusal.class, () -> KitImport.skillsLock(bytes),
                     "the document should be refused");
 
             assertEquals("import_invalid", refusal.reason().wire(), "the wire code is the specified one");
@@ -280,8 +282,10 @@ class KitImportTest {
         })
         @DisplayName("a malformed index or one of another version is refused as a whole")
         void malformed(String document) {
-            var refusal = assertThrows(KitRefusal.class,
-                    () -> KitImport.agentSkillsIndex(INDEX, document.getBytes(UTF_8)), "the index should be refused");
+            var bytes = document.getBytes(UTF_8);
+
+            var refusal = assertThrows(KitRefusal.class, () -> KitImport.agentSkillsIndex(INDEX, bytes),
+                    "the index should be refused");
 
             assertEquals(KitRefusal.Reason.IMPORT_INVALID, refusal.reason(), "the reason is the closed one");
         }

@@ -170,9 +170,12 @@ class KitRegistryCodecTest {
         var pin = "\"pin\":\"" + item.source().pin() + "\"";
         var valid = text(document(item));
 
-        var absent = assertThrows(StoreRefusal.class, () -> read(valid.replace("," + pin, "")),
+        var withoutPin = valid.replace("," + pin, "");
+        var nullPin = valid.replace(pin, "\"pin\":null");
+
+        var absent = assertThrows(StoreRefusal.class, () -> read(withoutPin),
                 "an absent pin should be refused");
-        var none = assertThrows(StoreRefusal.class, () -> read(valid.replace(pin, "\"pin\":null")),
+        var none = assertThrows(StoreRefusal.class, () -> read(nullPin),
                 "a null pin should be refused");
 
         assertAll(
@@ -185,16 +188,16 @@ class KitRegistryCodecTest {
     void shippedEntryIsClosed() {
         var shipped = id("x");
         var valid = text(KitRegistryCodec.Document.of(List.of(), List.of(ShippedOverride.switchedOff(shipped)), 1L));
+        var itemMember = valid.replace("\"replaced_by\":null", "\"replaced_by\":null,\"provides\":null");
+        var absentItem = valid.replace("\"replaced_by\":null", "\"replaced_by\":\"absent-item\"");
+        var otherOrigin = valid.replace("\"origin\":\"shipped\"", "\"origin\":\"machine\"");
 
         assertAll(
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"replaced_by\":null", "\"replaced_by\":null,\"provides\":null")),
+                () -> assertThrows(StoreRefusal.class, () -> read(itemMember),
                         "a shipped entry holds no item member"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"replaced_by\":null", "\"replaced_by\":\"absent-item\"")),
+                () -> assertThrows(StoreRefusal.class, () -> read(absentItem),
                         "a replacement must be a registered item"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"origin\":\"shipped\"", "\"origin\":\"machine\"")),
+                () -> assertThrows(StoreRefusal.class, () -> read(otherOrigin),
                         "only a shipped entry names a replacement"));
     }
 
@@ -203,21 +206,21 @@ class KitRegistryCodecTest {
     void serverEntry() {
         var server = server(id("s"), KitSourceKind.REMOTE);
         var valid = text(document(server));
+        var foreignKey = valid.replace("\"mcp-" + server.id() + "\"", "\"mcp-other\"");
+        var memberTwice = valid.replace("\"input_schema\":{", "\"input_schema\":{\"type\":1,");
+        var toolMember = valid.replace("\"tools\":[{", "\"tools\":[{\"extra\":1,");
+        var serverMember = valid.replace("\"server\":{", "\"server\":{\"extra\":1,");
 
         assertAll(
                 () -> assertEquals(server.server(), read(valid).items().get(server.id()).server(),
                         "the tool list is read back unchanged"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"mcp-" + server.id() + "\"", "\"mcp-other\"")),
+                () -> assertThrows(StoreRefusal.class, () -> read(foreignKey),
                         "a foreign credential key is refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"input_schema\":{", "\"input_schema\":{\"type\":1,")),
+                () -> assertThrows(StoreRefusal.class, () -> read(memberTwice),
                         "a schema member named twice is refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"tools\":[{", "\"tools\":[{\"extra\":1,")),
+                () -> assertThrows(StoreRefusal.class, () -> read(toolMember),
                         "an undeclared tool member is refused"),
-                () -> assertThrows(StoreRefusal.class,
-                        () -> read(valid.replace("\"server\":{", "\"server\":{\"extra\":1,")),
+                () -> assertThrows(StoreRefusal.class, () -> read(serverMember),
                         "an undeclared server member is refused"));
     }
 

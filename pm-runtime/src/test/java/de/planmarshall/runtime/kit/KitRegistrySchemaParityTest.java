@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -29,11 +31,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
+import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * {@link KitRegistryCodec} keeps parity with the schema {@code kit-registry.schema.json} beside it: what the codec
@@ -120,10 +124,12 @@ class KitRegistrySchemaParityTest {
                 .licence(null).verdicts(KitVerdicts.acceptedAsUntrusted("read by hand")).build());
         var off = id("x");
         var replaced = id("y");
-        var shipped = member(written(List.of(updated), List.of(ShippedOverride.switchedOff(off),
-                ShippedOverride.replacedBy(replaced, updated.id()))), "items");
+        var document = written(List.of(updated), List.of(ShippedOverride.switchedOff(off),
+                ShippedOverride.replacedBy(replaced, updated.id())));
+        var shipped = member(document, "items");
 
         assertAll(
+                () -> assertEquals(List.of(), violations(SCHEMA, document), "the whole registry is valid"),
                 () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, update), "an updated item is valid"),
                 () -> assertEquals(List.of(), violations(SCHEMA, PINNED, member(update, "status", "new_source")),
                         "the new source is a pinned source"),
@@ -157,5 +163,27 @@ class KitRegistrySchemaParityTest {
 
         assertFalse(violations(SCHEMA, definition, JsonValue.parse(broken.getBytes(UTF_8))).isEmpty(),
                 "the broken value should be refused");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "an empty location        | \"location\": \"[^\"]*\"           | \"location\": \"\"",
+            "no digest at all         | \"digests\": \\{[^}]*}            | \"digests\": {}",
+            "a digest of another form | (\"digests\": \\{\"[^\"]+\": )\"[^\"]*\" | $1\"abc\"",
+            "a concern listed twice   | \"concerns\": \\[[^]]*]           | \"concerns\": [\"data\", \"data\"]",
+            "an id out of its grammar | \"items\": \\{\"[^\"]+\"          | \"items\": {\"No Id\""
+    })
+    @DisplayName("a registry that breaks a bound of the schema is refused by the codec and by the schema")
+    void bounds(String name, String member, String replacement) {
+        var valid = written(List.of(skill(id("a"))), List.of()).toJson();
+        var broken = valid.replaceFirst(member, replacement).getBytes(UTF_8);
+        var file = Path.of("registry.json");
+        assertNotEquals(valid, new String(broken, UTF_8), "the case must change the valid registry");
+
+        assertAll(
+                () -> assertFalse(violations(SCHEMA, JsonValue.parse(broken)).isEmpty(),
+                        "the schema should refuse the registry"),
+                () -> assertThrows(StoreRefusal.class, () -> KitRegistryCodec.read(file, broken),
+                        "the codec should refuse the registry"));
     }
 }

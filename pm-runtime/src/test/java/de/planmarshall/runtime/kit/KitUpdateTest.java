@@ -131,11 +131,12 @@ class KitUpdateTest {
     void noUpdate() {
         var item = skill(id("a"));
         var digests = item.digests();
+        var recorded = item.source();
         var otherKind = skill(id("b"), KitSourceKind.ARCHIVE).source();
 
         assertAll(
                 () -> assertEquals(KitRefusal.Reason.ITEM_INVALID, assertThrows(KitRefusal.class,
-                                () -> KitUpdate.of(item, item.source(), digests), "the same pin is refused").reason(),
+                                () -> KitUpdate.of(item, recorded, digests), "the same pin is refused").reason(),
                         "the recorded pin is no update"),
                 () -> assertEquals(KitRefusal.Reason.ITEM_INVALID, assertThrows(KitRefusal.class,
                                 () -> KitUpdate.of(item, otherKind, digests), "another kind is refused").reason(),

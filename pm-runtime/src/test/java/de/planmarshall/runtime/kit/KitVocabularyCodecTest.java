@@ -114,8 +114,8 @@ class KitVocabularyCodecTest {
 
         assertAll(
                 () -> assertThrows(StoreRefusal.class, () -> read(broken), "a repeated concern should be refused"),
-                () -> assertEquals(JsonValue.parse("true".getBytes(UTF_8)), member(KitSchemaCheck.root(SCHEMA), "$defs",
-                        "technology", "properties", "concerns", "uniqueItems"), "the schema says the same"));
+                () -> assertFalse(violations(SCHEMA, JsonValue.parse(broken.getBytes(UTF_8))).isEmpty(),
+                        "the schema should refuse it as well"));
     }
 
     @Test
