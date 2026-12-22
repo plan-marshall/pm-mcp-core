@@ -156,7 +156,7 @@ class KitImportTest {
 
             assertAll(
                     () -> assertEquals(List.of("zeta", "alpha"),
-                            document.entries().stream().map(KitImport.Entry::name).toList(), "the order is kept"),
+                            document.entries().stream().map(KitImport.Entry::name).toList(), "the document's order is kept"),
                     () -> assertInstanceOf(KitImport.Request.class, document.entries().getLast(),
                             "the pinned entry is a request"));
         }

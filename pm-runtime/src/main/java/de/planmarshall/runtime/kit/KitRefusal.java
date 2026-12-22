@@ -13,8 +13,8 @@ import java.io.Serial;
 
 /**
  * The typed refusal of a value of the machine's kit stores (PM-SKILL-6): a source without its pin or its release URL
- * statement, an item whose members contradict each other, or a vocabulary entry outside its grammar. The message never repeats a source's address, because an
- * address may carry a credential.
+ * statement, an item whose members contradict each other, a vocabulary entry outside its grammar, or an import that
+ * cannot be read. The message never repeats a source's address, because an address may carry a credential.
  *
  * @since 0.1
  */
@@ -42,7 +42,13 @@ public final class KitRefusal extends IllegalArgumentException {
         ITEM_INVALID("item_invalid"),
 
         /** A name or a glob of the operator's vocabulary breaks its grammar. */
-        VOCABULARY_INVALID("vocabulary_invalid");
+        VOCABULARY_INVALID("vocabulary_invalid"),
+
+        /** The imported document is malformed, or of a version the import does not read. */
+        IMPORT_INVALID("import_invalid"),
+
+        /** The entry of an imported document is of a type the import does not read. */
+        TYPE_UNSUPPORTED("type_unsupported");
 
         private final String wire;
 
