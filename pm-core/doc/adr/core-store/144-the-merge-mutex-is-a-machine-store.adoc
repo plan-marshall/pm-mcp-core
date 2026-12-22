@@ -26,6 +26,12 @@ dead or expired holder is reclaimed inside the admission transaction, and an int
 (`timed_out` as `no_verdict`) and the FIFO position. The wait slice of reason `merge_mutex` is opened on the FIFO entry
 and closed on the holder slot through `WaitSlicePort`.
 
+A plan that releases the holder slot for an asynchronous wait stays in `waiting[]` as an *ineligible released entry*:
+its entry carries `released: true`, keeps the plan's FIFO position, and is skipped by the admission, which grants the
+free slot to the first entry that is not released. The plan's next request clears the member, so it is admitted again
+at its kept position as soon as the slot is free; the final release (`releaseAndPop`) removes the entry. The member is
+optional on the wire and written only as `true`.
+
 == Alternatives Considered
 
 1. *Put the mutex in `pm-workflow` beside the merge decisions.* _Rejected_: it is a machine lease store with a lock key
@@ -34,6 +40,11 @@ and closed on the holder slot through `WaitSlicePort`.
    document; one store class and one codec keep the lock transaction in one place.
 3. *Drop the queue entry on grant and re-add it on a position-keeping release.* _Rejected_: keeping the head entry
    until the release pops it makes the position preservation a state the store already holds.
+4. *Drop the entry of a plan that releases for an asynchronous wait and let it enqueue again.* _Rejected_: the plan
+   would re-enter at the tail and lose the position the specification keeps for it across a merge-queue landing wait,
+   and a later plan could overtake it on every wait. Keeping the entry without the member is no alternative either: a
+   released head entry would block every plan behind it while its own wait runs. The ineligible released entry keeps
+   the position and lets the queue move.
 
 == Consequences
 
@@ -41,7 +52,9 @@ and closed on the holder slot through `WaitSlicePort`.
   reclamation) and is not an OS lock.
 * The daemon wiring of the file and its plan-liveness read are owed to `plan-marshall-mcp`.
 * `MergeMutexTest` proves FIFO admission, the idempotent waiter, the position-keeping release, dead and expired holder
-  reclamation, concurrent enqueue survival, interruption outcomes, the `merge_mutex` slice pair and the strict codec.
+  reclamation, the survival of the enqueues of two threads that request at once (serialized by a lock manager that
+  gives mutual exclusion), interruption outcomes, the `merge_mutex` slice pair, the strict codec and the round trip of
+  a generated holder with a released entry.
 
 == Source
 

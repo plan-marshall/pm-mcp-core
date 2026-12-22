@@ -1,0 +1,65 @@
+= ADR workflow-finalize 020: The Merge Path States Its Writes and Its Lease
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22.
+
+== Context
+
+The merge path decides over observed values and ports (ADR 018). Three of its decisions had an effect outside the
+decision that the code did not state. The adoption of a retargeted pull request appended a decision-log record, but
+the write of `base_branch` and the re-stamp of `main_sha` the specification asks for were nowhere, so a re-entry
+logged the retarget again. The refusal routing named a state and a gap but not whether the merge lease is released,
+which State Catalogue § Merge Path fixes per outcome. The merge-queue landing wait answered a timeout flag only, so a
+caller could not tell `merged` from `ejected`, and nothing said that `timed_out` records no verdict.
+
+== Decision
+
+Each of these effects is a value or a port of the decision that causes it.
+
+* `MergeGateEntry` adopts a retargeted base through `AdoptionWritePort.adopt(retarget, decisionLogAppend)`. The
+  adapter writes the observed base as `base_branch`, re-stamps `main_sha` and runs the append in one transaction. An
+  unchanged base calls neither port, so a re-entry that reads the written base logs nothing.
+* `MergeRefusalRouting.Decision` carries `leaseReleased`. It is `true` for every refusal, the first `checks_pending`
+  at a head among them, for a moved head and for the result of an enqueue; it is `false` for a returned plan, which
+  is no refusal. The caller releases the lease; the decision only states it.
+* `CiWaitObservation.mergeQueueWait` answers a closed `QueueOutcome` from a `QueueObservation`. `merged`, `ejected`
+  and `closed` are verdicts; `timed_out` is none and is recorded `no_verdict`. A membership that cannot be observed
+  is never progress.
+* `MergeSync.pushStepOut` gives the hand-back of a `push_state_unknown` push: `finalize.hand-back` with the gap
+  `stepped_out` and the step-out cause `push_state_unknown`.
+
+== Alternatives Considered
+
+1. *Write the overrides from `MergeGateEntry` through `PlanOverridesStore`.* _Rejected_: the write, the re-stamp of
+   `main_sha` and the decision-log append must be one transaction, and the transaction and the stores of the plan
+   scope belong to the caller; the decision would also stop being pure (ADR 018).
+2. *Three ports, one per write.* _Rejected_: nothing would bind them into one transaction, and a caller could run
+   one without the others.
+3. *Release the lease inside the routing through a port.* _Rejected_: the lease is a machine store of `pm-core` with
+   its own lock, and the release belongs in the transaction that records the route. A stated member is enough and is
+   asserted per outcome.
+4. *Keep the timeout flag and let the caller derive the outcome.* _Rejected_: the rule that `timed_out` is no verdict
+   and that an unobservable membership is no progress would then live in the assembly, away from its test.
+
+== Consequences
+
+* The adapter of `AdoptionWritePort` and the lease release are owed to `plan-marshall-mcp` (a row of
+  `doc/plans/owed-outside.adoc`).
+* `MergeGateEntryTest` asserts the adoption on the overrides document, with the unchanged base leaving it
+  byte-identical; `MergeRefusalRoutingTest` asserts `leaseReleased` for every refusal class and the control;
+  `CiWaitObservationTest` asserts the outcomes and the verdict; `MergeSyncTest` the hand-back.
+* `MergeQueueWait.timedOut()` stays as a reading of the outcome.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3.
+* Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path],
+  link:../../../../doc/specification/state-catalogue/07-plan-finalize-merge-post-run.adoc[State Catalogue § Merge Path],
+  link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#merge-queue-wait[Timeouts § Merge-Queue Landing Wait].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path].

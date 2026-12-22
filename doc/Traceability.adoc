@@ -1531,7 +1531,10 @@ the gate entry, the adoption of a pull request and the merged case of `finalize.
 writer and the wait slices `ci`, `merge_queue`, `provider_rate_limit` and `merge_mutex`; the merge-queue landing
 wait's stall deadline; the shared commit-id pattern, the persisted skip basis from a decision, the public
 completion entry and the remediation round of `PhaseExitCompleteness`; and the operator-path directory rule with
-its matched pair; the adapters and the daemon wiring stay owed to `plan-marshall-mcp`):
+its matched pair; the adapters and the daemon wiring stay owed to `plan-marshall-mcp`. The adoption is a decision
+plus a port, not a write: `AdoptionWritePort` is handed the observed base, and its adapter, which writes
+`base_branch`, re-stamps `main_sha` and appends the decision-log record in one transaction, is owed; the release of
+the merge lease is stated by `MergeRefusalRouting.Decision` and done by the caller, PLAN-CL-101):
 link:../pm-core/src/main/java/de/planmarshall/core/store/MergeMutex.java[MergeMutex],
 link:../pm-core/src/main/java/de/planmarshall/core/store/MergeQueueCodec.java[MergeQueueCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitIdFormat.java[CommitIdFormat],
@@ -1545,7 +1548,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeGateEnt
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CiWaitObservation.java[CiWaitObservation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FindingsWritePort.java[FindingsWritePort],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/TransmissionRetryPort.java[TransmissionRetryPort],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/DecisionLogPort.java[DecisionLogPort]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/DecisionLogPort.java[DecisionLogPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/AdoptionWritePort.java[AdoptionWritePort]
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/MergeMutexTest.java[MergeMutexTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/StepRecordSchemaParityTest.java[StepRecordSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
@@ -1554,6 +1558,8 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeSyncTes
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeRefusalRoutingTest.java[MergeRefusalRoutingTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeGateEntryTest.java[MergeGateEntryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CiWaitObservationTest.java[CiWaitObservationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/PhaseExitCompletenessPropertyTest.java[PhaseExitCompletenessPropertyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluatorTest.java[CompositeWaitEvaluatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path],
 link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
@@ -1561,6 +1567,7 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc[P
 link:../pm-core/doc/adr/core-store/144-the-merge-mutex-is-a-machine-store.adoc[ADR core-store/144],
 link:../pm-workflow/doc/adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR workflow-finalize/018],
 link:../pm-workflow/doc/adr/workflow-finalize/019-an-operator-path-names-a-directory-as-git-does.adoc[ADR workflow-finalize/019],
+link:../pm-workflow/doc/adr/workflow-finalize/020-the-merge-path-states-its-writes-and-its-lease.adoc[ADR workflow-finalize/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-branch-sync-state-probe-reads-the-git-contract.adoc[ADR provider-git-primitive/016]
 
 [#PM-WF-14]

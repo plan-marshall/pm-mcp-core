@@ -336,15 +336,26 @@ the first `checks_pending` at a head free and charges `merge_refused_re_enter` o
 plan back with the gap `provider_refused` naming the pending checks when that budget is spent, makes a non-blocking
 finding of a red check blocking through `FindingsWritePort` and enters `finalize.remediate-barrier-ci`, charges
 `merge_head_moved` on a moved head, and chooses `ci.enqueue` over `ci.merge` in `dispatch(...)`. `MergeGateEntry`
-builds the closed gate-entry outcomes over a `PullRequestObservation`, retargets a base through `DecisionLogPort`,
+builds the closed gate-entry outcomes over a `PullRequestObservation`, adopts a retargeted base through
+`AdoptionWritePort` (the adapter writes the observed base as `base_branch`, re-stamps `main_sha` and runs the
+decision-log append it is handed in one transaction; an unchanged base calls neither port, so a re-entry that finds
+the base written logs nothing),
 re-attempts the retryable transmissions through `TransmissionRetryPort`, evaluates Phase-Exit Completeness through
 `PhaseExitCompleteness.shared()`, and holds the adoption and `finalize.open-pr`'s merged route. `CiWaitObservation`
 is the observing writer of `CiWaitRecord`, records the `ci`, `merge_queue` and `provider_rate_limit` slices through
 `WaitSlicePort`, keeps the CI and analysis routes without a deadline and computes the merge-queue landing wait's
 stall deadline (`2 x check_response_timeout`, the fallback `3600` seconds) entering `finalize.merge-queue-exit` on
-`timed_out`.
-`MergeSyncTest`, `MergeRefusalRoutingTest`, `MergeGateEntryTest` and `CiWaitObservationTest` cover these decisions
-(link:../adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR 018]).
+`timed_out`. One poll of that wait answers a closed `QueueOutcome`: an observed `merged` continues at
+`finalize.next-step`, `ejected` and `closed` enter `finalize.merge-queue-exit`, and `timed_out` is no verdict and is
+recorded `no_verdict`; a membership that cannot be observed is never progress, so a wait entered after
+`enqueued_indeterminate` runs into the stall bound. Every decision of `MergeRefusalRouting` states in `leaseReleased`
+whether the merge lease is released: `true` for every refusal, the first `checks_pending` at a head among them, for a
+moved head and for `enqueued(...)`, and `false` for a returned plan; the release is the caller's.
+`MergeSync.pushStepOut` hands a `push_state_unknown` push back as `stepped_out` into `finalize.hand-back`.
+`MergeSyncTest`, `MergeRefusalRoutingTest`, `MergeGateEntryTest`, `CiWaitObservationTest` and
+`PhaseExitCompletenessPropertyTest` cover these decisions
+(link:../adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR 018],
+link:../adr/workflow-finalize/020-the-merge-path-states-its-writes-and-its-lease.adoc[ADR 020]).
 
 `BarrierEvaluator` matches an operator path without a glob character as git pathspec names a file or a directory: a
 footprint path equal to it or below it matches, with or without a trailing slash, and a shared prefix that is no

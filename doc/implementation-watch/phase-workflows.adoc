@@ -575,6 +575,21 @@ Source:: Article analysis `software-engineering-in-2027` of plan-marshall-docume
 
 == Phase 6 Finalize Step Ordering Bands & Descriptor Contract
 
+[#PM-WATCH-PHASE-18]
+=== PM-WATCH-PHASE-18: Sync-baseline skips a base that is already an ancestor (remainder)
+
+Anchor:: link:../specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows § Normative Step Catalogue] (`sync-baseline`, order 3),
+link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (item 3)
+Hazard:: A branch that had absorbed the base through merge commits (behind 0) was rebased and linearized anyway and
+conflicted on content already upstream.
+Guard:: Regression scenario: branch ahead 9 and behind 0 via merges → `sync-baseline` is a no-op.
+Fixture:: ahead 9 / behind 0; conflict on `a5ebeef6d`, already on main via #1605.
+Remaining:: Only the no-op of the step `sync-baseline` is open: the step runs git and is the assembly's, so its
+regression scenario is owed to `plan-marshall-mcp` (link:../plans/owed-outside.adoc[owed-outside register]). The second
+clause is covered here: `MergeSyncTest.syncDecisions` proves that `merge.sync-base` answers `not_required` for a base
+that is already an ancestor of `HEAD`, also after a `behind` refusal.
+Source:: plan-marshall lesson 2026-09-24-05-001.
+
 [#PM-WATCH-PHASE-19]
 === PM-WATCH-PHASE-19: A stale local base never false-blocks
 
@@ -1333,6 +1348,26 @@ hidden `plan_id` marker and posts no second comment; an unobservable pull reques
 condition budget and then archives with `merge_state: unknown`, counted in `missing_facts`.
 Source:: design review.
 
+[#PM-WATCH-PHASE-79]
+=== PM-WATCH-PHASE-79: The merge gate and the step selector share one completeness evaluator (remainder)
+
+Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (item 1),
+link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_records_re_fire_loop_back_rules[Phase Workflows § Step Records, Re-Fire & Loop-Back Rules] (Phase-Exit Completeness)
+Hazard:: `merge.gate-entry` and `finalize.next-step` evaluate Phase-Exit Completeness with two implementations that
+drift, so the selector enters the merge path while the gate finds a step unmet (or the reverse), and the plan cycles
+between the two states or merges with a missing step.
+Guard:: An architecture test forbids a second implementation of Phase-Exit Completeness, and the selector of
+`finalize.next-step` resolves `PhaseExitCompleteness.shared()` and never selects order `70` while a lower-order step
+is unmet.
+Remaining:: Two clauses are open, both owed to `plan-marshall-mcp` (link:../plans/owed-outside.adoc[owed-outside
+register]): the architecture test, because `pm-workflow` carries no architecture-test library and gains no
+dependency, and the call site of the selector `finalize.next-step`, which is unit text and a route of the assembly.
+Covered here: `PhaseExitCompletenessPropertyTest` proves over generated step records that `MergeGateEntry.evaluate`
+and `PhaseExitCompleteness.shared()` name the same unmet steps and that the gate never proceeds to the landing of
+order `70` while a lower-order step is unmet, and it holds the scenario of the stale step of order `20`
+(`incomplete` with `missing_steps` naming it).
+Source:: design review.
+
 [#PM-WATCH-PHASE-80]
 === PM-WATCH-PHASE-80: A failing merge-path gate never aborts or merges without its waiver
 
@@ -1365,6 +1400,27 @@ form (barrier passed while the plan's asking variant leaves the merge to the ope
 the reason `merge_by_operator`): the open pull request is not a draft and archives with
 `merge_outcome: awaiting_human_merge`, and `default:branch-cleanup` completes `done`; matched control: with an
 asking variant that lets the plan merge itself the same plan merges.
+Source:: design review.
+
+[#PM-WATCH-PHASE-83]
+=== PM-WATCH-PHASE-83: A provider refusal offers no merging path (remainder)
+
+Anchor:: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#merge-path[Phase Workflows § Merge Path] (items 1, 4 and 6),
+link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue] (item 5)
+Hazard:: A `not_mergeable` refusal is bypassed by an administrator merge (`plan-marshall`'s `--admin`), or a refusal
+re-enters the gate until the retry budget is spent while nothing changed.
+Guard:: The `auto` state `finalize.merge-refused` offers no link; `finalize.merge-evidence-wait` re-enters the gate on
+`all_green`; no link, waiver, or verb sends a merge request with an administrative flag (request log of the recorded
+provider).
+Remaining:: These three clauses are open and owed to `plan-marshall-mcp` (link:../plans/owed-outside.adoc[owed-outside
+register]): the link-less unit text of `finalize.merge-refused`, the route of `finalize.merge-evidence-wait` on
+`all_green`, and the request log of the recorded provider that shows no administrative flag. Every other clause is
+covered here: `MergeRefusalRoutingTest` holds the route of every refusal class, the retry budget, the free first
+`checks_pending` and the gap of its spent repeat, the non-blocking finding made blocking, the `closed` and `merged`
+routes, and the lease each decision releases; `MergeGateEntryTest` holds the gate-entry observations, the adoption of
+a retargeted base through `AdoptionWritePort` and the hand-back fixtures `pr_closed`, `local_only` and `stepped_out`;
+`MergeSyncTest` holds the rebase after `behind` and after a footprint change, the matched control `not_required` after
+`checks_failed`, and the hand-back `stepped_out` with `step_out_cause: push_state_unknown`.
 Source:: design review.
 
 [#PM-WATCH-PHASE-85]

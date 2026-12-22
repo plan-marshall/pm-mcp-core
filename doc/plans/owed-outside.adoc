@@ -1464,6 +1464,24 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The caller of `PlanTaskWriter.amend` and the amend route for task status changes: no class in `src/main` of this repository calls `amend` (`TaskDerivation` writes through `writeBatch` and the transaction). `amend` checks the complete task graph with one existing task replaced and stages the amended record only when the graph is accepted. The route that changes a task's status (a task set to `done`, `infeasible` or `removed`) and its unit text are the assembly's; the re-planning apply sets the tasks of a moved deliverable to `removed`.
 |`plan-marshall-mcp` (`pm-mcp-server`, the Phase 4 and Phase 5 unit text and routes); in this repository the staged `PLAN-CL-43` (re-planning: the tasks of a moved deliverable)
 |`process-and-overview`
+
+|The adapter of `AdoptionWritePort` and the release of the merge lease a routing decision states
+|PLAN-CL-101 deliverable 3 (the `PLAN-CL-55` landing, M2; R24)
+|The adapter of `AdoptionWritePort`: in one transaction of the plan scope it writes the observed base as `base_branch` of the plan's overrides, re-stamps `main_sha` from the observed base head and runs the decision-log append it is handed, so the three happen together or not at all. And the lease release: `MergeRefusalRouting.Decision.leaseReleased` states for each routing decision whether the merge lease is released (every `not_mergeable` refusal, the first `checks_pending` at a head among them, a moved head, and an `enqueued_indeterminate` result); the caller releases through `MergeMutex.releaseKeepingPosition` when it is `true` and keeps the lease when it is `false`. This repository holds the decision and the port, no adapter and no caller.
+|`plan-marshall-mcp` (`pm-mcp-server`, the adapters of the merge path and its routes)
+|`finalize-pipeline-and-merge`
+
+|The no-op of `sync-baseline`, the architecture guard of Phase-Exit Completeness and the open clauses of the refusal watch
+|PLAN-CL-101 deliverable 4 (the `PLAN-CL-55` landing, M3; R24; `PM-WATCH-PHASE-18`, `PM-WATCH-PHASE-79`, `PM-WATCH-PHASE-83`)
+|The tests of the watch remainders: (a) the regression scenario of the step `sync-baseline`, a no-op for a branch ahead and behind 0 through merges (`PM-WATCH-PHASE-18`); (b) an architecture test that forbids a second implementation of Phase-Exit Completeness beside `PhaseExitCompleteness`, and the selector of `finalize.next-step` resolving `PhaseExitCompleteness.shared()` and never selecting order `70` while a lower-order step is unmet (`PM-WATCH-PHASE-79`; ADR `workflow-finalize/010`); (c) the unit text of `finalize.merge-refused` offering no link, the route of `finalize.merge-evidence-wait` on `all_green`, and the request log of the recorded provider showing no administrative flag (`PM-WATCH-PHASE-83`). The caller of `MergeSync.pushStepOut` and of the queue outcome of `CiWaitObservation.mergeQueueWait` (the routes into `finalize.hand-back`, `finalize.next-step` and `finalize.merge-queue-exit`) is the same assembly code.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text, routes and its architecture tests)
+|`finalize-pipeline-and-merge`
+
+|The write of the currency decision's skip basis by the finalize step
+|PLAN-CL-101 deliverable 5 (the `PLAN-CL-55` landing, M5; R24)
+|The caller of `PhaseExitCompleteness.recordCurrencyDecision`: no class in `src/main` of this repository calls it. It puts the `skip_basis` of one `VerdictCurrencyEvaluator.Decision` on the step record; the finalize step that evaluates the currency of a `headDependent` step calls it for every decision, skip or re-fire, and stores the record in the plan scope's transaction.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize step selection)
+|`finalize-pipeline-and-merge`
 |===
 
 == To `pm-mcp-clients`
