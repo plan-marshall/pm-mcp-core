@@ -10,8 +10,9 @@ landing job and the short landings of `PLAN-CL-82`. The production wiring to tho
 
 `LandingOutcome.stamp(mergeCommandSucceeded, observation)` records what the merge command reported and stamps
 `landed` only from the provider's observed pull-request state: `merged` with a merge commit on the base branch is
-`landed` with the exit `succeeded`; `ejected`, `closed` and `timed_out` are not landed and have the exit `failed`;
-`open` and a `merged` without its merge commit are not landed and have no exit yet. The command's return value is
+`landed` with the exit `succeeded`; `ejected`, `closed`, `cancelled` and `timed_out` are not landed and have the exit
+`failed`; `open` is not landed and has no exit yet, and a `merged` observation without its merge commit is refused.
+The command's return value is
 never used to stamp the landing. `timed_out` is the no-verdict outcome of the stall-bounded queue wait and fails the
 landing; the landing state holds the failure and the same head is not landed again until a new head or the operator's
 `retry` (link:workflow-epic.adoc#_the_landing_outcome_the_resync_and_the_primary_checkout_fact[the
@@ -19,3 +20,22 @@ epic guide § The Landing Outcome, the Resync and the Primary Checkout Fact]).
 
 Tests: `LandingOutcomeTest`; the design decision is
 link:../adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001].
+
+== Short Landings
+
+`ShortLanding` decides the prepare and commit sequence of a short landing (`removal`, `unit`, `setup`) over
+`ShortLandingGitPort` and the reused `EpicLandingPort`: `landing.files` leaves the change uncommitted in the primary
+checkout (`left`), `landing.main` lands on the base branch and `landing.pull-request` pushes a branch and opens one
+pull request, reusing the one the provider already shows open. A refusal names its cause `nothing_to_land`,
+`path_outside_set` or `base_unreachable`; a `removal` accepts the `RemovalRequest` value.
+
+`ShortLandingWait` stamps the end through `LandingOutcome` from the observed pull-request state only and dispatches
+the merge through `EpicLandingPort.dispatch` (`ShortLandingWait.dispatch`), shows a failure as the hold
+`landing_failed` with its cause (`ejected`, `closed`, `timed_out`, `merge_refused`, `push_refused`) and its
+acts (`retry` for every kind, `give_up` for `removal` and `setup` only; `give_up` of a `unit` is refused), and blocks
+a retry of the failed head until a new head. `ShortLandingStates` is the framework-free in-flight view: in production
+the state comes from the short-landing instances hosted by the project's workspace scope (owed outside to
+`plan-marshall-mcp`); this holder is where that instance state is exposed while the wiring is owed.
+
+Tests: `ShortLandingTest`, `ShortLandingWaitTest`; the design decision is
+link:../adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002].

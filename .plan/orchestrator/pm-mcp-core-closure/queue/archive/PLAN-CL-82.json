@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-82",
+  "slug": "short-landings-and-create-scope-sequence",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "cl-82-short-landings-and-create-scope-sequence",
+  "pr": "#1159",
+  "landing": "landings/PLAN-CL-82.md",
+  "seq": 82
+}

@@ -75,15 +75,31 @@ public class EpicBranchResync {
     /** The operations the resync may perform; reset, rebase and recreate are not among them. */
     public enum Operation {
         /** Fetch the default branch. */
-        FETCH,
+        FETCH(null),
         /** Make a merge commit of the new default branch into the epic branch inside the worktree. */
-        MERGE_DEFAULT_INTO_EPIC,
+        MERGE_DEFAULT_INTO_EPIC(null),
         /** A reset of the epic branch: refused by construction. */
-        RESET,
+        RESET(RESET_REFUSED),
         /** A rebase of the epic branch: refused by construction. */
-        REBASE,
+        REBASE(REBASE_REFUSED),
         /** A recreation of the epic branch: refused by construction. */
-        RECREATE
+        RECREATE(RECREATE_REFUSED);
+
+        private final @Nullable String refusalReason;
+
+        Operation(@Nullable String refusalReason) {
+            this.refusalReason = refusalReason;
+        }
+
+        /** @return whether the operation belongs to the resync plan */
+        public boolean inResync() {
+            return refusalReason == null;
+        }
+
+        /** @return the refusal reason of an operation outside the resync, or {@code null} for a planned one */
+        public @Nullable String refusalReason() {
+            return refusalReason;
+        }
     }
 
     /**
@@ -201,12 +217,8 @@ public class EpicBranchResync {
      */
     public static Decision decide(Operation operation) {
         Objects.requireNonNull(operation, "operation");
-        return switch (operation) {
-            case FETCH, MERGE_DEFAULT_INTO_EPIC -> new Decision.Allowed(operation);
-            case RESET -> new Decision.Refused(RESET_REFUSED);
-            case REBASE -> new Decision.Refused(REBASE_REFUSED);
-            case RECREATE -> new Decision.Refused(RECREATE_REFUSED);
-        };
+        return operation.inResync() ? new Decision.Allowed(operation)
+                : new Decision.Refused(Objects.requireNonNull(operation.refusalReason()));
     }
 
     /**

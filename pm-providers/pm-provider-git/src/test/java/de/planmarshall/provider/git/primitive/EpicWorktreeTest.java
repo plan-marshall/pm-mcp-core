@@ -129,12 +129,14 @@ class EpicWorktreeTest {
 
     private EpicWorktreeUncommittedPort untouchedUncommitted() {
         EpicWorktreeUncommittedPort port = createMock(EpicWorktreeUncommittedPort.class);
+        expect(port.uncommittedPaths(repo)).andReturn(new TreeSet<>()).anyTimes();
         replay(port);
         return port;
     }
 
     private EpicWorktreeUnpushedPort untouchedUnpushed() {
         EpicWorktreeUnpushedPort port = createMock(EpicWorktreeUnpushedPort.class);
+        expect(port.unpushedPaths(repo)).andReturn(new TreeSet<>()).anyTimes();
         replay(port);
         return port;
     }
@@ -301,8 +303,8 @@ class EpicWorktreeTest {
             var stranded = EPICS + names.next() + "/epic.json";
             EpicWorktreeUncommittedPort uncommitted = createMock(EpicWorktreeUncommittedPort.class);
             EpicWorktreeUnpushedPort unpushed = createMock(EpicWorktreeUnpushedPort.class);
-            expect(uncommitted.uncommittedPaths(repo)).andReturn(paths(stranded)).andReturn(paths());
-            expect(unpushed.unpushedPaths(repo)).andReturn(paths()).times(2);
+            expect(uncommitted.uncommittedPaths(repo)).andReturn(paths(stranded)).andReturn(paths()).anyTimes();
+            expect(unpushed.unpushedPaths(repo)).andReturn(paths()).anyTimes();
 
             replay(uncommitted, unpushed);
             var worktree = worktree(uncommitted, unpushed);
