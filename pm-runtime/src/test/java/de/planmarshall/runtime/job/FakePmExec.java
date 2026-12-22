@@ -16,7 +16,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -245,7 +244,7 @@ public class FakePmExec {
                 return found;
             }
             // Waits on the process, not a fixed sleep: it returns at once when the process has ended
-            process.waitFor(20, TimeUnit.MILLISECONDS);
+            process.waitFor(Duration.ofMillis(20));
         }
         throw new AssertionError("The job log holds no launch report and %d lines: %s".formatted(lines, read));
     }

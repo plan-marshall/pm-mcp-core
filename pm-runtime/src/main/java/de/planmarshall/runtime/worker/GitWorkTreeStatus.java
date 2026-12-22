@@ -182,7 +182,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
             return Optional.empty();
         }
         try {
-            if (!process.waitFor(bound.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(bound.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 process.destroyForcibly();
                 backOff();
                 dead("git overran its bound");
@@ -303,7 +303,7 @@ final class GitWorkTreeStatus implements WorkTreeStatus {
         }
         int exit;
         try {
-            if (!process.waitFor(bound.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(bound.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 process.destroyForcibly();
                 backOff();
                 dead("the filter-driver inventory overran its bound");

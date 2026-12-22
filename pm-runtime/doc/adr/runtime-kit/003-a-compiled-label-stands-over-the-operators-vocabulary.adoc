@@ -1,0 +1,59 @@
+= ADR runtime-kit/003: A compiled label stands over the operator's vocabulary, on a write and after an upgrade
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22
+
+== Context
+
+The operator adds technologies and aliases in `kit/vocabulary.json`; the release's vocabulary is compiled and merged on
+read, and an added technology never shadows a compiled one (Store Schemas § Kit Registry). An operator's technology is
+immutable while an item carries it (Identifiers, Kit label). A later release may compile a name the operator already
+added, which `KitVocabulary` refuses as shadowing.
+
+== Decision
+
+`KitVocabularyStore` keeps the operator's entries alone, in one closed document of format version 1
+(`kit-vocabulary.schema.json`), under the kit's lock and by revision as the registry does. The merge order is fixed: the
+compiled labels in their order, then the operator's by name.
+
+A write is refused unless the changed document merges: a technology or an alias in the place of a compiled label or
+alias, an unknown ecosystem, concern, parent or alias target, and a parent cycle are refused with the vocabulary's own
+reasons. A technology that a registered item carries is neither changed nor removed (`technology_in_use`).
+
+On a read, an operator's name that the release compiles is hidden, not refused: the compiled label stands, and
+`KitVocabularyView.hidden()` names the entry for the operator, who can remove it. An entry is hidden as well when the
+release takes away what it refers to: its ecosystem, parent, concern or label is gone, is compiled as something else, or is
+hidden itself. A hidden entry stands in the way of no other change. The operator can also repair or remove it, even where a registered
+item carries the technology, because a hidden technology matches nothing that the change could alter.
+
+A change itself is never answered by hiding: the entry it writes, and every entry that took effect before, must merge.
+
+A technology is stored with the predicates that detect it (`detection_rule`), not with a whole applicability rule. A rule
+without a predicate would match every module and is refused.
+
+== Alternatives Considered
+
+Refuse the document when a release compiles one of its names:: Rejected. An upgrade would take the whole vocabulary, and
+with it every kit, away until the operator edits a file by hand.
+
+Delete the hidden entry on read:: Rejected. A read never writes, and a downgrade would have lost the operator's entry.
+
+Store the whole applicability rule:: Rejected. Its profiles and promoted skills mean nothing for a kit technology.
+
+== Consequences
+
+A release that compiles a name of another meaning changes what the operator's items match; the hidden names are the
+operator's sign of it. A registered item can carry a technology that is hidden; it matches no module by it until the entry is
+repaired.
+
+== Source
+
+Plan PLAN-KIT-09 (Deliverable 3);
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry];
+link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-label-vocabulary[Kits § The Label Vocabulary].

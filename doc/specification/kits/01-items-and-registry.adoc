@@ -67,8 +67,27 @@ The registry is the one store of items on the machine, written only by the runti
 * the intake verdicts (xref:02-intake.adoc#kit-intake[Intake]), the labels, `provides`, `refines`, and `use`;
 * the status: `active`, `refused` with the reason, or `update_available` with the new pin, never applied by itself.
 
-The skill files of a registered item lie in the machine skill directory, written only by the runtime; the provenance record lies in the registry, outside the skill's own directory. A source without a pin is refused with `pin_missing`. Import formats: a `skills-lock.json` of `npx skills` (each entry becomes an intake with its locked commit) and an index `/.well-known/agent-skills/index.json` (each skill becomes an intake).
+The skill files of a registered item lie in the machine skill directory, written only by the runtime; the provenance record lies in the registry, outside the skill's own directory. A source without a pin is refused with `pin_missing`. Two documents of other tools are read as a list of intakes (<<kit-import>>). The stores, the report of a check, and the diff of an update are built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_registry[The Registry]); the acts are not yet.
 
 * *Check*: `kit check` reports, read-only, a newer commit or release of an item's source and how old the recorded pin is, never an update by itself. Its lookup of the source is an outbound call made only on this operator act, sending nothing beyond the request (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[Credentials & Enrolment Specification, Closed List of Outbound Calls]).
 * *Update*: `kit update <item>` runs the intake on the new pin and shows the change as a diff against the recorded digests; only the operator's confirmation replaces the item. A changed item changes its digest, so a role naming it becomes unqualified until graded again, and a running plan reaches it only through `adopt`.
 * *Removal* deletes the item and its files, and is refused with `item_in_use` while a project or an epic has it switched on, naming them; an MCP server's credential `mcp-<server_id>` is deleted with it.
+
+[#kit-import]
+=== Import Formats
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
+
+An import reads a document of another tool and makes one intake request per entry, with the entry's pin; it registers nothing, and each request passes the whole intake (xref:02-intake.adoc#kit-intake[Intake]). An entry that names no pin is reported `pin_missing`, and an entry that cannot become a request is reported with its reason beside the others. A document of another version is refused as a whole with `import_invalid`, and so is one whose shape is broken: no JSON object, no `skills`, a member of another type, an entry of the lock with a `commit` but no `sourceType` or address, an element of the index with no `name` or with a `digest` but no `type` or `url`, a name used twice, or more than 1 MiB. Members the table does not name are ignored. Built in `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-kit.adoc#_the_import[The Import]).
+
+[cols="1,2,3",options="header"]
+|===
+|Document |Accepted |What an entry becomes
+
+|`skills-lock.json` of `npx skills`
+|`version` 2; per name in `skills`: `sourceType`, `source`, `sourceUrl`, `commit`, `skillPath`
+|A `sourceType` of `github`, `gitlab`, or `git` with a `commit` of 40 hexadecimal digits: the git repository `<host>/<owner>/<repo>@<commit>`, its subpath the directory of `skillPath`. An SSH address is mapped to the same form; `<owner>/<repo>` of `github` lies on `github.com`. Without a `skillPath` the subpath is empty, and `source` stands in for a missing `sourceUrl`. An entry without a `commit`, which every `local`, `download`, and `well-known` one is, is `pin_missing`, and one with a `commit` and another `sourceType` is `type_unsupported`.
+
+|`/.well-known/agent-skills/index.json`
+|`$schema` `https://schemas.agentskills.io/discovery/0.2.0/schema.json`; per element of `skills`: `name`, `type`, `url`, `digest`
+|The type `archive`: an archive; the type `skill-md`: a single file. Its address is `url` resolved against the address of the index, HTTPS only; its pin is the SHA-256 of `digest` (`sha256:<hex>`); it is recorded with no release URL. An entry without a `digest` is `pin_missing`, and one of another type `type_unsupported`.
+|===

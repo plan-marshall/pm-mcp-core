@@ -36,8 +36,9 @@ port; the difference is recorded here.
   diagnostic of the run for one hostile line.
 * Each parser records what its log names and nothing more, under the module label the parser reads; the settlement maps
   that label to the module of the realized footprint. Gradle records a `<class> > <test> SKIPPED` line (the display name
-  may carry spaces) under the last segment of the project path of its current task, and a task line that is not a test
-  task clears the context, so a later line is never attributed to an earlier module; the root task records `root`. Jest
+  may carry spaces) under the full project path of its current task with the leading colon removed (the same rule as the
+  failure label, ADR `core-build/018`), and a task line that is not a test task clears the context, so a later line is
+  never attributed to an earlier module; the root task records `root`. Jest
   records a `○ skipped <name>` line under the module its suite path names, with or without the reporter's timing suffix.
   pytest records a `SKIPPED [1] <path>[:<line>]: <reason>` short-summary line under the module its path names, the line
   number optional (the path is the identity when it is absent). The module derivation is the one ADR `core-build/018`

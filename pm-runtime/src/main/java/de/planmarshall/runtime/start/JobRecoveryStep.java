@@ -336,8 +336,10 @@ public final class JobRecoveryStep implements RecoveryStep {
                 .filter(step -> step.outcome() instanceof SettlementStep.Outcome.Failed).findFirst();
         if (failed.isPresent()) {
             var step = failed.get();
-            return "job %s was not settled, the settlement stopped at %s: %s".formatted(
-                    job.jobId(), step.name(), step.outcome());
+            var skipped = report.skippedSteps();
+            var skippedText = skipped.isEmpty() ? "" : ", skipped steps " + skipped;
+            return "job %s was not settled, the settlement stopped at %s: %s%s".formatted(
+                    job.jobId(), step.name(), step.outcome(), skippedText);
         }
         run.counts.merge(handling.rule(), 1, Integer::sum);
         if (job.kind() == JobId.Kind.LLM) {

@@ -13,6 +13,8 @@ Each row names five things: the *item*, its *source* (a package of the index, an
 
 An item whose recipient repository has no package for it is listed under *Unowned* with the operator's name, never dropped.
 
+Each owed item has exactly one row, with its owner; a later plan appends a new row only for an item the register does not already name.
+
 *Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; the register records what each package waits on and where its detail lives, and the detailed lines are those plans' to write.
 
 == To `plan-marshall-mcp`
@@ -59,10 +61,16 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
-|The kit's intake driver, acts and registry stores in the assembly
+|The kit's intake driver and acts in the assembly
 |PLAN-KIT-03 (Standing Constraints; ADR `runtime-guard/001`)
-|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens, and the registry stores the fetched item is recorded in; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
+|The intake driver that calls the kit's fetchers, the `kit add`, `kit update` and `kit check` acts and their screens; the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` is unit text with item 18 (R24), and the `kit-item` corpus items with the dropper shapes belong under `test/model/verification/`. The fetchers `ArchiveFetcher`, `ReleaseLookup` and `SourceCredential` and the scan `AbsoluteAddressScan` with `IntakeVerdict` are in `pm-runtime` package `runtime.kit`.
 |`plan-marshall-mcp` (`pm-mcp-server`, `test/model/verification/`)
+|none
+
+|The kit's acts on the registry stores: endpoints
+|PLAN-KIT-09 (Standing Constraints; ADR `runtime-kit/002`)
+|The Local API endpoints of `kit add`, `remove`, `check`, `update`, the switch-off and replacement of a shipped item, the vocabulary's changes and the import; the wiring of `KitRegistryStore` and `KitVocabularyStore` with `ShippedItems` from the shipped descriptors and `KitItemUsers` from the enrolled projects' `kit` and the epics' selections; after a removal the deletion of the returned credential key `mcp-<server_id>`, which may name no stored secret, and of the skill's files. The stores, the report, the diff and the import are in `pm-runtime` package `runtime.kit`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The kit's absolute-address flag route and intake units (item 18)
@@ -909,19 +917,19 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The build parsers and the gate facts
 |staged `PLAN-AR-09` (build-parsers-freshness-evidence-uncovered)
-|The implementation of the changed-line set behind the seam `ChangedLineSet` (owed to the providers epic or the assembly), the wiring of the excerpt-validator port to `pm-runtime`'s ingestion validator by a lambda, and the registration of the settlement step that calls these derivations.
+|The implementation of the changed-line set behind the seam `ChangedLineSet` (owed to the providers epic or the assembly), and the wiring of the excerpt-validator port to `pm-runtime`'s ingestion validator by a lambda.
 |`plan-marshall-mcp`, with the providers epic for the changed-line set
 |`build-parsers-and-gate-honesty`
 
 |The gate population and the ignored-path read
 |staged `PLAN-AR-10` (gate-population-and-side-state)
-|The call of the ignored-path read and the registration of the settlement step.
+|The call of the ignored-path read.
 |`plan-marshall-mcp`
 |`build-parsers-and-gate-honesty`
 
 |The baseline separation
 |staged `PLAN-AR-11` (baseline-separation)
-|The registration of the settlement step and of the port implementations.
+|The port implementations, named in the row `The port implementations of the baseline and proof seam`.
 |`plan-marshall-mcp`
 |`build-parsers-and-gate-honesty`
 
@@ -1477,6 +1485,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The `pm-operator catalogue` verbs and the web app's catalogue settings
 |PLAN-CL-93 (deliverable 1), `PM-WATCH-CLI-33`
 |`pm-operator catalogue show\|set\|unset\|enable\|disable` and the web app's catalogue settings, consuming the catalogue level files and the shipped records of `core.catalogue`. The waiting package `catalogues` is done.
+|`pm-mcp-clients`
+|none
+
+|The kit's acts on the registry stores: verbs and screens
+|PLAN-KIT-09 (Standing Constraints)
+|`pm-operator kit add\|remove\|check\|update` and their screens in both clients, over the endpoints owed by `plan-marshall-mcp`; the stores, the check report, the update diff and the import are in `pm-runtime` package `runtime.kit`.
 |`pm-mcp-clients`
 |none
 

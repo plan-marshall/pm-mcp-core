@@ -9,9 +9,13 @@
  */
 package de.planmarshall.core;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,15 +25,18 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The ADR trees of the repository link only to targets that exist: every relative {@code link:} macro in an
- * architecture decision record resolves to a file or directory inside the repository.
+ * The ADR trees of the repository link only to targets that exist: every relative {@code link:}, {@code xref:} and
+ * {@code include::} target in an architecture decision record resolves to an existing file or directory inside the
+ * repository. The scan is non-vacuous: it counts the ADR files and links it scanned against a known floor, and a planted
+ * broken link in a test resource proves the checker reports one.
  */
 @DisplayName("ADR link targets")
 class AdrLinkTargetsTest {
 
-    private static final Pattern LINK = Pattern.compile("link:([^\\[\\s]+)\\[");
+    private static final Pattern LINK = Pattern.compile("(?:link:|xref:|include::)([^\\[\\s]+)\\[");
     private static final Pattern DOC_CITATION =
             Pattern.compile("(?<![A-Za-z0-9_./-])(doc/specification/[A-Za-z0-9_./-]+\\.adoc)");
     private static final Pattern NUMBERED_ADR = Pattern.compile("(\\d{3})-.+\\.adoc");
@@ -41,9 +48,21 @@ class AdrLinkTargetsTest {
      */
     private static final Map<String, Integer> DUPLICATE_NUMBER_BASELINE = Map.of(
             "104", 2, "121", 2, "126", 2, "131", 2, "132", 2, "133", 2, "140", 2);
+    private static final int FILE_FLOOR = 300;
+    private static final int LINK_FLOOR = 800;
+
+    private record Scan(int files, int links, List<String> broken) {
+    }
 
     private static Path repositoryRoot() {
-        return Path.of("..").toAbsolutePath().normalize();
+        try {
+            var location = Path.of(AdrLinkTargetsTest.class.getProtectionDomain().getCodeSource().getLocation()
+                    .toURI());
+            var module = location.getParent().getParent();
+            return module.getParent().toAbsolutePath().normalize();
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("the test class location is not a file URI", e);
+        }
     }
 
     private static List<Path> adrDirectories(Path root) throws IOException {
@@ -68,18 +87,35 @@ class AdrLinkTargetsTest {
     }
 
     @Test
-    @DisplayName("every relative link in the ADR tree resolves to an existing path")
+    @DisplayName("every relative link in the ADR tree resolves to an existing file or directory")
     void everyAdrLinkResolves() throws Exception {
         var root = repositoryRoot();
+        var scan = scan(root);
+
+        assertAll("ADR link scan",
+                () -> assertEquals(List.of(), scan.broken(), "every ADR link resolves to an existing path"),
+                () -> assertTrue(scan.files() >= FILE_FLOOR,
+                        "the scan examined at least the known floor of ADR files: " + scan.files()),
+                () -> assertTrue(scan.links() >= LINK_FLOOR,
+                        "the scan examined at least the known floor of links: " + scan.links()));
+    }
+
+    @Test
+    @DisplayName("a planted broken link is reported and a planted valid link is not")
+    void plantedBrokenLinkIsReported(@TempDir Path temp) throws Exception {
+        var adrDir = Files.createDirectories(temp.resolve("doc/adr"));
+        var brokenFile = adrDir.resolve("broken.adoc");
+        Files.writeString(brokenFile, "link:missing.adoc[missing]\ninclude::missing.txt[]\n");
+        var validFile = adrDir.resolve("valid.adoc");
+        Files.writeString(validFile, "link:broken.adoc[exists]\n");
         var broken = new ArrayList<String>();
-        for (var directory : adrDirectories(root)) {
-            try (var files = Files.walk(directory)) {
-                for (var file : files.filter(path -> path.toString().endsWith(".adoc")).toList()) {
-                    collectBrokenLinks(root, file, broken);
-                }
-            }
-        }
-        assertEquals(List.of(), broken, "every ADR link resolves to an existing path");
+        collectBrokenLinks(temp, brokenFile, broken, new int[2]);
+        var valid = new ArrayList<String>();
+        collectBrokenLinks(temp, validFile, valid, new int[2]);
+
+        assertAll("planted control",
+                () -> assertFalse(broken.isEmpty(), "a planted broken link is reported"),
+                () -> assertTrue(valid.isEmpty(), "a planted valid link is not reported"));
     }
 
     @Test
@@ -126,17 +162,34 @@ class AdrLinkTargetsTest {
                 "the duplicate ADR numbers are the pinned baseline");
     }
 
-    private static void collectBrokenLinks(Path root, Path file, List<String> broken) throws IOException {
-        var matcher = LINK.matcher(Files.readString(file));
+    private static Scan scan(Path root) throws IOException {
+        var broken = new ArrayList<String>();
+        var counts = new int[2];
+        for (var directory : adrDirectories(root)) {
+            try (var files = Files.walk(directory)) {
+                for (var file : files.filter(path -> path.toString().endsWith(".adoc")).toList()) {
+                    counts[0]++;
+                    collectBrokenLinks(root, file, broken, counts);
+                }
+            }
+        }
+        return new Scan(counts[0], counts[1], List.copyOf(broken));
+    }
+
+    private static void collectBrokenLinks(Path root, Path file, List<String> broken, int[] counts)
+            throws IOException {
+        var text = Files.readString(file).replaceAll("`[^`]*`", "");
+        var matcher = LINK.matcher(text);
         while (matcher.find()) {
             var target = matcher.group(1);
             var fragment = target.indexOf('#');
             var path = fragment < 0 ? target : target.substring(0, fragment);
-            if (path.isEmpty() || path.contains("://") || path.startsWith("mailto:")) {
+            if (path.isEmpty() || path.contains("://") || path.startsWith("mailto:") || path.startsWith("{")) {
                 continue;
             }
+            counts[1]++;
             var resolved = file.getParent().resolve(path).normalize();
-            if (path.endsWith(".adoc") && resolved.startsWith(root) && !Files.exists(resolved)) {
+            if (resolved.startsWith(root) && !Files.exists(resolved)) {
                 broken.add(root.relativize(file) + " -> " + target);
             }
         }

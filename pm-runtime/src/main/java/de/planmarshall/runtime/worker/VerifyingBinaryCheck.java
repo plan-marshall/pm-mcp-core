@@ -153,7 +153,7 @@ public final class VerifyingBinaryCheck {
         command.addAll(argv);
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         try {
-            if (!process.waitFor(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+            if (!process.waitFor(Duration.of(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()))) {
                 process.destroyForcibly();
                 throw new IOException("the binary did not answer within " + TIMEOUT);
             }

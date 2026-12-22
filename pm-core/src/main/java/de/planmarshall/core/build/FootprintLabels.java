@@ -101,13 +101,13 @@ public class FootprintLabels {
         }
 
         /**
-         * Creates a Gradle module input using its project path or module path.
+         * Creates a Gradle module input from its repository-relative module directory.
          *
-         * @param projectPath the Gradle project path (for example {@code :a:core} or {@code a/core})
+         * @param modulePath the repository-relative module directory (for example {@code subprojects/app-core})
          * @return the module input
          */
-        public static ModuleInput gradle(String projectPath) {
-            return new ModuleInput(BuildFamily.GRADLE, projectPath, projectPath);
+        public static ModuleInput gradle(String modulePath) {
+            return new ModuleInput(BuildFamily.GRADLE, modulePath, null);
         }
 
         /**

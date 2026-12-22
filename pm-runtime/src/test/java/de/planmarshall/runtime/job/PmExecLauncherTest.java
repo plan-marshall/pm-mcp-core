@@ -24,11 +24,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -182,7 +182,7 @@ class PmExecLauncherTest {
         }
 
         private JobLog.Complete awaitEnd(Launched launched) throws InterruptedException {
-            assertTrue(launched.process().waitFor(10, TimeUnit.SECONDS), "the job should have ended");
+            assertTrue(launched.process().waitFor(Duration.ofSeconds(10)), "the job should have ended");
             return assertInstanceOf(JobLog.Complete.class, new JobLog(work.resolve("job.log")).readWhole(0),
                     "the ended job's log is complete");
         }
@@ -249,7 +249,7 @@ class PmExecLauncherTest {
                                 "the job PID is its process-group id"));
             } finally {
                 launched.process().destroyForcibly();
-                launched.process().waitFor(10, TimeUnit.SECONDS);
+                launched.process().waitFor(Duration.ofSeconds(10));
             }
         }
 

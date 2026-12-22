@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -632,7 +633,7 @@ class JobRecordCodecTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> ended(speech, PLAN_SCOPE, Fate.SUCCEEDED, 7),
                             "a speech job outside the machine is refused"),
-                    () -> assertTrue(!written.contains("\"audio\"") && !written.contains("\"text\""),
+                    () -> assertFalse(written.contains("\"audio\"") || written.contains("\"text\""),
                             "the record carries no audio or text member"));
         }
 
