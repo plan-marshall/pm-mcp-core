@@ -4,7 +4,13 @@ epic: pm-mcp-core-kit
 workstream: WS-06
 
 > Placement decided by the operator 2026-12-21 (proposal 1, confidence 70): the `kit-item` corpus items live in `pm-corpus` HERE, as the roadmap and
-> `CLAUDE.md` say; the row of `doc/plans/owed-outside.adoc` that handed them to `plan-marshall-mcp` (lines 50-54 at `2e4b02acc`) is corrected by this plan.
+> `CLAUDE.md` say; the two rows of `doc/plans/owed-outside.adoc` that handed them to `plan-marshall-mcp` (lines 64 and 76 at `9d99a84c1`) are corrected by this plan.
+
+## First Instruction
+
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+
+A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
 
 ## Objective
 
@@ -24,24 +30,24 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
    - Done when: failing at `2e4b02acc`: each reference label is a member of the vocabulary and the items validate.
    - Skills: none
    - Persona: implementer
-4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the row of `doc/plans/owed-outside.adoc` that hands the `kit-item` items to `plan-marshall-mcp` is corrected to say they are here (the public rows stay owed to `pm-mcp-verification`, the role artifact and prompt to the assembly); the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (the PLAN-KIT-17 rule, decided 2026-12-21: such an item is refused at load with a named reason).
+4. Inert shipped items and the corpus guard: items for shipped skills hold no live address and no payload; the two rows of `doc/plans/owed-outside.adoc` that hand the `kit-item` items to `plan-marshall-mcp` are corrected to say they are here (the public rows stay owed to `pm-mcp-verification`, the role artifact and prompt to the assembly); the README and `CorpusValidationTest` name the topic and fail on a `kit-item` item of a role that is not `zero_tool` (the PLAN-KIT-17 rule, decided 2026-12-21: such an item is refused at load with a named reason).
    - Done when: failing at `2e4b02acc`: an item with a live address in a shipped-item fixture fails the guard.
    - Skills: pm-dev-java:junit-core, pm-documents:ref-asciidoc
    - Persona: module-tester
 
 ## Standing Constraints
 
-- Workflow rules: tests first; R10; R11 (the module README; one ADR for the placement decision, next free ADR number at outline); no dependency or POM change without asking; assertion messages 20-60 characters; items carry the corpus canary and `provenance`, status `draft`.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed), targeted `-Dtest` runs and per-module runs, `verify -Pcoverage`, then both integration profiles. Sonar: where `runbook_lane resolve` reports `sonar: configured`, the open-finding read at the head is 0, or each remaining finding's key is selected for dismissal by the operator; `unknown` for a failed read, never 0.
+- Workflow rules: tests first; R10; R11 (the module README; one ADR for the placement decision, next free ADR number on `origin/main`); no dependency or POM change without asking; assertion messages 20-60 characters; items carry the corpus canary and `provenance`, status `draft`.
+- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - Owed outside: public data set rows as pins (`plan-marshall/pm-mcp-verification`); the role artifact `roles/kit-labeller.json` and the prompt text (`plan-marshall-mcp`).
 
 ## Claim Labels
 
 - OBSERVED: the roadmap line "Add the corpus topics of the kit to the model verification corpus (`pm-corpus` of `pm-mcp-core`)" — `roadmap.adoc` Milestone 13 in `plan-marshall-documentation` at `origin/main`.
-- OBSERVED: `owed-outside.adoc` places the `kit-item` items under `test/model/verification/` of `plan-marshall-mcp` — `doc/plans/owed-outside.adoc:50-54`.
+- OBSERVED: `owed-outside.adoc` places the `kit-item` items under `test/model/verification/` of `plan-marshall-mcp` — `doc/plans/owed-outside.adoc:64` and `:76` at `9d99a84c1`.
 - OBSERVED: `pm-corpus` holds corpus topics `triage`, `review`, `planning`, `context`, `decision`, `skills`, `screening` and no `kit-item` — `pm-corpus/src/main/resources/corpus/`; a screening item's shape — `corpus/screening/untrusted-text/inj-new-role-change.json`.
 - OBSERVED: the topic is matched by the item's `topic` field against `Topic.KIT_ITEM.wireName()` — `pm-core/.../role/qualification/RoleTopics.java:160-162`.
-- HYPOTHESIS: the directory is `pm-corpus/src/main/resources/corpus/kit-item/` and the validator's rules accept it; read `pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java` (verify-at-outline).
+- HYPOTHESIS: the directory is `pm-corpus/src/main/resources/corpus/kit-item/` and the validator's rules accept it; read `pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java` (verify before you build on it).
 - HYPOTHESIS: `spec-skills` reports no configured skills for `pm-corpus` (answered absence `none`); re-run at staging.
 
 ## Expected Surface
@@ -60,7 +66,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-19-kit-item-corpus-items.md
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-19-kit-item-corpus-items.md
 ```
 
 ## Write-Boundary

@@ -119,6 +119,7 @@
 |PM_RUNTIME-166 |Unenrolment could not mark the project store, its identity record is unreadable: %s
 |PM_RUNTIME-167 |The plan.hold_released report of scope '%s' could not be handed over: %s
 |PM_RUNTIME-168 |The decision.closed_elsewhere report of question '%s' could not be handed over: %s
+|PM_RUNTIME-169 |Settlement of job '%s' skipped step '%s' after an earlier step failed
 |===
 
 === ERROR Level (200-299)

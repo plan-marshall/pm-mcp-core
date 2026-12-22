@@ -35,10 +35,9 @@ import de.planmarshall.runtime.job.SettlementStep.Settled;
  * ({@code JOB_PRIVATE_DIRECTORY}) run even when an earlier step ({@code WORKER_QUEUE_TASK}, {@code METRICS_ROW},
  * {@code CHANGE_LEDGER_ROW}, {@code TIMING_OBSERVATION}) returned {@code Failed} or threw, and the report names every
  * failed step; a {@code Failed} {@code FATE} still stops every later step, because its record stays for the recovery.
- * The report also names every skipped step ({@link Report#skippedSteps()}): a failed earlier step withholds the gate
- * evidence ({@code CHANGE_LEDGER_ROW} does not run when {@code WORKER_QUEUE_TASK} or {@code METRICS_ROW} failed before
- * it) because the evidence chain of the job is incomplete without the earlier record, so the missing evidence is
- * reported instead of silent.
+ * The gate step {@code CHANGE_LEDGER_ROW} runs regardless of a failed {@code WORKER_QUEUE_TASK} or {@code METRICS_ROW}
+ * (operator decision 2026-12-19), so a red run always records its failed row, and it relies on nothing the skipped-before
+ * steps wrote. The report also names every skipped step ({@link Report#skippedSteps()}).
  * Of the steps after the fate, this runtime implements only the slot release: the worker queue task record with its
  * task lease release is a named seam, and the
  * slot is named by the caller of the settlement. The runner settles its own jobs without a slot, and the recovery of
@@ -234,7 +233,7 @@ public final class JobSettlement {
         int index = 0;
         while (index < steps.size()) {
             var step = steps.get(index++);
-            if (fateFailed || (failed && !cleanupStep(step.name()))) {
+            if (fateFailed || (failed && !runsAfterFailure(step.name()))) {
                 skipped.add(step.name());
                 continue;
             }
@@ -248,8 +247,8 @@ public final class JobSettlement {
         return new Report(reports, skipped);
     }
 
-    private static boolean cleanupStep(Name name) {
-        return name == Name.SLOT_RELEASE || name == Name.JOB_PRIVATE_DIRECTORY;
+    private static boolean runsAfterFailure(Name name) {
+        return name == Name.SLOT_RELEASE || name == Name.JOB_PRIVATE_DIRECTORY || name == Name.CHANGE_LEDGER_ROW;
     }
 
     /**
@@ -275,7 +274,7 @@ public final class JobSettlement {
             if (step.name() == Name.FATE) {
                 throw e;
             }
-            return new Outcome.Failed("the step %s failed: %s".formatted(step.name(), e.getMessage()));
+            return new Outcome.Failed("the step %s failed: %s".formatted(step.name(), e.getMessage()), e);
         }
     }
 

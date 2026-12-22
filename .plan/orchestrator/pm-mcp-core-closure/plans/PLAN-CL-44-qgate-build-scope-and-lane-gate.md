@@ -3,9 +3,10 @@
 epic: pm-mcp-core-closure
 workstream: WS-07-planning-phases-lanes-replanning
 lane: runbook
+runner: land-spec
 package: phase-sub-workflows (Tasks 7 and 8), initial-lane-router (Tasks 5 and 6)
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -58,12 +59,13 @@ Six deliverables (five as staged, D6 a leftover addition), one pull request, one
 - Re-read first at the head of `main` (the drafting read `d9f4aa11`, which is `820d9a5c` plus #847; #847 touches only the epic-header files of `core.store`; drop what a merge since then settled and name the commit).
 - D1 to D5: each behaviour named in the deliverable is shown by a test that fails at `820d9a5c` with a failing run id; what the composer already holds (the event `realized`) is reported as held, not as new.
 - **No claim that outruns the evidence:** a Done-when met by form is reported as met by form; the build map, the module graph and `domain-detect` are read through values, and a deliverable built against a stub is reported as such with what only the real reader proves listed as owed.
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green (the full `verify` exceeds 1,500 s on this host: targeted `-Dtest` and per-module runs, with `--timeout`).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit; the gate's canonical shape is not undone), `verify -Pcoverage` and `verify -Pintegration-tests -pl pm-core -am` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 - a deliverable whose paths are only partly claimed by the build map is refused or flagged by the derivation, naming the unverified paths, and a deliverable whose paths are all unclaimed does not derive an empty command list that passes (fails at a4aa8658c: `VerificationDerivation.Derived` carries commands only, so `derive-verification`'s `unverified` list is dropped at `TaskDerivation.planTask` and an all-unclaimed deliverable derives an empty list); an implementation, module_testing or integration_testing task with no criterion is refused at derivation and at the amend, and the Q-Gate flags it (fails at a4aa8658c: `PlanQGateVerdictTest` asserts a task with a command and no criterion is accepted, and `PlanQGateVerdict.hasVerificationCoverage` checks commands only); a task with a command and a criterion and a deliverable whose paths are all claimed are accepted (matched controls; hold at a4aa8658c); the Q-Gate of the plan reads the second derivation through the same port.
 
 ## Standing Constraints
 
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - Out of scope: the Q-Gate's own task and unit text, the opt-in mutation step (`PLAN-CL-52`), the build jobs that run the scoped verbs, the chain-tail commit, the findings write seam itself (`PLAN-CL-51`), the build map and `derive-verification` (`PLAN-AR-02`), the neighbours resource (`PLAN-AR-08`), `domain-detect` (`PLAN-AR-07`).
 - Owed outside: see Provenance. The audit and decision-log appends of the gate's returned record contents (`lane_budget`, `lane.budget`) and the read of the `outline.domain-narrowing` record's presence: the caller's (`plan-marshall-mcp`), wiring `PLAN-CL-32`'s writer and the audit sink.
 - Operator decisions still owed (R07): none.
@@ -76,7 +78,7 @@ Six deliverables (five as staged, D6 a leftover addition), one pull request, one
 - Orchestrator (2026-12-11, grilling pass 4, E-9, ~70 %): deliverable 5 builds the caller side only: no question on a tie, and the once-only guard of the Phase 3 narrowing keyed on the persisted `outline.domain-narrowing` decision-log record; the tie rule and the narrowing itself are `PLAN-AR-07`'s (its Provenance names this deliverable as the caller).
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin; `pom.xml` is not edited. Shipped `.schema.json` and `.properties` files stay byte-stable. No `catch` of `Exception` or `RuntimeException` in production code.
-- Sonar issues are fixed in a pushed commit or dismissed with a stated reason `{issue-key}: {reason}` through `plan-marshall:workflow-integration-sonar:sonar_rest transition`; a dismissal the run cannot transmit is a blocker.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
 
 ## Claim Labels
 
@@ -158,7 +160,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 ## Hand-Off Command
 
 ```text
-/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-44-qgate-build-scope-and-lane-gate.md
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-44-qgate-build-scope-and-lane-gate.md
 ```
 
 ## Write-Boundary

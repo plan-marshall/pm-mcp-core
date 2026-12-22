@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -2597,6 +2598,30 @@ class SubprocessJobRunnerTest {
             settled(jobId);
 
             assertTrue(ran.get(), "the replacement step ran in the settlement");
+        }
+
+        @Test
+        @DisplayName("a skipped settlement step is logged as a WARN record")
+        void skippedSettlementStepIsLogged() throws Exception {
+            FakePmExec.install(home, FakePmExec.Mode.REPORT);
+            SettlementStep failing = createMock(SettlementStep.class);
+            expect(failing.name()).andStubReturn(Name.WORKER_QUEUE_TASK);
+            expect(failing.run(anyObject(SettlementStep.Settled.class)))
+                    .andStubReturn(new SettlementStep.Outcome.Failed(Generators.nonEmptyStrings().next()));
+            replay(failing);
+            runner = runner(new TerminationProtocol(ProcessGroupSignals.system()), environment(),
+                    (job, output, cut) -> SUCCESS, request -> Optional.empty(), null,
+                    Map.of(Name.WORKER_QUEUE_TASK, failing));
+
+            var jobId = started(runner.start(git(30, "ok")));
+            settled(jobId);
+
+            assertAll("skipped step logging",
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.JOB_SETTLEMENT_STEP_SKIPPED.resolveIdentifierString()),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                            Name.METRICS_ROW.name()),
+                    () -> verify(failing));
         }
 
         @Test

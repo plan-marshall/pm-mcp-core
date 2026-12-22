@@ -60,8 +60,13 @@ import org.junit.jupiter.api.io.TempDir;
  * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
  * names the recording build in the entry description.</li>
  * <li>{@code de/planmarshall/core/store/change-ledger-record.schema.json}: adds {@code baseline_debt_only} to the closed
- * proof-source enumeration in place under {@code format_version: 1} per standing rule R13 — decided by ADR
- * {@code pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc} and PLAN-AR-19.</li>
+ * proof-source enumeration and makes the debt-only provenance one rule in place under {@code format_version: 1} per
+ * standing rule R13 — decided by ADR {@code pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc}
+ * (and ADR {@code core-build/022} for the proof sources), for PLAN-AR-19 and PLAN-AR-23.</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required
+ * {@code gate_facts.diagnostic_paths_outside_root} in place under {@code format_version: 1} per standing rule R13 —
+ * decided by ADR {@code pm-core/doc/adr/core-build/014-the-gate-facts-are-typed-and-written-as-the-schema-states.adoc}
+ * and PLAN-AR-19; ADR {@code core-store/072} is about job-record egress, not this change.</li>
  * <li>{@code de/planmarshall/core/store/report-event.schema.json}: clarifies the {@code created_at} description as the
  * sink-call instant in place under {@code format_version: 1} — decided by ADR
  * {@code pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc} and PLAN-CL-31.</li>
@@ -200,8 +205,8 @@ class ConfigFileKindPinTest {
                 a("pm-core/doc/adr/core-store/132-the-job-record-budget-key-accepts-the-build-system-id-grammar.adoc",
                         "c0e94cc54d6019fe929a66f5dba8297d7fd3fad3a454aaba392fa308f00a0356"));
         pins.put("de/planmarshall/core/store/change-ledger-record.schema.json",
-                a("pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc",
-                        "afebe75095b1ac17ee4e0a930d314a640c9e394bac71101e03aed3979baedc3b"));
+                a("pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc",
+                        "ddd21da5967cfc4dae49031414ba2a0bec4ee0ac50750f11be044e9fc815c0c1"));
         pins.put("de/planmarshall/core/store/chat-record.schema.json",
                 p("9add9fcef723623c15481e01219eff2e082fa88bcc6be181fef3a1d3e3ac0d23"));
         pins.put("de/planmarshall/core/store/chat-turn.schema.json",

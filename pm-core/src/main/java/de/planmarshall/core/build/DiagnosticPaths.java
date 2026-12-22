@@ -78,6 +78,10 @@ public class DiagnosticPaths {
         } catch (InvalidPathException _) {
             return new Relativized(diagnostic, true);
         }
+        if (root.isEmpty() || !isAbsolute(root)) {
+            return rewritten(diagnostic, file,
+                    relativizeMessage(diagnostic.message(), root, file, null), true);
+        }
         String prefix = "/".equals(root) ? "/" : root + "/";
         if (!normalizedFile.startsWith(prefix) || normalizedFile.length() == prefix.length()) {
             return rewritten(diagnostic, file,
@@ -103,7 +107,7 @@ public class DiagnosticPaths {
     }
 
     private static String rootOf(Path worktreeRoot) {
-        String root = slashes(worktreeRoot.toAbsolutePath().normalize().toString());
+        String root = slashes(worktreeRoot.normalize().toString());
         while (root.length() > 1 && root.endsWith("/")) {
             root = root.substring(0, root.length() - 1);
         }
@@ -126,10 +130,15 @@ public class DiagnosticPaths {
         if (root.length() > 1 && !root.contains("\\")) {
             result = replaceRootOccurrences(result, root.replace('/', '\\'), root);
         }
-        return result.isBlank() ? "." : result;
+        return result;
     }
 
     private static String replaceRootOccurrences(String message, String searchRoot, String comparisonRoot) {
+        if (searchRoot.isEmpty()) {
+            return message;
+        }
+        int[] nextDoubleQuote = nextQuote(message, '"');
+        int[] nextSingleQuote = nextQuote(message, '\'');
         var result = new StringBuilder(message.length());
         int index = 0;
         while (index < message.length()) {
@@ -143,7 +152,7 @@ public class DiagnosticPaths {
                 tokenStart--;
             }
             int tokenEnd = found + searchRoot.length();
-            int closing = closingQuote(message, tokenStart, tokenEnd);
+            int closing = closingQuote(message, tokenStart, tokenEnd, nextDoubleQuote, nextSingleQuote);
             if (closing >= 0) {
                 tokenEnd = closing;
             } else {
@@ -158,15 +167,32 @@ public class DiagnosticPaths {
         return result.toString();
     }
 
-    private static int closingQuote(String message, int tokenStart, int tokenEnd) {
+    private static int[] nextQuote(String message, char quote) {
+        int[] next = new int[message.length() + 1];
+        int nearest = -1;
+        next[message.length()] = -1;
+        for (int index = message.length() - 1; index >= 0; index--) {
+            if (message.charAt(index) == quote) {
+                nearest = index;
+            }
+            next[index] = nearest;
+        }
+        return next;
+    }
+
+    private static int closingQuote(String message, int tokenStart, int tokenEnd, int[] nextDoubleQuote,
+            int[] nextSingleQuote) {
         if (tokenStart == 0) {
             return -1;
         }
         char opening = message.charAt(tokenStart - 1);
-        if (opening != '"' && opening != '\'') {
-            return -1;
+        if (opening == '"') {
+            return nextDoubleQuote[tokenEnd];
         }
-        return message.indexOf(opening, tokenEnd);
+        if (opening == '\'') {
+            return nextSingleQuote[tokenEnd];
+        }
+        return -1;
     }
 
     private static void appendRelativisedToken(StringBuilder result, String token, String root) {
