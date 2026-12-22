@@ -30,8 +30,6 @@ public class TestCountSummaries {
 
     private static final Pattern GRADLE_SUMMARY = Pattern.compile(
             "^\\s*\\d+\\s+tests?\\s+completed(?:,\\s*\\d+\\s+failed)?(?:,\\s*\\d+\\s+skipped)?\\s*$");
-    private static final Pattern JEST_SUMMARY = Pattern.compile(
-            "^(?:Tests|Test Suites):[^\\n]*\\d+\\s+total\\b[^\\n]*$");
     private static final Set<String> PYTEST_STATUSES = Set.of("passed", "failed", "skipped", "error", "errors",
             "warning", "warnings", "deselected", "xfailed", "xpassed");
 
@@ -71,7 +69,23 @@ public class TestCountSummaries {
      *         {@code Test Suites: ... total} summary line
      */
     public static boolean isNpmSummary(Diagnostic diagnostic) {
-        return isTestParserDiagnostic(diagnostic) && JEST_SUMMARY.matcher(diagnostic.message()).matches();
+        return isTestParserDiagnostic(diagnostic) && isJestSummary(diagnostic.message());
+    }
+
+    private static boolean isJestSummary(String message) {
+        var trimmed = message.strip();
+        if (!trimmed.startsWith("Tests:") && !trimmed.startsWith("Test Suites:")) {
+            return false;
+        }
+        if (!trimmed.endsWith(" total")) {
+            return false;
+        }
+        for (int index = 0; index < trimmed.length() - " total".length(); index++) {
+            if (Character.isDigit(trimmed.charAt(index))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

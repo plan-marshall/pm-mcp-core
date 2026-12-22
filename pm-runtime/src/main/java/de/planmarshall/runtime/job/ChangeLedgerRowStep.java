@@ -437,7 +437,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var factsText = String.join("; ", verdict.facts());
         boolean unattributedTests = unattributedFailingTests(input, verdict);
         boolean measuredRed = !input.parsedBuild().diagnostics().isEmpty()
-                || input.parsedBuild().testCounts() != null;
+                || input.parsedBuild().testCounts() instanceof TestCounts.Measured;
         boolean explainsRed = BaselineRedRow.explainsRed(verdict, measuredRed);
         if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
             var remainder = verdict.planCaused().stream()

@@ -331,7 +331,7 @@ A step after the fate never throws: a runtime fault it cannot report as a value 
 The fate step also writes a worker's terminal block (`WorkerTermination.terminal`): the end reason comes from the fate and the worker's own connection — a worker that never connected failed to start unless its role class is `zero_tool`, which gets no connection and is judged by its fate alone, a succeeded job served its task, a timed-out job reached its budget, a killed job drained, a cancelled job was withdrawn and every other fate is the exit loss — and the state, the record's `ended_at`, the reason, the start-failure flag and the cleared lease reach the value in one construction. The block is derived from the worker state the record carries under the fate transaction's lock, so a state the transport wrote after the runner read its record survives the fate write. The record is final once settled, so `JobRecordStore.writeWorker` is never asked to change it and the supervisor's end path reads the block instead of writing it (link:../adr/runtime-worker/017-the-settlement-writes-the-terminal-worker-block.adoc[ADR 017]). A block the codec cannot read is left as it is — the fate is what must be durable — and the reader reports it as `PM_RUNTIME-151` and completes the end without it.
 The fence of a worker's generation is no step of the settlement: it follows in the supervisor's end path (`WorkerEnding.exited`), once the supervision pass reads the settled record (link:runtime-worker.adoc#_ending_fencing_and_drain[Worker Supervision § Ending, Fencing and Drain]). The runner revokes the worker's job token itself once the settlement has recorded the fate (`SubprocessJobRunner.settle`), and the end path revokes it once more.
 A package that brings one of the seam's stores passes its step in a `Map<Name, SettlementStep>` to `JobSettlement.of(store, lockManager, replacements)`; a name the map does not carry keeps the default step, and a replacement filed under another name than its own is refused. The runner passes the map its builder receives (`settlementSteps`) to every settlement of its own jobs, so a later package replaces a seam without changing the settlement or the runner.
-A failed fate stops every later step, so a released slot never precedes the recorded fate; after the fate is recorded, `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even when an earlier step (`WORKER_QUEUE_TASK`, `METRICS_ROW`, `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`) returned `Failed` or threw, and the report names every failed step. `CHANGE_LEDGER_ROW` also runs after a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (operator decision 2026-12-19), so a red run always records its failed row. The report also names every skipped step (`Report.skippedSteps()`): a failed earlier step withholds the other non-cleanup steps and the skipped step is reported instead of disappearing silently.
+A failed fate stops every later step, so a released slot never precedes the recorded fate; after the fate is recorded, `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even when an earlier step (`WORKER_QUEUE_TASK`, `METRICS_ROW`, `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`) returned `Failed` or threw, and the report names every failed step. `CHANGE_LEDGER_ROW` also runs after a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (operator decision 2026-12-19), so those earlier failures do not prevent the attempt to record the red run's failed row. The report also names every skipped step (`Report.skippedSteps()`): a failed earlier step withholds the other non-cleanup steps and the skipped step is reported instead of disappearing silently.
 The runner settles its own jobs without a slot; the slot of a job is named by the caller of `JobSettlement`, such as the recovery of `runtime.start`.
 For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`); a recorded fate at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
 A settlement the recovery runs logs neither `PM_RUNTIME-31` nor `PM_RUNTIME-207`; one that stops fails the recovery step, logged as `PM_RUNTIME-204`.
@@ -791,7 +791,7 @@ uncovered-changes join with the report-staleness flag derived from the coverage 
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
 `gate_facts.diagnostic_paths_outside_root`, and derives the side-state module directories from every discovered module
 whose build system is an enabled record of `BuildSystemRecords` (not the footprint alone), so the build output of any
-discovered module is dropped while an undiscovered directory's `build/` stays side state; a Gradle module's `modulePath`
+discovered module is dropped while an undiscovered non-root directory's `build/` stays side state (a root `build/` is dropped by the first-segment rule); a Gradle module's `modulePath`
 is its directory, its coordinate is the label source. It persists the gate facts through
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
@@ -813,11 +813,11 @@ build row before the step returns `Outcome.Failed`. A store failure the step can
 `runtime-job/030`). The unclaimed-file coverage rule reads the build map alone: an unclaimed path is no production or
 test source and needs no coverage entry, with no second deny-list in the step. `TestCountSummaries` applies a family
 predicate only to a file-less `TEST_FAILURE` diagnostic and matches Jest's `Tests: ... total` and
-`Test Suites: ... total` lines, so a prose `Tests: ... total ...` message from another parser is kept. Every refused
+`Test Suites: ... total` lines, so a file-less `TEST_FAILURE` message outside those shapes is kept. Every refused
 ledger line is named in the report (not only the first), and each `Outcome.Failed` of the step keeps the runtime fault
 as its cause. The settlement runs `CHANGE_LEDGER_ROW` regardless of a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (a
-failed `FATE` still skips every later step including cleanup), logs each skipped step as
-`PM_RUNTIME-169` and names the skipped steps in the recovery's failure report (ADR `runtime-job/037`).
+failed `FATE` still skips every later step including cleanup); the runner logs each skipped step as
+`PM_RUNTIME-169` and the recovery names the skipped steps in its failure report (ADR `runtime-job/037`).
 
 == Specification Tracing
 

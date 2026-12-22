@@ -959,12 +959,13 @@ plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof 
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
 degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
 requires an error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt that is the gate's only
-failure when the gate failure is measured (`gateFailureMeasured`, never a parsed-nothing absence), and the step and
+failure when the gate failure is a measured fact (`gateFailureMeasured`: diagnostics present or measured test counts,
+never a parsed-nothing absence), and the step and
 `BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
 `build` row and reports that no error-severity baseline diagnostic explains it. A coverage failure in a module whose main
 sources the plan did not change is baseline debt only with base evidence. A debt-only red with base evidence stamps its
-`baseline_red` row naming the merge base and base commit and the `baseline_debt_only` proof source, because the coverage
-comparison is the proof it rests on, never `ci_base_result` or `local_merge_base_build`. A proof-backed row certifies
+`baseline_red` row naming the merge base and base commit and the `baseline_debt_only` proof source, because the
+unchanged-module attribution is the proof it rests on, never `ci_base_result` or `local_merge_base_build`. A proof-backed row certifies
 that every located baseline diagnostic in the row matches base evidence. A `baseline_debt_only` row certifies only that
 the gate's sole failure is coverage debt of modules the plan did not change, never a base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic
 path under a worktree

@@ -818,6 +818,24 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("unmeasured test counts with no diagnostics do not receive debt-only baseline attribution")
+    void unmeasuredCountsWithDebtRecordFailedRow() {
+        var unmeasured = new ParsedBuild(List.of(), BuildStatus.FAILURE, false, TestCounts.unmeasured(), false,
+                List.of(), ExaminedPopulation.of(List.of("Core Engine")));
+        var input = inputBuilder(unmeasured).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("unmeasured counts beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
     @DisplayName("a fail-closed unchanged-module coverage failure is plan-caused and records a failed build row")
     void failClosedUnchangedCoverageRecordsFailedRow() {
         var input = inputBuilder(failingBuild(List.of())).baseDiagnostics(null)
