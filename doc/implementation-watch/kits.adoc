@@ -65,8 +65,9 @@ machine-scope task's record up in the artifact set alone and reads the levels fr
 `Topic.KIT_ITEM` with `RoleTopics` gives a `zero_tool` role whose items name the prompt `kit-item` that topic beside
 `own` (the qualification record schema and codec carry it in format version 1). The `kit-intake.screen` route of
 `role_unqualified` to `suspicious`, the role artifact `roles/kit-labeller.json`, the server-fixed prompt `kit-item`,
-the corpus items naming it, the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
-outside (R24, `doc/plans/owed-outside.adoc`).
+the default units and the call states of item 18 remain content of `plan-marshall-mcp`, owed
+outside (R24, `doc/plans/owed-outside.adoc`). The corpus items naming the prompt are in `pm-corpus` (`corpus/kit-item/`,
+with the labeller's items in `corpus/kit-labelling/`; PLAN-KIT-19).
 Source:: design review.
 
 [#PM-WATCH-TOOL-31]
@@ -94,9 +95,10 @@ bare address plain text and checks only `Link` nodes) and `IntakeVerdict` (a `cl
 the screener's spans and never merged into them) are in `pm-runtime` package `runtime.kit` with `AbsoluteAddressScanTest`
 and `IntakeVerdictTest` (PLAN-KIT-03). The scan has no caller outside `IntakeVerdict` until the intake driver exists
 (closure M2);
-the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious`, the intake
-scenario tests and the `kit-item` corpus items are unit text and content of `plan-marshall-mcp`, owed outside with item
-18 (R24) and recorded in `doc/plans/owed-outside.adoc`.
+the route of `kit-intake.screen` that sends a `clean` verdict with a flag span to `kit-intake.suspicious` and the intake
+scenario tests are unit text and content of `plan-marshall-mcp`, owed outside with item
+18 (R24) and recorded in `doc/plans/owed-outside.adoc`. The `kit-item` corpus items with the dropper shapes are in
+`pm-corpus` (`corpus/kit-item/`, PLAN-KIT-19).
 Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
 
 [#PM-WATCH-TOOL-30]
