@@ -62,12 +62,6 @@ import de.planmarshall.core.store.ConfinementOutcome.Rejected;
 @UtilityClass
 public final class PathConfinement {
 
-    /** The longest file name, in bytes, the common file systems take. */
-    private static final int MAX_NAME_BYTES = 255;
-
-    /** The longest path, in bytes, the common operating systems take. */
-    private static final int MAX_PATH_BYTES = 4095;
-
     private static final String GIT = ".git";
 
     private static final String GITDIR_PREFIX = "gitdir:";
@@ -84,6 +78,10 @@ public final class PathConfinement {
 
     /** A pointer file holds one path; a larger file is none. */
     private static final long POINTER_FILE_LIMIT = 8192;
+    /** The longest name of a file on any supported file system: 255 bytes or 255 characters, so never more characters. */
+    private static final int MAX_NAME_LENGTH = 255;
+    /** The longest path the supported operating systems resolve, in bytes ({@code PATH_MAX} without its end). */
+    private static final int MAX_PATH_BYTES = 4095;
 
     /**
      * How a canonicalization failure is classified for a diagnostic. The classification derived from the JDK or
@@ -203,7 +201,7 @@ public final class PathConfinement {
         } catch (IOException failure) {
             var refused = refusedPath(failure, root);
             return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused.orElse(null),
-                    canonicalizationFailure(failure), classify(refused.orElse(null), roots, root, probe).orElse(null));
+                    canonicalizationFailure(failure, rawPath), classify(refused.orElse(null), roots, root, probe).orElse(null));
         }
     }
 
@@ -278,11 +276,12 @@ public final class PathConfinement {
     }
 
     /**
-     * Classifies an I/O failure best effort from its JDK or operating-system message. A message that names no known
-     * reason, as a translated one of a host with another language does, is a name too long when the refused path
-     * holds a name or a length beyond what a file system takes; anything else falls to OTHER.
+     * Classifies an I/O failure best effort; unknown falls to OTHER. A link loop the JDK or the operating system
+     * names comes first. A name too long is read from the path itself, because the operating system words its message
+     * in the language of the host, and from the message only where the path does not decide: a name of more characters
+     * than any supported file system admits, or a path of more bytes than the operating system resolves.
      */
-    private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
+    private static CanonicalizationFailure canonicalizationFailure(IOException exception, String rawPath) {
         if (exception instanceof FileSystemLoopException) {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
@@ -292,27 +291,28 @@ public final class PathConfinement {
         if (lower.contains("too many levels") || lower.contains("symbolic link")) {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
-        if (lower.contains("too long") || lower.contains("name too long")) {
-            return CanonicalizationFailure.NAME_TOO_LONG;
-        }
-        if (exception instanceof FileSystemException fileException && fileException.getFile() != null
-                && overLong(fileException.getFile())) {
+        if (hasOverLongName(rawPath) || lower.contains("too long") || lower.contains("name too long")) {
             return CanonicalizationFailure.NAME_TOO_LONG;
         }
         return CanonicalizationFailure.OTHER;
     }
 
-    /** Whether the path holds a name beyond {@value #MAX_NAME_BYTES} bytes or is longer than a path may be. */
-    private static boolean overLong(String file) {
-        if (file.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
-            return true;
-        }
-        for (var name : file.split("[/\\\\]")) {
-            if (name.getBytes(StandardCharsets.UTF_8).length > MAX_NAME_BYTES) {
+    /**
+     * Whether the path, or one name of it, is longer than every supported file system admits. The path is measured
+     * as it is parsed: repeated separators name nothing and are not counted.
+     */
+    private static boolean hasOverLongName(String rawPath) {
+        var pathBytes = 0;
+        for (var name : rawPath.split("[/\\\\]")) {
+            if (name.isEmpty()) {
+                continue;
+            }
+            if (name.length() > MAX_NAME_LENGTH) {
                 return true;
             }
+            pathBytes += name.getBytes(StandardCharsets.UTF_8).length + 1;
         }
-        return false;
+        return pathBytes > MAX_PATH_BYTES;
     }
 
     /**

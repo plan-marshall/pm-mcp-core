@@ -158,21 +158,66 @@ class FootprintBoundaryTest {
     }
 
     @Test
-    @DisplayName("a declared protected path still raises unless its diff is accepted")
-    void declaredProtectedPathStillRaisesUnlessAccepted() {
-        // the outline would declare this path; the check takes no declaration, so it breaches without acceptance
-        var path = ".claude/settings.json";
+    @DisplayName("an acceptance of another path with the same diff digest accepts nothing")
+    void acceptanceOfAnotherPathWithTheSameDigestDoesNotAccept() {
+        var path = ".github/workflows/ci.yml";
+        var otherPath = ".claude/settings.json";
         var digest = digests.next();
-        var withoutAcceptance = FootprintBoundary.check(cleanSet(), List.of(), List.of(), ScopeType.PLAN,
-                inputs(Map.of(path, digest), Map.of(path, digests.next()), List.of(), null, List.of()));
-        var withAcceptance = FootprintBoundary.check(cleanSet(), List.of(), List.of(), ScopeType.PLAN,
-                inputs(Map.of(path, digest), Map.of(path, digests.next()),
-                        List.of(new ProtectedDiffAcceptance(path, digest)), null, List.of()));
 
-        assertAll("A declared protected path",
-                () -> assertInstanceOf(Violated.class, withoutAcceptance,
-                        "the declared path breaches without an acceptance"),
-                () -> assertInstanceOf(Within.class, withAcceptance, "the accepted diff passes the boundary"));
+        var verdict = FootprintBoundary.check(cleanSet(), List.of(), List.of(), ScopeType.PLAN,
+                inputs(Map.of(path, digest), Map.of(path, digests.next()),
+                        List.of(new ProtectedDiffAcceptance(otherPath, digest)), null, List.of()));
+
+        var violated = assertInstanceOf(Violated.class, verdict, "Another path's acceptance covers nothing");
+        assertEquals(Map.of(path, digest), violated.protectedPathDiffs(),
+                "The unaccepted path is named with its diff");
+    }
+
+    @Test
+    @DisplayName("several protected paths with one accepted still raise for the others")
+    void oneAcceptedOfSeveralProtectedPathsStillRaisesForTheOthers() {
+        var accepted = ".github/workflows/ci.yml";
+        var second = ".claude/settings.json";
+        var third = ".envrc";
+        var digest = digests.next();
+        var diffs = Map.of(accepted, digest, second, digests.next(), third, digests.next());
+
+        var verdict = FootprintBoundary.check(cleanSet(), List.of(), List.of(), ScopeType.PLAN,
+                inputs(diffs, Map.of(), List.of(new ProtectedDiffAcceptance(accepted, digest)), null, List.of()));
+
+        var violated = assertInstanceOf(Violated.class, verdict, "The unaccepted paths still violate");
+        assertAll("One accepted of three",
+                () -> assertEquals(List.of(second, third), violated.offendingFiles(),
+                        "Only the unaccepted paths are offenders"),
+                () -> assertEquals(Map.of(second, diffs.get(second), third, diffs.get(third)),
+                        violated.protectedPathDiffs(), "Each unaccepted path carries its own diff"),
+                () -> assertEquals(Kind.PROTECTED_PATH, violated.kind(), "The breach kind is protected_path"));
+    }
+
+    @Test
+    @DisplayName("with more than fifty offenders a protected path is named before the boundary offenders")
+    void protectedPathIsCutInBeforeBoundaryOffenders() {
+        // lefthook.yml sorts after every boundary offender below, so a plain sorted cut would drop it
+        var protectedPath = "lefthook.yml";
+        var digest = digests.next();
+        var outside = new TreeSet<String>();
+        IntStream.range(0, 60).forEach(index -> outside.add("a%03d-%s".formatted(index, names.next())));
+        var set = new StagingSet(new TreeSet<>(), outside);
+
+        var violated = assertInstanceOf(Violated.class,
+                FootprintBoundary.check(set, List.of(), List.of(), ScopeType.PLAN,
+                        inputs(Map.of(protectedPath, digest), Map.of(), List.of(), null, List.of())),
+                "Sixty boundary offenders and a protected path violate");
+
+        var expected = new TreeSet<>(outside.stream().limit(FootprintBoundary.OFFENDING_FILES_LIMIT - 1L).toList());
+        expected.add(protectedPath);
+        assertAll("the protected path survives the bound",
+                () -> assertEquals(Kind.PROTECTED_PATH, violated.kind(), "The breach kind is protected_path"),
+                () -> assertEquals(Map.of(protectedPath, digest), violated.protectedPathDiffs(),
+                        "The protected diff is never cut away"),
+                () -> assertEquals(List.copyOf(expected), violated.offendingFiles(),
+                        "Forty-nine boundary names and the protected path"),
+                () -> assertEquals(61, violated.offendingCount(), "The count names all sixty-one offenders"));
     }
 
     @Test

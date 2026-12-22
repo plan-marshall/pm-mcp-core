@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
 
 
@@ -32,6 +33,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Step;
 import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.PlanTaskRecord.Verification;
 import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.core.store.TaskSnapshot;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 
@@ -149,6 +151,25 @@ class TaskDescriptionSubmissionTest {
                             "The predicted tokens are the table value"),
                     () -> assertEquals(PredictedCostBasis.UNCALIBRATED, implementation.predictedCostBasis(),
                             "The basis is the table's uncalibrated basis"));
+        }
+
+        @Test
+        @DisplayName("keeps the snapshot of a task that is already in progress")
+        void keepsTheSnapshotOfATaskInProgress() {
+            var start = TaskSnapshot.measured(List.of(),
+                    Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()));
+            var derived = derivedTestFirst();
+            var tasks = List.of(derived.get(0).start().withStartSnapshot(start), derived.get(1), derived.get(2));
+            var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
+            var submissions = List.of(submission("TASK-001", List.of()),
+                    submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
+
+            var result = TaskDescriptionSubmission.describe(tasks, order, submissions, table);
+
+            var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
+                    "The submission is accepted");
+            assertEquals(start, described.tasks().getFirst().snapshot().start(),
+                    "The described task keeps its start snapshot");
         }
 
         @Test

@@ -338,18 +338,6 @@ snapshot.
 Fixture:: `uv.lock` (dependabot #1417).
 Source:: plan-marshall review-apparatus PLAN-PR-074 D8.
 
-[#PM-WATCH-STORE-11]
-=== PM-WATCH-STORE-11: Per-task change sets come from submit snapshots, never a shared commit range
-
-Anchor:: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Phase Workflows § Task Envelope Execution],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]
-Hazard:: Tasks sharing commits reported identical or base-merged change sets.
-Guard:: Tasks never commit in PM-MCP; per-task realized paths are the delta between consecutive task-submit
-snapshots, never a shared commit range.
-Fixture:: `ARTIFACT_EMISSION` 8 of 8 over wrong content: TASK-11 listed 30+ base-merged files; TASK-14 listed upstream
-workflow files; TASK-1/16/17 carried byte-identical 11-file lists.
-Source:: plan-marshall lesson 2026-09-24-12-002.
-
 == Metrics Store (`metrics.json`)
 
 [#PM-WATCH-STORE-26]
@@ -621,8 +609,8 @@ check read green (a read-only or excluded path in the realized changes is its ow
 Source:: design review; plan-marshall defects truthful-signals PLAN-TRUTH-145 item B-004, PLAN-TRUTH-151; post-run-quality
 PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130, inbox drain) and D8; plan-marshall lesson 2026-09-24-12-005.
 Reason:: Kept: symmetric difference in both directions and `modify_shortfall` are tested
-(`FootprintReconciliationTest`), while the provenance recording of unplanned changes and the real-corpus fixtures
-belong to `PLAN-CL-47` D5 and are not built here.
+(`FootprintReconciliationTest`) and the unplanned changes of a task are recorded with their task
+(`UnplannedChangesTest`), while the provenance of a loop-back round and the real-corpus fixtures are not built.
 
 [#PM-WATCH-STORE-23]
 === PM-WATCH-STORE-23: A rebase onto landed paths re-derives the footprint

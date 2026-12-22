@@ -629,7 +629,8 @@ public class TaskDerivation {
                         .reason("the deliverable %s is no longer in the outline".formatted(task.deliverableId()))
                         .recordedAt(now).build(),
                 task.costSize(), task.predictedCostTokens(), task.predictedCostBasis(), task.envelopeId(),
-                task.skills(), task.targetFiles(), task.verification(), task.steps());
+                task.skills(), task.targetFiles(), task.verification(), task.steps(),
+                task.status() == PlanTaskRecord.Status.PENDING ? null : task.snapshot());
     }
 
     private static List<String> declaredPaths(Deliverable deliverable) {
@@ -782,6 +783,7 @@ public class TaskDerivation {
                     .targetFiles(task.targetFiles())
                     .verification(task.verification())
                     .steps(task.steps())
+                    .snapshot(task.snapshot())
                     .build();
         }
 
