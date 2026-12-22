@@ -50,6 +50,9 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 - OBSERVED: `IntakeVerdict` and `AbsoluteAddressScan` have no caller outside each other — `doc/implementation-watch/kits.adoc` PM-WATCH-TOOL-31 Remaining.
 - HYPOTHESIS: a verdict cache keyed by the cleaned-text digest already exists for other screenings — locate at `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` (verify before you build on it); else this plan adds the store.
 - Verify-first clause: deliverable 1 starts with the operator's decision (open question) and does not scope code before it.
+- OBSERVED (PLAN-KIT-09, #1163): the record already has `release_url` (`KitSource.releaseUrl`, a `KitReleaseUrl` or an explicit none, required for an archive or release asset) and `recordedAt`, and no release identifier — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSource.java:33`, `KitItemRecord.java:51`. `ReleaseLookup.Request.recordedRelease` (`ReleaseLookup.java:116`) has no source, so it goes with the equality rule deliverable 1 replaces; the registry schema needs no new member.
+- OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.changeStatus` refuses `refused` for an item that replaces a shipped one (`replacement_invalid`), so the replacement is undone first — `KitRegistryStore.java:161,271-279`.
+- OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.add` checks the registry's revision only, so the driver checks the labels against the vocabulary again right before it records the item — `KitRegistryStore.java:110`.
 
 ## Expected Surface
 

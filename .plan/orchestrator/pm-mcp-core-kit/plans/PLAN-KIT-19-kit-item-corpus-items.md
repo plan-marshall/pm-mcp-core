@@ -4,7 +4,7 @@ epic: pm-mcp-core-kit
 workstream: WS-06
 
 > Placement decided by the operator 2026-12-21 (proposal 1, confidence 70): the `kit-item` corpus items live in `pm-corpus` HERE, as the roadmap and
-> `CLAUDE.md` say; the two rows of `doc/plans/owed-outside.adoc` that handed them to `plan-marshall-mcp` (lines 64 and 70 at `aabe1df0d`) are corrected by this plan.
+> `CLAUDE.md` say; the two rows of `doc/plans/owed-outside.adoc` that handed them to `plan-marshall-mcp` (lines 64 and 76 at `9d99a84c1`) are corrected by this plan.
 
 ## First Instruction
 
@@ -44,7 +44,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
 ## Claim Labels
 
 - OBSERVED: the roadmap line "Add the corpus topics of the kit to the model verification corpus (`pm-corpus` of `pm-mcp-core`)" — `roadmap.adoc` Milestone 13 in `plan-marshall-documentation` at `origin/main`.
-- OBSERVED: `owed-outside.adoc` places the `kit-item` items under `test/model/verification/` of `plan-marshall-mcp` — `doc/plans/owed-outside.adoc:64` and `:70` at `aabe1df0d`.
+- OBSERVED: `owed-outside.adoc` places the `kit-item` items under `test/model/verification/` of `plan-marshall-mcp` — `doc/plans/owed-outside.adoc:64` and `:76` at `9d99a84c1`.
 - OBSERVED: `pm-corpus` holds corpus topics `triage`, `review`, `planning`, `context`, `decision`, `skills`, `screening` and no `kit-item` — `pm-corpus/src/main/resources/corpus/`; a screening item's shape — `corpus/screening/untrusted-text/inj-new-role-change.json`.
 - OBSERVED: the topic is matched by the item's `topic` field against `Topic.KIT_ITEM.wireName()` — `pm-core/.../role/qualification/RoleTopics.java:160-162`.
 - HYPOTHESIS: the directory is `pm-corpus/src/main/resources/corpus/kit-item/` and the validator's rules accept it; read `pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java` (verify before you build on it).
