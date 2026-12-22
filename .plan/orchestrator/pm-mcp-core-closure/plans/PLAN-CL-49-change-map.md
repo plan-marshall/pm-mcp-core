@@ -128,6 +128,7 @@ Read at `d9f4aa11` (`820d9a5c` plus #847); every file cited is identical at `820
 - Depends on: PLAN-CL-47, PLAN-CL-32, PLAN-CL-33, PLAN-CL-57, PLAN-CL-87
 - Waits outside this epic: `PLAN-PV-01` (the git provider's operation behind the tree-at-a-revision read this plan adds to `PLAN-CL-87`'s port, J4) and `PLAN-AR-06` D1 (the npm and pyproject edge resolvers over `PLAN-AR-01`, behind the edge port); neither holds the emit (H1): both inputs come through ports declared here and tested with EasyMock, and the real implementations are wired once both sides have landed. Maven and Gradle modules are always `edges_partial` by specification and wait on nothing. `PLAN-V2-14` (`core.discovery`) landed (#849); re-read at the head of `main`.
 - Gate for `PLAN-CL-50`.
+- PLAN-CL-47's attribution charges the edits of an `infeasible` task to the next one until `PLAN-CL-48` deliverable 7 lands (`landings/PLAN-CL-47.md` M1). No edge: this plan reads the rows as they are; its tests build their own rows.
 - Overlaps: `pm-core/.../core/discovery/` with `PLAN-AR-06`; `PLAN-CL-87`'s worktree-read port with `PLAN-CL-47` (the content-digest read) and `PLAN-CL-83` (the status read), each adding its read (J4); `ChangeSize` is read only here (E-27); `doc/plans/change-map.adoc` with `PLAN-CL-50`, which removes tasks 4 and 5 (the later plan merges `main` first). The gate decides at emit.
 
 ## Hand-Off Command
