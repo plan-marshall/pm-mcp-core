@@ -32,10 +32,10 @@ import org.jspecify.annotations.Nullable;
  * every other one is plan-caused.
  * <p>
  * The engine is fail-closed: a base run or result that could not be obtained or parsed is no evidence of a passing base,
- * so every diagnostic and every coverage failure of a module whose main sources the plan changed is attributed to the
- * plan and the verdict's facts say so. A coverage failure in a module whose main sources the plan did not change needs
- * no base evidence and is accepted as baseline debt even in that fail-closed state. It is pure — the plan's diagnostics, the base's diagnostics and the coverage failures are supplied by the
- * caller, so nothing here reads a store, a worktree or a process.
+ * so every diagnostic and every coverage failure is attributed to the plan, no baseline debt is reported and the
+ * verdict's facts say so. A coverage failure in a module whose main sources the plan did not change is baseline debt
+ * only when the base is usable. It is pure — the plan's diagnostics, the base's diagnostics and the coverage failures
+ * are supplied by the caller, so nothing here reads a store, a worktree or a process.
  *
  * @since 0.1
  */
@@ -104,12 +104,11 @@ public class BaselineVerdictEngine {
      */
     public static BaselineVerdict evaluate(BaselineInput input) {
         if (input.baseDiagnostics() == null) {
-            var planCausedCoverage = planCausedCoverageFailures(input.coverageFailures());
-            var debt = baselineDebt(input.coverageFailures());
+            var planCausedCoverage = List.copyOf(input.coverageFailures());
             return BaselineVerdict.builder()
                     .baseline(List.of())
                     .planCaused(input.planDiagnostics())
-                    .baselineDebt(debt)
+                    .baselineDebt(List.of())
                     .planCausedCoverageFailures(planCausedCoverage)
                     .failClosed(true)
                     .facts(List.of("the base run or result could not be obtained or parsed; diagnostics attributed to the "

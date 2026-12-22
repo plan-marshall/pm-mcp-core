@@ -11,6 +11,7 @@ package de.planmarshall.core.buildsystem;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,10 +20,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 import de.planmarshall.core.build.CoverageParsers;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator.Registries;
 import de.planmarshall.core.discovery.DiscoveryParsers;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -187,5 +190,24 @@ public final class BuildSystemRecords {
             }
         }
         return Collections.unmodifiableSet(ids);
+    }
+
+    /**
+     * Derives the repository-relative module directories from the discovered modules through the build-system records:
+     * a discovered module counts when one of its build systems is an enabled record of this catalogue.
+     *
+     * @param modules the discovered modules
+     * @return the module directories, sorted and distinct
+     */
+    public List<String> moduleDirectories(Collection<DiscoveredModuleFacts> modules) {
+        Objects.requireNonNull(modules, "modules");
+        var known = ids();
+        var directories = new TreeSet<String>();
+        for (var module : modules) {
+            if (module.buildSystems().stream().anyMatch(known::contains)) {
+                directories.add(module.path());
+            }
+        }
+        return List.copyOf(directories);
     }
 }

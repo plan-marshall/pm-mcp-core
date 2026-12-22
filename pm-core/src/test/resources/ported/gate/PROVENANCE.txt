@@ -27,7 +27,11 @@ gate-coverage-cases.json          the coverage verdict, structural-limit, uncove
                                   the `undeclared` candidate list is PM-MCP's encoding of a caller that
                                   states no scope (the original renders an UNKNOWN text instead)
 test-scope-divergence-cases.json  the scope-resolution, divergence-classification and test-filter cases of
-                                  _test_scope_divergence.py, its suite, and the specification's item 3
+                                  _test_scope_divergence.py, its suite, and the specification's item 3; the
+                                  case `a_gradle_nested_project_task_names_its_full_project_path` is the
+                                  deliberate change of ADR core-build/002 (the full project path as the
+                                  module label, `pm-providers:pm-provider-http` where the original named
+                                  `pm-provider-http`)
 baseline-verdict-cases.json       the baseline separation cases of the Job Runtime specification, item 4
                                   (this plan defines the fingerprint normalisation; the expected digests are
                                   precomputed here)

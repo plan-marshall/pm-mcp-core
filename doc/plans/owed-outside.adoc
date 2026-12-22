@@ -13,6 +13,8 @@ Each row names five things: the *item*, its *source* (a package of the index, an
 
 An item whose recipient repository has no package for it is listed under *Unowned* with the operator's name, never dropped.
 
+Each owed item has exactly one row, with its owner; a later plan appends a new row only for an item the register does not already name.
+
 *Not written here:* the owed-outside lines of PLAN-CL-70, PLAN-CL-71, PLAN-CL-72, PLAN-CL-73 and PLAN-CL-74, which those plans write themselves (grilling pass 3, A-4 and A-5; grilling pass 4, A-17). The two packages of deliverable 2 of PLAN-CL-01 are named by pointer, in the `pm-mcp-clients` table and in the operator table, to the `Blocked outside` sections those packages carry; the register records what each package waits on and where its detail lives, and the detailed lines are those plans' to write.
 
 == To `plan-marshall-mcp`
@@ -891,19 +893,19 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The build parsers and the gate facts
 |staged `PLAN-AR-09` (build-parsers-freshness-evidence-uncovered)
-|The implementation of the changed-line set behind the seam `ChangedLineSet` (owed to the providers epic or the assembly), the wiring of the excerpt-validator port to `pm-runtime`'s ingestion validator by a lambda, and the registration of the settlement step that calls these derivations.
+|The implementation of the changed-line set behind the seam `ChangedLineSet` (owed to the providers epic or the assembly), and the wiring of the excerpt-validator port to `pm-runtime`'s ingestion validator by a lambda.
 |`plan-marshall-mcp`, with the providers epic for the changed-line set
 |`build-parsers-and-gate-honesty`
 
 |The gate population and the ignored-path read
 |staged `PLAN-AR-10` (gate-population-and-side-state)
-|The call of the ignored-path read and the registration of the settlement step.
+|The call of the ignored-path read.
 |`plan-marshall-mcp`
 |`build-parsers-and-gate-honesty`
 
 |The baseline separation
 |staged `PLAN-AR-11` (baseline-separation)
-|The registration of the settlement step and of the port implementations.
+|The port implementations, named in the row `The port implementations of the baseline and proof seam`.
 |`plan-marshall-mcp`
 |`build-parsers-and-gate-honesty`
 

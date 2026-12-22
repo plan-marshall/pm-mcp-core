@@ -94,7 +94,7 @@ intended fail-closed direction. (As first decided, a report whose DTD carries an
 
 == Source
 
-Work package `doc/plans/build-parsers-and-gate-honesty.adoc`; plan `PLAN-V2-18-coverage-report-parsers`; specification
+Work package link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package]; plan `PLAN-V2-18-coverage-report-parsers`; specification
 `doc/specification/job-runtime/03-parsers-and-gates.adoc` § Native Coverage Report Parsers; the original
 `marketplace/bundles/plan-marshall/skills/script-shared/scripts/build/_coverage_parse.py` at plan-marshall commit
 `9cd6448921e3a7026df0427af65137c3ccca8037`; requirements `PM-EXEC-6` and `PM-TEST-2`.

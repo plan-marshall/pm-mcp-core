@@ -2513,6 +2513,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         report.steps().stream().filter(step -> step.outcome() instanceof Outcome.Failed)
                 .forEach(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step.name(),
                         ((Outcome.Failed) step.outcome()).reason()));
+        report.skippedSteps().forEach(name -> LOGGER.warn(WARN.JOB_SETTLEMENT_STEP_SKIPPED, settled.jobId(), name));
         return recorded;
     }
 

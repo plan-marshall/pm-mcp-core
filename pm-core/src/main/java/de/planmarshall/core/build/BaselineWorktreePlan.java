@@ -178,9 +178,15 @@ public class BaselineWorktreePlan {
      */
     public record RunVerdict(boolean accepted, boolean dirtyingBase, String reason) {
 
-        /** @throws NullPointerException if the reason is {@code null} */
+        /**
+         * @throws NullPointerException     if the reason is {@code null}
+         * @throws IllegalArgumentException if the verdict is both accepted and dirtying the base
+         */
         public RunVerdict {
             Objects.requireNonNull(reason, "reason");
+            if (accepted && dirtyingBase) {
+                throw new IllegalArgumentException("a run verdict cannot be accepted and dirtying the base");
+            }
         }
     }
 
@@ -241,36 +247,26 @@ public class BaselineWorktreePlan {
     public static Decision decide(String planId, String mergeBase, Observation observation) {
         Objects.requireNonNull(observation, "observation");
         var path = path(planId, mergeBase);
+        var observedPath = observation.existingPath() != null ? observation.existingPath() : path;
         if (!observation.planActive()) {
             if (!observation.exists()) {
                 return Decision.of(Action.NONE, path, null);
             }
-            var existing = existingPath(planId, observation, path);
-            return new Decision(Action.REMOVE, existing, existing, "plan_ended");
+            return new Decision(Action.REMOVE, observedPath, observedPath, "plan_ended");
         }
         if (!observation.exists()) {
             return Decision.of(Action.CREATE, path, "absent");
         }
         if (observation.mergeBase() == null) {
-            var removePath = observation.existingPath() == null ? path : observation.existingPath();
-            return new Decision(Action.REPLACE, path, removePath, "merge_base_unreadable");
+            return new Decision(Action.REPLACE, path, observedPath, "merge_base_unreadable");
         }
         if (!mergeBase.equals(observation.mergeBase())) {
-            var oldPath = observation.existingPath() == null ? path(planId, observation.mergeBase())
-                    : observation.existingPath();
-            return new Decision(Action.REPLACE, path, oldPath, "merge_base_moved");
+            return new Decision(Action.REPLACE, path, observedPath, "merge_base_moved");
         }
         if (!observation.clean()) {
-            return new Decision(Action.REPLACE, path, path, "worktree_dirty");
+            return new Decision(Action.REPLACE, path, observedPath, "worktree_dirty");
         }
-        return Decision.of(Action.REUSE, path, null);
-    }
-
-    private static String existingPath(String planId, Observation observation, String requestedPath) {
-        if (observation.existingPath() != null) {
-            return Objects.requireNonNull(observation.existingPath());
-        }
-        return observation.mergeBase() == null ? requestedPath : path(planId, observation.mergeBase());
+        return Decision.of(Action.REUSE, observedPath, null);
     }
 
     /**
