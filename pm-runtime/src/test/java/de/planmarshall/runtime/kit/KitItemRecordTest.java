@@ -157,7 +157,7 @@ class KitItemRecordTest {
                 () -> assertEquals(Optional.of("mcp-" + serverId), authenticated.credentialKey(),
                         "an authenticated server names its key"),
                 () -> assertEquals(Optional.empty(), open.credentialKey(), "an open server has no key"),
-                () -> assertEquals(Optional.empty(), skill(id("a")).credentialKey(), "a skill has no key"),
+                () -> assertEquals(Optional.empty(), skill(id("a")).credentialKey(), "a skill has no credential key"),
                 () -> assertThrows(KitRefusal.class, () -> authenticated.toBuilder().id("my-server").build(),
                         "a server id carries no hyphen"));
     }

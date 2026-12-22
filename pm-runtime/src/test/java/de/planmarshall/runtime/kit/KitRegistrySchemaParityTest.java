@@ -102,7 +102,7 @@ class KitRegistrySchemaParityTest {
         var entry = entry(item(id("a"), kind));
 
         assertAll(
-                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, entry), "the item is valid"),
+                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, entry), "the written item is valid"),
                 () -> assertEquals(KitSchemaCheck.names(SCHEMA, "$defs", REGISTERED, "properties"),
                         List.copyOf(((JsonObject) entry).members().keySet()),
                         "the item has the schema's members in order"),
@@ -123,10 +123,10 @@ class KitRegistrySchemaParityTest {
                 ShippedOverride.replacedBy(replaced, updated.id()))), "items");
 
         assertAll(
-                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, update), "an update is valid"),
+                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, update), "an updated item is valid"),
                 () -> assertEquals(List.of(), violations(SCHEMA, PINNED, member(update, "status", "new_source")),
                         "the new source is a pinned source"),
-                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, refused), "a refusal is valid"),
+                () -> assertEquals(List.of(), violations(SCHEMA, REGISTERED, refused), "a refused item is valid"),
                 () -> assertEquals(List.of(), violations(SCHEMA, SHIPPED, member(shipped, off)),
                         "a switched off entry is valid"),
                 () -> assertEquals(List.of(), violations(SCHEMA, SHIPPED, member(shipped, replaced)),
