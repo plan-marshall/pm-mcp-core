@@ -1320,8 +1320,8 @@ that neither log references at all is removed in the same transaction, with its 
 of the kind `workspace_rows.unreferenced_facts`, once its file was last written before the window: it is what an entry's
 decision leaves in the workspace when `PendingEntryCreation` copies the snapshot into the new scope, or when the entry is
 dropped. An unreferenced snapshot written inside the window is kept, a snapshot whose instant cannot be read is kept and
-counted, and a file of the directory that is no `<digest>.toon` is never touched; a workspace without a decision log is
-judged all the same. When the pending directory or an entry's log cannot be read, the references are unknown: the pass
+counted, and a file of the directory that is no `<digest>.toon` is never touched; a workspace without a decision log, or
+with one that holds no line, is judged all the same. When the pending directory or an entry's log cannot be read, the references are unknown: the pass
 deletes no facts snapshot and keeps every decision that names one, so that no kept snapshot loses its decision, while a
 decision that names no snapshot is still removed
 (link:../adr/runtime-start/036-an-unreferenced-facts-snapshot-is-residue-and-unknown-references-keep-the-decision.adoc[ADR

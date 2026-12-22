@@ -351,13 +351,7 @@ public class ReplanUnit {
     }
 
     private static Facts facts(ReplanTrigger trigger, GatherInput input, long replansLeft) {
-        var offered = new ArrayList<Action>();
-        for (var action : List.of(Action.REINTEGRATE_IN_PLAN, Action.SPLIT_CHANGE, Action.DEFER_TO_FOLLOW_UP_PLAN,
-                Action.WAIT_FOR_PREREQUISITE, Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK)) {
-            if (action != Action.REBASE_AND_REVERIFY_ONLY || trigger.kind() != Kind.INFEASIBLE) {
-                offered.add(action);
-            }
-        }
+        var offered = offered(trigger);
         var infeasible = trigger.kind() != Kind.INFEASIBLE ? List.<InfeasibleTask>of()
                 : input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
                 .map(task -> new InfeasibleTask(task.taskId(), task.deliverableId(),
@@ -485,6 +479,45 @@ public class ReplanUnit {
         var key = trigger.evidenceKey();
         var separator = key.indexOf(':');
         return separator < 0 ? key : key.substring(0, separator);
+    }
+
+    /**
+     * The actions a trigger offers, in the order of the specification: every action, without
+     * {@code rebase_and_reverify_only} for the trigger {@code infeasible}, which no rebase resolves.
+     *
+     * @param trigger the pending trigger
+     * @return the offered actions
+     */
+    public static List<Action> offered(ReplanTrigger trigger) {
+        Objects.requireNonNull(trigger, "trigger");
+        var offered = new ArrayList<Action>();
+        for (var action : List.of(Action.REINTEGRATE_IN_PLAN, Action.SPLIT_CHANGE, Action.DEFER_TO_FOLLOW_UP_PLAN,
+                Action.WAIT_FOR_PREREQUISITE, Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK)) {
+            if (action != Action.REBASE_AND_REVERIFY_ONLY || trigger.kind() != Kind.INFEASIBLE) {
+                offered.add(action);
+            }
+        }
+        return List.copyOf(offered);
+    }
+
+    /**
+     * Leaves the unit before a re-planning was decided: the task stepped out at {@code replan.review} and no record
+     * was appended, so only the pending trigger is cleared. Its evidence stays unjudged, and the plan is handed back
+     * by the route of the exit {@code stepped_out}.
+     *
+     * @param scope       the plan's scope
+     * @param transaction the open transaction of the plan's scope
+     * @throws IllegalStateException if the scope has no status or no trigger is pending
+     */
+    public static void steppedOutUndecided(JournalScope scope, ScopeTransaction transaction) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transaction, "transaction");
+        new WorkflowStatusStore(scope).update(transaction, status -> {
+            if (status.pendingReplan().isEmpty()) {
+                throw new IllegalStateException("no re-planning trigger is pending");
+            }
+            return status.withReplanPending(null);
+        });
     }
 
     /**

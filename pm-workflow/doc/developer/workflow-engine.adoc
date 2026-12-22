@@ -846,6 +846,20 @@ plan counts as that plan; a prerequisite no running plan stands behind closes no
 in the list. `Cycle.detail()` names the plans in the order of their waits, from the submitting plan back to it
 (link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]).
 
+Before the cycle check, `ReplanApply.submit` refuses a prerequisite the server cannot observe
+(`invalid_link_args`, check `prerequisite_unobservable`) and writes nothing: a `plan:<plan_id>` that is no running plan
+of the list, a `pull_request:<number>` that is neither among the open pull requests the caller hands in
+(`SubmitInput.openPullRequests`) nor the recorded pull request of a running plan, and a `follow_up:<index>` of a plan
+that is no plan of an epic (`SubmitInput.epicPlan`), because only an epic starts a follow-up.
+
+A follow-up plan of a submit (`ReplanActions.FollowUpPlan`) takes the bounds of the follow-up record at its
+construction, a title of 1 to 200 and a scope of 1 to 2000 characters, so that no submit reaches the first write with
+a follow-up the record refuses. The declared footprint is re-derived from the deliverables that stay in the plan
+(`RevisionGuards.Passed.active`), not from the ones the revision or an earlier one moved out. A revision is applied
+once: `apply` for a record that already carries an outcome, an instance version or deliverables is a fault of the
+caller (`IllegalStateException`). A task that steps out of `replan.review` before a decision has no record to
+complete; `ReplanUnit.steppedOutUndecided` clears the pending trigger and leaves its evidence unjudged.
+
 [#_re_planning_submit_apply]
 === Submit, Apply and the End of a Wait
 
@@ -986,7 +1000,8 @@ wires them; the assembly `plan-marshall-mcp` does.
   set here) and the rendering of the re-plannings in a pull-request body.
 * The queue of a chat revision (`queued_revision`) and its task boundary; `ReplanApply.apply` is the function that
   boundary calls.
-* The list of the running plans with their waits that the cycle check is handed.
+* The list of the running plans with their waits that the cycle check is handed, the list of the open pull requests
+  and the fact that a plan is a plan of an epic, which the check of an observable prerequisite is handed.
 
 These are registered in link:../../../doc/plans/owed-outside.adoc[Owed outside this repository].
 

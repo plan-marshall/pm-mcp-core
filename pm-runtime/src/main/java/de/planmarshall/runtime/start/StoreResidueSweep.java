@@ -241,11 +241,20 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
             }
             return row;
         });
-        if (rows.isEmpty() && Files.notExists(workspace.resolve(DECISION_LOG), LinkOption.NOFOLLOW_LINKS)) {
-            // A workspace without a decision log names no snapshot: what a promoted or dropped entry left is judged.
+        if (rows.isEmpty() && holdsNoLine(workspace.resolve(DECISION_LOG))) {
+            // A workspace whose decision log is absent or holds no line (the sweep itself empties it once every row
+            // aged out) names no snapshot: what a promoted or dropped entry left is judged.
             return Optional.of(decisionSelection(workspace, List.of(), cutoff, skipped));
         }
         return rows.map(value -> decisionSelection(workspace, value, cutoff, skipped));
+    }
+
+    /** Whether the store is absent or holds no complete line; a store that cannot be read holds lines unknown. */
+    private static boolean holdsNoLine(Path file) {
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        return StoreSnapshot.read(file).content().map(content -> completeLines(content).isEmpty()).orElse(false);
     }
 
     private Optional<List<Row>> selectVerdictRows(JournalScope workspace, List<String> skipped) {

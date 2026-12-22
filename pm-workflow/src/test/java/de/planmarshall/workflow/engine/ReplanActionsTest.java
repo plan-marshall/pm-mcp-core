@@ -125,6 +125,29 @@ class ReplanActionsTest {
     }
 
     @Nested
+    @DisplayName("a follow-up plan")
+    class FollowUps {
+
+        @Test
+        @DisplayName("takes a title of 1 to 200 and a scope of 1 to 2000 characters, as the follow-up record does")
+        void bounds() {
+            var title = "t".repeat(200);
+            var scope = "s".repeat(2000);
+
+            assertAll(
+                    () -> assertEquals(title, new FollowUpPlan(title, scope).title(), "the longest values are taken"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new FollowUpPlan(title + "t", scope),
+                            "a longer title is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new FollowUpPlan(title, scope + "s"),
+                            "a longer scope is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new FollowUpPlan(" ", scope),
+                            "a blank title is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new FollowUpPlan(title, ""),
+                            "an empty scope is refused"));
+        }
+    }
+
+    @Nested
     @DisplayName("the judgment of an action")
     class Judgments {
 

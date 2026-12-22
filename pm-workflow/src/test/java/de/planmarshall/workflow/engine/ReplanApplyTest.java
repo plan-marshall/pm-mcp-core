@@ -55,6 +55,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -119,6 +120,8 @@ class ReplanApplyTest {
     private ReplanFixtures plan;
 
     private ReplanPorts ports;
+
+    private final Capture<OutlineRecord> footprintOutline = newCapture();
 
     private OutlineRecord outline;
 
@@ -199,7 +202,7 @@ class ReplanApplyTest {
 
     /** What every applied revision owes its ports besides the decision log and the gaps. */
     private Capture<AmendmentAppender.Draft> expectApplied(String replanId) {
-        expect(ports.declaredFootprint().rederive(anyObject(ScopeTransaction.class), anyObject()))
+        expect(ports.declaredFootprint().rederive(anyObject(ScopeTransaction.class), capture(footprintOutline)))
                 .andReturn(Optional.empty());
         expect(ports.instanceVersions().compose(anyObject(ScopeTransaction.class), eq(replanId))).andReturn(2);
         Capture<AmendmentAppender.Draft> draft = newCapture();
@@ -344,6 +347,23 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("the replan.review decision offers what the trigger offers: no rebase for infeasible")
+        void reviewOptionsFollowTheTrigger() {
+            plan.pending(Kind.INFEASIBLE);
+            var lines = expectDecisions();
+            expectGaps();
+            replay(mocks(ports));
+
+            submit(submitInput(new HandBack(judgment())).build(), ports);
+
+            var options = ((Decided) lines.getValue().getFirst()).options();
+            assertAll(
+                    () -> assertEquals(5, options.size(), "five actions are offered for infeasible"),
+                    () -> assertFalse(options.contains("rebase_and_reverify_only"),
+                            "a rebase is not among the options"));
+        }
+
+        @Test
         @DisplayName("a submit without a pending trigger is a fault of the caller")
         void needsPendingTrigger() {
             var transaction = plan.open(AT);
@@ -364,8 +384,8 @@ class ReplanApplyTest {
         private Accepted waiting() {
             plan.pending(Kind.MERGE_CONFLICT);
             return assertInstanceOf(Accepted.class,
-                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of())).build(),
-                            ReplanFixtures.nicePorts()),
+                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of()))
+                            .openPullRequests(Set.of(pullRequest)).build(), ReplanFixtures.nicePorts()),
                     "the wait is accepted");
         }
 
@@ -378,8 +398,8 @@ class ReplanApplyTest {
             replay(mocks(ports));
 
             var accepted = assertInstanceOf(Accepted.class,
-                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of())).build(),
-                            ports),
+                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of()))
+                            .openPullRequests(Set.of(pullRequest)).build(), ports),
                     "the wait is accepted");
 
             var prerequisite = plan.status().replan("RP-1").orElseThrow().prerequisite();
@@ -404,7 +424,8 @@ class ReplanApplyTest {
                     new FollowUpPlan("The second prerequisite", "What this plan waits for")));
 
             var accepted = assertInstanceOf(Accepted.class,
-                    submit(submitInput(wait).build(), ReplanFixtures.nicePorts()), "the wait is accepted");
+                    submit(submitInput(wait).epicPlan(true).build(), ReplanFixtures.nicePorts()),
+                    "the wait is accepted");
 
             var followUps = plan.status().followUps();
             assertAll(
@@ -423,6 +444,31 @@ class ReplanApplyTest {
                             accepted.replan().prerequisite().kind(), "the plan waits for a follow-up"),
                     () -> assertEquals("FU-2", accepted.replan().prerequisite().ref(),
                             "the wait names the follow-up it waits for"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "plan:plan-unknown", "pull_request:4711", "follow_up:1" })
+        @DisplayName("a prerequisite the server cannot observe is refused: no running plan, no open pull request, "
+                + "a follow-up of a plan without an epic")
+        void unobservablePrerequisiteRefused(String prerequisite) {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+            var followUps = List.of(new FollowUpPlan(Generators.letterStrings(5, 30).next(),
+                    Generators.letterStrings(5, 60).next()));
+
+            var refused = assertInstanceOf(Refused.class,
+                    submit(submitInput(new Wait(judgment(), prerequisite, followUps)).build(), ports),
+                    "the unobservable wait is refused");
+
+            assertAll(
+                    () -> assertEquals(RevisionGuards.INVALID_LINK_ARGS, refused.code(),
+                            "the refusal is invalid_link_args"),
+                    () -> assertEquals("prerequisite_unobservable", refused.check(),
+                            "the refusal names the check"),
+                    () -> assertTrue(refused.detail().contains(prerequisite), "the refusal names the prerequisite"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record and no wait is written"),
+                    () -> assertTrue(plan.status().followUps().isEmpty(), "no follow-up is recorded"));
+            verify(mocks(ports));
         }
 
         @Test
@@ -453,6 +499,7 @@ class ReplanApplyTest {
         void longerCyclesRejected() {
             plan.pending(Kind.MERGE_CONFLICT);
             replay(mocks(ports));
+            // The plan ids are the fixture's; the detail asserted below is built from them.
             var running = List.of(new RunningPlan("plan-second", pullRequest, List.of("plan:plan-third")),
                     new RunningPlan("plan-third", null, List.of("plan:" + PLAN)));
 
@@ -620,6 +667,23 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("a revision is applied once: a second apply of the same record is a fault of the caller")
+        void appliedOnce() {
+            var submit = amendWithTask();
+            var replan = submitted(submit);
+            expectApplied(replan.replanId());
+            replay(mocks(ports));
+            apply(applyInput(submit, replan.replanId()).build());
+            var transaction = plan.open(AT);
+            var scope = plan.scope();
+            var again = applyInput(submit, replan.replanId()).build();
+
+            assertThrows(IllegalStateException.class, () -> ReplanApply.apply(scope, transaction, again, ports),
+                    "an applied revision takes no second apply");
+            assertEquals(4, plan.storedTasks().size(), "the new task is stored once");
+        }
+
+        @Test
         @DisplayName("is atomic: nothing is on disk and no report is written before the commit")
         void atomic() {
             var submit = amendWithTask();
@@ -687,6 +751,9 @@ class ReplanApplyTest {
                             "it names the moved deliverable"),
                     () -> assertEquals(List.of("FU-1"), revised.replan().followUpIds(),
                             "the record names the follow-up"),
+                    () -> assertEquals(List.of(1, 2), footprintOutline.getValue().deliverables().stream()
+                            .map(OutlineRecord.Deliverable::number).toList(),
+                            "the footprint is derived from the deliverables that stay"),
                     () -> assertEquals(1, gaps.getValues().size(), "one gap per moved deliverable"),
                     () -> assertEquals("deliverable_removed", gaps.getValue().cause(),
                             "the gap's cause is deliverable_removed"),

@@ -105,6 +105,9 @@ public class ReplanApply {
     /** The check a revision fails when the intent record refuses its revised intent. */
     public static final String REVISED_INTENT_REFUSED = "revised_intent_refused";
 
+    /** The check a wait fails when the server cannot observe its prerequisite. */
+    public static final String PREREQUISITE_UNOBSERVABLE = "prerequisite_unobservable";
+
     /** The decision point of a wait for a prerequisite. */
     public static final String PREREQUISITE_POINT = "replan.prerequisite";
 
@@ -127,6 +130,8 @@ public class ReplanApply {
      * @param submit        the action
      * @param knownDecisions the decision ids of the plan's decision log
      * @param runningPlans  the running plans of the project with their waits
+     * @param openPullRequests the open pull requests of the repository, by number; {@code null} counts as none
+     * @param epicPlan      whether the plan is a plan of an epic, which starts a follow-up the plan waits for
      * @param declarations  the declarations of the bound unit
      * @param committedWork whether Phase 5 committed work beyond the base
      * @param at            the instant of the transaction
@@ -134,7 +139,7 @@ public class ReplanApply {
     @Builder
     public record SubmitInput(String planId, String phase, String queueTaskId, RevisionGuards.@Nullable Input guards,
     Submit submit, Set<String> knownDecisions, List<RunningPlan> runningPlans,
-    ReplanDeclarations declarations, boolean committedWork, Instant at) {
+    @Nullable Set<Integer> openPullRequests, boolean epicPlan, ReplanDeclarations declarations, boolean committedWork, Instant at) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -146,6 +151,7 @@ public class ReplanApply {
             Objects.requireNonNull(submit, "submit");
             knownDecisions = Set.copyOf(knownDecisions);
             runningPlans = List.copyOf(runningPlans);
+            openPullRequests = openPullRequests == null ? Set.of() : Set.copyOf(openPullRequests);
             Objects.requireNonNull(declarations, "declarations");
             Objects.requireNonNull(at, "at");
         }
@@ -211,9 +217,7 @@ public class ReplanApply {
         lines.add(Decided.builder().decisionPoint(ReplanUnit.REVIEW_POINT).stateId(ReplanUnit.REVIEW)
                 .subject(ReplanTriggers.subject(trigger.kind(), trigger.evidenceKey()))
                 .decisionKind(DecisionKind.SCOPE).decider(decider).measurements(List.of())
-                .options(List.of(Action.REINTEGRATE_IN_PLAN.wireName(), Action.SPLIT_CHANGE.wireName(),
-                        Action.DEFER_TO_FOLLOW_UP_PLAN.wireName(), Action.WAIT_FOR_PREREQUISITE.wireName(),
-                        Action.REBASE_AND_REVERIFY_ONLY.wireName(), Action.HAND_BACK.wireName()))
+                .options(ReplanUnit.offered(trigger).stream().map(Action::wireName).toList())
                 .confidence(submit.judgment().confidence()).choice(submit.action().wireName())
                 .rationale(submit.judgment().rationale()).at(input.at()).build());
         String next;
@@ -267,6 +271,10 @@ public class ReplanApply {
             return unknown.map(Refused::of);
         }
         if (submit instanceof ReplanActions.Wait wait) {
+            if (!observable(input, wait)) {
+                return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, PREREQUISITE_UNOBSERVABLE,
+                        "the server cannot observe the prerequisite '%s'".formatted(wait.prerequisite())));
+            }
             return PrerequisiteCycle.find(input.planId(), wait.prerequisite(), input.runningPlans())
                     .map(cycle -> new Refused("rejected", PrerequisiteCycle.PREREQUISITE_CYCLE, cycle.detail()));
         }
@@ -295,6 +303,23 @@ public class ReplanApply {
             });
         }
         return recorded.stream().map(FollowUpRecord::followUpId).toList();
+    }
+
+    /**
+     * Whether the server can observe the prerequisite: a running plan of the project, an open pull request of the
+     * repository or the recorded pull request of a running plan, or a follow-up of the submit for a plan of an epic,
+     * which the epic starts.
+     */
+    private static boolean observable(SubmitInput input, ReplanActions.Wait wait) {
+        return switch (wait.kind()) {
+            case "plan" -> input.runningPlans().stream().anyMatch(plan -> plan.planId().equals(wait.reference()));
+            case "pull_request" -> {
+                var number = Integer.valueOf(wait.reference());
+                yield input.openPullRequests().contains(number)
+                        || input.runningPlans().stream().anyMatch(plan -> number.equals(plan.pullRequest()));
+            }
+            default -> input.epicPlan();
+        };
     }
 
     private static Prerequisite.Kind prerequisiteKind(ReplanActions.Wait wait) {
@@ -378,6 +403,14 @@ public class ReplanApply {
             return Refused.of((Rejected) checked);
         }
         var status = ReplanUnit.status(scope, transaction);
+        if (input.replanId() != null) {
+            var open = status.replan(input.replanId()).orElseThrow(() -> new IllegalStateException(
+                    "the plan holds no re-planning record " + input.replanId()));
+            if (open.exit().isPresent() || open.instanceVersion() != null || !open.deliverables().isEmpty()) {
+                throw new IllegalStateException(
+                        "the revision of the re-planning %s is applied already".formatted(input.replanId()));
+            }
+        }
         if (submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE) {
             if (!(LoopBackBudget.outlineLoopBack(status) instanceof LoopBackBudget.Charge.Granted granted)) {
                 return new Refused(RevisionGuards.INVALID_LINK_ARGS, OUTLINE_LOOP_BACK_SPENT,
@@ -397,7 +430,7 @@ public class ReplanApply {
                 instanceof IntentAcceptance.Refused(var detail)) {
             return new Refused(RevisionGuards.INVALID_LINK_ARGS, REVISED_INTENT_REFUSED, detail);
         }
-        var footprint = ports.declaredFootprint().rederive(transaction, passed.outline());
+        var footprint = ports.declaredFootprint().rederive(transaction, passed.active());
         if (footprint.isPresent()) {
             return new Refused(RevisionGuards.INVALID_LINK_ARGS, footprint.get().code(), footprint.get().detail());
         }

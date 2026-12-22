@@ -25,8 +25,8 @@ pass that kept it.
 * A facts snapshot of the workspace that no line of the workspace decision log and no line of a live pending entry's
   decision log references is residue of the step `WORKSPACE_ROWS`. It is removed in the step's transaction with its own
   `technical_residue_removed` record (kind `workspace_rows.unreferenced_facts`, the digest as identifier) and listed by
-  the same selection. A workspace without a decision log is judged too, because that is the state a promoted entry
-  leaves.
+  the same selection. A workspace without a decision log, or with one that holds no line (the pass itself
+  empties the log once every row aged out), is judged too, because that is the state a promoted entry leaves.
 * The snapshot is removed only when its file was last written before the window `retention.workspace_rows_days`. The
   snapshot is written when the facts are composed, which may be before its decision is appended, and the store records
   no instant for a snapshot; the file's last write is the only instant there is. A snapshot whose instant cannot be

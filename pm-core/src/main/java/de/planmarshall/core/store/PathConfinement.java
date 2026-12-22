@@ -278,17 +278,13 @@ public final class PathConfinement {
     }
 
     /**
-     * Classifies an I/O failure best effort: a refused path with a name or a length beyond what a file system takes is
-     * a name too long whatever the language of the operating system's message, and the rest is read from the JDK or
-     * operating-system message; unknown falls to OTHER.
+     * Classifies an I/O failure best effort from its JDK or operating-system message. A message that names no known
+     * reason, as a translated one of a host with another language does, is a name too long when the refused path
+     * holds a name or a length beyond what a file system takes; anything else falls to OTHER.
      */
     private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
         if (exception instanceof FileSystemLoopException) {
             return CanonicalizationFailure.SYMLINK_LOOP;
-        }
-        if (exception instanceof FileSystemException fileException && fileException.getFile() != null
-                && overLong(fileException.getFile())) {
-            return CanonicalizationFailure.NAME_TOO_LONG;
         }
         var text = exception instanceof FileSystemException fileException && fileException.getReason() != null
                 ? fileException.getReason() : exception.getClass().getSimpleName();
@@ -297,6 +293,10 @@ public final class PathConfinement {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
         if (lower.contains("too long") || lower.contains("name too long")) {
+            return CanonicalizationFailure.NAME_TOO_LONG;
+        }
+        if (exception instanceof FileSystemException fileException && fileException.getFile() != null
+                && overLong(fileException.getFile())) {
             return CanonicalizationFailure.NAME_TOO_LONG;
         }
         return CanonicalizationFailure.OTHER;

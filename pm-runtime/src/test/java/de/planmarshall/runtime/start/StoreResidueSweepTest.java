@@ -512,6 +512,21 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("removes an old unreferenced facts snapshot of a workspace whose decision log holds no line")
+        void orphanFactsSnapshotRemovedWithEmptyDecisionLog() throws Exception {
+            var orphan = snapshot(digest(), Instant.parse(old()));
+            var log = store("decision-log.jsonl");
+            Files.createDirectories(log.getParent());
+            Files.write(log, new byte[0]);
+
+            var outcome = runWorkspace();
+
+            assertAll("the snapshot left beside an emptied decision log",
+                    () -> assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done"),
+                    () -> assertFalse(Files.exists(orphan), "the old unreferenced snapshot should be gone"));
+        }
+
+        @Test
         @DisplayName("keeps an old facts snapshot that only a pending entry's live decision log references")
         void entryReferencedFactsSnapshotKept() throws Exception {
             var referencedDigest = digest();

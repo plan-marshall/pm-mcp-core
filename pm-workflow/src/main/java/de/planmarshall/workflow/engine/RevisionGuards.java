@@ -154,6 +154,7 @@ public class RevisionGuards {
      * The revision passed; the values are what the apply writes.
      *
      * @param outline   the revised outline record, every deliverable of the plan and every new one
+     * @param active    the deliverables that stay in the plan, which the declared footprint is derived from
      * @param moved     the state of every deliverable the revision deferred or removed
      * @param changes   the change of every deliverable, in the order of the revised outline
      * @param removed   the plan tasks the revision sets {@code removed}, already in that status
@@ -161,7 +162,7 @@ public class RevisionGuards {
      * @param intent    the intent record the revision carries; {@code null} when it keeps the plan's
      */
     @Builder
-    public record Passed(OutlineRecord outline, Map<Integer, DeliveryStatus> moved, Map<Integer, Change> changes,
+    public record Passed(OutlineRecord outline, OutlineRecord active, Map<Integer, DeliveryStatus> moved, Map<Integer, Change> changes,
     List<PlanTaskRecord> removed, List<PlanTaskRecord> created, @Nullable IntentRecord intent) implements Checked {
 
         /**
@@ -171,6 +172,7 @@ public class RevisionGuards {
          */
         public Passed {
             Objects.requireNonNull(outline, "outline");
+            Objects.requireNonNull(active, "active");
             moved = Map.copyOf(moved);
             changes = Collections.unmodifiableMap(new LinkedHashMap<>(changes));
             removed = List.copyOf(removed);
@@ -249,7 +251,7 @@ public class RevisionGuards {
         if (!violations.isEmpty()) {
             return Rejected.of(violations.getFirst().ruleKey(), violations.getFirst().message());
         }
-        return tasks(input, revision, changes, stored, revision.revisedIntent());
+        return tasks(input, revision, changes, stored, active, revision.revisedIntent());
     }
 
     private static boolean stays(OutlineStore outline, Map<Integer, Change> changes, int number) {
@@ -349,6 +351,7 @@ public class RevisionGuards {
     }
 
     private static Checked tasks(Input input, Revision revision, Map<Integer, Change> changes, OutlineRecord stored,
+            OutlineRecord active,
             @Nullable IntentRecord intent) {
         var moved = new HashMap<Integer, DeliveryStatus>();
         changes.forEach((number, change) -> {
@@ -397,7 +400,7 @@ public class RevisionGuards {
             return Rejected.of(blocking.get().ruleId(), "%s: %s".formatted(blocking.get().taskId(),
                     blocking.get().detail()));
         }
-        return new Passed(stored, moved, changes, removed, created, intent);
+        return new Passed(stored, active, moved, changes, removed, created, intent);
     }
 
     private static PlanTaskRecord created(NewTask task, Map<String, String> keys) {

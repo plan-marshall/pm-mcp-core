@@ -30,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.IntentRecord;
@@ -454,6 +456,31 @@ class RevisionGuardsTest {
             assertEquals(RevisionGuards.REVIEWED_CRITERION_CHANGED, assertInstanceOf(Rejected.class,
                             RevisionGuards.check(reviewed(submit).build()), "the revision is rejected").check(),
                     "a reworded criterion is a changed one");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "kind", "verification method" })
+        @DisplayName("a task's revision that changes a reviewed criterion's kind or verification method is refused")
+        void taskCannotChangeKindOrMethod(String member) {
+            var changed = ReplanFixtures.intent(plan.intentStore().current().intentRecord().criteria().stream()
+                    .map(criterion -> !criterion.id().equals("AC-2") ? criterion
+                            : "kind".equals(member)
+                                    ? new IntentRecord.Criterion("AC-2",
+                                            "WHEN a plan is revised THE system SHALL CONTINUE TO keep the criterion",
+                                            IntentRecord.CriterionKind.UNCHANGED, criterion.verifiedBy())
+                                    : new IntentRecord.Criterion("AC-2", criterion.text(), criterion.kind(),
+                                            IntentRecord.VerifiedBy.INSPECTION))
+                    .toList());
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(amended(3)), List.of(), changed),
+                    Reentry.EXECUTE);
+
+            var rejected = assertInstanceOf(Rejected.class, RevisionGuards.check(reviewed(submit).build()),
+                    "the revision is rejected");
+
+            assertAll(
+                    () -> assertEquals(RevisionGuards.REVIEWED_CRITERION_CHANGED, rejected.check(),
+                            "the refusal names the reviewed criteria"),
+                    () -> assertTrue(rejected.detail().contains("AC-2"), "the refusal names the criterion"));
         }
 
         @Test

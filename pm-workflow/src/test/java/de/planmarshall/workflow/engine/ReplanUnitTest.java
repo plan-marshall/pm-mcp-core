@@ -169,6 +169,33 @@ class ReplanUnitTest {
         }
 
         @Test
+        @DisplayName("a task that stepped out before a decision clears the pending trigger and judges nothing")
+        void steppedOutBeforeADecision() {
+            var trigger = plan.pending(Kind.INFEASIBLE);
+
+            plan.committed(transaction -> {
+                ReplanUnit.steppedOutUndecided(plan.scope(), transaction);
+                return null;
+            });
+
+            assertAll(
+                    () -> assertTrue(plan.status().pendingReplan().isEmpty(), "the pending trigger is cleared"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is appended for it"),
+                    () -> assertFalse(plan.status().replanJudged(trigger.kind(), trigger.evidenceKey()),
+                            "the evidence stays unjudged"));
+        }
+
+        @Test
+        @DisplayName("stepping out without a pending trigger is a fault of the caller")
+        void steppedOutNeedsPendingTrigger() {
+            var transaction = plan.open(AT);
+            var scope = plan.scope();
+
+            assertThrows(IllegalStateException.class, () -> ReplanUnit.steppedOutUndecided(scope, transaction),
+                    "no trigger is pending to step out of");
+        }
+
+        @Test
         @DisplayName("a record is completed once: a second terminal for it is refused")
         void completedOnce() {
             plan.pending(Kind.CEILING);

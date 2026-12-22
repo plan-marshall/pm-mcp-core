@@ -21,6 +21,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.FollowUpRecord;
 import de.planmarshall.core.store.OutlineRecord.Deliverable;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
@@ -171,11 +172,22 @@ public class ReplanActions {
     public record FollowUpPlan(String title, String scope) {
 
         /**
-         * @throws NullPointerException if a component is {@code null}
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the title or the scope is blank or longer than the follow-up record
+         *                                  takes
          */
         public FollowUpPlan {
-            Objects.requireNonNull(title, "title");
-            Objects.requireNonNull(scope, "scope");
+            requireText(title, "title", FollowUpRecord.MAX_TITLE);
+            requireText(scope, "scope", FollowUpRecord.MAX_SCOPE);
+        }
+
+        private static void requireText(String value, String name, int max) {
+            Objects.requireNonNull(value, name);
+            var length = value.codePointCount(0, value.length());
+            if (value.isBlank() || length > max) {
+                throw new IllegalArgumentException("'follow_up_plans[].%s' is 1 to %d characters: %d".formatted(name,
+                        max, length));
+            }
         }
     }
 
