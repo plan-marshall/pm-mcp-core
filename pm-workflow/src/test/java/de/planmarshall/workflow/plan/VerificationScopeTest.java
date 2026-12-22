@@ -146,6 +146,22 @@ class VerificationScopeTest {
     }
 
     @Test
+    @DisplayName("widens nothing for a path the outline declared as delete and the change only modified")
+    void declaredDeleteWidensNothing() {
+        // the scope takes the realized change alone: a declared intent of delete is no input of the function
+        var declaredDelete = "pm-core/src/main/java/" + name() + ".java";
+        var footprint = resolved(new DiffEntry('M', declaredDelete, null));
+
+        var decision = VerificationScope.ofRealized(footprint, List.of(),
+                routing(Map.of(declaredDelete, new BuildMapRouting.Module("pm-core"))));
+
+        assertAll("The declared delete",
+                () -> assertEquals(VerificationScope.Kind.MODULES, decision.kind(),
+                        "A declared delete widens nothing"),
+                () -> assertTrue(decision.widenedBy().isEmpty(), "No path is named as widening"));
+    }
+
+    @Test
     @DisplayName("lists a path no route claims and drops none")
     void listsUnclaimedPaths() {
         var unclaimed = name() + "/" + name() + ".txt";

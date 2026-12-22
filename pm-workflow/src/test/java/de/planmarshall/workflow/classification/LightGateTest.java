@@ -155,6 +155,24 @@ class LightGateTest {
     }
 
     @Test
+    @DisplayName("counts the neighbours of a file of any language: the paths are fixture paths of a Python module")
+    void countsLanguageNeutralNeighbours() {
+        var script = "tools/" + Generators.letterStrings(3, 8).next() + ".py";
+        FileNeighbourSource source = createMock(FileNeighbourSource.class);
+        expect(source.neighbours(script)).andReturn(new FileNeighbourSource.Resolved(
+                Set.of("tools/test_tool.py", "tools/pyproject.toml", "pyproject.toml")));
+        replay(source);
+
+        var result = LightGate.check(List.of(script), source);
+
+        assertAll("The language-neutral neighbours",
+                () -> assertEquals(List.of("pyproject.toml", "tools/pyproject.toml", "tools/test_tool.py"),
+                        result.neighbours(), "The paired test and the descriptors are counted"),
+                () -> assertEquals(3, result.neighbourCount(), "Three neighbours are counted"),
+                () -> assertTrue(result.passed(), "Four files stay in the light lane"));
+    }
+
+    @Test
     @DisplayName("offers the lane_budget audit record and the lane.budget decision (the names are the contract)")
     void offersBothRecords() {
         var affected = files("src", 9);
