@@ -1050,7 +1050,7 @@ link:../pm-core/doc/developer/core-store.adoc#_an_epics_sources_in_its_ledger[Sc
 Sources in Its Ledger], link:../pm-workflow/doc/developer/workflow-start.adoc[Start Package Developer Guide],
 link:../pm-runtime/doc/adr/runtime-entry/002-documents-are-checked-by-their-real-path-and-a-move-deletes-after-the-commit.adoc[ADR runtime-entry/002],
 link:../pm-runtime/doc/adr/runtime-entry/004-an-entry-id-two-projects-hold-is-ambiguous-at-the-top-level.adoc[ADR runtime-entry/004],
-link:../pm-core/doc/adr/core-store/150-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR core-store/150],
+link:../pm-core/doc/adr/core-store/152-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR core-store/152],
 link:../pm-workflow/doc/adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]
 
 Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the

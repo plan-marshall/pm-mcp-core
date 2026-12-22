@@ -1,4 +1,4 @@
-= ADR 150: An Epic's Sources Are Copied into Its Ledger by the Creation
+= ADR 152: An Epic's Sources Are Copied into Its Ledger by the Creation
 :nofooter:
 
 == Status

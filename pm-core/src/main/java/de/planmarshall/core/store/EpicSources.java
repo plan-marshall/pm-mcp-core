@@ -111,7 +111,7 @@ public final class EpicSources {
      * its id, its kind, its reference and one digest. The reference is {@code null} for a description and the local
      * changes, as the header's schema says. The digest of a source is the SHA-256 over one line per file,
      * {@code <sha256>  <path>} ended by a line feed, in the order of the paths: one rule for a source of one file and
-     * of many, so the header's digest changes with any file's content, name or presence (ADR core-store/150).
+     * of many, so the header's digest changes with any file's content, name or presence (ADR core-store/152).
      *
      * @param manifest a source manifest
      * @return the header's sources, in the order of the manifest
