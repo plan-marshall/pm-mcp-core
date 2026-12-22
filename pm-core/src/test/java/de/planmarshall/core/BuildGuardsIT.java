@@ -18,9 +18,9 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,10 +99,10 @@ class BuildGuardsIT {
                 .redirectOutput(log.toFile());
 
         var process = builder.start();
-        if (!process.waitFor(5, TimeUnit.MINUTES)) {
+        if (!process.waitFor(Duration.ofMinutes(5))) {
             // mvnw is a script and Maven its child: both are ended, and the log is read when they are gone
             process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly().waitFor(30, TimeUnit.SECONDS);
+            process.destroyForcibly().waitFor(Duration.ofSeconds(30));
             fail("the build of the fixture did not end:\n" + Files.readString(log));
         }
         var output = Files.readString(log);
@@ -139,9 +139,9 @@ class BuildGuardsIT {
                 .redirectOutput(log.toFile());
 
         var process = builder.start();
-        if (!process.waitFor(5, TimeUnit.MINUTES)) {
+        if (!process.waitFor(Duration.ofMinutes(5))) {
             process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly().waitFor(30, TimeUnit.SECONDS);
+            process.destroyForcibly().waitFor(Duration.ofSeconds(30));
             fail("the build of the fixture did not end:\n" + Files.readString(log));
         }
         var output = Files.readString(log);

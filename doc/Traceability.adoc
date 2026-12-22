@@ -1482,13 +1482,13 @@ with `missing_head_at_completion`, the typed step records and firings over the e
 rules and the one shared Phase-Exit Completeness evaluator with the waived position and barrier distinction):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CurrencyVerdict.java[CurrencyVerdict],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/VerdictCurrencyEvaluator.java[VerdictCurrencyEvaluator],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/StepCompletion.java[StepCompletion],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PhaseExitCompleteness.java[PhaseExitCompleteness],
 link:../pm-core/src/main/java/de/planmarshall/core/store/StepRecord.java[StepRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/Firing.java[Firing],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec]
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/VerdictCurrencyEvaluatorTest.java[VerdictCurrencyEvaluatorTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/StepCompletionTest.java[StepCompletionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/PhaseExitCompletenessTest.java[PhaseExitCompletenessTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/StepRecordTest.java[StepRecordTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_verdict_currency_and_the_anchor_obligation[Finalize Pipeline Developer Guide § Verdict Currency and the Anchor Obligation],
@@ -1523,6 +1523,45 @@ link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_adr_number_at_land
 link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Guide],
 link:../pm-workflow/doc/adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR workflow-finalize/015],
 link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[ADR core-findings/011]
+
+Implementation (PLAN-CL-55's share of PM-WF-13 and PM-WF-15: the cross-plan merge mutex and its FIFO admission queue
+over the machine store `state/merge-queue.json`; the `git.branch-sync-state` probe and the `merge.sync-base`
+decision with the explicit push lease; the refusal routing, the dispatch choice and the server-rule retry budgets;
+the gate entry, the adoption of a pull request and the merged case of `finalize.open-pr`; the `CiWaitObservation`
+writer and the wait slices `ci`, `merge_queue`, `provider_rate_limit` and `merge_mutex`; the merge-queue landing
+wait's stall deadline; the shared commit-id pattern, the persisted skip basis from a decision, the public
+completion entry and the remediation round of `PhaseExitCompleteness`; and the operator-path directory rule with
+its matched pair; the adapters and the daemon wiring stay owed to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/MergeMutex.java[MergeMutex],
+link:../pm-core/src/main/java/de/planmarshall/core/store/MergeQueueCodec.java[MergeQueueCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/CommitIdFormat.java[CommitIdFormat],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WaitSlicePort.java[WaitSlicePort],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/GitBranchSyncStatePrimitive.java[GitBranchSyncStatePrimitive],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeSync.java[MergeSync],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeRefusalClass.java[MergeRefusalClass],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PullRequestObservation.java[PullRequestObservation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeRefusalRouting.java[MergeRefusalRouting],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeGateEntry.java[MergeGateEntry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CiWaitObservation.java[CiWaitObservation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FindingsWritePort.java[FindingsWritePort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/TransmissionRetryPort.java[TransmissionRetryPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/DecisionLogPort.java[DecisionLogPort]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/MergeMutexTest.java[MergeMutexTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/StepRecordSchemaParityTest.java[StepRecordSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/GitBranchSyncStatePrimitiveTest.java[GitBranchSyncStatePrimitiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeSyncTest.java[MergeSyncTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeRefusalRoutingTest.java[MergeRefusalRoutingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeGateEntryTest.java[MergeGateEntryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CiWaitObservationTest.java[CiWaitObservationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path],
+link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
+link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc[Primitive Developer Guide],
+link:../pm-core/doc/adr/core-store/144-the-merge-mutex-is-a-machine-store.adoc[ADR core-store/144],
+link:../pm-workflow/doc/adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR workflow-finalize/018],
+link:../pm-workflow/doc/adr/workflow-finalize/019-an-operator-path-names-a-directory-as-git-does.adoc[ADR workflow-finalize/019],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-branch-sync-state-probe-reads-the-git-contract.adoc[ADR provider-git-primitive/016]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task

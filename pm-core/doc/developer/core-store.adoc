@@ -222,7 +222,8 @@ writes a non-empty `ci_waits` in schema order and omits the empty map, so a scop
 before and an older codec still reads its status. The constructor also refuses an `observed_at` near `Instant.MAX`
 whose `observed_at + 3600 s` cap would overflow, as an `IllegalArgumentException` the codec reads as a `StoreRefusal`;
 `observe` refuses the same overflow rather than leaking a `DateTimeException`. This package stores and reads the record
-and builds no writer; the writer that opens and observes it is `PLAN-CL-55` deliverable 5.
+and builds no writer; the writer that opens and observes it is `CiWaitObservation` in `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path]).
 
 === Typed Step Records
 
@@ -239,9 +240,26 @@ commit-id form, shared by `head_at_completion`, `h_rec` and `h_cur`).
 
 `WorkflowStatus` holds `steps` as an ordered map (empty when absent) and `watchRestarts` as a non-negative count (0 when
 absent); the codec reads both strictly, writes a non-empty map and a non-zero count in schema order, and omits an empty
-map and a zero count, so a document written before the members still round-trips byte for byte. Format version 1 is
-replaced in place (R13). `StepRecordTest` covers the generated round trip through the codec, the canonical write and the
-schema rule refusals; `StepRecordGenerator` and `CoreGenerators.stepRecords()` provide the test data.
+map and a zero count, so a document written before the members still round-trips byte for byte. `watch_restarts` is a
+plan-scope member only: the codec refuses it on read and write outside a plan scope. Format version 1 is replaced in
+place (R13). `StepRecordTest` covers the generated round trip through the codec, the canonical write and the schema
+rule refusals; `StepRecordSchemaParityTest` holds the closed sets, enums and patterns of `StepRecord` and `Firing` to
+`status.schema.json` `steps.*` in both directions, with `CommitIdFormat` as the one head pattern; `StepRecordGenerator`
+and `CoreGenerators.stepRecords()` provide the test data.
+
+=== The Cross-Plan Merge Mutex
+
+`MergeMutex` is the machine-store lease store `state/merge-queue.json` under `LockKey.mergeQueue`
+(`locks/merge.lock`), read and written by the strict `MergeQueueCodec` beside its schema `merge-queue.schema.json`
+(link:../adr/core-store/144-the-merge-mutex-is-a-machine-store.adoc[ADR core-store 144]). Every update is one short
+transaction: enqueue in FIFO order (idempotent per owning scope), the holder slot for the plan at the head of the
+queue when no holder is active, a reentrant grant for the current holder, position-keeping release for an
+asynchronous wait, release-and-pop at the end, reclamation of a dead or expired holder inside the admission
+transaction, and interruption recording the closed fate (`timed_out` as `no_verdict`) and the FIFO position. The wait
+slice `merge_mutex` is opened on the FIFO entry and closed on the holder slot through `WaitSlicePort`. `MergeMutexTest`
+covers the FIFO order, the waiter, the dead and expired holder, the slice pair and the codec; the wiring of the file
+and of the plan-liveness read is owed to `plan-marshall-mcp`. `CommitIdFormat` holds the one full commit-id pattern of
+the status schema (40 or 64 lowercase hex digits).
 
 === The Scope's Title, Its Instants and the Epic's Terminal Reason
 

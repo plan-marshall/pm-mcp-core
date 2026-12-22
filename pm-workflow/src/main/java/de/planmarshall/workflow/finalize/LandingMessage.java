@@ -10,7 +10,6 @@
 package de.planmarshall.workflow.finalize;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 
@@ -139,11 +138,6 @@ public final class LandingMessage {
         public Refused {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(detail, "detail");
-        }
-
-        /** @return the filled slot, always empty for a refusal */
-        public Optional<String> slotValue() {
-            return Optional.empty();
         }
     }
 

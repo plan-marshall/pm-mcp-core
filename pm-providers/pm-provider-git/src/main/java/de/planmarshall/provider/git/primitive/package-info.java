@@ -12,8 +12,9 @@
  * {@link de.planmarshall.provider.git.primitive.CommitSite}, which the assembly implements per scope:
  * {@link de.planmarshall.provider.git.primitive.GitResolveMessagePrimitive},
  * {@link de.planmarshall.provider.git.primitive.GitTemplateMessagePrimitive},
- * {@link de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive} and the return evaluation of the entity
- * kind {@code commit-message}, {@link de.planmarshall.provider.git.primitive.CommitMessageEvaluatePrimitive}.
+ * {@link de.planmarshall.provider.git.primitive.GitStageAndCommitPrimitive}, the return evaluation of the entity
+ * kind {@code commit-message}, {@link de.planmarshall.provider.git.primitive.CommitMessageEvaluatePrimitive}, and the
+ * branch-parity probe {@link de.planmarshall.provider.git.primitive.GitBranchSyncStatePrimitive}.
  * <p>
  * The package holds the rules the primitives apply, each a pure function whose refusals are returned values:
  * {@link de.planmarshall.provider.git.primitive.CommitTrailer} resolves the trailer of a server commit from the

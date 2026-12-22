@@ -180,7 +180,7 @@ class ProvidesCheckTest {
         assertAll("the sorted conflict pairs",
                 () -> assertEquals(4, conflicts.size(), "Two provides groups produce four pairs"),
                 () -> assertEquals(List.of("alpha-holder/charlie-holder", "alpha-holder/delta-holder",
-                        "bravo-holder/echo-holder", "charlie-holder/delta-holder"), pairs,
+                                "bravo-holder/echo-holder", "charlie-holder/delta-holder"), pairs,
                         "The pairs sort by holder and other item id"));
     }
 

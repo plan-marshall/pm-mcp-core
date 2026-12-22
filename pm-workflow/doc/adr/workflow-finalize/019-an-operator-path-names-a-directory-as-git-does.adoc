@@ -1,0 +1,50 @@
+= ADR workflow-finalize 019: An Operator Path Without a Glob Character Names a Directory as Git Pathspec Does
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-21.
+
+== Context
+
+The Pre-Merge Review Barrier matches the realized footprint against the operator paths with git pathspec glob
+semantics (Phase Workflows § Operator Paths). A literal operator path `pm-core/secret` or `pm-core/secret/` named a
+directory in the team's intent, yet the whole-path regex matched none of its children, so the barrier passed instead
+of handing back with gap cause `operator_path`. The `globs` translator's forms beyond `**` were exercised only
+indirectly.
+
+== Decision
+
+`BarrierEvaluator.matchesGitPathspecGlob` treats a path without a glob character (`*`, `?`, `[`, `\`) as a git pathspec
+file or directory name: a realized path equal to it or below it matches, with or without a trailing slash; a slash-less
+literal matches at any depth by segment; a shared string prefix that is no directory boundary
+(`pm-core/secretary/X.java` against `pm-core/secret`) does not match. A pattern carrying a glob character keeps the
+existing translation, and a slash-less glob still matches the basename. `BarrierOutcome.operatorPathsMatched` carries
+each matched path with the operator path that matched it as `OperatorPathMatch`, as the pull-request body's
+`## Operator Paths` section lists both (Phase Workflows § Operator Paths item 3).
+
+== Alternatives Considered
+
+1. *Match literal paths as regex prefixes without a boundary.* _Rejected_: `pm-core/secretary/X.java` would match
+   `pm-core/secret`; the directory rule is segment-bounded.
+2. *Restate the specification to list matched paths only.* _Rejected_: the operator reads the hunk with the glob that
+   selected it; the pair is the recommendation and the delivered behaviour.
+3. *Leave the translator tested only through `**` patterns.* _Rejected_: replacing it with a literal match kept the
+   suite green; each form now has its own assertion.
+
+== Consequences
+
+* `BarrierEvaluatorTest` covers the directory form, the shared-prefix control, the matched pair and every translator
+  form (`*`, `?`, bracket class, escape, `**` at start, middle and end).
+* The specification's Operator Paths section and this guide state the directory rule.
+* A future path matcher reuses these semantics or records a new decision.
+
+== Source
+
+* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3 (leftover of PLAN-CL-56).
+* Specification: link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#operator-paths[Phase Workflows § Operator Paths].
+* Developer guide: link:../../developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path].

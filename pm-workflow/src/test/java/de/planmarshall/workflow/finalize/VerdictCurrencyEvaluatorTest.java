@@ -259,6 +259,58 @@ class VerdictCurrencyEvaluatorTest {
         }
 
         @Test
+        @DisplayName("an open_ended step is stale after a replaying rebase of a non-neutral change")
+        void openEndedReplayingRebaseIsStale() {
+            BuildNeutralPort port = EasyMock.createMock(BuildNeutralPort.class);
+            var source = "src/" + path() + ".java";
+            EasyMock.expect(port.isBuildNeutral(source)).andReturn(false);
+            EasyMock.replay(port);
+
+            var decision = new VerdictCurrencyEvaluator(port).evaluate(openEnded(), head(), head(), true,
+                    Set.of(source), RealizedFootprint.unresolvable());
+
+            assertAll("Open-ended replaying rebase",
+                    () -> assertEquals(CurrencyVerdict.STALE_REBASE_ADVANCED, decision.verdict(),
+                            "a replaying rebase stales the open-ended verdict"),
+                    () -> assertEquals(List.of(source), decision.skipBasis().inputsTouched(),
+                            "the non-neutral path is recorded"));
+            EasyMock.verify(port);
+        }
+
+        @Test
+        @DisplayName("equal heads with a replaying rebase are stale")
+        void equalHeadsWithRebaseIsStale() {
+            var same = head();
+
+            var decision = evaluator(false).evaluate(remoteState(), same, same, true, Set.of(),
+                    RealizedFootprint.unresolvable());
+
+            assertEquals(CurrencyVerdict.STALE_REBASE_ADVANCED, decision.verdict(),
+                    "equal heads with rebase=true are stale");
+        }
+
+        @Test
+        @DisplayName("mixed neutral and non-neutral paths stale an open_ended step with only the non-neutral touched")
+        void mixedNeutralAndNonNeutralPaths() {
+            BuildNeutralPort port = EasyMock.createMock(BuildNeutralPort.class);
+            var neutral = "docs/" + path() + ".md";
+            var source = "src/" + path() + ".java";
+            EasyMock.expect(port.isBuildNeutral(neutral)).andReturn(true);
+            EasyMock.expect(port.isBuildNeutral(source)).andReturn(false);
+            EasyMock.replay(port);
+
+            var decision = new VerdictCurrencyEvaluator(port).evaluate(openEnded(), head(), head(), false,
+                    Set.of(neutral, source), RealizedFootprint.unresolvable());
+
+            assertAll("Mixed neutral paths",
+                    () -> assertEquals(CurrencyVerdict.STALE_UNSCOPED_HEAD_CHANGE, decision.verdict(),
+                            "a non-neutral path stales the open-ended verdict"),
+                    () -> assertEquals(List.of(source), decision.skipBasis().inputsTouched(),
+                            "only the non-neutral path is recorded touched"));
+            EasyMock.verify(port);
+        }
+
+        @Test
         @DisplayName("an open_ended step is stale for any non-build-neutral change")
         void openEndedNonNeutralIsStale() {
             BuildNeutralPort port = EasyMock.createMock(BuildNeutralPort.class);
