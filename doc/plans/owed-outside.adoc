@@ -1448,6 +1448,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
 |`plan-marshall-mcp` (the assembly)
 |`process-and-overview`
+
+|The native build of `pm-mcpd` without the three configuration-schema registrations
+|PLAN-AR-28 deliverable 4 (package `catalogue-records`; ADR `core-catalogue/005`)
+|The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` whose `pm-core-catalogues/resource-config.json` no longer names `config-project.schema.json`, `config-workflow.schema.json` and `local-config.schema.json`: no class of `src/main` here loads them, and the assembly at `3fd928b` (2026-12-22) does not call `ConfigFileReader.Kind.schemaResource()`. An assembly class that starts to load one of them through the accessor registers it in its own native-image configuration or asks for the registration here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
 
 == To `pm-mcp-clients`

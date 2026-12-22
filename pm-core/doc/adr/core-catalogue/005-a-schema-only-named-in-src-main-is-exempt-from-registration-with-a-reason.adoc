@@ -1,0 +1,63 @@
+= ADR 005: A schema that src/main only names is exempt from the native-image registration, with a reason
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-22.
+
+== Context
+
+`CatalogueNativeImageTest` of `pm-core` derives the schemas the native-image resource configuration must name from a
+scan of `src/main/java` for `*.schema.json` literals. The scan cannot tell a literal a class loads from one a class only
+names. `ConfigFileReader.Kind` carries the resource names of `config-project.schema.json`,
+`config-workflow.schema.json` and `local-config.schema.json` as the value of its public accessor `schemaResource()`, and
+`CompiledDefaults` uses the three file names as owner labels; no class of `src/main` in `pm-core` or `pm-runtime` opens
+them. The accessor's callers are `CompiledDefaultsTest` and `ConfigFileReaderTest`. The assembly `plan-marshall-mcp`
+at the head of its `main` on 2026-12-22 (`3fd928b`) holds no reference to `ConfigFileReader`, `schemaResource`,
+`CompiledDefaults` or the three file names. The three schemas were registered all the same, and the developer guide
+said the registration "names what the code loads" while it counted the identifiers of `ConfigFileReader.Kind` as
+loads.
+
+== Decision
+
+The registration names what `src/main` loads: a schema a `src/main` class loads by class path name is registered, and a
+schema `src/main` only names is not. The three configuration schemas are removed from
+`META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json`.
+
+The guard keeps its scan and carries the difference as data: `CatalogueNativeImageTest` holds an exemption map from the
+resource name to the reason, and the scan applies it. The map names the three configuration schemas with the reason
+"read through the public accessor `Kind.schemaResource()` by tests only". Every schema the scan finds and the map does
+not name stays owed, so the guard is red for any other unregistered schema. The guard proves that every exempt name is
+a shipped schema and carries a non-blank reason, and a negative control drops each exemption in turn and expects that
+schema to be reported as unregistered.
+
+== Alternatives Considered
+
+Keeping the three registrations was not taken: the configuration would name resources no code reads in the image, and
+the guide's rule would stay false.
+
+Narrowing the scan to loading sites (a call of a resource loader with the literal as its argument) was not taken: the
+loaders differ per reader, a literal passed through a constant or an enum member reaches the loader indirectly, and a
+scan that misses such a path turns the guard green for a schema that is loaded. A wide scan with a reasoned exemption
+list fails in the safe direction.
+
+Removing the accessor `Kind.schemaResource()` and the literals was not taken: the accessor is public API of `pm-core`
+and the two tests read the schemas through it; removing it is a change of the contract, not of the registration.
+
+== Consequences
+
+A class of `src/main` that starts to load one of the exempt schemas, here or in the assembly through the accessor,
+registers the schema and removes its exemption in the same change; the negative control fails for an exemption that
+names a registered schema. The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` without the
+three registrations is the verification owed outside (`doc/plans/owed-outside.adoc`). The guard of `pm-runtime` is not
+changed.
+
+== Source
+
+PLAN-AR-28 deliverable 4 (the landing analysis of PLAN-AR-26, findings L1-1 and L2-1);
+link:../../developer/core-catalogue.adoc[Core Catalogue Developer Guide];
+link:../../../../doc/specification/domain-extensions/07-catalogues.adoc[Domain Extensions § Catalogues as Data].

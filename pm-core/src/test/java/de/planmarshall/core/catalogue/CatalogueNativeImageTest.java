@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.catalogue;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,20 +19,31 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 
 /**
- * Domain Extensions § One Mechanism: every shipped catalogue resource of this module and every schema the module's
- * {@code src/main} names by class path is named in the module's native-image resource configuration, so the native
- * binary can read it in place. The schema list is derived from the loading sites by scanning {@code src/main/java} for
+ * Domain Extensions § One Mechanism: every shipped catalogue resource of this module and every schema a class of the
+ * module's {@code src/main} loads by class path name is named in the module's native-image resource configuration, so
+ * the native binary can read it in place. The schema list is derived by scanning {@code src/main/java} for
  * {@code *.schema.json} literals; a literal that names no resource of this module (such as
  * {@code CompiledDefaults.MACHINE_CONFIG_SCHEMA}, the owner label of {@code pm-runtime}'s schema) is not a resource of
  * this module and is skipped.
+ * <p>
+ * The scan cannot tell a literal a class loads from one a class only names. A schema the scan finds and no
+ * {@code src/main} class loads is exempt from the registration through {@link #EXEMPT_SCHEMAS}, which maps its resource
+ * name to the reason; every other schema the scan finds stays owed, so the guard is red for an unregistered schema
+ * that carries no exemption. An exemption that names no shipped schema, carries no reason or names a registered
+ * schema is itself a failure.
  */
 @DisplayName("Catalogue native-image registration")
 class CatalogueNativeImageTest {
@@ -43,6 +55,18 @@ class CatalogueNativeImageTest {
             + "pm-core-catalogues/resource-config.json";
     private static final Pattern SCHEMA_LITERAL = Pattern.compile("\"([^\"\\n]+\\.schema\\.json)\"");
     private static final Pattern PACKAGE = Pattern.compile("(?m)^package\\s+([a-zA-Z0-9_.]+);");
+    private static final String ACCESSOR_ONLY =
+            "read through the public accessor Kind.schemaResource() by tests only";
+
+    /**
+     * Contract fixture: the resource names of the schemas the scan finds and no {@code src/main} class loads, each
+     * with the reason it is not registered. {@code ConfigFileReader.Kind} names the three configuration schemas as
+     * the value of its accessor and {@code CompiledDefaults} as owner labels; neither opens the resource.
+     */
+    private static final Map<String, String> EXEMPT_SCHEMAS = new TreeMap<>(Map.of(
+            "de/planmarshall/core/config/config-project.schema.json", ACCESSOR_ONLY,
+            "de/planmarshall/core/config/config-workflow.schema.json", ACCESSOR_ONLY,
+            "de/planmarshall/core/config/local-config.schema.json", ACCESSOR_ONLY));
 
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
@@ -55,13 +79,46 @@ class CatalogueNativeImageTest {
     }
 
     @Test
-    @DisplayName("every schema literal in src/main names a registered resource")
+    @DisplayName("every schema literal in src/main names a registered resource unless it is exempt with a reason")
     void everyLoadedSchemaIsRegistered() throws Exception {
-        var loaded = loadedSchemas();
+        var loaded = loadedSchemas(EXEMPT_SCHEMAS);
         var missing = unregistered(loaded, includes());
 
         assertFalse(loaded.isEmpty(), "The derived schema population is not empty");
         assertTrue(missing.isEmpty(), "Every loaded schema is registered");
+    }
+
+    static Stream<String> exemptSchemas() {
+        return EXEMPT_SCHEMAS.keySet().stream();
+    }
+
+    @Test
+    @DisplayName("every exemption names a shipped schema and carries a non-blank reason")
+    void everyExemptionNamesAShippedSchemaWithAReason() throws Exception {
+        var shipped = shippedSchemas();
+        var notShipped = EXEMPT_SCHEMAS.keySet().stream().filter(name -> !shipped.contains(name)).toList();
+        var withoutReason = EXEMPT_SCHEMAS.entrySet().stream().filter(entry -> entry.getValue().isBlank())
+                .map(Map.Entry::getKey).toList();
+
+        assertAll("The exemptions of the registration guard",
+                () -> assertFalse(EXEMPT_SCHEMAS.isEmpty(), "The exemption population is not empty"),
+                () -> assertTrue(notShipped.isEmpty(), "Every exempt name is a shipped schema"),
+                () -> assertTrue(withoutReason.isEmpty(), "Every exemption carries a non-blank reason"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("exemptSchemas")
+    @DisplayName("negative control: a schema whose exemption is dropped is reported as unregistered")
+    void droppedExemptionIsReported(String exempt) throws Exception {
+        var reduced = new TreeMap<>(EXEMPT_SCHEMAS);
+        reduced.remove(exempt);
+        var includes = includes();
+
+        assertAll("The exemption of " + exempt,
+                () -> assertFalse(unregistered(loadedSchemas(EXEMPT_SCHEMAS), includes).contains(exempt),
+                        "An exempt schema is not reported missing"),
+                () -> assertTrue(unregistered(loadedSchemas(reduced), includes).contains(exempt),
+                        "A schema without its exemption is reported"));
     }
 
     @Test
@@ -79,7 +136,7 @@ class CatalogueNativeImageTest {
     @Test
     @DisplayName("negative control: a loaded schema left out of the configuration is reported")
     void loadedSchemaWithoutRegistrationIsReported() throws Exception {
-        var loaded = loadedSchemas();
+        var loaded = loadedSchemas(EXEMPT_SCHEMAS);
         var first = loaded.getFirst();
         var includes = includes();
         var firstPattern = Pattern.compile(includes.stream()
@@ -142,7 +199,7 @@ class CatalogueNativeImageTest {
         return schemas;
     }
 
-    private static List<String> loadedSchemas() throws IOException {
+    private static List<String> loadedSchemas(Map<String, String> exemptions) throws IOException {
         var schemas = new TreeSet<String>();
         try (var sources = Files.walk(Path.of(SOURCES))) {
             for (var file : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -153,7 +210,7 @@ class CatalogueNativeImageTest {
                 while (matcher.find()) {
                     var literal = matcher.group(1);
                     var resolved = literal.contains("/") ? literal : packagePath + "/" + literal;
-                    if (Files.isRegularFile(Path.of(RESOURCES, resolved))) {
+                    if (!exemptions.containsKey(resolved) && Files.isRegularFile(Path.of(RESOURCES, resolved))) {
                         schemas.add(resolved);
                     }
                 }

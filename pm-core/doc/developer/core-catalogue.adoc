@@ -104,20 +104,33 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
   resource directory.
 
-Every module that ships a catalogue resource, or a schema its code loads by class path name, registers it in its
-native-image resource configuration (`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`).
+Every module that ships a catalogue resource, or a schema a class of its `src/main` loads by class path name, registers
+it in its native-image resource configuration
+(`META-INF/native-image/de.planmarshall/<module>-catalogues/resource-config.json`). The rule has two halves: a schema a
+`src/main` class loads by class path name is registered; a schema that `src/main` only names — as the value of a public
+accessor or as a label — is exempt, with the reason (ADR 005).
+
 `CatalogueNativeImageTest` of `pm-core` and of `pm-runtime` derives the schema list from a scan of `src/main/java` for
-`*.schema.json` literals resolved against the declaring package — both the classpath names a loader reads and the
-schema identifiers `ConfigFileReader.Kind` exposes and `CompiledDefaults` uses as owner labels — instead of a hand-kept
-literal, and fails when a named schema is not registered, with a matched control and a stale-include test that every
-registered pattern names an existing shipped catalogue or schema. `pm-core`'s configuration registers the schemas the
-scanner resolves to resources of this module: the enrichment schema (`EnrichmentFile`), `fact-module-discovery`
-(`ModuleDiscoveryFact`), the two sanity-team schemas (`SanityTeamFiles`), the three configuration schemas named by
-`ConfigFileReader` and `CompiledDefaults`, and the corpus validator's `verification-item` and `imported-item` schemas.
-`CompiledDefaults`'s `machine-config.schema.json` is `pm-runtime`'s resource and an owner label only, not a resource of
-`pm-core`. The four schemas that are read by tests only (`build-system-v1`, `domain-descriptor-v1`, `job-record`,
-`language-server-v1`) are no longer registered; the module's native-image registration names what its code loads. The
-native build of `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
+`*.schema.json` literals resolved against the declaring package, instead of a hand-kept literal, and fails when a named
+schema is not registered, with a matched control and a stale-include test that every registered pattern names an
+existing shipped catalogue or schema. The scan cannot tell a literal a class loads from one a class only names, so the
+guard of `pm-core` carries an exemption map from the resource name to the reason, and the scan applies it: a schema
+the scan finds stays owed unless the map names it. The map holds the three configuration schemas
+`config-project.schema.json`, `config-workflow.schema.json` and `local-config.schema.json`, each "read through the
+public accessor `Kind.schemaResource()` by tests only": `ConfigFileReader.Kind` hands their names out through
+`schemaResource()` and `CompiledDefaults` uses them as owner labels, and no class of `src/main` opens them. The guard
+proves that every exempt name is a shipped schema and carries a non-blank reason, and its negative control drops each
+exemption in turn and expects that schema to be reported as unregistered, so an exemption for a registered schema or
+for one the scan does not find fails too.
+
+`pm-core`'s configuration registers the schemas its code loads: the enrichment schema (`EnrichmentFile`),
+`fact-module-discovery` (`ModuleDiscoveryFact`), the two sanity-team schemas (`SanityTeamFiles`), and the corpus
+validator's `verification-item` and `imported-item` schemas. `CompiledDefaults`'s `machine-config.schema.json` is
+`pm-runtime`'s resource and an owner label only, not a resource of `pm-core`. The four schemas that are read by tests
+only (`build-system-v1`, `domain-descriptor-v1`, `job-record`, `language-server-v1`) are not registered either; the
+scan does not find them, so they need no exemption. A class of `src/main` that starts to load an exempt schema, here or
+in the assembly through the accessor, registers it and removes its exemption in the same change. The native build of
+`pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT` is the verification owed outside.
 
 == Specification and Decisions
 
@@ -129,3 +142,4 @@ native build of `pm-mcpd` in `plan-marshall-mcp` against the deployed `SNAPSHOT`
 * link:../adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-enrolment-sidecar.adoc[ADR core-catalogue/002]
 * link:../adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003]
 * link:../adr/core-catalogue/004-the-server-templates-live-in-pm-core.adoc[ADR core-catalogue/004]
+* link:../adr/core-catalogue/005-a-schema-only-named-in-src-main-is-exempt-from-registration-with-a-reason.adoc[ADR core-catalogue/005]
