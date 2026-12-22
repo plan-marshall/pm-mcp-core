@@ -23,6 +23,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -157,7 +158,7 @@ final class GitConfigurationListing {
         }
         int exit;
         try {
-            if (!process.waitFor(LISTING_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!process.waitFor(Duration.ofSeconds(LISTING_TIMEOUT_SECONDS))) {
                 process.destroyForcibly();
                 return Optional.empty();
             }

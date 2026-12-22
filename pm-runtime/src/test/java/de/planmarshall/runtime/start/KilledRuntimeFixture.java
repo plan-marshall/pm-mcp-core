@@ -102,7 +102,7 @@ final class KilledRuntimeFixture implements AutoCloseable {
     void kill() throws InterruptedException {
         assertNotNull(child, "a child must be started before the kill");
         child.destroyForcibly();
-        assertTrue(child.waitFor(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS),
+        assertTrue(child.waitFor(Duration.of(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit())),
                 "the child must end after SIGKILL");
     }
 
@@ -115,7 +115,7 @@ final class KilledRuntimeFixture implements AutoCloseable {
     public void close() throws InterruptedException {
         if (child != null && child.isAlive()) {
             child.destroyForcibly();
-            child.waitFor(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS);
+            child.waitFor(Duration.of(PROCESS_BOUND.toMillis(), TimeUnit.MILLISECONDS.toChronoUnit()));
         }
     }
 }

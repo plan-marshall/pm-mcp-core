@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -350,7 +351,7 @@ final class UpstreamFixture {
             var process = new ProcessBuilder("/bin/ps", "-o", "pgid=", "-p", Long.toString(pid))
                     .redirectErrorStream(true).start();
             var output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            if (!process.waitFor(Duration.ofSeconds(5))) {
                 process.destroyForcibly();
                 throw new IOException("ps did not answer in time");
             }
@@ -420,7 +421,7 @@ final class UpstreamFixture {
             var process = new ProcessBuilder(lsof.toString(), "-nP", "-a", "-p", Long.toString(pid), "-iTCP",
                     "-sTCP:LISTEN", "-Fn").redirectErrorStream(true).start();
             var lines = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).lines().toList();
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+            if (!process.waitFor(Duration.ofSeconds(5))) {
                 process.destroyForcibly();
                 throw new IOException("lsof did not answer in time");
             }
