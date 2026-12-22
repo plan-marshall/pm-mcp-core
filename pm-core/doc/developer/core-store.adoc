@@ -4487,7 +4487,8 @@ directory the resolver answers, inside the shared epic worktree, and never below
   the epic header lists the sources.
 * `EpicSources.headerSources(manifest)` is that list, `EpicHeader.sources`: per source its id, kind, reference (`null`
   for a description and the local changes) and one digest, the SHA-256 over the lines `<sha256>  <path>` of its files
-  in the order of the paths. The unit that runs the creation writes `epic.json` with it.
+  in the order of the paths. `move` returns it as `Moved.headerSources`, and the unit that runs the creation writes
+  `epic.json` with it.
 * `EpicSources.read()` gives adoption and every decomposition the sources from the ledger, verified as the creation
   verifies them; a new instance after a restart reads the same manifest. `content(file)` reads one verified file.
 * A creation built without a resolver refuses an epic target, as it has no directory to copy into.

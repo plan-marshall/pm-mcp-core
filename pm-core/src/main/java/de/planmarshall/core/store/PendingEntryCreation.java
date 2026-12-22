@@ -179,9 +179,10 @@ public final class PendingEntryCreation {
         requireOnlyManifestFiles(sourceDirectory, manifest);
         var files = 0;
         var toLedger = resolver != null && type == JournalScopeType.EPIC;
+        List<EpicHeader.Source> headerSources = List.of();
         if (toLedger) {
             // The header's list is derived first: a source no epic starts from refuses before anything is staged
-            EpicSources.headerSources(manifest);
+            headerSources = EpicSources.headerSources(manifest);
             // And the ledger is asked before a store of the machine scope is staged: a ledger that refuses leaves
             // that scope untouched
             new EpicSources(Objects.requireNonNull(resolver, "resolver").ledgerDirectory(target.scope().scopeId()))
@@ -212,7 +213,7 @@ public final class PendingEntryCreation {
             files = new EpicSources(Objects.requireNonNull(resolver, "resolver")
                     .ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
         }
-        return new Moved(manifest.sources().size(), files, chat, questions, decisions);
+        return new Moved(manifest.sources().size(), files, chat, questions, decisions, headerSources);
     }
 
     /**
@@ -533,9 +534,18 @@ public final class PendingEntryCreation {
      * @param chatFiles       the transcript files written below {@code chat/}
      * @param questionLines   the question records moved into the scope's question store
      * @param decisionStores  the decision stores written into the scope, 0 or 1
+     * @param headerSources   for an epic, the source list of its header ({@code EpicHeader.sources}), one entry per
+     *                        source of the ledger copy in the order of the manifest, which the caller writes into
+     *                        {@code epic.json}; empty for a plan, whose sources its own scope lists
      * @since 0.1
      */
     @Builder
-    public record Moved(int sources, int sourceFiles, int chatFiles, int questionLines, int decisionStores) {
+    public record Moved(int sources, int sourceFiles, int chatFiles, int questionLines, int decisionStores,
+            List<EpicHeader.Source> headerSources) {
+
+        /** @throws NullPointerException if the header's sources are {@code null} */
+        public Moved {
+            headerSources = List.copyOf(Objects.requireNonNull(headerSources, "headerSources"));
+        }
     }
 }

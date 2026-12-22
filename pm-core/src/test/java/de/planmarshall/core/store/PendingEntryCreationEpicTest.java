@@ -331,8 +331,7 @@ class PendingEntryCreationEpicTest {
         @DisplayName("the header's source list of the ledger is written to epic.json beside the copy and read back")
         void theHeaderListsTheLedgerSources() throws Exception {
             var manifest = prepareEntry();
-            moveIntoEpic();
-            var sources = EpicSources.headerSources(new EpicSources(ledgerDirectory).read().orElseThrow());
+            var sources = moveIntoEpic().headerSources();
             var generated = CoreGenerators.epicHeaders().next();
             var header = new EpicHeader(generated.formatVersion(), epicId, generated.title(), generated.createdAt(),
                     sources, generated.intent(), generated.workstreams(), generated.parallelizationScope(),
@@ -360,13 +359,14 @@ class PendingEntryCreationEpicTest {
         @Test
         @DisplayName("the epic's scope takes the transcript, questions and decisions, no sources/ and no request.md")
         void takesTheTranscriptAndNoSource() throws Exception {
-            prepareEntry();
+            var manifest = prepareEntry();
 
             var moved = moveIntoEpic();
             var discarded = creation.finish(entryId);
 
             assertAll(
-                    () -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1), moved,
+                    () -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1,
+                            EpicSources.headerSources(manifest)), moved,
                             "the move should count the ledger's files"),
                     () -> assertEquals(chat, Files.readString(epic.pathBase().resolve("chat/session.md")),
                             "the transcript should be copied with its content"),
@@ -395,7 +395,7 @@ class PendingEntryCreationEpicTest {
             var moved = move(creation, plan, true);
 
             var checks = new ArrayList<Executable>();
-            checks.add(() -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1), moved,
+            checks.add(() -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1, List.of()), moved,
                     "the move should carry every member of the entry"));
             checks.add(() -> assertArrayEquals(SourceManifestCodec.write(manifest),
                     Files.readAllBytes(plan.pathBase().resolve("sources/sources.json")),

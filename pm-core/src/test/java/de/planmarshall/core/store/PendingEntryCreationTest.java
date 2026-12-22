@@ -312,7 +312,7 @@ class PendingEntryCreationTest {
         var discarded = creation.finish(entryId);
 
         assertAll(
-                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1), moved,
+                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1, List.of()), moved,
                         "the move should carry every member of the entry"),
                 () -> assertArrayEquals(SourceManifestCodec.write(manifest),
                         Files.readAllBytes(plan.pathBase().resolve("sources/sources.json")),
