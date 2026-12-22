@@ -35,7 +35,7 @@ public final class KitStoreRefusal extends RuntimeException {
         /** The store has no such item. */
         ITEM_UNKNOWN("item_unknown"),
 
-        /** The item cannot take the place of the shipped one: it is refused, or it does another job. */
+        /** The item cannot take the place of the shipped one: it is hidden, it is refused, or it does another job. */
         REPLACEMENT_INVALID("replacement_invalid"),
 
         /** The operator added no such technology or alias. */

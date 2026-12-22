@@ -87,7 +87,8 @@ never writes what it would refuse to read.
 |===
 |Change |What it does, and what refuses it
 
-|`add` |Records an item the operator confirmed. `name_taken` if a shipped or a registered item has the id.
+|`add` |Records an item the operator confirmed, and drops a decision about a shipped item of the id that the release no
+longer has. `name_taken` if a shipped or a registered item has the id.
 |`update` |Replaces a registered item of the same kind. `item_unknown`; `name_taken` for an item of the other kind.
 |`changeStatus` |Changes the status alone; the recorded pin stays in use. `item_unknown`.
 |`switchOff`, `replace`, `restore` |Switches an item of the release off, replaces it, or takes that back. `item_unknown`;
@@ -110,7 +111,8 @@ runtime-kit/002]).
 An item of the release is no entry of the file. `ShippedItems` answers them on every read, and `KitRegistry` lays them over
 the entries: an id the release now ships hides the registered item of that id, which `hiddenByShipped()` names. A hidden
 item replaces nothing, and it is removed without asking for its users. A replacement also ends where the release gives the
-shipped item another `provides`; the entry stays until `restore`
+shipped item another `provides`; the entry stays until the
+operator takes it back, decides anew or removes the replacing item
 (link:../adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc[ADR runtime-kit/001]).
 
 == The Vocabulary
