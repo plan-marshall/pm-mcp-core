@@ -1454,6 +1454,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` whose `pm-core-catalogues/resource-config.json` no longer names `config-project.schema.json`, `config-workflow.schema.json` and `local-config.schema.json`: no class of `src/main` here loads them, and the assembly at `3fd928b` (2026-12-22) does not call `ConfigFileReader.Kind.schemaResource()`. An assembly class that starts to load one of them through the accessor registers it in its own native-image configuration or asks for the registration here.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The phase caller keeps over-provisioned domains out of the recorded set
+|`PLAN-AR-07` (the landing analysis, L1-1) and `PLAN-AR-03` deliverable 4; row added by PLAN-AR-28 deliverable 5
+|The phase caller that records the plan's domains keeps over-provisioned additions (a domain resolved beyond what the deliverables need) out of the recorded set. `DomainNarrowing.narrow` never removes a domain whose evidence is `RECORDED` or `ALWAYS_ON` (`DomainNarrowing.immune`), so a recorded domain is immune to the narrowing pass, and "narrowed exactly once by outline" (`status.schema.json`, member `domains`) holds only if the caller records no domain the narrowing was meant to remove. This row refines the row `The domain detector's wiring` above, which stays.
+|`plan-marshall-mcp`
+|`domain-extensions-and-architecture`
 |===
 
 == To `pm-mcp-clients`
