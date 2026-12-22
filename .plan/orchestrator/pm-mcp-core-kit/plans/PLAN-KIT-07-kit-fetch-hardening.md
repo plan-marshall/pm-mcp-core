@@ -67,7 +67,7 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-07-kit-fetch-hardening.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-07-kit-fetch-hardening.md
 ```
 
 ## Write-Boundary

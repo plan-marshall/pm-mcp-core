@@ -69,7 +69,7 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-11-kit-intake-driver.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-11-kit-intake-driver.md
 ```
 
 ## Write-Boundary

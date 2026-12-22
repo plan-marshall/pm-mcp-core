@@ -50,7 +50,7 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-18-kit-gate-rewrite-cleanup.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-18-kit-gate-rewrite-cleanup.md
 ```
 
 ## Write-Boundary

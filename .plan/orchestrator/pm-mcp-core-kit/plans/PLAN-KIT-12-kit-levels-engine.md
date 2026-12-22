@@ -65,7 +65,7 @@ Build the levels of the kit as plain values: the default whitelist of a project 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-12-kit-levels-engine.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-12-kit-levels-engine.md
 ```
 
 ## Write-Boundary

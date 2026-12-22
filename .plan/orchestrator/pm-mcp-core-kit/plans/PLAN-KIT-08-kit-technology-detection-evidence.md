@@ -68,7 +68,7 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-08-kit-technology-detection-evidence.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-08-kit-technology-detection-evidence.md
 ```
 
 ## Write-Boundary

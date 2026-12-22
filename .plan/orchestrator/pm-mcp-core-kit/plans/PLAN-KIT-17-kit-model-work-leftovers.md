@@ -64,7 +64,7 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-17-kit-model-work-leftovers.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-17-kit-model-work-leftovers.md
 ```
 
 ## Write-Boundary

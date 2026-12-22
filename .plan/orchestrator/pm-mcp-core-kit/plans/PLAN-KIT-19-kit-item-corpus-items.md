@@ -66,7 +66,7 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-19-kit-item-corpus-items.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-19-kit-item-corpus-items.md
 ```
 
 ## Write-Boundary

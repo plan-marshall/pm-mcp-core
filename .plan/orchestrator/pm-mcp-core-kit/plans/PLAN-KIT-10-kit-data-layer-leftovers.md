@@ -72,7 +72,7 @@ Close the minors of PLAN-KIT-01 and PLAN-KIT-05 in the closed-schema data layer:
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-10-kit-data-layer-leftovers.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-10-kit-data-layer-leftovers.md
 ```
 
 ## Write-Boundary

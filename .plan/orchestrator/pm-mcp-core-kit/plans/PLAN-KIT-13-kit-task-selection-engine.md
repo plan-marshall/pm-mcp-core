@@ -65,7 +65,7 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-13-kit-task-selection-engine.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-13-kit-task-selection-engine.md
 ```
 
 ## Write-Boundary

@@ -75,7 +75,7 @@ The upstream pool's owners never end it: nothing outside `runtime.upstream` call
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-14-upstream-ownership-and-confinement.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-14-upstream-ownership-and-confinement.md
 ```
 
 ## Write-Boundary

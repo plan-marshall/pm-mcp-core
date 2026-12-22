@@ -63,7 +63,7 @@ Close the minors of PLAN-KIT-02 in `runtime.upstream`: incomplete teardown paths
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-15-upstream-lifecycle-hardening.md effort=high
+/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-15-upstream-lifecycle-hardening.md
 ```
 
 ## Write-Boundary
