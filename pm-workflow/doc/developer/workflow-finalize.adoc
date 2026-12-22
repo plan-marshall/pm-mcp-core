@@ -468,7 +468,10 @@ link:../../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-i
 diff and the porcelain status, a rename or copy contributes both paths and a pair in `realized_renames`, the size is
 parsed by `ChangeSize.fromNumstat`, and `base_ref` and `base_commits_behind` are recorded. A failed git read or
 malformed read output is a `Failed` outcome and never a measured state; `unresolvedPending()` is the `unresolved`
-state with cause `pending` for a worktree not yet materialised. `FootprintResolver.resolve(liveWorktree,
+state with cause `pending` for a worktree not yet materialised. `FootprintCapture.changedPaths(git, baseBranch)`
+answers the same union of paths alone, or the failure of the read that failed; it is the path set of a task snapshot
+(link:workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes Developer Guide § The Verification of a
+Submit]) and is tested through `TaskSnapshotCaptureTest`. `FootprintResolver.resolve(liveWorktree,
 persisted, ...)` is the one resolver every reader goes through: a fresh capture from the live worktree, else the
 persisted capture of the references record, else `unresolved` with cause `pending`
 (link:../adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR

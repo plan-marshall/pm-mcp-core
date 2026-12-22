@@ -13,6 +13,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import de.planmarshall.core.service.LockTransaction;
 
@@ -98,6 +99,26 @@ public final class ChangeLedger {
         var file = store();
         return new JsonlStoreFile(file, scope.lockKey()).read(transaction).decode(ChangeLedgerRecord.FORMAT_VERSION,
                 line -> ChangeLedgerCodec.read(file, line));
+    }
+
+    /**
+     * Reads the Task Diff Records of the ledger while the transaction holds the lock of the ledger's scope: the rows
+     * {@link ChangeAttribution#derive} and the unplanned-change provenance are computed from.
+     *
+     * @param transaction a transaction that holds the lock of the ledger's scope
+     * @return the readable {@code task_diff} rows, in the order of the ledger; an unreadable line is left out, so the
+     *         task it would attribute counts as not measured
+     * @throws NullPointerException if the transaction is {@code null}
+     * @throws de.planmarshall.core.service.InternalFaultException if the transaction does not hold the scope lock
+     * @throws UncheckedIOException if the ledger exists and cannot be read
+     */
+    public List<ChangeLedgerRecord> taskDiffs(LockTransaction transaction) {
+        return read(transaction).stream()
+                .flatMap(entry -> entry instanceof JsonlStoreFile.Accepted<ChangeLedgerRecord> accepted
+                        ? Stream.of(accepted.value())
+                        : Stream.<ChangeLedgerRecord>empty())
+                .filter(row -> row.kind() == ChangeLedgerRecord.Kind.TASK_DIFF)
+                .toList();
     }
 
     /** @return the ledger file, absolute and normalized */

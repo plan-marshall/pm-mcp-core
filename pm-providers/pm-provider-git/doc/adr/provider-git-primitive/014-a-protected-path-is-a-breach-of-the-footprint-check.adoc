@@ -34,6 +34,15 @@ server's own and is not held (F-2).
   current diff; a later different change carries another digest and asks again. The check takes no declared files.
 * `FootprintBoundary.Violated` names the kind (`BOUNDARY` or `PROTECTED_PATH`) and, for the protected paths among the
   bounded offending files, the diff digest of each (at most 50, bounded like the offending files).
+* The bound of 50 names is there because the facts of a failed primitive travel in the pending condition and its
+  rendering, whose size must not grow with a commit; `offendingCount` is the count of all offenders, so the count
+  minus the named files is what the facts leave out. When more offenders exist than the bound, the protected paths
+  are named first and the boundary offenders fill what is left, so the kind `protected_path` never carries an empty
+  `protected_path_diffs`. The facts are evidence for the reader and not the operator's work list: the route on which
+  the operator accepts or refuses protected diffs owes the complete set of the protected paths with their diffs, read
+  from the site and never from these bounded facts (owed to `plan-marshall-mcp`).
+* The comparison of a protected path with the accepted diffs is `ProtectedDiffAcceptance.unacceptedDiffs` of
+  `pm-core`, shared with the task-level check `TaskBoundaryCheck` of `pm-workflow`.
 * `CommitSite` gains `changedPathDiffs`, `changedPathContentDigests`, `acceptedProtectedDiffs`,
   `effectiveHooksDirectory` and `admittedServerFiles`, all reporting inputs without matching anything itself.
 * `GitStageAndCommitPrimitive` builds `ProtectedPathInputs` from those methods, fails `footprint_violation` before
@@ -64,6 +73,8 @@ server's own and is not held (F-2).
 * A plan's commit touching a protected path is refused with `footprint_violation` of kind `protected_path`, the exact
   diff digests in the facts, and nothing staged; an accepted diff lets that exact change through.
 * The existing boundary facts (`offending_files`, `offending_count`) are unchanged for a boundary-only breach.
+* With more than 50 protected paths the facts name the first 50 of them, sorted, and `offending_count` shows that
+  more exist; the operator's route must not be built on the facts (amended by `PLAN-CL-47` deliverable 6).
 
 == Source
 

@@ -10,6 +10,7 @@
 package de.planmarshall.provider.git.primitive;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -229,7 +230,7 @@ public final class ShortLandingGitPrimitive
         return worktree;
     }
 
-    private de.cuioss.git.document.core.GitResult<GitOperations.Worktree> addWorktree(Path primary, Path worktree,
+    private GitResult<GitOperations.Worktree> addWorktree(Path primary, Path worktree,
             PrepareRequest request, boolean pullRequest, Optional<String> existingBranchHead,
             Optional<String> startPoint) {
         return git.worktreeAdd(WorktreeAddInput.builder()

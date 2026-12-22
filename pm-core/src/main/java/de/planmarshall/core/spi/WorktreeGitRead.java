@@ -21,8 +21,8 @@ import org.jspecify.annotations.Nullable;
  * {@code HEAD} and {@code origin/<base_branch>}, the commits the local base trails, {@code git diff --name-status -M
  * <base_ref>...HEAD}, {@code git status --porcelain=v1 -z --untracked-files=all} and {@code git diff --numstat -M
  * <base_ref>...HEAD}. The status read enumerates every individual untracked file, never a directory entry.
- * {@code PLAN-CL-47} adds the content-digest read, {@code PLAN-CL-49} the tree at a revision, and {@code PLAN-CL-83}
- * reuses the status read. No adapter and no git process lives in this repository.
+ * {@link #contentDigests(List)} is the content-digest read of the task snapshot; {@code PLAN-CL-49} adds the tree at
+ * a revision, and {@code PLAN-CL-83} reuses the status read. No adapter and no git process lives in this repository.
  *
  * @since 0.1
  */
@@ -56,6 +56,38 @@ public interface WorktreeGitRead {
      * @return the standard output of {@code git diff --numstat -M <baseRef>...HEAD}
      */
     Result<String> diffNumstat(String baseRef);
+
+    /**
+     * Reads the content digest of each given path in the worktree, as the task snapshot needs it (PM-IMPL-7): the
+     * digest covers the content the worktree holds now, committed or not.
+     *
+     * @param paths the repository-relative paths, each once
+     * @return one {@link PathDigest} per given path, in any order; a path the worktree does not hold answers with a
+     *         {@code null} digest, never with a missing entry
+     */
+    Result<List<PathDigest>> contentDigests(List<String> paths);
+
+    /**
+     * The content digest of one path of the worktree.
+     *
+     * @param path   the repository-relative path
+     * @param digest the SHA-256 digest of the path's content, 64 lower-case hexadecimal characters; {@code null} when
+     *               the worktree does not hold the path
+     * @since 0.1
+     */
+    record PathDigest(String path, @Nullable String digest) {
+
+        /**
+         * @throws NullPointerException     if the path is {@code null}
+         * @throws IllegalArgumentException if the path is empty
+         */
+        public PathDigest {
+            Objects.requireNonNull(path, "path");
+            if (path.isEmpty()) {
+                throw new IllegalArgumentException("The digest path must not be empty");
+            }
+        }
+    }
 
     /**
      * One entry of {@code git diff --name-status -M}.

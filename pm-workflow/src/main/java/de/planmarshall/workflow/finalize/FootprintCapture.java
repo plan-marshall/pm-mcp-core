@@ -180,6 +180,54 @@ public final class FootprintCapture {
     }
 
     /**
+     * Lists the paths of the worktree changed since the base: the union of the committed diff against the merge base
+     * and the porcelain status, a rename contributing both of its paths. It is the path set of a task snapshot
+     * (PM-IMPL-7) and reads nothing a capture does not read.
+     *
+     * @param git        the worktree-read port of the plan's own worktree
+     * @param baseBranch the base branch
+     * @return the changed paths in the order they were met, each once, or the failure of the read that failed
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static WorktreeGitRead.Result<List<String>> changedPaths(WorktreeGitRead git, String baseBranch) {
+        Objects.requireNonNull(git, "git");
+        Objects.requireNonNull(baseBranch, "baseBranch");
+        var mergeBaseResult = git.mergeBase(baseBranch);
+        if (mergeBaseResult.failed()) {
+            return WorktreeGitRead.Result.failed("merge_base_failed: " + mergeBaseResult.failure());
+        }
+        var baseRef = mergeBaseResult.value();
+        if (!FULL_SHA.matcher(baseRef).matches()) {
+            return WorktreeGitRead.Result.failed("base_ref_invalid: not a full commit name");
+        }
+        var diffResult = git.diffNameStatus(baseRef);
+        if (diffResult.failed()) {
+            return WorktreeGitRead.Result.failed("diff_name_status_failed: " + diffResult.failure());
+        }
+        var statusResult = git.statusPorcelain();
+        if (statusResult.failed()) {
+            return WorktreeGitRead.Result.failed("status_porcelain_failed: " + statusResult.failure());
+        }
+        var paths = new LinkedHashSet<String>();
+        for (var entry : diffResult.value()) {
+            addDiffEntry(entry, paths, new ArrayList<>());
+        }
+        final List<StatusEntry> statuses;
+        try {
+            statuses = parsePorcelain(statusResult.value());
+        } catch (IllegalArgumentException e) {
+            return WorktreeGitRead.Result.failed("status_porcelain_unparseable: " + e.getMessage());
+        }
+        for (var status : statuses) {
+            paths.add(status.path());
+            if (status.originalPath() != null) {
+                paths.add(status.originalPath());
+            }
+        }
+        return WorktreeGitRead.Result.of(List.copyOf(paths));
+    }
+
+    /**
      * @return the capture of a worktree not yet materialised: no realized files, state {@code unresolved} with cause
      *         {@code pending}
      */
