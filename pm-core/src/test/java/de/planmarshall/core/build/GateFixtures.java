@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -115,6 +116,10 @@ final class GateFixtures {
         if (value == null) {
             return List.of();
         }
-        return SchemaResource.array(value).stream().map(SchemaResource::object).toList();
+        List<Map<?, ?>> objects = new ArrayList<>();
+        for (Object element : SchemaResource.array(value)) {
+            objects.add(SchemaResource.object(element));
+        }
+        return objects;
     }
 }
