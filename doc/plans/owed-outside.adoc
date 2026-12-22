@@ -897,18 +897,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`, with the providers epic for the changed-line set
 |`build-parsers-and-gate-honesty`
 
-|The gate population and the ignored-path read
-|staged `PLAN-AR-10` (gate-population-and-side-state)
-|The call of the ignored-path read.
-|`plan-marshall-mcp`
-|`build-parsers-and-gate-honesty`
-
-|The baseline separation
-|staged `PLAN-AR-11` (baseline-separation)
-|The port implementations, named in the row `The port implementations of the baseline and proof seam`.
-|`plan-marshall-mcp`
-|`build-parsers-and-gate-honesty`
-
 |The Maven and Gradle discovery jobs
 |staged `PLAN-AR-13` (discovery-jobs-of-maven-and-gradle)
 |The registration of the two discovery jobs, their lazy start when the key says `run`, the capture of the build-environment digest and of the user-settings digest, and the call of this plan's write path with the job's recorded output; the test that a discovery job never starts outside the job runtime (`PM-WATCH-EXT-6`).
@@ -1210,8 +1198,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The `GateInputs` adapter of the change-ledger row step
-|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
-|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the ignored-path listing, base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed), and staged `PLAN-AR-10` (gate-population-and-side-state), whose own row on the call of the ignored-path read PLAN-AR-28 deliverable 7 folded in here
+|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the ignored-path listing (the gate's call of the ignored-path read, the item staged PLAN-AR-10 recorded), base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
 |`plan-marshall-mcp` (the assembly)
 |none
 
@@ -1234,9 +1222,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The port implementations of the baseline and proof seam
-|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed), and staged `PLAN-AR-11` (baseline-separation), whose own row only pointed here and was folded in by PLAN-AR-28 deliverable 7
 |The git worktree operations (`git.worktree-add`, worktree removal and `git.status`) that implement `BaselineWorktrees.Port`, owned by PLAN-PV-01, and the provider CI read of the same check at a base commit that implements `BaseResultSource`, owned by PLAN-PV-04 (`ci.checks`); the pure engines and seams are built here.
 |PLAN-PV-01 and PLAN-PV-04 (provider plans), assembled by `plan-marshall-mcp`
+|none
+
+|The `Optional` return of `BaselineWorktrees.Port.existingTree`
+|PLAN-AR-23 deliverable 2 (#1158; package `build-parsers-and-gate-honesty`, closed); row added by PLAN-AR-28 deliverable 7
+|`BaselineWorktrees.Port.existingTree(planId)` returns `Optional<ExistingTree>` since #1158, where it returned an `ExistingTree`: a compile-level change for every implementation and caller of the port written against the earlier signature. An implementation answers empty for a plan without a baseline tree, never `null`, and matches the plan id whole (`BaselineWorktreePlan.isTreeOf`). The implementations themselves are the row `The port implementations of the baseline and proof seam`; this row is the changed signature alone.
+|PLAN-PV-01 (the provider plan that implements the port), assembled by `plan-marshall-mcp`
 |none
 
 |The shipped domain records and assembly label check
