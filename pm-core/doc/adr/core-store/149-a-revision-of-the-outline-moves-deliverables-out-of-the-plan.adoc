@@ -1,0 +1,52 @@
+= ADR 149: A Revision of the Outline Moves Deliverables out of the Plan and Keeps Them in the Record
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+`OutlineStore` holds the current revision of a plan's outline, its history and the server-owned state of every
+deliverable (`active`, `deferred` or `removed`). `accept(Revision)` made the submitted revision current and gave a new
+deliverable the state `active`; nothing set another state. A re-planning defers a deliverable to a follow-up plan or
+removes it, and a deliverable id is never reused, also not the id of a deliverable that left the plan.
+
+== Decision
+
+`OutlineStore.accept(Revision next, Map<Integer, DeliveryStatus> moved)` accepts the revision of a re-planning: the
+submitted revision becomes current, the replaced one moves into the history, a new deliverable becomes `active`, and
+every deliverable named in `moved` takes the state named for it. `OutlineStoreFile.accept(transaction, next, moved)` is
+the same act in the caller's transaction. `accept(Revision)` is `accept(next, Map.of())`.
+
+The moved deliverable stays in the outline record of the revision with its state. The store refuses, with an
+`IllegalArgumentException`, a moved number that is no deliverable of the revision, a moved state `active`, and a
+revision that leaves the plan no active deliverable.
+
+== Alternatives Considered
+
+1. *Drop a moved deliverable from the record.* Rejected: its number would look free, and the record would no longer
+   show what the plan once held; `outline.md` renders a moved deliverable with its state.
+2. *Keep the moved state in the re-planning record alone.* Rejected: the outline is the store every reader of the
+   deliverables opens, and a reader would have to join it with the status to know which deliverables still count.
+3. *Let the caller write the state map directly.* Rejected: the three refusals belong to the store, so that no caller
+   writes an outline without an active deliverable.
+
+== Consequences
+
+* `RevisionGuards` of `pm-workflow` reads the numbers the outline holds or held from the state map, the current record
+  and the history, and refuses a new deliverable under any of them.
+* A reader that needs the deliverables of the plan as it is filters the record by `OutlineStore.active(number)`; the
+  record alone also lists the moved ones.
+* The outline validation of a revision runs over the active deliverables only, which is the caller's filter, not the
+  store's.
+
+== Source
+
+* PLAN-CL-43 deliverable 4; work package link:../../../../doc/plans/re-planning.adoc[`re-planning`].
+* link:../../../../doc/specification/phase-workflows/08-dynamic-re-planning.adoc#replan-apply[Phase Workflows § Apply, Re-Entry & Instance Version].
+* link:../../developer/core-store.adoc#_the_outline_record[Scope Stores Developer Guide § The Outline Record].

@@ -42,8 +42,10 @@ import de.planmarshall.core.store.CiWaitRecord;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.ReplanRecord.DecidedBy;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.plan.PlanCounters.Counter;
 
@@ -154,8 +156,13 @@ class PlanCountersTest {
                 .createdAt(T0)
                 .phaseEnteredAt(T0)
                 .updatedAt(T0)
-                .retained(Map.of("replans",
-                        "[{\"decided_by\":\"task\"},{\"decided_by\":\"fallback\"},{\"queue_task_id\":\"qt-x\"}]"))
+                .retained(Map.of())
+                .replans(List.of(
+                        CoreGenerators.replanRecords().next(DecidedBy.TASK).toBuilder().replanId("RP-1").build(),
+                        CoreGenerators.replanRecords().next(DecidedBy.FALLBACK).toBuilder().replanId("RP-2").build(),
+                        CoreGenerators.replanRecords().next(DecidedBy.FALLBACK).toBuilder().replanId("RP-3")
+                                .queueTaskId(TASK_ID).build(),
+                        CoreGenerators.replanRecords().next(DecidedBy.OPERATOR).toBuilder().replanId("RP-4").build()))
                 .build();
     }
 
