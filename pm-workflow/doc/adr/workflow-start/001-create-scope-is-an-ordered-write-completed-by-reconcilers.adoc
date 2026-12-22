@@ -1,0 +1,31 @@
+= ADR workflow-start/001: Create-Scope Is an Ordered Write Completed by Reconcilers
+
+== Status
+
+Proposed (not built in PLAN-CL-82)
+
+== Date
+
+2026-12-21
+
+== Context
+
+`start.create-scope` writes the new scope, the epic row, the lesson claim and the entry's deletion across scopes and a
+crash between any two writes must recover to the end state of an uninterrupted run (State Catalogue § Starting from
+the Clients; Store Schemas § Writes Outside the Scope). The reconcilers are pure predicates over the authoritative
+scope.
+
+== Decision
+
+The order is one `OrderedWrite`, the new scope authoritative; three `CrossScopeReconciler`s derive the capture ref,
+the epic row's `started_at` and the lesson claim from it; a terminal plan is never reconciled; the entry's deletion
+recovery stays owed to the assembly (ADR core-store/086).
+
+== Consequences
+
+This plan kept the ADR for the outline record only: `CreateScopeSequence` and the three reconcilers are reported as
+not built in the landing of PLAN-CL-82.
+
+== Source
+
+* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverable 3

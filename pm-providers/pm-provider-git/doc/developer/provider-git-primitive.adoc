@@ -463,3 +463,19 @@ link:{adr}/013-the-landing-subject-is-the-bound-message.adoc[ADR 013],
 link:{adr}/014-a-protected-path-is-a-breach-of-the-footprint-check.adoc[ADR 014],
 link:{adr}/015-the-shared-epic-worktree-is-ensured-and-never-removed-by-an-operation.adoc[ADR 015],
 link:../../../../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify 043]
+
+== The Short-Landing Git Primitive
+
+`git.land-short` (`ShortLandingGitPrimitive`, `de.planmarshall.provider.git.primitive`) is the git half of a short
+landing and serves `ShortLandingGitPort`. It takes the change set as paths from the caller, never reading git status:
+`setup` copies the `WORKSPACE` scope paths from the primary checkout, `unit` writes or deletes the unit at its path
+below `.marshall/config/` or `.marshall/recipes/`, and `removal` deletes the removal request's paths. Under
+`landing.pull-request` and `landing.main` it prepares a short-lived worktree of the base branch under
+`.marshall/local/worktrees/`, writes the change set, stages exactly the set's paths, commits with the call site's
+message and pushes (a branch or the base branch), removing the worktree on every exit. Under `landing.files` it runs
+in the primary checkout and commits nothing; only `removal` deletes the moved tracked documents there. An empty set is
+`nothing_to_land`, a path outside the kind's set `path_outside_set`, and an unreachable base `base_unreachable`.
+
+Tests: `ShortLandingGitPrimitiveTest` (real repository fixture: each kind, the refusal, the removed worktree, the
+byte-equal primary checkout); the decision is
+link:{adr}/016-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/016].

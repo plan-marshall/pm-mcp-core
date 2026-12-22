@@ -12,10 +12,11 @@ package de.planmarshall.workflow.epic;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 
@@ -68,25 +69,23 @@ class EpicBranchResyncTest {
     }
 
     @Test
-    @DisplayName("a reset, a rebase and a recreation are refused by construction")
+    @DisplayName("every operation the resync does not plan is refused, derived from the operation itself")
     void resetRebaseAndRecreateRefused() {
-        var reset = EpicBranchResync.decide(Operation.RESET);
-        var rebase = EpicBranchResync.decide(Operation.REBASE);
-        var recreate = EpicBranchResync.decide(Operation.RECREATE);
-        var fetch = EpicBranchResync.decide(Operation.FETCH);
+        var planned = EpicBranchResync.plan(request()).steps();
+        var problems = new ArrayList<String>();
+        for (var operation : Operation.values()) {
+            var decision = EpicBranchResync.decide(operation);
+            if (planned.contains(operation)) {
+                if (!(decision instanceof Decision.Allowed allowed) || allowed.operation() != operation) {
+                    problems.add(operation + " should be allowed: " + decision);
+                }
+            } else if (!(decision instanceof Decision.Refused refused)
+                    || !Objects.equals(refused.reason(), operation.refusalReason())) {
+                problems.add(operation + " should be refused with " + operation.refusalReason() + ": " + decision);
+            }
+        }
 
-        assertAll("the refused operations",
-                () -> assertEquals(EpicBranchResync.RESET_REFUSED, refusal(reset),
-                        "the reset operation is refused"),
-                () -> assertEquals(EpicBranchResync.REBASE_REFUSED, refusal(rebase),
-                        "the rebase operation is refused"),
-                () -> assertEquals(EpicBranchResync.RECREATE_REFUSED, refusal(recreate),
-                        "the recreation operation is refused"),
-                () -> assertInstanceOf(Decision.Allowed.class, fetch, "the fetch is allowed"));
-    }
-
-    private static String refusal(Decision decision) {
-        return assertInstanceOf(Decision.Refused.class, decision, "the operation is refused").reason();
+        assertTrue(problems.isEmpty(), "every operation is decided as the resync plan states: " + problems);
     }
 
     @Nested

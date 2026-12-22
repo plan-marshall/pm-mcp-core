@@ -34,6 +34,7 @@ import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.EpicLandingPort.BranchObservation;
 import de.planmarshall.core.spi.EpicLandingPort.Dispatch;
 import de.planmarshall.core.spi.EpicLandingPort.DispatchRequest;
+import de.planmarshall.core.spi.EpicLandingPort.LandingAttempt;
 import de.planmarshall.core.spi.EpicLandingPort.OpenPullRequest;
 import de.planmarshall.workflow.epic.EpicLandingPlan.Composed;
 import de.planmarshall.workflow.epic.EpicLandingPlan.Mode;
@@ -117,6 +118,30 @@ class EpicLandingPlanTest {
 
             var refusal = assertInstanceOf(Refused.class, outcome, "the unknown variant is refused");
             assertEquals(Refused.UNKNOWN_LANDING_VARIANT, refusal.reason(), "the refusal names the variant");
+        }
+
+        @Test
+        @DisplayName("a head whose last landing attempt failed is refused until a new head or a retry")
+        void failedHeadRefused() {
+            EpicLandingPort port = createMock(EpicLandingPort.class);
+            replay(port);
+            var request = Request.builder()
+                    .snapshot(snapshot(List.of(".marshall/epics/epic-a/epic.json")))
+                    .landingVariant("landing.pull-request")
+                    .requiredChecks(Set.of("build"))
+                    .mergeQueueRequired(false)
+                    .archiving(false)
+                    .lastAttempt(new LandingAttempt(HEAD, true))
+                    .build();
+
+            var outcome = EpicLandingPlan.compose(request, port);
+            verify(port);
+
+            assertAll("the failed head refusal",
+                    () -> assertInstanceOf(Refused.class, outcome, "the failed head is refused"),
+                    () -> assertEquals(Refused.FAILED_HEAD, ((Refused) outcome).reason(),
+                            "the refusal names the failed head"),
+                    () -> assertEquals(HEAD, ((Refused) outcome).path(), "the refusal names the head"));
         }
     }
 

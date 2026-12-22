@@ -1,0 +1,44 @@
+= ADR runtime-ingest/001: The Validator Cleans Once in the First Stage
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-21
+
+== Context
+
+The level-1 ingestion validator runs five stages in a fixed order (Job Runtime § Ingestion Validator): Unicode,
+Markdown AST, bounds, rule table and spotlighting. Stage 2 existed in refusing mode alone. A hidden character inside
+markup must not confuse markup detection, a removed instruction must stay visible to the screener as context, an
+encoded instruction must be seen without being decoded recursively, and the delivered text must carry a per-delivery
+nonce it does not contain.
+
+== Decision
+
+Stage 1 (`UnicodeStage`) removes the hidden characters of `HiddenCharacters` once, normalises to NFC and keeps an NFKC
+copy for detection only. Stage 2 gains cleaning mode beside refusing mode: markup outside the allowlist is neutralised
+and `<details>` blocks, HTML comments, known footers and images are removed with a report. Stage 3 (`BoundsStage`)
+clamps an over-long value to the bound its schema supplies and reports the field, bound and original length. Stage 4
+(`RuleTableStage`) is a closed table evaluated on the NFKC copy, on removed content of a non-bot author and on the
+first ten Base64 runs of at least 32 characters, each decoded once and never recursively; a hit is a risk signal and
+never refuses. Stage 5 (`SpotlightStage`) wraps the cleaned content in nonce delimiters marked untrusted and asks for
+another nonce while the text contains it.
+
+== Alternatives Considered
+
+* *Recursive Base64 decoding.* Rejected: nested encodings expand without bound and are not what an encoded instruction
+  in a comment looks like.
+* *Refusing on a rule hit.* Rejected: the rule table is a risk signal for the screener, not a verdict.
+
+== Consequences
+
+The stage classes are tested in `IngestionValidatorStagesTest`, `RuleTableStageTest` and `SpotlightStageTest`; the
+assembly's corpus, fuzz and bot-catalogue footer wiring remains owed outside.
+
+== Source
+
+* plan `PLAN-CL-82-short-landings-and-create-scope-sequence` (pm-mcp-core-closure), deliverables 4 and 5
+* Job Runtime § Ingestion Validator; requirement PM-SEC-1
