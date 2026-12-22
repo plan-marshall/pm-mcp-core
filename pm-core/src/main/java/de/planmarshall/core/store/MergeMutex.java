@@ -510,6 +510,22 @@ public final class MergeMutex {
         }
     }
 
+    private boolean cancelWaiting(String repositoryKey, List<Waiting> waiting, LeaseOwner owner, Instant now,
+            boolean wasHolder) {
+        var removed = new ArrayList<Waiting>();
+        waiting.removeIf(entry -> {
+            if (!sameScope(entry.owner(), owner)) {
+                return false;
+            }
+            removed.add(entry);
+            return true;
+        });
+        if (!wasHolder) {
+            closeRemoved(repositoryKey, removed, now);
+        }
+        return !removed.isEmpty();
+    }
+
     private void closeActive(String repositoryKey, List<Waiting> waiting, LeaseOwner owner, Instant now) {
         for (var entry : waiting) {
             if (sameScope(entry.owner(), owner) && !entry.released()) {
@@ -586,27 +602,14 @@ public final class MergeMutex {
             if (wasHolder) {
                 holder = null;
             }
-            var removed = new ArrayList<Waiting>();
             var changed = false;
             if (fate == Fate.CANCELLED) {
-                waiting.removeIf(entry -> {
-                    if (!sameScope(entry.owner(), owner)) {
-                        return false;
-                    }
-                    removed.add(entry);
-                    return true;
-                });
-                if (!wasHolder) {
-                    for (var entry : removed) {
-                        waitSlices.close(sliceId(repositoryKey, entry), now);
-                    }
-                }
-                changed = !removed.isEmpty();
+                changed = cancelWaiting(repositoryKey, waiting, owner, now, wasHolder);
+            } else if (!wasHolder) {
+                closeActive(repositoryKey, waiting, owner, now);
+                changed = markReleased(waiting, owner);
             } else {
-                if (!wasHolder) {
-                    closeActive(repositoryKey, waiting, owner, now);
-                }
-                changed |= markReleased(waiting, owner);
+                changed = markReleased(waiting, owner);
             }
             if (released || changed) {
                 write(transaction, before, repositoryKey, new RepositoryQueue(holder, waiting));
