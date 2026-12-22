@@ -70,6 +70,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/runtime/kit/kit-registry.schema.json",
                 a("pm-runtime/doc/adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc",
                         "e2949ad302e63047e96256c4e3781f267a6642780058a39df35e373ea7b8dc30"));
+        pins.put("de/planmarshall/runtime/kit/kit-vocabulary.schema.json",
+                a("pm-runtime/doc/adr/runtime-kit/003-a-compiled-label-stands-over-the-operators-vocabulary.adoc",
+                        "c87d7ea51358bbb193bb35fcdc0e758f4f32217718e1853b3b28370f08ff0160"));
         pins.put("de/planmarshall/runtime/launch/harnesses.schema.json",
                 p("f43edc36de1c3d807b466302a48646d878bcd8cdfc7617b1a1a766ec95426ed0"));
         pins.put("de/planmarshall/runtime/launch/host-tools.schema.json",

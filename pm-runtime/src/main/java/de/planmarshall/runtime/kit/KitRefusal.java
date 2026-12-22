@@ -13,7 +13,7 @@ import java.io.Serial;
 
 /**
  * The typed refusal of a value of the machine's kit stores (PM-SKILL-6): a source without its pin or its release URL
- * statement, or an item whose members contradict each other. The message never repeats a source's address, because an
+ * statement, an item whose members contradict each other, or a vocabulary entry outside its grammar. The message never repeats a source's address, because an
  * address may carry a credential.
  *
  * @since 0.1
@@ -39,7 +39,10 @@ public final class KitRefusal extends IllegalArgumentException {
         SOURCE_INVALID("source_invalid"),
 
         /** A member of the item breaks its grammar or contradicts another member. */
-        ITEM_INVALID("item_invalid");
+        ITEM_INVALID("item_invalid"),
+
+        /** A name or a glob of the operator's vocabulary breaks its grammar. */
+        VOCABULARY_INVALID("vocabulary_invalid");
 
         private final String wire;
 

@@ -12,7 +12,6 @@ package de.planmarshall.runtime.kit;
 import static de.planmarshall.core.store.StrictJson.FIELD_FORMAT_VERSION;
 import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.map;
-import static de.planmarshall.core.store.StrictJson.unreadable;
 
 import com.fasterxml.jackson.core.JsonEncoding;
 import com.fasterxml.jackson.core.JsonParser;
@@ -46,7 +45,7 @@ public class KitRegistryCodec {
     /** The format version of the registry. */
     public static final int FORMAT_VERSION = 1;
 
-    static final String FIELD_REVISION = "revision";
+    private static final String FIELD_REVISION = "revision";
     private static final String FIELD_ITEMS = "items";
 
     /**
@@ -150,7 +149,7 @@ public class KitRegistryCodec {
         KitJson.object(parser, "kit registry", field -> {
             switch (field) {
                 case FIELD_FORMAT_VERSION -> integer(parser, field);
-                case FIELD_REVISION -> content.revision = revision(parser);
+                case FIELD_REVISION -> content.revision = KitJson.revision(parser, field);
                 case FIELD_ITEMS -> content.entries = map(parser, field, KitItemReader::entry);
                 default -> throw StrictJson.undeclared(field);
             }
@@ -164,18 +163,5 @@ public class KitRegistryCodec {
             }
         }
         return KitJson.checked("the kit registry", () -> Document.of(List.copyOf(items), shipped, content.revision));
-    }
-
-    /**
-     * @param parser the parser, positioned on the revision
-     * @return the revision
-     * @throws IOException if the document does not parse as JSON
-     */
-    static long revision(JsonParser parser) throws IOException {
-        var revision = integer(parser, FIELD_REVISION);
-        if (revision < 0) {
-            throw unreadable("'revision' must not be negative: " + revision);
-        }
-        return revision;
     }
 }

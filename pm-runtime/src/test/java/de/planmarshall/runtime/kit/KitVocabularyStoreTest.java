@@ -143,10 +143,10 @@ class KitVocabularyStoreTest {
                 () -> assertEquals(KitVocabularyRefusal.Reason.LABEL_ON_TWO_AXES,
                         refused(() -> store.putTechnology(onOtherAxis, 0L)), "a compiled concern stands"),
                 () -> assertEquals(KitVocabularyRefusal.Reason.ALIAS_IS_A_LABEL,
-                        refused(() -> store.putAlias("quarkus", "junit", 0L)), "a label is no alias"),
+                        refused(() -> store.putAlias("quarkus", "junit", 0L)), "a label never becomes an alias"),
                 () -> assertEquals(KitVocabularyRefusal.Reason.ALIAS_TARGET_UNKNOWN,
-                        refused(() -> store.putAlias("adoc", "no-such-label", 0L)), "an alias names a label"),
-                () -> assertTrue(Files.notExists(base.resolve("kit/vocabulary.json")), "nothing is written"));
+                        refused(() -> store.putAlias("adoc", "no-such-label", 0L)), "an alias names a known label"),
+                () -> assertTrue(Files.notExists(base.resolve("kit/vocabulary.json")), "no vocabulary file is written"));
     }
 
     @Test

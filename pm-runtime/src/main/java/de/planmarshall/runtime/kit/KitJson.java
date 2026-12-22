@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.kit;
 
+import static de.planmarshall.core.store.StrictJson.integer;
 import static de.planmarshall.core.store.StrictJson.nextField;
 import static de.planmarshall.core.store.StrictJson.requireFields;
 import static de.planmarshall.core.store.StrictJson.requireObject;
@@ -72,6 +73,20 @@ class KitJson {
         } catch (IllegalArgumentException e) {
             throw unreadable("%s: %s".formatted(name, e.getMessage()), e);
         }
+    }
+
+    /**
+     * @param parser the parser, positioned on the revision
+     * @param field  the member's name
+     * @return the revision
+     * @throws IOException if the document does not parse as JSON
+     */
+    static long revision(JsonParser parser, String field) throws IOException {
+        var revision = integer(parser, field);
+        if (revision < 0) {
+            throw unreadable("'%s' must not be negative: %d".formatted(field, revision));
+        }
+        return revision;
     }
 
     static void writeStrings(JsonGenerator generator, String field, Collection<String> values) throws IOException {

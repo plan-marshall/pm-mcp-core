@@ -36,7 +36,13 @@ public final class KitStoreRefusal extends RuntimeException {
         ITEM_UNKNOWN("item_unknown"),
 
         /** The item cannot take the place of the shipped one: it is refused, or it does another job. */
-        REPLACEMENT_INVALID("replacement_invalid");
+        REPLACEMENT_INVALID("replacement_invalid"),
+
+        /** The operator added no such technology or alias. */
+        LABEL_UNKNOWN("label_unknown"),
+
+        /** A registered item carries the technology, which is unchangeable meanwhile. */
+        TECHNOLOGY_IN_USE("technology_in_use");
 
         private final String wire;
 
