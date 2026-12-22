@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -459,7 +460,7 @@ public class ReplanUnit {
                     .cause(trigger.kind() == Kind.INFEASIBLE ? Gap.INFEASIBLE : Gap.EXHAUSTED)
                     .policy(trigger.kind() == Kind.CEILING ? policyOf(trigger) : null).phase(input.phase())
                     .stateId(CONSERVATIVE_STATE).replanId(replanId).queueTaskId(input.queueTaskId())
-                    .taskReason(taskReason(input)).recordedAt(input.at()).build());
+                    .taskReason(taskReason(input).orElse(null)).recordedAt(input.at()).build());
         }
         ports.decisionLog().append(transaction, List.of(Decided.builder().decisionPoint(CONSERVATIVE_POINT)
                 .stateId(CONSERVATIVE_STATE).subject(ReplanTriggers.subject(trigger.kind(), trigger.evidenceKey()))
@@ -473,14 +474,14 @@ public class ReplanUnit {
         return new Conserved(replan, action, input.committedWork() ? HANDED_BACK : RETURNED);
     }
 
-    private static @Nullable String taskReason(ConservativeInput input) {
+    private static Optional<String> taskReason(ConservativeInput input) {
         if (input.queueTaskId() == null || input.reason() == null) {
-            return null;
+            return Optional.empty();
         }
         return switch (input.reason()) {
-            case ROLE_UNQUALIFIED, ROLE_UNDEFINED, CLASS_MISMATCH, ROLE_UNAVAILABLE, ATTEMPTS_SPENT -> input.reason()
-                    .wireName();
-            case BUDGET_SPENT, NO_OUTLINE, INFEASIBLE -> null;
+            case ROLE_UNQUALIFIED, ROLE_UNDEFINED, CLASS_MISMATCH, ROLE_UNAVAILABLE, ATTEMPTS_SPENT -> Optional.of(
+                    input.reason().wireName());
+            case BUDGET_SPENT, NO_OUTLINE, INFEASIBLE -> Optional.empty();
         };
     }
 
@@ -491,7 +492,8 @@ public class ReplanUnit {
     }
 
     /**
-     * The actions a trigger offers, in the order of the specification: every action, without
+     * The actions a trigger offers, in the order of the specification, which is the order of the closed set
+     * {@link Action}: every action but {@code continue}, which only the fallback takes, and without
      * {@code rebase_and_reverify_only} for the trigger {@code infeasible}, which no rebase resolves.
      *
      * @param trigger the pending trigger
@@ -499,14 +501,10 @@ public class ReplanUnit {
      */
     public static List<Action> offered(ReplanTrigger trigger) {
         Objects.requireNonNull(trigger, "trigger");
-        var offered = new ArrayList<Action>();
-        for (var action : List.of(Action.REINTEGRATE_IN_PLAN, Action.SPLIT_CHANGE, Action.DEFER_TO_FOLLOW_UP_PLAN,
-                Action.WAIT_FOR_PREREQUISITE, Action.REBASE_AND_REVERIFY_ONLY, Action.HAND_BACK)) {
-            if (action != Action.REBASE_AND_REVERIFY_ONLY || trigger.kind() != Kind.INFEASIBLE) {
-                offered.add(action);
-            }
-        }
-        return List.copyOf(offered);
+        return Arrays.stream(Action.values())
+                .filter(action -> action != Action.CONTINUE)
+                .filter(action -> action != Action.REBASE_AND_REVERIFY_ONLY || trigger.kind() != Kind.INFEASIBLE)
+                .toList();
     }
 
     /**

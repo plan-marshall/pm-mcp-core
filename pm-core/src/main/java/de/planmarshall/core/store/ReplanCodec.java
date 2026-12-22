@@ -27,6 +27,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -120,7 +121,7 @@ class ReplanCodec {
                 case PHASE -> trigger.phase(string(parser, field));
                 case BASE_SHA -> trigger.baseSha(nullableString(parser, field).orElse(null));
                 case HEAD_SHA -> trigger.headSha(nullableString(parser, field).orElse(null));
-                case MEASUREMENT -> trigger.measurement(measurement(parser, document));
+                case MEASUREMENT -> trigger.measurement(measurement(parser, document).orElse(null));
                 case EVIDENCE_URI -> trigger.evidenceUri(nullableString(parser, field).orElse(null));
                 case RAISED_AT -> trigger.raisedAt(instant(parser, field));
                 default -> throw undeclared(field);
@@ -130,12 +131,12 @@ class ReplanCodec {
         return trigger.build();
     }
 
-    private static @Nullable String measurement(JsonParser parser, byte[] document) throws IOException {
+    private static Optional<String> measurement(JsonParser parser, byte[] document) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         requireObject(parser, MEASUREMENT);
-        return WorkflowStatusCodec.raw(parser, document);
+        return Optional.of(WorkflowStatusCodec.raw(parser, document));
     }
 
     /** Writes one re-planning record as an element of the current array. */
@@ -151,9 +152,9 @@ class ReplanCodec {
         generator.writeStringField(DECIDED_BY, replan.decidedBy().wireName());
         writeChat(generator, replan.chat());
         writeNullable(generator, QUEUE_TASK_ID, replan.queueTaskId());
-        writeNullable(generator, FALLBACK_REASON, wireName(replan.fallbackReason()));
+        writeNullable(generator, FALLBACK_REASON, wireName(replan.fallbackReason()).orElse(null));
         generator.writeStringField(ACTION, replan.action().wireName());
-        writeNullable(generator, REENTRY, wireName(replan.reentry()));
+        writeNullable(generator, REENTRY, wireName(replan.reentry()).orElse(null));
         writeNullable(generator, RATIONALE, replan.rationale());
         generator.writeArrayFieldStart(DELIVERABLES);
         for (var deliverable : replan.deliverables()) {
@@ -172,7 +173,7 @@ class ReplanCodec {
         } else {
             generator.writeNumberField(INSTANCE_VERSION, replan.instanceVersion());
         }
-        writeNullable(generator, OUTCOME, wireName(replan.outcome()));
+        writeNullable(generator, OUTCOME, wireName(replan.outcome()).orElse(null));
         writeInstant(generator, RECORDED_AT, replan.recordedAt());
         generator.writeEndObject();
     }
@@ -200,7 +201,7 @@ class ReplanCodec {
         generator.writeStringField(REF, prerequisite.ref());
         writeInstant(generator, WAIT_STARTED_AT, prerequisite.waitStartedAt());
         writeInstant(generator, DEADLINE_AT, prerequisite.deadlineAt());
-        writeNullable(generator, OUTCOME, wireName(prerequisite.outcome()));
+        writeNullable(generator, OUTCOME, wireName(prerequisite.outcome()).orElse(null));
         generator.writeEndObject();
     }
 
@@ -221,9 +222,11 @@ class ReplanCodec {
                 case CHAT -> replan.chat(parser.currentToken() == JsonToken.VALUE_NULL ? null : readChat(parser));
                 case QUEUE_TASK_ID -> replan.queueTaskId(nullableString(parser, field).orElse(null));
                 case FALLBACK_REASON -> replan
-                        .fallbackReason(nullableClosed(ReplanRecord.FallbackReason.values(), parser, field));
+                        .fallbackReason(nullableClosed(ReplanRecord.FallbackReason.values(), parser, field)
+                        .orElse(null));
                 case ACTION -> replan.action(closed(ReplanRecord.Action.values(), parser, field));
-                case REENTRY -> replan.reentry(nullableClosed(ReplanRecord.Reentry.values(), parser, field));
+                case REENTRY -> replan.reentry(nullableClosed(ReplanRecord.Reentry.values(), parser, field)
+                        .orElse(null));
                 case RATIONALE -> replan.rationale(nullableString(parser, field).orElse(null));
                 case DELIVERABLES -> replan
                         .deliverables(StrictJson.array(parser, field, ReplanCodec::readDeliverableChange));
@@ -233,8 +236,9 @@ class ReplanCodec {
                         : readPrerequisite(parser));
                 case SPLIT_REF -> replan.splitRef(nullableString(parser, field).orElse(null));
                 case INSTANCE_VERSION -> replan.instanceVersion(parser.currentToken() == JsonToken.VALUE_NULL ? null
-                        : Math.toIntExact(integer(parser, field)));
-                case OUTCOME -> replan.outcome(nullableClosed(ReplanRecord.Outcome.values(), parser, field));
+                        : intOf(integer(parser, field), field));
+                case OUTCOME -> replan.outcome(nullableClosed(ReplanRecord.Outcome.values(), parser, field)
+                        .orElse(null));
                 case RECORDED_AT -> replan.recordedAt(instant(parser, field));
                 default -> throw undeclared(field);
             }
@@ -290,7 +294,8 @@ class ReplanCodec {
                 case REF -> prerequisite.ref(string(parser, field));
                 case WAIT_STARTED_AT -> prerequisite.waitStartedAt(instant(parser, field));
                 case DEADLINE_AT -> prerequisite.deadlineAt(instant(parser, field));
-                case OUTCOME -> prerequisite.outcome(nullableClosed(Prerequisite.WaitOutcome.values(), parser, field));
+                case OUTCOME -> prerequisite.outcome(nullableClosed(Prerequisite.WaitOutcome.values(), parser, field)
+                        .orElse(null));
                 default -> throw undeclared(field);
             }
         }
@@ -368,13 +373,21 @@ class ReplanCodec {
                 .orElseThrow(() -> unreadable("'%s' has the undeclared value '%s'".formatted(field, text)));
     }
 
-    private static <E extends WireNamed> @Nullable E nullableClosed(E[] values, JsonParser parser, String field)
+    private static <E extends WireNamed> Optional<E> nullableClosed(E[] values, JsonParser parser, String field)
             throws IOException {
-        return parser.currentToken() == JsonToken.VALUE_NULL ? null : closed(values, parser, field);
+        return parser.currentToken() == JsonToken.VALUE_NULL ? Optional.empty()
+                : Optional.of(closed(values, parser, field));
     }
 
-    private static @Nullable String wireName(@Nullable WireNamed value) {
-        return value == null ? null : value.wireName();
+    private static Optional<String> wireName(@Nullable WireNamed value) {
+        return Optional.ofNullable(value).map(WireNamed::wireName);
+    }
+
+    private static int intOf(long value, String field) {
+        if (value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw unreadable("'%s' is out of range: %d".formatted(field, value));
+        }
+        return (int) value;
     }
 
     private static void writeNullable(JsonGenerator generator, String field, @Nullable String value)

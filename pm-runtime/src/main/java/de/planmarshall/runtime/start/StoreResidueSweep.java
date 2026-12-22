@@ -455,6 +455,10 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         }
         var rows = jsonl(workspace, storePath, skipped,
                 (fields, path, index, bytes) -> decisionRow(fields, path, bytes));
+        if (rows.isEmpty() && holdsNoLine(log)) {
+            // A pending entry is created with an empty decision log: it names no snapshot and is no unknown.
+            return true;
+        }
         if (rows.isEmpty()) {
             skipped.add(storePath + " (unreadable)");
             return false;

@@ -441,6 +441,29 @@ class StoreResidueSweepTest {
         }
 
         @Test
+        @DisplayName("an empty pending entry log, as an entry is created with, names no snapshot and is no unknown")
+        void emptyPendingEntryLogIsNoUnknown() throws Exception {
+            var file = store("decision-log.jsonl");
+            var digest = digest();
+            var facts = snapshot(digest, Instant.parse(old()));
+            writeLines(file, decision("D-0001", digest, old()));
+            var entry = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+            var entryLog = workspace.pathBase().resolve("pending").resolve(entry).resolve("decision-log.jsonl");
+            Files.createDirectories(entryLog.getParent());
+            Files.write(entryLog, new byte[0]);
+
+            var outcome = runWorkspace();
+
+            var done = assertInstanceOf(RecoveryStep.Outcome.Done.class, outcome, "the step should be done");
+            assertAll("the retention beside an empty entry log",
+                    () -> assertFalse(Files.readString(file).contains("D-0001"),
+                            "the expired decision should be removed"),
+                    () -> assertFalse(Files.exists(facts), "its facts snapshot should be removed with it"),
+                    () -> assertFalse(done.report().contains("unreadable"),
+                            "the empty entry log is not reported unreadable"));
+        }
+
+        @Test
         @DisplayName("an unreadable pending entry log keeps every facts snapshot and the decision that names it")
         void unreadablePendingEntryLogKeepsFacts() throws Exception {
             var file = store("decision-log.jsonl");

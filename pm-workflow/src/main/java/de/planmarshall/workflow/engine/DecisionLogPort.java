@@ -35,8 +35,11 @@ import de.planmarshall.core.store.ScopeTransaction;
  * <p>
  * The engine depends on no writer: the caller wires the port to the decision log of the plan's scope, which allocates
  * the decision id of each decided line and appends the lines as one append target of the transaction. A log takes one
- * append per transaction, so a re-planning hands every line of one transaction to the port in <em>one</em> call, in
- * their order.
+ * append per transaction, and each function of a re-planning hands its lines to the port in one call, in their order.
+ * The engine chains automatic states in one transaction ({@code replan.gather} and {@code replan.conservative}, a
+ * submit and {@code replan.apply}, a checkpoint and the unit it enters), so one transaction can call the port more
+ * than once: the implementation gathers the lines of a transaction in the order of the calls and appends them once,
+ * before the commit. It never appends to the log per call.
  *
  * @since 0.1
  */

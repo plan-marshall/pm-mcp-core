@@ -839,7 +839,8 @@ link:../pm-workflow/doc/adr/workflow-engine/033-the-call-site-defaults-the-effec
 
 Implementation (PLAN-CL-43: the renewal on re-planning and the route of a spent loop budget into it — a `reentered`
 re-planning the task decided renews the retry and fix budgets of every remediation policy once through
-`LoopBackBudget.renewAll`, each counter continuing from its value at the re-entry; the `exhausted` outcome of a
+`LoopBackBudget.renewAll`, each counter continuing from its value at the re-entry and each charge (`policyRetry`,
+`policyFix`, `policyLoopBack`) held against the budget from that value on; the `exhausted` outcome of a
 remediation call raises the trigger `ceiling`, keyed by the policy class and the renewal it was spent in; and the
 re-planning count of `PlanCounters` read from the typed records. The call of the checkpoint at each remediation call
 state is owed to `plan-marshall-mcp`):
@@ -2351,7 +2352,8 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git/013-the-trial-merge-de
 Implementation (PLAN-CL-43, as far as the library modules carry it: the typed status members `replan_pending`,
 `replans[]` and `follow_ups[]` with their strict codec and invariants, and the outline revision that moves deliverables
 out of the plan with a state; the detection of the triggers `infeasible`, `ceiling` and `merge_conflict` from the facts
-a checkpoint hands in, raised once per evidence key with the `replan.trigger` decision-log line of every measured trial
+a checkpoint hands in, `infeasible` and `merge_conflict` raised once per evidence key (a `ceiling` is raised again
+for a judged key and then takes the fallback) with the `replan.trigger` decision-log line of every measured trial
 merge; the thresholds and the budget read from the unit `replan` the plan instance binds by its digest; the exits of
 the unit with their routes at both call states, the decision of `replan.gather` between the task and the fallback with
 its `replan.budget` record, the conservative fallback per trigger with its gap, and the terminal that completes the

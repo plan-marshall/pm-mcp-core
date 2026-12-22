@@ -172,6 +172,25 @@ class ReferencesStoreTest {
     }
 
     @Test
+    @DisplayName("refuses a declared-file change of a light plan back at authoring after a revise of its review")
+    void refusesDeclaredChangeAfterReviewRevision() {
+        var declared = path();
+        seed(List.of(declared));
+        // The phase and state are the contract: the authoring entry of the light lane in the State Catalogue.
+        writeStatus(status("phase-3-outline", "outline.light", 0).toBuilder().outlineReviewRevisions(1).build());
+
+        var refused = inTransaction(write -> store.write(write, references(List.of(declared, path()))));
+
+        assertAll("The refusal after a review revision",
+                () -> assertEquals("declared_files_immutable",
+                        assertInstanceOf(ReferencesStore.Refused.class, refused,
+                                "The change after the review should be refused").detail(),
+                        "The refusal should name the immutable files"),
+                () -> assertEquals(List.of(declared), store.snapshot().orElseThrow().declaredFiles(),
+                        "The stored declared files should be unchanged"));
+    }
+
+    @Test
     @DisplayName("refuses a declared-file change while the outline review is a calling state of the call stack")
     void refusesDeclaredChangeInsideReviewCall() {
         var declared = path();

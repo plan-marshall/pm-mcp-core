@@ -226,7 +226,6 @@ public class ReplanTriggers {
      * @param ceiling    the outcome of a remediation call
      * @param trialMerge the measured trial merge; {@code null} also when the fetch failed and nothing was measured
      */
-    @Builder
     public record Observed(@Nullable Infeasible infeasible, @Nullable Ceiling ceiling,
     @Nullable TrialMerge trialMerge) {
     }

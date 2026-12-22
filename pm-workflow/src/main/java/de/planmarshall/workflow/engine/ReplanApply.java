@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,7 @@ import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.DecisionLogPort.Corrected;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
@@ -201,9 +203,10 @@ public class ReplanApply {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(ports, "ports");
         var submit = input.submit();
-        var trigger = ReplanUnit.status(scope, transaction).pendingReplan().orElseThrow(
+        var status = ReplanUnit.status(scope, transaction);
+        var trigger = status.pendingReplan().orElseThrow(
                 () -> new IllegalStateException("the re-planning task submitted without a pending trigger"));
-        var refusal = refusal(input, trigger);
+        var refusal = refusal(input, trigger).or(() -> outlineReentrySpent(submit, status));
         if (refusal.isPresent()) {
             return refusal.get();
         }
@@ -314,12 +317,50 @@ public class ReplanApply {
         return switch (wait.kind()) {
             case "plan" -> input.runningPlans().stream().anyMatch(plan -> plan.planId().equals(wait.reference()));
             case "pull_request" -> {
-                var number = Integer.valueOf(wait.reference());
-                yield input.openPullRequests().contains(number)
-                        || input.runningPlans().stream().anyMatch(plan -> number.equals(plan.pullRequest()));
+                var number = pullRequestNumber(wait.reference());
+                yield number.isPresent() && (input.openPullRequests().contains(number.get())
+                        || input.runningPlans().stream().anyMatch(plan -> number.get().equals(plan.pullRequest())));
             }
             default -> input.epicPlan();
         };
+    }
+
+    /**
+     * The refusal of a re-entry at the outline whose loop-back budget is spent, asked at the submit and again at the
+     * apply; empty for every other submit and while the budget lasts.
+     */
+    private static Optional<Refused> outlineReentrySpent(Submit submit, WorkflowStatus status) {
+        if (submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE
+                && !(LoopBackBudget.outlineLoopBack(status) instanceof LoopBackBudget.Charge.Granted)) {
+            return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, OUTLINE_LOOP_BACK_SPENT,
+                    "the outline loop-back budget is spent, so the plan takes no re-entry at the outline"));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Holds the revision an apply carries against the record the submit appended: the action, the re-entry and the
+     * rationale are the accepted ones, and a record of the task is no revision of the operator. The record holds no
+     * more of the submit, so a caller that hands in another revision with the same three is not told apart here.
+     */
+    private static void requireAcceptedSubmit(ReplanRecord open, RevisionGuards.Input guards) {
+        var submit = guards.submit();
+        var reentry = submit instanceof ReplanActions.Reintegrate reintegrate ? reintegrate.reentry() : null;
+        if (open.action() != submit.action() || open.reentry() != reentry
+                || !Objects.equals(open.rationale(), submit.judgment().rationale())
+                || guards.operatorRevision()) {
+            throw new IllegalStateException(
+                    "the revision is not the submit the re-planning %s accepted".formatted(open.replanId()));
+        }
+    }
+
+    /** The number of a pull request reference; empty for one beyond the range of a pull request number. */
+    private static Optional<Integer> pullRequestNumber(String reference) {
+        try {
+            return Optional.of(Integer.valueOf(reference));
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
     }
 
     private static Prerequisite.Kind prerequisiteKind(ReplanActions.Wait wait) {
@@ -410,11 +451,11 @@ public class ReplanApply {
                 throw new IllegalStateException(
                         "the revision of the re-planning %s is applied already".formatted(input.replanId()));
             }
+            requireAcceptedSubmit(open, guards);
         }
         if (submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE) {
             if (!(LoopBackBudget.outlineLoopBack(status) instanceof LoopBackBudget.Charge.Granted granted)) {
-                return new Refused(RevisionGuards.INVALID_LINK_ARGS, OUTLINE_LOOP_BACK_SPENT,
-                        "the outline loop-back budget is spent, so the plan takes no re-entry at the outline");
+                return outlineReentrySpent(submit, status).orElseThrow();
             }
             new WorkflowStatusStore(scope).update(transaction,
                     current -> current.toBuilder().outlineLoopBacks(granted.status().outlineLoopBacks())
@@ -637,8 +678,7 @@ public class ReplanApply {
                         .threshold(BigDecimal.valueOf(declarations.prerequisiteWaitSeconds()))
                         .source(Measurement.Source.UNIT).key(ReplanDeclarations.PREREQUISITE_WAIT_SECONDS)
                         .unitDigest(declarations.unitDigest()).build()))
-                .options(List.of(WaitOutcome.LANDED.wireName(), WaitOutcome.CLOSED.wireName(),
-                        WaitOutcome.EXPIRED.wireName()))
+                .options(Arrays.stream(WaitOutcome.values()).map(WaitOutcome::wireName).toList())
                 .choice(outcome.wireName()).at(now).build()));
         if (outcome == WaitOutcome.LANDED) {
             return new WaitEnded(after, "replan.integrate-base");

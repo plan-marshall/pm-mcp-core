@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -115,6 +116,9 @@ class ReplanRecordTest {
                 Arguments.of("a follow-up without its scope text",
                         document(MEMBERS.replace("\"scope\":\"Deliver the module the base moved.\",", "")),
                         "scope"),
+                Arguments.of("an instance version beyond the range of an int",
+                        document(MEMBERS.replace("\"instance_version\":4", "\"instance_version\":2147483648")),
+                        "instance_version"),
                 Arguments.of("a record of the task without its trigger",
                         document(MEMBERS.replace("\"trigger\":" + TRIGGER + ",\"decided_by\"",
                                 "\"trigger\":null,\"decided_by\"")),
@@ -144,6 +148,26 @@ class ReplanRecordTest {
                             "the refusal should name the file read"),
                     () -> assertTrue(refusal.getMessage().contains(detail),
                             "the refusal should name the refused member"));
+        }
+
+        @Test
+        @DisplayName("a stored null of the two lists reads as the empty list, as an absent member does")
+        void nullListsReadEmpty() {
+            var status = read(document("\"replans\":null,\"follow_ups\":null"));
+
+            assertAll(
+                    () -> assertTrue(status.replans().isEmpty(), "a null replans member reads empty"),
+                    () -> assertTrue(status.followUps().isEmpty(), "a null follow_ups member reads empty"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"{not-json}", "{\"a\":1},\"x\":{}", "[1]"})
+        @DisplayName("a measurement that is not exactly one JSON object is refused at construction")
+        void measurementIsOneJsonObject(String measurement) {
+            var builder = CoreGenerators.replanTriggers().next().toBuilder().measurement(measurement);
+
+            assertThrows(IllegalArgumentException.class, builder::build,
+                    "a measurement that is no JSON object is refused");
         }
 
         @Test

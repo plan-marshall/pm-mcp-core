@@ -89,6 +89,7 @@ import de.planmarshall.workflow.engine.DeclaredFootprintPort.Refusal;
 import de.planmarshall.workflow.engine.PrerequisiteCycle.RunningPlan;
 import de.planmarshall.workflow.engine.ReplanActions.Defer;
 import de.planmarshall.workflow.engine.ReplanActions.FollowUpPlan;
+import de.planmarshall.workflow.engine.ReplanActions.Judgment;
 import de.planmarshall.workflow.engine.ReplanActions.HandBack;
 import de.planmarshall.workflow.engine.ReplanActions.Rebase;
 import de.planmarshall.workflow.engine.ReplanActions.Reintegrate;
@@ -447,7 +448,7 @@ class ReplanApplyTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"plan:plan-unknown", "pull_request:4711", "follow_up:1"})
+        @ValueSource(strings = {"plan:plan-unknown", "pull_request:4711", "pull_request:2147483648", "follow_up:1"})
         @DisplayName("a prerequisite the server cannot observe is refused: no running plan, no open pull request, "
                 + "a follow-up of a plan without an epic")
         void unobservablePrerequisiteRefused(String prerequisite) {
@@ -684,6 +685,22 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("an apply carries the submit its record accepted: another rationale is a fault of the caller")
+        void appliesOnlyTheAcceptedSubmit() {
+            var replan = submitted(amendWithTask());
+            replay(mocks(ports));
+            var other = new Reintegrate(new Judgment(Generators.letterStrings(20, 40).next(), 50, List.of()),
+                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)), List.of(), null), Reentry.EXECUTE);
+            var transaction = plan.open(AT);
+            var scope = plan.scope();
+            var input = applyInput(other, replan.replanId()).build();
+
+            assertThrows(IllegalStateException.class, () -> ReplanApply.apply(scope, transaction, input, ports),
+                    "a revision the record did not accept is refused");
+            verify(mocks(ports));
+        }
+
+        @Test
         @DisplayName("is atomic: nothing is on disk and no report is written before the commit")
         void atomic() {
             var submit = amendWithTask();
@@ -885,6 +902,26 @@ class ReplanApplyTest {
                     () -> assertEquals(1, plan.status().outlineLoopBacks(), "the loop-back is charged"),
                     () -> assertEquals(1, plan.outlineStore().current().revision(),
                             "the outline phase writes the outline"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a submit of a re-entry at the outline is refused while the loop-back is spent, writing nothing")
+        void outlineReentryRefusedAtSubmitWhenSpent() {
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                    List.of(), null), Reentry.OUTLINE);
+            plan.pending(Kind.MERGE_CONFLICT);
+            plan.update(status -> ((LoopBackBudget.Charge.Granted) LoopBackBudget.outlineLoopBack(status))
+                    .status());
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(submit).build(), ports),
+                    "the spent loop-back refuses the submit");
+
+            assertAll(
+                    () -> assertEquals(ReplanApply.OUTLINE_LOOP_BACK_SPENT, refused.check(),
+                            "the refusal names the spent budget"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is appended for it"));
             verify(mocks(ports));
         }
 

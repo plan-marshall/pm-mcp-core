@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.engine;
 
+import static org.easymock.EasyMock.expectLastCall;
+import org.easymock.CaptureType;
 import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
 import static de.planmarshall.workflow.engine.ReplanFixtures.EXECUTE;
 import static de.planmarshall.workflow.engine.ReplanFixtures.FINALIZE;
@@ -352,6 +354,28 @@ class ReplanUnitTest {
         }
 
         @Test
+        @DisplayName("gather and the fallback chained in one transaction hand their lines to the port in their order")
+        void fallbackChainedInOneTransaction() {
+            var declarations = ReplanFixtures.declarations(unit("replan_budget", 0));
+            plan.pending(Kind.MERGE_CONFLICT);
+            Capture<List<Line>> lines = newCapture(CaptureType.ALL);
+            ports.decisionLog().append(anyObject(ScopeTransaction.class), capture(lines));
+            expectLastCall().times(2);
+            replay(ReplanFixtures.mocks(ports));
+
+            plan.committed(transaction -> {
+                ReplanUnit.gather(plan.scope(), transaction, input(declarations).build(), ports.decisionLog());
+                return ReplanUnit.conservative(plan.scope(), transaction, ConservativeInput.builder()
+                        .reason(FallbackReason.BUDGET_SPENT).phase(EXECUTE).committedWork(true).at(AT).build(), ports);
+            });
+
+            assertEquals(List.of("replan.budget", "replan.conservative"),
+                    lines.getValues().stream().map(call -> ((Decided) call.getFirst()).decisionPoint()).toList(),
+                    "the budget line precedes the fallback's");
+            verify(ReplanFixtures.mocks(ports));
+        }
+
+        @Test
         @DisplayName("an operator's revision and a fallback without a task are not charged to the budget")
         void unchargedRecordsLeaveBudget() {
             var declarations = ReplanFixtures.declarations(unit("replan_budget", 1));
@@ -532,6 +556,36 @@ class ReplanUnitTest {
                             counters.get("build-failure").renewedFrom(), "the fix policy is renewed from its counter"),
                     () -> assertEquals(1, counters.get("ci-failure").retryUsed(), "the counter continues on"),
                     () -> assertEquals(plan.status(), renewedAgain, "the same re-planning renews nothing twice"));
+        }
+
+        @Test
+        @DisplayName("a renewed policy is charged against its ceiling from the renewal on; unrenewed it stays spent")
+        void renewalGrantsTheBudgetAgain() {
+            spend();
+            var spent = plan.status();
+            plan.pending(Kind.CEILING);
+            var replan = open(DecidedBy.TASK);
+
+            plan.committed(transaction -> ReplanUnit.terminal(plan.scope(), transaction, replan.replanId(),
+                    Exit.REENTERED));
+
+            var renewed = plan.status();
+            var retried = LoopBackBudget.policyRetry(renewed, "ci-failure", 1);
+            var fixed = LoopBackBudget.policyFix(renewed, "build-failure", 1, LoopBackBudget.FixAttempt.FIXED);
+            var looped = LoopBackBudget.policyLoopBack(renewed, "build-failure", 1);
+            assertAll(
+                    () -> assertInstanceOf(LoopBackBudget.Charge.Exhausted.class,
+                            LoopBackBudget.policyRetry(spent, "ci-failure", 1), "unrenewed, the retry stays spent"),
+                    () -> assertInstanceOf(LoopBackBudget.Charge.Exhausted.class,
+                            LoopBackBudget.policyLoopBack(spent, "build-failure", 1),
+                            "unrenewed, the fix budget stays spent"),
+                    () -> assertInstanceOf(LoopBackBudget.Charge.Exhausted.class,
+                            LoopBackBudget.policyRetry(((LoopBackBudget.Charge.Granted) retried).status(),
+                                    "ci-failure", 1), "the renewed retry budget is spent again after one"),
+                    () -> assertInstanceOf(LoopBackBudget.Charge.Granted.class, fixed,
+                            "the renewed fix budget grants a fix"),
+                    () -> assertInstanceOf(LoopBackBudget.Charge.Granted.class, looped,
+                            "the renewed fix budget grants a loop-back"));
         }
 
         @ParameterizedTest(name = "{0} by {1}")

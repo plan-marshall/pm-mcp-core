@@ -37,8 +37,11 @@ record `ReplanPorts`, which the caller wires:
 |Port |What it stands for
 
 |`DecisionLogPort`
-|The plan's decision log. The engine hands every line of one transaction to the port in one call, in their order,
-because a log takes one append per transaction; the log allocates the decision id of each decided line.
+|The plan's decision log. Each function hands its lines to the port in one call, in their order. A log takes one
+append per transaction and the engine chains automatic states in one transaction (`replan.gather` and
+`replan.conservative`, a submit and `replan.apply`, a checkpoint and the unit it enters), so the port's implementation
+gathers the lines of a transaction in the order of the calls and appends them once, before the commit; the log
+allocates the decision id of each decided line.
 
 |`AmendmentPort`
 |The amendment appender of the status (`AmendmentAppender.append`).

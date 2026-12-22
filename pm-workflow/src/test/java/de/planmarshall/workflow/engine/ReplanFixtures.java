@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -367,8 +368,13 @@ final class ReplanFixtures {
     }
 
     static Object[] mocks(ReplanPorts ports) {
-        return new Object[]{ports.decisionLog(), ports.amendments(), ports.declaredFootprint(), ports.gaps(),
-                ports.instanceVersions(), ports.waitRows(), ports.reports()};
+        return Arrays.stream(ReplanPorts.class.getRecordComponents()).map(component -> {
+            try {
+                return component.getAccessor().invoke(ports);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("the port %s cannot be read".formatted(component.getName()), e);
+            }
+        }).toArray();
     }
 
     private static String text(int min, int max) {

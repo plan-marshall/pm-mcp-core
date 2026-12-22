@@ -169,6 +169,7 @@ public final class ReferencesStore {
     private static boolean outlineGatePassed(WorkflowStatus status) {
         return !PHASES_UP_TO_THE_GATE.contains(status.phase())
                 || status.outlineLoopBacks() > 0
+                || status.outlineReviewRevisions() > 0
                 || STATES_BEHIND_THE_GATE.contains(status.state())
                 || status.callStack().stream()
                 .anyMatch(frame -> STATES_BEHIND_THE_GATE.contains(frame.callerStateId()));

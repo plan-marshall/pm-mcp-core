@@ -33,6 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
@@ -344,8 +345,15 @@ class RevisionGuardsTest {
                     List.of());
             var noFollowUp = new Defer(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)),
                     List.of(), intentWithout("AC-3")), List.of());
+            var followUp = new FollowUpPlan(Generators.letterStrings(5, 30).next(),
+                    Generators.letterStrings(5, 60).next());
+            var followUpsWithoutDeferral = new Defer(judgment(),
+                    new Revision(allKeptBut(changed(outline, 3, Change.REMOVED)), List.of(), intentWithout("AC-3")),
+                    List.of(followUp, followUp));
 
             assertAll(
+                    () -> assertEquals(RevisionGuards.ACTION_SHAPE, rejected(followUpsWithoutDeferral).check(),
+                            "a removal alone carries no follow-up plan"),
                     () -> assertEquals(RevisionGuards.ACTION_SHAPE, rejected(nothingMoved).check(),
                             "a deferral moves a deliverable"),
                     () -> assertEquals(RevisionGuards.ACTION_SHAPE, rejected(noFollowUp).check(),
@@ -370,7 +378,7 @@ class RevisionGuardsTest {
                             "the refusal is invalid_link_args"),
                     () -> assertTrue(rejected.detail().contains("AC-3"), "the refusal names the criterion"),
                     () -> assertTrue(rejected.check().contains("satisfies") || rejected.check().contains("coverage"),
-                            "the refusal names the outline's coverage rule: " + rejected.check()));
+                            "the refusal names the outline's coverage rule"));
         }
 
         @Test

@@ -44,8 +44,8 @@ Amended by PLAN-CL-43 (deliverable 8), three points:
   or a calling state of the call stack is `outline.review` or `outline.route-review`, which only a passed gate reaches.
   A changed `declared_files` of a plan without a status document is refused with `plan_status_absent`. Not covered: a
   `revise` of the outline review returns a deep plan to `outline.deep` in `phase-3-outline` and leaves no member of the
-  status that says the gate had passed (a light plan counts `outline_review_revisions`), so a write is accepted again
-  until the gate passes again; the `outline.gate` decision-log record would say it, and nothing writes that record yet.
+  status that says the gate had passed, so a write is accepted again until the gate passes again. A light plan counts
+  `outline_review_revisions`, and a positive count is read as a passed gate. For the deep plan the `outline.gate` decision-log record would say it, and nothing writes that record yet.
 * *The re-derive entry writes two members.* `rederiveDeclaredFiles` writes the stored record with the
   `declared_files` and `derived_files` of the record it is given, and refuses with `rederive_changes_other_members`,
   naming them, a record that differs from the stored one in `captured_changes`, `unplanned_changes`, `realized_files`,

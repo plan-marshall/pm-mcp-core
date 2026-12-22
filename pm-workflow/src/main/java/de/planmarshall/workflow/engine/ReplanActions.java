@@ -183,7 +183,7 @@ public class ReplanActions {
          *                                  takes
          */
         public FollowUpPlan {
-            requireText(title, "title", FollowUpRecord.MAX_TITLE);
+            requireText(title, TITLE, FollowUpRecord.MAX_TITLE);
             requireText(scope, "scope", FollowUpRecord.MAX_SCOPE);
         }
 

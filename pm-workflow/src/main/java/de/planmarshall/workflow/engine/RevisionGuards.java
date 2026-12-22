@@ -340,7 +340,7 @@ public class RevisionGuards {
                     "split_change defers at least one deliverable to its one follow-up plan and removes none"));
         }
         if (submit.action() == Action.DEFER_TO_FOLLOW_UP_PLAN && (moved == 0
-                || (deferred > 0) != (submit.followUps().size() == 1))) {
+                || submit.followUps().size() != (deferred > 0 ? 1 : 0))) {
             return Optional.of(Rejected.of(ACTION_SHAPE,
                     "defer_to_follow_up_plan moves at least one deliverable, the deferred ones to one follow-up plan"));
         }

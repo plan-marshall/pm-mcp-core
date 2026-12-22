@@ -958,10 +958,10 @@ public class WorkflowStatusCodec {
                             StrictJson.array(parser, field, WorkflowStatusCodec::readWaiverRequest));
                     case REPLAN_PENDING -> status.replanPending(
                             isNull(parser) ? null : ReplanCodec.readTrigger(parser, field, document));
-                    case REPLANS -> status.replans(StrictJson.array(parser, field,
+                    case REPLANS -> status.replans(isNull(parser) ? List.of() : StrictJson.array(parser, field,
                             (element, name) -> ReplanCodec.readRecord(element, name, document)));
-                    case FOLLOW_UPS -> status.followUps(
-                            StrictJson.array(parser, field, ReplanCodec::readFollowUp));
+                    case FOLLOW_UPS -> status.followUps(isNull(parser) ? List.of()
+                            : StrictJson.array(parser, field, ReplanCodec::readFollowUp));
                     case CI_WAITS -> status.ciWaits(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readCiWait));
                     case ACTIVE_JOBS -> status.activeJobs(

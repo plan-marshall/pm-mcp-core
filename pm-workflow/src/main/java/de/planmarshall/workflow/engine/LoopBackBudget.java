@@ -225,7 +225,7 @@ public final class LoopBackBudget {
         requireBudget(fixBudget);
         var counter = counterOf(status, policyClass);
         new WorkflowStatus.RoundRecord(1, findings, fixCommit);
-        if (counter.fixUsed() >= fixBudget) {
+        if (fixSpent(counter) >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
         var charged = chargeFix(counter, findings, fixCommit);
@@ -298,7 +298,7 @@ public final class LoopBackBudget {
         if (attempt == FixAttempt.REFUSED_UNCHANGED) {
             return new Charge.Granted(status);
         }
-        if (counter.fixUsed() >= fixBudget) {
+        if (fixSpent(counter) >= fixBudget) {
             return new Charge.Exhausted(counter.fixUsed(), fixBudget);
         }
         return new Charge.Granted(status.toBuilder()
@@ -326,6 +326,18 @@ public final class LoopBackBudget {
                 .renewedFrom(new WorkflowStatus.Renewal(counter.retryUsed(), counter.fixUsed(), replanId))
                 .lastRetry(counter.lastRetry()).rounds(counter.rounds()).build();
         return status.toBuilder().policyCounters(withCounter(status, policyClass, renewed)).build();
+    }
+
+    /** The fixes charged against the effective ceiling: the ones since the last renewal, all before any. */
+    private static long fixSpent(WorkflowStatus.PolicyCounter counter) {
+        var renewal = counter.renewedFrom();
+        return renewal == null ? counter.fixUsed() : counter.fixUsed() - renewal.fixUsed();
+    }
+
+    /** The retries charged against the effective ceiling: the ones since the last renewal, all before any. */
+    private static long retrySpent(WorkflowStatus.PolicyCounter counter) {
+        var renewal = counter.renewedFrom();
+        return renewal == null ? counter.retryUsed() : counter.retryUsed() - renewal.retryUsed();
     }
 
     /**
@@ -366,7 +378,7 @@ public final class LoopBackBudget {
         requirePlan(status);
         requireBudget(retryBudget);
         var counter = counterOf(status, policyClass);
-        if (counter.retryUsed() >= retryBudget) {
+        if (retrySpent(counter) >= retryBudget) {
             return new Charge.Exhausted(counter.retryUsed(), retryBudget);
         }
         var charged = WorkflowStatus.PolicyCounter.builder().retryUsed(counter.retryUsed() + 1)

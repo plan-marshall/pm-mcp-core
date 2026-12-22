@@ -84,6 +84,10 @@ public final class OutlineStoreFile {
         }
         var file = store();
         var before = StoreSnapshot.read(file).content().map(document -> OutlineCodec.read(file, document)).orElse(null);
+        if (before == null && !moved.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "The first revision of an outline moves no deliverable out of the plan: " + moved.keySet());
+        }
         var after = before == null ? OutlineStore.first(next) : before.accept(next, moved);
         transaction.replace(STORE_PATH, OutlineCodec.write(after));
         return after;

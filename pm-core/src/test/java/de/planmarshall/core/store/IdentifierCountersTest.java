@@ -9,6 +9,10 @@
  */
 package de.planmarshall.core.store;
 
+import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.FileSystems;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -309,6 +313,23 @@ class IdentifierCountersTest {
                             "the refusal should name the counter kind"),
                     () -> assertEquals(stored, store.read().orElseThrow().counters().counter(kind),
                             "the stored counter should be unchanged"));
+        }
+
+        @Test
+        @DisplayName("write replaces a status file that cannot be read, which holds no counter to compare with")
+        void writeReplacesAnUnreadableFile() throws IOException {
+            assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
+                    "POSIX file attributes are required");
+            writeStatus(statusWithCounters(constructed(stored)));
+            var file = store.store();
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+            assumeFalse(Files.isReadable(file), "the file system denies reading the file");
+
+            assertDoesNotThrow(() -> writeStatus(statusWithCounters(constructed(lower))),
+                    "an unreadable status is replaced without a comparison");
+
+            assertEquals(lower, store.read().orElseThrow().counters().counter(kind),
+                    "the replacing status should be stored");
         }
 
         @Test

@@ -860,6 +860,14 @@ once: `apply` for a record that already carries an outcome, an instance version 
 caller (`IllegalStateException`). A task that steps out of `replan.review` before a decision has no record to
 complete; `ReplanUnit.steppedOutUndecided` clears the pending trigger and leaves its evidence unjudged.
 
+A submit of a re-entry at the outline is refused while the outline loop-back budget is spent
+(`outline_loop_back_spent`), at the submit as at the apply. `apply` holds the revision against the record the submit
+appended: the action, the re-entry and the rationale are the accepted ones and the revision is no operator's, else the
+call is a fault of the caller (`IllegalStateException`). The record holds no more of the submit, so two revisions with
+the same three are not told apart; binding the whole revision needs a digest of it in the record, which the shipped
+schema does not carry. `defer_to_follow_up_plan` carries exactly one follow-up plan when it defers a deliverable and
+none when it only removes.
+
 [#_re_planning_submit_apply]
 === Submit, Apply and the End of a Wait
 
@@ -966,7 +974,9 @@ wires them; the assembly `plan-marshall-mcp` does.
 
 |`DecisionLogPort`
 |the decision log of the plan's scope (`core.store.DecisionLog`): `Decided.toRecord(decisionId)` and
-`Corrected.toRecord()` give the records, and the lines of one call are one append
+`Corrected.toRecord()` give the records. One transaction can call the port more than once (the engine chains
+`replan.gather` and `replan.conservative`, a submit and `replan.apply`): the implementation gathers the lines of the
+transaction in the order of the calls and appends them once, before the commit
 
 |`AmendmentPort`
 |`AmendmentAppender.append` of `core.store`

@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.store;
 
+import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,9 +59,7 @@ Instant raisedAt) {
         requireNonBlank(phase, "phase");
         requireSha(baseSha, "base_sha");
         requireSha(headSha, "head_sha");
-        if (measurement != null && !(measurement.startsWith("{") && measurement.endsWith("}"))) {
-            throw new IllegalArgumentException("'measurement' is not a JSON object");
-        }
+        requireJsonObject(measurement);
         Objects.requireNonNull(raisedAt, "raisedAt");
     }
 
@@ -79,6 +79,27 @@ Instant raisedAt) {
         Objects.requireNonNull(value, member);
         if (value.isBlank()) {
             throw new IllegalArgumentException("'%s' must not be blank".formatted(member));
+        }
+    }
+
+    /**
+     * The measurement is written back verbatim, so it must parse as exactly one JSON object: a text that merely starts
+     * and ends like one would be written into the status and refuse the whole document when it is read.
+     */
+    private static void requireJsonObject(@Nullable String measurement) {
+        if (measurement == null) {
+            return;
+        }
+        try (var parser = StrictJson.factory().createParser(measurement)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw new IllegalArgumentException("'measurement' is not a JSON object");
+            }
+            parser.skipChildren();
+            if (parser.nextToken() != null) {
+                throw new IllegalArgumentException("'measurement' is not exactly one JSON object");
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException("'measurement' is not a JSON object", e);
         }
     }
 

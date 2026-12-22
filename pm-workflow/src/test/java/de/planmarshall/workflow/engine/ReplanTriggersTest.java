@@ -139,7 +139,7 @@ class ReplanTriggersTest {
             replay(decisionLog);
 
             var evaluation = check(new Checkpoint(stateId, EXECUTE, AT),
-                    Observed.builder().infeasible(new Infeasible(outcome, List.of("TASK-003", "TASK-001"))).build());
+                    new Observed(new Infeasible(outcome, List.of("TASK-003", "TASK-001")), null, null));
 
             var pending = plan.status().pendingReplan().orElseThrow();
             assertAll(
@@ -159,7 +159,7 @@ class ReplanTriggersTest {
             replay(decisionLog);
 
             var evaluation = check(ENVELOPE_RETURN,
-                    Observed.builder().infeasible(new Infeasible(outcome, List.of("TASK-001"))).build());
+                    new Observed(new Infeasible(outcome, List.of("TASK-001")), null, null));
 
             assertAll(
                     () -> assertTrue(evaluation.trigger().isEmpty(), "no trigger should be raised"),
@@ -170,15 +170,12 @@ class ReplanTriggersTest {
         @DisplayName("is raised once per evidence: a judged set of tasks raises nothing, a new set raises anew")
         void oncePerEvidence() {
             replay(decisionLog);
-            var observed = Observed.builder()
-                    .infeasible(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"))).build();
+            var observed = new Observed(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002")), null, null);
             judge(check(ENVELOPE_RETURN, observed).trigger().orElseThrow());
 
-            var again = check(EXIT_BARRIER, Observed.builder()
-                    .infeasible(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002"))).build());
+            var again = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002")), null, null));
             var afterAgain = plan.status().pendingReplan();
-            var anew = check(EXIT_BARRIER, Observed.builder().infeasible(
-                    new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002", "TASK-003"))).build());
+            var anew = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-002", "TASK-003")), null, null));
 
             assertAll(
                     () -> assertTrue(again.trigger().isEmpty(), "the judged evidence raises no trigger"),
@@ -191,8 +188,7 @@ class ReplanTriggersTest {
         @DisplayName("a checkpoint is refused while the unit has not judged the pending trigger")
         void refusedWhilePending() {
             replay(decisionLog);
-            var observed = Observed.builder()
-                    .infeasible(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002"))).build();
+            var observed = new Observed(new Infeasible(ReplanTriggers.INFEASIBLE_PENDING, List.of("TASK-002")), null, null);
             check(ENVELOPE_RETURN, observed);
             var transaction = plan.open(AT);
             var scope = plan.scope();
@@ -213,8 +209,7 @@ class ReplanTriggersTest {
             replay(decisionLog);
             var used = Generators.integers(1, 9).next().longValue();
 
-            var evaluation = check(REMEDIATE_BUILD, Observed.builder()
-                    .ceiling(Ceiling.of("build-failure", new LoopBackBudget.Charge.Exhausted(used, used))).build());
+            var evaluation = check(REMEDIATE_BUILD, new Observed(null, Ceiling.of("build-failure", new LoopBackBudget.Charge.Exhausted(used, used)), null));
 
             var pending = plan.status().pendingReplan().orElseThrow();
             assertAll(
@@ -233,7 +228,7 @@ class ReplanTriggersTest {
             plan.update(status -> LoopBackBudget.renew(status, "build-failure", "RP-1"));
 
             var evaluation = check(REMEDIATE_BUILD,
-                    Observed.builder().ceiling(Ceiling.named("build-failure", "exhausted")).build());
+                    new Observed(null, Ceiling.named("build-failure", "exhausted"), null));
 
             assertEquals("build-failure:RP-1", evaluation.trigger().orElseThrow().evidenceKey(),
                     "the key names the renewal it was spent in");
@@ -246,7 +241,7 @@ class ReplanTriggersTest {
             replay(decisionLog);
 
             var evaluation = check(REMEDIATE_BUILD,
-                    Observed.builder().ceiling(Ceiling.named("build-failure", outcome)).build());
+                    new Observed(null, Ceiling.named("build-failure", outcome), null));
 
             assertTrue(evaluation.trigger().isEmpty(), "only exhausted raises the ceiling");
         }
@@ -255,7 +250,7 @@ class ReplanTriggersTest {
         @DisplayName("always enters the call state: an exhausted call raises it also for a judged key")
         void raisedAlsoForJudgedKey() {
             replay(decisionLog);
-            var observed = Observed.builder().ceiling(Ceiling.named("ci-failure", "exhausted")).build();
+            var observed = new Observed(null, Ceiling.named("ci-failure", "exhausted"), null);
             judge(check(REMEDIATE_BUILD, observed).trigger().orElseThrow());
 
             var again = check(REMEDIATE_BUILD, observed);
@@ -275,7 +270,7 @@ class ReplanTriggersTest {
             var lines = expectOneAppend();
             var merge = trialMerge(10);
 
-            var evaluation = check(MERGE_SYNC, Observed.builder().trialMerge(merge).build());
+            var evaluation = check(MERGE_SYNC, new Observed(null, null, merge));
 
             var pending = plan.status().pendingReplan().orElseThrow();
             var line = assertInstanceOf(Decided.class, lines.getValue().getFirst(), "the line is a decided line");
@@ -303,7 +298,7 @@ class ReplanTriggersTest {
         void heldBelowThreshold() {
             var lines = expectOneAppend();
 
-            var evaluation = check(MERGE_SYNC, Observed.builder().trialMerge(trialMerge(9)).build());
+            var evaluation = check(MERGE_SYNC, new Observed(null, null, trialMerge(9)));
 
             var line = assertInstanceOf(Decided.class, lines.getValue().getFirst(), "the line is a decided line");
             assertAll(
@@ -323,7 +318,7 @@ class ReplanTriggersTest {
             twice.addAll(List.copyOf(twice));
 
             var evaluation = check(MERGE_SYNC,
-                    Observed.builder().trialMerge(new TrialMerge(sha(), sha(), twice)).build());
+                    new Observed(null, null, new TrialMerge(sha(), sha(), twice)));
 
             assertTrue(evaluation.trigger().isEmpty(), "nine distinct paths stay below ten");
         }
@@ -333,7 +328,7 @@ class ReplanTriggersTest {
         void skippedEvaluationRecordsNothing() {
             replay(decisionLog);
 
-            var evaluation = check(MERGE_SYNC, Observed.builder().build());
+            var evaluation = check(MERGE_SYNC, new Observed(null, null, null));
 
             assertTrue(evaluation.trigger().isEmpty(), "a failed fetch raises no trigger");
             verify(decisionLog);
@@ -348,9 +343,9 @@ class ReplanTriggersTest {
                     anyObject());
             decisionLog.append(anyObject(ScopeTransaction.class), capture(second));
             replay(decisionLog);
-            judge(check(MERGE_SYNC, Observed.builder().trialMerge(merge).build()).trigger().orElseThrow());
+            judge(check(MERGE_SYNC, new Observed(null, null, merge)).trigger().orElseThrow());
 
-            var again = check(MERGE_SYNC, Observed.builder().trialMerge(merge).build());
+            var again = check(MERGE_SYNC, new Observed(null, null, merge));
 
             assertAll(
                     () -> assertTrue(again.trigger().isEmpty(), "the judged merge raises no trigger"),
@@ -369,9 +364,7 @@ class ReplanTriggersTest {
         void infeasibleFirst() {
             replay(decisionLog);
 
-            var evaluation = check(EXIT_BARRIER, Observed.builder()
-                    .infeasible(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-001")))
-                    .ceiling(Ceiling.named("analysis", "exhausted")).trialMerge(trialMerge(20)).build());
+            var evaluation = check(EXIT_BARRIER, new Observed(new Infeasible(ReplanTriggers.NONE_RUNNABLE, List.of("TASK-001")), Ceiling.named("analysis", "exhausted"), trialMerge(20)));
 
             assertEquals(Kind.INFEASIBLE, evaluation.trigger().orElseThrow().kind(), "infeasible is raised first");
             verify(decisionLog);
@@ -382,8 +375,7 @@ class ReplanTriggersTest {
         void ceilingBeforeMerge() {
             replay(decisionLog);
 
-            var evaluation = check(MERGE_SYNC, Observed.builder().ceiling(Ceiling.named("analysis", "exhausted"))
-                    .trialMerge(trialMerge(20)).build());
+            var evaluation = check(MERGE_SYNC, new Observed(null, Ceiling.named("analysis", "exhausted"), trialMerge(20)));
 
             assertEquals(Kind.CEILING, evaluation.trigger().orElseThrow().kind(), "ceiling comes before the merge");
             verify(decisionLog);
@@ -454,7 +446,7 @@ class ReplanTriggersTest {
             var declarations = ReplanFixtures.declarations(unit(1));
 
             var evaluation = plan.committed(transaction -> ReplanTriggers.check(plan.scope(), transaction,
-                    MERGE_SYNC, Observed.builder().trialMerge(trialMerge(1)).build(), declarations, decisionLog));
+                    MERGE_SYNC, new Observed(null, null, trialMerge(1)), declarations, decisionLog));
 
             assertEquals(Kind.MERGE_CONFLICT, evaluation.trigger().orElseThrow().kind(),
                     "the declared threshold decides the trigger");
