@@ -223,7 +223,7 @@ class ReplanCodec {
                 case QUEUE_TASK_ID -> replan.queueTaskId(nullableString(parser, field).orElse(null));
                 case FALLBACK_REASON -> replan
                         .fallbackReason(nullableClosed(ReplanRecord.FallbackReason.values(), parser, field)
-                        .orElse(null));
+                                .orElse(null));
                 case ACTION -> replan.action(closed(ReplanRecord.Action.values(), parser, field));
                 case REENTRY -> replan.reentry(nullableClosed(ReplanRecord.Reentry.values(), parser, field)
                         .orElse(null));

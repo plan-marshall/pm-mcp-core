@@ -9,10 +9,6 @@
  */
 package de.planmarshall.core.store;
 
-import java.nio.file.attribute.PosixFilePermissions;
-import java.nio.file.FileSystems;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -21,12 +17,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -317,7 +317,7 @@ class IdentifierCountersTest {
 
         @Test
         @DisplayName("write replaces a status file that cannot be read, which holds no counter to compare with")
-        void writeReplacesAnUnreadableFile() throws IOException {
+        void writeReplacesAnUnreadableFile() throws Exception {
             assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"),
                     "POSIX file attributes are required");
             writeStatus(statusWithCounters(constructed(stored)));

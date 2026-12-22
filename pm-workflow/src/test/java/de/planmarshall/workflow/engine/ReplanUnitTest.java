@@ -9,13 +9,12 @@
  */
 package de.planmarshall.workflow.engine;
 
-import static org.easymock.EasyMock.expectLastCall;
-import org.easymock.CaptureType;
 import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
 import static de.planmarshall.workflow.engine.ReplanFixtures.EXECUTE;
 import static de.planmarshall.workflow.engine.ReplanFixtures.FINALIZE;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -35,6 +34,7 @@ import java.util.Optional;
 
 
 import org.easymock.Capture;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
