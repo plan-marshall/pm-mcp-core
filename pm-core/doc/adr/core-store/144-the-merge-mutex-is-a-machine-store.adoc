@@ -1,4 +1,4 @@
-= ADR core-store 141: The Merge Mutex Is a Machine Store Under Its Own Lock
+= ADR core-store 144: The Merge Mutex Is a Machine Store Under Its Own Lock
 :nofooter:
 
 == Status

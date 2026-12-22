@@ -251,7 +251,7 @@ and `CoreGenerators.stepRecords()` provide the test data.
 
 `MergeMutex` is the machine-store lease store `state/merge-queue.json` under `LockKey.mergeQueue`
 (`locks/merge.lock`), read and written by the strict `MergeQueueCodec` beside its schema `merge-queue.schema.json`
-(link:../adr/core-store/141-the-merge-mutex-is-a-machine-store.adoc[ADR core-store 141]). Every update is one short
+(link:../adr/core-store/144-the-merge-mutex-is-a-machine-store.adoc[ADR core-store 144]). Every update is one short
 transaction: enqueue in FIFO order (idempotent per owning scope), the holder slot for the plan at the head of the
 queue when no holder is active, a reentrant grant for the current holder, position-keeping release for an
 asynchronous wait, release-and-pop at the end, reclamation of a dead or expired holder inside the admission
@@ -4902,7 +4902,12 @@ link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[
 `PlanTaskRecord` is the plan task of `tasks/TASK-NNN.json` (Store Schemas § Task Record), beside its schema file
 `de/planmarshall/core/store/task-record.schema.json`. It is deliberately distinct from `core.queue.QueueTaskRecord`,
 which is the queue entry of the task protocol; the plan-task record carries the deliverable, the profile, the status,
-the dependencies, the cost size and the verification. `PlanTaskCodec` reads and writes it strictly through
+the effective `depends_on`, the derivation-owned `derivation_depends_on`, the cost size and the verification. The
+derivation-owned list records the approved-outline edges (method-order predecessor and prerequisite completion
+points) that description submission and targeted revision must keep while task-owned edges in `depends_on` may change,
+as decided in
+link:../adr/core-store/143-the-task-record-tracks-derivation-owned-dependencies.adoc[ADR core-store/143].
+`PlanTaskCodec` reads and writes it strictly through
 `StrictJson`: `format_version` 1, every declared member at most once, the required members present, each with its one
 JSON type, and the schema's value rules; the writer writes every member in schema order. The closed vocabularies are
 nested in the record (`Profile`, `Status`, `CostSize`, `PredictedCostBasis`, `Disposition`, `DispositionBy`,
@@ -4920,3 +4925,63 @@ stay runnable.
 Tests: `PlanTaskRecordTest` round-trips the record against the schema, covers every transition and its refusals, the
 dependency order and the transitive dependents of an infeasible task. Design decision:
 link:../adr/core-store/135-the-plan-task-record-is-distinct-from-the-queue-record.adoc[ADR core-store/135].
+
+[#_the_plan_task_graph_check_and_guarded_writer]
+== The Plan-Task Graph Check and Guarded Writer
+
+`TaskGraphValidator.validate(List<PlanTaskRecord>)` is the pure Phase 4 graph check (Phase Workflows § Deterministic
+Task Derivation, item 2) and returns a value, never an exception: `Accepted(List<PlanTaskRecord> order)` in Kahn's
+order with ties broken by `task_id`, or `Refused(detail, tasks, message)` with the detail
+`task_dependency_unresolved` for a dependency on a task the plan does not hold (for every task) or an active task's
+dependency on a task in status `removed` or `infeasible`, and `task_dependency_cycle` for every cycle including a
+self-dependency (a cycle is named by its depth-first path `TASK-A -> ... -> TASK-A`). Outgoing edges of terminal tasks
+(`completed`, `infeasible`, `removed`) are historical and ignored by the status check, so dropping a deliverable with
+several tasks does not self-refuse on their internal chain. `OutlineRecord` already refuses a duplicate, unknown or
+self deliverable dependency, and `task-record.schema.json` keeps `depends_on` and `derivation_depends_on` unique.
+
+`PlanTaskWriter.writeBatch(transaction, existing, created)` and `amend(transaction, existing, amended)` run the check
+over the complete graph (the existing tasks plus the written ones) before staging a `tasks/TASK-NNN.json` create
+target for `writeBatch` or replace target for `amend` through the plan's `ScopeTransaction`; a refusal stages
+nothing, so no task file is written. Edges of terminal tasks (`completed`, `infeasible`, `removed`) are historical
+and ignored by the check, so a loop-back that removes every task of a deliverable is accepted while an active task
+depending on a `removed` or `infeasible` task is refused. The codec
+`PlanTaskCodec` remains the one strict reader and writer of the record. The derivation's batch and additive
+loop-back derivation call these entries. `TaskGraphValidatorTest` covers the Kahn order with its tie rule, a two-task,
+three-task and self cycle, an unresolved dependency, the removed and infeasible dependency refusals with the matched
+control of a completed dependency, the held deliverable refusals of `OutlineRecord`, and the writer's refused and
+accepted amendment and batch. `TaskGraphValidator` runs the check over the complete graph; the cycle check covers every task and every edge, while
+terminal tasks (`completed`, `infeasible`, `removed`) are exempt only from the dependency-on-removed/infeasible status
+check, so historical edges of terminal tasks do not refuse a dropped deliverable. Unknown dependencies and cycles are
+still refused for every task. The completed/dependency rule is recorded in
+link:../adr/core-store/141-the-task-graph-check-refuses-as-a-value.adoc[ADR core-store/141].
+
+[#_the_references_record_codec_and_store]
+== The References Record, Codec and Store
+
+`ReferencesRecord` is the plan's `references.json` (Store Schemas § Three-Way File Footprint Reconciliation) and its
+typed members: `declared_files`, `derived_files` with its three disjoint keys (`expected_modifications`,
+`conditional_modifications`, `read_only_references`), `unplanned_changes` with their provenance, `realized_files`,
+`realized_renames`, `realized_state` (`measured`, `unresolved` with cause `pending`, or `not_captured`; head and the
+four size members whole or absent, the head null unless measured) and the optional `captured_changes`.
+`ReferencesCodec` reads and writes every member strictly through `StrictJson` in the schema's member order; the codec
+is the read-side refusal of a size that is not whole or contradicts the state. `UnreadSchemaFilesTest` lists
+`references.schema.json` among the codec-backed schemas.
+`ReferencesSchemaParityTest` pins the codec to the schema member by member, including the nested required members and
+the closed nested objects; `ReferencesCodecTest` refuses missing nested required members and round-trips nullable
+unplanned fields.
+
+`ReferencesRecord.deriveFootprint(OutlineRecord)` derives the declared files and the three disjoint derived keys from
+an outline record's affected files, a `(write-conditional)` path in its own key. `ReferencesRecord.initial(captured,
+commitsAheadChangedPaths)` writes the initial `not_captured` record; for a plan from `local_changes` it copies
+`captured_changes` and derives `declared_files` from its paths and the commits ahead, and for every other plan it
+writes `captured_changes` null. `ReferencesStore` (a plan-scope store) writes through the scope's transaction:
+`write` creates the initial record and refuses a change of `declared_files` after `outline.gate` passed,
+`rederiveDeclaredFiles` is the one sanctioned re-derivation entry for `replan.apply` and the re-gate after a loop-back
+to the outline, and `persistCapture` replaces the realized fields while keeping the declared, derived and unplanned
+members. In `pm-workflow` `finalize`, `ChangeSize.applyTo(ReferencesRecord.RealizedState)` writes the change size into
+the typed realized state, keeping the capture's state, cause, base reference, commits behind and capture instant.
+
+Tests: `ReferencesCodecTest`, `ReferencesSchemaParityTest`, `ReferencesStoreTest` in `pm-core`, and `ChangeSizeTest`
+and `ChangeSizeSchemaParityTest` in `pm-workflow`. The codec in `pm-core` is the decision of
+link:../adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142], which supersedes the
+"no codec" sentence of link:../../../pm-workflow/doc/adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR workflow-finalize/005].

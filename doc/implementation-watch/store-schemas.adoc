@@ -595,6 +595,9 @@ Upstream commits entering the footprint after a rebase onto `origin/{base}` read
 `argparse_surface.py`.
 Source:: plan-marshall lesson 2026-09-22-15-001; plan-marshall defects code-intelligence-substrate PLAN-CIS-050 § Folded-in
 signals (F-TS-059-1) and D7; truthful-signals PLAN-TRUTH-167 D3.
+Reason:: Kept: the capture records `base_ref` from the port's merge base and `base_commits_behind`
+(`FootprintCaptureTest` mocks both), but no named test covers a branch cut from a newer `main` or a stale local
+base, and the real merge-base/self-review adapters belong to `plan-marshall-mcp`.
 
 [#PM-WATCH-STORE-22]
 === PM-WATCH-STORE-22: Footprint reconciliation real-corpus fixtures
@@ -617,6 +620,9 @@ plugin-doctor run gated 3 directories, the final one 6, verifier `may_close=no` 
 check read green (a read-only or excluded path in the realized changes is its own outcome).
 Source:: design review; plan-marshall defects truthful-signals PLAN-TRUTH-145 item B-004, PLAN-TRUTH-151; post-run-quality
 PLAN-PRQ-01 D7 (carrying PLAN-TRUTH-130, inbox drain) and D8; plan-marshall lesson 2026-09-24-12-005.
+Reason:: Kept: symmetric difference in both directions and `modify_shortfall` are tested
+(`FootprintReconciliationTest`), while the provenance recording of unplanned changes and the real-corpus fixtures
+belong to `PLAN-CL-47` D5 and are not built here.
 
 [#PM-WATCH-STORE-23]
 === PM-WATCH-STORE-23: A rebase onto landed paths re-derives the footprint
@@ -632,6 +638,9 @@ below is part of the test corpus.
 Fixture:: #1611 (28 files): recall 36%, 8 `include_unrealised`, 29 declared-not-realized; the D8 pilot landed as
 #1605 (`39c945f81`, 5 files); 25 of 45 declared `foreign: true`; renames `pr_agent -> cuioss_review_bot`.
 Source:: plan-marshall lesson 2026-09-24-12-003.
+Reason:: Kept: the rename-aware capture and the reconciliation are tested (`FootprintCaptureTest`,
+`FootprintReconciliationTest`), but no hook exists at the `sync-baseline` or `branch-cleanup` rebase to re-capture
+the footprint; the trigger is owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-STORE-24]
 === PM-WATCH-STORE-24: Foreign-repository paths never enter the home footprint
@@ -647,6 +656,9 @@ foreign repository never enters it, and every footprint check compares against `
 changed in a foreign repository (absent from the home realized set).
 Fixture:: lesson `2026-09-03-23-004`.
 Source:: plan-marshall lessons 2026-09-24-12-002 and 2026-09-24-12-003; plan-marshall defect post-run-quality PLAN-PRQ-09 D4.
+Reason:: Kept: the resolver's own-worktree tiers and the indeterminate comparison over any non-measured state are
+tested (`FootprintResolverTest`, `FootprintReconciliationTest`), but a foreign-repository write and its confinement
+guard belong to `plan-marshall-mcp`; the delete-intent path is not a separate case here.
 
 [#PM-WATCH-STORE-36]
 === PM-WATCH-STORE-36: The realized footprint survives the worktree
@@ -663,6 +675,9 @@ PLAN-PR-046. Capture lost at worktree removal: recall and exact-match both incon
 recovered by hand, the artifact-coverage floor disabled.
 Source:: plan-marshall defects post-run-quality PLAN-PRQ-01 (carrying PLAN-TRUTH-152 item 1); code-intelligence-substrate
 PLAN-CIS-050 D3.ii.
+Reason:: Kept: a non-measured state reads as indeterminate (`FootprintReconciliationTest`), but the
+persisting capture before `branch-cleanup` removes the worktree and a post-merge consumer scenario have no engine
+hook here; the trigger is owed to `plan-marshall-mcp`.
 
 [#PM-WATCH-STORE-33]
 === PM-WATCH-STORE-33: A write declared only for reading never escapes the footprint check
@@ -678,6 +693,9 @@ enrolled repository reached through operator-approved cross-project access is de
 silently because it is absent from the home write set.
 Fixture:: review-apparatus epic 028 D6 (foreign write declared only in `survey_scope`; fixtures carry `intent`).
 Source:: plan-marshall defects review-apparatus PLAN-PR-028 D6; truthful-signals PLAN-TRUTH-145 item B-001.
+Reason:: Kept: the read-only-reference half is covered by `FootprintReconciliationTest.readOnlyPathChangedIsUnplanned`,
+while the write in another enrolled repository and its confinement guard belong to the runtime and assembly and are
+not built here.
 
 [#PM-WATCH-STORE-43]
 === PM-WATCH-STORE-43: The derived-facts store has its own lock in the total order

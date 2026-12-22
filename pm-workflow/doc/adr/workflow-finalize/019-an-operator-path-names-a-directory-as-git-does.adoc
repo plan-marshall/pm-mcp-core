@@ -1,4 +1,4 @@
-= ADR workflow-finalize 017: An Operator Path Without a Glob Character Names a Directory as Git Pathspec Does
+= ADR workflow-finalize 019: An Operator Path Without a Glob Character Names a Directory as Git Pathspec Does
 :nofooter:
 
 == Status

@@ -75,6 +75,7 @@ public class PlanTaskCodec {
     private static final String FIELD_PROFILE = "profile";
     private static final String FIELD_STATUS = "status";
     private static final String FIELD_DEPENDS_ON = "depends_on";
+    private static final String FIELD_DERIVATION_DEPENDS_ON = "derivation_depends_on";
     private static final String FIELD_DISPOSITION = "disposition";
     private static final String FIELD_COST_SIZE = "cost_size";
     private static final String FIELD_PREDICTED_COST_TOKENS = "predicted_cost_tokens";
@@ -135,6 +136,7 @@ public class PlanTaskCodec {
         generator.writeStringField(FIELD_PROFILE, task.profile().wireName());
         generator.writeStringField(FIELD_STATUS, task.status().wireName());
         writeStringArray(generator, FIELD_DEPENDS_ON, task.dependsOn());
+        writeStringArray(generator, FIELD_DERIVATION_DEPENDS_ON, task.derivationDependsOn());
         if (task.disposition() == null) {
             generator.writeNullField(FIELD_DISPOSITION);
         } else {
@@ -210,6 +212,7 @@ public class PlanTaskCodec {
         var task = PlanTaskRecord.builder();
         var seen = new HashSet<String>();
         var dependsOn = List.<String>of();
+        var derivationDependsOn = List.<String>of();
         List<Step> steps = List.of();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
@@ -221,6 +224,7 @@ public class PlanTaskCodec {
                 case FIELD_PROFILE -> task.profile(enumValue(string(parser, field), Profile::fromWireName, field));
                 case FIELD_STATUS -> task.status(enumValue(string(parser, field), Status::fromWireName, field));
                 case FIELD_DEPENDS_ON -> dependsOn = stringList(parser, field);
+                case FIELD_DERIVATION_DEPENDS_ON -> derivationDependsOn = stringList(parser, field);
                 case FIELD_DISPOSITION -> task.disposition(
                         parser.currentToken() == JsonToken.VALUE_NULL ? null : readDisposition(parser));
                 case FIELD_COST_SIZE -> task.costSize(
@@ -239,6 +243,7 @@ public class PlanTaskCodec {
         requireFields(seen, RECORD, FIELD_FORMAT_VERSION, FIELD_TASK_ID, FIELD_DELIVERABLE_ID, FIELD_TITLE,
                 FIELD_PROFILE, FIELD_STATUS, FIELD_SKILLS, FIELD_TARGET_FILES, FIELD_STEPS);
         task.dependsOn(dependsOn);
+        task.derivationDependsOn(derivationDependsOn);
         task.steps(steps);
         try {
             return task.build();

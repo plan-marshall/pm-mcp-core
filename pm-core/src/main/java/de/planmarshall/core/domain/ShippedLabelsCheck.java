@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.config.ProjectKit;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -35,8 +37,10 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * descriptor outside its closed schema (including a technology descriptor without a detection rule, an orphan
  * {@code kit.skills} record and an optional skill without a technology), a missing or duplicate {@code
  * provides}, an unknown {@code refines}, a technology outside its skill's ecosystem or not narrower than its
- * descriptor's technology, and a {@code docs} skill with a testing activity. The assembly's build test points it at the shipped
- * records; a non-empty report fails the build. The delivery of a skill where its technology is detected on a module or
+ * descriptor's technology, and a {@code docs} skill with a testing activity. It also enforces the plain-name rules: a
+ * shipped skill's short name is its kit item id and matches the item id grammar, and one short name cannot be used by
+ * two descriptors. The assembly's build test in {@code plan-marshall-mcp} turns a non-empty report into a failed
+ * build. The delivery of a skill where its technology is detected on a module or
  * introduced by a deliverable is Phase 3's and the assembly's, never this check's.
  *
  * @since 0.1
@@ -70,6 +74,15 @@ public class ShippedLabelsCheck {
 
     /** Rule id: a descriptor technology has no detection rule. */
     public static final String RULE_TECHNOLOGY_DETECTION_RULE = "technology_detection_rule";
+
+    /** Rule id: a shipped skill's plain name is outside the kit item id grammar. */
+    public static final String RULE_SHIPPED_NAME_NOT_AN_ID = "shipped_name_not_an_id";
+
+    /** Rule id: one shipped skill plain name is used by two descriptors. */
+    public static final String RULE_SHIPPED_NAME_DUPLICATE = "shipped_name_duplicate";
+
+    /** The kit item id grammar ({@code id-kit-item}), shared with {@link ProjectKit#ITEM_ID_PATTERN}. */
+    private static final Pattern SHIPPED_NAME = Pattern.compile(ProjectKit.ITEM_ID_PATTERN);
 
     /**
      * One violation of the shipped label rules.
@@ -116,6 +129,7 @@ public class ShippedLabelsCheck {
         checkDescriptors(descriptors, technologies, technologyParents, owners, checkedSkills, provides, refines,
                 violations);
         checkRefines(refines, provides, violations);
+        checkShippedNames(descriptors, violations);
         violations.sort(Comparator.comparing(Violation::descriptor));
         return List.copyOf(violations);
     }
@@ -364,5 +378,30 @@ public class ShippedLabelsCheck {
     }
 
     private record Refines(String descriptor, String skill, String target) {
+    }
+
+    private record ShippedNameOwner(String descriptor, String skill) {
+    }
+
+    private static void checkShippedNames(Map<String, DomainDescriptor> descriptors, List<Violation> violations) {
+        var owners = new LinkedHashMap<String, ShippedNameOwner>();
+        for (var entry : descriptors.entrySet()) {
+            var descriptor = entry.getKey();
+            for (var skill : listedSkills(entry.getValue())) {
+                var shortName = skill.substring(skill.lastIndexOf('/') + 1);
+                if (!SHIPPED_NAME.matcher(shortName).matches()) {
+                    violations.add(new Violation(descriptor, RULE_SHIPPED_NAME_NOT_AN_ID,
+                            "the skill '%s' has the short name '%s', outside the kit item id grammar".formatted(skill,
+                                    shortName)));
+                }
+                var previous = owners.putIfAbsent(shortName, new ShippedNameOwner(descriptor, skill));
+                if (previous != null && !previous.descriptor().equals(descriptor)) {
+                    violations.add(new Violation(descriptor, RULE_SHIPPED_NAME_DUPLICATE,
+                            "the skill '%s' of '%s' has the short name '%s' already shipped by '%s' of '%s'"
+                                    .formatted(skill, descriptor, shortName, previous.skill(),
+                                            previous.descriptor())));
+                }
+            }
+        }
     }
 }

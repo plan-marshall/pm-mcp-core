@@ -27,11 +27,14 @@
  * {@link de.planmarshall.workflow.finalize.LandingMessage} builds the landing-message facts and validates its
  * submission into the {@code landing_message} slot.
  * <p>
- * {@link de.planmarshall.workflow.finalize.ChangeSize} is the writer of the change-size capture: it parses the
+ * {@link de.planmarshall.workflow.finalize.ChangeSize} is the parser and value of the change size: it parses the
  * {@code git diff --numstat -M} output a caller hands over into the files, inserted and deleted lines and the commit it
- * measured, and writes those four members into the {@code realized_state} object of {@code references.json} while
- * leaving the capture's own members as they are. The package reads no git; the job that produces the output belongs to
- * the caller.
+ * measured, and writes those four members into the typed {@code ReferencesRecord.RealizedState} while leaving the
+ * capture's own members as they are. The package reads no git; the job that produces the output belongs to the caller.
+ * {@link de.planmarshall.workflow.finalize.FootprintCapture} builds the realized capture over the
+ * {@code WorktreeGitRead} port, {@link de.planmarshall.workflow.finalize.FootprintResolver} is the one resolver of the
+ * realized footprint, and {@link de.planmarshall.workflow.finalize.FootprintReconciliation} is the pure three-way
+ * reconciliation of the declared, derived and realized sets.
  * <p>
  * {@link de.planmarshall.workflow.finalize.BarrierPredicates} holds the two fail-closed predicates of the Pre-Merge
  * Review Barrier, {@link de.planmarshall.workflow.finalize.WaiverLookup} the closed waivable merge-gate lookup with

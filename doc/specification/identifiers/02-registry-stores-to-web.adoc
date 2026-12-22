@@ -192,7 +192,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |The tools of a task's kit offered through the job relay link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kit-server[MCP Tools, Kits: the Server Side]
 
 |[[id-kit-item]]Kit item id
-|`^[a-z][a-z0-9-]{1,47}$`, 2–48: for a skill its extension skill name (<<id-extension-skill-name>>), for a server its `server_id`, for a shipped skill `shipped:<domain>/<name>`.
+|`^[a-z][a-z0-9-]{1,47}$`, 2–48: for a skill its extension skill name (<<id-extension-skill-name>>), for a server its `server_id`, and for a shipped skill its plain name (the short name of its `skill://pm/domain/<domain>/<name>`); `shipped:<domain>/<name>` is the display form of a shipped skill only, never its id. An extension skill whose plain name equals a shipped skill's plain name is refused at its intake (`name_taken`).
 |operator (the intake's confirmation) or build (shipped)
 |Machine
 |Immutable while registered

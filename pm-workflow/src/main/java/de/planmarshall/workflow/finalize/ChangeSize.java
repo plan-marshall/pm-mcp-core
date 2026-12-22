@@ -9,16 +9,16 @@
  */
 package de.planmarshall.workflow.finalize;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
 
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.ReferencesRecord;
+import de.planmarshall.core.store.ReferencesRecord.RealizedState;
 
 /**
  * The size of a plan's change at one capture of the realized footprint (Store Schemas, The Size of a Plan's Change,
@@ -27,16 +27,18 @@ import org.jspecify.annotations.Nullable;
  * The writer is pure. The caller runs {@code git diff --numstat -M <base_ref>...HEAD} in the plan's own worktree and
  * hands its standard output to {@link #fromNumstat(String, String)}; this module reads no git, so the seam that runs the
  * job belongs to the caller (the assembly's job runner, or a {@code GitOperations} read of {@code pm-provider-git},
- * which this module may not depend on). {@link #applyTo(Map)} writes the four members into the {@code realized_state}
+ * which this module may not depend on). {@link #applyTo(RealizedState)} writes the four members into the {@code realized_state}
  * object of {@code references.json} and leaves every other member of that object — {@code state}, {@code cause},
  * {@code base_ref}, {@code base_commits_behind} and {@code captured_at} — as the capture set them. The record's
  * top-level {@code realized_files}, {@code realized_renames} and {@code captured_changes} are not members of the object
  * and stay untouched.
  * <p>
  * A size is whole or absent: either {@code head} and the three totals are all present, for the state {@code measured},
- * or all four are {@code null}, for {@code unresolved} and {@code not_captured}. {@link #applyTo(Map)} refuses a size
- * that contradicts the state it writes into. A measured empty diff is a measured zero; an absent size is never written
- * as {@code 0}. Git measures the size, never a worker's report, and a binary file counts as a file and adds no lines.
+ * or all four are {@code null}, for {@code unresolved} and {@code not_captured}. {@link #applyTo(RealizedState)}
+ * refuses a size that contradicts the state it writes into. The schema permits a measured state without a size; this
+ * writer always writes a whole size into a measured state and refuses {@link #unmeasured()} against one. A measured
+ * empty diff is a measured zero; an absent size is never written as {@code 0}. Git measures the size, never a
+ * worker's report, and a binary file counts as a file and adds no lines.
  *
  * @param head            the full forty-digit commit the size measured; {@code null} while the state is not measured
  * @param filesTotal      the files the diff names, a rename counting once; {@code null} while the state is not measured
@@ -68,7 +70,7 @@ public record ChangeSize(
     /** The one state under which a size is shown. */
     public static final String MEASURED_STATE = "measured";
 
-    /** The members {@link #applyTo(Map)} replaces, in the order the schema declares them. */
+    /** The members {@link #applyTo(RealizedState)} replaces, in the order the schema declares them. */
     public static final List<String> SIZE_MEMBERS = List.of(MEMBER_HEAD, MEMBER_FILES_TOTAL,
             MEMBER_INSERTIONS_TOTAL, MEMBER_DELETIONS_TOTAL);
 
@@ -112,6 +114,7 @@ public record ChangeSize(
      * @return the measured size
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if a line is not a numstat line or {@code head} is not a full commit name
+     * @throws ArithmeticException      if a line total overflows an {@code int}
      */
     public static ChangeSize fromNumstat(String numstat, String head) {
         Objects.requireNonNull(numstat, "numstat");
@@ -157,31 +160,32 @@ public record ChangeSize(
     }
 
     /**
-     * Writes the size into a {@code realized_state} object and leaves every other member as the capture set it.
+     * Writes the size into the typed {@code realized_state}, keeping every other member as the capture set it.
      * <p>
-     * The four members are replaced, in the schema's order; the state, its cause, the base reference, the commits the
-     * base branch is ahead and the capture instant are copied unchanged. The input map is not modified.
+     * The state, its cause, the base reference, the commits the base branch is ahead and the capture instant are
+     * kept; the four size members are this size's. The input is not modified.
      *
-     * @param realizedState the {@code realized_state} object of the capture
-     * @return a new, unmodifiable object carrying the size
+     * @param realizedState the realized state of the capture
+     * @return a new state carrying the size
      * @throws NullPointerException     if {@code realizedState} is {@code null}
-     * @throws IllegalArgumentException if this size disagrees with the object's state, or the object names no state
+     * @throws IllegalArgumentException if this size disagrees with the state
      */
-    public Map<String, @Nullable Object> applyTo(Map<String, @Nullable Object> realizedState) {
+    public RealizedState applyTo(RealizedState realizedState) {
         Objects.requireNonNull(realizedState, "realizedState");
-        var state = realizedState.get(MEMBER_STATE);
-        if (!(state instanceof String name)) {
-            throw new IllegalArgumentException("realized_state names no state");
-        }
-        if (MEASURED_STATE.equals(name) != measured()) {
+        if ((realizedState.state() == ReferencesRecord.State.MEASURED) != measured()) {
             throw new IllegalArgumentException("the size and the state disagree");
         }
-        var updated = new LinkedHashMap<>(realizedState);
-        updated.put(MEMBER_HEAD, head);
-        updated.put(MEMBER_FILES_TOTAL, filesTotal);
-        updated.put(MEMBER_INSERTIONS_TOTAL, insertionsTotal);
-        updated.put(MEMBER_DELETIONS_TOTAL, deletionsTotal);
-        return Collections.unmodifiableMap(updated);
+        return RealizedState.builder()
+                .state(realizedState.state())
+                .cause(realizedState.cause())
+                .baseRef(realizedState.baseRef())
+                .baseCommitsBehind(realizedState.baseCommitsBehind())
+                .capturedAt(realizedState.capturedAt())
+                .head(measured() ? head : null)
+                .filesTotal(measured() ? filesTotal : null)
+                .insertionsTotal(measured() ? insertionsTotal : null)
+                .deletionsTotal(measured() ? deletionsTotal : null)
+                .build();
     }
 
     private static boolean negative(@Nullable Integer total) {
