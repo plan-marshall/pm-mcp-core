@@ -1,0 +1,38 @@
+= The local speech program called and checked as it is
+:nofooter:
+
+link:README.adoc[Work packages of `pm-mcp-core`] » `transcribe-real-program`
+
+[horizontal]
+Roadmap item:: _Implement voice input_ (link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap], Milestone 11): the local program, the language of a dictation, and a recording without speech
+Where:: pm-runtime (`runtime.speech`, the `speech` job, the machine configuration); pm-core (the transcription values)
+Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
+
+== Tasks
+
+The specification sections named are the single statement of what each task builds.
+
+. *The model file* in the machine's value `transcribe.local_model` (`model_path`, `model_sha256`), verified before each run like the command: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work § Speech Transcription (`transcribe`)].
+. *The call of the program* `whisper-cli` with its model, recording, language, and no timestamps: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-call[§ The call of the local program].
+. *The program found* through a symbolic link, recorded by the file it leads to: § Speech Transcription.
+. *The check on speech*: the fixed sample with its known words, its licence recorded beside it, in place of the generated tone: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-check[§ The check].
+. *The language* of a request, passed to the local program and to the provider: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-language[§ The language].
+. *Nothing heard* for both methods, before and after the transcription: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-nothing-heard[§ Nothing heard].
+
+Schema changes: `machine-config.schema.json` (`transcribe.local_model`).
+
+Left out: the route `POST /api/v1/transcriptions` with its `language` and the `roles.speech*` unit text (`plan-marshall-mcp`); the client contract, the microphone, and the language's choice (`pm-mcp-clients` / `web-voice-input`); the launcher option that lifts `local_transcription_unavailable` (link:owed-outside.adoc[`owed-outside`]).
+
+== Trace
+
+The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
+
+* Use cases: link:../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-6[UC-ONB-6]
+* Requirements: link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-24[PM-WF-24]
+* Specification: the sections the tasks name; link:../specification/timeouts/02-runtime-leases-operator-web.adoc#transcription-bounds[Timeouts § Transcription Bounds]; link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#_verify_not_resolve_execution_pipeline[Job Runtime § Speech Jobs]
+* Reason: link:../../../plan-marshall-documentation/doc/articles/openai-skydive-freefall-repository.adoc[the Freefall analysis]
+
+== Done When
+
+* Watch: link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91]; link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-92[PM-WATCH-DISP-92]
+* Tests: those the two watch items name.
