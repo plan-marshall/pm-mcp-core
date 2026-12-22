@@ -236,7 +236,7 @@ public final class ShortLandingGitPrimitive
                 .path(worktree)
                 .branch(pullRequest ? request.branch() : null)
                 .createBranch(pullRequest && existingBranchHead.isEmpty())
-                .startPoint(existingBranchHead.orElseGet(() -> startPoint.orElseThrow()))
+                .startPoint(existingBranchHead.orElseGet(startPoint::orElseThrow))
                 .build());
     }
 

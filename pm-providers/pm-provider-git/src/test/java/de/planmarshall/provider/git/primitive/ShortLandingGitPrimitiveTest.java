@@ -293,10 +293,10 @@ class ShortLandingGitPrimitiveTest {
         Files.writeString(outside, "outside\n", StandardCharsets.UTF_8);
         var link = repo.resolve(".marshall/config/link.md");
         Files.createSymbolicLink(link, outside);
+        var request = request(ShortLandingKind.SETUP, "landing.main", List.of(".marshall/config/link.md"), null);
 
         var failure = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> primitive.prepare(request(ShortLandingKind.SETUP, "landing.main",
-                        List.of(".marshall/config/link.md"), null)),
+                () -> primitive.prepare(request),
                 "a symbolic link is never followed");
 
         assertAll("the symbolic link refusal",
