@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.domain.WhenPredicate;
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.KitItem;
 import de.planmarshall.core.role.corpus.JsonValue;
@@ -126,5 +127,12 @@ class KitItemFixtures {
 
     static ShippedItem shipped(String id, String provides) {
         return new ShippedItem(new KitItem(id, QUARKUS_LABELS, provides, null), skillDigests(), false);
+    }
+
+    /** @return an operator's technology of the ecosystem {@code java}, detected by a generated dependency */
+    static OperatorTechnology technology(String name) {
+        return OperatorTechnology.builder().name(name).ecosystem("java").parent("java").concerns(Set.of("data"))
+                .detectionRule(WhenPredicate.builder().dependencyContains(word()).build())
+                .fileGlobs(List.of("*." + word())).build();
     }
 }

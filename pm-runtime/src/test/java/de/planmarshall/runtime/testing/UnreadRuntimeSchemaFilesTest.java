@@ -73,6 +73,7 @@ class UnreadRuntimeSchemaFilesTest {
             BASE + "/job/launch-report.schema.json",
             BASE + "/job/project-script-input-v1.schema.json",
             BASE + "/kit/kit-registry.schema.json",
+            BASE + "/kit/kit-vocabulary.schema.json",
             BASE + "/lsp/language-server-v1.schema.json");
 
     /**
