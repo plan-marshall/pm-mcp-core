@@ -329,6 +329,29 @@ public final class LoopBackBudget {
     }
 
     /**
+     * Renews the retry and fix budgets of every remediation policy the plan has spent on, once for a re-planning that
+     * re-entered Phase 5 (PM-WF-17): each counter continues and its effective ceiling is counted from its value now. A
+     * policy the same re-planning renewed already keeps that renewal, so a repeated call renews nothing twice.
+     *
+     * @param status   the plan's status
+     * @param replanId the re-planning that re-entered
+     * @return the status with every policy counter renewed from its present value
+     * @throws IllegalArgumentException if the status is no plan's
+     */
+    public static WorkflowStatus renewAll(WorkflowStatus status, String replanId) {
+        requirePlan(status);
+        Objects.requireNonNull(replanId, "replanId");
+        var renewed = status;
+        for (var entry : status.policyCounters().entrySet()) {
+            var renewal = entry.getValue().renewedFrom();
+            if (renewal == null || !replanId.equals(renewal.replanId())) {
+                renewed = renew(renewed, entry.getKey(), replanId);
+            }
+        }
+        return renewed;
+    }
+
+    /**
      * Charges a retry of a remediation policy against the class's retry budget. A retry is no loop-back: it raises the
      * class's {@code retry_used} and leaves {@code loop_back_iteration} as it is.
      *

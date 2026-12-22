@@ -1,0 +1,880 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.engine;
+
+import static de.planmarshall.workflow.engine.ReplanFixtures.AT;
+import static de.planmarshall.workflow.engine.ReplanFixtures.EXECUTE;
+import static de.planmarshall.workflow.engine.ReplanFixtures.PLAN;
+import static de.planmarshall.workflow.engine.ReplanFixtures.PROJECT;
+import static de.planmarshall.workflow.engine.ReplanFixtures.changed;
+import static de.planmarshall.workflow.engine.ReplanFixtures.judgment;
+import static de.planmarshall.workflow.engine.ReplanFixtures.kept;
+import static de.planmarshall.workflow.engine.ReplanFixtures.mocks;
+import static de.planmarshall.workflow.engine.ReplanFixtures.newTask;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.easymock.Capture;
+import org.easymock.CaptureType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.AmendmentAppender;
+import de.planmarshall.core.store.DeciderKind;
+import de.planmarshall.core.store.FollowUpRecord;
+import de.planmarshall.core.store.IntentRecord;
+import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.OutlineStore.DeliveryStatus;
+import de.planmarshall.core.store.PlanTaskRecord;
+import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.ReplanRecord.Action;
+import de.planmarshall.core.store.ReplanRecord.Change;
+import de.planmarshall.core.store.ReplanRecord.DecidedBy;
+import de.planmarshall.core.store.ReplanRecord.DeliverableChange;
+import de.planmarshall.core.store.ReplanRecord.Prerequisite.WaitOutcome;
+import de.planmarshall.core.store.ReplanRecord.Reentry;
+import de.planmarshall.core.store.ReplanTrigger.Kind;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.engine.DecisionLogPort.Corrected;
+import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
+import de.planmarshall.workflow.engine.DecisionLogPort.Line;
+import de.planmarshall.workflow.engine.DeclaredFootprintPort.Refusal;
+import de.planmarshall.workflow.engine.PrerequisiteCycle.RunningPlan;
+import de.planmarshall.workflow.engine.ReplanActions.Defer;
+import de.planmarshall.workflow.engine.ReplanActions.FollowUpPlan;
+import de.planmarshall.workflow.engine.ReplanActions.HandBack;
+import de.planmarshall.workflow.engine.ReplanActions.Rebase;
+import de.planmarshall.workflow.engine.ReplanActions.Reintegrate;
+import de.planmarshall.workflow.engine.ReplanActions.RevisedDeliverable;
+import de.planmarshall.workflow.engine.ReplanActions.Revision;
+import de.planmarshall.workflow.engine.ReplanActions.Split;
+import de.planmarshall.workflow.engine.ReplanActions.Submit;
+import de.planmarshall.workflow.engine.ReplanActions.Wait;
+import de.planmarshall.workflow.engine.ReplanApply.Accepted;
+import de.planmarshall.workflow.engine.ReplanApply.ApplyInput;
+import de.planmarshall.workflow.engine.ReplanApply.Refused;
+import de.planmarshall.workflow.engine.ReplanApply.Revised;
+import de.planmarshall.workflow.engine.ReplanApply.SubmitInput;
+import de.planmarshall.workflow.engine.ReplanPorts.Gap;
+
+/**
+ * Taking an action of a re-planning and applying its revision (PM-WF-17, PM-WF-7): the submit with its guards and the
+ * prerequisite cycle, the apply as one transaction with every write it owes and none for a refusal, the revision the
+ * operator accepted in a chat, and the wait for a prerequisite with its persisted deadline. The state ids, outcomes,
+ * causes, reasons and the report kind are the contract of the specification.
+ */
+@EnableGeneratorController
+@DisplayName("ReplanApply")
+class ReplanApplyTest {
+
+    @TempDir
+    Path base;
+
+    private ReplanFixtures plan;
+
+    private ReplanPorts ports;
+
+    private OutlineRecord outline;
+
+    private String queueTaskId;
+
+    @BeforeEach
+    void createPlan() {
+        plan = new ReplanFixtures(base);
+        ports = ReplanFixtures.strictPorts();
+        outline = plan.outlineStore().current().outlineRecord();
+        queueTaskId = CoreGenerators.replanRecords().next(DecidedBy.TASK).queueTaskId();
+    }
+
+    private List<RevisedDeliverable> allKeptBut(RevisedDeliverable... changed) {
+        var revised = new ArrayList<RevisedDeliverable>();
+        for (var deliverable : outline.deliverables()) {
+            revised.add(java.util.Arrays.stream(changed)
+                    .filter(candidate -> candidate.number() == deliverable.number()).findFirst()
+                    .orElseGet(() -> kept(outline, deliverable.number())));
+        }
+        return revised;
+    }
+
+    private IntentRecord intentWithout(String criterion) {
+        return ReplanFixtures.intent(plan.intentStore().current().intentRecord().criteria().stream()
+                .filter(candidate -> !candidate.id().equals(criterion)).toList());
+    }
+
+    private Submit amendWithTask(String... corrects) {
+        return new Reintegrate(judgment(corrects), new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                List.of(newTask("fix", 3, "TASK-003")), null), Reentry.EXECUTE);
+    }
+
+    private Submit deferThird() {
+        return new Defer(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)), List.of(),
+                intentWithout("AC-3")), List.of(new FollowUpPlan("The third deliverable", "What the plan defers")));
+    }
+
+    private SubmitInput.SubmitInputBuilder submitInput(Submit submit) {
+        return SubmitInput.builder().planId(PLAN).phase(EXECUTE).queueTaskId(queueTaskId)
+                .guards(submit.revised().isPresent() ? plan.guards(submit) : null).submit(submit)
+                .knownDecisions(Set.of("D-0001", "D-0002")).runningPlans(List.of())
+                .declarations(ReplanFixtures.declarations()).committedWork(true).at(AT);
+    }
+
+    private ReplanApply.Taken submit(SubmitInput input, ReplanPorts submitPorts) {
+        return plan.committed(transaction -> ReplanApply.submit(plan.scope(), transaction, input, submitPorts));
+    }
+
+    /** Raises a trigger and lets the task's submit be accepted, as the unit does before {@code replan.apply}. */
+    private ReplanRecord submitted(Submit submit) {
+        plan.pending(Kind.MERGE_CONFLICT);
+        return assertInstanceOf(Accepted.class, submit(submitInput(submit).build(), ReplanFixtures.nicePorts()),
+                "the submit is accepted").replan();
+    }
+
+    private ApplyInput.ApplyInputBuilder applyInput(Submit submit, String replanId) {
+        return ApplyInput.builder().projectId(PROJECT).planId(PLAN).phase(EXECUTE).guards(plan.guards(submit))
+                .replanId(replanId).taskId("TASK-001").intentContext(plan.context());
+    }
+
+    private ReplanApply.Applied apply(ApplyInput input) {
+        return plan.committed(transaction -> ReplanApply.apply(plan.scope(), transaction, input, ports));
+    }
+
+    private Capture<List<Line>> expectDecisions() {
+        Capture<List<Line>> lines = newCapture();
+        ports.decisionLog().append(anyObject(ScopeTransaction.class), capture(lines));
+        return lines;
+    }
+
+    private Capture<Gap> expectGaps() {
+        Capture<Gap> gaps = newCapture(CaptureType.ALL);
+        ports.gaps().record(anyObject(ScopeTransaction.class), capture(gaps));
+        expectLastCall().atLeastOnce();
+        return gaps;
+    }
+
+    /** What every applied revision owes its ports besides the decision log and the gaps. */
+    private Capture<AmendmentAppender.Draft> expectApplied(String replanId) {
+        expect(ports.declaredFootprint().rederive(anyObject(ScopeTransaction.class), anyObject()))
+                .andReturn(Optional.empty());
+        expect(ports.instanceVersions().compose(anyObject(ScopeTransaction.class), eq(replanId))).andReturn(2);
+        Capture<AmendmentAppender.Draft> draft = newCapture();
+        expect(ports.amendments().append(anyObject(ScopeTransaction.class), capture(draft))).andReturn(null);
+        expect(ports.reports().report(eq(ReportKind.PLAN_REVISED), eq(ReportFrom.plan(PROJECT, PLAN)),
+                eq(Map.of("plan_id", PLAN)), anyObject(), anyObject())).andReturn(null);
+        return draft;
+    }
+
+    @Nested
+    @DisplayName("submit")
+    class SubmitLink {
+
+        @Test
+        @DisplayName("an accepted revision appends the task's record and the replan.review decision")
+        void acceptsRevision() {
+            var trigger = plan.pending(Kind.MERGE_CONFLICT);
+            var lines = expectDecisions();
+            replay(mocks(ports));
+            var submit = amendWithTask();
+
+            var accepted = assertInstanceOf(Accepted.class, submit(submitInput(submit).build(), ports),
+                    "the submit is accepted");
+
+            var stored = plan.status().replan("RP-1").orElseThrow();
+            var line = (Decided) lines.getValue().getFirst();
+            assertAll(
+                    () -> assertEquals("replan.apply", accepted.next(), "a revision continues at replan.apply"),
+                    () -> assertEquals(stored, accepted.replan(), "the returned record is the stored one"),
+                    () -> assertEquals(DecidedBy.TASK, stored.decidedBy(), "the task decided the action"),
+                    () -> assertEquals(queueTaskId, stored.queueTaskId(), "the record names the task"),
+                    () -> assertEquals(Action.REINTEGRATE_IN_PLAN, stored.action(), "the record names the action"),
+                    () -> assertEquals(Reentry.EXECUTE, stored.reentry(), "the record names the re-entry"),
+                    () -> assertEquals(Optional.of(trigger), stored.judgedTrigger(), "the trigger is judged"),
+                    () -> assertEquals(submit.judgment().rationale(), stored.rationale(),
+                            "the record carries the rationale"),
+                    () -> assertEquals(1, lines.getValue().size(), "a revision appends its corrections at apply"),
+                    () -> assertEquals("replan.review", line.decisionPoint(), "the decision is the review's"),
+                    () -> assertEquals("reintegrate_in_plan", line.choice(), "the choice is the action"),
+                    () -> assertEquals(submit.judgment().confidence(), line.confidence(),
+                            "the decision carries the confidence"),
+                    () -> assertEquals(DeciderKind.ROLE, line.decider().kind(), "the role decided the review"),
+                    () -> assertEquals("D-0001", line.toRecord("D-0001").decisionId(),
+                            "the line is a valid record of the log"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a refused revision writes nothing and the task continues")
+        void refusedRevisionWritesNothing() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                    List.of(newTask("fix", 2)), null), Reentry.EXECUTE);
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(submit).build(), ports),
+                    "the submit is refused");
+
+            assertAll(
+                    () -> assertEquals(RevisionGuards.INVALID_LINK_ARGS, refused.code(),
+                            "the refusal is invalid_link_args"),
+                    () -> assertEquals(RevisionGuards.NEW_TASK_DELIVERABLE, refused.check(),
+                            "the refusal names the check"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is appended"),
+                    () -> assertTrue(plan.status().pendingReplan().isPresent(), "the trigger stays pending"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("an action without a revision appends its replanned corrections with the review decision")
+        void correctionsOfActionWithoutRevision() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            var lines = expectDecisions();
+            replay(mocks(ports));
+
+            var accepted = assertInstanceOf(Accepted.class,
+                    submit(submitInput(new Rebase(judgment("D-0001", "D-0002"))).build(), ports),
+                    "the submit is accepted");
+
+            assertAll(
+                    () -> assertEquals("replan.integrate-base", accepted.next(), "a rebase integrates the base"),
+                    () -> assertEquals(3, lines.getValue().size(), "one call carries the decision and corrections"),
+                    () -> assertEquals(new Corrected("D-0001", "RP-1",
+                            ((Corrected) lines.getValue().get(1)).decider(), AT), lines.getValue().get(1),
+                            "the first correction names its decision"),
+                    () -> assertEquals("replanned", ((Corrected) lines.getValue().get(2)).toRecord().cause()
+                            .wireName(), "the correction's cause is replanned"),
+                    () -> assertEquals("RP-1", ((Corrected) lines.getValue().get(2)).toRecord().ref(),
+                            "the correction refers to the re-planning"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a correction of a decision the log does not hold is refused as invalid_link_args")
+        void unknownCorrectionRefused() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class,
+                    submit(submitInput(new Rebase(judgment("D-0077"))).build(), ports), "the submit is refused");
+
+            assertAll(
+                    () -> assertEquals(RevisionGuards.INVALID_LINK_ARGS, refused.code(),
+                            "the refusal is invalid_link_args"),
+                    () -> assertEquals(RevisionGuards.CORRECTS_UNKNOWN, refused.check(),
+                            "the refusal names the check"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("rebase_and_reverify_only is refused for the trigger infeasible")
+        void rebaseRefusedForInfeasible() {
+            plan.pending(Kind.INFEASIBLE);
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class,
+                    submit(submitInput(new Rebase(judgment())).build(), ports), "the submit is refused");
+
+            assertEquals(RevisionGuards.ACTION_SHAPE, refused.check(), "the action is not offered");
+        }
+
+        @ParameterizedTest(name = "committed={0} -> {1}")
+        @CsvSource({ "true, handed_back", "false, returned" })
+        @DisplayName("hand_back records the gap decided and ends the plan by its committed work")
+        void handBack(boolean committedWork, String planOutcome) {
+            plan.pending(Kind.INFEASIBLE);
+            expectDecisions();
+            var gaps = expectGaps();
+            replay(mocks(ports));
+
+            var accepted = assertInstanceOf(Accepted.class,
+                    submit(submitInput(new HandBack(judgment())).committedWork(committedWork).build(), ports),
+                    "the submit is accepted");
+
+            assertAll(
+                    () -> assertEquals("replan.hand-back", accepted.next(), "the unit hands the plan back"),
+                    () -> assertEquals(planOutcome, accepted.planOutcome(), "the plan ends as specified"),
+                    () -> assertEquals("decided", gaps.getValue().cause(), "the gap's cause is decided"),
+                    () -> assertEquals(queueTaskId, gaps.getValue().queueTaskId(), "the gap names the task"),
+                    () -> assertEquals("RP-1", gaps.getValue().replanId(), "the gap names the re-planning"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a submit without a pending trigger is a fault of the caller")
+        void needsPendingTrigger() {
+            var transaction = plan.open(AT);
+            var scope = plan.scope();
+            var input = submitInput(new HandBack(judgment())).build();
+
+            assertThrows(IllegalStateException.class, () -> ReplanApply.submit(scope, transaction, input, ports),
+                    "a submit needs the trigger it judges");
+        }
+    }
+
+    @Nested
+    @DisplayName("wait_for_prerequisite")
+    class PrerequisiteWait {
+
+        private final int pullRequest = Generators.integers(1, 9999).next();
+
+        private Accepted waiting() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            return assertInstanceOf(Accepted.class,
+                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of())).build(),
+                            ReplanFixtures.nicePorts()),
+                    "the wait is accepted");
+        }
+
+        @Test
+        @DisplayName("persists the start and the deadline of the wait and begins the wait row")
+        void beginsWait() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            expectDecisions();
+            ports.waitRows().begin(anyObject(ScopeTransaction.class), eq("RP-1"), eq(AT));
+            replay(mocks(ports));
+
+            var accepted = assertInstanceOf(Accepted.class,
+                    submit(submitInput(new Wait(judgment(), "pull_request:" + pullRequest, List.of())).build(),
+                            ports),
+                    "the wait is accepted");
+
+            var prerequisite = plan.status().replan("RP-1").orElseThrow().prerequisite();
+            assertAll(
+                    () -> assertEquals("replan.await-prerequisite", accepted.next(), "the unit waits for it"),
+                    () -> assertEquals(ReplanRecord.Prerequisite.Kind.PULL_REQUEST, prerequisite.kind(),
+                            "the prerequisite is a pull request"),
+                    () -> assertEquals(String.valueOf(pullRequest), prerequisite.ref(), "the reference is kept"),
+                    () -> assertEquals(AT, prerequisite.waitStartedAt(), "the start is persisted"),
+                    () -> assertEquals(AT.plusSeconds(604800), prerequisite.deadlineAt(),
+                            "the deadline is the start plus the declared wait"),
+                    () -> assertNull(prerequisite.outcome(), "the wait is still open"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a cycle of two plans is rejected with prerequisite_cycle and its plans, and writes nothing")
+        void twoPlanCycleRejected() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+            var other = "plan-" + Generators.letterStrings(4, 8).next().toLowerCase(java.util.Locale.ROOT);
+
+            var refused = assertInstanceOf(Refused.class,
+                    submit(submitInput(new Wait(judgment(), "plan:" + other, List.of()))
+                            .runningPlans(List.of(new RunningPlan(other, null, List.of("plan:" + PLAN)))).build(),
+                            ports),
+                    "the wait is rejected");
+
+            assertAll(
+                    () -> assertEquals("rejected", refused.code(), "the link is rejected"),
+                    () -> assertEquals("prerequisite_cycle", refused.check(), "the reason is the cycle"),
+                    () -> assertEquals("%s -> %s -> %s".formatted(PLAN, other, PLAN), refused.detail(),
+                            "the detail names the plans of the cycle"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record and no wait is written"),
+                    () -> assertTrue(plan.status().pendingReplan().isPresent(), "the task continues its work"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a cycle through a third plan and through a running plan's pull request is rejected")
+        void longerCyclesRejected() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+            var running = List.of(new RunningPlan("plan-second", pullRequest, List.of("plan:plan-third")),
+                    new RunningPlan("plan-third", null, List.of("plan:" + PLAN)));
+
+            var byPlan = assertInstanceOf(Refused.class, submit(submitInput(
+                    new Wait(judgment(), "plan:plan-second", List.of())).runningPlans(running).build(), ports),
+                    "the three-plan cycle is rejected");
+            var byPullRequest = assertInstanceOf(Refused.class, submit(submitInput(
+                    new Wait(judgment(), "pull_request:" + pullRequest, List.of())).runningPlans(running).build(),
+                    ports), "the pull-request cycle is rejected");
+
+            assertAll(
+                    () -> assertEquals("%s -> plan-second -> plan-third -> %s".formatted(PLAN, PLAN),
+                            byPlan.detail(), "the three plans are named"),
+                    () -> assertEquals(byPlan, byPullRequest, "the pull request counts as its plan"));
+        }
+
+        @Test
+        @DisplayName("a chain without a cycle is accepted")
+        void chainAccepted() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            var running = List.of(new RunningPlan("plan-second", null, List.of("plan:plan-third")),
+                    new RunningPlan("plan-third", null, List.of()));
+
+            assertInstanceOf(Accepted.class, submit(submitInput(
+                    new Wait(judgment(), "plan:plan-second", List.of())).runningPlans(running).build(),
+                    ReplanFixtures.nicePorts()), "a chain that ends is accepted");
+        }
+
+        @Test
+        @DisplayName("resumes on landed: the outcome is recorded, the wait row ended, the base integrated next")
+        void resumesOnLanded() {
+            waiting();
+            var landedAt = AT.plusSeconds(Generators.integers(1, 3600).next());
+            var lines = expectDecisions();
+            ports.waitRows().end(anyObject(ScopeTransaction.class), eq("RP-1"), eq(AT), eq(landedAt),
+                    eq(WaitOutcome.LANDED));
+            replay(mocks(ports));
+
+            var ended = plan.committed(landedAt, transaction -> ReplanApply.endWait(plan.scope(), transaction,
+                    "RP-1", WaitOutcome.LANDED, EXECUTE, ReplanFixtures.declarations(), landedAt, ports));
+
+            var line = (Decided) lines.getValue().getFirst();
+            assertAll(
+                    () -> assertEquals("replan.integrate-base", ended.next(), "the plan resumes at the base"),
+                    () -> assertEquals(WaitOutcome.LANDED, plan.status().replan("RP-1").orElseThrow()
+                            .prerequisite().outcome(), "the outcome is recorded"),
+                    () -> assertEquals("replan.prerequisite", line.decisionPoint(),
+                            "the decision is the prerequisite's"),
+                    () -> assertEquals("landed", line.choice(), "the choice is the outcome"),
+                    () -> assertEquals(new BigDecimal(604800), line.measurements().getFirst().threshold(),
+                            "the declared wait is the threshold"),
+                    () -> assertEquals("D-0001", line.toRecord("D-0001").decisionId(),
+                            "the line is a valid record of the log"));
+            verify(mocks(ports));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({ "CLOSED, 60", "EXPIRED, 604800" })
+        @DisplayName("hands back with the gap exhausted / prerequisite_wait when the wait does not end landed")
+        void handsBackOtherwise(WaitOutcome outcome, long seconds) {
+            waiting();
+            var endedAt = AT.plusSeconds(seconds);
+            expectDecisions();
+            ports.waitRows().end(anyObject(ScopeTransaction.class), eq("RP-1"), eq(AT), eq(endedAt), eq(outcome));
+            var gaps = expectGaps();
+            replay(mocks(ports));
+
+            var ended = plan.committed(endedAt, transaction -> ReplanApply.endWait(plan.scope(), transaction,
+                    "RP-1", outcome, EXECUTE, ReplanFixtures.declarations(), endedAt, ports));
+
+            assertAll(
+                    () -> assertEquals("replan.hand-back", ended.next(), "the unit hands the plan back"),
+                    () -> assertEquals("exhausted", gaps.getValue().cause(), "the gap's cause is exhausted"),
+                    () -> assertEquals("prerequisite_wait", gaps.getValue().budget(),
+                            "the gap names the spent wait"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("expires by the persisted deadline: a status read anew after a restart gives the same instant")
+        void expiresFromPersistedStart() {
+            waiting();
+            var afterRestart = new de.planmarshall.core.store.WorkflowStatusStore(plan.scope()).read().orElseThrow()
+                    .replan("RP-1").orElseThrow().prerequisite();
+            var deadline = AT.plusSeconds(604800);
+
+            assertAll(
+                    () -> assertFalse(ReplanApply.expired(afterRestart, deadline.minusSeconds(1)),
+                            "one second before the deadline the wait holds"),
+                    () -> assertTrue(ReplanApply.expired(afterRestart, deadline),
+                            "at the persisted deadline the wait is expired"));
+        }
+
+        @Test
+        @DisplayName("expired is refused before the persisted deadline, however long the process believes it waited")
+        void expiredRefusedBeforeDeadline() {
+            waiting();
+            var early = AT.plusSeconds(604799);
+            var transaction = plan.open(early);
+            var scope = plan.scope();
+            var declarations = ReplanFixtures.declarations();
+            replay(mocks(ports));
+
+            assertThrows(IllegalStateException.class, () -> ReplanApply.endWait(scope, transaction, "RP-1",
+                    WaitOutcome.EXPIRED, EXECUTE, declarations, early, ports),
+                    "the wait has not reached its deadline");
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a wait ends once")
+        void endsOnce() {
+            waiting();
+            var nice = ReplanFixtures.nicePorts();
+            plan.committed(transaction -> ReplanApply.endWait(plan.scope(), transaction, "RP-1",
+                    WaitOutcome.CLOSED, EXECUTE, ReplanFixtures.declarations(), AT, nice));
+            var transaction = plan.open(AT);
+            var scope = plan.scope();
+            var declarations = ReplanFixtures.declarations();
+
+            assertThrows(IllegalStateException.class, () -> ReplanApply.endWait(scope, transaction, "RP-1",
+                    WaitOutcome.LANDED, EXECUTE, declarations, AT, nice), "an ended wait takes no second end");
+        }
+    }
+
+    @Nested
+    @DisplayName("replan.apply")
+    class Apply {
+
+        @Test
+        @DisplayName("applies an amended deliverable with its new task and every write it owes")
+        void appliesRevision() {
+            var submit = amendWithTask("D-0002");
+            var replan = submitted(submit);
+            var draft = expectApplied(replan.replanId());
+            var lines = expectDecisions();
+            replay(mocks(ports));
+
+            var revised = assertInstanceOf(Revised.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the revision is applied");
+
+            var stored = plan.status().replan(replan.replanId()).orElseThrow();
+            assertAll(
+                    () -> assertEquals("tasks_added", revised.outcome(), "new tasks give tasks_added"),
+                    () -> assertEquals(ReplanUnit.Exit.REENTERED, revised.exit(), "the unit re-enters execute"),
+                    () -> assertEquals(2, plan.outlineStore().current().revision(), "the outline is revised"),
+                    () -> assertTrue(plan.file("outline.md").orElseThrow().contains(
+                            outline.deliverable(3).orElseThrow().title()), "outline.md is rendered anew"),
+                    () -> assertEquals("D3", plan.storedTask("TASK-004").deliverableId(),
+                            "the new task is stored"),
+                    () -> assertEquals(List.of("TASK-004"), stored.newTaskIds(), "the record names the new task"),
+                    () -> assertEquals(List.of(new DeliverableChange("D1", Change.KEPT),
+                            new DeliverableChange("D2", Change.KEPT), new DeliverableChange("D3", Change.AMENDED)),
+                            stored.deliverables(), "the record names every deliverable's change"),
+                    () -> assertEquals(2, stored.instanceVersion(), "the record names the instance version"),
+                    () -> assertEquals(stored, revised.replan(), "the returned record is the stored one"),
+                    () -> assertEquals(DeciderKind.ROLE, draft.getValue().source(), "the role amended the plan"),
+                    () -> assertTrue(draft.getValue().text().startsWith(replan.replanId() + ": "),
+                            "the amendment names the re-planning"),
+                    () -> assertEquals(List.of(new Corrected("D-0002", replan.replanId(),
+                            ((Corrected) lines.getValue().getFirst()).decider(), AT)), lines.getValue(),
+                            "the correction is appended once"),
+                    () -> assertEquals(1, plan.intentStore().current().revision(), "the intent record is kept"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("is atomic: nothing is on disk and no report is written before the commit")
+        void atomic() {
+            var submit = amendWithTask();
+            var replan = submitted(submit);
+            var reported = new AtomicBoolean();
+            expect(ports.declaredFootprint().rederive(anyObject(ScopeTransaction.class), anyObject()))
+                    .andReturn(Optional.empty());
+            expect(ports.instanceVersions().compose(anyObject(ScopeTransaction.class), eq(replan.replanId())))
+                    .andReturn(2);
+            expect(ports.amendments().append(anyObject(ScopeTransaction.class), anyObject())).andReturn(null);
+            expect(ports.reports().report(anyObject(), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andAnswer(() -> {
+                        reported.set(true);
+                        return null;
+                    });
+            replay(mocks(ports));
+            var transaction = plan.open(AT);
+
+            ReplanApply.apply(plan.scope(), transaction, applyInput(submit, replan.replanId()).build(), ports);
+            var revisionBefore = plan.outlineStore().current().revision();
+            var tasksBefore = plan.storedTasks().size();
+            var recordBefore = plan.status().replan(replan.replanId()).orElseThrow().newTaskIds();
+            var reportedBefore = reported.get();
+            transaction.commit();
+
+            assertAll(
+                    () -> assertEquals(1, revisionBefore, "the outline is unchanged before the commit"),
+                    () -> assertEquals(3, tasksBefore, "no task is stored before the commit"),
+                    () -> assertTrue(recordBefore.isEmpty(), "the record is unchanged before the commit"),
+                    () -> assertFalse(reportedBefore, "no report is written before the commit"),
+                    () -> assertEquals(2, plan.outlineStore().current().revision(), "the commit writes the outline"),
+                    () -> assertEquals(4, plan.storedTasks().size(), "the commit writes the task"),
+                    () -> assertTrue(reported.get(), "plan.revised follows the commit"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("defers a deliverable: its task removed, the follow-up, the gap, the revised intent")
+        void defersDeliverable() {
+            var submit = deferThird();
+            var replan = submitted(submit);
+            expectApplied(replan.replanId());
+            var gaps = expectGaps();
+            replay(mocks(ports));
+
+            var revised = assertInstanceOf(Revised.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the revision is applied");
+
+            var followUp = plan.status().followUps().getFirst();
+            assertAll(
+                    () -> assertEquals("settled", revised.outcome(), "no new task gives settled"),
+                    () -> assertEquals(ReplanUnit.Exit.DONE, revised.exit(), "the unit exits with done"),
+                    () -> assertEquals(PlanTaskRecord.Status.REMOVED, plan.storedTask("TASK-003").status(),
+                            "the moved deliverable's task is removed"),
+                    () -> assertEquals(PlanTaskRecord.Status.PENDING, plan.storedTask("TASK-002").status(),
+                            "another deliverable's task stays"),
+                    () -> assertEquals(Optional.of(DeliveryStatus.DEFERRED), plan.outlineStore().status(3),
+                            "the deliverable is deferred in the outline"),
+                    () -> assertEquals(3, plan.outlineStore().current().outlineRecord().deliverables().size(),
+                            "the outline keeps the deferred deliverable"),
+                    () -> assertEquals("FU-1", followUp.followUpId(), "the follow-up takes the next id"),
+                    () -> assertEquals(FollowUpRecord.Kind.DEFERRED, followUp.kind(), "the follow-up is deferred"),
+                    () -> assertEquals(replan.replanId(), followUp.replanId(), "it names its re-planning"),
+                    () -> assertEquals("D3", followUp.deliverables().getFirst().deliverableId(),
+                            "it names the moved deliverable"),
+                    () -> assertEquals(List.of("FU-1"), revised.replan().followUpIds(),
+                            "the record names the follow-up"),
+                    () -> assertEquals(1, gaps.getValues().size(), "one gap per moved deliverable"),
+                    () -> assertEquals("deliverable_removed", gaps.getValue().cause(),
+                            "the gap's cause is deliverable_removed"),
+                    () -> assertEquals("D3", gaps.getValue().deliverableId(), "the gap names the deliverable"),
+                    () -> assertEquals("FU-1", gaps.getValue().followUpId(), "the gap names the follow-up"),
+                    () -> assertEquals(2, plan.intentStore().current().revision(),
+                            "the revised intent is the next revision of the intent record"),
+                    () -> assertTrue(plan.intentStore().current().intentRecord().criterion("AC-3").isEmpty(),
+                            "the intent in force is the revised one"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a split records the ref of the preserved head in its follow-up and its record")
+        void splitKeepsRef() {
+            var submit = new Split(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)),
+                    List.of(), intentWithout("AC-3")), List.of(new FollowUpPlan("Second half", "The split part")));
+            var replan = submitted(submit);
+            expectApplied(replan.replanId());
+            expectGaps();
+            replay(mocks(ports));
+            // The ref form is the contract of the split's preserved branch head.
+            var splitRef = "refs/pm/split/" + replan.replanId();
+
+            var revised = assertInstanceOf(Revised.class,
+                    apply(applyInput(submit, replan.replanId()).splitRef(splitRef).build()),
+                    "the split is applied");
+
+            assertAll(
+                    () -> assertEquals(FollowUpRecord.Kind.SPLIT, plan.status().followUps().getFirst().kind(),
+                            "the follow-up is a split"),
+                    () -> assertEquals(splitRef, plan.status().followUps().getFirst().splitRef(),
+                            "the follow-up names the ref"),
+                    () -> assertEquals(splitRef, revised.replan().splitRef(), "the record names the ref"));
+        }
+
+        @Test
+        @DisplayName("a revision the footprint refuses applies nothing, writes no report and names the refusal")
+        void footprintRefusalAppliesNothing() {
+            var submit = amendWithTask("D-0001");
+            var replan = submitted(submit);
+            // The refusal code is the reference store's contract for a protected path.
+            expect(ports.declaredFootprint().rederive(anyObject(ScopeTransaction.class), anyObject()))
+                    .andReturn(Optional.of(new Refusal("rederive_changes_other_members", "another member changed")));
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the revision is refused");
+
+            assertAll(
+                    () -> assertEquals("rederive_changes_other_members", refused.check(),
+                            "the refusal is the footprint's"),
+                    () -> assertEquals(1, plan.outlineStore().current().revision(), "the outline is unchanged"),
+                    () -> assertTrue(plan.file("outline.md").isEmpty(), "no outline.md is written"),
+                    () -> assertEquals(3, plan.storedTasks().size(), "no task is added to the plan"),
+                    () -> assertTrue(plan.status().replan(replan.replanId()).orElseThrow().newTaskIds().isEmpty(),
+                            "the record is unchanged"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a revision the guards refuse against the plan as it is calls no port and applies nothing")
+        void guardRefusalCallsNoPort() {
+            var submit = amendWithTask();
+            var replan = submitted(submit);
+            var stale = applyInput(submit, replan.replanId()).build();
+            plan.committed(transaction -> de.planmarshall.core.store.PlanTaskWriter.writeBatch(transaction,
+                    plan.storedTasks(), List.of(ReplanFixtures.task("TASK-004", "D1", List.of()))));
+            var current = stale.toBuilder().guards(plan.guards(new Reintegrate(judgment(),
+                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                            List.of(newTask("fix", 3, "TASK-099")), null),
+                    Reentry.EXECUTE))).build();
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, apply(current), "the revision is refused");
+
+            assertAll(
+                    () -> assertEquals("task_dependency_unresolved", refused.check(), "the guard refuses it"),
+                    () -> assertEquals(1, plan.outlineStore().current().revision(), "the outline is unchanged"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a revised intent the intent record refuses applies nothing")
+        void intentRefusalAppliesNothing() {
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                    List.of(), plan.intentStore().current().intentRecord()), Reentry.EXECUTE);
+            var replan = submitted(submit);
+            replay(mocks(ports));
+            var question = new de.planmarshall.core.store.IntentAcceptance.Context(PLAN,
+                    questionId -> Optional.empty(),
+                    new de.planmarshall.core.store.IntentAcceptance.EpicSeed(
+                            new de.planmarshall.core.store.EpicIntent("The epic states its goal for the plans",
+                                    List.of("A first claim the plan's record never states",
+                                            "A second claim the record never states",
+                                            "A third claim the record never states"),
+                                    List.of("No change of the client contract"), List.of(), List.of()),
+                            "The plan lands with its records"),
+                    base);
+
+            var refused = assertInstanceOf(Refused.class,
+                    apply(applyInput(submit, replan.replanId()).intentContext(question).build()),
+                    "the revision is refused");
+
+            assertAll(
+                    () -> assertEquals(ReplanApply.REVISED_INTENT_REFUSED, refused.check(),
+                            "the refusal is the intent record's"),
+                    () -> assertEquals(1, plan.outlineStore().current().revision(), "the outline is unchanged"),
+                    () -> assertEquals(1, plan.intentStore().current().revision(), "the intent is unchanged"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a re-entry at the outline charges the outline loop-back and writes no outline")
+        void outlineReentry() {
+            var submit = new Reintegrate(judgment("D-0001"),
+                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)), List.of(), null),
+                    Reentry.OUTLINE);
+            var replan = submitted(submit);
+            expectDecisions();
+            replay(mocks(ports));
+
+            var revised = assertInstanceOf(Revised.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the re-entry is taken");
+
+            assertAll(
+                    () -> assertEquals("outline_reentry", revised.outcome(), "the outcome is the re-entry"),
+                    () -> assertEquals(ReplanUnit.Exit.REAUTHOR, revised.exit(), "the unit exits reauthor"),
+                    () -> assertEquals(1, plan.status().outlineLoopBacks(), "the loop-back is charged"),
+                    () -> assertEquals(1, plan.outlineStore().current().revision(),
+                            "the outline phase writes the outline"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a re-entry at the outline is refused once the outline loop-back is spent")
+        void outlineReentryRefusedWhenSpent() {
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)),
+                    List.of(), null), Reentry.OUTLINE);
+            var replan = submitted(submit);
+            plan.update(status -> ((LoopBackBudget.Charge.Granted) LoopBackBudget.outlineLoopBack(status))
+                    .status());
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the spent loop-back refuses the re-entry");
+
+            assertEquals(ReplanApply.OUTLINE_LOOP_BACK_SPENT, refused.check(), "the refusal names the budget");
+            verify(mocks(ports));
+        }
+    }
+
+    @Nested
+    @DisplayName("a revision the operator accepted in a chat")
+    class OperatorRevision {
+
+        private ApplyInput operatorInput(Submit submit) {
+            var chat = CoreGenerators.replanRecords().next(DecidedBy.OPERATOR).chat();
+            return ApplyInput.builder().projectId(PROJECT).planId(PLAN).phase(EXECUTE)
+                    .guards(plan.guards(submit).toBuilder().operatorRevision(true)
+                            .reviewedCriteria(plan.intentStore().current().intentRecord().criteria()).build())
+                    .chat(chat).taskId("TASK-001").intentContext(plan.context()).build();
+        }
+
+        @Test
+        @DisplayName("takes the same apply: a record decided by the operator, without a trigger and uncharged")
+        void appliesWithoutTrigger() {
+            var submit = new Defer(judgment("D-0001"),
+                    new Revision(allKeptBut(changed(outline, 3, Change.REMOVED)), List.of(), intentWithout("AC-3")),
+                    List.of());
+            var draft = expectApplied("RP-1");
+            var gaps = expectGaps();
+            var lines = expectDecisions();
+            replay(mocks(ports));
+
+            var revised = assertInstanceOf(Revised.class, apply(operatorInput(submit)),
+                    "the operator's revision is applied");
+
+            var stored = plan.status().replan("RP-1").orElseThrow();
+            assertAll(
+                    () -> assertEquals(DecidedBy.OPERATOR, stored.decidedBy(), "the operator decided"),
+                    () -> assertTrue(stored.judgedTrigger().isEmpty(), "no trigger is judged"),
+                    () -> assertFalse(stored.charged(), "the revision is not charged to the budget"),
+                    () -> assertEquals(stored, revised.replan(), "the returned record is the stored one"),
+                    () -> assertEquals(DeciderKind.OPERATOR, draft.getValue().source(),
+                            "the operator amended the plan"),
+                    () -> assertEquals(PlanTaskRecord.DispositionBy.OPERATOR,
+                            plan.storedTask("TASK-003").disposition().by(), "the operator removed the task"),
+                    () -> assertNull(gaps.getValue().followUpId(), "a removed deliverable has no follow-up"),
+                    () -> assertEquals(DeciderKind.OPERATOR, ((Corrected) lines.getValue().getFirst()).decider()
+                            .kind(), "the operator corrected the decision"),
+                    () -> assertEquals("D-0001", ((Corrected) lines.getValue().getFirst()).toRecord()
+                            .decisionId(), "the correction is a valid record"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("takes the same guards: a revision that leaves a criterion unsatisfied is refused")
+        void sameGuards() {
+            var submit = new Defer(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.REMOVED)),
+                    List.of(), null), List.of());
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, apply(operatorInput(submit)),
+                    "the operator's revision is refused");
+
+            assertAll(
+                    () -> assertTrue(refused.detail().contains("AC-3"), "the refusal names the criterion"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is written"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("an apply names the task's record or the operator's chat, never both and never neither")
+        void oneOrigin() {
+            var submit = amendWithTask();
+            var both = applyInput(submit, "RP-1")
+                    .chat(CoreGenerators.replanRecords().next(DecidedBy.OPERATOR).chat());
+            var neither = applyInput(submit, null);
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, both::build, "both origins are refused"),
+                    () -> assertThrows(IllegalArgumentException.class, neither::build,
+                            "an apply without an origin is refused"));
+        }
+    }
+}
