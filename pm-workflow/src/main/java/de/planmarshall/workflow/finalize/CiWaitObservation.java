@@ -38,8 +38,14 @@ import de.planmarshall.core.store.WaitReason;
  * <p>
  * The CI and analysis waits keep no deadline and their route unchanged ({@link WaitKind#CI}, {@link WaitKind#ANALYSIS});
  * the merge-queue landing wait keeps its stall-based deadline ({@link #mergeQueueWait}) and enters
- * {@code finalize.merge-queue-exit} on {@code timed_out}, which records no merge verdict. The detection of a stall
+ * {@code finalize.merge-queue-exit} on {@code timed_out}, which records no merge verdict
+ * ({@link QueueOutcome#verdict()}, {@link QueueOutcome#recorded()}): only an observed {@code merged}, {@code ejected}
+ * or {@code closed} is a verdict, and a membership that cannot be observed, as after an
+ * {@code enqueued_indeterminate} enqueue, is never progress and runs into the stall bound. The detection of a stall
  * over the CI-wait record, the hold {@code overdue} and {@code PM-WATCH-LIFE-2} stay {@code PLAN-CL-19}'s.
+ * <p>
+ * The type returns records and calls the {@link WaitSlicePort}; it writes no store itself. The caller stores the
+ * returned {@link CiWaitRecord} in the workflow state store.
  *
  * @since 0.1
  */
@@ -58,8 +64,65 @@ public class CiWaitObservation {
     /** The state the merge-queue landing wait enters on {@code timed_out}. */
     public static final String MERGE_QUEUE_EXIT_STATE = "finalize.merge-queue-exit";
 
+    /** The selector a merged queue entry continues at. */
+    public static final String NEXT_STEP_STATE = "finalize.next-step";
+
     /** The compiled stall fallback of the merge-queue landing wait: 3600 seconds. */
     public static final Duration MERGE_QUEUE_STALL_FALLBACK = Duration.ofSeconds(3_600L);
+
+    /** The recorded form of an outcome that is no verdict. */
+    public static final String NO_VERDICT = "no_verdict";
+
+    /** What one poll of the merge-queue landing wait observed of the pull request and its queue entry. */
+    public enum QueueObservation {
+        /** The pull request is observed in the queue. */
+        QUEUED,
+        /** The pull request is observed merged. */
+        MERGED,
+        /** The pull request is observed open and not queued. */
+        EJECTED,
+        /** The pull request is observed closed. */
+        CLOSED,
+        /** The queue membership cannot be observed. */
+        UNOBSERVABLE
+    }
+
+    /** The closed outcomes of one poll of the merge-queue landing wait. */
+    public enum QueueOutcome {
+        /** The wait goes on: no terminal outcome was observed and the stall deadline is not reached. */
+        WAITING("waiting", false),
+        /** The pull request merged. */
+        MERGED("merged", true),
+        /** The pull request left the queue and is still open. */
+        EJECTED("ejected", true),
+        /** The pull request was closed. */
+        CLOSED("closed", true),
+        /** No progress was observed for the stall span: a no-verdict outcome. */
+        TIMED_OUT("timed_out", false);
+
+        private final String wireName;
+        private final boolean verdict;
+
+        QueueOutcome(String wireName, boolean verdict) {
+            this.wireName = wireName;
+            this.verdict = verdict;
+        }
+
+        /** @return the wire name of the outcome */
+        public String wireName() {
+            return wireName;
+        }
+
+        /** @return whether the outcome is a verdict on the merge; a running wait and {@code timed_out} are none */
+        public boolean verdict() {
+            return verdict;
+        }
+
+        /** @return the outcome as recorded: {@code timed_out} is recorded {@code no_verdict}, every other its wire name */
+        public String recorded() {
+            return this == TIMED_OUT ? NO_VERDICT : wireName;
+        }
+    }
 
     /** The closed waits whose slices the writer records. */
     public enum WaitKind {
@@ -102,23 +165,29 @@ public class CiWaitObservation {
     /**
      * The outcome of observing a merge-queue landing wait.
      *
-     * @param timedOut       whether the stall deadline expired
+     * @param outcome        the closed outcome of the poll
      * @param targetState    the state the wait routes to
      * @param lastProgressAt the instant of the last observed progress, restarted by progress
      * @param stallDeadline  the instant the stall deadline is reached
      * @since 0.1
      */
     @Builder
-    public record MergeQueueWait(boolean timedOut, String targetState, Instant lastProgressAt,
+    public record MergeQueueWait(QueueOutcome outcome, String targetState, Instant lastProgressAt,
     Instant stallDeadline) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
          */
         public MergeQueueWait {
+            Objects.requireNonNull(outcome, "outcome");
             Objects.requireNonNull(targetState, "targetState");
             Objects.requireNonNull(lastProgressAt, "lastProgressAt");
             Objects.requireNonNull(stallDeadline, "stallDeadline");
+        }
+
+        /** @return whether the stall deadline expired */
+        public boolean timedOut() {
+            return outcome == QueueOutcome.TIMED_OUT;
         }
     }
 
@@ -237,9 +306,9 @@ public class CiWaitObservation {
     }
 
     /**
-     * Observes one poll of the merge-queue landing wait: progress restarts the stall clock, and no progress for twice
-     * the queue's check-response timeout (the compiled fallback when the provider states none) ends it
-     * {@code timed_out} in {@code finalize.merge-queue-exit}.
+     * Observes one poll of the merge-queue landing wait whose pull request is observed in the queue: progress
+     * restarts the stall clock, and no progress for twice the queue's check-response timeout (the compiled fallback
+     * when the provider states none) ends it {@code timed_out} in {@code finalize.merge-queue-exit}.
      *
      * @param lastProgressAt      the instant of the last observed progress
      * @param progress            whether this observation saw progress (a change of queue position or entry state)
@@ -249,14 +318,45 @@ public class CiWaitObservation {
      */
     public static MergeQueueWait mergeQueueWait(Instant lastProgressAt, boolean progress, Instant now,
             @Nullable Duration checkResponseTimeout) {
+        return mergeQueueWait(lastProgressAt, QueueObservation.QUEUED, progress, now, checkResponseTimeout);
+    }
+
+    /**
+     * Observes one poll of the merge-queue landing wait. An observed {@code merged}, an open pull request that is not
+     * queued ({@code ejected}) and a closed one are terminal verdicts. A queued pull request restarts the stall clock
+     * on progress; a membership that cannot be observed is never progress, whatever the caller states, so a wait
+     * entered after {@code enqueued_indeterminate} ends {@code timed_out} when nothing is observed for the stall span,
+     * never {@code merged} or {@code ejected}.
+     *
+     * @param lastProgressAt      the instant of the last observed progress
+     * @param observation         what this poll observed of the pull request and its queue entry
+     * @param progress            whether this observation saw progress (a change of queue position or entry state)
+     * @param now                 the instant of the observation
+     * @param checkResponseTimeout the queue's check-response timeout; {@code null} when the provider states none
+     * @return the wait outcome
+     */
+    public static MergeQueueWait mergeQueueWait(Instant lastProgressAt, QueueObservation observation,
+            boolean progress, Instant now, @Nullable Duration checkResponseTimeout) {
         Objects.requireNonNull(lastProgressAt, "lastProgressAt");
+        Objects.requireNonNull(observation, "observation");
         Objects.requireNonNull(now, "now");
         var span = stallSpan(checkResponseTimeout);
-        var effectiveLastProgress = progress ? now : lastProgressAt;
+        var observedProgress = progress && observation == QueueObservation.QUEUED;
+        var effectiveLastProgress = observedProgress ? now : lastProgressAt;
         var deadline = effectiveLastProgress.plus(span);
-        var timedOut = !progress && !now.isBefore(deadline);
-        return new MergeQueueWait(timedOut, timedOut ? MERGE_QUEUE_EXIT_STATE : MERGE_QUEUE_WAIT_STATE,
-                effectiveLastProgress, deadline);
+        var outcome = switch (observation) {
+            case MERGED -> QueueOutcome.MERGED;
+            case EJECTED -> QueueOutcome.EJECTED;
+            case CLOSED -> QueueOutcome.CLOSED;
+            case QUEUED, UNOBSERVABLE -> !observedProgress && !now.isBefore(deadline) ? QueueOutcome.TIMED_OUT
+                    : QueueOutcome.WAITING;
+        };
+        var targetState = switch (outcome) {
+            case WAITING -> MERGE_QUEUE_WAIT_STATE;
+            case MERGED -> NEXT_STEP_STATE;
+            case EJECTED, CLOSED, TIMED_OUT -> MERGE_QUEUE_EXIT_STATE;
+        };
+        return new MergeQueueWait(outcome, targetState, effectiveLastProgress, deadline);
     }
 
     private static Duration stallSpan(@Nullable Duration checkResponseTimeout) {

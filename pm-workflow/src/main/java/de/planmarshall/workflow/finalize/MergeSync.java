@@ -37,6 +37,12 @@ import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootpr
 @UtilityClass
 public class MergeSync {
 
+    /** The one fallback state a stepped-out push decision enters. */
+    public static final String HAND_BACK = "finalize.hand-back";
+
+    /** The gap cause of a server step-out. */
+    public static final String STEPPED_OUT_CAUSE = "stepped_out";
+
     /** The closed states of {@code git.branch-sync-state} (Workflow DSL § Stage 6). */
     public enum BranchSyncState {
         /** The remote branch holds {@code HEAD}. */
@@ -259,6 +265,45 @@ public class MergeSync {
             case REMOTE_ABSENT_LANDED -> PushDecision.LANDED;
             case REMOTE_ABSENT_UNVERIFIED -> PushDecision.PUSH_STATE_UNKNOWN;
         };
+    }
+
+    /**
+     * The hand-back of a push decision that steps out: the fallback state and the gap of the plan.
+     *
+     * @param targetState  the state the engine routes to, {@code finalize.hand-back}
+     * @param gapCause     the gap cause, {@code stepped_out}
+     * @param stepOutCause the cause of the step-out, the wire name of the push decision
+     * @since 0.1
+     */
+    public record PushStepOut(String targetState, String gapCause, String stepOutCause) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public PushStepOut {
+            Objects.requireNonNull(targetState, "targetState");
+            Objects.requireNonNull(gapCause, "gapCause");
+            Objects.requireNonNull(stepOutCause, "stepOutCause");
+        }
+    }
+
+    /**
+     * The hand-back a push decision leads to. A remote state that cannot be established
+     * ({@link PushDecision#PUSH_STATE_UNKNOWN}: the parity state {@code remote_absent_unverified} or a state the probe
+     * does not recognise) is the server step-out of {@code git.commit_and_push}: the plan enters
+     * {@code finalize.hand-back} with the gap {@code cause: stepped_out} and
+     * {@code step_out_cause: push_state_unknown}, never {@code provider_refused}. Every other decision pushes, syncs
+     * or is done and hands nothing back.
+     *
+     * @param decision the push decision
+     * @return the hand-back of the decision; empty when the decision does not step out
+     */
+    public static Optional<PushStepOut> pushStepOut(PushDecision decision) {
+        Objects.requireNonNull(decision, "decision");
+        if (decision == PushDecision.PUSH_STATE_UNKNOWN) {
+            return Optional.of(new PushStepOut(HAND_BACK, STEPPED_OUT_CAUSE, decision.wireName()));
+        }
+        return Optional.empty();
     }
 
     /**

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +31,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.WaitSlicePort;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.workflow.finalize.CiWaitObservation.MergeQueueWait;
+import de.planmarshall.workflow.finalize.CiWaitObservation.QueueObservation;
+import de.planmarshall.workflow.finalize.CiWaitObservation.QueueOutcome;
 import de.planmarshall.workflow.finalize.CiWaitObservation.WaitKind;
 
 /**
@@ -204,10 +207,124 @@ class CiWaitObservationTest {
     @Test
     @DisplayName("a running merge-queue wait stays in its wait state and is not timed out")
     void mergeQueueWaitRunning() {
-        var wait = new MergeQueueWait(false, CiWaitObservation.MERGE_QUEUE_WAIT_STATE, T0, T0.plusSeconds(60));
+        var wait = new MergeQueueWait(QueueOutcome.WAITING, CiWaitObservation.MERGE_QUEUE_WAIT_STATE, T0,
+                T0.plusSeconds(60));
         assertAll("running wait",
                 () -> assertFalse(wait.timedOut(), "a running wait is not timed out"),
                 () -> assertEquals(CiWaitObservation.MERGE_QUEUE_WAIT_STATE, wait.targetState(),
                         "a running wait stays in the wait state"));
+    }
+
+    @Test
+    @DisplayName("a queue that moves every 20 minutes for 3 hours never times out; 60 minutes without progress do")
+    void mergeQueueProgressForThreeHours() {
+        // The figures are the fixture of PM-WATCH-PHASE-78: check_response_timeout 30 min, so a stall span of 60 min.
+        var timeout = Duration.ofMinutes(30);
+        var step = Duration.ofMinutes(20);
+        var lastProgress = T0;
+        var now = T0;
+        var outcomes = new ArrayList<QueueOutcome>();
+        while (now.isBefore(T0.plus(Duration.ofHours(3)))) {
+            now = now.plus(step);
+            var moved = CiWaitObservation.mergeQueueWait(lastProgress, QueueObservation.QUEUED, true, now, timeout);
+            outcomes.add(moved.outcome());
+            lastProgress = moved.lastProgressAt();
+        }
+        var movedUntil = lastProgress;
+
+        var halfSpan = CiWaitObservation.mergeQueueWait(movedUntil, QueueObservation.QUEUED, false,
+                movedUntil.plus(Duration.ofMinutes(30)), timeout);
+        var fullSpan = CiWaitObservation.mergeQueueWait(movedUntil, QueueObservation.QUEUED, false,
+                movedUntil.plus(Duration.ofMinutes(60)), timeout);
+
+        assertAll("the stall clock over three hours",
+                () -> assertEquals(9, outcomes.size(), "three hours hold nine polls of 20 minutes"),
+                () -> assertTrue(outcomes.stream().allMatch(outcome -> outcome == QueueOutcome.WAITING),
+                        "a moving queue never times out"),
+                () -> assertEquals(T0.plus(Duration.ofHours(3)), movedUntil,
+                        "every progress restarts the stall clock"),
+                () -> assertEquals(QueueOutcome.WAITING, halfSpan.outcome(),
+                        "30 minutes without progress still wait"),
+                () -> assertEquals(QueueOutcome.TIMED_OUT, fullSpan.outcome(),
+                        "60 minutes without progress time out"),
+                () -> assertEquals(CiWaitObservation.MERGE_QUEUE_EXIT_STATE, fullSpan.targetState(),
+                        "timed_out enters finalize.merge-queue-exit"));
+    }
+
+    @Test
+    @DisplayName("a timed_out merge-queue wait records no verdict; merged, ejected and closed are verdicts")
+    void timedOutRecordsNoVerdict() {
+        var timeout = Duration.ofMinutes(30);
+        var past = T0.plus(Duration.ofMinutes(61));
+        var timedOut = CiWaitObservation.mergeQueueWait(T0, QueueObservation.QUEUED, false, past, timeout);
+        var merged = CiWaitObservation.mergeQueueWait(T0, QueueObservation.MERGED, false, past, timeout);
+        var ejected = CiWaitObservation.mergeQueueWait(T0, QueueObservation.EJECTED, false, past, timeout);
+        var closed = CiWaitObservation.mergeQueueWait(T0, QueueObservation.CLOSED, false, past, timeout);
+        var waiting = CiWaitObservation.mergeQueueWait(T0, QueueObservation.QUEUED, false, T0.plusSeconds(60),
+                timeout);
+
+        // no_verdict and the wire names are the contract of Timeouts, Merge-Queue Landing Wait.
+        assertAll("the verdict of each queue outcome",
+                () -> assertEquals(QueueOutcome.TIMED_OUT, timedOut.outcome(), "the stalled wait is timed_out"),
+                () -> assertFalse(timedOut.outcome().verdict(), "a timed_out wait records no merge verdict"),
+                () -> assertEquals("no_verdict", timedOut.outcome().recorded(),
+                        "timed_out is recorded as no_verdict"),
+                () -> assertFalse(waiting.outcome().verdict(), "a running wait records no verdict either"),
+                () -> assertTrue(merged.outcome().verdict(), "an observed merge is a verdict"),
+                () -> assertEquals("merged", merged.outcome().recorded(), "merged is recorded as merged"),
+                () -> assertEquals(CiWaitObservation.NEXT_STEP_STATE, merged.targetState(),
+                        "merged continues at finalize.next-step"),
+                () -> assertFalse(merged.timedOut(), "an observed merge past the deadline is no timeout"),
+                () -> assertTrue(ejected.outcome().verdict(), "an ejection is a verdict"),
+                () -> assertEquals("ejected", ejected.outcome().recorded(), "ejected is recorded as ejected"),
+                () -> assertEquals(CiWaitObservation.MERGE_QUEUE_EXIT_STATE, ejected.targetState(),
+                        "ejected enters finalize.merge-queue-exit"),
+                () -> assertEquals("closed", closed.outcome().recorded(), "closed is recorded as closed"),
+                () -> assertEquals(CiWaitObservation.MERGE_QUEUE_EXIT_STATE, closed.targetState(),
+                        "closed enters finalize.merge-queue-exit"));
+    }
+
+    @Test
+    @DisplayName("an unobservable membership after enqueued_indeterminate ends timed_out, never merged or ejected")
+    void unobservableMembershipRunsIntoTheStallBound() {
+        var timeout = Duration.ofMinutes(30);
+        var within = CiWaitObservation.mergeQueueWait(T0, QueueObservation.UNOBSERVABLE, true,
+                T0.plus(Duration.ofMinutes(20)), timeout);
+        var stalled = CiWaitObservation.mergeQueueWait(within.lastProgressAt(), QueueObservation.UNOBSERVABLE, true,
+                T0.plus(Duration.ofMinutes(60)), timeout);
+
+        assertAll("the unobservable membership",
+                () -> assertEquals(QueueOutcome.WAITING, within.outcome(), "within the span the wait goes on"),
+                () -> assertEquals(T0, within.lastProgressAt(),
+                        "an unobservable membership is never progress"),
+                () -> assertEquals(QueueOutcome.TIMED_OUT, stalled.outcome(),
+                        "without observed progress the wait times out"),
+                () -> assertEquals(CiWaitObservation.MERGE_QUEUE_EXIT_STATE, stalled.targetState(),
+                        "the stalled wait enters finalize.merge-queue-exit"),
+                () -> assertFalse(stalled.outcome().verdict(), "it is neither merged nor ejected"));
+    }
+
+    @Test
+    @DisplayName("the analysis wait opens and closes a slice of reason ci and a non-positive timeout falls back")
+    void analysisSliceAndNonPositiveTimeout() {
+        WaitSlicePort port = createMock(WaitSlicePort.class);
+        port.open(eq("analysis-wait"), eq(WaitReason.CI), eq(T0));
+        expectLastCall();
+        port.close(eq("analysis-wait"), eq(T0.plusSeconds(60)));
+        expectLastCall();
+        replay(port);
+
+        CiWaitObservation.enter("analysis-wait", WaitKind.ANALYSIS, T0, port);
+        CiWaitObservation.leave("analysis-wait", T0.plusSeconds(60), port);
+        var zero = CiWaitObservation.mergeQueueWait(T0, false, T0.plusSeconds(3_599), Duration.ZERO);
+        var negative = CiWaitObservation.mergeQueueWait(T0, false, T0.plusSeconds(3_600), Duration.ofSeconds(-1));
+
+        // 3600 s is the compiled fallback of Timeouts, Merge-Queue Landing Wait.
+        assertAll("the fallback of a non-positive timeout",
+                () -> assertEquals(T0.plus(CiWaitObservation.MERGE_QUEUE_STALL_FALLBACK), zero.stallDeadline(),
+                        "a zero timeout takes the compiled fallback"),
+                () -> assertFalse(zero.timedOut(), "one second before the fallback still waits"),
+                () -> assertTrue(negative.timedOut(), "a negative timeout times out at the fallback"));
+        verify(port);
     }
 }

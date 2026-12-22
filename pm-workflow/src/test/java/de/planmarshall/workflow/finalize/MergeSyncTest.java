@@ -21,6 +21,8 @@ import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.finalize.MergeSync.BranchSyncState;
@@ -30,6 +32,7 @@ import de.planmarshall.workflow.finalize.MergeSync.SyncDecision;
 import de.planmarshall.workflow.finalize.MergeSync.SyncInput;
 import de.planmarshall.workflow.finalize.MergeSync.SyncKind;
 import de.planmarshall.workflow.finalize.VerdictCurrencyEvaluator.RealizedFootprint;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The merge sync decisions: the push decision per probe state, the explicit lease after an integrated foreign head
@@ -141,5 +144,36 @@ class MergeSyncTest {
                 .realizedFootprint(RealizedFootprint.resolved(List.of("src/A.java")))
                 .followedBaseNotAncestor(false).baselineCleared(false).baseIsAncestorOfHead(false)
                 .headSha(HEAD).lastRecordedPushSha(HEAD).remoteHeadSha(HEAD).remoteHeadIsAncestor(true);
+    }
+
+    @Test
+    @DisplayName("push_state_unknown hands the plan back stepped_out with step_out_cause push_state_unknown")
+    void pushStateUnknownStepsOut() {
+        var recorded = WorkflowGenerators.commitShas().next();
+        var unverified = MergeSync.decidePush(BranchSyncState.REMOTE_ABSENT_UNVERIFIED, recorded, true);
+        var unrecognised = MergeSync.decidePush(null, recorded, true);
+
+        var handBack = MergeSync.pushStepOut(unverified).orElseThrow();
+
+        // The state id, the gap cause and the step-out cause are the contract of State Catalogue, finalize.push.
+        assertAll("the push_state_unknown hand-back",
+                () -> assertEquals(PushDecision.PUSH_STATE_UNKNOWN, unverified,
+                        "remote_absent_unverified is push_state_unknown"),
+                () -> assertEquals(PushDecision.PUSH_STATE_UNKNOWN, unrecognised,
+                        "an unrecognised state is push_state_unknown"),
+                () -> assertEquals("finalize.hand-back", handBack.targetState(),
+                        "the step-out enters finalize.hand-back"),
+                () -> assertEquals("stepped_out", handBack.gapCause(), "the gap cause is stepped_out"),
+                () -> assertEquals("push_state_unknown", handBack.stepOutCause(),
+                        "the step-out cause is push_state_unknown"),
+                () -> assertEquals(MergeSync.pushStepOut(unrecognised), MergeSync.pushStepOut(unverified),
+                        "both unknown states hand back alike"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PushDecision.class, mode = EnumSource.Mode.EXCLUDE, names = "PUSH_STATE_UNKNOWN")
+    @DisplayName("a push decision that pushes, syncs or is done hands nothing back")
+    void otherPushDecisionsDoNotStepOut(PushDecision decision) {
+        assertTrue(MergeSync.pushStepOut(decision).isEmpty(), "only an unknown push state steps out");
     }
 }
