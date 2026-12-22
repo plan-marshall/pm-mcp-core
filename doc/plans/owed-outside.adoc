@@ -425,6 +425,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`decision-engine`
 
+|The decision logs of an interrupted promotion
+|`PLAN-CL-32` (decision-log-writer), registered by `PLAN-CL-43` deliverable 6
+|The promotion split window of the decision log: a creation cut between the new scope's commit and the workspace's (ADR `core-store/086`) leaves a live entry beside the plan that already holds the copy of its `decision-log.jsonl`. Refusing a further decision write on the entry once the plan copy exists, or reconciling the two logs before the entry is retired, comes with the recovery of that window; the store-level move refuses the repeated move and writes nothing (ADR `core-store/146`).
+|`plan-marshall-mcp` (`pm-mcp-server`, the unit `start.create-scope`)
+|`decision-engine`
+
 |The decision unit and the `interpret` role
 |staged `PLAN-CL-33` (decision-unit-read-back-and-waiver)
 |The unit text `decision.pmwf` and the role artifact `interpret` with its skill and its corpus topic `own_words` (model-facing release content), the answer endpoint's routes, and both clients' rendering.

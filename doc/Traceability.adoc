@@ -2453,6 +2453,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/EntryDecisionC
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_decision_log_and_its_decider_kinds[Scope Stores Developer Guide § The Decision Log and Its Decider Kinds],
 link:../pm-core/doc/adr/core-store/145-one-decider-kind-type-with-subsets-per-record.adoc[ADR core-store/145],
 link:../pm-core/doc/adr/core-store/146-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/146],
+link:../pm-core/doc/adr/core-store/147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147],
 link:../pm-runtime/doc/adr/runtime-question/007-the-answer-line-is-written-in-the-answer-transaction.adoc[ADR runtime-question/007]
 
 Implementation (`PLAN-CL-37`: the `question.adjudicate` records written in the deciding transaction — one decided record

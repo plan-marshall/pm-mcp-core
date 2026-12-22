@@ -330,6 +330,34 @@ class IdentifierCountersTest {
     }
 
     @Test
+    @DisplayName("a stored empty counters or amendments member is read as empty and written without the member")
+    void emptyMembersAreNotWritten() {
+        // wire contract: the member names and the empty JSON values of the status document
+        var document = WorkflowStatusCodecTest.WORKSPACE.replace("\"retry_counters\":{}",
+                "\"counters\":{},\"amendments\":[],\"retry_counters\":{}");
+
+        var read = WorkflowStatusCodecTest.read(document);
+        var written = new String(WorkflowStatusCodec.write(read), UTF_8);
+
+        assertAll(
+                () -> assertTrue(read.counters().isEmpty(), "the empty counters should read as no kind"),
+                () -> assertTrue(read.amendments().isEmpty(), "the empty amendments should read as none"),
+                () -> assertFalse(written.contains("\"counters\""), "empty counters should not be written"),
+                () -> assertFalse(written.contains("\"amendments\""), "empty amendments should not be written"));
+    }
+
+    @Test
+    @DisplayName("a status built with null counters and amendments holds the empty values, it is not refused")
+    void nullMembersDefaultToEmpty() {
+        var status = statusWithCounters(IdentifierCounters.empty()).toBuilder().counters(null).amendments(null)
+                .build();
+
+        assertAll(
+                () -> assertTrue(status.counters().isEmpty(), "null counters should read as no kind"),
+                () -> assertTrue(status.amendments().isEmpty(), "null amendments should read as none"));
+    }
+
+    @Test
     @DisplayName("every counted kind of the schema is a kind of the counters record")
     void schemaKindsAreTheKinds() {
         var schemaKinds = SchemaParity.properties(SchemaParity.object(

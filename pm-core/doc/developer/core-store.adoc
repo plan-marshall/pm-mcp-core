@@ -4778,18 +4778,21 @@ decision the log does not hold, or when a decided line carries no allocation of 
 the transaction then. `append(transaction, List<DecisionRecord>)` appends several lines as one block of the same
 transaction, in their order, with the same checks for every line (an empty batch is an `IllegalArgumentException`, a
 `null` element a `NullPointerException`), so a decided line and the correction of an earlier decision it takes share
-one append target. A read reports a torn tail and refused lines with their line numbers while the lines around them
+one append target. The log is one target of a transaction: a second `append` to the same log in the same transaction
+is refused with the transaction's `IllegalArgumentException` ("is a target of the transaction already"), so a caller
+with several lines for one log passes them as one list. A read reports a torn tail and refused lines with their line numbers while the lines around them
 stay readable; that read is the engine read behind the resource `pm://plan/{plan_id}/decision-log`, whose binding is
 `plan-marshall-mcp`'s.
 `DecisionFacts`:: The facts of a judgment decision: `write(transaction, toonValue)` encodes the canonical TOON text
 with `ToonEncoder`, names the file `decision-facts/<facts_digest>.toon` (or
 `workspace/decision-facts/<facts_digest>.toon` in the workspace scope) with the SHA-256 of that text as digest and
 adds it as a create target of the caller's transaction after creating its directory and checking the transaction is
-open. An existing file is never written again, a snapshot already a target is not added twice, and a snapshot of a task
+open (a committed transaction is an `IllegalStateException`). An existing file is never written again, a snapshot already a target is not added twice, and a snapshot of a task
 that closed without a decision is kept. The record's `evidence.facts_digest` names the snapshot.
 `IdentifierCounters`:: The typed status member `counters` (<<_identifier_counters_and_the_allocator>>): the scope's
 identifier counters over every counted kind of `status.schema.json`. `with(kind, value)` refuses a decrease and a
-negative value naming the kind. `allocate(kind, transaction)` computes counter + 1, sets the counter and updates the
+negative value naming the kind; `requireNotBelow(previous)` refuses counters that replace others with a lower value of
+a kind. `allocate(kind, transaction)` computes counter + 1, sets the counter and updates the
 transaction's status target (`WorkflowStatusStore.update` composes it with the caller's state transition), so a
 rolled-back transaction leaves the counter unchanged and a committed identifier is never reused. An unknown kind is
 refused naming it. `amendment_id` and `decision_id` are the kinds this plan allocates.
@@ -4823,13 +4826,56 @@ status target. `WorkflowStatusStore.update(transaction, change)` is the composit
 transition and the allocator or amendment appender in one transaction. A transaction that never commits leaves the
 counter as it was, so the next allocation takes the same number; a committed number is never reused.
 `IdentifierCounters.with` refuses a decrease, and a pending entry's copied decision log sets the plan counter to the
-highest copied identifier; a scope whose counter lies behind its log is carried to the highest logged identifier before
-the next allocation.
+highest copied identifier and leaves a plan counter that is already higher as it is; a scope whose counter lies behind
+its log is carried to the highest logged identifier before the next allocation.
+
+[#_the_counter_never_decreases_on_every_path]
+==== The Counter Never Decreases on Every Path
+A counter is never decremented or reset, on whatever path the new value was built
+(link:../adr/core-store/147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147]). The
+canonical constructor of `IdentifierCounters` and a builder of `WorkflowStatus` have no previous value, so they refuse
+a negative value only; the rule holds at the three places where counters replace others, each through
+`IdentifierCounters.requireNotBelow(previous)`, which names the kind and treats a kind the new counters omit as 0:
+
+* `WorkflowStatus.withCounters(counters)`, written by hand in place of Lombok's method, against the counters of the
+  status it is called on;
+* `WorkflowStatusStore.update(transaction, change)` against the status the change was applied to, which is the staged
+  content when the status is a target of the transaction already, so a value below an allocation of the same
+  transaction is refused too, and nothing is staged;
+* `WorkflowStatusStore.write(transaction, status)` against the stored document. A stored document that cannot be read
+  holds no counter to compare with, so the write that replaces it is not held against it, and a first write has no
+  stored value.
+
+A status built by `toBuilder().counters(...)` is therefore refused when it reaches the store, not when it is built.
+
+[#_wire_and_refusal_changes_of_the_typed_status_members]
+==== Wire and Refusal Changes of the Typed Status Members
+Typing `counters` and `amendments` changed what the store writes and refuses, beyond the two members themselves
+(link:../adr/core-store/147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147]):
+
+* *An empty member is not written.* `WorkflowStatusCodec` writes no `counters` member for counters without a kind and
+  no `amendments` member for an empty list. A stored document that holds `"counters":{}` or `"amendments":[]` is read
+  as the empty value and rewritten without the member by the next write, so its bytes and its digest in the sidecar
+  change with that write although no value changed. `status.schema.json` requires neither member and is unchanged.
+* *A transaction of another scope is refused.* `WorkflowStatusStore.write`, `read(transaction)` and `update` refuse a
+  `ScopeTransaction` whose scope is not the store's with an `IllegalArgumentException`; before, `write` added the
+  document to the transaction's own scope at the store's relative path.
+* *A null `counters` or `amendments` is not refused.* The canonical constructor of `WorkflowStatus` reads `null` as
+  the empty value, as it does for `ciWaits`, `slots`, `steps`, `replans` and `followUps`; a builder that names neither
+  member builds a status with no counter and no amendment. The components the constructor refuses when `null` are
+  the required ones of the schema, `callStack`, `policyCounters`, `waiverRequests`, `retryCounters`, the scope type
+  and the three instants among them.
 
 === Invariants
 
 * A decision line is appended in the transaction that takes the decision or the correction, under the scope lock and
-  covered by the scope's digest sidecar; no line is rewritten or removed, and a correction is a new `corrected` line.
+  covered by the scope's digest sidecar; the writer rewrites and removes no line, and a correction is a new `corrected`
+  line. The one removal is the workspace residue sweep's: it removes the workspace scope's old decision rows whose
+  facts nothing references any more (Store Schemas § Decision Log, Retention).
+* A transaction appends to one decision log once: its lines for that log are one block, and a second append to the
+  same log is refused.
+* An identifier counter never decreases, whether the new value comes from `with`, from the canonical constructor or
+  from a builder (<<_the_counter_never_decreases_on_every_path>>).
 * An appended decided line takes its identifier from the scope's counter in the same transaction; a pending entry
   takes the highest identifier its own log holds plus one; a corrected line carries no identifier of its own.
 * A log that holds a line refused when read refuses every append; the refusal adds no target to the transaction.
@@ -4848,6 +4894,12 @@ the next allocation.
 * *A refused line in the log*: every append is refused fail closed, while the readable lines around the refused line
   stay readable with the refused line's number reported.
 * *An existing facts snapshot*: `DecisionFacts.write` returns the snapshot with `created=false` and writes nothing.
+* *A crash between the log append and the status replace*: both are targets of one journalled transaction, so the
+  recovery of the scope applies the one that is missing, in either order, and appends no line twice.
+* *A status whose counter lies below the stored one*: `WorkflowStatusStore.update` and `write` refuse it naming the
+  kind, and nothing is staged.
+* *An entry copy whose referenced facts snapshot is absent*: `PendingEntryCreation.move` refuses with an
+  `IllegalStateException` naming the digest; neither transaction is committed, so the entry keeps its log.
 
 [#_epic_settings]
 == Epic Settings

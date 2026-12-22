@@ -26,16 +26,20 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
 
 /**
  * The decision log {@code decision-log.jsonl} of one scope (Store Schemas § Decision Log; Model Work § Decision Log):
- * one {@link DecisionRecord} per decision or correction of the scope, appended and never changed, modelled on
- * {@link QuestionLog}.
+ * one {@link DecisionRecord} per decision or correction of the scope, modelled on {@link QuestionLog}. This writer only
+ * appends: it rewrites and removes no line, and a correction is a new {@code corrected} line. The one removal of lines
+ * is not this type's: the periodic residue sweep removes the workspace scope's old decision rows whose facts nothing
+ * references any more (Store Schemas § Decision Log, Retention; PM-WF-19).
  * <p>
  * Every scope that takes decisions has one log: a plan {@code plans/<plan_id>/decision-log.jsonl}, an epic
  * {@code epics/<epic_id>/decision-log.jsonl}, the workspace {@code workspace/decision-log.jsonl}, and a pending entry
  * {@code pending/<entry_id>/decision-log.jsonl} ({@link #ofEntry(JournalScope, EntryId)}), which is copied into the
  * plan scope the entry creates. The directory of a log exists before its first append; this type does not create it.
  * <p>
- * An append is never committed on its own: it adds the line as an append target of the caller's
- * {@link ScopeTransaction}, which holds the lock of the scope. The scope-wide identifier {@code D-0001} is the next
+ * An append is never committed on its own: it adds its lines as the one append target the log is in the caller's
+ * {@link ScopeTransaction}, which holds the lock of the scope; a transaction that has to add several lines to one log
+ * adds them as one block ({@link #append(ScopeTransaction, List)}), and a second append to the same log in the same
+ * transaction is refused. The scope-wide identifier {@code D-0001} is the next
  * value of the scope's {@code decision_id} counter, taken through {@link IdentifierCounters#allocate} in the same
  * transaction ({@link #allocateDecisionId(ScopeTransaction)}); a pending entry, which has no status and no counters,
  * takes the highest identifier its own log holds or this transaction already allocated for it plus one, and reserves
@@ -270,7 +274,7 @@ public final class DecisionLog {
      * @param decision    the record to append
      * @return empty if the line was added to the transaction; the refusal naming the reason otherwise, nothing added
      * @throws IllegalArgumentException if the transaction belongs to another scope or the log is a target of the
-     *                                  transaction already
+     *                                  transaction already: a second append to one log in one transaction is refused
      * @throws IllegalStateException    if the transaction was committed
      * @throws UncheckedIOException     if the log exists and cannot be read
      */

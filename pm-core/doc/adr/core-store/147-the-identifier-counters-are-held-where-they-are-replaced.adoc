@@ -1,0 +1,89 @@
+= ADR 147: The Identifier Counters Are Held Where They Are Replaced, and the Typed Status Members State Their Wire Changes
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+link:146-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/146] typed the status members
+`counters` and `amendments` and said a counter is never decremented or reset. The rule was built in
+`IdentifierCounters.with` alone. `IdentifierCounters` is a record and `WorkflowStatus` a record with Lombok's `@With`
+and `@Builder(toBuilder = true)`, so three other paths set counters without passing `with`: the canonical constructor
+of `IdentifierCounters`, the generated `WorkflowStatus.withCounters` and a builder, and through them
+`WorkflowStatusStore.update` and `write` stored a lower value. The duplicate decision and amendment identifiers such a
+value would produce were still caught later, by the log's highest-identifier check and the appender's existing-id
+check, but the counter itself was not held.
+
+The same change altered what the store writes and refuses in three places that no record named: the codec stopped
+writing an empty `counters` or `amendments`, `WorkflowStatusStore.write` began to refuse a transaction of another
+scope, and the canonical constructor of `WorkflowStatus` reads a `null` in either member as the empty value.
+
+== Decision
+
+*The rule holds where counters replace others.* A canonical constructor and a builder have no previous value, so
+neither can refuse a decrease; they keep refusing a negative value. `IdentifierCounters.requireNotBelow(previous)`
+compares whole counters, names the kind that would count less and reads a kind the new counters omit as 0. It is
+called at the three places that have a previous value:
+
+* `WorkflowStatus.withCounters`, written by hand in place of the generated method, against the status's own counters;
+* `WorkflowStatusStore.update`, against the status the change was applied to — the staged content when the status is a
+  target of the transaction already, else the store;
+* `WorkflowStatusStore.write`, against the stored document. A stored document that cannot be read holds no counter to
+  compare with and does not block the write that replaces it; a first write has no stored value.
+
+*The wire and refusal changes are these.*
+
+* `WorkflowStatusCodec` writes no `counters` member for counters without a kind and no `amendments` member for an
+  empty list. A stored `"counters":{}` or `"amendments":[]` is read as the empty value and rewritten without the member
+  by the next write of the status, so the bytes of the document and its digest in the sidecar change with that write.
+  `status.schema.json` requires neither member and stays byte-stable.
+* `WorkflowStatusStore.write` refuses a `ScopeTransaction` of another scope with an `IllegalArgumentException`, as
+  `read(transaction)` and `update` do. Before, it added the document to the transaction's scope at this store's
+  relative path.
+* `WorkflowStatus` does not refuse a `null` `counters` or `amendments`: it reads either as the empty value, as it does
+  for `ciWaits`, `slots`, `steps`, `replans` and `followUps`. The two members are optional in the schema, and the
+  builders of the engine, of the assembly and of the tests name neither.
+
+== Alternatives Considered
+
+1. *Refuse a decrease in the canonical constructor of `IdentifierCounters`.* Not possible: the constructor receives
+   one map and knows no stored value.
+2. *Remove `@With` and the builder's `counters` setter from `WorkflowStatus`.* Rejected: the codec and
+   `PendingEntryCreation` build a status with counters through the builder, and a setter that is missing does not hold
+   the rule for a status that is built from nothing and written over a stored one. The store has to compare in any
+   case.
+3. *Hold the rule in the store alone.* Rejected: `withCounters` is the method the allocator, the appender and the log
+   call, and a refusal there names the mistake where it is made, before a transaction is composed.
+4. *Refuse the write over a stored document that cannot be read.* Rejected: the rule compares two values, an
+   unreadable document has none, and refusing would turn the counter guard into a second, undeclared refusal of the
+   read.
+5. *Refuse a `null` `counters` or `amendments` like the required components.* Rejected: every builder call that names
+   neither member would fail, in this repository and in the assembly, and the two members are optional in the schema
+   as the other defaulted collections are.
+6. *Write the empty members again to keep stored digests.* Rejected: the schema requires neither, an absent member and
+   an empty one read alike, and the change of a digest happens once, with a write that replaces the document anyway.
+
+== Consequences
+
+* A status built by `toBuilder().counters(...)` with a lower value is refused when it reaches the store, not when it is
+  built; a caller that wants the refusal earlier uses `withCounters`.
+* A caller that writes a status it read before another transaction allocated an identifier is refused by `write`
+  instead of taking the allocation back.
+* `write` reads the stored document once more under the caller's lock.
+* A reader that compares a status document byte by byte, or by its sidecar digest, across a write must expect the one
+  change from an empty `counters` or `amendments` member to none.
+* A new required collection of `WorkflowStatus` that should be refused when `null` is added beside `callStack`, not
+  beside `counters`.
+
+== Source
+
+* PLAN-CL-43 deliverable 6, from the landing of PLAN-CL-32 (pull request #1058).
+* link:146-the-decision-log-appends-in-the-deciding-transaction.adoc[ADR core-store/146].
+* link:../../developer/core-store.adoc#_the_counter_never_decreases_on_every_path[Scope Stores Developer Guide § The Counter Never Decreases on Every Path].
+* link:../../../../doc/specification/store-schemas/18-decision-records.adoc[Store Schemas § Decision Log].

@@ -91,8 +91,11 @@ import de.planmarshall.core.id.RoleName;
  * @param updatedAt          the instant of the last write
  * @param retained           every member the codec carries outside the typed set, by name, as raw JSON text in its read
  *                           order
- * @param counters           the scope's identifier counters; empty before the first allocation and when absent
- * @param amendments         the append-only intent amendments of the scope; empty when none was recorded
+ * @param counters           the scope's identifier counters; empty before the first allocation and when absent. A
+ *                           {@code null} is read as no kind counted, as the other optional collections of the
+ *                           status are, and is not refused
+ * @param amendments         the append-only intent amendments of the scope; empty when none was recorded. A
+ *                           {@code null} is read as none and is not refused
  * @param steps              the typed step records by step id; empty when none was recorded
  * @param watchRestarts      explicit restarts of the current wait-region firing, at least 0
  * @param replanPending      the re-planning trigger a checkpoint raised and the re-planning unit has not yet judged

@@ -68,7 +68,11 @@ state transition compose in the deciding transaction.
   nothing to the transaction.
 * An interrupted promotion that leaves a live entry beside its copied plan (ADR core-store/086) is still a split
   commit: preventing further decision writes on the entry after the plan copy exists, or reconciling the two logs
-  before retiring the entry, belongs to the assembly `plan-marshall-mcp` and is not built here.
+  before retiring the entry, belongs to the assembly `plan-marshall-mcp` and is not built here; it is the row "The
+  decision logs of an interrupted promotion" of link:../../../../doc/plans/owed-outside.adoc[`owed-outside.adoc`].
+* The never-decreases rule of the counters on the paths other than `with`, and the wire and refusal changes of the
+  typed status members, are stated in
+  link:147-the-identifier-counters-are-held-where-they-are-replaced.adoc[ADR core-store/147].
 * The decision points and their deciders, the producers of `corrected` lines and the corpus export are not built here
   and remain owed to the plans named in PLAN-CL-32.
 

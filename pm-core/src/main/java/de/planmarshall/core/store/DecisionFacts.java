@@ -79,7 +79,9 @@ public final class DecisionFacts {
      * @param transaction an open transaction of the scope the snapshot belongs to
      * @param facts       the facts as their TOON value
      * @return the snapshot, with whether this call created its target
-     * @throws IllegalArgumentException if the transaction was committed or its scope does not own the snapshot path
+     * @throws IllegalArgumentException if the scope of the transaction is no plan, epic or workspace scope or does not
+     *                                  own the snapshot path
+     * @throws IllegalStateException    if the transaction was committed
      * @throws UncheckedIOException     if the snapshot directory cannot be created
      */
     public static Snapshot write(ScopeTransaction transaction, ToonValue facts) {
