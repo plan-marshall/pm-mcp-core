@@ -230,6 +230,60 @@ class PendingEntryCreationTest {
     }
 
     @Test
+    @DisplayName("the entry copy keeps a plan counter that is already higher than the highest copied id")
+    void copyKeepsAHigherPlanCounter() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        var copied = DecisionLogTest.decided("D-0004", null);
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(copied), UTF_8) + "\n", UTF_8);
+        writeWorkspaceSnapshot(copied.evidence().factsDigest());
+        var higher = 4L + Generators.integers(1, 1_000).next();
+        var planStatus = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId)
+                .counters(IdentifierCounters.empty().with(IdentifierCounters.Kind.DECISION_ID, higher)).build();
+
+        String next;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            new WorkflowStatusStore(plan).write(target, planStatus);
+            creation.move(workspaceWrite, target, entryId);
+            next = new DecisionLog(plan).allocateDecisionId(target);
+            target.commit();
+            workspaceWrite.commit();
+        }
+
+        assertAll(
+                () -> assertEquals("D-%04d".formatted(higher + 1), next,
+                        "the next id should follow the higher counter"),
+                () -> assertEquals(higher + 1, new WorkflowStatusStore(plan).read().orElseThrow().counters()
+                        .counter(IdentifierCounters.Kind.DECISION_ID), "the plan counter should not fall"),
+                () -> assertEquals(List.of(copied), new DecisionLog(plan).read().records(),
+                        "the copied line should keep its id"));
+    }
+
+    @Test
+    @DisplayName("the entry copy refuses the move when a referenced facts snapshot is absent, naming its digest")
+    void copyRefusesAnAbsentSnapshot() throws Exception {
+        prepareEntry();
+        var entryFile = workspace.resolve(PendingEntryStore.entryPath(entryId, PendingEntryStore.DECISION_LOG));
+        var copied = DecisionLogTest.decided("D-0004", null);
+        Files.writeString(entryFile, new String(DecisionRecordCodec.write(copied), UTF_8) + "\n", UTF_8);
+        var digest = copied.evidence().factsDigest();
+
+        var refusal = assertThrows(IllegalStateException.class, this::move,
+                "the move should refuse an absent snapshot");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains(digest), "the refusal should name the digest"),
+                () -> assertTrue(Files.exists(entryFile), "the entry should keep its decision log"),
+                () -> assertFalse(Files.exists(plan.resolve(PendingEntryStore.DECISION_LOG)),
+                        "the plan should receive no decision log"));
+    }
+
+    @Test
     @DisplayName("the first append after a copy continues after the highest copied id when the status follows")
     void firstAppendAfterCopyWhenStatusWrittenAfterMove() throws Exception {
         prepareEntry();

@@ -106,6 +106,30 @@ class DeciderKindTest {
     }
 
     @Test
+    @DisplayName("a stored intent choice naming server_rule is refused by the codec, the value named")
+    void storedServerRuleChoiceIsRefusedByTheCodec() {
+        var decision = new IntentRecord.Decision("DC-1", Generators.letterStrings(10, 40).next(), List.of("option"),
+                DeciderKind.ROLE, null, null, null);
+        var store = IntentStore.first(IntentFixtures.revision(1, IntentFixtures.withDecisions(List.of(decision))));
+        var written = new String(IntentCodec.write(store), StandardCharsets.UTF_8);
+        // wire contract: the decider field of a choice and the wire names of the kinds
+        var document = written.replace("\"decider\":\"role\"", "\"decider\":\"server_rule\"");
+
+        var refusal = assertThrows(StoreRefusal.class,
+                () -> IntentCodec.read(Path.of("intent.json"), document.getBytes(StandardCharsets.UTF_8)),
+                "a stored server_rule choice should be refused");
+
+        assertAll(
+                () -> assertTrue(document.contains("\"decider\":\"server_rule\""),
+                        "the fixture should carry server_rule"),
+                () -> assertTrue(refusal.getMessage().contains("server_rule"),
+                        "the refusal should name the refused value"),
+                () -> assertEquals(store,
+                        IntentCodec.read(Path.of("intent.json"), written.getBytes(StandardCharsets.UTF_8)),
+                        "matched control: the role choice is read"));
+    }
+
+    @Test
     @DisplayName("an intent choice refuses the server_rule decider naming it")
     void intentChoiceRefusesServerRule() {
         var text = Generators.letterStrings(10, 40).next();
