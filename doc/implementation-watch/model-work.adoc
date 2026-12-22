@@ -999,3 +999,36 @@ Guard:: The specification names the actor that reruns a verdict-less check, the 
 and what both clients show for a refused grading (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#judge-check-without-verdict[Open Questions, A Judge Instrument Check Without a Verdict]); a test then drives the rerun and the shown figures.
 Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverables 2(c) and 4(d); ADR
 `pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc`.
+
+[#PM-WATCH-DISP-91]
+=== PM-WATCH-DISP-91: A local speech check that passes without speech, and a call that lets the program choose
+
+Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work § Speech Transcription (`transcribe`)] (the check, the call of the local program, the language)
+Hazard:: The check feeds a generated tone and accepts any text: a program that works answers nothing and fails, one that
+invents words passes, and the measured time is not that of speech. Or the program is started with the recording alone:
+it looks for its English-only default model in the empty working directory, or takes German for English, and writes the
+time of every segment into the operator's text. Or the check names `en`, so the program never warns that its model knows
+English only, and a German dictation comes back as English words. A stand-in program that accepts every argument hides all of it.
+Guard:: Tests over a stand-in that records its arguments and fails without `-m`: a transcription passes the recorded model
+file, the recording, the request's language or `auto`, and `-nt`; a check whose text holds fewer than half of the
+sample's words fails and names it; a program reached through a symbolic link is recorded by the file it leads to; a model
+file changed after the check refuses the job; the check passes `auto`, and a stand-in that writes the program's warning is
+recorded `english_only`, after which a request for `de` and one without a language are refused with no job started.
+Matched controls: the sample's words in other case and punctuation pass; a request for `en` is transcribed by the
+English-only model, and one without a language by any other. The
+run on a real `whisper-cli` transcribes the sample and a German recording.
+Source:: Article analysis `openai-skydive-freefall-repository` of plan-marshall-documentation; landing of `PLAN-CL-95`
+(findings L3-3 and L3-5).
+
+[#PM-WATCH-DISP-92]
+=== PM-WATCH-DISP-92: Silence sent to a speech provider, and a sound note inserted as the operator's words
+
+Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#transcribe-role[Model Work § Speech Transcription (`transcribe`)] (nothing heard), link:../specification/timeouts/02-runtime-leases-operator-web.adoc#transcription-bounds[Timeouts § Transcription Bounds]
+Hazard:: The level is taken over the whole recording, so one short word in a long pause counts as silence and is lost; or
+only one of the two methods checks it, and a silent recording leaves the machine; or the filter removes every bracketed
+passage and deletes what the operator dictated in brackets; or an empty answer is a failure of one method and a success of
+the other.
+Guard:: Tests for both methods: a silent recording is answered with an empty text, with no job started and no connection
+opened; `[BLANK_AUDIO]`, `(coughing)` and `*laughs*` alone are answered empty. Matched controls: 100 ms of speech level in
+110 s of silence is transcribed, and `Rename the method (the old one stays)` returns unchanged.
+Source:: Article analysis `openai-skydive-freefall-repository` of plan-marshall-documentation.
