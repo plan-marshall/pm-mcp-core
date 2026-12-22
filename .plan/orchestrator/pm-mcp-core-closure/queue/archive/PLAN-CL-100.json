@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-100",
+  "slug": "shared-leftovers-five",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-100-shared-leftovers-five",
+  "pr": "#1157",
+  "landing": "landings/PLAN-CL-100.md",
+  "seq": 100
+}

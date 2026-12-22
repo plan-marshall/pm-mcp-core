@@ -158,12 +158,21 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-
 `ChangeSize` writes the size of a plan's change at one capture of the realized footprint (link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#change-size[Store Schemas § The Size of a Plan's Change]).
 It carries `head`, the commit the size measured, and the three totals `files_total`, `insertions_total` and `deletions_total`.
 
-`ChangeSize.fromNumstat(numstat, head)` parses the standard output of `git diff --numstat -M <base_ref>...HEAD`, the one job the specification names as the source: every non-empty line names one file, and a rename reported as one line counts once. A binary file, printed as `-<tab>-`, counts as a file and adds no lines. An empty output is the measured size of an unchanged diff, `0` files and no lines; it is a measurement, never an absent size. A line ending `CRLF` is read like one ending `LF` (the twin fixture of `ChangeSizeTest`). A count that is not a number, a half-binary line and a head that is not forty lowercase hex digits are refused as `IllegalArgumentException`.
+`ChangeSize.fromNumstat(numstat, head)` parses the standard output of `git diff --numstat -M <base_ref>...HEAD`, the one job the specification names as the source: every non-empty line names one file, and a rename reported as one line counts once. A binary file, printed as `-<tab>-`, counts as a file and adds no lines. An empty output is the measured size of an unchanged diff, `0` files and no lines; it is a measurement, never an absent size. A line ending `CRLF` is read like one ending `LF` (the twin fixture of `ChangeSizeTest`). A count that is not a number, a half-binary line, an overflowing total and a head that is not forty lowercase hex
+digits are refused as `IllegalArgumentException` or `ArithmeticException`; the capture turns them into `Failed`.
 
 `ChangeSize.unmeasured()` is the size of `unresolved` and `not_captured`: every member is `null`.
-`applyTo(realizedState)` writes the four members into the `realized_state` object of `references.json` and copies the object's other members unchanged; it returns a new, unmodifiable map and never modifies its input. The update refuses a size that disagrees with the object's `state`, and an object that names no state, so the "head is null unless `state == measured`" rule of the schema is the writer's rule as well.
+`applyTo(ReferencesRecord.RealizedState)` writes the four members into the typed `realized_state` and copies its other
+members (`state`, `cause`, `base_ref`, `base_commits_behind`, `captured_at`) unchanged; it returns a new typed
+`RealizedState` and never modifies its input. The update refuses a size that disagrees with the state (`measured`
+requires a whole size, `unmeasured()` is refused against `measured`, and `measured()` is refused against an
+unmeasured state); the schema permits a measured state without a size, while this writer always writes a whole size
+into a measured state. The decision is
+link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR workflow-finalize/016]
+and link:../../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142].
 
-The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller runs the job and hands the output over (link:../adr/workflow-finalize/005-the-change-size-writer-updates-the-member-map.adoc[ADR 005]).
+The writer is pure on purpose: `pm-workflow` reads no git (the root POM's guard refuses the dependency), so the caller
+runs the job and hands the output over (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR 016]).
 The seam is the assembly's job runner, or a `GitOperations` read of `pm-provider-git`; both live outside this module.
 
 == The Size in the Store
@@ -289,28 +298,60 @@ and the anchor refusals (link:../adr/workflow-finalize/009-verdict-currency-is-a
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-`StepCompletion` carries the firing rules over the typed step records: `openFiring` opens a firing on the entry of a
-beginning state when none is open and continues the open one on re-entry; the package-private `completeFiring`
+`PhaseExitCompleteness` carries the firing rules over the typed step records: `openFiring` opens a firing on the entry
+of a beginning state when none is open and continues the open one on re-entry; the package-private `completeFiring`
 completes the open firing exactly once; an outcome in `UNSETTLED_OUTCOMES` (`fix_requested`, `loop_back`, `reentered`,
 `reauthor`, `asked`) emits no completion; `refire` sets the outcome `unverified` so a prior `done` never survives; the
 public `complete` overloads apply the server-derived anchor obligation and carry the waiver id of a `waived`
-completion. A re-fire, a new open firing and a non-waived completion clear or move the step-level head with the last
-firing; a head-dependent `skipped` completion records the server-derived head when it is a valid full commit id,
-so the positional currency check can evaluate it and a missing anchor keeps it missing. Reopening normalizes a
-step-only historical anchor onto the last firing before clearing the step's running head, so a later `waived`
-completion restores that stale anchor even after a restart. One shared instance,
-`StepCompletion.shared()`, is the Phase-Exit Completeness evaluator: `evaluatePosition(targetOrder, steps, records,
-currencyContext)` requires every lower-order step to be satisfied - `done` or `skipped` with a preserving currency
-verdict at the current head (or the current settled firing when the step is not head-dependent), or `waived` with its
-waiver id kept; an open firing or a stale lower-order `done` counts as missing. The currency context maps each
-recorded head to its tree diff to the current head, so each head-dependent step is evaluated against the diff from
-its own anchor; a missing map entry fails closed as missing. A `waived` completion restores the historical anchor of
-its earlier firing while the new firing runs without a head, and a preserved verdict never re-stamps the anchor.
-`satisfiesBarrierPredicate` is false for a waived record, so a waiver still needs its barrier lookup.
-`StepCompletionTest` covers single completion, the unsettled outcome, the re-fire outcome, the head propagation, the
-waived completion and historical anchor, the per-anchor diffs, the anchor, the skipped completion, the stale
-lower-order block, the open-firing block and the shared instance
+completion, and the public string overload makes the unsettled-outcome rule reachable from the workflow outcome name.
+`recordCurrencyDecision(stepRecord, decision)` writes `StepRecord.skipBasis` from a `VerdictCurrencyEvaluator.Decision`
+through the one converter (`VerdictCurrencyEvaluator.SkipBasis.toPersisted()`). A re-fire, a new open firing and a
+non-waived completion clear or move the step-level head with the last firing; a head-dependent `skipped` completion
+records the server-derived head when it is a valid full commit id, so the positional currency check can evaluate it and
+a missing anchor keeps it missing. One shared instance, `PhaseExitCompleteness.shared()`, is the Phase-Exit
+Completeness evaluator: `evaluatePosition(targetOrder, steps, records, currencyContext)` requires every lower-order step
+to be satisfied - `done` or `skipped` with a preserving currency verdict at the current head (or the current settled
+firing when the step is not head-dependent), or `waived` with its waiver id kept; an open firing, a stale lower-order
+`done` or a firing of an earlier remediation round (the round carried by `CurrencyContext`) counts as missing. The
+currency context maps each recorded head to its tree diff to the current head, so each head-dependent step is
+evaluated against the diff from its own anchor; a missing map entry fails closed as missing. A `waived` completion
+restores the historical anchor of its earlier firing while the new firing runs without a head, and a preserved verdict
+never re-stamps the anchor. `satisfiesBarrierPredicate` is false for a waived record, so a waiver still needs its
+barrier lookup. `PhaseExitCompletenessTest` covers single completion, the unsettled outcome through both entry points,
+the re-fire outcome, the head propagation, the waived completion and historical anchor, the per-anchor diffs, the
+anchor, the skipped completion, the stale lower-order block, the earlier remediation round, the open-firing block, the
+skip-basis write and the shared evaluator
 (link:../adr/workflow-finalize/010-the-shared-phase-exit-completeness-evaluator.adoc[ADR 010]).
+
+== The Merge Path
+
+The merge path's decisions are pure over observed values and ports; the commits, pushes and provider calls stay with
+the assembly (`plan-marshall-mcp`). `MergeSync` holds the closed `BranchSyncState` list, the `PushDecision` mapping,
+the explicit push lease (`pushLease(lastRecordedPush, integratedRemoteHead)`, never the remote-tracking ref) and the
+`merge.sync-base` decision `decideSync(SyncInput)`: a foreign remote head ends `foreign_head`; a non-ancestor base
+rebases after a `behind` refusal, a footprint change (an unresolvable footprint fails closed), a followed base that is
+no ancestor of `HEAD` or `baseline_cleared`; otherwise a local head differing from the last recorded push or the remote
+head pushes, and the rest is `not_required`. `MergeRefusalRouting` routes every `MergeRefusalClass` to its state, keeps
+the first `checks_pending` at a head free and charges `merge_refused_re_enter` on a repeat after `all_green`, hands the
+plan back with the gap `provider_refused` naming the pending checks when that budget is spent, makes a non-blocking
+finding of a red check blocking through `FindingsWritePort` and enters `finalize.remediate-barrier-ci`, charges
+`merge_head_moved` on a moved head, and chooses `ci.enqueue` over `ci.merge` in `dispatch(...)`. `MergeGateEntry`
+builds the closed gate-entry outcomes over a `PullRequestObservation`, retargets a base through `DecisionLogPort`,
+re-attempts the retryable transmissions through `TransmissionRetryPort`, evaluates Phase-Exit Completeness through
+`PhaseExitCompleteness.shared()`, and holds the adoption and `finalize.open-pr`'s merged route. `CiWaitObservation`
+is the observing writer of `CiWaitRecord`, records the `ci`, `merge_queue` and `provider_rate_limit` slices through
+`WaitSlicePort`, keeps the CI and analysis routes without a deadline and computes the merge-queue landing wait's
+stall deadline (`2 x check_response_timeout`, the fallback `3600` seconds) entering `finalize.merge-queue-exit` on
+`timed_out`.
+`MergeSyncTest`, `MergeRefusalRoutingTest`, `MergeGateEntryTest` and `CiWaitObservationTest` cover these decisions
+(link:../adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR 018]).
+
+`BarrierEvaluator` matches an operator path without a glob character as git pathspec names a file or a directory: a
+footprint path equal to it or below it matches, with or without a trailing slash, and a shared prefix that is no
+directory boundary (`pm-core/secretary/X.java` against `pm-core/secret`) does not; a pattern with a glob character keeps
+the glob translation, a slash-less glob matching the basename. `BarrierOutcome.operatorPathsMatched` carries each matched
+path with the operator path that matched it as `OperatorPathMatch`
+(link:../adr/workflow-finalize/019-an-operator-path-names-a-directory-as-git-does.adoc[ADR 019]).
 
 == The Composite Wait Evaluator
 
@@ -412,3 +453,41 @@ The git commit and push of the renaming and the landing record's `adr_renumbered
 `plan-marshall-mcp`; `AdrLandingNumbersTest` covers the free number, the updated ADR, a clash with its references, two
 new ADRs clashing with the base and with each other, the reserved free number, qualified titles and mentions, each
 label's own link target, the unresolved prose reference and locale-neutral number formatting.
+
+[#_the_realized_footprint_capture_resolver_and_reconciliation]
+== The Realized Footprint Capture, Resolver and Reconciliation
+
+`ChangeSize` remains the pure numstat parser and size value; its `applyTo(ReferencesRecord.RealizedState)` writes the
+four size members into the typed realized state and keeps the capture's state, cause, base reference, commits behind
+and capture instant (link:../adr/workflow-finalize/016-change-size-remains-the-parser-of-the-typed-realized-state.adoc[ADR
+workflow-finalize/016], which supersedes ADR 005's member-map writer and "no codec" sentence with
+link:../../../pm-core/doc/adr/core-store/142-the-references-record-has-a-codec-in-pm-core.adoc[ADR core-store/142]).
+
+`FootprintCapture.capture(WorktreeGitRead, baseBranch, head, capturedAt)` reads the plan's own worktree through the
+`pm-core` `WorktreeGitRead` port and builds the measured capture: `realized_files` is the union of the name-status
+diff and the porcelain status, a rename or copy contributes both paths and a pair in `realized_renames`, the size is
+parsed by `ChangeSize.fromNumstat`, and `base_ref` and `base_commits_behind` are recorded. A failed git read or
+malformed read output is a `Failed` outcome and never a measured state; `unresolvedPending()` is the `unresolved`
+state with cause `pending` for a worktree not yet materialised. `FootprintResolver.resolve(liveWorktree,
+persisted, ...)` is the one resolver every reader goes through: a fresh capture from the live worktree, else the
+persisted capture of the references record, else `unresolved` with cause `pending`
+(link:../adr/workflow-finalize/017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR
+workflow-finalize/017]). A live worktree with no known head is `unresolved` and never falls back to a stale persisted
+capture.
+
+`FootprintReconciliation.reconcile(references, changeLedger, deliverables)` is the pure three-way reconciliation:
+the symmetric difference in both directions pairwise across declared files, the derived union of its three keys and
+realized files; untouched expected modifications as `modify_shortfall`, untouched conditional modifications and
+read-only references beside it; the coverage with both populations and `not_derivable` for an empty expected
+population; the scope-creep allow set `declared_files ∪ expected_modifications ∪ conditional_modifications` with a
+path outside it unplanned and never blocking; change-ledger paths with `change_origin: quality_gate_autofix`
+reported apart; per-deliverable results beside the plan-level figures; and `indeterminate` naming state and cause
+for every comparison unless `realized_state.state == measured`. The per-deliverable figures project each
+deliverable's expected modifications against the realized set; attributing change-ledger entries to a task or chain
+tail is not built here (`PLAN-CL-49` / `PLAN-CL-44` consume the ledger).
+
+The engine re-capture at Phase 6 entry, after every `finalize.settle-commit`, before `branch-cleanup` removes the
+worktree, and after the rebase of `sync-baseline` or `branch-cleanup` has no engine hook at the head and is owed to
+`plan-marshall-mcp`; the callable capture, the resolver and the reconciliation are built and tested by
+`FootprintCaptureTest`, `FootprintResolverTest` and `FootprintReconciliationTest`. The one git-job adapter behind the
+port is owed to `plan-marshall-mcp` as well.

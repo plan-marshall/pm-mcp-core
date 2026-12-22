@@ -7,7 +7,7 @@
     <parent>
         <groupId>de.planmarshall</groupId>
         <artifactId>pm-mcp-parent</artifactId>
-        <version>0.1.2</version>
+        <version>0.1.4</version>
         <relativePath />
     </parent>
     <artifactId>pm-mcp-core</artifactId>
@@ -61,6 +61,10 @@
              release yet; route A of .mvn/settings.xml (profile cuioss-snapshots) resolves it from the Central
              snapshot repository. -->
         <version.git-document-repository>0.1.0-SNAPSHOT</version.git-document-repository>
+        <!-- Operator decision 2026-12-21: git-document-repository snapshot 54 moved its JGit foundation to 8.0.0,
+             while parent pm-mcp-parent 0.1.2 still pins 7.8.1; override the inherited property until the parent
+             releases the JGit 8 version. -->
+        <version.jgit>8.0.0.202612020050-r</version.jgit>
         <!-- Switches of the dependency rules that hold for some modules only (see the enforcer executions) -->
         <pm.guard.foundation.skip>true</pm.guard.foundation.skip>
         <pm.guard.workflow.skip>true</pm.guard.workflow.skip>

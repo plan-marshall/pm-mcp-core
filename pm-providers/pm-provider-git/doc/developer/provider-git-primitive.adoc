@@ -15,9 +15,10 @@
 _Requirements:_ link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16], link:{req}/06-execution.adoc#PM-EXEC-5[PM-EXEC-5]
 
 Package `de.planmarshall.provider.git.primitive` holds the primitives the sub-workflow `git.commit_and_push` runs for its
-commit stages — `git.resolve-message`, `git.template-message`, `git.stage-and-commit` — and the return evaluation
-`commit-message.evaluate` of the entity kind `commit-message`, together with the pure rules they apply: the commit
-message and its trailer, the staging set of a scope and the footprint check. Everything the primitives need from the
+commit stages — `git.resolve-message`, `git.template-message`, `git.stage-and-commit` — the return evaluation
+`commit-message.evaluate` of the entity kind `commit-message`, and the branch-parity probe `git.branch-sync-state`,
+together with the pure rules they apply: the commit message and its trailer, the staging set of a scope and the
+footprint check. Everything the primitives need from the
 world comes through one port, `CommitSite`, which the assembly implements; the package reads no store and builds no git
 command line.
 
@@ -69,6 +70,10 @@ commit and the staging set of a scope.
 
 |link:{src}/CommitMessageEvaluatePrimitive.java[`CommitMessageEvaluatePrimitive`]
 |`commit-message.evaluate`: the return evaluation of the task of `git.compose-message`.
+
+|link:{src}/GitBranchSyncStatePrimitive.java[`GitBranchSyncStatePrimitive`]
+|`git.branch-sync-state`: fetches the recorded branch, resolves the local and remote branches, compares them with
+`GitOperations.mergeBase` and answers the closed probe states plus `failed` (link:{adr}/016-the-branch-sync-state-probe-reads-the-git-contract.adoc[ADR 016]).
 |===
 
 [#_the_commit_site]

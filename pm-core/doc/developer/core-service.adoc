@@ -211,4 +211,6 @@ which is the engine's default when it is given no `progress` port.
   them from the plan, epic and project scopes, and excludes `DECISION`, `WAIVER_REQUEST`, `LANDING_FAILED` and
   `FINDINGS` from the machine scope; the remaining kinds fit every scope. `mergeContributions` merges counts per
   kind and address with `Math::max`, so a shared address is counted once. `HoldNeedsOperator` in `pm-runtime` answers
-  the five hold kinds, `PlanNeedsOperator` in `pm-workflow` answers the plan's kinds.
+  the five hold kinds, `PlanNeedsOperator` in `pm-workflow` answers the plan's kinds. A paused plan contributes its
+  open decisions, operator waits, waiver requests and the workspace setups through `PlanNeedsOperator` exactly as a
+  running plan does: a pause adds no kind of its own and shows by the plan's activity.

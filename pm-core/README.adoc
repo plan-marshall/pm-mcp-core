@@ -23,6 +23,7 @@ sentence of its `package-info.java`.
   formatter and the enrolled `asciidoctor` invocation and diagnostics parser.
 * `findings`: the provider-neutral findings contract, implemented by the provider modules.
 * `id`: the identifier types and their validation.
+* `kit`: the kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule, the layer order and the `provides` check.
 * `log`: the log messages of the module, `CoreLogMessages` with the prefix `PM_CORE`; the one holder of another module that a module may log through.
 * `profile`: the client profiles: the loader of the profile documents of `pm-api`, their validation, the placeholders and the vocabulary translation.
 * `queue`: the task queue store of a project below `projects/<project_id>/queue/` and of the machine below `machine/queue/`, with the generation fence and the activity journal of a task.
@@ -85,6 +86,7 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
 * link:doc/developer/core-discovery.adoc[Module Discovery (`core.discovery`)]
 * link:doc/developer/core-findings.adoc[Findings (`core.findings`)]
 * link:doc/developer/core-id.adoc[Identifier Types (`core.id`)]
+* link:doc/developer/core-kit.adoc[The Kit Selection Engine (`core.kit`)]
 * link:doc/developer/core-log.adoc[Log Messages (`core.log`)]
 * link:doc/developer/core-profile.adoc[Harness Profiles (`core.profile`)]
 * link:doc/developer/core-queue.adoc[Task Queue (`core.queue`)]
@@ -114,6 +116,9 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
 * link:doc/adr/core-findings/[`doc/adr/core-findings/`]: the findings contract.
 * link:doc/adr/core-id/[`doc/adr/core-id/`]: the identifier types; ADR 001 the one definition of the short-name grammar
   and its source-scan guard.
+* link:doc/adr/core-kit/[`doc/adr/core-kit/`]: the kit's selection engine: the compiled vocabulary and its refusals, the
+  task labels closure and match rule, the layer order, the `provides` check per level and the plain-name shipped-label
+  rules.
 * link:doc/adr/core-profile/[`doc/adr/core-profile/`]: the client profile validator, its digest and sidecar, the refused
   profile as a value, the bundle-managed paths as installation data, the schema literals named once per class, the
   endpoint profile, the ordered scan and list, the one verification gate, the idle margin and the long-context

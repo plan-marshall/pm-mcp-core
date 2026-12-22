@@ -182,6 +182,45 @@ class WorkflowStatusCodecTest {
     }
 
     @Test
+    @DisplayName("watch_restarts is refused outside plan scopes on read and write")
+    void watchRestartsRefusedOutsidePlanScopes() {
+        var workspaceWithWatchRestarts = bytes(WORKSPACE.replace("\"retry_counters\":{}",
+                "\"retry_counters\":{},\"watch_restarts\":1"));
+        var workspace = read(WORKSPACE);
+        var withWatchRestarts = workspace.withWatchRestarts(1);
+
+        assertAll("watch_restarts scope",
+                () -> assertThrows(StoreRefusal.class,
+                        () -> WorkflowStatusCodec.read(FILE, workspaceWithWatchRestarts),
+                        "a workspace document carrying watch_restarts is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> WorkflowStatusCodec.write(withWatchRestarts),
+                        "writing watch_restarts on a workspace scope is refused"));
+    }
+
+    @Test
+    @DisplayName("a malformed steps document is refused strictly")
+    void malformedStepsRefused() {
+        var unknownMember = DOCUMENT.replace(
+                "\"outcome\":\"done\",\"firings\":[{\"fired_at\":\"2026-10-12T09:00:00Z\"",
+                "\"outcome\":\"done\",\"unknown\":1,\"firings\":[{\"fired_at\":\"2026-10-12T09:00:00Z\"");
+        var duplicatedMember = DOCUMENT.replace(
+                "\"outcome\":\"done\",\"firings\":[{\"fired_at\":\"2026-10-12T09:00:00Z\"",
+                "\"outcome\":\"done\",\"outcome\":\"done\",\"firings\":[{\"fired_at\":\"2026-10-12T09:00:00Z\"");
+        var missingRequired = DOCUMENT.replace(
+                "\"fired_at\":\"2026-10-12T09:00:00Z\",\"cause\":\"first\",\"loop_back_iteration\":0,\"outcome\":\"done\"",
+                "\"fired_at\":\"2026-10-12T09:00:00Z\",\"cause\":\"first\",\"loop_back_iteration\":0");
+
+        assertAll("malformed steps",
+                () -> assertThrows(StoreRefusal.class, () -> read(unknownMember),
+                        "an unknown member inside a step record is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(duplicatedMember),
+                        "a duplicated member inside a step record is refused"),
+                () -> assertThrows(StoreRefusal.class, () -> read(missingRequired),
+                        "a missing required firing member is refused"));
+    }
+
+    @Test
     @DisplayName("the ended plan's outcome is read typed and round-trips")
     void endedOutcomeRoundTrips() {
         var read = WorkflowStatusCodec.read(Path.of("status.json"), ENDED.getBytes(UTF_8));

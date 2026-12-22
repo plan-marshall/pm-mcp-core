@@ -414,32 +414,21 @@ public class BarrierEvaluator {
             return BarrierOutcome.pass(reviewState, consumptions, findings.resolutionCounts(), findings.lateAccepts());
         }
 
-        private List<String> operatorPathsMatched() {
+        private List<BarrierOutcome.OperatorPathMatch> operatorPathsMatched() {
             if (!(input.realizedFootprint() instanceof RealizedFootprint.Resolved(var paths))
                     || input.operatorPaths().isEmpty()) {
                 return List.of();
             }
-            var matched = new ArrayList<String>();
+            var matched = new ArrayList<BarrierOutcome.OperatorPathMatch>();
             for (var path : paths) {
-                if (matchesAnyOperatorGlob(path)) {
-                    matched.add(path);
+                for (var glob : input.operatorPaths()) {
+                    if (matchesGitPathspecGlob(path, glob)) {
+                        matched.add(new BarrierOutcome.OperatorPathMatch(path, glob));
+                        break;
+                    }
                 }
             }
             return List.copyOf(matched);
-        }
-
-        private boolean matchesAnyOperatorGlob(String path) {
-            for (var glob : input.operatorPaths()) {
-                if (matchesGitPathspecGlob(path, glob)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private boolean matchesGitPathspecGlob(String path, String glob) {
-            var text = glob.indexOf('/') < 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
-            return compileOperatorGlob(glob).matcher(text).matches();
         }
 
         private void addConsumption(@Nullable WaiverConsumptionRecord consumption) {
@@ -450,6 +439,49 @@ public class BarrierEvaluator {
     }
 
     private record ReviewEvaluation(@Nullable BarrierOutcome earlyOutcome, @Nullable ReviewState state) {
+    }
+
+    /**
+     * Matches one realized-footprint path against an operator path with git pathspec glob semantics, case-sensitive:
+     * a path without a glob character names a file or a directory (a path equal to it or below it matches, with or
+     * without a trailing slash, and a slash-less name matches at any depth by segment); a pattern with a glob character
+     * keeps the glob translation, and a slash-less glob matches the basename.
+     *
+     * @param path the realized-footprint path
+     * @param glob the operator path
+     * @return whether the path matches
+     */
+    static boolean matchesGitPathspecGlob(String path, String glob) {
+        if (!hasGlobCharacter(glob)) {
+            return matchesLiteralPathspec(path, glob);
+        }
+        var text = glob.indexOf('/') < 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
+        return compileOperatorGlob(glob).matcher(text).matches();
+    }
+
+    private static boolean hasGlobCharacter(String glob) {
+        for (var index = 0; index < glob.length(); index++) {
+            var character = glob.charAt(index);
+            if (character == '*' || character == '?' || character == '[' || character == '\\') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesLiteralPathspec(String path, String glob) {
+        var literal = glob;
+        while (literal.endsWith("/")) {
+            literal = literal.substring(0, literal.length() - 1);
+        }
+        if (literal.isEmpty()) {
+            return true;
+        }
+        if (literal.indexOf('/') < 0) {
+            return path.equals(literal) || path.startsWith(literal + "/")
+                    || path.contains("/" + literal + "/") || path.endsWith("/" + literal);
+        }
+        return path.equals(literal) || path.startsWith(literal + "/");
     }
 
     private static Pattern compileOperatorGlob(String glob) {

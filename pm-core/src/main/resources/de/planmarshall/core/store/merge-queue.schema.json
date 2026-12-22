@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/merge-queue.json",
+  "title": "MergeQueue",
+  "type": "object",
+  "required": ["format_version", "repositories"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "repositories": {
+      "type": "object",
+      "description": "Per-repository FIFO merge admission queues and active holders (Store Schemas, Machine Lease Stores)",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["holder", "waiting"],
+        "additionalProperties": false,
+        "properties": {
+          "holder": {
+            "type": ["object", "null"],
+            "description": "Active holder lease; null when the slot is free. Carries owner, acquired_at, heartbeat_at and lease_expires_at.",
+            "required": ["owner", "acquired_at", "heartbeat_at", "lease_expires_at"],
+            "additionalProperties": false,
+            "properties": {
+              "owner": { "$ref": "lease-owner.schema.json" },
+              "acquired_at": { "type": "string", "format": "date-time" },
+              "heartbeat_at": { "type": "string", "format": "date-time" },
+              "lease_expires_at": { "type": "string", "format": "date-time" }
+            }
+          },
+          "waiting": {
+            "type": "array",
+            "description": "FIFO waiting entries in enqueue order; idempotent per owning scope.",
+            "items": {
+              "type": "object",
+              "required": ["owner", "enqueued_at"],
+              "additionalProperties": false,
+              "properties": {
+                "owner": { "$ref": "lease-owner.schema.json" },
+                "enqueued_at": { "type": "string", "format": "date-time" },
+                "released": { "type": "boolean", "description": "True when the plan released the holder slot for an asynchronous wait and keeps its FIFO position but is not eligible for admission until it requests again." }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

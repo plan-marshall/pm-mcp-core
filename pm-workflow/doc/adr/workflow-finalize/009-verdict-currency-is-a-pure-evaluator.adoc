@@ -28,7 +28,8 @@ anchor is `STALE_MISSING_ANCHOR`; an equal head without a replaying rebase is `C
 stale on every change; `open_ended` is stale except when every changed path is build-neutral per the port; a `declared`
 step matches its verdict-input globs and a `plan_footprint` step matches its resolved realized footprint, whose
 `Unresolvable` value is the fail-closed stale verdict. The result carries the verdict and one `SkipBasis` for every
-decision (verdict, `h_rec`, `h_cur`, changed path count and touched inputs).
+decision (verdict, `h_rec`, `h_cur`, changed path count and touched inputs); `SkipBasis.toPersisted()` converts it to
+`StepRecord.SkipBasis` and `PhaseExitCompleteness.recordCurrencyDecision` writes it onto the step record.
 
 The anchor obligation is the static `requireCompletionAnchor(step, outcome, serverHead)`: for a `done` of a
 head-dependent step the head is derived from the server supplier - never accepted as a parameter - and a missing or
@@ -50,9 +51,10 @@ malformed value (not forty or sixty-four lowercase hex digits, the status schema
 * The evaluator is pure and reads no git, clock or store; callers hand in the changed paths, the footprint value and a
   port implementation.
 * `VerdictCurrencyEvaluatorTest` covers one case per verdict, one fixture per input scope, the replaying rebase in both
-  directions, the `open_ended` build-neutral exception and the anchor refusals; the stale line of
-  `finalize/package-info.java` now names a real class.
-* `StepCompletion` uses the anchor in its completion path; the server's head derivation stays the assembly's adapter.
+  directions, equal heads with a replaying rebase, the `open_ended` build-neutral exception with mixed neutral and
+  non-neutral paths and the anchor refusals; the stale line of `finalize/package-info.java` now names a real class.
+* `PhaseExitCompleteness` uses the anchor in its completion path and writes the persisted skip basis from a decision
+  through `recordCurrencyDecision`; the server's head derivation stays the assembly's adapter.
 
 == Source
 

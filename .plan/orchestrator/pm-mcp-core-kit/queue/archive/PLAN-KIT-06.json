@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-06",
+  "slug": "kit-labels-and-match-engine",
+  "workstream": "WS-04",
+  "status": "shipped",
+  "lane": "plan-marshall",
+  "plan_marshall_plan_id": "rb-kit-06-kit-labels-and-match-engine",
+  "pr": "1151",
+  "landing": "landings/PLAN-KIT-06.md",
+  "seq": 6
+}

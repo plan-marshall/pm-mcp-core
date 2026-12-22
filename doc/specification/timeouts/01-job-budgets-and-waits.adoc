@@ -290,7 +290,7 @@ a|* *Rate window*: `reset_at` is the bot-stated reset ETA when one is published 
 |—
 |`finalize.merge-queue-wait`, epic landing
 |`timed_out` (`no_verdict`, <<no-verdict-rule>>) enters `finalize.merge-queue-exit`, which resumes the wait while the pull request is still queued (within the <<watch-restart-budget>>) or re-enters `finalize.merge-gate`; it ends in `finalize.hand-back` when the budget is spent or the pull request is closed. A `timed_out` landing records no merge verdict.
-|link:../phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows, Cross-Plan Merge Mutex]; link:../model-work.adoc[Model Work] (Epic Landing); _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-78[PM-WATCH-PHASE-78]_
+|link:../phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows, Cross-Plan Merge Mutex]; link:../model-work.adoc[Model Work] (Epic Landing)
 
 |[[release-landing-wait]]Release landing wait
 |`600` from the release's confirmation, while a short landing of the project (`git.land-removal`, `git.land-unit`, `git.land-setup`) runs.
