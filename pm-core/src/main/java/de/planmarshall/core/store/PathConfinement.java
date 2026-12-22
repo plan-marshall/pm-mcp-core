@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileSystemLoopException;
@@ -77,6 +78,10 @@ public final class PathConfinement {
 
     /** A pointer file holds one path; a larger file is none. */
     private static final long POINTER_FILE_LIMIT = 8192;
+    /** The longest name of a file on any supported file system: 255 bytes or 255 characters, so never more characters. */
+    private static final int MAX_NAME_LENGTH = 255;
+    /** The longest path the supported operating systems resolve, in bytes ({@code PATH_MAX} without its end). */
+    private static final int MAX_PATH_BYTES = 4095;
 
     /**
      * How a canonicalization failure is classified for a diagnostic. The classification derived from the JDK or
@@ -196,7 +201,7 @@ public final class PathConfinement {
         } catch (IOException failure) {
             var refused = refusedPath(failure, root);
             return new Detailed(new Rejected(Reason.CANONICALIZATION_FAILED), refused.orElse(null),
-                    canonicalizationFailure(failure), classify(refused.orElse(null), roots, root, probe).orElse(null));
+                    canonicalizationFailure(failure, rawPath), classify(refused.orElse(null), roots, root, probe).orElse(null));
         }
     }
 
@@ -270,8 +275,13 @@ public final class PathConfinement {
         return Optional.empty();
     }
 
-    /** Classifies an I/O failure best effort from its JDK or operating-system message; unknown falls to OTHER. */
-    private static CanonicalizationFailure canonicalizationFailure(IOException exception) {
+    /**
+     * Classifies an I/O failure best effort; unknown falls to OTHER. A link loop the JDK or the operating system
+     * names comes first. A name too long is read from the path itself, because the operating system words its message
+     * in the language of the host, and from the message only where the path does not decide: a name of more characters
+     * than any supported file system admits, or a path of more bytes than the operating system resolves.
+     */
+    private static CanonicalizationFailure canonicalizationFailure(IOException exception, String rawPath) {
         if (exception instanceof FileSystemLoopException) {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
@@ -281,10 +291,23 @@ public final class PathConfinement {
         if (lower.contains("too many levels") || lower.contains("symbolic link")) {
             return CanonicalizationFailure.SYMLINK_LOOP;
         }
-        if (lower.contains("too long") || lower.contains("name too long")) {
+        if (hasOverLongName(rawPath) || lower.contains("too long") || lower.contains("name too long")) {
             return CanonicalizationFailure.NAME_TOO_LONG;
         }
         return CanonicalizationFailure.OTHER;
+    }
+
+    /** Whether the path, or one name of it, is longer than every supported file system admits. */
+    private static boolean hasOverLongName(String rawPath) {
+        if (rawPath.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
+            return true;
+        }
+        for (var name : rawPath.split("[/\\\\]")) {
+            if (name.length() > MAX_NAME_LENGTH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
