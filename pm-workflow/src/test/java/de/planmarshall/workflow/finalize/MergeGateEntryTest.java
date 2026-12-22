@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -347,6 +348,28 @@ class MergeGateEntryTest {
                 () -> assertEquals(BASE_HEAD, decision.retarget().mainSha(), "the retarget names main_sha"),
                 () -> assertNull(reEntry.retarget(), "a re-entry finds the base already written"));
         verify(adoptionWrite, log);
+    }
+
+    @Test
+    @DisplayName("a retargeted base whose head was not read is refused before any port is called")
+    void retargetWithoutBaseHeadIsRefused() {
+        var retargeted = observation(PullRequestObservation.State.OPEN, OBSERVED_BASE);
+        var retry = silentRetry();
+        var adoption = silentAdoption();
+        var log = silentLog();
+
+        assertAll("a retarget without its base head",
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> MergeGateEntry.adopt(PLAN, PLAN_BASE, retargeted, null, adoption, log),
+                        "the adoption refuses an unread base head"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> MergeGateEntry.evaluate(input(retargeted).observedBaseMainSha(null).build(), retry,
+                                adoption, log),
+                        "the gate entry refuses an unread base head"),
+                () -> assertFalse(MergeGateEntry.adopt(PLAN, PLAN_BASE,
+                        observation(PullRequestObservation.State.OPEN, PLAN_BASE), null, adoption, log).retargeted(),
+                        "an unchanged base needs no base head"));
+        verify(retry, adoption, log);
     }
 
     @Test

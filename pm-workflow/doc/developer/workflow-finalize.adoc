@@ -339,7 +339,7 @@ finding of a red check blocking through `FindingsWritePort` and enters `finalize
 builds the closed gate-entry outcomes over a `PullRequestObservation`, adopts a retargeted base through
 `AdoptionWritePort` (the adapter writes the observed base as `base_branch`, re-stamps `main_sha` and runs the
 decision-log append it is handed in one transaction; an unchanged base calls neither port, so a re-entry that finds
-the base written logs nothing),
+the base written logs nothing; a retargeted base whose head was not read is refused before any port is called),
 re-attempts the retryable transmissions through `TransmissionRetryPort`, evaluates Phase-Exit Completeness through
 `PhaseExitCompleteness.shared()`, and holds the adoption and `finalize.open-pr`'s merged route. `CiWaitObservation`
 is the observing writer of `CiWaitRecord`, records the `ci`, `merge_queue` and `provider_rate_limit` slices through

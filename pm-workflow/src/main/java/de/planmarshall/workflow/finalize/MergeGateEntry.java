@@ -174,7 +174,8 @@ public class MergeGateEntry {
      * @param records              the persisted step records by step id
      * @param currencyContext      the currency values of the completeness check
      * @param sanityOutcome        the sanity re-check outcome; {@code null} when it has not run
-     * @param observedBaseMainSha  the base head the observation read; {@code null} when not read
+     * @param observedBaseMainSha  the base head the observation read; {@code null} when not read, which a
+     *                             retargeted base refuses ({@code IllegalArgumentException} from {@code evaluate})
      * @since 0.1
      */
     @Builder
@@ -280,9 +281,10 @@ public class MergeGateEntry {
         Retarget retarget = null;
         if (observation.retargetedFrom(input.planBaseBranch())) {
             var newBase = Objects.requireNonNull(observation.baseBranch(), "observed base branch");
-            retarget = new Retarget(input.planId(), input.planBaseBranch(), newBase, input.observedBaseMainSha());
+            var baseHead = requireBaseHead(input.observedBaseMainSha());
+            retarget = new Retarget(input.planId(), input.planBaseBranch(), newBase, baseHead);
             writeAdoption(new DecisionLogPort.BaseRetarget(input.planId(), input.planBaseBranch(), newBase,
-                    input.observedBaseMainSha()), adoptionWrite, decisionLog);
+                    baseHead), adoptionWrite, decisionLog);
         }
         var retransmitted = new ArrayList<String>();
         for (var finding : input.findings()) {
@@ -329,10 +331,12 @@ public class MergeGateEntry {
      * @param planId          the plan
      * @param planBaseBranch  the plan's base branch
      * @param observation     the observed pull request
-     * @param observedBaseHead the observed base branch's head; {@code null} when not read
+     * @param observedBaseHead the observed base branch's head; {@code null} when not read, which is allowed only
+     *                        for an unchanged base
      * @param adoptionWrite   the port onto the adoption's transaction
      * @param decisionLog     the decision-log port, called only inside that transaction
      * @return the adoption result
+     * @throws IllegalArgumentException if the base is retargeted and its head was not read
      */
     public static Adoption adopt(String planId, String planBaseBranch, PullRequestObservation observation,
             @Nullable String observedBaseHead, AdoptionWritePort adoptionWrite, DecisionLogPort decisionLog) {
@@ -345,9 +349,22 @@ public class MergeGateEntry {
             return new Adoption(false, planBaseBranch, planBaseBranch, null, observation.headSha());
         }
         var newBase = Objects.requireNonNull(observation.baseBranch(), "observed base branch");
-        writeAdoption(new DecisionLogPort.BaseRetarget(planId, planBaseBranch, newBase, observedBaseHead),
+        var baseHead = requireBaseHead(observedBaseHead);
+        writeAdoption(new DecisionLogPort.BaseRetarget(planId, planBaseBranch, newBase, baseHead),
                 adoptionWrite, decisionLog);
-        return new Adoption(true, planBaseBranch, newBase, observedBaseHead, observation.headSha());
+        return new Adoption(true, planBaseBranch, newBase, baseHead, observation.headSha());
+    }
+
+    /**
+     * A retargeted base is adopted only with its observed head: the base and {@code main_sha} change together, so
+     * a retarget whose base head was not read is refused before any port is called.
+     */
+    private static String requireBaseHead(@Nullable String observedBaseHead) {
+        if (observedBaseHead == null) {
+            throw new IllegalArgumentException(
+                    "a retargeted base is adopted only with its observed base head; the base head was not read");
+        }
+        return observedBaseHead;
     }
 
     private static void writeAdoption(DecisionLogPort.BaseRetarget retarget, AdoptionWritePort adoptionWrite,
@@ -361,8 +378,7 @@ public class MergeGateEntry {
      * @param retargeted      whether the base changed
      * @param oldBaseBranch   the base before the adoption
      * @param baseBranch      the plan's base branch after the adoption
-     * @param mainSha         the {@code main_sha} the adoption stamped; {@code null} when the base is unchanged or
-     *                        its head was not read
+     * @param mainSha         the {@code main_sha} the adoption stamped; {@code null} when the base is unchanged
      * @param headSha         the pull request's observed head commit; {@code null} when unavailable
      * @since 0.1
      */

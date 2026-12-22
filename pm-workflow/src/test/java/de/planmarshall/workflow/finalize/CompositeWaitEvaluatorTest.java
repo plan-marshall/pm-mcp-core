@@ -465,20 +465,24 @@ class CompositeWaitEvaluatorTest {
             findings_open            finalize.remediate-review
             """;
 
-    private record MatrixRow(String fate, String ci, String analysis, String bot, String open, String outcome) {
+    private record MatrixRow(List<String> cells) {
 
         static MatrixRow parse(String line) {
-            var cells = line.trim().split("\\s+");
-            return new MatrixRow(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5]);
+            return new MatrixRow(List.of(line.trim().split("\\s+")));
         }
 
-        boolean matches(String rowFate, CiStatus rowCi, AnalysisStatus rowAnalysis, BotStatus rowBot, long rowOpen) {
-            return cell(fate, rowFate) && cell(ci, rowCi.wireName()) && cell(analysis, rowAnalysis.wireName())
-                    && cell(bot, rowBot.wireName()) && cell(open, Long.toString(rowOpen));
+        String outcome() {
+            return cells.get(5);
         }
 
-        private static boolean cell(String expected, String actual) {
-            return "*".equals(expected) || expected.equals(actual);
+        boolean matches(String fate, CiStatus ci, AnalysisStatus analysis, BotStatus bot, long open) {
+            var actual = List.of(fate, ci.wireName(), analysis.wireName(), bot.wireName(), Long.toString(open));
+            for (var index = 0; index < actual.size(); index++) {
+                if (!"*".equals(cells.get(index)) && !cells.get(index).equals(actual.get(index))) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 

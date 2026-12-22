@@ -24,7 +24,10 @@ Each of these effects is a value or a port of the decision that causes it.
 
 * `MergeGateEntry` adopts a retargeted base through `AdoptionWritePort.adopt(retarget, decisionLogAppend)`. The
   adapter writes the observed base as `base_branch`, re-stamps `main_sha` and runs the append in one transaction. An
-  unchanged base calls neither port, so a re-entry that reads the written base logs nothing.
+  unchanged base calls neither port, so a re-entry that reads the written base logs nothing. A retargeted base whose
+  head was not read is refused before any port is called, because the base and `main_sha` change together. The port
+  promises no rollback: the writes share the fate of the plan scope's transaction, which recovery completes once its
+  journal is durable, so a failed call may still be found adopted at the next entry.
 * `MergeRefusalRouting.Decision` carries `leaseReleased`. It is `true` for every refusal, the first `checks_pending`
   at a head among them, for a moved head and for the result of an enqueue; it is `false` for a returned plan, which
   is no refusal. The caller releases the lease; the decision only states it.
@@ -42,15 +45,19 @@ Each of these effects is a value or a port of the decision that causes it.
 2. *Three ports, one per write.* _Rejected_: nothing would bind them into one transaction, and a caller could run
    one without the others.
 3. *Release the lease inside the routing through a port.* _Rejected_: the lease is a machine store of `pm-core` with
-   its own lock, and the release belongs in the transaction that records the route. A stated member is enough and is
-   asserted per outcome.
+   its own lock and its own transaction, so the release can never be part of the plan-scope transaction that records
+   the route. The order of the two transactions and their recovery are the adapter's to define; a stated member is
+   what this module can give, and it is asserted per outcome.
 4. *Keep the timeout flag and let the caller derive the outcome.* _Rejected_: the rule that `timed_out` is no verdict
    and that an unobservable membership is no progress would then live in the assembly, away from its test.
 
 == Consequences
 
 * The adapter of `AdoptionWritePort` and the lease release are owed to `plan-marshall-mcp` (a row of
-  `doc/plans/owed-outside.adoc`).
+  `doc/plans/owed-outside.adoc`). The row names what the adapter has to settle: the release is a second transaction
+  on the machine store, so an interruption between it and the recorded route must be recoverable in both orders, and
+  `MergeMutex` matches a release by the owning scope and not by the acquisition, so a late release must not clear a
+  lease the plan has taken again.
 * `MergeGateEntryTest` asserts the adoption on the overrides document, with the unchanged base leaving it
   byte-identical; `MergeRefusalRoutingTest` asserts `leaseReleased` for every refusal class and the control;
   `CiWaitObservationTest` asserts the outcomes and the verdict; `MergeSyncTest` the hand-back.

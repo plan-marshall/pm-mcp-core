@@ -317,36 +317,50 @@ class MergeRefusalRoutingTest {
                         "the spent fixture hands the plan back"));
     }
 
-    @ParameterizedTest
-    @EnumSource(value = MergeRefusalClass.class, names = {"BEHIND", "CONFLICT", "QUEUE_REQUIRED", "CHECKS_FAILED"})
-    @DisplayName("behind, conflict, queue_required and checks_failed re-enter the gate within the retry budget")
-    void retryableRefusalsReEnterTheGate(MergeRefusalClass refusalClass) {
-        var decision = MergeRefusalRouting.route(input(refusalClass).build(), silentPort());
+    /** The state a first refusal of the class routes to, as State Catalogue, finalize.merge-refused, states it. */
+    private static String firstRoute(MergeRefusalClass refusalClass) {
+        return switch (refusalClass) {
+            case BEHIND, CONFLICT, QUEUE_REQUIRED, CHECKS_FAILED -> "finalize.merge-gate";
+            case CHECKS_PENDING -> "finalize.merge-evidence-wait";
+            case MERGED -> "finalize.next-step";
+            case CLOSED, REVIEW_REQUIRED, BLOCKED, DRAFT, METHOD_NOT_ALLOWED, UNKNOWN -> "finalize.hand-back";
+        };
+    }
 
-        assertAll("the re-entry of " + refusalClass.wireName(),
-                () -> assertEquals(Outcome.RE_ENTER, decision.outcome(), "the refusal re-enters within the budget"),
-                () -> assertEquals(MergeRefusalRouting.MERGE_GATE, decision.targetState(),
-                        "the re-entry goes to finalize.merge-gate"),
-                () -> assertEquals(RetryRule.MERGE_REFUSED_RE_ENTER, decision.chargedRule(),
-                        "the re-entry charges merge_refused_re_enter"),
-                () -> assertTrue(decision.gap().isEmpty(), "a re-entry hands nothing back"));
+    /** The gap cause of the class once the retry budget is spent; {@code null} when it hands nothing back. */
+    private static String spentGap(MergeRefusalClass refusalClass) {
+        return switch (refusalClass) {
+            case BEHIND, CONFLICT, QUEUE_REQUIRED, CHECKS_FAILED, REVIEW_REQUIRED, BLOCKED, DRAFT,
+                METHOD_NOT_ALLOWED, UNKNOWN -> "provider_refused";
+            case CLOSED -> "pr_closed";
+            case CHECKS_PENDING, MERGED -> null;
+        };
     }
 
     @ParameterizedTest
-    @EnumSource(value = MergeRefusalClass.class, names = {"BEHIND", "CONFLICT", "QUEUE_REQUIRED", "CHECKS_FAILED",
-            "REVIEW_REQUIRED", "BLOCKED", "DRAFT", "METHOD_NOT_ALLOWED", "UNKNOWN"})
-    @DisplayName("a spent budget and every protection refusal hand back with the gap cause provider_refused")
-    void spentBudgetAndProtectionRefusalsAreProviderRefused(MergeRefusalClass refusalClass) {
-        var decision = MergeRefusalRouting.route(
+    @EnumSource(MergeRefusalClass.class)
+    @DisplayName("every refusal class routes to its state within the budget and names its gap once it is spent")
+    void everyRefusalClassRoutesAndNamesItsGap(MergeRefusalClass refusalClass) {
+        var first = MergeRefusalRouting.route(input(refusalClass).build(), silentPort());
+        var spent = MergeRefusalRouting.route(
                 input(refusalClass).reEnterAttempts(MergeRefusalRouting.SERVER_RULE_RETRY_BUDGET).build(),
                 silentPort());
+        var reEnters = "finalize.merge-gate".equals(firstRoute(refusalClass));
 
-        // provider_refused is the gap cause of State Catalogue, finalize.merge-refused.
-        assertAll("the hand-back of " + refusalClass.wireName(),
-                () -> assertEquals(MergeRefusalRouting.HAND_BACK, decision.targetState(),
-                        "the refusal hands the plan back"),
-                () -> assertEquals("provider_refused", decision.gap().orElseThrow(),
-                        "the gap cause is provider_refused"));
+        // The state ids and gap causes are the contract of State Catalogue, finalize.merge-refused.
+        assertAll("the routes of " + refusalClass.wireName(),
+                () -> assertEquals(firstRoute(refusalClass), first.targetState(),
+                        "the first refusal routes to its state"),
+                () -> assertEquals(reEnters, first.outcome() == Outcome.RE_ENTER,
+                        "only a retryable refusal re-enters the gate"),
+                () -> assertEquals(reEnters, first.charged().isPresent()
+                        && first.chargedRule() == RetryRule.MERGE_REFUSED_RE_ENTER,
+                        "a re-entry charges merge_refused_re_enter"),
+                () -> assertEquals(spentGap(refusalClass), spent.gap().orElse(null),
+                        "a spent budget names the class's gap cause"),
+                () -> assertEquals(spentGap(refusalClass) != null,
+                        MergeRefusalRouting.HAND_BACK.equals(spent.targetState()),
+                        "a gap is named exactly on a hand-back"));
     }
 
     @Test
