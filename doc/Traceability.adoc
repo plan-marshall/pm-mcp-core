@@ -4218,6 +4218,80 @@ link:../pm-core/doc/adr/core-build/020-the-build-neutral-freshness-gate-and-buil
 link:../pm-core/doc/adr/core-build/021-the-failure-gathering-tail-parser-and-uncovered-changes.adoc[ADR core-build/021],
 link:../pm-core/doc/adr/core-store/117-the-failure-envelope-codec-and-evidence-directory.adoc[ADR core-store/117]
 
+Implementation (PLAN-AR-23, #1158, the third leftovers of the baseline separation: the fail-closed baseline verdict
+reports no baseline debt and attributes every coverage failure to the plan; a `baseline_red` row needs a baseline
+explanation of the red, a warnings-only baseline leaves a failed `build` row, and a debt-only row carries the
+`baseline_debt_only` proof source; `BaselineWorktrees.decide` applies `isTreeOf` to the path its port answers and
+removes or reuses the observed path, `Port.existingTree` returns an `Optional`, and a `RunVerdict` both accepted and
+dirtying the base is refused; the side-state module directories derive from the discovered modules through
+`BuildSystemRecords`, and `DiagnosticPaths` resolves no relative root against the working directory and keeps a blank
+message for the fingerprint fallback; `CHANGE_LEDGER_ROW` runs after a failed `WORKER_QUEUE_TASK` or `METRICS_ROW`, a
+skipped step is logged (`PM_RUNTIME-169`) and read by the recovery, every refused ledger line is named, a failed
+outcome of the step keeps its cause, an unclaimed file needs no coverage entry, and `TestCountSummaries` matches Jest's
+`Test Suites` line):
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineVerdictEngine.java[BaselineVerdictEngine],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktreePlan.java[BaselineWorktreePlan],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineWorktrees.java[BaselineWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticPaths.java[DiagnosticPaths],
+link:../pm-core/src/main/java/de/planmarshall/core/build/FootprintLabels.java[FootprintLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TestCountSummaries.java[TestCountSummaries],
+link:../pm-core/src/main/java/de/planmarshall/core/build/UncoveredChanges.java[UncoveredChanges],
+link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/change-ledger-record.schema.json[change-ledger-record.schema.json],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/JobSettlement.java[JobSettlement],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SettlementStep.java[SettlementStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java[RuntimeLogMessages],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/JobRecoveryStep.java[JobRecoveryStep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictEngineTest.java[BaselineVerdictEngineTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineVerdictMatchTest.java[BaselineVerdictMatchTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineWorktreePlanTest.java[BaselineWorktreePlanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/FootprintLabelsTest.java[FootprintLabelsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TestCountSummariesTest.java[TestCountSummariesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java[UncoveredChangesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/AdrLinkTargetsTest.java[AdrLinkTargetsTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobSettlementTest.java[JobSettlementTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SubprocessJobRunnerTest.java[SubprocessJobRunnerTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024],
+link:../pm-runtime/doc/adr/runtime-job/037-the-gate-step-runs-after-an-earlier-settlement-failure-and-skipped-steps-are-logged.adoc[ADR runtime-job/037]
+
+Implementation (PLAN-AR-28 deliverables 6 and 7: that coverage is the gate's only failure is a fact the caller
+supplies — the component `coverageOnlyFailure` of `ChangeLedgerRowStep.GateInput`, which `BaselineRedRow.explainsRed`
+and `fromVerdict` take in place of the measured-failure proxy of PLAN-AR-23 — and without it no `baseline_red` row
+rests on coverage debt alone: the step records a failed `build` row and its report says so, while a red that an
+error-severity baseline diagnostic explains is unchanged; the Javadoc of `ChangeLedgerRecord.Baseline` states the base
+commit and the `baseline_debt_only` proof source as that rule; the step's examined-population check is a member a test
+replaces, so that its fault runs through the failure path; the production `GateInputs` adapter that supplies the fact
+is owed to `plan-marshall/plan-marshall-mcp`):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChangeLedgerRecord.java[ChangeLedgerRecord]
+
+Verified by (the debt-only red with and without the supplied fact; the population-check fault with its kept cause and
+its recorded row; the two-thread settlement on the passing, plan-caused red, `baseline_red` and interrupted paths; the
+two timing tests of `DiagnosticPathsTest` and `UncoveredChangesTest` named for the bound they check, with no claim of
+linearity; the planted control of `AdrLinkTargetsTest` with a `link:`, an `xref:` and an `include::` target and a
+target outside the root):
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/DiagnosticPathsTest.java[DiagnosticPathsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/UncoveredChangesTest.java[UncoveredChangesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/AdrLinkTargetsTest.java[AdrLinkTargetsTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024 (amended 2026-12-22)],
+link:plans/owed-outside.adoc[Owed Outside]
+
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
 
@@ -6576,12 +6650,16 @@ Implementation (PLAN-AR-21: the formatter keeps the list context across a `+` li
 across a blank line and an attribute entry, takes the last repeated attribute key, reads `,===` and `:===` tables as
 CSV/DSV, resolves a cell's `cols` column style and the last active cell of a multi-cell row, keeps a default table
 cell free of blank lines and scans a multi-character separator linearly; the section id
-drops named entity references whose name is letters only and numeric character references of two or more digits,
-keeps a single-digit reference and a digit-bearing reference literal, reduces the `(C)`, `(R)`
+drops a named entity reference whose name is two or more letters followed by at most two digits and a numeric
+character reference of two to six decimal or two to five hexadecimal digits (the bounds as PLAN-AR-24 recorded them
+from Asciidoctor 2.0.26), keeps a single-digit reference, a longer numeric reference and a reference whose name is
+one letter, ends in more than two digits or carries a digit before a letter (`&a;`, `&ab123;`, `&a1b;`), reduces the `(C)`, `(R)`
 and `(TM)` replacements and the image macro, keeps tag names, and suffixes a repeated empty
 title; inline footnote macros stay outside the scope in PM-WATCH-EXT-50; the checker's nullable helpers return
 `Optional`, internal record nullability is derived from `@Nullable` annotations, `ConfinementOutcome.Reason` states
-no ordinal contract, the block title and metadata grammar is one definition in `BlockTracker`, and
+no ordinal contract, the block title and metadata grammar (`isBlockTitle`, `isAttributeList`, `isBlockMetadata`) is
+defined in `BlockTracker` and read from there by the formatter and the checker, while `BlockTracker.attributeValue`
+still repeats the bracket test of an attribute list inline, and
 `asciidoctor-block-cases.tsv` asserts its recorded Asciidoctor class):
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocFormatter.java[AsciidocFormatter],
 link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
@@ -6591,6 +6669,34 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documenta
 link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
 link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
 link:../pm-core/src/test/resources/asciidoc/format/clean.adoc[clean.adoc]
+
+Implementation (PLAN-AR-24: the table-layout work budget is one per document pass of `BlockTracker`
+(`TABLE_WORK_BUDGET`), spent by every table of the pass and never reset for a new table, and once it is spent the
+table layout stays degraded for the rest of the pass; the escape check before a table cell separator counts its run of
+backslashes incrementally, so a line is scanned once; the section id's entity reference is the one expression
+`ENTITY_REFERENCE` of the checker — a name of two or more letters followed by at most two digits, a decimal reference
+of two to six digits or a hexadecimal one of two to five — as the 15 boundary runs recorded from Asciidoctor 2.0.26
+show; an attribute entry contributes no anchor and leaves a pending explicit id as it is, so the anchor-shaped text of
+a value (`:name: [[id]]`, `:name: [#id]`) is no anchor):
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/BlockTracker.java[BlockTracker],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/documentation/AsciidocLinkChecker.java[AsciidocLinkChecker]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/resources/asciidoc/section-ids.tsv[section-ids.tsv],
+link:../pm-core/src/test/resources/asciidoc/asciidoctor-2.0.26-observations.txt[asciidoctor-2.0.26-observations.txt]
+
+Verified by (PLAN-AR-28 deliverables 1 and 2, tests only and no production class changed: the probe-count test of the
+confinement's classification bounds its short control by the logarithm of its depth as well, and a recorded mutation
+run with a per-ancestor walk fails both the short and the long bound; the end-to-end test of an over-long target is
+named for the bound it checks, not for a linearity it cannot show; the attribute-entry test asserts that the
+anchor-shaped text of a value is reported as a missing anchor while the generated heading ids stay resolvable; the
+shared-budget test measures the work of one table, a proper fraction of the budget, and asserts the spent work table
+by table up to the cap and that the table after exhaustion adds none):
+link:../pm-core/src/test/java/de/planmarshall/core/store/PathConfinementTest.java[PathConfinementTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocLinkCheckerTest.java[AsciidocLinkCheckerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/documentation/AsciidocFormatterTest.java[AsciidocFormatterTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
 Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
@@ -7120,6 +7226,19 @@ Implementation (PLAN-AR-26's share of PM-EXT-9: the build-system record id attri
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryCatalogueTest.java[ModuleDiscoveryCatalogueTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorSchemaParityTest.java[DomainDescriptorSchemaParityTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/DomainDescriptorValidatorTest.java[DomainDescriptorValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLabelsCheckTest.java[ShippedLabelsCheckTest], link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java[BuildSystemRecordValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest], link:../pm-core/src/test/java/de/planmarshall/core/AdrLinkTargetsTest.java[AdrLinkTargetsTest]
 
 Documentation: link:../pm-core/doc/developer/core-domain.adoc[Core Domain Developer Guide], link:../pm-core/doc/developer/core-discovery.adoc[Core Discovery Developer Guide], link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide], link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide], link:../pm-runtime/doc/developer/runtime-lsp.adoc[Runtime LSP Developer Guide]
+
+Implementation (PLAN-AR-28 deliverable 4's share of PM-EXT-9: the native-image registration of `pm-core` names the
+schemas a class of `src/main` loads; the three configuration schemas `config-project`, `config-workflow` and
+`local-config`, whose resource names `ConfigFileReader.Kind.schemaResource()` only hands out and no class of `src/main`
+opens, are no longer registered, and the guard exempts them by name with a reason; the native build of `pm-mcpd`
+against the removed registrations is owed to `plan-marshall/plan-marshall-mcp`):
+link:../pm-core/src/main/resources/META-INF/native-image/de.planmarshall/pm-core-catalogues/resource-config.json[resource-config.json]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest]
+
+Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide],
+link:../pm-core/doc/adr/core-catalogue/005-a-schema-only-named-in-src-main-is-exempt-from-registration-with-a-reason.adoc[ADR core-catalogue/005],
+link:plans/owed-outside.adoc[Owed Outside]
 
 == link:../../plan-marshall-documentation/doc/requirements/16-model-work.adoc[Model Work]
 
