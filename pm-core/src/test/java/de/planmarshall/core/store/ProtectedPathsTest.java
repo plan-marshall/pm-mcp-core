@@ -305,6 +305,7 @@ class ProtectedPathsTest {
 
         assertTrue(ProtectedPaths.of(controls).isEmpty(), "a normalised ordinary path stays unprotected");
     }
+
     @Test
     @DisplayName("protects a name that holds a backslash in both readings of the backslash")
     void backslashIsReadAsSeparatorAndAsCharacter() {

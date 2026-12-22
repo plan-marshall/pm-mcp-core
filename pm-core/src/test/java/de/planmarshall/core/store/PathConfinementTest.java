@@ -593,7 +593,7 @@ class PathConfinementTest {
 
         @Test
         @DisplayName("does not take repeated separators for a long path")
-        void repeatedSeparatorsAreNotCounted() throws IOException {
+        void repeatedSeparatorsAreNotCounted() throws Exception {
             // A link without a target fails to canonicalize; 4500 separators exceed the path limit, the names do not.
             Files.createSymbolicLink(root.resolve("broken"), Path.of("missing"));
 

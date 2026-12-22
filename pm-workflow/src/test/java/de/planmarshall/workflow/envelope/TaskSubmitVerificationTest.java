@@ -410,7 +410,7 @@ class TaskSubmitVerificationTest {
 
         @Test
         @DisplayName("of a plan without a references record says that the unplanned changes were not recorded")
-        void missingReferencesAreNotReadAsNoUnplannedChange() throws IOException {
+        void missingReferencesAreNotReadAsNoUnplannedChange() throws Exception {
             Files.delete(scope.pathBase().resolve(ReferencesStore.STORE_PATH));
             var end = TaskSnapshot.measured(List.of(new Entry(unplanned, DIGEST)), at);
 
