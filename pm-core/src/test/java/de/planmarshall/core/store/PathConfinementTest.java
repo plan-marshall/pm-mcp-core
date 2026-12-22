@@ -582,6 +582,28 @@ class PathConfinementTest {
         }
 
         @Test
+        @DisplayName("names a name too long whatever language the host words its message in")
+        void nameTooLongIsClassifiedFromThePath() {
+            // 300 characters are more than any supported file system admits in one name.
+            var detailed = PathConfinement.confineDetailed(roots, "a".repeat(300));
+
+            assertEquals(PathConfinement.CanonicalizationFailure.NAME_TOO_LONG, detailed.failure(),
+                    "The over-long name is named as the failure");
+        }
+
+        @Test
+        @DisplayName("does not take repeated separators for a long path")
+        void repeatedSeparatorsAreNotCounted() throws Exception {
+            // A link without a target fails to canonicalize; 4500 separators exceed the path limit, the names do not.
+            Files.createSymbolicLink(root.resolve("broken"), Path.of("missing"));
+
+            var detailed = PathConfinement.confineDetailed(roots, "src" + "/".repeat(4500) + "../broken");
+
+            assertEquals(PathConfinement.CanonicalizationFailure.OTHER, detailed.failure(),
+                    "Separators that name nothing are not measured");
+        }
+
+        @Test
         @DisplayName("reports a symlink loop as a canonicalization failure")
         void symlinkLoopIsCanonicalizationFailure() throws Exception {
             Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));

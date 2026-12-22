@@ -494,9 +494,13 @@ port for the second derivation over the declared paths plus `target_files`.
 `core.spi.WorktreeGitRead` is the one worktree-read port of the plans of the epic (Operator decision 2026-12-11,
 grilling pass 4, J4): `mergeBase(baseBranch)`, `commitsBehind(baseBranch)`, `diffNameStatus(baseRef)`,
 `statusPorcelain()` and `diffNumstat(baseRef)`, each answering a `Result` that is a value or a failure. It names
-`DiffEntry` (a status letter, the path, and the original path for a rename or copy). `PLAN-CL-47` adds the
-content-digest read, `PLAN-CL-49` the tree at a revision and `PLAN-CL-83` reuses the status read; its one adapter is
-owed to `plan-marshall-mcp`. The capture in `pm-workflow` `finalize` consumes the port
+`DiffEntry` (a status letter, the path, and the original path for a rename or copy). `contentDigests(paths)` is the
+content-digest read of the task snapshot: one `PathDigest` per asked path, with the SHA-256 digest of the path's
+content in the worktree or `null` for a path that does not exist there; an answer that does not hold exactly the asked
+paths is not a snapshot (link:core-store.adoc#_the_task_snapshot_and_the_change_attribution[Scope Stores Developer
+Guide § The Task Snapshot and the Change Attribution]). `PLAN-CL-49` adds the tree at a revision and `PLAN-CL-83`
+reuses the status read; the port's one adapter is owed to `plan-marshall-mcp`, and no class of this repository
+implements it. The capture in `pm-workflow` `finalize` consumes the port
 (link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline § The Realized Footprint Capture, Resolver and Reconciliation]).
 
 [#_the_task_derivation_and_the_outline_dry_run]
