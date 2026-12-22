@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-06 shipped (#1151) and landed with the ledger (#1160). PLAN-KIT-09 (kit-registry-stores) is EMITTED 2026-12-22, lane runbook, awaiting the operator's word that it is running (staged until then). Next: say '9 is running'; when it lands say 'analyze, land and emit'. KIT-07, 10, 14 and 17 wait for the open closure plans CL-82 (#1159) and CL-55 (#1154) to land; KIT-08 and KIT-18 too; KIT-19 is the other clean candidate. Open: layer-3 major L3-1 of KIT-06 (ShippedLabelsCheck duplicate rule) reported, carried by no plan. Not landed: the emit commit.
+**Resume anchor**: PLAN-KIT-09 (kit-registry-stores, runbook lane) has STARTED on disk: worktree kit-09-kit-registry-stores, PR #1163 open, checks green, mergeable (seen 2026-12-22). Its row is still staged, because the operator has not yet confirmed the start. Next: the operator says '9 is running' (or, once #1163 has merged, 'analyze, land and emit'). PLAN-CL-55 has landed (#1154); KIT-07, 08, 10, 14, 17 and 18 were held by CL-55 and CL-82 and now wait for CL-82 (#1159, open), re-check the gate at the next emit; KIT-19 is the other clean candidate. Open: layer-3 major L3-1 of PLAN-KIT-06 (ShippedLabelsCheck duplicate rule), carried by no plan.
 **Phase**: orchestrating
 **Archived**: 6 rows in queue/archive/, 6 files in plans/archive/ and 3 charters in workstreams/archive/
 **Queue** (staged, in order):
