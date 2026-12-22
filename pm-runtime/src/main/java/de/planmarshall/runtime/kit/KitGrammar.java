@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.core.id.RoleName;
+
 /**
  * The grammars the records of the kit stores share: digests, commits, the paths of an item's files, HTTPS addresses and
  * the identifiers of the registry's items (Identifiers § {@code id-kit-item}, {@code id-server-id},
@@ -35,8 +37,8 @@ class KitGrammar {
     /** A {@code server_id}. */
     static final Pattern SERVER_ID = Pattern.compile("^[a-z][a-z0-9]{0,15}$");
 
-    /** A label of one axis. */
-    static final Pattern LABEL = Pattern.compile("^[a-z][a-z0-9-]{1,31}$");
+    /** A label of one axis, in the product's one grammar of names. */
+    static final Pattern LABEL = RoleName.PATTERN;
 
     /** The job an item provides, {@code <kind>:<subject>}. */
     static final Pattern PROVIDES = Pattern.compile("^[a-z][a-z0-9-]{1,23}:[a-z0-9][a-z0-9-]{1,47}$");
