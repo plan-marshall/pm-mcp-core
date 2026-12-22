@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -417,81 +418,95 @@ class CompositeWaitEvaluatorTest {
         }
     }
 
+    /**
+     * The Composite Outcome Matrix as the specification states it (Hypermedia Format, Composite Wait): one row per
+     * line, the first row that matches wins, {@code *} matches every value and {@code -} is the absent outcome of a
+     * row that keeps waiting. The columns are the fate of the wait, {@code ci_status}, {@code analysis_status},
+     * {@code bot_status}, the open findings, the composite outcome and the target state. Every literal is the
+     * contract; the table shares no code with the evaluator.
+     */
+    private static final String MATRIX = """
+            cancelled   *             *           *                    * cancelled                finalize.restart-watch
+            interrupted *             *           *                    * watch_interrupted        finalize.restart-watch
+            none        failed        *           *                    * ci_failed                finalize.remediate-ci
+            none        not_triggered *           *                    * ci_failed                finalize.remediate-ci
+            none        cancelled     *           *                    * ci_failed                finalize.remediate-ci
+            none        running       *           *                    * -                        finalize.concurrent-wait
+            none        passed        running     *                    * -                        finalize.concurrent-wait
+            none        passed        gate_failed *                    * analysis_failed          finalize.remediate-analysis
+            none        passed        undecidable *                    * analysis_failed          finalize.remediate-analysis
+            none        passed        findings    *                    * analysis_failed          finalize.remediate-analysis
+            none        passed        *           refused_structural   * bot_refused_structural   finalize.remediate-review
+            none        passed        *           refused_hard         * review_evidence_missing  finalize.remediate-review
+            none        passed        *           unproven             * review_evidence_missing  finalize.remediate-review
+            none        passed        *           unestablished        * review_evidence_missing  finalize.remediate-review
+            none        passed        *           running              * -                        finalize.concurrent-wait
+            none        passed        *           pending              * -                        finalize.concurrent-wait
+            none        passed        *           no_unreviewed_commit * bot_no_unreviewed_commit finalize.review-full-trigger
+            none        passed        *           refused_awaitable    * bot_refused_awaitable    finalize.review-window-wait
+            none        passed        *           not_configured       * all_green                finalize.merge-gate
+            none        passed        *           completed            0 all_green                finalize.merge-gate
+            none        passed        *           completed            1 findings_open            finalize.remediate-review
+            """;
+
+    private record MatrixRow(String fate, String ci, String analysis, String bot, String open, String outcome,
+            String target) {
+
+        static MatrixRow parse(String line) {
+            var cells = line.trim().split("\\s+");
+            return new MatrixRow(cells[0], cells[1], cells[2], cells[3], cells[4], cells[5], cells[6]);
+        }
+
+        boolean matches(String rowFate, CiStatus rowCi, AnalysisStatus rowAnalysis, BotStatus rowBot, long rowOpen) {
+            return cell(fate, rowFate) && cell(ci, rowCi.wireName()) && cell(analysis, rowAnalysis.wireName())
+                    && cell(bot, rowBot.wireName()) && cell(open, Long.toString(rowOpen));
+        }
+
+        private static boolean cell(String expected, String actual) {
+            return "*".equals(expected) || expected.equals(actual);
+        }
+    }
+
     @Test
     @DisplayName("the matrix is total over the closed statuses and the constituents' fates")
     void matrixIsTotal() {
+        var rows = MATRIX.lines().map(MatrixRow::parse).toList();
+        var used = new LinkedHashSet<MatrixRow>();
         for (var ci : CiStatus.values()) {
             for (var analysis : AnalysisStatus.values()) {
                 for (var bot : BotStatus.values()) {
                     for (var open : List.of(0L, 1L)) {
-                        for (var cancelled : List.of(false, true)) {
-                            for (var interrupted : List.of(false, true)) {
-                                var builder = Input.builder().ciStatus(ci).analysisStatus(analysis).botStatus(bot)
-                                        .openFindings(open).cancelled(cancelled);
-                                if (interrupted) {
-                                    builder.interruption(new Interruption(Constituent.CI, "killed"));
-                                }
-                                var expectedOutcome = expectedOutcome(ci, analysis, bot, open, cancelled, interrupted);
-                                var decision = CompositeWaitEvaluator.evaluate(builder.build());
-                                assertAll("Matrix row of " + ci + "/" + analysis + "/" + bot,
-                                        () -> assertEquals(expectedOutcome, decision.outcome(),
-                                                "every combination reaches its matrix-row outcome"),
-                                        () -> assertEquals(expectedTarget(expectedOutcome), decision.targetState(),
-                                                "every row routes to its declared target state"),
-                                        () -> assertEquals(expectedOutcome == null, decision.keepWaiting(),
-                                                "only keep-waiting rows have no composite outcome"),
-                                        () -> assertEquals(!cancelled && interrupted, decision.interruption() != null,
-                                                "only a non-cancelled interruption carries its fate"));
+                        for (var fate : List.of("none", "cancelled", "interrupted", "cancelled+interrupted")) {
+                            var cancelled = fate.startsWith("cancelled");
+                            var interrupted = fate.endsWith("interrupted");
+                            var builder = Input.builder().ciStatus(ci).analysisStatus(analysis).botStatus(bot)
+                                    .openFindings(open).cancelled(cancelled);
+                            if (interrupted) {
+                                builder.interruption(new Interruption(Constituent.CI, "killed"));
                             }
+                            var rowFate = cancelled ? "cancelled" : fate;
+                            var row = rows.stream().filter(candidate -> candidate.matches(rowFate, ci, analysis, bot,
+                                    open)).findFirst();
+                            var combination = fate + "/" + ci + "/" + analysis + "/" + bot + "/" + open;
+                            assertTrue(row.isPresent(), "the matrix has no row for " + combination);
+                            used.add(row.get());
+                            var decision = CompositeWaitEvaluator.evaluate(builder.build());
+                            var outcome = decision.outcome() == null ? "-" : decision.outcome().wireName();
+                            assertAll("Matrix row of " + combination,
+                                    () -> assertEquals(row.get().outcome(), outcome,
+                                            "every combination reaches its matrix-row outcome"),
+                                    () -> assertEquals(row.get().target(), decision.targetState(),
+                                            "every row routes to its declared target state"),
+                                    () -> assertEquals("-".equals(row.get().outcome()), decision.keepWaiting(),
+                                            "only keep-waiting rows have no composite outcome"),
+                                    () -> assertEquals(!cancelled && interrupted, decision.interruption() != null,
+                                            "only a non-cancelled interruption carries its fate"));
                         }
                     }
                 }
             }
         }
-    }
-
-    private static CompositeOutcome expectedOutcome(CiStatus ci, AnalysisStatus analysis, BotStatus bot,
-            long openFindings, boolean cancelled, boolean interrupted) {
-        if (cancelled) {
-            return CompositeOutcome.CANCELLED;
-        }
-        if (interrupted) {
-            return CompositeOutcome.WATCH_INTERRUPTED;
-        }
-        return switch (ci) {
-            case FAILED, NOT_TRIGGERED, CANCELLED -> CompositeOutcome.CI_FAILED;
-            case RUNNING -> null;
-            case PASSED -> switch (analysis) {
-                case RUNNING -> null;
-                case GATE_FAILED, UNDECIDABLE, FINDINGS -> CompositeOutcome.ANALYSIS_FAILED;
-                case PASSED, NOT_RUN -> switch (bot) {
-                    case COMPLETED -> openFindings == 0 ? CompositeOutcome.ALL_GREEN
-                            : CompositeOutcome.FINDINGS_OPEN;
-                    case NOT_CONFIGURED -> CompositeOutcome.ALL_GREEN;
-                    case REFUSED_AWAITABLE -> CompositeOutcome.BOT_REFUSED_AWAITABLE;
-                    case REFUSED_STRUCTURAL -> CompositeOutcome.BOT_REFUSED_STRUCTURAL;
-                    case REFUSED_HARD, UNPROVEN, UNESTABLISHED -> CompositeOutcome.REVIEW_EVIDENCE_MISSING;
-                    case NO_UNREVIEWED_COMMIT -> CompositeOutcome.BOT_NO_UNREVIEWED_COMMIT;
-                    case PENDING, RUNNING -> null;
-                };
-            };
-        };
-    }
-
-    private static String expectedTarget(CompositeOutcome outcome) {
-        if (outcome == null) {
-            return CompositeWaitEvaluator.CONCURRENT_WAIT;
-        }
-        return switch (outcome) {
-            case WATCH_INTERRUPTED, CANCELLED -> CompositeWaitEvaluator.RESTART_WATCH;
-            case CI_FAILED -> CompositeWaitEvaluator.REMEDIATE_CI;
-            case ANALYSIS_FAILED -> CompositeWaitEvaluator.REMEDIATE_ANALYSIS;
-            case ALL_GREEN -> CompositeWaitEvaluator.MERGE_GATE;
-            case FINDINGS_OPEN, BOT_REFUSED_STRUCTURAL, REVIEW_EVIDENCE_MISSING ->
-                CompositeWaitEvaluator.REMEDIATE_REVIEW;
-            case BOT_REFUSED_AWAITABLE -> CompositeWaitEvaluator.REVIEW_WINDOW_WAIT;
-            case BOT_NO_UNREVIEWED_COMMIT -> CompositeWaitEvaluator.REVIEW_FULL_TRIGGER;
-        };
+        assertEquals(Set.copyOf(rows), used, "every row of the matrix is reached by a combination");
     }
 
     @Test

@@ -11,7 +11,9 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.Arrays;
 import java.util.Collection;
@@ -119,6 +121,37 @@ class StepRecordSchemaParityTest {
                         Firing.Proposal.MAX_CHANGE, SchemaResource.object(PROPOSAL_PROPERTIES.get("change")).get("maxLength"), "the proposal change bound matches"),
                 () -> assertEquals(
                         Firing.Proposal.MAX_RATIONALE, SchemaResource.object(PROPOSAL_PROPERTIES.get("rationale")).get("maxLength"), "the proposal rationale bound matches"));
+    }
+
+    @Test
+    @DisplayName("the proposal disposition enum is the schema's in both directions")
+    void proposalDispositionParity() {
+        assertBidirectional("proposal disposition", Firing.Proposal.Disposition.values(),
+                Arrays.stream(Firing.Proposal.Disposition.values()).map(Firing.Proposal.Disposition::wireName)
+                        .toList(),
+                PROPOSAL_PROPERTIES.get("disposition"));
+    }
+
+    @Test
+    @DisplayName("the h_rec and h_cur patterns of the skip basis are the schema's")
+    void skipBasisHeadPatternsParity() {
+        var recorded = String.valueOf(SchemaResource.object(SKIP_BASIS_PROPERTIES.get("h_rec")).get("pattern"));
+        var current = String.valueOf(SchemaResource.object(SKIP_BASIS_PROPERTIES.get("h_cur")).get("pattern"));
+        var verdict = StepRecord.VERDICT_NAMES.iterator().next();
+        var head = Generators.strings("0123456789abcdef", 40, 40).next();
+        var shortHead = head.substring(0, 39);
+
+        assertAll("skip-basis head patterns",
+                () -> assertEquals(StepRecord.HEAD.pattern(), recorded, "h_rec is the shared commit-id pattern"),
+                () -> assertEquals(StepRecord.HEAD.pattern(), current, "h_cur is the shared commit-id pattern"),
+                () -> assertEquals(head, new StepRecord.SkipBasis(verdict, head, head, 0, List.of()).hRec(),
+                        "a full commit id is accepted as h_rec"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new StepRecord.SkipBasis(verdict, shortHead, head, 0, List.of()),
+                        "an h_rec outside the pattern is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new StepRecord.SkipBasis(verdict, head, shortHead, 0, List.of()),
+                        "an h_cur outside the pattern is refused"));
     }
 
     private static void assertBidirectional(String name, Object[] values, List<String> production,
