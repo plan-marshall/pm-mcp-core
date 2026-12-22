@@ -31,7 +31,9 @@ Pause and ask the user only for a real problem:
 - a "Done when" you cannot meet as written;
 - a rule that would have to bend;
 - a decision that is the user's: a new dependency or plugin (`CLAUDE.md`, _Dependencies and Versions_), a version
-  setting the spec does not approve, dismissing a Sonar finding, merging on a red quality gate (standing rule R18);
+  setting the spec does not approve, dismissing a Sonar finding, merging on a red quality gate (standing rule R18;
+  with the user's word, that check is the one exception to "all checks green" in _Gates_ 5, and the landing names
+  it);
 - a standing rule that contradicts `CLAUDE.md` (the standing rules say: stop and report it, do not choose);
 - a required review you cannot obtain;
 - a failure you cannot fix.
@@ -40,27 +42,33 @@ Pause and ask the user only for a real problem:
 
 Every script call is `python3 .plan/execute-script.py <notation> …`, from the main checkout. A verb's flags: `--help`.
 
-- CI and pull requests: `plan-marshall:tools-integration-ci:ci`, not plain `gh` (same merge queue). Bodies: `ci pr prepare-body` / `prepare-comment` with `--plan-id NO_PLAN --slot <body_slot>`, write the file
-  it returns, then the consuming verb with the same flags.
+- CI and pull requests: `plan-marshall:tools-integration-ci:ci`, not plain `gh` (same merge queue). Bodies: `ci pr
+  prepare-body` / `prepare-comment` with `--plan-id NO_PLAN --slot <body_slot>`, write the file it returns, then the
+  consuming verb (`ci pr create`, `ci pr edit`, `ci pr reply`, `ci pr thread-reply`) with the same flags.
 - Builds: only as under _Builds_, never `./mvnw`. Never `install`: a compile check uses `compile`, so `~/.m2` receives
   no SNAPSHOT of this branch.
 - Sonar: `plan-marshall:workflow-integration-sonar:sonar read_open_issues` for the open findings and
   `plan-marshall:workflow-integration-sonar:sonar_rest gate-status --project <key> --pr <N>` for the conditions of the
   quality gate.
 - Edit, commit and push only in the worktree. Never `git stash`. Never edit the spec or anything under
-  `.plan/orchestrator/`. Never read a token or credential file.
+  `.plan/orchestrator/`; the inbox commands of `resolve` are the one way to write there. Never read a token or credential file.
 
 ## Setup
 
-1. Read `<spec>` fully, and first what its First Instruction names: the epic's `standing-rules.md`, completely. Note
-   in the progress file its revision and the rules the spec lists. Ignore its Hand-Off Command; translate
-   "verify-at-outline" to "before you build on it". Count
-   the files its surface and citations touch: a reviewer refuses a pull request above 100 files, so when the estimate
-   passes it, plan the split now (code, tests and every document with new text first; the files whose only change is a
-   version or a citation second). A split runs like this:
+1. Read the spec's First Instruction first. Where it names the epic's `standing-rules.md` (the closure, providers
+   and architecture epics), read that file completely before the rest of the spec, and note in the progress file its
+   revision and the rules the spec lists. A spec with no First Instruction (the KIT and question-loop epics have no
+   standing rules) is governed by `CLAUDE.md` and its own _Standing Constraints_; note that in the progress file.
+   Then read `<spec>` fully. Ignore its Hand-Off Command; translate "verify-at-outline" to "before you build on it".
+   Count the files its surface and citations touch: a reviewer refuses a pull request above 100 files, so when the
+   estimate passes it, plan the split now, into as many parts as keep each under the limit (code, tests and every
+   document with new text first; the files whose only change is a version or a citation last). A split runs like
+   this:
    - Do the whole work on the first branch. Then one commit returns the files of the second part to the state of
      `main`; keep their list and their diff in the progress directory.
-   - The first pull request passes every gate and merges. Its body says which "Done when" waits for the second.
+   - The first pull request passes every gate and merges. Its body says which "Done when" waits for a later part;
+     _Gates_ 2 and 3 check and prove the ones it covers. The "Done when" are met across the parts, and the last part's
+     body proves the whole spec.
    - The second part is a new branch from `origin/main` in the same worktree, with the same body slot: apply the kept
      diff, pass every gate, merge.
    - The landing is filed once, after the last part. _After the merge_ prunes every branch of the plan.
@@ -113,8 +121,10 @@ Every script call is `python3 .plan/execute-script.py <notation> …`, from the 
 ## Gates
 
 1. Build with `"verify -Ppre-commit"` (the canonical `quality-gate` of `resolve` omits the profile), review every diff
-   it made and commit it (`CLAUDE.md`, _Build Commands_), then build with `"verify"`. Add every build the standing
-   rules of the spec require (R01: `"verify -Pcoverage"` and `"verify -Pintegration-tests"`). All green at the head.
+   it made and commit it (`CLAUDE.md`, _Build Commands_), then build with `"verify"`. Add every build the spec or the
+   standing rules it names require (R01, for a plan that works a package: `verify -Pcoverage` and
+   `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build Commands_ scopes them
+   (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the head.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when".
    It reports and does not edit. Fix what holds.
 3. Open the pull request (`ci pr create`). The body lists each "Done when" with its evidence. Wait for the checks
@@ -159,7 +169,7 @@ Every script call is `python3 .plan/execute-script.py <notation> …`, from the 
        `"verify -Pcoverage"` and compare the changed lines of the main sources with the report
        `target/site/jacoco/jacoco.xml` of each module.
      - A file you touch later, a test file for the coverage included, brings its own findings into the pull request.
-6. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports a conflict, merge it
+6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports a conflict, merge it
    into the branch and pass gates 1 and 3 to 5 again. A move confined to the orchestrator ledger needs no merge: it
    brings no source, and the merge queue builds the merge. Then `ci pr merge-queue --pr-number <N>` and
    `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. Confirm with `ci pr view`
