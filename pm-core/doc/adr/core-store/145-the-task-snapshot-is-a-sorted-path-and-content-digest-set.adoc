@@ -54,9 +54,17 @@ situations in which a snapshot could not be taken.
 
 == Consequences
 
-* The per-task change sets of two tasks in turn are disjoint by construction, shown by
+* The snapshots separate the change intervals of two tasks in turn: a task's change set holds what differs between
+  its predecessor's end and its own, and nothing an earlier task left unchanged since, shown by
   `TaskSnapshotTest.twoTasksInTurnAreAttributedDisjointly` and
-  `TaskSubmitVerificationTest.twoTasksInTurnAreAttributedDisjointly`.
+  `TaskSubmitVerificationTest.twoTasksInTurnAreAttributedDisjointly` for tasks that change different paths. The path
+  sets are not disjoint in general: a path two tasks change in turn to different content is in both change sets.
+* The snapshot's domain is the paths git names as changed since the base, not a comparison of content with the base.
+  A path a task restores to the base content stays in that task's snapshot while the restoration is uncommitted (its
+  status names it) and leaves the snapshots once a commit records the restoration; where that commit falls into a
+  later task's interval, the path is attributed to that task as well, although it changed no content. Dropping a path
+  whose digest equals the base content's needs a read of the base revision, which the port does not have yet (the
+  tree at a revision is `PLAN-CL-49`'s); the over-attribution is the known limit until then.
 * A task whose own or whose predecessor's end snapshot is unavailable has no measurable change set: its accepting
   transaction appends no `task_diff` row, and `ChangeAttribution` reads that as `unavailable`.
 * The record grows with the number of changed paths of the plan, once per snapshot.

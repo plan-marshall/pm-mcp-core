@@ -346,7 +346,7 @@ class TaskSubmitVerificationTest {
                             "The provenance names the task"),
                     () -> assertEquals(List.of(declared), recorded.declaredFiles(),
                             "The declared files are not extended"),
-                    () -> assertEquals(completed.unplannedChanges(), recorded.unplannedChanges(),
+                    () -> assertEquals(completed.unplanned().orElseThrow(), recorded.unplannedChanges(),
                             "The settlement names the recorded changes"));
         }
 
@@ -406,6 +406,21 @@ class TaskSubmitVerificationTest {
                     () -> assertTrue(attribution.taskPathCounts().isEmpty(), "The per-task keys are absent"),
                     () -> assertTrue(attribution.deliverablePathCounts().isEmpty(),
                             "The per-deliverable keys are absent"));
+        }
+
+        @Test
+        @DisplayName("of a plan without a references record says that the unplanned changes were not recorded")
+        void missingReferencesAreNotReadAsNoUnplannedChange() throws IOException {
+            Files.delete(scope.pathBase().resolve(ReferencesStore.STORE_PATH));
+            var end = TaskSnapshot.measured(List.of(new Entry(unplanned, DIGEST)), at);
+
+            var completed = assertInstanceOf(Completed.class, settle(new Accept(), first, end, at),
+                    "The submit is accepted without references");
+
+            assertAll("The settlement without a references record",
+                    () -> assertTrue(completed.row().isPresent(), "The Task Diff Record is appended"),
+                    () -> assertTrue(completed.unplanned().isEmpty(),
+                            "The unplanned changes are not recorded"));
         }
 
         @Test

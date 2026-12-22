@@ -297,17 +297,22 @@ public final class PathConfinement {
         return CanonicalizationFailure.OTHER;
     }
 
-    /** Whether the path, or one name of it, is longer than every supported file system admits. */
+    /**
+     * Whether the path, or one name of it, is longer than every supported file system admits. The path is measured
+     * as it is parsed: repeated separators name nothing and are not counted.
+     */
     private static boolean hasOverLongName(String rawPath) {
-        if (rawPath.getBytes(StandardCharsets.UTF_8).length > MAX_PATH_BYTES) {
-            return true;
-        }
+        var pathBytes = 0;
         for (var name : rawPath.split("[/\\\\]")) {
+            if (name.isEmpty()) {
+                continue;
+            }
             if (name.length() > MAX_NAME_LENGTH) {
                 return true;
             }
+            pathBytes += name.getBytes(StandardCharsets.UTF_8).length + 1;
         }
-        return false;
+        return pathBytes > MAX_PATH_BYTES;
     }
 
     /**

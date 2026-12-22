@@ -319,18 +319,27 @@ public class TaskSubmitVerification {
      *
      * @param task             the completed task record
      * @param taskDiffRow      the appended Task Diff Record; {@code null} when the changed paths could not be measured
-     * @param unplannedChanges the unplanned changes recorded for the row
+     * @param unplannedChanges the unplanned changes recorded for the row; {@code null} when they could not be
+     *                         recorded, because the plan has no references record or its store refused the write
      * @since 0.1
      */
     public record Completed(PlanTaskRecord task, @Nullable ChangeLedgerRecord taskDiffRow,
-    List<UnplannedChange> unplannedChanges) implements Settlement {
+    @Nullable List<UnplannedChange> unplannedChanges) implements Settlement {
 
         /**
-         * @throws NullPointerException if the task or the list is {@code null}
+         * @throws NullPointerException if the task is {@code null}
          */
         public Completed {
             Objects.requireNonNull(task, "task");
-            unplannedChanges = List.copyOf(Objects.requireNonNull(unplannedChanges, "unplannedChanges"));
+            unplannedChanges = unplannedChanges == null ? null : List.copyOf(unplannedChanges);
+        }
+
+        /**
+         * @return the unplanned changes recorded for the row, empty as a list when the row adds none; empty as an
+         *         answer when they could not be recorded, which the caller reports and never reads as none
+         */
+        public Optional<List<UnplannedChange>> unplanned() {
+            return Optional.ofNullable(unplannedChanges);
         }
 
         /** @return the appended Task Diff Record; empty when the changed paths could not be measured */
@@ -402,6 +411,6 @@ public class TaskSubmitVerification {
                 acceptance.worktreeSha(), acceptance.worktreeShaFailure(), acceptance.at());
         ledger.append(transaction, row);
         var unplanned = UnplannedChanges.stage(transaction, references, row, acceptance.at());
-        return new Completed(completed.get(), row, unplanned);
+        return new Completed(completed.get(), row, unplanned.orElse(null));
     }
 }

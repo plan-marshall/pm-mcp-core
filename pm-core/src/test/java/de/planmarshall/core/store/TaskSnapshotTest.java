@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -209,21 +209,27 @@ class TaskSnapshotTest {
         }
 
         @ParameterizedTest(name = "status {0}")
-        @ValueSource(strings = {"pending", "in_progress", "infeasible"})
-        // the wire names of the task statuses
-        @DisplayName("by the task record: an end snapshot on a task that did not complete")
-        void endSnapshotOnlyOnACompletedTask(String status) {
+        @EnumSource(Status.class)
+        @DisplayName("by the task record: an end snapshot only on a task that completed or was removed after it")
+        void endSnapshotOnlyOnACompletedTask(Status status) {
             var end = TaskSnapshot.measured(List.of(), at);
-            var builder = task("TASK-001", Status.fromWireName(status).orElseThrow())
-                    .snapshot(new Snapshots(null, end));
-            if ("infeasible".equals(status)) {
+            var builder = task("TASK-001", status).snapshot(new Snapshots(null, end));
+            var admitted = switch (status) {
+                case COMPLETED, REMOVED -> true;
+                case PENDING, IN_PROGRESS, INFEASIBLE -> false;
+            };
+            if (status == Status.INFEASIBLE || status == Status.REMOVED) {
                 builder.disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.WORKER)
                         .reason(Generators.letterStrings(12, 30).next())
                         .evidence(Generators.letterStrings(12, 30).next()).recordedAt(at).build());
             }
 
-            assertThrows(IllegalArgumentException.class, builder::build,
-                    "An end snapshot needs a completed task");
+            if (admitted) {
+                assertEquals(end, builder.build().snapshot().end(), "The status carries an end snapshot");
+            } else {
+                assertThrows(IllegalArgumentException.class, builder::build,
+                        "An end snapshot needs a completed task");
+            }
         }
 
         @Test

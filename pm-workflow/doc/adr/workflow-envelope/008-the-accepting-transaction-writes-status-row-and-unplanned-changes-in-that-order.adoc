@@ -33,6 +33,9 @@ package file named the ordering inside the transaction as an open point.
 * The acceptance carries the verdict of `TaskBoundaryCheck`: a verdict other than `Within` stages nothing and answers
   `BoundaryRefused`, and `settle` refuses an empty measured diff of a task whose profile is not read-only itself, so
   the row cannot exist for a submit the boundary check refuses, whatever its caller sequenced.
+* A plan without a references record, or a store that refuses the write, does not block the acceptance: the row is
+  appended and `Completed.unplanned()` is empty as an answer, so the caller reports that the unplanned changes were
+  not recorded and never reads the absence as "none".
 * Where the changed paths cannot be measured, or hold a blank file name the ledger refuses in `changed_paths`, the
   task is completed with its snapshot and no row is appended.
 

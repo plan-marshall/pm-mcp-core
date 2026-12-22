@@ -592,6 +592,18 @@ class PathConfinementTest {
         }
 
         @Test
+        @DisplayName("does not take repeated separators for a long path")
+        void repeatedSeparatorsAreNotCounted() throws IOException {
+            // A link without a target fails to canonicalize; 4500 separators exceed the path limit, the names do not.
+            Files.createSymbolicLink(root.resolve("broken"), Path.of("missing"));
+
+            var detailed = PathConfinement.confineDetailed(roots, "src" + "/".repeat(4500) + "../broken");
+
+            assertEquals(PathConfinement.CanonicalizationFailure.OTHER, detailed.failure(),
+                    "Separators that name nothing are not measured");
+        }
+
+        @Test
         @DisplayName("reports a symlink loop as a canonicalization failure")
         void symlinkLoopIsCanonicalizationFailure() throws Exception {
             Files.createSymbolicLink(root.resolve("loop-a"), root.resolve("loop-b"));

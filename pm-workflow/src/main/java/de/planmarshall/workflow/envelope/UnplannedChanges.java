@@ -16,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -88,29 +89,31 @@ public class UnplannedChanges {
 
     /**
      * Stages the unplanned changes of a Task Diff Record in the accepting transaction of the submit. Nothing is staged
-     * when the plan has no references record yet or the row adds no unplanned change; neither blocks the submit.
+     * when the row adds no unplanned change. Nothing is staged either when the plan has no references record or the
+     * store refuses the write; that does not block the submit, and the answer says so by being empty, so that a
+     * record that could not be written is not taken for a task without unplanned changes.
      *
      * @param transaction the open transaction of the plan scope
      * @param store       the plan's references store
      * @param taskDiffRow the {@code task_diff} row of the accepted submit
      * @param recordedAt  when the changes are recorded
-     * @return the unplanned changes that were staged, sorted by path
+     * @return the unplanned changes that were staged, sorted by path; empty when they could not be recorded
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if the row is no {@code task_diff} row or the transaction belongs to another
      *                                  scope
      */
-    public static List<UnplannedChange> stage(ScopeTransaction transaction, ReferencesStore store,
+    public static Optional<List<UnplannedChange>> stage(ScopeTransaction transaction, ReferencesStore store,
             ChangeLedgerRecord taskDiffRow, Instant recordedAt) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(store, "store");
         var current = store.snapshot();
         if (current.isEmpty()) {
-            return List.of();
+            return Optional.empty();
         }
         var references = current.get();
         var added = of(references, taskDiffRow, recordedAt);
         if (added.isEmpty()) {
-            return added;
+            return Optional.of(added);
         }
         var all = new ArrayList<>(references.unplannedChanges());
         all.addAll(added);
@@ -124,7 +127,7 @@ public class UnplannedChanges {
                 .capturedChanges(references.capturedChanges())
                 .build();
         var written = store.write(transaction, next, ReferencesStore.GateState.AFTER_OUTLINE_GATE);
-        return written instanceof ReferencesStore.Written ? added : List.of();
+        return written instanceof ReferencesStore.Written ? Optional.of(added) : Optional.empty();
     }
 
     /**

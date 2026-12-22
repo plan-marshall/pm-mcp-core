@@ -120,7 +120,9 @@ measured diff of a task whose profile is not read-only stage nothing either (`Bo
 answered. In each case the caller commits nothing, because a transaction without a target cannot be committed. Where
 the changed paths cannot be measured, or hold a blank file name the ledger's `changed_paths` refuses, the task is
 completed with its snapshot and no row is appended, which `ChangeAttribution` reads as `unavailable`. An unplanned
-change is recorded for every undeclared path of the row, a path the task changed back to the base included.
+change is recorded for every undeclared path of the row, a path the task changed back to the base included. Where the
+plan has no references record or its store refuses the write, the submit is still accepted and `Completed.unplanned()`
+is empty, which the caller reports as "not recorded", never as "none".
 
 Pitfalls: the commands of the re-run come from the task's record alone, so `start` takes no input of the submit; a
 refused start and a task without a declared command are indeterminate and never a pass; one transaction settles one

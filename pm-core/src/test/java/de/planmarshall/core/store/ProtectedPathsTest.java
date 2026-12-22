@@ -305,4 +305,17 @@ class ProtectedPathsTest {
 
         assertTrue(ProtectedPaths.of(controls).isEmpty(), "a normalised ordinary path stays unprotected");
     }
+    @Test
+    @DisplayName("protects a name that holds a backslash in both readings of the backslash")
+    void backslashIsReadAsSeparatorAndAsCharacter() {
+        // The paths are the contract: a POSIX file name with backslashes below a protected directory, and the same
+        // spelling read as separators that leads into one.
+        assertAll("A backslash in a path",
+                () -> assertTrue(ProtectedPaths.isProtected(".github/workflows/..\\..\\ci.yml"),
+                        "A literal backslash name stays protected"),
+                () -> assertTrue(ProtectedPaths.isProtected("docs\\..\\.github\\workflows\\ci.yml"),
+                        "A backslash-separated alias is protected"),
+                () -> assertFalse(ProtectedPaths.isProtected("docs\\notes.md"),
+                        "An ordinary backslash path is not protected"));
+    }
 }

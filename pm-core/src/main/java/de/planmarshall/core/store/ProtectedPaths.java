@@ -34,9 +34,10 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * A family is matched at the repository root, ignoring case and after Unicode NFC normalization on every platform, so
  * a decomposed name and a differently cased directory are the same protected path. A path is resolved lexically before
- * the match: a backslash separates like a slash, an empty and a {@code .} segment are dropped and a {@code ..} segment
- * removes the segment before it, so {@code ./.github/workflows/ci.yml} and {@code docs/../.github/workflows/x.yml} are
- * the protected paths they name; a path that climbs above the repository root is reported as protected, because the
+ * the match: an empty and a {@code .} segment are dropped and a {@code ..} segment removes the segment before it. A
+ * backslash is read both ways, as a separator and as a character of a file name, and the path is protected when
+ * either reading is: the matcher does not know which platform wrote the path. So {@code ./.github/workflows/ci.yml}
+ * and {@code docs/../.github/workflows/x.yml} are the protected paths they name; a path that climbs above the repository root is reported as protected, because the
  * matcher cannot tell what it names. A protected directory protects its own path as well as every path below it. The
  * result always carries the path as it was given, which is the string an acceptance names. A declaration lifts no
  * protection:
@@ -181,8 +182,7 @@ public final class ProtectedPaths {
         var protectedPaths = new ArrayList<String>();
         for (var path : repositoryRelativePaths) {
             Objects.requireNonNull(path, "path");
-            var lexical = lexicalPath(normalizeLower(path));
-            if (lexical.isEmpty() || matches(path, lexical.get(), inputs)) {
+            if (protectedInAReading(path, inputs)) {
                 protectedPaths.add(path);
             }
         }
@@ -248,9 +248,25 @@ public final class ProtectedPaths {
      *
      * @return the resolved path, the empty string for the repository root; empty when the path climbs above the root
      */
+    /**
+     * A backslash is a separator on one platform and a character of a file name on another, and the matcher does not
+     * know which wrote the path: the path is protected when either reading of it is, and when either leaves the root.
+     */
+    private static boolean protectedInAReading(String path, MatchInputs inputs) {
+        var lower = normalizeLower(path);
+        var readings = lower.indexOf('\\') < 0 ? List.of(lower) : List.of(lower.replace('\\', '/'), lower);
+        for (var reading : readings) {
+            var lexical = lexicalPath(reading);
+            if (lexical.isEmpty() || matches(path, lexical.get(), inputs)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Optional<String> lexicalPath(String lowerPath) {
         var segments = new ArrayList<String>();
-        for (var segment : lowerPath.replace('\\', '/').split(SEPARATOR, -1)) {
+        for (var segment : lowerPath.split(SEPARATOR, -1)) {
             if (!applyDirectorySegment(segments, segment)) {
                 return Optional.empty();
             }

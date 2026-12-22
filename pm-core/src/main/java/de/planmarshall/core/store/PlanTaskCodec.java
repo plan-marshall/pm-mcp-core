@@ -385,8 +385,8 @@ public class PlanTaskCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_START -> start = readNullableSnapshot(parser, field);
-                case FIELD_END -> end = readNullableSnapshot(parser, field);
+                case FIELD_START -> start = readOptionalSnapshot(parser, field).orElse(null);
+                case FIELD_END -> end = readOptionalSnapshot(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
         }
@@ -398,9 +398,9 @@ public class PlanTaskCodec {
         }
     }
 
-    private static @Nullable TaskSnapshot readNullableSnapshot(JsonParser parser, String name) throws IOException {
+    private static Optional<TaskSnapshot> readOptionalSnapshot(JsonParser parser, String name) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
-            return null;
+            return Optional.empty();
         }
         requireObject(parser, name);
         TaskSnapshot.@Nullable State state = null;
@@ -426,7 +426,7 @@ public class PlanTaskCodec {
             throw unreadable("'%s.entries' is not sorted by path".formatted(name));
         }
         try {
-            return new TaskSnapshot(state, reason, entries, takenAt);
+            return Optional.of(new TaskSnapshot(state, reason, entries, takenAt));
         } catch (IllegalArgumentException e) {
             throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }

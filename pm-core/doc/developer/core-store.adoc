@@ -4304,7 +4304,8 @@ case-variant path (`.CLAUDE/settings.json`, `.GITHUB/workflows/ci.yml`) and a de
 path. A protected directory's own path is protected like every path below it (a file or a symbolic link named
 `.claude`, `.github/workflows`, `.husky`, `.githooks`, `.devcontainer`, `.marshall` or the effective hooks directory
 would replace the directory), while its parent (`.github`) is not. The path is normalised lexically before the match:
-a backslash is a slash, an empty segment and `.` are dropped and `..` is resolved, so `./.github/workflows/ci.yml`,
+an empty segment and `.` are dropped and `..` is resolved, and a backslash is read both as a separator and as a
+character of a file name (the path is protected when either reading is), so `./.github/workflows/ci.yml`,
 `.github//workflows/ci.yml` and `docs/../.github/workflows/x.yml` are the protected path they name. A path that climbs
 above the root is protected, fail closed. `of` returns the strings it was given, never the normalised form, so an
 acceptance names the path as the site reported it. A declaration lifts no protection: a path the plan's `declared_files` names is protected all the same, since what
