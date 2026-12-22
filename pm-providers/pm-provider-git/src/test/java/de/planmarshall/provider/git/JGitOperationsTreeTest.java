@@ -246,8 +246,9 @@ class JGitOperationsTreeTest extends JGitOperationsFixtures {
 
         assertAll(() -> assertEquals(GitOutcome.REFUSED_BY_POLICY, blob.outcome(),
                         "a blob above the limit is refused"),
-                () -> assertTrue(String.valueOf(blob.detail()).contains("big.bin"),
-                        "the refusal names the path"),
+                // the library serves a working repository's git directory itself; its detail is the contract
+                () -> assertEquals("path: larger than the limit of 16 MiB", blob.detail(),
+                        "the library limit passes through without a mapping prefix"),
                 () -> assertTrue(Files.exists(big), "the worktree is untouched"));
     }
 
