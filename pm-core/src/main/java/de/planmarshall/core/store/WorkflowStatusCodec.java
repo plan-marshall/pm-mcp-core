@@ -246,7 +246,7 @@ public class WorkflowStatusCodec {
 
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
-            POLICY_COUNTERS, WAIVER_REQUESTS);
+            POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -267,6 +267,9 @@ public class WorkflowStatusCodec {
      */
     public static byte[] write(WorkflowStatus status) {
         Objects.requireNonNull(status, STATUS);
+        if (status.scopeType() != JournalScopeType.PLAN && status.watchRestarts() != 0) {
+            throw new IllegalArgumentException("'watch_restarts' is a plan-scope member");
+        }
         status.retained().keySet().forEach(WorkflowStatusCodec::requireRetainedMember);
         var out = new ByteArrayOutputStream();
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
@@ -933,7 +936,11 @@ public class WorkflowStatusCodec {
         }
         requireFields(seen, "document", SCOPE_TYPE, SCOPE_ID, PHASE, STATE, LOOP_BACK_ITERATION, CREATED_AT,
                 PHASE_ENTERED_AT, UPDATED_AT);
-        return status.retained(retained).build();
+        var built = status.retained(retained).build();
+        if (built.scopeType() != JournalScopeType.PLAN && built.watchRestarts() != 0) {
+            throw unreadable("'watch_restarts' is a plan-scope member");
+        }
+        return built;
     }
 
     private static @Nullable Boolean nullableBool(JsonParser parser, String field) {

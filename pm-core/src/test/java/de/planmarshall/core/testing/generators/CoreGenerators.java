@@ -28,6 +28,7 @@ import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
+import de.planmarshall.core.store.MergeMutex.Holder;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ReportEvent;
@@ -87,6 +88,11 @@ public class CoreGenerators {
     /** @return a generator of valid lease records */
     public static TypedGenerator<LeaseRecord> leaseRecords() {
         return new LeaseRecordGenerator();
+    }
+
+    /** @return a generator of valid merge-mutex holder leases */
+    public static TypedGenerator<Holder> mergeMutexHolders() {
+        return new MergeMutexHolderGenerator();
     }
 
     /** @return a generator of valid epic intents */
