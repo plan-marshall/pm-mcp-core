@@ -69,6 +69,9 @@ final class KitIntakeFixture {
     final Map<CredentialAccount, String> storedCredentials = new HashMap<>();
     /** Whether the next write of a store fails before it writes, once: the store's lock cannot be opened. */
     boolean nextStoreWriteFails;
+    /** What happens to the stores between the start of the failing write and its failure. */
+    Runnable beforeStoreWriteFails = () -> {
+    };
     /** Whether reading the credential store fails as locked. */
     boolean credentialStoreLocked;
     /** The accounts whose credential the driver deleted. */
@@ -102,6 +105,7 @@ final class KitIntakeFixture {
         expect(locks.openTransaction()).andAnswer(() -> {
             if (nextStoreWriteFails) {
                 nextStoreWriteFails = false;
+                beforeStoreWriteFails.run();
                 throw new UncheckedIOException(new IOException(word()));
             }
             return fileLocks.openTransaction();

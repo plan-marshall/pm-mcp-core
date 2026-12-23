@@ -257,6 +257,36 @@ class KitIntakeServerTest {
     }
 
     @Test
+    @DisplayName("a write that replaced the registry and then failed is not undone after another writer's write")
+    void replacedThenFailedThenAdvanced() {
+        var recorded = recordedAt(location, tool(id("k")));
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(tool(id("n")))));
+        var intake = fixture.start();
+        var waiting = proposed(intake.add(request().toBuilder().credential(null).build()));
+        // Under the fixed clock a confirmation of this case always writes this entry; the registry is then put back.
+        var entry = assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(waiting,
+                fixture.confirmation(recorded.labels(), recorded.provides())), "the entry is recorded once").item();
+        fixture.registry.update(recorded, fixture.registry.read().revision());
+        // The store cannot be made to fail after its replacement, so the write is done for it: the entry is written,
+        // another writer moves the registry on, and only then the confirmation's own write fails.
+        fixture.nextStoreWriteFails = true;
+        fixture.beforeStoreWriteFails = () -> {
+            fixture.registry.update(entry, fixture.registry.read().revision());
+            fixture.registry.update(entry, fixture.registry.read().revision());
+        };
+
+        var step = proposed(intake.confirm(waiting, fixture.confirmation(recorded.labels(), recorded.provides())));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.TAKE_BACK_FAILED), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the unknown outcome is reported"),
+                () -> assertEquals(entry, fixture.registry.read().registered().get(serverId),
+                        "the written entry is not undone"));
+    }
+
+    @Test
     @DisplayName("a registry that cannot be written ends the confirmation with nothing written (registry_unwritable)")
     void registryUnwritable() {
         offers(tool(id("t")));
