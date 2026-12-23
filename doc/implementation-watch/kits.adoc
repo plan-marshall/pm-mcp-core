@@ -121,8 +121,9 @@ checkout path are read in place without a request. A fixture private source whos
 fetched with that credential; the same source on a host without an entry is fetched without one, and no request carries
 the credential of another origin.
 Remaining:: Implemented for the archive half on 2026-12-20: the bounded HTTPS archive download `ArchiveFetcher` (hashes
-into a temporary file and moves it into place only on a matching SHA-256; refuses `digest_mismatch`, `too_large`,
-`timed_out`, `redirect_refused` and `unreachable` leaving nothing behind; sends only the request), the read-only
+into a temporary file and places it under its digest, never over an existing file, only on a matching SHA-256; refuses
+`digest_mismatch`, `too_large`, `timed_out`, `redirect_refused`, `unreachable` and `time_bound_invalid` leaving nothing
+behind; sends only the request), the read-only
 `ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
 `unreachable` or `malformed_response`, never "no newer release"; the git commit lookup is the providers epic's), the
 origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,
@@ -131,7 +132,8 @@ fetchers) and the integration guard `KitFetchIT` against a recording fixture arc
 `runtime.kit` (PLAN-KIT-03, ADRs `runtime-guard/001`; the two classes are joined to
 `OutboundCallsArchTest.DESTINATION_CLASSES` by name, not to the exemption map). `KitFetchIT` exercises the startup
 steps, a plan's worker-ending request and a project's enrolment without a kit act and records that the fixture server
-saw no request. The git fetch of a pin, its destination
+saw no request; its matched control runs one kit act inside the same section and the same two counters read one
+(PLAN-KIT-07). The git fetch of a pin, its destination
 class and the recording fixture git host half of the Guard remain owed to the providers epic
 (`pm-mcp-core-providers`). The registry stores the fetched item is recorded in and the pure report of `kit check` are in
 `pm-runtime` package `runtime.kit` (PLAN-KIT-09, 2026-12-22); they open no connection. The intake driver that calls the

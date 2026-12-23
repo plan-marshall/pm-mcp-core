@@ -135,8 +135,8 @@ class ReleaseLookupTest {
     }
 
     @Test
-    @DisplayName("a failing credential store yields no credential")
-    void failingCredentialStoreYieldsNone() throws Exception {
+    @DisplayName("a failing credential store fails the lookup without a request")
+    void failingCredentialStoreFailsTheLookup() {
         var path = "/" + word();
         var latest = word();
         routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
@@ -151,11 +151,14 @@ class ReleaseLookupTest {
 
         var result = failing.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
 
-        var sent = server.takeRequest(2, TimeUnit.SECONDS);
-        assertAll("a failing store sends no credential and still looks up",
-                () -> assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "the lookup still reports"),
-                () -> assertTrue(header(sent, "Authorization").isEmpty(),
-                        "no credential is sent on a store failure"));
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup fails");
+        assertAll("a failing store is no host without an entry: nothing is sent",
+                () -> assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(),
+                        "a failing store is reported unreachable"),
+                // The reason code is the contract of the credential store's failure.
+                () -> assertTrue(failed.detail().contains("credential_store_failed"),
+                        "the detail names the store's reason code"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"));
         verify(store);
     }
 

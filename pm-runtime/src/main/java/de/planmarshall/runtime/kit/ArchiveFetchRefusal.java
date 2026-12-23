@@ -14,7 +14,7 @@ import java.util.Objects;
 /**
  * The typed refusals of the kit's archive download (Credentials &amp; Enrolment § The Kit's Fetches; Kits § Intake):
  * a digest that differs, a body larger than the size bound, a transfer beyond the time bound, a redirect to a non-HTTPS
- * URL, and a failed connection or failed response.
+ * URL, a failed connection or failed response, and a time bound that bounds nothing.
  *
  * @since 0.1
  */
@@ -32,8 +32,14 @@ public enum ArchiveFetchRefusal {
     /** A redirect pointed to a non-HTTPS URL or exceeded the hop bound. */
     REDIRECT_REFUSED("redirect_refused"),
 
-    /** The source could not be reached or answered with an unsuccessful status. */
-    UNREACHABLE("unreachable");
+    /**
+     * The source could not be reached or answered with an unsuccessful status, the credential store failed for the
+     * source's origin, or the archive's name in the destination directory is taken.
+     */
+    UNREACHABLE("unreachable"),
+
+    /** The time bound is larger than the largest one a download accepts, so it bounds nothing. */
+    TIME_BOUND_INVALID("time_bound_invalid");
 
     private final String code;
 
