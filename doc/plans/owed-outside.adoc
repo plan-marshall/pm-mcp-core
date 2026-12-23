@@ -542,9 +542,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`own-calls`
 
 |The change-map resource
-|staged `PLAN-CL-49` (change-map)
+|`PLAN-CL-49` (change-map)
 |The resource route `pm://plan/{plan_id}/change-map`; the positioned layout for the web app (`PLAN-CL-25` and the clients, in this epic); the crawl's descriptors per build system, which are the architecture epic's.
 |`plan-marshall-mcp`
+|`change-map`
+
+|The change map's adapters and triggers
+|`PLAN-CL-49` D1, D2 and D4
+|The read `treeAt` of the one git-job adapter behind `core.spi.WorktreeGitRead` (the tree at a revision from git objects, paths and blobs); the feed of `core.discovery.ModuleEdgeSource` from `NpmEdgeResolver` and `PyprojectEdgeResolver`; the creation and removal of the scratch directory of `ModuleCrawl`; the calls of `ChangeMap.compute` at Phase 6 entry and after every `finalize.settle-commit`, with the offline listing job behind `SanityRun.DependencyListing`, the dependencies baseline, the footprint resolution after its re-capture, and the plan's question and decision-log records read from their stores; the member `change_map` put into the finalize facts; the adapter of the map to `LayoutGraph`. The crawl, the delta, the reach, the rendering and the result are built in this repository over fixture trees and doubles of the ports.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text)
 |`change-map`
 
 |The own-calls and change-map read
@@ -1544,6 +1550,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The caller of `PhaseExitCompleteness.recordCurrencyDecision`: no class in `src/main` of this repository calls it. It puts the `skip_basis` of one `VerdictCurrencyEvaluator.Decision` on the step record; the finalize step that evaluates the currency of a `headDependent` step calls it for every decision, skip or re-fire, and stores the record in the plan scope's transaction.
 |`plan-marshall-mcp` (`pm-mcp-server`, the finalize step selection)
 |`finalize-pipeline-and-merge`
+
+|The installation of the operator's proxy selector at the daemon's start
+|PLAN-KIT-07 deliverable 2 (ADR `runtime-kit/009`; R24)
+|The call `ProxySelector.setDefault(OperatorProxySelector.of(httpsProxy, noProxy))` before any `HttpHandler` of `cui-http` is built (its client takes the default selector when it is built and keeps it), with `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json`, also when the operator set no proxy (the selector then makes every address direct and keeps the JVM's own selector, which reads system properties, out). No class in `src/main` of this repository installs it, so until then no destination class of the closed outbound list takes the operator's route. `OperatorProxySelector.of` refuses a proxy address that is not `http://host[:port]` with an `IllegalArgumentException`: the composition reports an `https://` proxy address, which the schema of the setting allows and the JDK client cannot speak to.
+|`plan-marshall-mcp` (`pm-mcp-server`, the composition of the daemon's start)
+|none
 |===
 
 == To `pm-mcp-clients`

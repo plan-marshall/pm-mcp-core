@@ -43,6 +43,13 @@
  * {@link de.planmarshall.workflow.finalize.AdrLandingNumbers} confirms the ADR numbers at landing. All four are pure
  * over values.
  * <p>
+ * {@link de.planmarshall.workflow.finalize.ChangeMap} is the change map of a plan, computed as a callable step from
+ * the crawl of two trees, the realized footprint, the offline dependency listing and the plan's decision records:
+ * {@link de.planmarshall.workflow.finalize.ChangeMapDelta} is its delta,
+ * {@link de.planmarshall.workflow.finalize.HardToUndo} its hard-to-undo decisions and
+ * {@link de.planmarshall.workflow.finalize.ChangeMapRenderer} its fixed-width text. The map is review context and
+ * blocks nothing.
+ * <p>
  * Specification:
  * <ul>
  * <li>{@code doc/specification/phase-workflows/04-finalize-step-bands.adoc}</li>

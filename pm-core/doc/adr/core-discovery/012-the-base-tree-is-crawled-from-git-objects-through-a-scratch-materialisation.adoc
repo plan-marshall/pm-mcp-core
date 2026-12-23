@@ -1,0 +1,68 @@
+= ADR 012: The Base Tree Is Crawled From Git Objects Through a Scratch Materialisation
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The change map of a plan compares the modules of the tree at `base_ref` with those of the worktree at `HEAD`. The
+tree at `base_ref` must be read from git objects and never checked out: a checkout in the worktree destroys the
+plan's uncommitted state. `pm-core` reads no git and may not depend on JGit; its one worktree-read port is
+`core.spi.WorktreeGitRead`. `ModuleDiscovery` is bound to `java.nio`: it walks a directory, and its descriptor
+parsers and file-tree scans read files through the confined read. A second crawl written against another tree
+abstraction would differ from the live one in some rule and draw edges that do not exist. Maven and Gradle edges
+between modules are known only to enrolled discovery jobs, which are not run for the map; npm and pyproject edges are
+derivable from the descriptors.
+
+== Decision
+
+`WorktreeGitRead.treeAt(revision)` answers a `RevisionTree`: the paths of the tree and the content of one path, each
+read lazily, or the failure of the read. `ModuleCrawl.crawl(Request)` writes that tree into a scratch directory the
+caller supplies — the content of the files the crawl reads (the descriptors, `tsconfig.json`, AsciiDoc and Markdown
+documents, JSON below `.claude-plugin`), every other file empty — and runs the same `ModuleDiscovery.discover` over
+it and over the worktree. The scratch directory must exist, be empty and be disjoint from the enrolled root, from every live
+worktree and from the project root; a blob is asked for with the size limit of the live crawl plus one byte; the
+crawl refuses another one before the port is called, and the caller owns its creation and its removal. A tree that
+cannot be read, a path of the tree or a project path that is no plain relative path, and a blob that cannot be read
+answer `Unreadable` naming the side and the reason; nothing is thrown for them, and a refused project path is
+answered before the port is called and before anything is written.
+
+The edges between modules come through the port `ModuleEdgeSource`, declared in `core.discovery` and called once per
+tree with that tree's snapshot. A Maven or a Gradle module is always in `edgesPartial`; when the source fails, every
+module of that tree is, and the failure is carried. A descriptor of a discovered module that failed to parse, and a
+diagnostic of the crawl root, are carried as `failedDescriptors`.
+
+== Alternatives Considered
+
+1. **A second crawl over a tree abstraction.** *Rejected*: two crawls drift; the watch item names exactly this
+   hazard, and `ModuleCrawlTest.equalsTheDiskCrawl` holds the two results equal.
+2. **Abstract `ModuleDiscovery` over a file system interface.** *Rejected*: it changes every parser and scan of the
+   package for one reader, and the walk and the confined read are the guards of the live crawl.
+3. **`git worktree add` or a checkout of `base_ref`.** *Rejected*: the specification forbids the checkout, and a
+   second worktree is a write to the repository the plan does not own.
+4. **Materialise every blob.** *Rejected*: the crawl reads descriptors and documents only; the other files are needed
+   as names, for the file-tree scans.
+5. **Derive npm and pyproject edges inside the crawl.** *Rejected*: the specification of the plan declares the edge
+   port here; `NpmEdgeResolver` and `PyprojectEdgeResolver` of `core.domain` are fed through it by the caller.
+
+== Consequences
+
+* The crawl writes below the scratch directory only; `ModuleCrawlTest.writesNothingToTheWorktree` holds the worktree
+  unchanged, and the strict double of the port shows that `treeAt` is its only call.
+* The adapter of `treeAt` and the feed of the edge port are owed to `plan-marshall-mcp`
+  (link:../../../../doc/plans/owed-outside.adoc[owed outside]); no class of this repository implements either.
+* A change of what `ModuleDiscovery` reads has to be followed by `ModuleCrawl.readsContent`, or the base crawl sees an
+  empty file where the live crawl sees content; `equalsTheDiskCrawl` fails when they part for a descriptor or an
+  AsciiDoc document, and `ModuleCrawlTest.readsTheContentTheCrawlReads` names the other kinds.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], item 1
+* Implementation watch link:../../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-114[PM-WATCH-PHASE-114]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverable 1

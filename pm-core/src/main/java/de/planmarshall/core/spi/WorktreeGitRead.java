@@ -21,8 +21,10 @@ import org.jspecify.annotations.Nullable;
  * {@code HEAD} and {@code origin/<base_branch>}, the commits the local base trails, {@code git diff --name-status -M
  * <base_ref>...HEAD}, {@code git status --porcelain=v1 -z --untracked-files=all} and {@code git diff --numstat -M
  * <base_ref>...HEAD}. The status read enumerates every individual untracked file, never a directory entry.
- * {@link #contentDigests(List)} is the content-digest read of the task snapshot; {@code PLAN-CL-49} adds the tree at
- * a revision, and {@code PLAN-CL-83} reuses the status read. No adapter and no git process lives in this repository.
+ * {@link #contentDigests(List)} is the content-digest read of the task snapshot, {@link #treeAt(String)} the read of
+ * the tree at a revision the change map crawls its base side from ({@code git ls-tree -r} and {@code git cat-file} over
+ * the git objects, never a checkout), and {@code PLAN-CL-83} reuses the status read. No adapter and no git process lives
+ * in this repository.
  *
  * @since 0.1
  */
@@ -66,6 +68,40 @@ public interface WorktreeGitRead {
      *         {@code null} digest, never with a missing entry
      */
     Result<List<PathDigest>> contentDigests(List<String> paths);
+
+    /**
+     * Reads the tree at a revision from the git objects (PM-WF-30, the base side of the change map). Nothing is checked
+     * out: the read writes neither the worktree nor the index, so the status of the worktree is the same before and
+     * after it.
+     *
+     * @param revision the revision whose tree is read, for example the merge base
+     * @return the tree at the revision, or the failure of a revision git cannot resolve
+     */
+    Result<RevisionTree> treeAt(String revision);
+
+    /**
+     * The tree at one revision, as the git objects hold it: the paths of its regular files and the content of each.
+     * The content is read per path, so a reader of a large tree reads only the blobs it needs.
+     *
+     * @since 0.1
+     */
+    interface RevisionTree {
+
+        /**
+         * @return the repository-relative path of every regular file of the tree, separated by {@code /}, each once
+         */
+        List<String> paths();
+
+        /**
+         * @param path     a path of {@link #paths()}
+         * @param maxBytes the most bytes the caller reads; a longer blob is answered with its first
+         *                 {@code maxBytes} bytes, so a reader that refuses a file above a size asks for one byte
+         *                 more than that size and never holds the rest
+         * @return the content of the blob at the path, at most {@code maxBytes} bytes of it, or the failure of a
+         *         path the tree does not hold or a blob git cannot read
+         */
+        Result<byte[]> content(String path, int maxBytes);
+    }
 
     /**
      * The content digest of one path of the worktree.

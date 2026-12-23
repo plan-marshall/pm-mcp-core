@@ -28,6 +28,7 @@ This workstream closes the engine side of how work enters the system and of what
 | PLAN-CL-68-lesson-lifecycle-maintenance-and-acts | staged | Maintenance submits, retention sweep, operator acts, stalled population; depends on PLAN-CL-67; 4 deliverables |
 | PLAN-CL-69-access-grants-record-and-check | staged | Grant record, three stores and entry move, operator act, the check and `grant_missing`; depends on PLAN-CL-61; 4 deliverables |
 | PLAN-CL-82-short-landings-and-create-scope-sequence | staged | The short landings `git-land-<kind>` with their hold, the `start.create-scope` write order with the lesson claim and its reconcilers, the level-1 validator stages 1, 3, 4, 5 and the cleaning mode (missing rules reported as not built); depends on PLAN-CL-59, PLAN-CL-84 and PLAN-CL-81; the pull-request open and PLAN-CL-55's merge dispatch through PLAN-CL-84's `EpicLandingPort` (G4, pass-4 G-8); waits outside on PLAN-PV-01 to -04 for the real operations and, non-holding, on PLAN-PV-09 D4 for the snapshot commit and capture ref (pass-4 G-7); 5 deliverables |
+| PLAN-CL-103-knowledge-search | staged | Added 2026-12-23 (operator): the search over lessons, ADRs and decision logs in the new package `workflow.knowledge`; no dependency; 5 deliverables |
 
 ## Sequencing and Surface Notes
 
