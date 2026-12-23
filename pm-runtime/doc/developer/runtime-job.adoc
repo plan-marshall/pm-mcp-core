@@ -815,8 +815,15 @@ the coverage one), never from the absence of other parsed failures, and the step
 fact, a debt-only red is stamped also where the parser measured no test count. A debt-only red with base
 evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur, with the
 fingerprints and the digest of the debt alone, never those of a baseline warning; a fail-closed verdict
-reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22 and 2026-12-23). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
-same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
+reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22 and 2026-12-23). A later passing run stamps its fresh row over it, and a repeated settlement for the same module-scoped red row is
+reported as already present and writes nothing. A `baseline_red` row is already present only when the latest row of the
+gate is a `baseline_red` row of the same `worktree_sha` that covers the modules and holds every fingerprint the new row
+would accept (the fingerprints of the row `BaselineRedRow.fromVerdict` builds, not a second computation): the same
+failures and a subset of them write nothing, while a second red of the same tree with another base failure, and a
+debt-only red after a diagnostic red, append their own row in the same lock transaction, because the merge barrier
+reads the union of the rows. `FreshnessGate` reads the latest row alone, so a module-scoped row appended after a
+whole-tree row leaves a whole-tree requirement stale until the gate runs again, which fails closed (ADR
+`runtime-job/033`, amended 2026-12-23). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is

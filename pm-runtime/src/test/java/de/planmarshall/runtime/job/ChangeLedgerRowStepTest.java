@@ -497,6 +497,93 @@ class ChangeLedgerRowStepTest {
                         "the report says the row was already present"));
     }
 
+    /** Contract fixture: a second compile failure at another fixed source position, not test data. */
+    private static Diagnostic otherDiagnostic() {
+        return new Diagnostic("src/Other.java", 5, null, "missing return statement", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+    }
+
+    @Test
+    @DisplayName("a second red of the same gate and tree with other base failures appends a second baseline_red row")
+    void otherFailuresOnTheSameTreeAppendSecondRow() {
+        var first = diagnostic();
+        var other = otherDiagnostic();
+        var sha = digest();
+        var derived = derived();
+        var firstInput = inputBuilder(failingBuild(List.of(first))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(first)).build();
+        var otherInput = inputBuilder(failingBuild(List.of(other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(other)).build();
+        settle(step(firstInput), Fate.FAILED);
+
+        var rerun = step(otherInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("other base failures on the same tree",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(List.of(Kind.BASELINE_RED, Kind.BASELINE_RED),
+                        rows.stream().map(ChangeLedgerRecord::kind).toList(), "two baseline_red rows are recorded"),
+                () -> assertEquals(List.of(FailureFingerprint.of(first)),
+                        rows.getFirst().baseline().fingerprints(), "the first row keeps its own failure"),
+                () -> assertEquals(List.of(FailureFingerprint.of(other)),
+                        rows.getLast().baseline().fingerprints(), "the second row accepts the other failure"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("baseline_red row stamped"),
+                        "the report says the second row was stamped"));
+    }
+
+    @Test
+    @DisplayName("a second red whose failures are a subset of the latest row's appends nothing")
+    void subsetOfTheLatestRowAppendsNothing() {
+        var first = diagnostic();
+        var other = otherDiagnostic();
+        var sha = digest();
+        var derived = derived();
+        var bothInput = inputBuilder(failingBuild(List.of(first, other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(first, other)).build();
+        var subsetInput = inputBuilder(failingBuild(List.of(other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(other)).build();
+        settle(step(bothInput), Fate.FAILED);
+
+        var rerun = step(subsetInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("subset of the latest row",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "no second row is appended for a subset"),
+                () -> assertEquals(2, rows.getFirst().baseline().fingerprints().size(),
+                        "the one row holds both failures"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"));
+    }
+
+    @Test
+    @DisplayName("a debt-only red after a diagnostic red of the same tree appends its own baseline_red row")
+    void debtOnlyRedAfterDiagnosticRedAppendsItsRow() {
+        var failure = diagnostic();
+        var sha = digest();
+        var derived = derived();
+        var diagnosticInput = inputBuilder(failingBuild(List.of(failure))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(failure)).build();
+        var debtInput = inputBuilder(measuredFailingBuild(List.of())).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of()).coverageFailures(List.of(new CoverageFailure("untouched", false)))
+                .coverageOnlyFailure(true).build();
+        settle(step(diagnosticInput), Fate.FAILED);
+
+        var rerun = step(debtInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("debt-only red after a diagnostic red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(2, rows.size(), "the debt-only red appends its row"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the first row keeps its base proof"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getLast().baseline().proofSource(),
+                        "the second row rests on the debt alone"),
+                () -> assertFalse(rows.getFirst().baseline().fingerprints()
+                                .containsAll(rows.getLast().baseline().fingerprints()),
+                        "the first row does not hold the debt"));
+    }
+
     @Test
     @DisplayName("a second settlement for the same module-scoped red does not stamp its failed row twice")
     void moduleScopedRedAlreadyStampedIsSuppressed() {

@@ -79,12 +79,15 @@ import de.planmarshall.core.store.StoreRefusal;
  * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
  * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
  * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
- * red rests on the debt alone ({@code baseline_debt_only}) and accepts no fingerprint of a warning. Only a normally
- * completed {@code FAILED} gate reaches the baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED},
- * {@code TIMED_OUT}, {@code CANCELLED}, {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh
- * {@code build} row carrying that outcome and no baseline attribution. If persisting {@code gate_facts} fails, a
- * non-succeeded fate still records its build row before the step returns {@link Outcome.Failed}. A store failure it
- * can name is a {@link Outcome.Failed}.
+ * red rests on the debt alone ({@code baseline_debt_only}) and accepts no fingerprint of a warning. A
+ * {@code baseline_red} row is already present only when the latest row of the gate is one of the same
+ * {@code worktree_sha} that covers the modules and holds every fingerprint the new row would accept; a red of the same
+ * tree with another base failure appends its own row in the same lock transaction, because the merge barrier reads the
+ * union of the rows. Only a normally completed {@code FAILED} gate reaches the baseline verdict; every other
+ * non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED}, {@code KILLED},
+ * {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome and no baseline
+ * attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build row before the
+ * step returns {@link Outcome.Failed}. A store failure it can name is a {@link Outcome.Failed}.
  *
  * @since 0.1
  */
@@ -520,7 +523,6 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         if (failedRow.isPresent()) {
             return failedRow.get();
         }
-        var modules = input.derived().modules();
         boolean baselineProofDurable = false;
         try {
             try (var transaction = lockManager.openTransaction()) {
@@ -529,21 +531,15 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 if (snapshot.hasRefusal()) {
                     return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
                 }
-                var latest = latestGateRow(snapshot.rows(), input.gateKind());
-                boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
-                        && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
-                Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
-                        : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
-                        input.coverageOnlyFailure());
-                if (maybeRow.isPresent()) {
-                    appendIn(transaction, maybeRow.get());
+                var row = baselineRedRow(input, verdict);
+                boolean alreadyStamped = alreadyStampedBaselineRed(
+                        latestGateRow(snapshot.rows(), input.gateKind()), input, row);
+                if (!alreadyStamped) {
+                    appendIn(transaction, row);
                 }
-                baselineProofDurable = alreadyStamped || maybeRow.isPresent();
+                baselineProofDurable = true;
                 return new Outcome.Done("gate_facts persisted; baseline_red row "
-                        + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + FOR + input.gateKind()
+                        + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + FOR + input.gateKind()
                         + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
                         + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
             }
@@ -556,6 +552,38 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             }
             throw e;
         }
+    }
+
+    /**
+     * The {@code baseline_red} row of an explained red. {@link #failedRowOfUnexplainedRed} has turned every red away
+     * that {@link BaselineRedRow#fromVerdict} writes no row for, so an empty answer here is a fault of the step, and
+     * it fails closed as one.
+     */
+    private ChangeLedgerRecord baselineRedRow(GateInput input, BaselineVerdict verdict) {
+        return BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
+                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(input.derived().modules())
+                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
+                input.coverageOnlyFailure())
+                .orElseThrow(() -> new IllegalStateException("an explained red has no baseline_red row"));
+    }
+
+    /**
+     * Whether the latest row of the gate already is the {@code baseline_red} row of this red: one of the same
+     * {@code worktree_sha} that covers the modules and accepts every failure the new row would accept. The merge
+     * barrier reads the union of the fingerprints of the rows of a check and tree, so a red with a failure the latest
+     * row does not name adds its own row; the fingerprints compared are those of the row
+     * {@link BaselineRedRow#fromVerdict} built, never a second computation.
+     */
+    private static boolean alreadyStampedBaselineRed(@Nullable ChangeLedgerRecord latest, GateInput input,
+            ChangeLedgerRecord row) {
+        if (latest == null || latest.kind() != Kind.BASELINE_RED
+                || !input.worktreeSha().equals(latest.worktreeSha()) || !covers(latest, input.derived().modules())) {
+            return false;
+        }
+        var accepted = Objects.requireNonNull(latest.baseline(), "the baseline of the latest baseline_red row");
+        var wanted = Objects.requireNonNull(row.baseline(), "the baseline of the new baseline_red row");
+        return accepted.fingerprints().containsAll(wanted.fingerprints());
     }
 
     /**
