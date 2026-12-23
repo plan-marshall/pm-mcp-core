@@ -729,6 +729,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`start-source-intake`
 
+|The wiring of the documents intake, the epic's sources and the create-scope sequence
+|landed `PLAN-CL-61` (source-intake-documents-and-ledger)
+|What the row above does not name, found when the logic was built: the `references.json` create adapter of `ReferencesCreatePort` (its port takes no transaction, so the adapter decides how the record becomes a create target of the new scope); the hand-over of the three reconcilers `CaptureRefReconciler`, `EpicRowStartedReconciler` and `LessonClaimReconciler` to `CrossScopeReconciliationStep` per project, and of `ReportSink` and the ports to `CreateScopeSequence.Stores`; the construction of `PendingEntryCreation` with the `EpicLedgerResolver` and the creation of `epic.json` with `EpicSources.headerSources` in the epic bootstrap; the `LoopbackOnly.Origin` of a request built from the listener it arrived on; the event stream of an entry at `PendingEntryIndex.Found.eventScope` and the answer of an ambiguous entry id; the feed of `SourceManifest.holdsThirdPartyContent` into the plan's added-line instruction scan. The capture-ref adapter, the recovery of the entry's deletion, the registration of `start.create-scope` and the unit's `mcp/status.json` are in the row of `PLAN-CL-82`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`start-source-intake`
+
 |The recipes as workflows
 |staged `PLAN-CL-62` (unit-levels-and-recipes)
 |Every `.pmwf` and descriptor of a built-in or domain recipe, the compile-time registry that fails the build on a duplicate key, and the removal of the recipe states of Phases 1 and 3 from the default units.
@@ -931,18 +937,6 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |staged `PLAN-AR-09` (build-parsers-freshness-evidence-uncovered)
 |The implementation of the changed-line set behind the seam `ChangedLineSet` (owed to the providers epic or the assembly), and the wiring of the excerpt-validator port to `pm-runtime`'s ingestion validator by a lambda.
 |`plan-marshall-mcp`, with the providers epic for the changed-line set
-|`build-parsers-and-gate-honesty`
-
-|The gate population and the ignored-path read
-|staged `PLAN-AR-10` (gate-population-and-side-state)
-|The call of the ignored-path read.
-|`plan-marshall-mcp`
-|`build-parsers-and-gate-honesty`
-
-|The baseline separation
-|staged `PLAN-AR-11` (baseline-separation)
-|The port implementations, named in the row `The port implementations of the baseline and proof seam`.
-|`plan-marshall-mcp`
 |`build-parsers-and-gate-honesty`
 
 |The Maven and Gradle discovery jobs
@@ -1246,8 +1240,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The `GateInputs` adapter of the change-ledger row step
-|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
-|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, coverage line records and their modification time, changed lines, the ignored-path listing, base diagnostics and `baseCommit`, and hands them to the step.
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed), and staged `PLAN-AR-10` (gate-population-and-side-state), whose own row on the call of the ignored-path read PLAN-AR-28 deliverable 7 folded in here
+|The production `ChangeLedgerRowStep.GateInputs` adapter that reads the job's parsed build, footprint modules, the discovered modules (`discoveredModules`, whose directories anchor the side-state filter), coverage line records and their modification time, changed lines, the ignored-path listing (the gate's call of the ignored-path read, the item staged PLAN-AR-10 recorded), base diagnostics and `baseCommit`, and hands them to the step. The adapter also supplies the fact `coverageOnlyFailure`: whether the coverage threshold is the gate's only failure, which only the adapter can establish. It establishes the fact positively (the failing goal or check of the gate is the coverage one), never from the absence of other parsed failures or from measured test counts, because the step does not second-guess it; while it is `false` no `baseline_red` row rests on coverage debt alone (PLAN-AR-28 deliverable 6, ADR `core-build/024`).
 |`plan-marshall-mcp` (the assembly)
 |none
 
@@ -1270,9 +1264,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The port implementations of the baseline and proof seam
-|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed)
+|PLAN-AR-19 deliverable 4(a) (package `build-parsers-and-gate-honesty`, closed), and staged `PLAN-AR-11` (baseline-separation), whose own row only pointed here and was folded in by PLAN-AR-28 deliverable 7
 |The git worktree operations (`git.worktree-add`, worktree removal and `git.status`) that implement `BaselineWorktrees.Port`, owned by PLAN-PV-01, and the provider CI read of the same check at a base commit that implements `BaseResultSource`, owned by PLAN-PV-04 (`ci.checks`); the pure engines and seams are built here.
 |PLAN-PV-01 and PLAN-PV-04 (provider plans), assembled by `plan-marshall-mcp`
+|none
+
+|The `Optional` return of `BaselineWorktrees.Port.existingTree`
+|PLAN-AR-23 deliverable 2 (#1158; package `build-parsers-and-gate-honesty`, closed); row added by PLAN-AR-28 deliverable 7
+|`BaselineWorktrees.Port.existingTree(planId)` returns `Optional<ExistingTree>` since #1158, where it returned an `ExistingTree`: a compile-level change for every implementation and caller of the port written against the earlier signature. An implementation answers empty for a plan without a baseline tree, never `null`, and matches the plan id whole (`BaselineWorktreePlan.isTreeOf`). The implementations themselves are the row `The port implementations of the baseline and proof seam`; this row is the changed signature alone.
+|PLAN-PV-01 (the provider plan that implements the port), assembled by `plan-marshall-mcp`
 |none
 
 |The shipped domain records and assembly label check
@@ -1490,6 +1490,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
 |`plan-marshall-mcp` (the assembly)
 |`process-and-overview`
+
+|The native build of `pm-mcpd` without the three configuration-schema registrations
+|PLAN-AR-28 deliverable 4 (package `catalogue-records`; ADR `core-catalogue/005`)
+|The native build of `pm-mcpd` in `plan-marshall-mcp` against the `SNAPSHOT` whose `pm-core-catalogues/resource-config.json` no longer names `config-project.schema.json`, `config-workflow.schema.json` and `local-config.schema.json`: no class of `src/main` here loads them, and the assembly at `3fd928b` (2026-12-22) does not call `ConfigFileReader.Kind.schemaResource()`. An assembly class that starts to load one of them through the accessor registers it in its own native-image configuration or asks for the registration here.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The phase caller keeps over-provisioned domains out of the recorded set
+|`PLAN-AR-07` (the landing analysis, L1-1) and `PLAN-AR-03` deliverable 4; row added by PLAN-AR-28 deliverable 5
+|The phase caller that records the plan's domains keeps over-provisioned additions (a domain resolved beyond what the deliverables need) out of the recorded set. `DomainNarrowing.narrow` never removes a domain whose evidence is `RECORDED` or `ALWAYS_ON` (`DomainNarrowing.immune`), so a recorded domain is immune to the narrowing pass, and "narrowed exactly once by outline" (`status.schema.json`, member `domains`) holds only if the caller records no domain the narrowing was meant to remove. The recorded set is what the caller hands to `DomainDetection.widenedWith`, which gives every id a `RECORDED` row; it is not `metadata.domains`, which keeps the temporary set until the narrowing, because Phase 2 only widens (`doc/specification/phase-workflows/01-planning-phases-1-2.adoc`, _Widen-Only Domain Re-Merge_). `metadata.domains` stores ids alone, so a caller that hands the stored ids to `widenedWith` as they are makes a domain that entered under `over_provisioned_resolve` or the tie rule immune. How the caller tells such a domain from one the plan holds across the refine iterations (a marker beside the ids, the detection kept with its reasons, or a narrowing that removes marked domains) is the recipient's decision; where it needs the status schema, the specification or `DomainNarrowing` changed, that is a change of this repository in the recipient package, and neither is changed by PLAN-AR-28. This row refines the row `The domain detector's wiring` above, which stays.
+|`plan-marshall-mcp`
+|`domain-extensions-and-architecture`
 
 |The first write of a plan's `references.json` and the derivation of its footprint from the outline
 |PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)

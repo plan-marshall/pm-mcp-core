@@ -132,6 +132,40 @@ public final class WorkflowLogMessages {
                 .identifier(103)
                 .template("Machine unit '%s' refused at line %s by '%s', the plan lifecycle is refused with 'config_invalid'")
                 .build();
+
+        /**
+         * Logged when the lesson claim of {@code start.create-scope} is refused by the lesson store; names the plan,
+         * the lesson and the store's refusal. The refusal is recorded and never overridden: the plan is created
+         * without the claim. The component is {@code CreateScopeSequence}.
+         */
+        public static final LogRecord LESSON_CLAIM_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(104)
+                .template("The plan '%s' is created without its claim of the lesson '%s': %s")
+                .build();
+
+        /**
+         * Logged by the startup reconciliation when the lesson a plan was created from cannot be claimed for it,
+         * because another plan holds the claim or the store refuses it; names the plan, the lesson and the refusal.
+         * The lesson is left as it is and never taken. The component is {@code LessonClaimReconciler}.
+         */
+        public static final LogRecord LESSON_CLAIM_LEFT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(105)
+                .template("The lesson claim of plan '%s' on lesson '%s' is not reconciled: %s")
+                .build();
+
+        /**
+         * Logged by the creation of a plan when the pending entry it was created from was written again between the
+         * move of its stores into the plan and its deletion; names the entry and the plan. The entry is kept whole,
+         * so what was written there is not lost; the plan holds the entry as it was moved. The component is
+         * {@code CreateScopeSequence}.
+         */
+        public static final LogRecord ENTRY_CHANGED_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(106)
+                .template("The pending entry %s changed after plan '%s' took it and is kept, not deleted")
+                .build();
     }
 
     /** ERROR level messages. */

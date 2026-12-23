@@ -29,6 +29,8 @@ pending entry record `pending/<entry_id>.json` (`PendingEntryStore`) is a flat f
 * An epic target is refused (PLAN-V2-171, deliverable 1 e, ADR link:083-the-store-level-creation-carries-a-plans-sources-alone.adoc[083]): an
   entry creates a plan, and an epic's sources and records belong to its git-tracked ledger, so no entry's questions
   move into an epic's machine scope. This supersedes the "plan or an epic" reading of the paragraphs above.
+* Since link:152-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR 152] (PLAN-CL-61) an epic target is admitted again: the
+  entry's question log moves into the epic's machine scope, and only its sources go to the ledger.
 
 The move at store level with `PendingEntryStore` kept flat was the operator's decision for the work package.
 

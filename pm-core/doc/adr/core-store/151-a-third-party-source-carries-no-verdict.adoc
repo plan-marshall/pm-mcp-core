@@ -1,0 +1,48 @@
+= ADR 151: A Third-Party Source Carries No Verdict
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+The manifest's `trust` had two values: `trusted` for what the operator wrote and what is on this machine, and
+`untrusted` for what comes from outside it, which carries a screening verdict. Documents the operator marks as written
+by others when picking them are a third case (Filesystem Layout § The Source Directory; Model Work § Third-Party Content
+on This Machine): they are on this machine, yet what they say may address a model; they are not screened, because they
+are large and read on demand, and every plan that holds one counts as a plan that read text marked untrusted. The
+manifest has no schema file: its closed values live in `SourceManifest` and are read strictly by `SourceManifestCodec`.
+
+== Decision
+
+`SourceManifest.Trust` gains `THIRD_PARTY`, wire value `third_party`, in place: the format version stays 1 (standing
+rule R13). A third-party source carries no verdict, as a trusted one carries none, and one that names a verdict is
+refused when the manifest is built or read: screening it is not a state the source can be in. The start gate's source
+refusals (`source_unscreened`, `source_suspicious`) therefore never apply to it. `SourceManifest.holdsThirdPartyContent`
+answers whether a manifest holds such a source, the fact the added-line scan of a plan is decided from.
+
+== Alternatives Considered
+
+* *`untrusted` with a new verdict `not_screened`*: not taken, it would pass the gate only by an exception and would
+  describe a document on this machine as coming from outside it.
+* *A boolean `by_others` beside `trust`*: not taken, the specification names the trust value.
+
+== Consequences
+
+Every `switch` over `Trust` has a third case. A manifest written before this value reads unchanged. The reverse does
+not hold: a reader built before this value refuses a manifest that names `third_party`, the whole manifest, and fails
+closed. That is accepted, the product is before 1.0 and keeps no compatibility with an earlier build of itself (R13),
+and no rollback of such a manifest is provided; the reader and the writer deploy together. The count of a plan
+as one that read untrusted text is decided from the manifest; feeding it into the plan's sanity checks is the assembly's
+wiring.
+
+== Source
+
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 1
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout § The Source Directory]
+* link:../../../../doc/specification/model-work/07-untrusted-text-screening.adoc#third-party-content[Model Work § Third-Party Content on This Machine]

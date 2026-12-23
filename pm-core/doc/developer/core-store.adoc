@@ -1726,8 +1726,8 @@ entryId, target)` adds the complete lines of the entry's log unchanged as a crea
 transaction of the new scope, and the delete of the entry's log to the transaction of the workspace. A scope's
 transaction writes only the stores of its scope, so the move is two transactions held by one caller: the new scope is
 committed first, then the workspace. A stop between the two commits leaves the entry's log in place, and repeating the
-move is refused by the create target instead of appending the lines twice; a torn tail is not moved, and an epic target
-is refused with the creation's own reason
+move is refused by the create target instead of appending the lines twice; a torn tail is not moved. An epic target is
+admitted, as the creation admits it
 (link:../adr/core-store/036-entry-question-file-moved-by-the-store.adoc[ADR 036]). The record is the entry's
 `entry.json` in the same directory (link:../adr/core-store/082-the-pending-entry-is-a-directory.adoc[ADR 082]).
 
@@ -3530,8 +3530,10 @@ Tests: `AuditEventTest` (`core.service`, which carries the shape of every record
 [#_testing_with_crash_points]
 === Testing with Crash Points
 
-A crash is tested in-process. `ScopeTransaction` and `OrderedWrite` each take a package-private `StepHook`, called at
-every boundary; production passes `StepHook.NONE`:
+A crash is tested in-process. `ScopeTransaction` and `OrderedWrite` each take a public `StepHook`, called at
+every boundary; production passes `StepHook.NONE`. The hooks are public because an order is declared in the module of
+its flow and its crash tests live beside it (`CreateScopeSequence` of `pm-workflow`,
+link:../../../pm-workflow/doc/adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]):
 
 * `ScopeTransaction.StepHook.after(step, target)` is called after each `STAGE` and each `APPLY` of a target (with its
   index), after `JOURNAL` and after `DIGESTS`; only the close follows the last one.
@@ -3556,7 +3558,7 @@ The fixtures of the `pm-core` tests in `de.planmarshall.core.store` serve them:
   and `stopping()` stops the caller at the first append with `AuditSinkDoubles.ProcessStopped`, as a killed process
   does; `withoutTransactionIds` and `tailRepairWithoutId` compare records whose id a test cannot know in advance.
 
-The hooks are package-private, so a crash-point test lives in the package `de.planmarshall.core.store`.
+The hooks are public, so a crash-point test lives beside its flow, in the module that declares the order.
 
 === Pitfalls of the Substrate
 
@@ -4135,7 +4137,8 @@ read and the aggregate carries its coverage.
 * link:../adr/core-store/081-the-decision-log-rename-reads-no-old-name.adoc[ADR 081]: the renames of #427 read no old
   name, the clarified request heads the role's calls "Role's Calls", and `repairs` keeps no bound.
 * link:../adr/core-store/083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083]: the store-level
-  creation carries a plan's sources alone and refuses an epic target, whose sources belong to its git-tracked ledger.
+  creation carries a plan's sources alone and refuses an epic target, whose sources belong to its git-tracked ledger;
+  superseded for the epic target by ADR 152.
 * link:../adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR 084]: the move carries the
   manifest's file set and no other, refuses a shared path and the manifest's own name, and never reads through a link.
 * link:../adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR 085]: the pending-entry record
@@ -4439,8 +4442,9 @@ operator's `accept-edit entry <entry_id>` re-baselines the store through `ScopeI
 entry deletes its directory. Neither another entry nor the workspace workflow is affected.
 
 *Creation*: `PendingEntryCreation.move` is the store-level part of `start.create-scope`. It carries a plan's sources
-alone: an epic target is refused with a named reason, because an epic's sources belong to its git-tracked ledger and
-its machine store keeps none, and the ledger copy is owed
+into the plan's scope and an epic's into its git-tracked ledger, because an epic's machine store keeps none
+(_An epic's sources in its ledger_ below); a creation built without a ledger resolver still refuses an epic target with
+a named reason
 (link:../adr/core-store/083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083]). The caller holds the
 workspace lock and has verified the entry under it before the move; the move itself reads the record, the manifest and
 the stores without a verification. That verification is the guard of every path the entry's operations use: `move`,
@@ -4453,7 +4457,7 @@ The move copies the source files and the manifest into the new scope's `sources/
 copies the decision store and deletes the entry's, moves the question log through `QuestionLog.moveEntryQuestions`, and
 composes `request.md` from the description texts and a reference to every other source; it creates the directories of
 the new scope first, because a transaction writes stores and not directories, and it refuses an entry that does not
-exist. The question move refuses an epic target as the move does. The transcript is refused as a whole: a transcript
+exist. The question move admits an epic target as the move does. The transcript is refused as a whole: a transcript
 that is a symbolic link or no directory, and a link or a file that is no regular file inside it, refuse the move
 instead of being dropped while `finish` deletes the directory with them. The file set is exactly the manifest: a
 file or link of `sources/` that no manifest entry names refuses the move instead of being deleted with the directory, a
@@ -4495,6 +4499,37 @@ plan, epic or mailbox id of that form is refused by `LockKey.plan`, `LockKey.epi
 can therefore no longer shadow the pending entry of that id
 (link:../adr/core-store/092-the-entry-form-is-reserved-for-a-pending-entry.adoc[ADR 092]).
 
+[#_an_epics_sources_in_its_ledger]
+*An epic's sources in its ledger* (link:../adr/core-store/152-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR 152]).
+A creation built with an `EpicLedgerResolverPort` (`new PendingEntryCreation(workspace, ledgers)`) takes an epic target.
+An epic's machine store keeps no source, so `move` copies the entry's source directory into `sources/` of the ledger
+directory the resolver answers, inside the shared epic worktree, and never below the primary checkout:
+
+* `EpicSources.copy` verifies every file against the manifest before it writes the first, and writes the manifest
+  last, after every store of the entry was read and staged and before the caller commits the epic's machine scope. The copy is no target of a transaction; the caller holds the epic lock with the
+  target's transaction. A file that is there with the same content is kept, so a creation a stop cut after the ledger
+  is completed by its repetition; a file of another content, a file the manifest does not name and a link refuse it.
+* The epic's machine scope takes the transcript, the question log and the decision store. No `request.md` is composed:
+  the epic header lists the sources.
+* `EpicSources.headerSources(manifest)` is that list, `EpicHeader.sources`: per source its id, kind, reference (`null`
+  for a description and the local changes) and one digest, the SHA-256 over the lines `<sha256>  <path>` of its files
+  in the order of the paths. `move` returns it as `Moved.headerSources`, and the unit that runs the creation writes
+  `epic.json` with it.
+* `EpicSources.read()` gives adoption and every decomposition the sources from the ledger, verified as the creation
+  verifies them; a new instance after a restart reads the same manifest. `content(file)` reads one verified file.
+* A creation built without a resolver refuses an epic target, as it has no directory to copy into.
+
+*Third-party content* (link:../adr/core-store/151-a-third-party-source-carries-no-verdict.adoc[ADR 151]). `Trust` has
+three values: `trusted`, `third_party` for documents the operator marked as written by others, and `untrusted`. A
+third-party source carries no verdict and is never screened; `SourceManifest.holdsThirdPartyContent()` answers whether
+a manifest holds one, which makes its plan a plan that read text marked untrusted. The manifest has no schema file: the
+closed values are the enum's, read strictly by `SourceManifestCodec`.
+
+Tested by `PendingEntryCreationEpicTest` and `EpicSourcesTest` (the ledger copy verified file by file, its place inside
+the worktree and nothing below the primary checkout, the header's list and its digest rule, the refused unlisted file
+and link, the repeated copy, the ledger file of another content, the reader after a restart, the plan target preserved)
+and `SourceManifestCodecTest` (the `third_party` round trip, its refused verdict).
+
 *Failure modes*: a record of another `format_version`, an unreadable record, or a record that states another
 `entry_id` than its directory is a `StoreRefusal` naming the file; a stored file whose size or digest differs from its
 manifest entry, a file of `sources/` with no manifest entry, a symbolic link in the source directory, and a link or a
@@ -4507,8 +4542,8 @@ refused linked store path, the listing, the id grammar), `PendingEntryCodecTest`
 record and its schema), `SourceManifestCodecTest` (the manifest, the shared path, the case variant, the Unicode case
 variant, the normalisation variant, the case fold's re-normalisation, the nesting, each with its own refusal and the
 stored manifest that carries it, the file and its directory, the reserved name and its refusals),
-`EntryQuestionMoveTest` (the moved log, the refused epic target) and `PendingEntryCreationTest` (the move, the composed
-request and its non-normalized directory, the refused epic target, the refused differing and unlisted source, the
+`EntryQuestionMoveTest` (the moved log, the epic target) and `PendingEntryCreationTest` (the move, the composed
+request and its non-normalized directory, the epic target refused without a ledger resolver, the refused differing and unlisted source, the
 refused link and link below a parent, the composed request below such a link, the refused FIFO under a deadline that
 fails if the read opens it, the refused transcript link and the refused repeated move).
 

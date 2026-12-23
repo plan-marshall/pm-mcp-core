@@ -309,7 +309,9 @@ Instant recordedAt) {
      *
      * @param gateKind          the red gate
      * @param mergeBase         the merge base the proof was taken on
-     * @param baseCommit        the base commit whose result proved the failures
+     * @param baseCommit        the base commit the proof rests on: the commit whose result proved the failures, or
+     *                          for a {@link ProofSource#BASELINE_DEBT_ONLY} row the commit the coverage comparison was
+     *                          taken against
      * @param proofSource       where the proof came from
      * @param diagnosticsDigest the SHA-256 over the sorted fingerprints
      * @param fingerprints      the accepted fingerprints
@@ -326,8 +328,10 @@ Instant recordedAt) {
             /** A build of the merge base in the baseline scratch worktree. */
             LOCAL_MERGE_BASE_BUILD("local_merge_base_build"),
             /**
-             * No base result or build was obtained; the row rests solely on the unchanged-module coverage debt of a
-             * fail-closed, debt-only red.
+             * A usable base result showed no baseline diagnostic, and the row rests solely on the coverage comparison:
+             * the gate's only failure, a fact the row's writer was handed, is the coverage debt of modules the plan
+             * did not change. A fail-closed verdict (no base result or build was obtained) reports no debt and never
+             * writes this row.
              */
             BASELINE_DEBT_ONLY("baseline_debt_only");
 

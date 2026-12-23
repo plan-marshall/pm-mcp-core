@@ -102,7 +102,7 @@ class AsciidocLinkCheckerTest {
 
     private static AsciidocLinkChecker.TargetAccess deniedTargetAt(Path refusedAt, boolean insideRoots) {
         var ancestor = refusedAt.getParent() == null ? refusedAt : refusedAt.getParent();
-        return (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+        return (_, _) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
                 refusedAt, null, new PathConfinement.Classification(ancestor, insideRoots));
     }
 
@@ -419,7 +419,7 @@ class AsciidocLinkCheckerTest {
                     See link:mailto:someone@example.org[mail].
                     """, UTF_8);
 
-            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+            var findings = findings(root, "source.adoc", (_, rawPath) -> {
                 throw new AssertionError("external target accessed: " + rawPath);
             });
 
@@ -923,11 +923,21 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), """
                     xref:block.adoc#_heading[block]
                     xref:hash.adoc#_heading[hash]
+                    xref:block.adoc#custom[x]
+                    xref:hash.adoc#custom[x]
                     """);
 
             var findings = findings(root, "source.adoc");
 
-            assertTrue(findings.isEmpty(), "Both attribute-value targets keep the generated heading id");
+            assertAll("The anchor-shaped attribute entry values",
+                    () -> assertEquals(2, findings.size(), "Only the two value-shaped references are reported"),
+                    () -> assertTrue(findings.stream().noneMatch(finding -> finding.line() != null
+                                    && finding.line() <= 2),
+                            "The generated heading ids stay resolvable"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 3).rule(),
+                            "The [[custom]] value is no anchor"),
+                    () -> assertEquals("asciidoc.anchor", finding(findings, 4).rule(),
+                            "The [#custom] value is no anchor"));
         }
 
         @Test
@@ -1030,7 +1040,7 @@ class AsciidocLinkCheckerTest {
 
         @Test
         @DisplayName("finishes an over-long target path end-to-end (probe count verified in PathConfinementTest)")
-        void longTargetPathIsClassifiedLinearly(@TempDir Path root) throws Exception {
+        void overLongTargetFinishesEndToEndWithinTheBound(@TempDir Path root) throws Exception {
             Files.createDirectories(root);
             var huge = "a/".repeat(50_000) + "x";
             Files.writeString(root.resolve("source.adoc"),
@@ -1057,7 +1067,7 @@ class AsciidocLinkCheckerTest {
                     "See link:unlocated.txt[x].\nSee xref:doc.adoc#a[y].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+                    (_, _) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
                             null, null, null));
 
             assertAll("The unlocated denied probe",
@@ -1080,7 +1090,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), "See link:unlocated.txt[x].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(
+                    (_, _) -> new PathConfinement.Detailed(
                             new Rejected(Reason.CANONICALIZATION_FAILED), null,
                             PathConfinement.CanonicalizationFailure.OTHER, null));
 
@@ -1129,7 +1139,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), "See link:unknown.txt[x].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(
+                    (_, _) -> new PathConfinement.Detailed(
                             new Rejected(Reason.CANONICALIZATION_FAILED), root.resolve("unknown.txt"),
                             PathConfinement.CanonicalizationFailure.OTHER,
                             new PathConfinement.Classification(root, true)));

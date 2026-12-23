@@ -1,0 +1,45 @@
+= ADR runtime-entry/003: Loopback-Only Acts Are Admitted by the Listener of the Request
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+The listing of files, a move, and the choice of documents outside the checkout are accepted only from the terminal
+client and from a browser on the loopback listener, never from a device on the network (State Catalogue § Documents as a
+Source); a request on the LAN listener is refused `loopback_only` also when it names a loopback address. The runtime
+modelled a caller by its channel (`cli`, `web`) and a device id; neither tells a loopback browser from a network device,
+because both are paired devices on the web channel. `pm-api` declares `ListenerKind` and the error `loopback_only`.
+
+== Decision
+
+`LoopbackOnly` decides the admission over an `Origin` of three values: the terminal client, the loopback listener, a
+network device. The assembly builds the origin from the listener a request arrived on (`Origin.ofWeb(ListenerKind)`),
+never from an address in the request; a web request whose listener is not known is a network device, so the admission
+fails closed. The acts are a closed enum whose members say whether they are loopback-only. The refusal is the wire name
+of `ApiErrorCode.LOOPBACK_ONLY`. The admission is asked twice: by the route, and by the logic itself, so
+`DocumentsIntake.store` refuses a move and a pick outside the checkout, and `DocumentsListing.list` every listing, for a
+network device whatever the route did. Every listing is loopback-only, the checkout's as the home directory's: the
+specification's rule names the listing without a root.
+
+== Alternatives Considered
+
+* *The channel and the device id*: not taken, they cannot express the rule.
+* *Only the listing of the home directory loopback-only* (the reading `pm-api`'s `ConfinedRoot.loopbackOnly` suggests):
+  not taken, the rule and the transport specification name the listing of files whole. The contract is `pm-mcp-clients`'.
+
+== Consequences
+
+A new loopback-only act is one enum member. The routes and their own check are `plan-marshall-mcp`'s. `pm-runtime` opens
+no connection for any of this: the decision reads an identity, not a socket.
+
+== Source
+
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 4
+* link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#documents-source[State Catalogue § Documents as a Source]

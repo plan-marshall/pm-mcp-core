@@ -360,8 +360,8 @@ class DiagnosticPathsTest {
     }
 
     @Test
-    @DisplayName("a pathological quoted message scans linearly and completes within the bound")
-    void pathologicalQuotedMessageScansLinearly() {
+    @DisplayName("a 1.3 million character message opened by one unclosed quote completes within the bound")
+    void longUnclosedQuoteMessageCompletesWithinTheBound() {
         var root = Path.of("/work/plan");
         var message = "\"" + "/work/plan/a ".repeat(100_000);
         var diagnostic = new Diagnostic(null, null, null, message,
@@ -369,7 +369,7 @@ class DiagnosticPathsTest {
 
         assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> DiagnosticPaths.relativize(diagnostic, root),
-                "the quote-closing scan is linear in the message length");
+                "the long unclosed-quote message completes in time");
     }
 
     @Test

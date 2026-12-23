@@ -1,0 +1,72 @@
+= ADR 152: An Epic's Sources Are Copied into Its Ledger by the Creation
+:nofooter:
+
+== Status
+
+Accepted. Supersedes link:083-the-store-level-creation-carries-a-plans-sources-alone.adoc[ADR 083] for the epic target.
+
+== Date
+
+2026-12-22
+
+== Context
+
+`PendingEntryCreation.move` refused an epic target (ADR 083) because the ledger copy of the entry's source directory did
+not exist: an epic's machine store keeps no source, and its sources belong to its git-tracked ledger
+(`.marshall/epics/<epic_id>/sources/` of the shared epic worktree), so that another machine that adopts the epic and
+every later decomposition reads them (Filesystem Layout § The Source Directory). Since `PLAN-CL-84` the ledger directory
+of an epic is answered by `EpicLedgerResolver`, which takes the shared epic worktree and refuses a primary checkout. The
+epic header lists the sources with kind, reference and one digest each (`EpicHeader.sources`), while the manifest
+records a size and a SHA-256 per file, and a source can hold several files.
+
+== Decision
+
+* `EpicSources` is the ledger copy and its reader. It is built on the directory `EpicLedgerResolverPort.ledgerDirectory`
+  answers and derives one name of its own below it, `sources`. `PendingEntryCreation` reaches the resolver through a
+  second constructor; a creation built without one still refuses an epic target, because it has no directory to copy
+  into.
+* For an epic target `move` copies the source directory into the ledger, every file verified against the manifest
+  before the first is written and the manifest last, after every store of the entry was read and staged and *before*
+  the caller commits the epic's machine scope: the ledger is the durable
+  truth, and a stop after it leaves a ledger the repeated creation completes. The copy is no target of a transaction,
+  as no file of the ledger is: a file that is there with the same content is kept, and a file of another content, a
+  file the manifest does not name, and a link refuse the copy. Each file is staged beside the source directory, under a
+  name that is removed and created anew so that it is never written through a link, forced to the disk and renamed
+  into place, so the staged name can equal no stored path. Before the copy returns it forces every directory it wrote
+  into, the ledger directory and every directory above it that the process can open among them, so the caller removes the
+  entry only after the copy outlasts a stop of the host.
+* A stop after the copy leaves the entry live. An entry that is written again before the creation is repeated has
+  another manifest than the ledger, and the repeated copy refuses, which protects the ledger and does not complete the
+  epic: the entry and the ledger's `sources` directory then differ, and which of the two stands is the operator's
+  decision, taken through the assembly's recovery of the cross-commit window (ADR core-store/086). No rule here
+  resumes the first snapshot or retires the incomplete copy.
+* The epic's machine scope takes the entry's transcript, question log and decision store, and no `request.md`: the
+  header lists the sources. `QuestionLog.moveEntryQuestions` admits an epic target for that reason; ADR 083 had refused
+  it only as a consequence of the refused move.
+* The header's digest of a source is the SHA-256 over one line per file, `<sha256>  <path>` ended by a line feed, in
+  the order of the paths (`EpicSources.headerSources`). The reference is `null` for a description and the local
+  changes, as the header's schema says. A source of kind `epic_row` starts a plan and no epic and is refused before the
+  ledger is written.
+* `move` creates the header's source list and returns it (`Moved.headerSources`). It does not write `epic.json`: the
+  header is created by the unit that runs the creation, with the title and the project's values, and takes the list
+  as it is.
+
+== Alternatives Considered
+
+* *A path rule in `PendingEntryCreation`* (`<checkout>/.marshall/epics/<epic_id>/sources/`): not taken, because the
+  primary checkout is not the ledger's home and one resolver is the single owner of the path (`PLAN-CL-84`).
+* *The file's own SHA-256 as the header digest of a one-file source, a combined digest for several*: not taken, two
+  rules for one member; the combined digest covers both.
+* *Breaking the one-argument constructor*: not taken, the assembly calls it for plans and needs no ledger for them.
+
+== Consequences
+
+A creation for an epic needs the epic lock held with the target's transaction, which guards the ledger files. A reader
+of the ledger's sources verifies them as the creation does, so a file changed in the worktree is refused instead of
+read. `PLAN-CL-69` appends the entry's grants to the same move.
+
+== Source
+
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 2
+* link:../../../../doc/specification/filesystem-layout/03-project-store.adoc#source-directory[Filesystem Layout § The Source Directory]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc[Store Schemas § Epic and Change Ledger]

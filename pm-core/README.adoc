@@ -108,7 +108,8 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
 * link:doc/adr/core-buildsystem/[`doc/adr/core-buildsystem/`]: the build-system record and the parsers looked up by
   implementation id.
 * link:doc/adr/core-catalogue/[`doc/adr/core-catalogue/`]: the catalogue mechanism as one package, the sealed level
-  file's enrolment sidecar and the digest's place in `config_hash`.
+  file's enrolment sidecar, the digest's place in `config_hash`, the server templates and the schemas exempt from the
+  native-image registration with a reason.
 * link:doc/adr/core-config/[`doc/adr/core-config/`]: the consent store's gate and the settings conflict that carries the
   current value.
 * link:doc/adr/core-discovery/[`doc/adr/core-discovery/`]: the live crawl and its descriptor hash, the strict TOML subset

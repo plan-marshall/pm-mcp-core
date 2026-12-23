@@ -1,0 +1,65 @@
+= ADR runtime-entry/002: Documents Are Checked by Their Real Path, and a Move Deletes after the Commit
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-22
+
+== Context
+
+Documents become a source by copy or move into `sources/documents/<n>/` of the entry (State Catalogue § Documents as a
+Source). The specification names the check (a regular file, readable, within the compiled bounds of size and count, no
+link followed out of a chosen directory), its four refusals and the three modes, and leaves open: the values of the
+bounds, what the stored tree is relative to, how a pick of both roots is stored, and when a move deletes. A move is the
+only deletion of the operator's files the runtime makes. `pm-runtime` may not reach `pm-workflow`, where the short
+landing `git.land-removal` lives, and runs no git.
+
+== Decision
+
+* *Bounds.* `DocumentsCheck.MAX_DOCUMENTS` is 256 and `MAX_DOCUMENT_BYTES` is 16 MiB, compiled. A document over the size
+  and a pick over the count are `too_large`. The store holds a pick's bytes in memory for one transaction, which is what
+  the two bounds limit.
+* *Real paths.* The check decides over the real path of what was picked. A pick lies in the checkout when every document
+  does, and in the home directory otherwise; a document in neither is `outside_allowed`. A link inside a chosen
+  directory is followed only while its target stays inside that directory.
+* *Stored path.* A document is stored under its path below the pick's root, so a directory keeps its tree and two
+  documents of one pick never share a stored path. The source's origin is the root's name, `checkout` or `home`; a
+  document's own origin is that root and its stored path.
+* *One read, never through a link.* The check reads no content and answers the real path of every document; a link
+  inside a chosen directory is a document stored under the link's name whose file is the link's target. The walk of a
+  directory ends one file over the bound. `DocumentsIntake.store` reads each file once, without following a link:
+  a path that is a link by then is `not_found`, a path that resolves elsewhere by then, because a directory above it
+  was exchanged, is `outside_allowed`. It checks the size again on what it read and stages the bytes with their size and
+  SHA-256. The originals of a move are sorted, and its removal request built, before anything is staged; any refusal
+  stages nothing. A wait may lie between the check and the store, so the store trusts nothing the check saw but the
+  path.
+* *A move deletes after the commit.* The deletion of the originals is an `afterCommit` action of the workspace
+  transaction. A stop before it leaves the documents stored and their originals in place, a copy; a deletion that fails
+  is logged (`PM_RUNTIME-170`) and the stored source stands. A move deletes the real file; a link that named it is
+  left where it is.
+* *A tracked file is never deleted here.* Whether git tracks a file of the checkout is asked through
+  `core.spi.TrackedPathPort`; a tracked document is named in the `core.spi.RemovalRequest` the outcome carries, which the
+  assembly hands to `ShortLanding`, whose prepare deletes it under every landing in force. A file outside the checkout
+  is never asked about.
+
+== Alternatives Considered
+
+* *Deleting the originals before the commit*: not taken, a failed commit would lose the operator's files.
+* *Storing by file name alone*: not taken, two picked files of one name would collide and a directory would lose its
+  tree.
+* *A fifth refusal for a link that leaves the directory* (`link_outside`, as `pm-api` lists): not taken, the
+  specification names four and `outside_allowed` says it.
+
+== Consequences
+
+The git adapter of the tracked-path port, the hand-over of the removal request to `ShortLanding` and the unit
+`source-documents.pmwf` are owed to `plan-marshall-mcp`. Raising a bound is a change of a constant and of this record.
+
+== Source
+
+* plan `PLAN-CL-61-source-intake-documents-and-ledger` (pm-mcp-core-closure), deliverable 1
+* link:../../../../doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc#documents-source[State Catalogue § Documents as a Source]
