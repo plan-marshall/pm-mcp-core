@@ -98,6 +98,13 @@ SecretStore secrets, Clock clock, Supplier<String> intakeIds) {
     public sealed interface Fetch<T> permits Fetch.Done, Fetch.Failed {
 
         /**
+         * What was fetched.
+         *
+         * @return the value of a fetch that succeeded, empty for one that failed
+         */
+        Optional<T> fetched();
+
+        /**
          * The fetch succeeded.
          *
          * @param value what was fetched
@@ -109,6 +116,11 @@ SecretStore secrets, Clock clock, Supplier<String> intakeIds) {
             /** @throws NullPointerException if the value is {@code null} */
             public Done {
                 Objects.requireNonNull(value, "value");
+            }
+
+            @Override
+            public Optional<T> fetched() {
+                return Optional.of(value);
             }
         }
 
@@ -124,6 +136,11 @@ SecretStore secrets, Clock clock, Supplier<String> intakeIds) {
             /** @throws NullPointerException if the detail is {@code null} */
             public Failed {
                 Objects.requireNonNull(detail, "detail");
+            }
+
+            @Override
+            public Optional<T> fetched() {
+                return Optional.empty();
             }
         }
     }

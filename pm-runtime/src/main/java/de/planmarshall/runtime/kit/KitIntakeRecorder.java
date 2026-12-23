@@ -126,7 +126,7 @@ final class KitIntakeRecorder {
      * @param confirmation the labels as edited, and the revisions the operator saw
      * @return {@link KitIntakeStep.Recorded}, or the open wait with the refusal of this confirmation
      */
-    KitIntakeStep record(KitIntakeCase intake, KitConfirmation confirmation) {
+    KitIntakeStep confirmed(KitIntakeCase intake, KitConfirmation confirmation) {
         if (intake.screening().suspicious() && intake.acceptedReason() == null) {
             return refused(intake, SCREENING_UNRESOLVED, "a suspicious item is accepted with a reason, or rejected");
         }
@@ -135,12 +135,8 @@ final class KitIntakeRecorder {
                     .orElseGet(() -> staged(intake, confirmation));
         } catch (SettingsConflict _) {
             return refused(intake, REVISION_CONFLICT, "the registry or the vocabulary was changed meanwhile");
-        } catch (KitStoreRefusal refusal) {
-            return refused(intake, refusal.reason().wire(), refusal.getMessage());
-        } catch (KitVocabularyRefusal refusal) {
-            return refused(intake, refusal.reason().wire(), refusal.getMessage());
-        } catch (KitRefusal refusal) {
-            return refused(intake, refusal.reason().wire(), refusal.getMessage());
+        } catch (KitStoreRefusal | KitVocabularyRefusal | KitRefusal refusal) {
+            return refused(intake, wire(refusal), refusal.getMessage());
         }
     }
 
@@ -374,5 +370,15 @@ final class KitIntakeRecorder {
                 tidy(replaced);
             }
         }
+    }
+
+    /** The reason code of a refusal of the registry, the vocabulary or an item; anything else is thrown on. */
+    private static String wire(RuntimeException refusal) {
+        return switch (refusal) {
+            case KitStoreRefusal store -> store.reason().wire();
+            case KitVocabularyRefusal vocabulary -> vocabulary.reason().wire();
+            case KitRefusal item -> item.reason().wire();
+            default -> throw refusal;
+        };
     }
 }

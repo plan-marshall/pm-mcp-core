@@ -62,7 +62,7 @@ class KitIntakeUpdateTest {
         directory = write(outside.resolve(word()), files);
     }
 
-    private KitItemRecord record() {
+    private KitItemRecord recordedItem() {
         var waiting = assertInstanceOf(KitIntakeStep.Proposed.class, intake.add(directoryRequest(itemId,
                 directory)), "the item should wait for confirmation");
         return assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(waiting,
@@ -72,7 +72,7 @@ class KitIntakeUpdateTest {
     @Test
     @DisplayName("an update screens the changed and added files only and shows the diff against the digests")
     void changedFilesOnly() throws Exception {
-        var recorded = record();
+        var recorded = recordedItem();
         var added = word() + "-new.md";
         var changed = "# " + word() + "\n\n" + word() + " changed\n";
         Files.writeString(directory.resolve(KitDigests.SKILL_FILE), changed);
@@ -105,7 +105,7 @@ class KitIntakeUpdateTest {
     @Test
     @DisplayName("an update at the recorded pin and one of an unknown item are refused, with nothing written")
     void refusedUpdates() {
-        record();
+        recordedItem();
         var unknown = id("no");
 
         var unchanged = intake.update(directoryRequest(itemId, directory));
@@ -123,7 +123,7 @@ class KitIntakeUpdateTest {
     @Test
     @DisplayName("an update that level 1 refuses leaves the recorded item and its files as they were")
     void refusedUpdateKeepsTheRecordedPin() throws Exception {
-        var recorded = record();
+        var recorded = recordedItem();
         Files.writeString(directory.resolve(KitDigests.SKILL_FILE), "<script>" + word() + "</script>\n");
 
         var step = intake.update(directoryRequest(itemId, directory));
@@ -141,7 +141,7 @@ class KitIntakeUpdateTest {
     @Test
     @DisplayName("an update whose files cannot be moved into place takes the entry back and keeps the files")
     void failedMoveKeepsTheRecordedFiles() throws Exception {
-        var recorded = record();
+        var recorded = recordedItem();
         Files.writeString(directory.resolve(KitDigests.SKILL_FILE), "# " + word() + "\n\n" + word() + "\n");
         var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
                 intake.update(directoryRequest(itemId, directory)), "the update should wait for confirmation");

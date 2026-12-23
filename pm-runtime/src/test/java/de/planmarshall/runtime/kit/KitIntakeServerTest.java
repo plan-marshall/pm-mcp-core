@@ -162,6 +162,18 @@ class KitIntakeServerTest {
     }
 
     @Test
+    @DisplayName("a fetch answers what it fetched, and nothing when it failed")
+    void fetchValue() {
+        var tools = List.of(tool(id("t")));
+
+        assertAll(
+                () -> assertEquals(Optional.of(tools), new Fetch.Done<>(tools).fetched(),
+                        "a fetch that succeeded has its value"),
+                () -> assertEquals(Optional.empty(), new Fetch.Failed<List<KitTool>>(word()).fetched(),
+                        "a failed fetch has no value at all"));
+    }
+
+    @Test
     @DisplayName("a server that cannot be connected ends as source_unreachable")
     void unreachable() {
         var detail = word();

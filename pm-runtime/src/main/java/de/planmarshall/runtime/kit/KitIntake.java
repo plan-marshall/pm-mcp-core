@@ -164,7 +164,7 @@ public final class KitIntake {
     public KitIntakeStep confirm(KitIntakeStep.Proposed step, KitConfirmation confirmation) {
         Objects.requireNonNull(step, "step");
         Objects.requireNonNull(confirmation, "confirmation");
-        return recorder.record(step.intake(), confirmation);
+        return recorder.confirmed(step.intake(), confirmation);
     }
 
     /**

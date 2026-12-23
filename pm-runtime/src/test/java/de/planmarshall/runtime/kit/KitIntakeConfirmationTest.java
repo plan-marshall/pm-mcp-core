@@ -168,7 +168,7 @@ class KitIntakeConfirmationTest {
 
     @Test
     @DisplayName("the confirmation writes the item active, its files into the skill directory, and ends the area")
-    void recorded() throws Exception {
+    void recorded() {
         var intake = fixture.labellerProposes(proposal()).start();
 
         var step = intake.confirm(added(intake), fixture.confirmation(QUARKUS_LABELS, provides));
