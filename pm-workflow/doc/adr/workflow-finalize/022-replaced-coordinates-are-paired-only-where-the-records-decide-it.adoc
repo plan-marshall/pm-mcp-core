@@ -1,0 +1,44 @@
+= ADR 022: Replaced Coordinates Are Paired Only Where the Records Decide It
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification names a `replaced[]` pair "where a removed and an added coordinate of the same module and scope
+form" one, and does not say which removed coordinate an added one replaces when a module and scope hold several of
+each. The coordinates are those of the sanity check's `dependencies` step: the offline listing of the build against
+the dependencies baseline, compared by group, artifact, version and scope per module.
+
+== Decision
+
+`ChangeMapDelta` pairs, per module and scope, first the one removed and the one added coordinate of the same group
+and artifact (a changed version; two versions of one artifact on a side pair none of them), then the one removed and
+the one added coordinate that remain. Where more than one remains on a
+side, none is paired: they stay in the added and the removed list. A paired coordinate leaves both lists.
+
+== Alternatives Considered
+
+1. **Pair by order.** *Rejected*: the order of a listing says nothing about which dependency replaced which, and a
+   wrong pair is a statement the reviewer acts on.
+2. **Pair by artifact name alone across groups.** *Rejected*: two artifacts of one name in two groups are common and
+   unrelated.
+
+== Consequences
+
+* `ChangeMapDeltaTest` covers the changed version, the one remaining pair and the two-and-two case that pairs
+  nothing.
+* The member `change_map` carries `replaced` as the specification names it; an added or removed coordinate that is
+  not paired is in the delta and in the rendering, and is an item of the `dependencies` step, not a key of the
+  member.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], item 2
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverable 2

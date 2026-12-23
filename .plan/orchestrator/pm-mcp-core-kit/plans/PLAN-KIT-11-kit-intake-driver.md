@@ -44,7 +44,7 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 
 ## Claim Labels
 
-- OBSERVED: the release document is `latest_release`, equality decides "newer" — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java:318-333`; `Request` takes a `releaseUrl` the registry spec never names — `ReleaseLookup.java:116`.
+- OBSERVED: the release document is `latest_release`, equality decides "newer" — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java:330-337` (at `0d00ff09c`); `Request` takes a `releaseUrl` the registry spec never names — `ReleaseLookup.java:116`.
 - OBSERVED: `kit-labeller` is exempt from Qualify — `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java:138`; the constant — `pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java:41`.
 - OBSERVED: `IngestionValidator` exists — `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java`.
 - OBSERVED: `IntakeVerdict` and `AbsoluteAddressScan` have no caller outside each other — `doc/implementation-watch/kits.adoc` PM-WATCH-TOOL-31 Remaining.
@@ -53,6 +53,9 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 - OBSERVED (PLAN-KIT-09, #1163): the record already has `release_url` (`KitSource.releaseUrl`, a `KitReleaseUrl` or an explicit none, required for an archive or release asset) and `recordedAt`, and no release identifier — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSource.java:33`, `KitItemRecord.java:51`. `ReleaseLookup.Request.recordedRelease` (`ReleaseLookup.java:116`) has no source, so it goes with the equality rule deliverable 1 replaces; the registry schema needs no new member.
 - OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.changeStatus` refuses `refused` for an item that replaces a shipped one (`replacement_invalid`), so the replacement is undone first — `KitRegistryStore.java:161,271-279`.
 - OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.add` checks the registry's revision only, so the driver checks the labels against the vocabulary again right before it records the item — `KitRegistryStore.java:110`.
+- OBSERVED (PLAN-KIT-07, #1192): `SourceCredential.credentialFor` returns the sealed `Lookup` (`Found`, `None`, `StoreFailed`), and a failing store ends a fetch or a lookup as `unreachable` without a request — `SourceCredential.java`, `ReleaseLookup.java:211-212`, `ArchiveFetcher.java` at `0d00ff09c`; the driver treats `StoreFailed` as its own case and never as "no credential".
+- OBSERVED (PLAN-KIT-07, #1192): `ArchiveFetcher` refuses a time bound above 24 h as `time_bound_invalid` (`ArchiveFetcher.java:270`), takes a digest of 64 lowercase hexadecimal digits only, stores the archive as `<sha256>.archive` and refuses a second fetch of the same pin into the same directory as `unreachable` after its download (`:398-416`); the driver gives each intake its own directory or reads the stored file first.
+- OBSERVED (PLAN-KIT-07 landing, L3-7): `ReleaseLookup` still converts its bound unguarded — `ReleaseLookup.java:251` (`toMillis`) and `:289` (`toNanos`) at `0d00ff09c`; a huge `Duration` overflows there as it did in `ArchiveFetcher`. Deliverable 1 changes this class: bound it the same way (`Limits.MAX_TIME_BOUND`, a typed refusal), with a test seen failing first.
 
 ## Expected Surface
 

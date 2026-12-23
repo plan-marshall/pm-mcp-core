@@ -1,0 +1,42 @@
+= ADR runtime-kit/010: A span of the absolute-address scan counts UTF-16 code units
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`AbsoluteAddressScan.Span` carries an offset and a length, and nothing said in which unit. For text of the Basic
+Multilingual Plane a code point is one UTF-16 code unit, so those two counts agree, while its UTF-8 bytes are one to
+three. A character outside that plane is one code point, two UTF-16 code units and four UTF-8 bytes, and a combining
+sequence is several of each for one character on the screen.
+
+== Decision
+
+An offset and a length count UTF-16 code units of the cleaned text: `text.substring(offset, offset + length)` is the
+matched address. A client that shows a span converts the offsets for the text it shows.
+
+== Alternatives Considered
+
+Code points:: Rejected. Every consumer in Java would have to convert before it can cut the text, and a reader still
+counts something else for a combining sequence.
+
+Bytes of the file in UTF-8:: Rejected. The scan reads cleaned text, which is no file any more, and its bytes depend on
+an encoding the scan does not choose.
+
+The characters a reader counts:: Rejected. They depend on the Unicode version and on the renderer.
+
+== Consequences
+
+The spans can be used on the cleaned text without a conversion. `IntakeVerdict` returns the screener's spans beside them
+in the same type, so whoever builds the screener's spans builds them in this unit. A client in another language converts
+once.
+
+== Source
+
+Plan PLAN-KIT-07 (Deliverable 3); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Level 2_).

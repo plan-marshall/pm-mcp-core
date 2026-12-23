@@ -317,6 +317,8 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 
 _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-114[PM-WATCH-PHASE-114]_
 
+_Developer guide: link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline § The Change Map]_
+
 The operator of a large change reads its structure before its lines: which modules it adds or removes, which dependencies between modules it adds or removes, which third-party dependencies it adds, removes, or replaces, how far it reaches, and what in it would be hard to undo. The server computes this *change map* without a model, at Phase 6 entry and after every `finalize.settle-commit`.
 
 1. *Two Trees*: The in-process crawl of module discovery (link:../domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions Specification, Module Discovery]) runs over the tree at `base_ref`, read from git objects and never checked out, and over the worktree at `HEAD`. Enrolled discovery jobs are not run for the map; a module whose edges only such a job provides is drawn without them and marked `edges_partial`.

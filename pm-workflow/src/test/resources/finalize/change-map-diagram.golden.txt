@@ -1,0 +1,43 @@
+Change map: complete
+
++-----+
+| app |
++-----+
+    +--> fresh
+    ---> lib
+    --x  legacy
+    removed: org.old:gone:1.0 (compile)
+
++----------------------+
+| core [edges_partial] |
++----------------------+
+
++---------------+
+| fresh [added] |
++---------------+
+
++------------------+
+| legacy [removed] |
++------------------+
+
++-----+
+| lib |
++-----+
+    ---> core
+    replaced: org.a:x:1.0 by org.a:x:2.0 (test)
+
++-----+
+| web |
++-----+
+    ---> lib
+
+Third-party added
+  app: org.new:extra:3.1
+
+Reach
+  modules with a changed path: 2 (app, lib)
+  modules that depend on them directly: 1 (web)
+
+Hard to undo
+  irreversible: Drop the legacy module -> drop (operator) pm://plan/fixture-plan/questions#Q-002
+  costly: Replace the JSON library -> replace (quorum) pm://plan/fixture-plan/questions#Q-001

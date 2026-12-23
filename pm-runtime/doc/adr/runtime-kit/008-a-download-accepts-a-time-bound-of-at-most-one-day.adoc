@@ -1,0 +1,45 @@
+= ADR runtime-kit/008: A download accepts a time bound of at most one day
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`Limits` accepted every positive `Duration` as the time bound. The fetcher converts the bound to milliseconds for the
+handler and to nanoseconds for the deadline of the body. `Duration.ofSeconds(Long.MAX_VALUE)` threw an
+`ArithmeticException` out of `fetch`; a bound of 300 years ended the deadline thread with the same exception, so the
+body was read with no deadline at all.
+
+== Decision
+
+`Limits.MAX_TIME_BOUND` is 24 hours. A `Remote` source whose time bound is larger is refused with the new code
+`time_bound_invalid` before the URL is looked at, the directory is created or anything is sent.
+
+== Alternatives Considered
+
+Refuse the bound in the constructor of `Limits` with an `IllegalArgumentException`:: Rejected. The intake driver would
+have to catch an exception for a value it may read from a configuration; every other outcome of a fetch is a
+`Result`.
+
+Clamp a larger bound to the largest one:: Rejected. The caller asked for a bound the fetch does not keep, and nothing
+tells it.
+
+Catch the `ArithmeticException`:: Rejected. The second conversion fails in another thread, where it switches the
+deadline off without a sign.
+
+Reuse `timed_out`:: Rejected. Nothing ran, so nothing timed out.
+
+== Consequences
+
+`ArchiveFetchRefusal` has a sixth code, which the intake reports like the others. One day is far above what an archive
+of the size bound needs, and far below the first value a conversion cannot hold.
+
+== Source
+
+Plan PLAN-KIT-07 (Deliverable 2); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Fetch and pin_).

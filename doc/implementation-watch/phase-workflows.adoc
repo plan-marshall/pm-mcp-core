@@ -1677,6 +1677,13 @@ sanity check's `dependencies` step
 (link:../specification/phase-workflows/09-sanity-check.adoc#sanity-step-dependencies[Phase Workflows § Sanity Check, `dependencies`]),
 and the map shows it as review context. A decision of reversibility `costly` is
 listed under the map's hard-to-undo decisions, and a plan with none renders no such list and no empty section.
+Remaining:: `ModuleCrawlTest` holds the crawl of the base tree equal to the crawl of the same tree on disk and the
+worktree unwritten; `ChangeMapDeltaTest` and `ChangeMapTest` cover the added module, the removed edge, the replaced
+coordinate and the descriptor unparsable at `base_ref` (`partial`, never `modules_removed`); `HardToUndoTest` and
+`ChangeMapRendererTest` cover the listed `costly` decision and the absent section. All of them run over fixture
+directories and doubles of the ports. Open is the clause on the `dependencies` step: no test yet shows the removed
+side of a replaced coordinate as an item of that step, nor the map in the review context of the self-review, which
+the work package link:../plans/change-map.adoc[`change-map`] still holds; the item stays until one does.
 Source:: Article analysis `barely-read-the-code` of plan-marshall-documentation (the operator reads a diagram of the
 change before its code).
 

@@ -15,12 +15,16 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.cuioss.test.mockwebserver.EnableMockWebServer;
 import de.cuioss.test.mockwebserver.TestProvidedCertificate;
 import de.cuioss.test.mockwebserver.URIBuilder;
@@ -30,6 +34,7 @@ import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.net.Inet6Address;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -39,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
@@ -48,11 +54,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The credential of the source's origin for the kit's fetches (Credentials &amp; Enrolment § The Kit's Fetches,
@@ -63,6 +74,7 @@ import de.planmarshall.runtime.credentials.SecretStoreException;
 @EnableMockWebServer(useHttps = true)
 @TestProvidedCertificate(methodName = "createCerts")
 @EnableGeneratorController
+@EnableTestLogger
 @ModuleDispatcher
 @DisplayName("Source credential")
 class SourceCredentialTest {
@@ -224,23 +236,98 @@ class SourceCredentialTest {
                         "the first request carries the entry's credential"),
                 () -> assertTrue(header(second, "Authorization").isEmpty(),
                         "the cross-origin hop carries no Authorization"),
-                () -> assertEquals(toPath, second.getTarget(), "the redirect target is the source's path"));
+                () -> assertEquals(toPath, second.getTarget(), "the redirect target is the source's path"),
+                () -> assertEquals(
+                        destination.resolve(digest(content.getBytes(StandardCharsets.UTF_8)) + ".archive"),
+                        ((ArchiveFetcher.Result.Fetched) result).location(),
+                        "the stored name is the digest, not the redirect's"),
+                () -> assertFalse(Files.exists(destination.resolve(toPath.substring(1))),
+                        "no file carries the redirect's last segment"));
+        verify(store);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(SecretStoreException.Reason.class)
+    @DisplayName("a failing credential store is its own outcome with the store's reason, and is logged")
+    void failingStoreIsItsOwnOutcome(SecretStoreException.Reason reason) {
+        var account = CredentialAccount.global("kit-" + word());
+        var description = word();
+        SecretStore store = createMock(SecretStore.class);
+        expect(store.get(account)).andThrow(new SecretStoreException(reason, description));
+        replay(store);
+        var credential = new SourceCredential(store, List.of(new SourceCredential.Entry(root, account)));
+
+        var lookup = credential.credentialFor(root);
+
+        assertAll("a store that fails is not a host without an entry",
+                () -> assertEquals(new SourceCredential.Lookup.StoreFailed(reason), lookup,
+                        "the outcome carries the store's reason"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.KIT_CREDENTIAL_STORE_FAILED.resolveIdentifierString()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, reason.code()),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        SourceCredential.originKey(root)));
         verify(store);
     }
 
     @Test
-    @DisplayName("a failing credential store yields no credential")
-    void failingStoreYieldsNoCredential() {
+    @DisplayName("the matched control: an entry whose secret is absent from the store yields none")
+    void absentSecretYieldsNone() {
         var account = CredentialAccount.global("kit-" + word());
         SecretStore store = createMock(SecretStore.class);
-        expect(store.get(account)).andThrow(
-                new SecretStoreException(SecretStoreException.Reason.FAILED, "store failed"));
+        expect(store.get(account)).andReturn(Optional.empty());
         replay(store);
         var credential = new SourceCredential(store, List.of(new SourceCredential.Entry(root, account)));
 
-        assertTrue(credential.credentialFor(root).isEmpty(),
-                "A store failure yields no credential");
+        var lookup = credential.credentialFor(root);
+
+        assertAll("an absent entry is none and no failure",
+                () -> assertEquals(new SourceCredential.Lookup.None(), lookup, "an absent secret yields none"),
+                () -> assertEquals(new SourceCredential.Lookup.None(), SourceCredential.none().credentialFor(root),
+                        "a source without entries yields none"),
+                () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, SourceCredential.class));
         verify(store);
+    }
+
+    @Test
+    @DisplayName("a failing credential store refuses the fetch without a request and without the secret's place")
+    void failingStoreRefusesTheFetch() {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+        var account = CredentialAccount.global("kit-" + word());
+        SecretStore store = createMock(SecretStore.class);
+        expect(store.get(account)).andThrow(
+                new SecretStoreException(SecretStoreException.Reason.LOCKED, word()));
+        replay(store);
+        var fetcher = new ArchiveFetcher(
+                new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))), sslContext);
+
+        var result = fetcher.fetch(remote(path, content, 1024, Duration.ofSeconds(5)), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertAll("the fetch fails closed before anything is sent",
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "a failing store is refused unreachable"),
+                // The reason code is the contract of the credential store's failure.
+                () -> assertTrue(refused.detail().contains("credential_store_locked"),
+                        "the detail names the store's reason code"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.KIT_CREDENTIAL_STORE_FAILED.resolveIdentifierString()));
+        verify(store);
+    }
+
+    @Test
+    @DisplayName("a found credential never prints its secret")
+    void foundNeverPrintsItsSecret() {
+        var secret = "S" + Generators.letterStrings(12, 16).next();
+
+        var found = new SourceCredential.Lookup.Found(secret);
+
+        assertAll("the outcome carries the secret and prints none",
+                () -> assertEquals(secret, found.secret(), "the outcome carries the secret"),
+                () -> assertFalse(found.toString().contains(secret), "the printed outcome hides the secret"));
     }
 
     @Test
@@ -266,8 +353,13 @@ class SourceCredentialTest {
         var credential = new SourceCredential(store,
                 List.of(new SourceCredential.Entry(root, CredentialAccount.global("kit-" + word()))));
 
-        assertTrue(credential.credentialFor(URI.create("urn:example:" + word())).isEmpty(),
-                "A non-HTTP target has no credential");
+        assertAll("a target without a scheme or a host has no origin",
+                () -> assertEquals(new SourceCredential.Lookup.None(),
+                        credential.credentialFor(URI.create("urn:example:" + word())),
+                        "A non-HTTP target has no credential"),
+                () -> assertEquals(new SourceCredential.Lookup.None(),
+                        credential.credentialFor(URI.create("/" + word())),
+                        "A relative target has no credential"));
         verify(store);
     }
 
@@ -282,19 +374,50 @@ class SourceCredentialTest {
         var credential = new SourceCredential(store,
                 List.of(new SourceCredential.Entry(URI.create("https://a.example"), account)));
         var nonOrigin = URI.create("https://a.example/org");
+        var none = new SourceCredential.Lookup.None();
 
         assertAll("only the entry's exact origin resolves the credential",
-                () -> assertEquals(Optional.of(secret), credential.credentialFor(URI.create("https://A.EXAMPLE:443/x")),
+                () -> assertEquals(new SourceCredential.Lookup.Found(secret),
+                        credential.credentialFor(URI.create("https://A.EXAMPLE:443/x")),
                         "scheme, host and default port match"),
-                () -> assertTrue(credential.credentialFor(URI.create("https://a.example:8443/x")).isEmpty(),
+                () -> assertEquals(none, credential.credentialFor(URI.create("https://a.example:8443/x")),
                         "a different port is another origin"),
-                () -> assertTrue(credential.credentialFor(URI.create("http://a.example/x")).isEmpty(),
+                () -> assertEquals(none, credential.credentialFor(URI.create("http://a.example/x")),
                         "cleartext is another origin"),
-                () -> assertTrue(credential.credentialFor(URI.create("https://b.example/x")).isEmpty(),
+                () -> assertEquals(none, credential.credentialFor(URI.create("https://b.example/x")),
                         "another host is another origin"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new SourceCredential.Entry(nonOrigin, account),
                         "An entry with a path is not an origin"));
         verify(store);
+    }
+
+    static Stream<Arguments> originsWithUserinfo() {
+        // The shapes are the contract: userinfo before a host, before a registry name, on cleartext and with a path.
+        return Stream.of(
+                Arguments.of("an HTTPS origin", "https://%s:%s@source.example"),
+                Arguments.of("a registry-based authority", "https://%s:%s@source_host"),
+                Arguments.of("a cleartext origin", "http://%s:%s@source.example"),
+                Arguments.of("an origin with a path", "https://%s:%s@source.example/org"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("originsWithUserinfo")
+    @DisplayName("an origin with userinfo is refused with a message that names neither the user nor the password")
+    void userinfoNeverReachesTheMessage(String shape, String template) {
+        var user = "U" + Generators.letterStrings(12, 16).next();
+        var password = "P" + Generators.letterStrings(12, 16).next();
+        var origin = URI.create(template.formatted(user, password));
+        var account = CredentialAccount.global("kit-" + word());
+
+        var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceCredential.Entry(origin, account),
+                "An origin with userinfo is no credential origin");
+
+        assertAll("the refusal names the scheme and the host only",
+                () -> assertFalse(refusal.getMessage().contains(user), "the message does not name the user"),
+                () -> assertFalse(refusal.getMessage().contains(password),
+                        "the message does not name the password"),
+                () -> assertTrue(refusal.getMessage().contains(origin.getScheme()),
+                        "the message names the origin's scheme"));
     }
 }
