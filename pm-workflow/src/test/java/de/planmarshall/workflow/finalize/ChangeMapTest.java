@@ -158,9 +158,12 @@ class ChangeMapTest {
         return source;
     }
 
+    private final List<String> baseEntriesNotRead = new ArrayList<>();
+
     private RevisionTree baseTree() throws IOException {
         RevisionTree tree = createMock(RevisionTree.class);
         expect(tree.paths()).andReturn(filesOf(baseFixture)).anyTimes();
+        expect(tree.entriesNotRead()).andReturn(List.copyOf(baseEntriesNotRead)).anyTimes();
         expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
             String path = getCurrentArgument(0);
             return Result.of(Files.readAllBytes(baseFixture.resolve(path)));
@@ -336,6 +339,77 @@ class ChangeMapTest {
                     () -> assertEquals(ChangeMap.MAX_REACH_NAMES, map.reach().touched().size(),
                             "The names stop at the cap"),
                     () -> assertEquals("m10", map.reach().touched().getFirst(), "The names are ordered"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Two trees compared without false differences")
+    class FalseDifferences {
+
+        @Test
+        @DisplayName("is complete with its reach over a Maven directory that holds an excluded package.json")
+        void isCompleteBesideAnExcludedDescriptor() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                write(root, "package.json", "{ \"name\": \"root\" }");
+                write(root, "core/pom.xml", """
+                        <project>
+                          <groupId>de.planmarshall</groupId>
+                          <artifactId>core</artifactId>
+                          <version>0.1.0</version>
+                        </project>
+                        """);
+                write(root, "core/package.json", "{ \"name\": \"tooling\" }");
+            }
+            var footprint = measured(List.of("core/src/main/java/A.java"), List.of());
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).footprint(footprint).build());
+
+            assertAll(
+                    () -> assertEquals(State.COMPLETE, map.state(), "An excluded descriptor keeps the map complete"),
+                    () -> assertTrue(map.delta().failedDescriptors().isEmpty(), "No descriptor failed"),
+                    () -> assertEquals(List.of("core"), map.reach().touched(), "The reach names the Maven module"));
+        }
+
+        @Test
+        @DisplayName("reports a module inside a submodule and one behind a symbolic link as not comparable")
+        void reportsModulesBelowUnreadEntriesAsNotComparable() throws Exception {
+            npmModule(worktree, "vendor/inner");
+            npmModule(worktree, "linked");
+            baseEntriesNotRead.addAll(List.of("vendor", "linked"));
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("linked", "vendor-inner"), map.delta().modulesNotComparable(),
+                            "Both modules are not comparable"),
+                    () -> assertEquals(List.of("fresh"), map.delta().modulesAdded(),
+                            "Only the module both sides can see is added"),
+                    () -> assertEquals(State.COMPLETE, map.state(), "The map stays complete"));
+        }
+
+        @Test
+        @DisplayName("marks a bundle that gains a component reference edges_partial for a source without them")
+        void marksABundleWithANewReferencePartial() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                write(root, "marketplace/.claude-plugin/marketplace.json", """
+                        { "name": "plan-marshall", "plugins": [ { "name": "bundle", "source": "./bundles/b" },
+                          { "name": "other", "source": "./bundles/o" } ] }
+                        """);
+                write(root, "marketplace/bundles/o/.claude-plugin/plugin.json", "{ \"name\": \"other\" }");
+            }
+            write(baseFixture, "marketplace/bundles/b/.claude-plugin/plugin.json", "{ \"name\": \"bundle\" }");
+            write(worktree, "marketplace/bundles/b/.claude-plugin/plugin.json",
+                    "{ \"name\": \"bundle\", \"dependencies\": [\"other\"] }");
+
+            var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
+
+            assertAll(
+                    () -> assertEquals(Set.of("bundle", "other"), map.delta().edgesPartial(),
+                            "The bundles stand under edges_partial"),
+                    () -> assertTrue(map.delta().edgesAdded().stream().noneMatch(edge -> "bundle".equals(edge.from())),
+                            "No edge of the bundle is stated without a source for it"),
+                    () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON, map.reach().dependentsNotComputed(),
+                            "The dependents are not computed over unknown edges"));
         }
     }
 

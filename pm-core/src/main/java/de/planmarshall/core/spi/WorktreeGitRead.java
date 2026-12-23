@@ -81,7 +81,11 @@ public interface WorktreeGitRead {
 
     /**
      * The tree at one revision, as the git objects hold it: the paths of its regular files and the content of each.
-     * The content is read per path, so a reader of a large tree reads only the blobs it needs.
+     * The content is read per path, so a reader of a large tree reads only the blobs it needs. The tree leaves two
+     * kinds of entry out of {@link #paths()} and names them in {@link #entriesNotRead()}: a submodule, whose files
+     * are objects of another repository, and a symbolic link, which is never followed. A reader that compares the
+     * tree with a directory on disk, where both are ordinary directories, must not read what stands below such an
+     * entry as missing from the tree.
      *
      * @since 0.1
      */
@@ -91,6 +95,12 @@ public interface WorktreeGitRead {
          * @return the repository-relative path of every regular file of the tree, separated by {@code /}, each once
          */
         List<String> paths();
+
+        /**
+         * @return the repository-relative path of every submodule (a gitlink entry) and every symbolic link of the
+         *         tree, separated by {@code /}, each once; nothing at or below such a path is in {@link #paths()}
+         */
+        List<String> entriesNotRead();
 
         /**
          * @param path     a path of {@link #paths()}

@@ -44,9 +44,14 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * exists.
  * <p>
  * Enrolled discovery jobs are not run. A Maven or a Gradle module, whose edges only such a job provides, is drawn
- * without edges and named in {@link CrawledTree#edgesPartial()}; the edges of the npm and the {@code pyproject}
- * modules come through the {@link ModuleEdgeSource}. A descriptor that fails to parse is named with its diagnostic in
- * {@link CrawledTree#failedDescriptors()} and never drops its module from the tree.
+ * without edges and named in {@link CrawledTree#edgesPartial()}, and so is every module with a build system the
+ * answer of the {@link ModuleEdgeSource} does not name: the documentation module and the plugin bundles of a
+ * marketplace, unless the source derives their cross references. A descriptor that could not be read or parsed is
+ * named with its diagnostic in {@link CrawledTree#failedDescriptors()} and never drops its module from the tree; the
+ * note that a descriptor is no module ({@link DiscoveryDiagnostic.Kind#NO_MODULE}) is none, also where its directory
+ * holds a module of another build system. The submodules and symbolic links the base tree names and does not read
+ * are carried in {@link CrawledTree#entriesNotRead()}, because the crawl of the worktree reads the disk and may see a
+ * module below one.
  *
  * @since 0.1
  */
@@ -125,11 +130,14 @@ public final class ModuleCrawl {
      * @param failedDescriptors the diagnostics of the module descriptors and of the crawl root that could not be read
      *                          or parsed
      * @param edgeFailure       why the edge source could not derive its edges; {@code null} when it did
+     * @param entriesNotRead    the paths, relative to the project root, of the submodules and symbolic links the
+     *                          side names and does not read; a module at or below one is not in the snapshot although
+     *                          the other side may hold it. Empty for the worktree, whose crawl reads the disk
      * @since 0.1
      */
     @Builder
     public record CrawledTree(ModuleDiscoverySnapshot snapshot, List<ModuleEdge> edges, Set<String> edgesPartial,
-    List<DiscoveryDiagnostic> failedDescriptors, @Nullable String edgeFailure) {
+    List<DiscoveryDiagnostic> failedDescriptors, @Nullable String edgeFailure, List<String> entriesNotRead) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -139,6 +147,7 @@ public final class ModuleCrawl {
             edges = List.copyOf(Objects.requireNonNull(edges, "edges"));
             edgesPartial = Set.copyOf(Objects.requireNonNull(edgesPartial, "edgesPartial"));
             failedDescriptors = List.copyOf(Objects.requireNonNull(failedDescriptors, "failedDescriptors"));
+            entriesNotRead = List.copyOf(Objects.requireNonNull(entriesNotRead, "entriesNotRead"));
         }
     }
 
@@ -229,7 +238,9 @@ public final class ModuleCrawl {
         if (!(head instanceof DiscoveryOutcome.Discovered(var headSnapshot))) {
             return new Unreadable(HEAD_SIDE, "the project root is refused: " + request.projectRoot());
         }
-        return new TwoTrees(tree(baseSnapshot, request.edgeSource()), tree(headSnapshot, request.edgeSource()));
+        return new TwoTrees(
+                tree(baseSnapshot, request.edgeSource(), entriesNotRead(treeRead.value(), projectPath)),
+                tree(headSnapshot, request.edgeSource(), List.of()));
     }
 
     /**
@@ -304,6 +315,25 @@ public final class ModuleCrawl {
         return Optional.empty();
     }
 
+    /**
+     * The entries the tree names and does not read, relative to the project root and ordered: an entry below the
+     * project path loses that prefix, an entry at or above the project path is the project root, and an entry beside
+     * it is left out.
+     */
+    private static List<String> entriesNotRead(WorktreeGitRead.RevisionTree tree, String projectPath) {
+        var entries = new TreeSet<String>();
+        for (var entry : tree.entriesNotRead()) {
+            if (projectPath.isEmpty()) {
+                entries.add(entry);
+            } else if (entry.startsWith(projectPath + "/")) {
+                entries.add(entry.substring(projectPath.length() + 1));
+            } else if (entry.equals(projectPath) || projectPath.startsWith(entry + "/")) {
+                entries.add(ROOT);
+            }
+        }
+        return List.copyOf(entries);
+    }
+
     /** Whether every segment of the path is a plain name: none empty, none a dot name, none {@code .git}. */
     private static boolean isPlainRelative(String path) {
         if (path.isEmpty() || path.indexOf('\\') >= 0) {
@@ -317,18 +347,22 @@ public final class ModuleCrawl {
         return true;
     }
 
-    private static CrawledTree tree(ModuleDiscoverySnapshot snapshot, ModuleEdgeSource source) {
+    private static CrawledTree tree(ModuleDiscoverySnapshot snapshot, ModuleEdgeSource source,
+            List<String> entriesNotRead) {
         var ids = new TreeSet<String>();
         var partial = new TreeSet<String>();
         for (var module : snapshot.modules()) {
             ids.add(module.moduleId());
-            if (JOB_ONLY_BUILD_SYSTEMS.stream().anyMatch(module::hasBuildSystem)) {
-                partial.add(module.moduleId());
-            }
         }
         var read = source.edges(snapshot);
         if (!read.readable()) {
             partial.addAll(ids);
+        }
+        for (var module : snapshot.modules()) {
+            if (JOB_ONLY_BUILD_SYSTEMS.stream().anyMatch(module::hasBuildSystem)
+                    || !read.buildSystems().containsAll(module.buildSystems())) {
+                partial.add(module.moduleId());
+            }
         }
         var edges = new TreeSet<ModuleEdge>();
         for (var edge : read.edges()) {
@@ -336,19 +370,23 @@ public final class ModuleCrawl {
                 edges.add(edge);
             }
         }
-        return new CrawledTree(snapshot, List.copyOf(edges), partial, failedDescriptors(snapshot), read.failure());
+        return new CrawledTree(snapshot, List.copyOf(edges), partial, failedDescriptors(snapshot), read.failure(),
+                entriesNotRead);
     }
 
     /**
-     * The diagnostics that name a module descriptor, a manifest below {@code .claude-plugin} or the crawl root: a
-     * note about a descriptor the crawl excludes as no module (one in a build-output or a fixture directory) is
-     * none.
+     * The diagnostics of a module descriptor, a manifest below {@code .claude-plugin} or the crawl root that could
+     * not be read or parsed. The note that the module-set rule excludes a descriptor as no module is none, whatever
+     * its directory holds: the kind of the diagnostic decides, never the text of its message.
      */
     private static List<DiscoveryDiagnostic> failedDescriptors(ModuleDiscoverySnapshot snapshot) {
         var modulePaths = new TreeSet<String>();
         snapshot.modules().forEach(module -> modulePaths.add(module.path()));
         var failed = new ArrayList<DiscoveryDiagnostic>();
         for (var diagnostic : snapshot.diagnostics()) {
+            if (diagnostic.kind() == DiscoveryDiagnostic.Kind.NO_MODULE) {
+                continue;
+            }
             var path = diagnostic.path();
             var slash = path.lastIndexOf('/');
             var directory = slash < 0 ? ROOT : path.substring(0, slash);

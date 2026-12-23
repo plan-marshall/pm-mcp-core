@@ -12,6 +12,7 @@ package de.planmarshall.workflow.finalize;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.module;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.npm;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.tree;
+import static de.planmarshall.workflow.finalize.ChangeMapFixtures.treeNotReading;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -171,6 +172,83 @@ class ChangeMapDeltaTest {
     }
 
     @Nested
+    @DisplayName("Modules matched by their path")
+    class ByPath {
+
+        @Test
+        @DisplayName("reports only the new module as added when it takes the id of a module of the same name")
+        void reportsOnlyTheNewModuleOfOneName() {
+            var base = tree(List.of(npm("app"), module("core", "b/core", "npm")),
+                    List.of(new ModuleEdge("app", "core")));
+            var head = tree(List.of(npm("app"), module("core", "a/core", "npm"),
+                    module("core-1f2e3d", "b/core", "npm")),
+                    List.of(new ModuleEdge("app", "core-1f2e3d")));
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("core"), delta.modulesAdded(), "Only a/core is added, by its head id"),
+                    () -> assertTrue(delta.modulesRemoved().isEmpty(), "b/core is still there and not removed"),
+                    () -> assertTrue(delta.edgesAdded().isEmpty(), "The edge to b/core is the same edge"),
+                    () -> assertTrue(delta.edgesRemoved().isEmpty(), "No edge is removed by the changed id"));
+        }
+
+        @Test
+        @DisplayName("shows a removed module and its edge with the id of the base and the rest with the head's")
+        void showsARemovedModuleWithTheBaseId() {
+            var base = tree(List.of(module("app-old", "app", "npm"), module("legacy", "a/legacy", "npm"),
+                    module("core-9a8b7c", "b/core", "npm")),
+                    List.of(new ModuleEdge("app-old", "legacy"), new ModuleEdge("app-old", "core-9a8b7c")));
+            var head = tree(List.of(module("app", "app", "npm"), module("core", "b/core", "npm")),
+                    List.of(new ModuleEdge("app", "core")));
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("legacy"), delta.modulesRemoved(),
+                            "The removed module carries its base id"),
+                    () -> assertTrue(delta.modulesAdded().isEmpty(), "A changed id adds no module"),
+                    () -> assertEquals(List.of(new ModuleEdge("app", "legacy")), delta.edgesRemoved(),
+                            "The removed edge names the head id of its source"),
+                    () -> assertTrue(delta.edgesAdded().isEmpty(), "The kept edge to b/core is not added"));
+        }
+
+        @Test
+        @DisplayName("reports a module below an entry the base does not read as not comparable, never as added")
+        void reportsAModuleBelowAnUnreadEntry() {
+            var base = treeNotReading(List.of(npm("app")), List.of(), List.of("vendor", "link"));
+            var head = tree(List.of(npm("app"), module("inner", "vendor/inner", "npm"),
+                    module("linked", "link", "npm"), module("vendored", "vendored", "npm")),
+                    List.of(new ModuleEdge("app", "inner"), new ModuleEdge("app", "vendored")));
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("inner", "linked"), delta.modulesNotComparable(),
+                            "The modules below the entries are not comparable"),
+                    () -> assertEquals(List.of("vendored"), delta.modulesAdded(),
+                            "A path that only starts like an entry is compared"),
+                    () -> assertEquals(List.of(new ModuleEdge("app", "vendored")), delta.edgesAdded(),
+                            "No edge to a module that is not comparable is added"),
+                    () -> assertEquals(Optional.empty(), delta.partialCause(), "The delta is not partial for it"));
+        }
+
+        @Test
+        @DisplayName("reports every head-only module as not comparable when the base does not read the project root")
+        void reportsEveryModuleBelowAnUnreadRoot() {
+            var base = treeNotReading(List.of(), List.of(), List.of("."));
+            var head = tree(List.of(npm("app"), module("root", ".", "npm")), List.of());
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("app", "root"), delta.modulesNotComparable(),
+                            "Nothing below an unread root is comparable"),
+                    () -> assertTrue(delta.modulesAdded().isEmpty(), "No module is stated as added"));
+        }
+    }
+
+    @Nested
     @DisplayName("A partial map")
     class Partial {
 
@@ -198,8 +276,8 @@ class ChangeMapDeltaTest {
                             message)), delta.failedDescriptors(), "The descriptor should be named"),
                     () -> assertEquals(Optional.of("descriptor not parsed at base_ref: core/pom.xml: " + message),
                             delta.partialCause(), "The cause should carry the diagnostic"),
-                    () -> assertEquals(Set.of("core", "core-artifact"), delta.edgesPartial(),
-                            "The partial modules of both sides are carried"));
+                    () -> assertEquals(Set.of("core-artifact"), delta.edgesPartial(),
+                            "The partial module of both sides is one path, by its head id"));
         }
 
         @Test

@@ -13,9 +13,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -27,7 +29,6 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.discovery.ModuleCrawl;
 import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
 import de.planmarshall.core.discovery.ModuleEdge;
-import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun;
 
@@ -35,9 +36,14 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * The delta of a change map (PM-WF-30): what the worktree at {@code HEAD} adds to and removes from the tree at the
  * base revision — modules, edges between modules and third-party coordinates.
  * <p>
- * The modules and edges come from the two crawls of {@link ModuleCrawl}. A module whose descriptor failed to parse on
+ * The modules and edges come from the two crawls of {@link ModuleCrawl}. A module is the same module on both sides
+ * when its path is the same: the id of two modules with one name follows the order of their paths, so a new module
+ * can take the id another one had. The delta and its edges are therefore matched by path and shown with the id of
+ * the head, or of the base for a module the head does not hold. A module whose descriptor failed to parse on
  * either side is named in {@link #failedDescriptors()} with its diagnostic and is left out of the added and removed
- * modules and edges: its fallback entry may carry another id, which would show the module as removed. A crawl-level
+ * modules and edges. A module only one side holds at or below a submodule or a symbolic link that the other side
+ * names and does not read is named in {@link #modulesNotComparable()} and is neither added nor removed, and no edge
+ * that starts or ends at it is stated. A crawl-level
  * diagnostic leaves every module out. When the edge source failed on either side no edge is stated as added or
  * removed. Each of these makes the map {@code partial} ({@link #partialCause()}).
  * <p>
@@ -52,6 +58,8 @@ import de.planmarshall.workflow.sanity.SanityRun;
  *
  * @param modulesAdded      the ids of the modules only the head holds, ordered
  * @param modulesRemoved    the ids of the modules only the base holds, ordered
+ * @param modulesNotComparable the ids of the modules one side holds at or below a submodule or a symbolic link that
+ *                          the other side names and does not read, ordered; none of them is added or removed
  * @param edgesAdded        the edges only the head holds, ordered
  * @param edgesRemoved      the edges only the base holds, ordered
  * @param thirdPartyAdded   the added third-party coordinates that replace none, ordered
@@ -65,7 +73,8 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * @since 0.1
  */
 @Builder(toBuilder = true)
-public record ChangeMapDelta(List<String> modulesAdded, List<String> modulesRemoved, List<ModuleEdge> edgesAdded,
+public record ChangeMapDelta(List<String> modulesAdded, List<String> modulesRemoved,
+List<String> modulesNotComparable, List<ModuleEdge> edgesAdded,
 List<ModuleEdge> edgesRemoved, List<Coordinate> thirdPartyAdded, List<Coordinate> thirdPartyRemoved,
 List<Replaced> replaced, List<FailedDescriptor> failedDescriptors, List<ModuleEdge> headEdges,
 Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPartyFailure) {
@@ -84,6 +93,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
     public ChangeMapDelta {
         modulesAdded = List.copyOf(Objects.requireNonNull(modulesAdded, "modulesAdded"));
         modulesRemoved = List.copyOf(Objects.requireNonNull(modulesRemoved, "modulesRemoved"));
+        modulesNotComparable = List.copyOf(Objects.requireNonNull(modulesNotComparable, "modulesNotComparable"));
         edgesAdded = List.copyOf(Objects.requireNonNull(edgesAdded, "edgesAdded"));
         edgesRemoved = List.copyOf(Objects.requireNonNull(edgesRemoved, "edgesRemoved"));
         thirdPartyAdded = List.copyOf(Objects.requireNonNull(thirdPartyAdded, "thirdPartyAdded"));
@@ -248,27 +258,114 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 new FailedDescriptor(ModuleCrawl.BASE_SIDE, diagnostic.path(), diagnostic.message())));
         head.failedDescriptors().forEach(diagnostic -> failed.add(
                 new FailedDescriptor(ModuleCrawl.HEAD_SIDE, diagnostic.path(), diagnostic.message())));
-        var unreliable = unreliableModules(base, head, failed);
-        var baseIds = moduleIds(base);
-        var headIds = moduleIds(head);
+        var sides = new Sides(idsByPath(base), idsByPath(head));
+        var unreliable = unreliablePaths(sides, failed);
+        var notComparable = notComparablePaths(sides, base.entriesNotRead(), head.entriesNotRead());
+        var left = new TreeSet<>(unreliable);
+        left.addAll(notComparable);
         var edgeFailure = edgeFailure(base, head);
-        var partial = new TreeSet<>(base.edgesPartial());
-        partial.addAll(head.edgesPartial());
-        var edgesKnown = edgeFailure.isEmpty();
-        var unknownSources = new TreeSet<>(unreliable);
+        var partial = new TreeSet<>(sides.paths(base.edgesPartial(), sides.base()));
+        partial.addAll(sides.paths(head.edgesPartial(), sides.head()));
+        var unknownSources = new TreeSet<>(left);
         unknownSources.addAll(partial);
+        var baseEdges = sides.pathEdges(base.edges(), sides.base());
+        var headEdges = sides.pathEdges(head.edges(), sides.head());
+        var edgesKnown = edgeFailure.isEmpty();
         return withoutTrees(thirdParty).toBuilder()
-                .modulesAdded(difference(headIds, baseIds, unreliable))
-                .modulesRemoved(difference(baseIds, headIds, unreliable))
-                .edgesAdded(edgesKnown ? edgeDifference(head.edges(), base.edges(), unreliable, unknownSources)
+                .modulesAdded(sides.ids(difference(sides.head().keySet(), sides.base().keySet(), left)))
+                .modulesRemoved(sides.ids(difference(sides.base().keySet(), sides.head().keySet(), left)))
+                .modulesNotComparable(sides.ids(notComparable))
+                .edgesAdded(edgesKnown ? sides.edges(edgeDifference(headEdges, baseEdges, left, unknownSources))
                         : List.of())
-                .edgesRemoved(edgesKnown ? edgeDifference(base.edges(), head.edges(), unreliable, unknownSources)
+                .edgesRemoved(edgesKnown ? sides.edges(edgeDifference(baseEdges, headEdges, left, unknownSources))
                         : List.of())
                 .failedDescriptors(failed)
                 .headEdges(List.copyOf(new TreeSet<>(head.edges())))
-                .edgesPartial(partial)
+                .edgesPartial(Set.copyOf(sides.ids(partial)))
                 .edgeFailure(edgeFailure.orElse(null))
                 .build();
+    }
+
+    /**
+     * The modules of both sides by their path, the one property that says two modules are the same module: the id of
+     * two modules with one name follows the order of their paths, so it can pass from one module to another between
+     * the trees. A module and an edge are shown with the id of the head, or of the base for a module the head does
+     * not hold.
+     *
+     * @param base the id of each module of the base by its path
+     * @param head the id of each module of the head by its path
+     */
+    private record Sides(Map<String, String> base, Map<String, String> head) {
+
+        /** The paths of the given ids on one side. */
+        Set<String> paths(Set<String> ids, Map<String, String> side) {
+            var paths = new TreeSet<String>();
+            side.forEach((path, id) -> {
+                if (ids.contains(id)) {
+                    paths.add(path);
+                }
+            });
+            return paths;
+        }
+
+        /** The edges of one side between paths; an edge that names an id the side does not hold is left out. */
+        Set<ModuleEdge> pathEdges(List<ModuleEdge> edges, Map<String, String> side) {
+            var pathOfId = new TreeMap<String, String>();
+            side.forEach((path, id) -> pathOfId.put(id, path));
+            var pathEdges = new TreeSet<ModuleEdge>();
+            for (var edge : edges) {
+                var from = pathOfId.get(edge.from());
+                var to = pathOfId.get(edge.to());
+                if (from != null && to != null) {
+                    pathEdges.add(new ModuleEdge(from, to));
+                }
+            }
+            return pathEdges;
+        }
+
+        /** The id a path is shown with: that of the head, else that of the base. */
+        String id(String path) {
+            var id = head.get(path);
+            return id != null ? id : String.valueOf(base.get(path));
+        }
+
+        List<String> ids(Set<String> paths) {
+            return paths.stream().map(this::id).sorted().toList();
+        }
+
+        List<ModuleEdge> edges(Set<ModuleEdge> pathEdges) {
+            return pathEdges.stream().map(edge -> new ModuleEdge(id(edge.from()), id(edge.to()))).sorted().toList();
+        }
+    }
+
+    private static Map<String, String> idsByPath(CrawledTree tree) {
+        var ids = new TreeMap<String, String>();
+        tree.snapshot().modules().forEach(module -> ids.put(module.path(), module.moduleId()));
+        return ids;
+    }
+
+    /**
+     * The paths of the modules only one side holds at or below a submodule or a symbolic link the other side names
+     * and does not read: the other side cannot see them, so their absence there is not measured.
+     */
+    private static Set<String> notComparablePaths(Sides sides, List<String> baseNotRead, List<String> headNotRead) {
+        var paths = new TreeSet<String>();
+        for (var path : sides.head().keySet()) {
+            if (!sides.base().containsKey(path) && below(path, baseNotRead)) {
+                paths.add(path);
+            }
+        }
+        for (var path : sides.base().keySet()) {
+            if (!sides.head().containsKey(path) && below(path, headNotRead)) {
+                paths.add(path);
+            }
+        }
+        return paths;
+    }
+
+    private static boolean below(String path, List<String> entries) {
+        return entries.stream()
+                .anyMatch(entry -> ROOT.equals(entry) || path.equals(entry) || path.startsWith(entry + "/"));
     }
 
     /**
@@ -283,7 +380,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         var removed = new ArrayList<>(thirdParty.removed());
         var replaced = pairs(added, removed);
         return builder()
-                .modulesAdded(List.of()).modulesRemoved(List.of())
+                .modulesAdded(List.of()).modulesRemoved(List.of()).modulesNotComparable(List.of())
                 .edgesAdded(List.of()).edgesRemoved(List.of())
                 .thirdPartyAdded(added).thirdPartyRemoved(removed).replaced(replaced)
                 .failedDescriptors(List.of()).headEdges(List.of()).edgesPartial(Set.of())
@@ -310,8 +407,11 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         return causes.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", causes));
     }
 
-    /** The module ids of both sides whose descriptor failed, every id when a crawl-level diagnostic is among them. */
-    private static Set<String> unreliableModules(CrawledTree base, CrawledTree head, List<FailedDescriptor> failed) {
+    /**
+     * The paths of the modules of both sides whose descriptor failed, every path when a crawl-level diagnostic is
+     * among them.
+     */
+    private static Set<String> unreliablePaths(Sides sides, List<FailedDescriptor> failed) {
         var directories = new TreeSet<String>();
         var wholeCrawl = false;
         for (var descriptor : failed) {
@@ -322,10 +422,8 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             directories.add(manifestDirectory ? parentOf(directory) : directory);
         }
         var everyModule = wholeCrawl;
-        return Stream.of(base, head)
-                .flatMap(tree -> tree.snapshot().modules().stream())
-                .filter(module -> everyModule || directories.contains(module.path()))
-                .map(DiscoveredModuleFacts::moduleId)
+        return Stream.concat(sides.base().keySet().stream(), sides.head().keySet().stream())
+                .filter(path -> everyModule || directories.contains(path))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
@@ -346,29 +444,24 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         return failures.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", failures));
     }
 
-    private static TreeSet<String> moduleIds(CrawledTree tree) {
-        var ids = new TreeSet<String>();
-        tree.snapshot().modules().forEach(module -> ids.add(module.moduleId()));
-        return ids;
-    }
-
-    private static List<String> difference(Set<String> minuend, Set<String> subtrahend, Set<String> unreliable) {
+    private static Set<String> difference(Set<String> minuend, Set<String> subtrahend, Set<String> left) {
         var difference = new TreeSet<>(minuend);
         difference.removeAll(subtrahend);
-        difference.removeAll(unreliable);
-        return List.copyOf(difference);
+        difference.removeAll(left);
+        return difference;
     }
 
     /**
-     * The edges only the minuend holds, without those that end at a module whose descriptor failed and those that
-     * start at a module whose edges are not all known on a side: their absence on the other side is not measured.
+     * The edges only the minuend holds, without those that end at a module whose descriptor failed or that is not
+     * comparable and those that start at a module whose edges are not all known on a side: their absence on the other
+     * side is not measured.
      */
-    private static List<ModuleEdge> edgeDifference(List<ModuleEdge> minuend, List<ModuleEdge> subtrahend,
-            Set<String> unreliable, Set<String> unknownSources) {
+    private static Set<ModuleEdge> edgeDifference(Set<ModuleEdge> minuend, Set<ModuleEdge> subtrahend,
+            Set<String> left, Set<String> unknownSources) {
         var difference = new TreeSet<>(minuend);
-        subtrahend.forEach(difference::remove);
-        difference.removeIf(edge -> unknownSources.contains(edge.from()) || unreliable.contains(edge.to()));
-        return List.copyOf(difference);
+        difference.removeAll(subtrahend);
+        difference.removeIf(edge -> unknownSources.contains(edge.from()) || left.contains(edge.to()));
+        return difference;
     }
 
     /** Pairs removed with added coordinates per module and scope and takes the paired ones out of both lists. */
