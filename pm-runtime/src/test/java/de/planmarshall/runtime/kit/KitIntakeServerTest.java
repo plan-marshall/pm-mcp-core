@@ -195,7 +195,7 @@ class KitIntakeServerTest {
                         "each tool outside its bounds is named"),
                 () -> assertEquals(Set.of("upstream_name_length", "description_length",
                         "description_single_line", "html_block"), Set.copyOf(report.findings().stream()
-                                .map(KitLevelOneReport.Finding::rule).toList()), "each rule is named"),
+                        .map(KitLevelOneReport.Finding::rule).toList()), "each rule is named once"),
                 () -> assertEquals(List.of("schema_length"), schemaReport.findings().stream()
                         .map(KitLevelOneReport.Finding::rule).toList(), "a schema above its bound is refused"));
     }

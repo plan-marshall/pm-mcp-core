@@ -116,7 +116,7 @@ class KitIntakeSourcesTest {
                 () -> assertEquals(fixture.description, intake.description(), "the declared purpose is read"),
                 () -> assertEquals(fixture.authorLabels, intake.authorLabels(), "the author's labels are shown"),
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
-                        fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE)),
+                                fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE)),
                         "the file lies unscreened in the area"),
                 () -> fixture.assertOnlyTheAreaWritten(itemId));
     }
@@ -375,10 +375,10 @@ class KitIntakeSourcesTest {
                 () -> assertEquals(Set.of(KitDigests.SKILL_FILE, supporting), report.files(),
                         "both refused files are named"),
                 () -> assertTrue(report.findings().stream().anyMatch(found -> "content_refused"
-                        .equals(found.reason()) && found.file().equals(KitDigests.SKILL_FILE)),
+                                .equals(found.reason()) && KitDigests.SKILL_FILE.equals(found.file())),
                         "raw HTML is refused content"),
                 () -> assertTrue(report.findings().stream()
-                        .anyMatch(found -> "link_outside_skill".equals(found.rule())),
+                                .anyMatch(found -> "link_outside_skill".equals(found.rule())),
                         "a link that leaves the skill is refused"),
                 () -> assertEquals(List.of(line), report.refusedLines(supporting).stream()
                         .filter(line::equals).toList(), "the refused command line is named"),

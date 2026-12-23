@@ -95,7 +95,7 @@ class KitIntakeScreeningTest {
                 () -> assertEquals(AbsoluteAddressScan.REASON_ABSOLUTE_URL, spans.getFirst().reason(),
                         "the span's reason is absolute_url"),
                 () -> assertTrue(intake.screening().parts().values().stream()
-                        .allMatch(part -> IntakeVerdict.CLEAN.equals(part.verdict())),
+                                .allMatch(part -> IntakeVerdict.CLEAN.equals(part.verdict())),
                         "the screener called every file clean"),
                 () -> fixture.assertOnlyTheAreaWritten(itemId));
     }
@@ -205,7 +205,7 @@ class KitIntakeScreeningTest {
                 () -> assertEquals(address, waiting.screening().flagSpans().get(Path.of(KitDigests.SKILL_FILE))
                         .getFirst().matchedText(), "the server's span stands beside it"),
                 () -> assertEquals(IntakeVerdict.SUSPICIOUS, fixture.verdicts.get(
-                        waiting.parts().get(KitDigests.SKILL_FILE)).orElseThrow().verdict(),
+                                waiting.parts().get(KitDigests.SKILL_FILE)).orElseThrow().verdict(),
                         "the screener's verdict is cached"));
     }
 
@@ -234,7 +234,7 @@ class KitIntakeScreeningTest {
         var proposed = assertInstanceOf(KitIntakeStep.Proposed.class, intake.accept(waiting, reason),
                 "the accepted item is labelled");
         var recorded = assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(proposed,
-                fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word())),
+                        fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word())),
                 "the confirmation records the item");
 
         assertAll(

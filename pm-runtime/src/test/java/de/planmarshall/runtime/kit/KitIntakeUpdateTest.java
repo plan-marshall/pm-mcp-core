@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -92,7 +93,7 @@ class KitIntakeUpdateTest {
                 () -> assertEquals(Set.of(added), diff.added(), "the added file is shown"),
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), inUse,
                         "the recorded pin stays in use until confirmed"),
-                () -> assertFalse(recorded.source().pin().equals(item.source().pin()), "the item has a new pin"),
+                () -> assertNotEquals(recorded.source().pin(), item.source().pin(), "the item has a new pin"),
                 () -> assertEquals(changed, Files.readString(fixture.skillDirectory(itemId)
                         .resolve(KitDigests.SKILL_FILE)), "the skill directory holds the new text"),
                 () -> assertTrue(Files.exists(fixture.skillDirectory(itemId).resolve(added)),
@@ -133,7 +134,7 @@ class KitIntakeUpdateTest {
                 () -> assertEquals(recorded, fixture.registry.read().registered().get(itemId),
                         "the recorded item is unchanged"),
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
-                        fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
+                                fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                         "the recorded file is unchanged"));
     }
 

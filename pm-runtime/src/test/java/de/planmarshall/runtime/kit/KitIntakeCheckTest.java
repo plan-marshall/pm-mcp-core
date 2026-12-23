@@ -98,7 +98,7 @@ class KitIntakeCheckTest {
                 entry -> entry.finding().outcome()));
         assertAll(
                 () -> assertEquals(Map.of(newer.id(), Outcome.NEWER, older.id(), Outcome.CURRENT, none.id(),
-                        Outcome.NO_RELEASE_SOURCE, git.id(), Outcome.NOT_LOOKED_UP), outcomes,
+                                Outcome.NO_RELEASE_SOURCE, git.id(), Outcome.NOT_LOOKED_UP), outcomes,
                         "each item reads its own outcome"),
                 () -> assertEquals(2, routing.requests().size(), "only the two recorded URLs are asked"));
     }

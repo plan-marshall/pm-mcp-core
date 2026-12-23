@@ -100,7 +100,7 @@ class KitIntakeConfirmationTest {
                 () -> assertEquals(Set.of(KitIntakeFixture.MACHINE_ECOSYSTEM, KitVocabulary.GENERAL),
                         schema.ecosystems(), "only the machine's ecosystems are offered"),
                 () -> assertTrue(schema.technologies().containsAll(
-                        vocabulary.technologiesOfEcosystem(KitIntakeFixture.MACHINE_ECOSYSTEM)),
+                                vocabulary.technologiesOfEcosystem(KitIntakeFixture.MACHINE_ECOSYSTEM)),
                         "the ecosystem's technologies are offered"),
                 () -> assertFalse(vocabulary.technologiesOfEcosystem(foreign).isEmpty(),
                         "the control ecosystem has technologies"),
@@ -175,7 +175,7 @@ class KitIntakeConfirmationTest {
                 () -> assertEquals(fixture.clock.instant(), item.recordedAt(), "the pin's time is recorded"),
                 () -> assertFalse(item.verdicts().untrusted(), "a clean item is not untrusted"),
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
-                        fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
+                                fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                         "the skill directory holds the file"),
                 () -> assertEquals(files.size(), Files.list(fixture.skillDirectory(itemId)).count(),
                         "the skill directory holds every file"),
@@ -219,7 +219,7 @@ class KitIntakeConfirmationTest {
 
         assertAll(
                 () -> assertEquals(Optional.of("name_taken"), step.refusalValue()
-                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the name is taken"),
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the name is taken meanwhile"),
                 () -> assertFalse(Files.exists(fixture.skillDirectory(itemId)),
                         "no skill directory may be written"));
     }
