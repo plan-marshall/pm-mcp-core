@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import javax.net.ssl.SSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -393,6 +394,55 @@ class KitIntakeSourcesTest {
                 () -> assertEquals(List.of(line), report.refusedLines(supporting).stream()
                         .filter(line::equals).toList(), "the refused command line is named"),
                 () -> violating.assertNothingWritten(itemId));
+    }
+
+    @Test
+    @DisplayName("level 1 holds a skill against its bounds: 16 files, 64 KiB a file, 256 KiB, UTF-8, no directory")
+    void skillBounds() throws Exception {
+        // The numbers are the bounds of an extension skill (MCP Tools § Skill Extensions).
+        var crowded = outside.resolve(id("cr"));
+        Files.createDirectories(crowded.resolve("references"));
+        for (var index = 0; index < 17; index++) {
+            Files.writeString(crowded.resolve("f%02d.md".formatted(index)), word());
+        }
+        var heavy = outside.resolve(id("he"));
+        Files.createDirectories(heavy);
+        Files.writeString(heavy.resolve(KitDigests.SKILL_FILE), "# " + word() + "\n");
+        Files.writeString(heavy.resolve("large.md"), "x".repeat(64 * 1024 + 1));
+        Files.write(heavy.resolve("binary.md"), new byte[] {(byte) 0xC3, (byte) 0x28});
+        for (var index = 0; index < 5; index++) {
+            Files.writeString(heavy.resolve("p%d.md".formatted(index)), "x ".repeat(30 * 1024));
+        }
+        var intake = fixture.start();
+
+        var crowdedRules = rules(intake.check(crowded));
+        var heavyRules = rules(intake.check(heavy));
+
+        assertAll(
+                () -> assertEquals(Set.of("no_subdirectory_or_link", "file_count", "skill_file_missing"),
+                        crowdedRules, "a crowded directory breaks three bounds"),
+                () -> assertEquals(Set.of("file_size", "utf8", "skill_size"), heavyRules,
+                        "size and encoding are bounded too"),
+                () -> fixture.assertNothingWritten(itemId));
+    }
+
+    private static Set<String> rules(KitLevelOneReport report) {
+        return report.findings().stream().map(KitLevelOneReport.Finding::rule).collect(Collectors.toSet());
+    }
+
+    @Test
+    @DisplayName("a release asset above the size of a file is refused by level 1 and leaves nothing behind")
+    void releaseAssetTooLarge() {
+        var text = "x".repeat(64 * 1024 + 1);
+        var path = "/" + word() + "/SKILL.md";
+        routing.on("GET", path, Routing.response(200, text, Map.of()));
+
+        var refusal = refused(fixture.start().add(request(KitSourceKind.RELEASE_ASSET,
+                root.resolve(path).toString()).pin(KitVerdictCache.digest(text)).releaseUrl(KitReleaseUrl.none())
+                .build()));
+
+        assertEquals(Set.of("file_size"), rules(refusal.report()), "the asset is above the size of a file");
+        fixture.assertNothingWritten(itemId);
     }
 
     @Test
