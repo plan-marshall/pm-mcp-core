@@ -23,6 +23,11 @@
  * {@link de.planmarshall.core.discovery.TomlSubsetReader}. {@link de.planmarshall.core.discovery.DocumentationScan} and
  * {@link de.planmarshall.core.discovery.MarshallPluginScan} are the file-tree scans of their modules.
  * <p>
+ * {@link de.planmarshall.core.discovery.ModuleCrawl} runs the crawl over two trees for the change map of a plan: the
+ * tree at a base revision, read from git objects through {@link de.planmarshall.core.spi.WorktreeGitRead} into a
+ * scratch directory and never checked out, and the worktree; the edges between the modules come through the port
+ * {@link de.planmarshall.core.discovery.ModuleEdgeSource}.
+ * <p>
  * The crawl starts no child process of its own; a build system's enrolled discovery job is the job runtime's, not the
  * crawl's. Specification: {@code doc/specification/domain-extensions/03-module-discovery.adoc}; developer guide:
  * {@code pm-core/doc/developer/core-discovery.adoc}.
