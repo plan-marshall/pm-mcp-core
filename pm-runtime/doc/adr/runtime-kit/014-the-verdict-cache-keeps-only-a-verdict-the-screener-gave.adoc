@@ -1,0 +1,42 @@
+= ADR runtime-kit/014: The kit's verdict cache keeps only a verdict the screener gave
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification caches a verdict by the digest of the cleaned text, "as every screening verdict". The cache of the
+other screenings is in `pm-workflow`, which `pm-runtime` may not depend on. The intake also counts three things as
+`suspicious` that are no verdict: a lost screener task, `role_unqualified` and an answer outside the closed list.
+
+== Decision
+
+`KitVerdictCache` is a map in memory from the SHA-256 of a part's cleaned text to the screener's verdict with its spans.
+It accepts `clean` and `suspicious` only, and the driver puts a verdict there only when the screener gave it for that
+part. A verdict that merely counts as suspicious is never cached, and the server's flag on an absolute address is
+computed from the cleaned text on every call and never read from the cache. The composition holds one instance.
+
+== Alternatives Considered
+
+Cache the fail-closed verdict too:: Rejected. A screener that was unqualified for an hour would mark every item it was
+asked about as suspicious for the life of the cache.
+
+A cache file below `kit/`:: Rejected for this plan. A new store needs a schema and a format version, and a restart only
+costs one more screening of the same text.
+
+== Consequences
+
+A second intake of the same text asks no screener, and still goes to the operator's wait when the text holds an address.
+The cache is empty after a restart. An update screens only the parts whose text is not the recorded one, and the cache
+serves any of those it has seen.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverable 3); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake]
+(_Level 2_); link:../../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31].
