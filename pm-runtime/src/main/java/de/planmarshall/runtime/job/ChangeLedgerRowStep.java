@@ -75,13 +75,19 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
  * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt alone is baseline-only
- * only when {@link GateInput#coverageOnlyFailure()} says that coverage is the gate's only failure; without that fact
- * it records a failed {@code build} row and the report says so. Only a normally completed {@code FAILED} gate reaches the
- * baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED},
- * {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome
- * and no baseline attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build
- * row before the step returns {@link Outcome.Failed}. A store failure it can name is a {@link Outcome.Failed}.
+ * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt and no error-severity
+ * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
+ * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
+ * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
+ * red rests on the debt alone ({@code baseline_debt_only}) and accepts no fingerprint of a warning. A
+ * {@code baseline_red} row is already present only when the latest row of the gate is one of the same
+ * {@code worktree_sha} that covers the modules and holds every fingerprint the new row would accept; a red of the same
+ * tree with another base failure appends its own row in the same lock transaction, because the merge barrier reads the
+ * union of the rows. Only a normally completed {@code FAILED} gate reaches the baseline verdict; every other
+ * non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED}, {@code KILLED},
+ * {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome and no baseline
+ * attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build row before the
+ * step returns {@link Outcome.Failed}. A store failure it can name is a {@link Outcome.Failed}.
  *
  * @since 0.1
  */
@@ -143,7 +149,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row.
+     * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row. A runtime fault of
+     * an implementation becomes the cause of the failed step, and the runner logs that cause with its whole cause
+     * chain and its suppressed faults ({@code PM_RUNTIME-207}): an implementation keeps every secret out of the
+     * messages of the faults it throws and of the faults it wraps.
      *
      * @since 0.1
      */
@@ -343,7 +352,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return recordRowAfterFailure(job, input, message, failure);
     }
 
-    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the recovery append fault is reported with its cause, never thrown
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the recovery append fault is kept as a suppressed exception of the first failure, never thrown
     private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message, RuntimeException failure) {
         if (job.fate() == Fate.SUCCEEDED) {
             return new Outcome.Failed(message, failure);
@@ -361,6 +370,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return new Outcome.Failed(report.toString(), failure);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
+            if (rowFailure != failure) {
+                failure.addSuppressed(rowFailure);
+            }
             return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage(),
                     failure);
         }
@@ -517,7 +529,6 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         if (failedRow.isPresent()) {
             return failedRow.get();
         }
-        var modules = input.derived().modules();
         boolean baselineProofDurable = false;
         try {
             try (var transaction = lockManager.openTransaction()) {
@@ -526,23 +537,18 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 if (snapshot.hasRefusal()) {
                     return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
                 }
-                var latest = latestGateRow(snapshot.rows(), input.gateKind());
-                boolean alreadyStamped = latest != null && latest.kind() == Kind.BASELINE_RED
-                        && input.worktreeSha().equals(latest.worktreeSha()) && covers(latest, modules);
-                Optional<ChangeLedgerRecord> maybeRow = alreadyStamped ? Optional.empty()
-                        : BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
-                                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
-                                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
-                        input.coverageOnlyFailure());
-                if (maybeRow.isPresent()) {
-                    appendIn(transaction, maybeRow.get());
+                var row = baselineRedRow(input, verdict);
+                var present = presentBaselineRed(latestGateRow(snapshot.rows(), input.gateKind()), input, row);
+                if (present.isEmpty()) {
+                    appendIn(transaction, row);
                 }
-                baselineProofDurable = alreadyStamped || maybeRow.isPresent();
+                baselineProofDurable = true;
                 return new Outcome.Done("gate_facts persisted; baseline_red row "
-                        + (maybeRow.isPresent() ? STAMPED : ALREADY_PRESENT) + FOR + input.gateKind()
+                        + (present.isPresent() ? ALREADY_PRESENT : STAMPED) + FOR + input.gateKind()
                         + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
-                        + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+                        + verdict.baseline().size() + "; fingerprints accepted by the row: "
+                        + acceptedFingerprints(present.orElse(row)).size() + "; " + baselineDebtReport(verdict)
+                        + "; " + factsText);
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
@@ -556,9 +562,47 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
+     * The {@code baseline_red} row of an explained red. {@link #failedRowOfUnexplainedRed} has turned every red away
+     * that {@link BaselineRedRow#fromVerdict} writes no row for, so an empty answer here is a fault of the step, and
+     * it fails closed as one.
+     */
+    private ChangeLedgerRecord baselineRedRow(GateInput input, BaselineVerdict verdict) {
+        var spec = BaselineRedRow.RowSpec.builder()
+                .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(input.derived().modules())
+                .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
+                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build();
+        return BaselineRedRow.fromVerdict(spec, verdict, input.coverageOnlyFailure())
+                .orElseThrow(() -> new IllegalStateException("an explained red has no baseline_red row"));
+    }
+
+    /**
+     * The latest row of the gate where it already is the {@code baseline_red} row of this red: one of the same
+     * {@code worktree_sha} that covers the modules and accepts every failure the new row would accept; empty where
+     * the new row has to be appended. The merge barrier reads the union of the fingerprints of the rows of a check and
+     * tree, so a red with a failure the latest row does not name adds its own row; the fingerprints compared are
+     * those of the row {@link BaselineRedRow#fromVerdict} built, never a second computation. The row returned is the
+     * one that stays authoritative, so the report counts its fingerprints, which can be more than the new row's.
+     */
+    private static Optional<ChangeLedgerRecord> presentBaselineRed(@Nullable ChangeLedgerRecord latest,
+            GateInput input, ChangeLedgerRecord row) {
+        if (latest == null || latest.kind() != Kind.BASELINE_RED
+                || !input.worktreeSha().equals(latest.worktreeSha()) || !covers(latest, input.derived().modules())
+                || !acceptedFingerprints(latest).containsAll(acceptedFingerprints(row))) {
+            return Optional.empty();
+        }
+        return Optional.of(latest);
+    }
+
+    private static List<String> acceptedFingerprints(ChangeLedgerRecord baselineRed) {
+        return Objects.requireNonNull(baselineRed.baseline(), "the baseline of a baseline_red row").fingerprints();
+    }
+
+    /**
      * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
      * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
-     * only failure, or no error-severity baseline diagnostic at all.
+     * only failure (also where a warning of the base stands beside the debt), or neither debt nor an error-severity
+     * baseline diagnostic that explains it. An error-severity test-count summary on the baseline explains no red
+     * and withholds the row of the debt beside it, so that red is reported as the last of these cases.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */

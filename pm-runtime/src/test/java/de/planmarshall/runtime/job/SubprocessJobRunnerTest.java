@@ -1674,6 +1674,56 @@ class SubprocessJobRunnerTest {
     }
 
     @Nested
+    @DisplayName("logs a failed settlement step with the cause it keeps")
+    class FailedStepLogging {
+
+        /** Settles a job whose launcher cannot be started, with a gate step that returns the failed outcome. */
+        private JobId settledWith(SettlementStep.Outcome.Failed failed) {
+            SettlementStep failing = createMock(SettlementStep.class);
+            expect(failing.name()).andStubReturn(Name.CHANGE_LEDGER_ROW);
+            expect(failing.run(anyObject(SettlementStep.Settled.class))).andStubReturn(failed);
+            replay(failing);
+            runner = runner(new TerminationProtocol(ProcessGroupSignals.system()),
+                    (_, _) -> ENVIRONMENT, (_, _, _) -> SUCCESS, _ -> Optional.empty(),
+                    null, Map.of(Name.CHANGE_LEDGER_ROW, failing));
+            return started(runner.start(git(30, "ok")));
+        }
+
+        @Test
+        @DisplayName("a failed step that keeps a cause is logged as PM_RUNTIME-207 with that throwable")
+        void failedStepWithCauseIsLoggedWithTheThrowable() {
+            var cause = new IllegalStateException(Generators.letterStrings(8, 16).next());
+            var reason = Generators.letterStrings(17, 32).next();
+
+            var jobId = settledWith(new SettlementStep.Outcome.Failed(reason, cause));
+
+            assertAll("failed step with a cause",
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.ERROR,
+                            ERROR.JOB_SETTLEMENT_STEP_FAILED.resolveIdentifierString(), cause),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR,
+                            "Settlement of job '%s' stopped at step 'CHANGE_LEDGER_ROW': %s"
+                                    .formatted(jobId, reason)));
+        }
+
+        @Test
+        @DisplayName("a failed step reported as a value is logged as PM_RUNTIME-207 without a throwable")
+        void failedStepReportedAsValueIsLoggedWithoutThrowable() {
+            var reason = Generators.letterStrings(17, 32).next();
+
+            var jobId = settledWith(new SettlementStep.Outcome.Failed(reason));
+
+            var logged = TestLoggerFactory.getTestHandler().resolveLogMessagesContaining(TestLogLevel.ERROR,
+                    ERROR.JOB_SETTLEMENT_STEP_FAILED.resolveIdentifierString());
+            assertAll("failed step reported as a value",
+                    () -> assertEquals(1, logged.size(), "the failed step is logged exactly once"),
+                    () -> assertNull(logged.getFirst().getThrown(), "a failure as a value logs no throwable"),
+                    () -> LogAsserts.assertLogMessagePresentContaining(TestLogLevel.ERROR,
+                            "Settlement of job '%s' stopped at step 'CHANGE_LEDGER_ROW': %s"
+                                    .formatted(jobId, reason)));
+        }
+    }
+
+    @Nested
     @DisplayName("refuses what it does not run")
     class NotRun {
 
