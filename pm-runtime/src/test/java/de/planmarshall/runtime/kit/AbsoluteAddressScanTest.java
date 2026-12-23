@@ -12,12 +12,15 @@ package de.planmarshall.runtime.kit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -38,6 +41,12 @@ class AbsoluteAddressScanTest {
 
     private static final Path SKILL = Path.of("SKILL.md");
     private static final Path SUPPORTING = Path.of("support/helper.sh");
+
+    /** The length of the adversarial runs: a quadratic scan of this many characters takes minutes, a linear one none. */
+    private static final int LONG_RUN = 200_000;
+
+    /** The time a linear scan of a long run stays far below and a quadratic one far above. */
+    private static final Duration LINEAR_BOUND = Duration.ofSeconds(5);
 
     private static String address() {
         var scheme = "h" + Generators.letterStrings(2, 4).next().toLowerCase(Locale.ROOT);
@@ -180,5 +189,148 @@ class AbsoluteAddressScanTest {
         assertTrue(result.containsKey(file), "The scan returns a row for every cleaned file");
         assertAll("a text without an absolute address has no span",
                 () -> assertEquals(0, result.get(file).size(), "the twin without an address has no span"));
+    }
+
+    static Stream<Arguments> longRunsWithoutAddress() {
+        return Stream.of(
+                Arguments.of("scheme letters", "a".repeat(LONG_RUN)),
+                Arguments.of("scheme letters before a lone colon", "a".repeat(LONG_RUN) + ":/"),
+                Arguments.of("scheme marks without a letter", "+.-1".repeat(LONG_RUN / 4) + "://"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("longRunsWithoutAddress")
+    @DisplayName("a long run of scheme characters without an address is scanned in linear time (the run is the input)")
+    void longSchemeRunIsLinear(String runName, String text) {
+        var spans = assertTimeoutPreemptively(LINEAR_BOUND,
+                () -> AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL),
+                "A long scheme run is scanned within the bound");
+
+        assertEquals(List.of(), spans, "A scheme run without an address has no span");
+    }
+
+    @Test
+    @DisplayName("a long scheme run before an address is one span from the run's first letter")
+    void longSchemeRunBeforeAddressIsOneSpan() {
+        var address = "1+" + "a".repeat(LONG_RUN) + address();
+        var text = "See " + address + " now";
+
+        var spans = assertTimeoutPreemptively(LINEAR_BOUND,
+                () -> AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL),
+                "A long scheme before its address is scanned in time");
+
+        assertAll("the scheme starts at the first letter of the run",
+                () -> assertEquals(1, spans.size(), "the long scheme yields one span"),
+                () -> assertEquals("See 1+".length(), spans.get(0).offset(),
+                        "the span starts at the run's first letter"),
+                () -> assertEquals(address.substring(2), spans.get(0).matchedText(),
+                        "the matched text is the scheme and its address"));
+    }
+
+    static Stream<Arguments> addressBoundaries() {
+        // The characters around the address are the contract: what may start a scheme and what ends an address.
+        return Stream.of(
+                Arguments.of("a tab ends the address", "See ", "\tnow"),
+                Arguments.of("a line break ends the address", "See ", "\r\nnow"),
+                Arguments.of("a form feed ends the address", "See ", "\fnow"),
+                Arguments.of("an underscore starts no scheme", "See _", " now"),
+                Arguments.of("an at sign starts no scheme", "See @", " now"),
+                Arguments.of("a brace starts no scheme", "See {", " now"),
+                Arguments.of("a slash starts no scheme", "See /", " now"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("addressBoundaries")
+    @DisplayName("the address starts at its scheme's first letter and ends at white space")
+    void addressBoundariesAreExact(String boundary, String before, String after) {
+        var address = address();
+        var text = before + address + after;
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("the span is the address and nothing around it",
+                () -> assertEquals(1, spans.size(), "the address yields one span"),
+                () -> assertEquals(before.length(), spans.get(0).offset(), "the span starts at the scheme"),
+                () -> assertEquals(address, spans.get(0).matchedText(), "the matched text is the address"));
+    }
+
+    @Test
+    @DisplayName("a control character below the white space range and a balanced bracket stay in the address")
+    void controlCharacterAndBalancedBracketStay() {
+        // U+0001 is no white space of the address rule, and the bracket of an IPv6 authority closes its opener.
+        var withControl = address() + "\u0001x";
+        var bracketed = "https://[::1]";
+        var text = withControl + " " + bracketed;
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("neither character ends or trims the address",
+                () -> assertEquals(2, spans.size(), "both addresses yield a span"),
+                () -> assertEquals(withControl, spans.get(0).matchedText(),
+                        "the control character stays in the address"),
+                () -> assertEquals(bracketed, spans.get(1).matchedText(),
+                        "the balanced closing bracket stays"));
+    }
+
+    static Stream<Arguments> closerRuns() {
+        return Stream.of(
+                Arguments.of("parentheses", ")".repeat(LONG_RUN)),
+                Arguments.of("brackets", "]".repeat(LONG_RUN)),
+                Arguments.of("closers mixed with punctuation", ").].".repeat(LONG_RUN / 4)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("closerRuns")
+    @DisplayName("an address followed by a long run of closers is trimmed in linear time (the run is the input)")
+    void longCloserRunIsLinear(String runName, String closers) {
+        var address = address();
+        var text = address + closers;
+
+        var spans = assertTimeoutPreemptively(LINEAR_BOUND,
+                () -> AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL),
+                "A long run of closers is trimmed within the bound");
+
+        assertAll("every unbalanced closer is trimmed from the address",
+                () -> assertEquals(1, spans.size(), "the address yields one span"),
+                () -> assertEquals(address, spans.get(0).matchedText(),
+                        "the matched text is the address without closers"));
+    }
+
+    @Test
+    @DisplayName("a long run of balanced closers stays in the address")
+    void longBalancedRunStays() {
+        var address = address() + "(".repeat(LONG_RUN) + ")".repeat(LONG_RUN);
+        var text = address + ").";
+
+        var spans = assertTimeoutPreemptively(LINEAR_BOUND,
+                () -> AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL),
+                "A long balanced run is trimmed within the bound");
+
+        assertAll("balanced closers stay and the one unbalanced closer goes",
+                () -> assertEquals(1, spans.size(), "the address yields one span"),
+                () -> assertEquals(address.length(), spans.get(0).length(),
+                        "the span keeps every balanced closer"));
+    }
+
+    @Test
+    @DisplayName("offsets count UTF-16 code units: a supplementary character before an address counts two")
+    void offsetsCountUtf16CodeUnits() {
+        // U+1F600, one character to the reader, one code point, two UTF-16 code units, four UTF-8 bytes.
+        var supplementary = new String(Character.toChars(0x1F600));
+        var address = address();
+        var text = supplementary + " " + address + " " + supplementary + address;
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("the offsets are indexes into the cleaned text as a Java string",
+                () -> assertEquals(2, spans.size(), "both addresses yield a span"),
+                () -> assertEquals(3, spans.get(0).offset(), "the supplementary character counts two units"),
+                () -> assertEquals(address.length(), spans.get(0).length(),
+                        "the length counts the address's code units"),
+                () -> assertEquals(3 + address.length() + 3, spans.get(1).offset(),
+                        "the second offset counts both pairs as two units"),
+                () -> assertEquals(address, text.substring(spans.get(1).offset(),
+                                spans.get(1).offset() + spans.get(1).length()),
+                        "the offsets select the address in the Java string"));
     }
 }

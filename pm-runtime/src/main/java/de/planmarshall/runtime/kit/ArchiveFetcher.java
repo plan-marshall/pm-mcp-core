@@ -23,9 +23,9 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -41,16 +41,26 @@ import org.jspecify.annotations.Nullable;
 /**
  * The archive download of the kit's intake on the closed outbound list (Credentials &amp; Enrolment § The Kit's Fetches;
  * Kits § Intake, <em>Fetch and pin</em>): one bounded download over HTTPS through {@code cui-http}'s client, hashing
- * while it reads, moving the bytes from a temporary file in the intake directory into place only when their SHA-256
- * equals the expected digest. A differing digest, an oversized body, a transfer beyond the time bound, a redirect to a
- * non-HTTPS URL and a failed connection each end in an {@link ArchiveFetchRefusal}; the temporary file is removed on
- * every refusal, and if the filesystem refuses that removal the refusal's detail names the cleanup failure while the
- * intake owns removing its directory.
+ * while it reads, placing the bytes from a temporary file in the intake directory only when their SHA-256 equals the
+ * expected digest. The archive is stored under its digest ({@code <sha256>.archive}): no part of a URL, and so nothing
+ * a redirect names, reaches the file name, and a file that is already there is never replaced. A differing digest, an
+ * oversized body, a transfer beyond the time bound, a time bound above {@link Source.Limits#MAX_TIME_BOUND}, a redirect
+ * to a non-HTTPS URL, a failed connection and a failing credential store each end in an {@link ArchiveFetchRefusal};
+ * the temporary file is removed on every refusal, and if the filesystem refuses that removal the refusal's detail
+ * names the cleanup failure while the intake owns removing its directory. After a placed archive the temporary name
+ * is removed too; a removal the filesystem refuses then is not reported, and the name stays for the intake to remove
+ * with its directory.
  * <p>
  * The request carries only the transfer: a {@code GET} with the compiled {@link #USER_AGENT} and, when the source's
  * origin has a credential entry, its {@code Authorization}; nothing about the machine and no body. The class is a plain
  * object with no entry point of its own: only the kit's operator-act path calls it, never start-up, a plan run or a
  * schedule ({@code KitCallersArchTest}).
+ * <p>
+ * The client of {@code cui-http} sets no proxy of its own, so it takes the JVM's default
+ * {@link java.net.ProxySelector} when it is built, which is once per request here. A request takes the operator's
+ * route only when {@link OperatorProxySelector}, made from the operator's {@code proxy} setting, is that default:
+ * installing it is the composition's part, in {@code plan-marshall-mcp}, and no class of this module does it. Until
+ * then a request takes the route of the JVM's own selector.
  *
  * @since 0.1
  */
@@ -70,7 +80,10 @@ public final class ArchiveFetcher {
 
     private static final String USER_AGENT_HEADER = "User-Agent";
     private static final String AUTHORIZATION = "Authorization";
-    private static final String ARCHIVE_NAME = "archive";
+    /** The suffix of the stored archive, behind its SHA-256. */
+    static final String ARCHIVE_SUFFIX = ".archive";
+
+    private static final int SHA_256_HEX_LENGTH = 64;
     private static final String TRANSFER_TIMED_OUT = "the transfer timed out";
 
     private static final HttpSecurityValidator PATH_PIPELINE;
@@ -119,6 +132,9 @@ public final class ArchiveFetcher {
          */
         record Limits(long maxBytes, Duration timeBound) {
 
+            /** The largest time bound a download accepts; a larger one is refused as it bounds nothing. */
+            public static final Duration MAX_TIME_BOUND = Duration.ofHours(24);
+
             /**
              * @throws NullPointerException     if {@code timeBound} is {@code null}
              * @throws IllegalArgumentException if a bound is not positive
@@ -138,7 +154,7 @@ public final class ArchiveFetcher {
          * A remote archive at its pin.
          *
          * @param url             the HTTPS URL of the archive
-         * @param expectedSha256  the expected lowercase or uppercase hex SHA-256 of the archive
+         * @param expectedSha256  the expected SHA-256 of the archive, 64 lowercase hexadecimal digits
          * @param limits          the size and time bounds
          * @since 0.1
          */
@@ -146,20 +162,29 @@ public final class ArchiveFetcher {
 
             /**
              * @throws NullPointerException     if a component is {@code null}
-             * @throws IllegalArgumentException if the digest is blank
+             * @throws IllegalArgumentException if the digest is not 64 lowercase hexadecimal digits
              */
             public Remote {
                 Objects.requireNonNull(url, "url");
                 Objects.requireNonNull(expectedSha256, "expectedSha256");
                 Objects.requireNonNull(limits, "limits");
-                if (expectedSha256.isBlank()) {
-                    throw new IllegalArgumentException("The expected SHA-256 is blank");
+                if (!isSha256Hex(expectedSha256)) {
+                    throw new IllegalArgumentException(
+                            "The expected SHA-256 is not 64 lowercase hexadecimal digits");
                 }
+            }
+
+            private static boolean isSha256Hex(String digest) {
+                return digest.length() == SHA_256_HEX_LENGTH && digest.chars().allMatch(Remote::isLowercaseHex);
+            }
+
+            private static boolean isLowercaseHex(int digit) {
+                return (digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f');
             }
 
             /**
              * @param url            the HTTPS URL of the archive
-             * @param expectedSha256 the expected hex SHA-256
+             * @param expectedSha256 the expected SHA-256, 64 lowercase hexadecimal digits
              * @param maxBytes       the size bound in bytes
              * @param timeBound      the time bound
              */
@@ -242,6 +267,10 @@ public final class ArchiveFetcher {
     }
 
     private Result fetchRemote(Source.Remote remote, Path destinationDirectory) {
+        if (remote.limits().timeBound().compareTo(Source.Limits.MAX_TIME_BOUND) > 0) {
+            return new Result.Refused(ArchiveFetchRefusal.TIME_BOUND_INVALID,
+                    "the time bound exceeds " + Source.Limits.MAX_TIME_BOUND);
+        }
         if (!validatedHttps(remote.url())) {
             return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
                     "the source URL is not a valid HTTPS URL");
@@ -335,8 +364,14 @@ public final class ArchiveFetcher {
                 .timeout(bound)
                 .header(USER_AGENT_HEADER, USER_AGENT);
         if (firstHop) {
-            credential.credentialFor(current)
-                    .ifPresent(secret -> request.header(AUTHORIZATION, "Bearer " + secret));
+            var credentialOfOrigin = credential.credentialFor(current);
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed(var reason)) {
+                return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                        "the credential store failed: " + reason.code());
+            }
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found(var secret)) {
+                request.header(AUTHORIZATION, "Bearer " + secret);
+            }
         }
         request.GET();
         var answer = handler.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
@@ -354,24 +389,32 @@ public final class ArchiveFetcher {
             if (digest.isEmpty()) {
                 return new Result.Refused(ArchiveFetchRefusal.TOO_LARGE, "the body exceeds the size bound");
             }
-            if (!digest.get().equalsIgnoreCase(remote.expectedSha256())) {
+            if (!digest.get().equals(remote.expectedSha256())) {
                 return new Result.Refused(ArchiveFetchRefusal.DIGEST_MISMATCH,
                         "the archive's SHA-256 differs from the expected one");
             }
         }
         return placeArchive(transfer.temporary(),
-                transfer.destinationDirectory().resolve(archiveName(current)));
+                transfer.destinationDirectory().resolve(remote.expectedSha256() + ARCHIVE_SUFFIX));
     }
 
     private static Result timedOut() {
         return new Result.Refused(ArchiveFetchRefusal.TIMED_OUT, TRANSFER_TIMED_OUT);
     }
 
+    /**
+     * Places the hashed bytes under the archive's name by a hard link, which the filesystem creates only when no file
+     * has that name: a file that is already there stays as it is, also when another writer creates it at the same
+     * moment. The temporary name of the bytes is removed by the caller.
+     */
     private static Result placeArchive(Path temporary, Path target) {
         try {
-            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            Files.createLink(target, temporary);
             return new Result.Fetched(target);
-        } catch (IOException failure) {
+        } catch (FileAlreadyExistsException _) {
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the archive's name in the destination directory is taken");
+        } catch (IOException | UnsupportedOperationException failure) {
             return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
                     "the archive could not be placed: " + failure.getClass().getSimpleName());
         }
@@ -493,15 +536,6 @@ public final class ArchiveFetcher {
     private static Optional<Duration> remaining(Duration budget, long started) {
         var left = budget.minus(elapsed(started));
         return left.isZero() || left.isNegative() ? Optional.empty() : Optional.of(left);
-    }
-
-    private static String archiveName(URI uri) {
-        var path = uri.getPath();
-        if (path == null || path.isEmpty() || path.endsWith("/")) {
-            return ARCHIVE_NAME;
-        }
-        var name = path.substring(path.lastIndexOf('/') + 1);
-        return name.isEmpty() || ".".equals(name) || "..".equals(name) ? ARCHIVE_NAME : name;
     }
 
     private static void closeQuietly(InputStream body) {
