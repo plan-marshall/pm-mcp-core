@@ -699,14 +699,12 @@ public class TaskDerivation {
     }
 
     private static PlanTaskRecord removedByOutlineGate(PlanTaskRecord task, Instant now) {
-        return new PlanTaskRecord(task.taskId(), task.deliverableId(), task.title(), task.profile(),
-                PlanTaskRecord.Status.REMOVED, task.dependsOn(), task.derivationDependsOn(),
-                Disposition.builder().by(DispositionBy.OUTLINE_GATE)
+        return task.toBuilder().status(PlanTaskRecord.Status.REMOVED)
+                .disposition(Disposition.builder().by(DispositionBy.OUTLINE_GATE)
                         .reason("the deliverable %s is no longer in the outline".formatted(task.deliverableId()))
-                        .recordedAt(now).build(),
-                task.costSize(), task.predictedCostTokens(), task.predictedCostBasis(), task.envelopeId(),
-                task.skills(), task.targetFiles(), task.verification(), task.steps(),
-                task.status() == PlanTaskRecord.Status.PENDING ? null : task.snapshot());
+                        .recordedAt(now).build())
+                .snapshot(task.status() == PlanTaskRecord.Status.PENDING ? null : task.snapshot())
+                .submit(null).build();
     }
 
     private static List<String> declaredPaths(Deliverable deliverable) {

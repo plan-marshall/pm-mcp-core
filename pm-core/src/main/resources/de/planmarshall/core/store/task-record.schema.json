@@ -79,16 +79,74 @@
     },
     "snapshot": {
       "type": "object",
-      "description": "The task's snapshots (phase-workflows/03, Task Envelope Execution, item 2 (c)): start is taken when the task starts, end is written with status completed by the accepting transaction of submit:TASK-NNN. Absent on a pending task; end is non-null only on a completed task. changed_paths of the task's task_diff row are the paths whose digest differs between the previous task's end and this end.",
+      "description": "The task's snapshots (phase-workflows/03, Task Envelope Execution, item 2 (c)): start is taken when the task starts, end is written by the transaction that ends the task: with status completed by the accepting transaction of submit:TASK-NNN, with status infeasible by the transaction of infeasible:TASK-NNN. Absent on a pending task; end is null on a task in progress and non-null on a completed or infeasible task whose end the server wrote, and a removed task keeps the end it has. changed_paths of the task's task_diff row are the paths whose entry differs between this task's start and this end; a task without a start is measured against the end of the task that ended before it, by end_order.",
       "required": ["start", "end"],
       "additionalProperties": false,
       "properties": {
         "start": { "$ref": "#/$defs/task_snapshot" },
-        "end": { "$ref": "#/$defs/task_snapshot" }
+        "end": { "$ref": "#/$defs/task_snapshot" },
+        "end_order": { "type": "integer", "minimum": 1, "description": "The place of the task's end among the plan's ended tasks, 1 for the first, written with end by the ending transaction as one more than the highest of the plan's other tasks. The task that ended before another is chosen by it, never by taken_at. Absent while end is null." }
+      }
+    },
+    "submit": {
+      "type": "object",
+      "description": "The held submit of a task in progress (phase-workflows/03, Task Envelope Execution, item 2 (b)): the facts of a submit:TASK-NNN that passed the checks of the submit, taken once and kept while the independent re-run runs. Written with job_id null before the job is started and with the job's id once the start answered; removed by the accepting transaction, by a re-run that did not pass, and by every other end of the task. Absent on every task that is not in_progress.",
+      "required": ["job_id", "end", "boundary", "worktree_sha", "worktree_sha_failure", "own_calls", "submitted_at"],
+      "additionalProperties": false,
+      "properties": {
+        "job_id": { "type": ["string", "null"], "pattern": "^[bcgp]-[0-9a-f]{16}$", "description": "The job of the re-run; null while the submit is only the intent of a start, which binds no job." },
+        "end": { "$ref": "#/$defs/task_snapshot", "description": "The end snapshot taken at the submit, measured; the accepting transaction writes it as snapshot.end." },
+        "boundary": { "type": "string", "const": "within", "description": "The verdict of the boundary check of the submit; a submit the check refused holds nothing." },
+        "worktree_sha": { "type": "string", "pattern": "^([0-9a-f]{64}|unavailable)$", "description": "The working-tree digest at the submit, the worktree_sha of the task_diff row." },
+        "worktree_sha_failure": {
+          "type": ["object", "null"],
+          "description": "Non-null exactly when worktree_sha is unavailable; the member of the same name of the change ledger record.",
+          "required": ["command", "failure"],
+          "additionalProperties": false,
+          "properties": {
+            "command": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+            "failure": { "type": "string", "enum": ["exit_code", "signal", "timed_out"] },
+            "exit_code": { "type": ["integer", "null"] },
+            "signal": { "type": ["integer", "null"] }
+          }
+        },
+        "own_calls": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/own_call", "unevaluatedProperties": false }, "description": "The own calls the submit stated, checked at the submit." },
+        "submitted_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "verification_state": {
+      "type": "string",
+      "enum": ["passed", "unverified"],
+      "description": "Written with status completed by the accepting transaction: passed when the independent re-run of the declared commands passed; unverified when the task's profile requires no command and it declares none, so nothing was run. unverified is never reported as passed."
+    },
+    "own_calls": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "Written with status completed by the accepting transaction (phase-workflows/03, Own Calls of a Writer): each own call of the accepted submit with the decision_id of its decision-log record at the decision point execute.own-call, which names the own call. Empty when the task settled nothing the plan left open.",
+      "items": {
+        "allOf": [{ "$ref": "#/$defs/own_call" }],
+        "required": ["decision_id"],
+        "properties": { "decision_id": { "type": "string", "pattern": "^D-[0-9]{4,7}$" } },
+        "unevaluatedProperties": false
       }
     }
   },
   "$defs": {
+    "own_call": {
+      "type": "object",
+      "description": "One own call of a writer, the item of the named parameter schema own-call (hypermedia-format/02, Named Parameter Schemas). site, limit and ends_when are non-null exactly when kind is shortcut.",
+      "required": ["call", "options", "reason", "touches", "kind", "site", "limit", "ends_when"],
+      "properties": {
+        "call": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "options": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "reason": { "type": "string", "minLength": 10, "maxLength": 500 },
+        "touches": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^((AC|CN|NG|DC)-[0-9]{1,4}|D[0-9]+)$" } },
+        "kind": { "type": "string", "enum": ["design", "shortcut"] },
+        "site": { "type": ["string", "null"], "pattern": "^.+:[1-9][0-9]{0,8}$", "description": "A path of the task's changed paths with a line." },
+        "limit": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 },
+        "ends_when": { "type": ["string", "null"], "minLength": 1, "maxLength": 500 }
+      }
+    },
     "task_snapshot": {
       "type": ["object", "null"],
       "description": "The sorted path-and-content digest set of the worktree's paths changed since the base. state unavailable records that the set could not be read, with its reason and no entry; it is never an empty measured set.",

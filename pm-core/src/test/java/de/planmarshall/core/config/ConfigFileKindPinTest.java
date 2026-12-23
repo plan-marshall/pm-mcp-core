@@ -108,7 +108,10 @@ import org.junit.jupiter.api.io.TempDir;
  * deliverables 2 and 3; and adds the member {@code snapshot} in place under {@code format_version: 1} per standing
  * rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc} and
- * PLAN-CL-47 deliverable 1, which the pin names since.</li>
+ * PLAN-CL-47 deliverable 1; and adds the members {@code submit}, {@code verification_state}, {@code own_calls} and
+ * {@code snapshot.end_order} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc} and
+ * PLAN-CL-48 deliverables 3, 6 and 7, which the pin names since.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -313,8 +316,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/status.schema.json",
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
-                a("pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc",
-                        "229246acaea2fbd727c48d187f68fd63b0c28f457582c82251c8373c88d487ce"));
+                a("pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc",
+                        "df8a08ad0bcb5f8f396d7dcecfae6a3934bad526ec1a73044a1b80b36035c346"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
                 p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",

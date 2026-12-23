@@ -62,6 +62,9 @@ class TaskSnapshotTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/task-record.schema.json";
 
+    // The members a submit leaves; TaskSubmitRecordTest proves their place in the schema's order.
+    private static final List<String> SUBMIT_MEMBERS = List.of("submit", "verification_state", "own_calls");
+
     private Instant at;
     private String pathA;
     private String pathB;
@@ -210,13 +213,13 @@ class TaskSnapshotTest {
 
         @ParameterizedTest(name = "status {0}")
         @EnumSource(Status.class)
-        @DisplayName("by the task record: an end snapshot only on a task that completed or was removed after it")
-        void endSnapshotOnlyOnACompletedTask(Status status) {
+        @DisplayName("by the task record: an end snapshot only on a task that ended (completed, infeasible, removed)")
+        void endSnapshotOnlyOnAnEndedTask(Status status) {
             var end = TaskSnapshot.measured(List.of(), at);
             var builder = task("TASK-001", status).snapshot(new Snapshots(null, end));
             var admitted = switch (status) {
-                case COMPLETED, REMOVED -> true;
-                case PENDING, IN_PROGRESS, INFEASIBLE -> false;
+                case COMPLETED, INFEASIBLE, REMOVED -> true;
+                case PENDING, IN_PROGRESS -> false;
             };
             if (status == Status.INFEASIBLE || status == Status.REMOVED) {
                 builder.disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.WORKER)
@@ -228,7 +231,7 @@ class TaskSnapshotTest {
                 assertEquals(end, builder.build().snapshot().end(), "The status carries an end snapshot");
             } else {
                 assertThrows(IllegalArgumentException.class, builder::build,
-                        "An end snapshot needs a completed task");
+                        "An end snapshot needs a task that ended");
             }
         }
 
@@ -292,7 +295,8 @@ class TaskSnapshotTest {
                     () -> assertEquals(completed, readBack, "The snapshot round-trips through the codec"),
                     () -> assertEquals(18, SchemaParity.members(document).size(),
                             "The full record writes all eighteen members"),
-                    () -> assertEquals(SchemaParity.properties(SchemaResource.load(SCHEMA)),
+                    () -> assertEquals(SchemaParity.properties(SchemaResource.load(SCHEMA)).stream()
+                            .filter(member -> !SUBMIT_MEMBERS.contains(member)).toList(),
                             SchemaParity.members(document), "The members follow the schema's order"),
                     () -> assertEquals(Optional.of(end), readBack.endSnapshot(),
                             "The end snapshot is read back"));
@@ -381,7 +385,8 @@ class TaskSnapshotTest {
                 transaction.replace(PlanTaskWriter.storePath("TASK-002"), PlanTaskCodec.write(second));
             });
             var endOfFirst = TaskSnapshot.measured(List.of(new Entry(pathA, digestA)), at);
-            commit(transaction -> PlanTaskWriter.complete(transaction, first, endOfFirst));
+            commit(transaction -> PlanTaskWriter.end(transaction, first, first.complete(endOfFirst),
+                    List.of(first, second)));
 
             var restarted = List.of(stored("TASK-001"), stored("TASK-002"));
             var previous = PlanTaskRecord.previousEndSnapshot(restarted, "TASK-002");
@@ -424,11 +429,14 @@ class TaskSnapshotTest {
             var end = TaskSnapshot.measured(List.of(new Entry(pathA, digest())), at);
             var results = new ArrayList<Optional<PlanTaskRecord>>();
 
-            commit(transaction -> results.add(PlanTaskWriter.complete(transaction, inProgress, end)));
+            var absent = task("TASK-009", Status.IN_PROGRESS).build();
+            commit(transaction -> results.add(PlanTaskWriter.end(transaction, inProgress, inProgress.complete(end),
+                    List.of(inProgress))));
             commit(transaction -> {
-                results.add(PlanTaskWriter.complete(transaction, inProgress,
-                        TaskSnapshot.measured(List.of(), at.plusSeconds(60))));
-                results.add(PlanTaskWriter.complete(transaction, task("TASK-009", Status.IN_PROGRESS).build(), end));
+                results.add(PlanTaskWriter.end(transaction, inProgress,
+                        inProgress.complete(TaskSnapshot.measured(List.of(), at.plusSeconds(60))),
+                        List.of(inProgress)));
+                results.add(PlanTaskWriter.end(transaction, absent, absent.complete(end), List.of(absent)));
                 transaction.replace(PlanTaskWriter.storePath("TASK-010"),
                         PlanTaskCodec.write(task("TASK-010", Status.PENDING).build()));
             });

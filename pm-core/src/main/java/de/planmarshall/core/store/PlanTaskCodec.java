@@ -59,8 +59,10 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
  * once, every required member present, each with its one JSON type and the schema's value rules, and the disposition
  * rule of the record. The writer writes every member in the order of the schema, a nullable member as {@code null}
  * when absent and every other optional member only when the record holds it, so the same record always gives the same
- * bytes. The {@code snapshot} member is written last, when the record holds it, with both halves present and a half
- * that was not taken as {@code null}; a snapshot whose entries are not sorted by path is refused. The name
+ * bytes. The {@code snapshot} member is written after the steps, when the record holds it, with both halves present,
+ * a half that was not taken as {@code null} and {@code end_order} when the end has one; a snapshot whose entries are
+ * not sorted by path is refused. The members a submit leaves follow, each when the record holds it: the held
+ * {@code submit}, the {@code verification_state} and the recorded {@code own_calls} ({@link TaskSubmitCodec}). The name
  * {@code PlanTaskCodec} belongs to the plan's task record, never to the queue entry of
  * {@code core.queue}.
  *
@@ -106,6 +108,11 @@ public class PlanTaskCodec {
     private static final String FIELD_TAKEN_AT = "taken_at";
     private static final String FIELD_PATH = "path";
     private static final String FIELD_DIGEST = "digest";
+
+    private static final String FIELD_END_ORDER = "end_order";
+    private static final String FIELD_SUBMIT = "submit";
+    private static final String FIELD_VERIFICATION_STATE = "verification_state";
+    private static final String FIELD_OWN_CALLS = "own_calls";
 
     private static final String FIELD_STEP_NUMBER = "step_number";
     private static final String FIELD_DESCRIPTION = "description";
@@ -182,12 +189,24 @@ public class PlanTaskCodec {
             generator.writeObjectFieldStart(FIELD_SNAPSHOT);
             writeSnapshot(generator, FIELD_START, task.snapshot().start());
             writeSnapshot(generator, FIELD_END, task.snapshot().end());
+            if (task.snapshot().endOrder() != null) {
+                generator.writeNumberField(FIELD_END_ORDER, task.snapshot().endOrder());
+            }
             generator.writeEndObject();
+        }
+        if (task.submit() != null) {
+            TaskSubmitCodec.writeSubmit(generator, FIELD_SUBMIT, task.submit());
+        }
+        if (task.verificationState() != null) {
+            generator.writeStringField(FIELD_VERIFICATION_STATE, task.verificationState().wireName());
+        }
+        if (task.ownCalls() != null) {
+            TaskSubmitCodec.writeRecorded(generator, FIELD_OWN_CALLS, task.ownCalls());
         }
         generator.writeEndObject();
     }
 
-    private static void writeSnapshot(JsonGenerator generator, String field, @Nullable TaskSnapshot snapshot)
+    static void writeSnapshot(JsonGenerator generator, String field, @Nullable TaskSnapshot snapshot)
             throws IOException {
         if (snapshot == null) {
             generator.writeNullField(field);
@@ -285,6 +304,10 @@ public class PlanTaskCodec {
                 case FIELD_VERIFICATION -> task.verification(readVerification(parser));
                 case FIELD_STEPS -> steps = array(parser, field, PlanTaskCodec::readStep);
                 case FIELD_SNAPSHOT -> task.snapshot(readSnapshots(parser));
+                case FIELD_SUBMIT -> task.submit(TaskSubmitCodec.readSubmit(parser, field));
+                case FIELD_VERIFICATION_STATE -> task.verificationState(
+                        enumValue(string(parser, field), PlanTaskRecord.VerificationState::fromWireName, field));
+                case FIELD_OWN_CALLS -> task.ownCalls(array(parser, field, TaskSubmitCodec::readRecorded));
                 default -> throw undeclared(field);
             }
         }
@@ -381,24 +404,26 @@ public class PlanTaskCodec {
         requireObject(parser, FIELD_SNAPSHOT);
         @Nullable TaskSnapshot start = null;
         @Nullable TaskSnapshot end = null;
+        @Nullable Integer endOrder = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_START -> start = readOptionalSnapshot(parser, field).orElse(null);
                 case FIELD_END -> end = readOptionalSnapshot(parser, field).orElse(null);
+                case FIELD_END_ORDER -> endOrder = intValue(parser, field);
                 default -> throw undeclared(field);
             }
         }
         requireFields(seen, FIELD_SNAPSHOT, FIELD_START, FIELD_END);
         try {
-            return new Snapshots(start, end);
+            return new Snapshots(start, end, endOrder);
         } catch (IllegalArgumentException e) {
             throw unreadable(DETAIL_FORMAT.formatted(FIELD_SNAPSHOT, e.getMessage()), e);
         }
     }
 
-    private static Optional<TaskSnapshot> readOptionalSnapshot(JsonParser parser, String name) throws IOException {
+    static Optional<TaskSnapshot> readOptionalSnapshot(JsonParser parser, String name) throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
             return Optional.empty();
         }
