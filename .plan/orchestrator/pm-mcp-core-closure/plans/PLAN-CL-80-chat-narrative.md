@@ -89,17 +89,17 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 ## Claim Labels
 
 - OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the proposal state `LAPSED` exists (`ChatReadBack.java:221`, PLAN-CL-75); the `chat.line.*` keys, the notice turn and `since_last_turn` are still missing.
-  - verdict: contradicted | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
+  - verdict: contradicted | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
 - OBSERVED: `CompositionEvent` carries `REPLAN("replan", Trigger.SERVER)` (`CompositionEvent.java:62`); the plan history and the epic ledger events are the sources the lines derive from.
-  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
+  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
 - HYPOTHESIS: PLAN-CL-77 has written the full `queued_revision` member in `WorkflowStatus`, `WorkflowStatusCodec` and `status.schema.json` (its deliverable 2, grilling pass 3, B-13), so deliverable 3 adds behaviour only and no member; a member PLAN-CL-77 left out is reported through the inbox, not added here silently (verify-first, D3(a)).
-  - verdict: unverifiable | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-77 landed: QueuedRevision, WorkflowStatusCodec :240, status.schema.json:315
+  - verdict: unverifiable | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PLAN-CL-77 landed: QueuedRevision, WorkflowStatusCodec :240, status.schema.json:315
 - HYPOTHESIS: the instance version a plan's proposal is made against exists on the plan's instance header (`InstanceHeaderReader`) and moves on every accepted change (verify-first, D4(a)).
-  - verdict: unverifiable | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version status.schema.json:76 moves only when a version is composed, not on each accepted act; the proposal carries none
+  - verdict: unverifiable | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version status.schema.json:76 moves only when a version is composed, not on each accepted act; the proposal carries none
 - HYPOTHESIS: the catalogue's `chat.line.*` keys are specified in `state-catalogue.adoc` §148 onward in a table, so the code's enum follows that table row by row (verify-first, D1(a)).
-  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
+  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
+  - verdict: corroborated | checked_at: 300bc92df1f4326363b188071f7f1c9fc02a9f12 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
