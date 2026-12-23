@@ -409,7 +409,7 @@ class KitIntakeSourcesTest {
         Files.createDirectories(heavy);
         Files.writeString(heavy.resolve(KitDigests.SKILL_FILE), "# " + word() + "\n");
         Files.writeString(heavy.resolve("large.md"), "x".repeat(64 * 1024 + 1));
-        Files.write(heavy.resolve("binary.md"), new byte[] {(byte) 0xC3, (byte) 0x28});
+        Files.write(heavy.resolve("binary.md"), new byte[]{(byte) 0xC3, (byte) 0x28});
         for (var index = 0; index < 5; index++) {
             Files.writeString(heavy.resolve("p%d.md".formatted(index)), "x ".repeat(30 * 1024));
         }
