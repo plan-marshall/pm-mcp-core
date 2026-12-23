@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -57,7 +59,7 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * @param thirdPartyFailure why the third-party coordinates were not read; {@code null} when they were
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record ChangeMapDelta(List<String> modulesAdded, List<String> modulesRemoved, List<ModuleEdge> edgesAdded,
 List<ModuleEdge> edgesRemoved, List<Coordinate> thirdPartyAdded, List<Coordinate> thirdPartyRemoved,
 List<Replaced> replaced, List<FailedDescriptor> failedDescriptors, List<ModuleEdge> headEdges,
@@ -245,30 +247,26 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         var edgeFailure = edgeFailure(base, head);
         var partial = new TreeSet<>(base.edgesPartial());
         partial.addAll(head.edgesPartial());
-        var builder = withThirdParty(thirdParty)
+        var edgesKnown = edgeFailure == null;
+        return withoutTrees(thirdParty).toBuilder()
                 .modulesAdded(difference(headIds, baseIds, unreliable))
                 .modulesRemoved(difference(baseIds, headIds, unreliable))
+                .edgesAdded(edgesKnown ? edgeDifference(head.edges(), base.edges(), unreliable) : List.of())
+                .edgesRemoved(edgesKnown ? edgeDifference(base.edges(), head.edges(), unreliable) : List.of())
                 .failedDescriptors(failed)
                 .headEdges(List.copyOf(new TreeSet<>(head.edges())))
                 .edgesPartial(partial)
-                .edgeFailure(edgeFailure);
-        if (edgeFailure == null) {
-            builder.edgesAdded(edgeDifference(head.edges(), base.edges(), unreliable))
-                    .edgesRemoved(edgeDifference(base.edges(), head.edges(), unreliable));
-        }
-        return builder.build();
+                .edgeFailure(edgeFailure)
+                .build();
     }
 
     /**
      * @param thirdParty the third-party coordinates of the build at the current {@code HEAD}
      * @return the delta of a map whose trees could not be read: no module and no edge, the third-party coordinates
      *         as read
+     * @throws NullPointerException if the argument is {@code null}
      */
     public static ChangeMapDelta withoutTrees(ThirdParty thirdParty) {
-        return withThirdParty(thirdParty).build();
-    }
-
-    private static ChangeMapDeltaBuilder withThirdParty(ThirdParty thirdParty) {
         Objects.requireNonNull(thirdParty, "thirdParty");
         var added = new ArrayList<>(thirdParty.added());
         var removed = new ArrayList<>(thirdParty.removed());
@@ -278,7 +276,8 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 .edgesAdded(List.of()).edgesRemoved(List.of())
                 .thirdPartyAdded(added).thirdPartyRemoved(removed).replaced(replaced)
                 .failedDescriptors(List.of()).headEdges(List.of()).edgesPartial(Set.of())
-                .thirdPartyFailure(thirdParty.failure());
+                .thirdPartyFailure(thirdParty.failure())
+                .build();
     }
 
     /**
