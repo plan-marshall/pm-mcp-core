@@ -522,11 +522,6 @@ public class RevisionGuards {
     }
 
     /**
-     * Whether the submit takes the loop-back to the outline. Such a revision writes no plan task: the plan phase
-     * derives the graph anew from the re-authored outline, where a pending task that waited for an infeasible one is
-     * pointed at its successor. The graph as it stands is therefore not held against it.
-     */
-    /**
      * Holds a re-entry at the outline to what the derivation after it repairs. The derivation points an edge of its
      * own from an infeasible or removed task to the successor, and keeps an edge the task owns as it is. A task that
      * is still to run and depends on such a task by an edge of its own would be refused by the graph check after the
@@ -551,6 +546,12 @@ public class RevisionGuards {
         return Optional.empty();
     }
 
+    /**
+     * Whether the submit takes the loop-back to the outline. Such a revision writes no plan task: the plan phase
+     * derives the graph anew from the re-authored outline, where a pending task that waited for an infeasible one is
+     * pointed at its successor. The graph as it stands is therefore not held against it, apart
+     * from the edges a task owns ({@link #unrepairedAtTheOutline(List)}).
+     */
     private static boolean outlineReentry(Submit submit) {
         return submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE;
     }
