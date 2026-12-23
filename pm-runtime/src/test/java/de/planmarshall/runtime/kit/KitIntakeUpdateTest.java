@@ -159,7 +159,7 @@ class KitIntakeUpdateTest {
                 () -> assertEquals(recorded.source(), fixture.registry.read().registered().get(itemId).source(),
                         "the registry is back at the recorded pin"),
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
-                        fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
+                                fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                         "the recorded file is still in place"),
                 () -> assertFalse(Files.exists(base.resolve("skills").resolve(".intake-" + fixture.intakeId)),
                         "the staged copy is discarded"));

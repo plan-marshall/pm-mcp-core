@@ -222,8 +222,8 @@ class KitIntakeScreeningTest {
         var waiting = suspicious(intake.add(directoryRequest(itemId, directory)));
 
         var step = assertInstanceOf(KitIntakeStep.Proposed.class, intake.confirm(
-                new KitIntakeStep.Proposed(waiting, null),
-                fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word())),
+                        new KitIntakeStep.Proposed(waiting, null),
+                        fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word())),
                 "the confirmation should be refused");
 
         assertAll(

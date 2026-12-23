@@ -222,7 +222,7 @@ class KitIntakeServerTest {
         assertAll(
                 () -> assertEquals(Set.of(changed.name()), fixture.screened.getFirst().parts().keySet(),
                         "only the changed tool is screened"),
-                () -> assertTrue(waiting.intake().droppedTools().isEmpty(), "no tool is dropped"),
+                () -> assertTrue(waiting.intake().droppedTools().isEmpty(), "no tool is dropped by it"),
                 () -> assertEquals("source_invalid", assertInstanceOf(KitIntakeStep.Refused.class, otherKind,
                         "another kind of source is refused").reason(), "an update keeps the source's kind"));
         fixture.verifyPorts();

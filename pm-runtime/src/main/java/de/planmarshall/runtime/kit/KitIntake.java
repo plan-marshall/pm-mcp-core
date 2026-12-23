@@ -211,21 +211,27 @@ public final class KitIntake {
         }
         var intakeId = ports.intakeIds().get();
         var area = KitIntakeRecorder.area(ports.base(), intakeId);
-        KitIntakeStep step;
+        var waiting = false;
         try {
-            step = digest(request, recorded, intakeId, area);
+            var step = attempt(request, recorded, intakeId, area);
+            waiting = !(step instanceof KitIntakeStep.Refused);
+            return step;
+        } finally {
+            if (!waiting) {
+                KitIntakeRecorder.tidy(area);
+            }
+        }
+    }
+
+    private KitIntakeStep attempt(KitIntakeRequest request, @Nullable KitItemRecord recorded, String intakeId,
+            Path area) {
+        try {
+            return digest(request, recorded, intakeId, area);
         } catch (IOException | UncheckedIOException e) {
-            step = refused(SOURCE_UNREACHABLE, "the source could not be read: " + e.getClass().getSimpleName());
+            return refused(SOURCE_UNREACHABLE, "the source could not be read: " + e.getClass().getSimpleName());
         } catch (KitRefusal refusal) {
-            step = refused(refusal.reason().wire(), refusal.getMessage());
-        } catch (RuntimeException failure) {
-            KitIntakeRecorder.tidy(area);
-            throw failure;
+            return refused(refusal.reason().wire(), refusal.getMessage());
         }
-        if (step instanceof KitIntakeStep.Refused) {
-            KitIntakeRecorder.tidy(area);
-        }
-        return step;
     }
 
     /** The refusals of a request before anything is fetched: a name or a source outside its form, a missing pin. */

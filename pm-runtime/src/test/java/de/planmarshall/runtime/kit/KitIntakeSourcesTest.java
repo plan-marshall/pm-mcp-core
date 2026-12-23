@@ -236,7 +236,7 @@ class KitIntakeSourcesTest {
 
         var intake = fixture.start();
         var waiting = assertInstanceOf(KitIntakeStep.Proposed.class, intake.add(request(
-                KitSourceKind.RELEASE_ASSET, root.resolve(path).toString()).pin(pin).releaseUrl(releaseUrl).build()),
+                        KitSourceKind.RELEASE_ASSET, root.resolve(path).toString()).pin(pin).releaseUrl(releaseUrl).build()),
                 "the asset should reach the confirmation");
         var onlyTheArea = registryAndSkillsUntouched();
         intake.confirm(waiting, fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word()));

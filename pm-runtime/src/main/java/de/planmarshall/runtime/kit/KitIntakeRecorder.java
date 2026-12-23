@@ -160,13 +160,12 @@ final class KitIntakeRecorder {
         try {
             var refusal = accepted(confirmation);
             if (refusal.isPresent()) {
-                staged.discard();
                 return refused(intake, refusal.get());
             }
             return commit(intake, confirmation, staged);
-        } catch (RuntimeException failure) {
+        } finally {
+            // After a commit the staged copy is in place or was put back, so this removes only an unused one.
             staged.discard();
-            throw failure;
         }
     }
 
@@ -220,6 +219,7 @@ final class KitIntakeRecorder {
             if (secret != null && item.ownedCredentialKey().isPresent()) {
                 ports.secrets().put(CredentialAccount.global(item.ownedCredentialKey().get()), secret);
             }
+            // Whatever fails after the commit takes it back. cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | RuntimeException failure) {
             return takenBack(intake, item, previous, staged, failure);
         }
@@ -238,6 +238,7 @@ final class KitIntakeRecorder {
                 ports.registry().update(previous, revision);
             }
             staged.restore();
+            // A take-back that fails for any reason is reported. cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException _) {
             return refused(intake, TAKE_BACK_FAILED,
                     "the confirmation failed and the entry could not be taken back; remove the item");
@@ -273,7 +274,7 @@ final class KitIntakeRecorder {
         var stated = intake.request().credential() != null;
         return recorded == null ? new KitServer(stated, null, null, intake.tools())
                 : new KitServer(stated || recorded.authenticated(), recorded.connectTimeoutSeconds(),
-                        recorded.readTimeoutSeconds(), intake.tools());
+                recorded.readTimeoutSeconds(), intake.tools());
     }
 
     /** Copies the screened files of a skill beside the skill directory; a server has no file. */
