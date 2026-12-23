@@ -1622,6 +1622,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The call `ProxySelector.setDefault(OperatorProxySelector.of(httpsProxy, noProxy))` before any `HttpHandler` of `cui-http` is built (its client takes the default selector when it is built and keeps it), with `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json`, also when the operator set no proxy (the selector then makes every address direct and keeps the JVM's own selector, which reads system properties, out). No class in `src/main` of this repository installs it, so until then no destination class of the closed outbound list takes the operator's route. `OperatorProxySelector.of` refuses a proxy address that is not `http://host[:port]` with an `IllegalArgumentException`: the composition reports an `https://` proxy address, which the schema of the setting allows and the JDK client cannot speak to.
 |`plan-marshall-mcp` (`pm-mcp-server`, the composition of the daemon's start)
 |none
+
+|The callers of a short landing: what a repeat answers
+|PLAN-CL-105 deliverable 2 (landing `PLAN-CL-66`, M2 and M3)
+|The callers of the row "The callers of a short landing" read the repeat of a landing that already took effect as no failure: `Left` under `landing.files`, `Refused` with `nothing_to_land` under `landing.main`, and under `landing.pull-request` `nothing_to_land` once the base branch holds the change and the pull request of the branch that carries it before that. `nothing_to_land` stays no receipt of an earlier push, so the confirmation from the base branch stays theirs. They show `kept` of a removal to the operator: it now also names a document the base branch does not have while the primary checkout still holds it. And they show `leftover` when it names a directory an addition that stopped left behind (`leftover_initializing: <path>`), which a person removes.
+|`plan-marshall-mcp`
+|`start-from-clients`
 |===
 
 == To `pm-mcp-clients`

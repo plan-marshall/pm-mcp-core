@@ -41,7 +41,9 @@ import de.planmarshall.core.spi.ShortLandingKind;
  * The prepare of the port is the one writer of the change: a {@code unit} landing hands its change in as a
  * {@link UnitChange}, write this text or remove the file, and this class and its caller write no file. A
  * {@code removal} hands in the digest of the stored content of each document; the port keeps a document whose file no
- * longer holds it, and every successful outcome names the kept paths.
+ * longer holds it, or that the base branch does not have while the primary checkout still does, and every outcome
+ * names the kept paths. The repeat of a landing that already took effect is no conflict: it answers {@link Left} under
+ * {@code landing.files} and {@code nothing_to_land} where the base branch already holds the change.
  * <p>
  * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code base_unreachable},
  * {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or {@code pull_request_head_mismatch}. A
@@ -149,10 +151,10 @@ public class ShortLanding {
      * The change is committed and pushed onto the base branch.
      *
      * @param head     the landed head
-     * @param kept     the documents of a removal that were kept because their file changed after the intake; empty
-     *                 where none
-     * @param leftover why the short-lived worktree is still there after the push, as the git half reports it;
-     *                 {@code null} when it was removed
+     * @param kept     the documents of a removal that were kept because their file changed after the intake, or
+     *                 because the base branch does not have them while the primary checkout does; empty where none
+     * @param leftover why the short-lived worktree is still there after the push, or which directory an addition
+     *                 that stopped left behind, as the git half reports it; {@code null} when nothing stays
      * @since 0.1
      */
     public record Landed(String head, List<String> kept, @Nullable String leftover) implements Outcome {
@@ -168,10 +170,12 @@ public class ShortLanding {
      * The change is pushed to a branch and one pull request is open.
      *
      * @param pullRequest the open pull request
-     * @param kept        the documents of a removal that were kept because their file changed after the intake;
-     *                    empty where none
-     * @param leftover    why the short-lived worktree is still there after the push, as the git half reports it;
-     *                    {@code null} when it was removed
+     * @param kept        the documents of a removal that were kept because their file changed after the intake,
+     *                    or because the base branch does not have them while the primary checkout does; empty
+     *                    where none
+     * @param leftover    why the short-lived worktree is still there after the push, or which directory an
+     *                    addition that stopped left behind, as the git half reports it; {@code null} when nothing
+     *                    stays
      * @since 0.1
      */
     public record PullRequestOpened(OpenPullRequest pullRequest, List<String> kept, @Nullable String leftover)
@@ -191,8 +195,8 @@ public class ShortLanding {
      * @param path  the offending path or detail, or {@code null}
      * @param head  the commit whose push was refused, or the other head of a mismatched pull request; {@code null}
      *              where the refusal has none
-     * @param kept  the documents of a removal that were kept because their file changed after the intake; empty
-     *              where none
+     * @param kept  the documents of a removal that were kept because their file changed after the intake, or
+     *              because the base branch does not have them while the primary checkout does; empty where none
      * @param pushed   the commit this landing pushed to its branch before the refusal, which another push may have
      *                 moved on from since; {@code null} where the refusal comes before a push
      * @param leftover why the short-lived worktree is still there after the push, as the git half reports it;

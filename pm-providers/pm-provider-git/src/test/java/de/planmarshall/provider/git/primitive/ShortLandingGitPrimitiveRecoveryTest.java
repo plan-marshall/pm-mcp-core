@@ -197,6 +197,10 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
     }
 
+    private static String sha256(String text) {
+        return StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
+    }
+
     private ShortLandingGitPrimitive over(GitOperations git) {
         return new ShortLandingGitPrimitive(git, fixture.author, fixture.committer);
     }
@@ -1311,6 +1315,173 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertTrue(Files.isDirectory(leftover), "the locked worktree stays"),
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a removal lands what is there")
+    class RemovalOfWhatIsThere {
+
+        private String onBase;
+        private String notOnBase;
+
+        @BeforeEach
+        void documents() throws Exception {
+            onBase = "on-base-" + Generators.letterStrings(4, 8).next() + ".md";
+            notOnBase = "not-on-base-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(onBase, text());
+            ShortLandingRepository.write(fixture.repo, notOnBase, text());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {MAIN, PULL_REQUEST})
+        @DisplayName("a document the base does not have is left out, and named while the primary checkout holds it")
+        void theDocumentMissingOnTheBaseIsNamed(String landing) {
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+
+            var result = primitive.prepare(removal(landing, stored(onBase, notOnBase), branch));
+
+            assertAll("the removal of two documents, one not on the base",
+                    () -> assertEquals(PULL_REQUEST.equals(landing) ? Outcome.BRANCH_PUSHED : Outcome.LANDED,
+                            result.outcome(), "the other document is removed"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), onBase),
+                            "the pushed commit lost the document"),
+                    () -> assertEquals(List.of(notOnBase), result.kept(), "the original still there is named"),
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(notOnBase)),
+                            "the primary checkout keeps the original"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed"));
+        }
+
+        @Test
+        @DisplayName("a document that is in neither place is done and not named")
+        void theDocumentInNeitherPlaceIsDone() throws Exception {
+            var digests = stored(onBase, notOnBase);
+            Files.delete(fixture.repo.resolve(notOnBase));
+
+            var result = primitive.prepare(removal(MAIN, digests, null));
+
+            assertAll("the removal of a document that is nowhere",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the other document is removed"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), onBase),
+                            "the base branch lost the document"),
+                    () -> assertEquals(List.of(), result.kept(), "a document that is gone is not named"));
+        }
+
+        @Test
+        @DisplayName("a removal in which no document is on the base is nothing_to_land and names the originals")
+        void noDocumentOnTheBase() {
+            var result = primitive.prepare(removal(MAIN, stored(notOnBase), null));
+
+            assertAll("the removal of a document the base never had",
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, result.refusal(),
+                            "there is nothing to land"),
+                    () -> assertEquals(List.of(notOnBase), result.kept(), "the original still there is named"),
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(notOnBase)),
+                            "the primary checkout keeps the original"),
+                    () -> assertEquals(Optional.of(fixture.git.log(fixture.repo, "HEAD", 1).value().getFirst().id()),
+                            fixture.originHead(fixture.defaultBranch), "nothing is pushed to the remote"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the repeat of a finished landing of a unit")
+    class RepeatOfAFinishedLanding {
+
+        @ParameterizedTest
+        @ValueSource(strings = {MAIN, PULL_REQUEST})
+        @DisplayName("a placing whose text the base already holds is nothing_to_land, not unit_changed")
+        void theRepeatOfAPlacing(String landing) {
+            var path = unitPath();
+            var content = text();
+            var placing = expecting(unit(MAIN, path, new UnitChange.Write(content), null), UnitExpectation.absent());
+            var placed = primitive.prepare(placing);
+            var head = fixture.originHead(fixture.defaultBranch);
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+
+            var repeat = primitive.prepare(expecting(unit(landing, path, new UnitChange.Write(content), branch),
+                    UnitExpectation.absent()));
+
+            assertAll("the repeat of a placing",
+                    () -> assertEquals(Outcome.LANDED, placed.outcome(), "the first placing landed"),
+                    () -> assertEquals(Outcome.REFUSED, repeat.outcome(), "the repeat changes nothing"),
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, repeat.refusal(),
+                            "the repeat has nothing to land"),
+                    () -> assertEquals(head, fixture.originHead(fixture.defaultBranch), "the base did not move"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {MAIN, PULL_REQUEST})
+        @DisplayName("a removal whose file the base no longer holds is nothing_to_land, not unit_changed")
+        void theRepeatOfARemoval(String landing) throws Exception {
+            var path = unitPath();
+            var content = text();
+            fixture.commitAndPush(path, content);
+            var expected = UnitExpectation.holding(sha256(content));
+            var removed = primitive.prepare(expecting(unit(MAIN, path, new UnitChange.Remove(), null), expected));
+            var head = fixture.originHead(fixture.defaultBranch);
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+
+            var repeat = primitive.prepare(expecting(unit(landing, path, new UnitChange.Remove(), branch), expected));
+
+            assertAll("the repeat of a removal",
+                    () -> assertEquals(Outcome.LANDED, removed.outcome(), "the first removal landed"),
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, repeat.refusal(),
+                            "the repeat has nothing to land"),
+                    () -> assertEquals(head, fixture.originHead(fixture.defaultBranch), "the base did not move"));
+        }
+
+        @Test
+        @DisplayName("landing.files answers left for a placing and a removal that already took effect")
+        void theRepeatUnderLandingFiles() throws Exception {
+            var placedPath = unitPath();
+            var content = text();
+            var placing = expecting(unit(FILES, placedPath, new UnitChange.Write(content), null),
+                    UnitExpectation.absent());
+            var removedPath = unitPath();
+            var removedText = text();
+            ShortLandingRepository.write(fixture.repo, removedPath, removedText);
+            var removing = expecting(unit(FILES, removedPath, new UnitChange.Remove(), null),
+                    UnitExpectation.holding(sha256(removedText)));
+            var placed = primitive.prepare(placing);
+            var removed = primitive.prepare(removing);
+
+            var placedAgain = primitive.prepare(placing);
+            var removedAgain = primitive.prepare(removing);
+
+            assertAll("the repeats under landing.files",
+                    () -> assertEquals(Outcome.LEFT, placed.outcome(), "the placing took effect"),
+                    () -> assertEquals(Outcome.LEFT, removed.outcome(), "the removal took effect"),
+                    () -> assertEquals(Outcome.LEFT, placedAgain.outcome(), "the repeated placing answers left"),
+                    () -> assertEquals(Outcome.LEFT, removedAgain.outcome(), "the repeated removal answers left"),
+                    () -> assertEquals(content, Files.readString(fixture.repo.resolve(placedPath),
+                            StandardCharsets.UTF_8), "the placed text is still in place"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(removedPath)), "the removed file is gone"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {FILES, MAIN, PULL_REQUEST})
+        @DisplayName("control: a unit with a third content is unit_changed and keeps its bytes")
+        void aThirdContentIsRefused(String landing) throws Exception {
+            var path = unitPath();
+            var third = text();
+            fixture.commitAndPush(path, third);
+            var head = fixture.originHead(fixture.defaultBranch);
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+
+            var placing = primitive.prepare(expecting(unit(landing, path, new UnitChange.Write(text()), branch),
+                    UnitExpectation.absent()));
+            var removing = primitive.prepare(expecting(unit(landing, path, new UnitChange.Remove(), branch),
+                    UnitExpectation.holding(sha256(text()))));
+
+            assertAll("a unit with a third content",
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, placing.refusal(),
+                            "the placing is refused unit_changed"),
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, removing.refusal(),
+                            "the removal is refused unit_changed"),
+                    () -> assertEquals(third, Files.readString(fixture.repo.resolve(path), StandardCharsets.UTF_8),
+                            "the checkout keeps the third content"),
+                    () -> assertEquals(head, fixture.originHead(fixture.defaultBranch), "the base did not move"));
         }
     }
 }

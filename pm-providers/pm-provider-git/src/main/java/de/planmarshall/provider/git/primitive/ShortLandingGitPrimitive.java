@@ -65,8 +65,10 @@ import de.planmarshall.provider.git.GitOperations.WorktreeStatus;
  * paths from the primary checkout, {@code unit} writes the text or removes the file its {@link UnitChange} names at the
  * confined path below {@code .marshall/config/} or {@code .marshall/recipes/}, and {@code removal} deletes the
  * removal request's documents that still hold the stored content and keeps the others, naming them in its result. A
- * path outside the kind's set is refused as {@code path_outside_set} before any git call and before any deletion; an
- * empty set is {@code nothing_to_land}.
+ * document the base branch does not have is left out of the commit, and named as kept while the primary checkout
+ * still holds it. A path outside the kind's set is refused as {@code path_outside_set} before any git call and before
+ * any deletion; an empty set is {@code nothing_to_land}, and so is a unit that already is what the request wants on
+ * the base branch, the repeat of a landing that took effect, which under {@code landing.files} answers {@code left}.
  * <p>
  * Nothing is lost, repeated or stranded:
  * <ul>
@@ -78,8 +80,12 @@ import de.planmarshall.provider.git.GitOperations.WorktreeStatus;
  * name is never built on: the change is committed on the base and its push is the remote's to refuse.</li>
  * <li>The worktree of a landing has one path, derived from the kind, the landing variant, the base branch, the branch,
  * the paths and the change itself, so the next prepare of the same landing finds a worktree a crash left and clears
- * it; a landing that differs in one of them has another path, and its worktree is never touched. Two requests equal
- * in all of them are one landing; running them at the same time is the caller's to prevent.</li>
+ * it, in its files and in its index; a landing that differs in one of them has another path, and its worktree is
+ * never touched. Two requests equal in all of them are one landing; running them at the same time is the caller's to
+ * prevent.</li>
+ * <li>A worktree that the addition of a worktree left locked is never forced away and stops no landing: the prepare
+ * works in the landing's next directory and its result names the one left behind
+ * ({@link #LEFTOVER_INITIALIZING}). A lock with another reason is somebody's lock and refuses the prepare.</li>
  * <li>A worktree that cannot be removed never hides the result: a pushed landing stays {@code landed} or
  * {@code branch_pushed} and names the leftover in its detail.</li>
  * </ul>
@@ -242,7 +248,7 @@ public final class ShortLandingGitPrimitive
                 return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
             }
             applyRemoval(primary, removable);
-        } else if (request.kind() == ShortLandingKind.UNIT) {
+        } else if (request.kind() == ShortLandingKind.UNIT && !unitInPlace(primary, request)) {
             if (unitChanged(primary, request)) {
                 return refused(UNIT_CHANGED, request.paths().getFirst());
             }
@@ -563,15 +569,21 @@ public final class ShortLandingGitPrimitive
      */
     private Result land(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
         var primary = request.primaryCheckout();
-        var kept = request.kind() == ShortLandingKind.REMOVAL
-                ? changedDocuments(request, List.of(primary, worktree))
-                : List.<String>of();
-        var paths = without(request.paths(), kept);
+        var set = request.kind() == ShortLandingKind.REMOVAL
+                ? removalSet(request, worktree)
+                : new RemovalSet(List.of(), request.paths());
+        var kept = set.kept();
+        var paths = set.paths();
         if (paths.isEmpty()) {
             return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
         }
-        if (request.kind() == ShortLandingKind.UNIT && unitChanged(worktree, request)) {
-            return refused(UNIT_CHANGED, request.paths().getFirst());
+        if (request.kind() == ShortLandingKind.UNIT) {
+            if (unitInPlace(worktree, request)) {
+                return refused(NOTHING_TO_LAND, null);
+            }
+            if (unitChanged(worktree, request)) {
+                return refused(UNIT_CHANGED, request.paths().getFirst());
+            }
         }
         apply(worktree, request, paths);
         if (pullRequest) {
@@ -890,6 +902,56 @@ public final class ShortLandingGitPrimitive
             }
         }
         return List.copyOf(kept);
+    }
+
+    /**
+     * What a removal in a worktree of the base commits and what it keeps. A document whose file no longer holds the
+     * stored content is kept, as {@link #changedDocuments} says. A document the base does not have is left out of
+     * the commit, which could not name it: it is kept as well while the primary checkout still holds the original,
+     * so that the caller sees it is still there, and it is done and not named where it is in neither place.
+     */
+    private static RemovalSet removalSet(PrepareRequest request, Path worktree) {
+        var primary = request.primaryCheckout();
+        var changed = changedDocuments(request, List.of(primary, worktree));
+        var kept = new ArrayList<String>();
+        var paths = new ArrayList<String>();
+        for (var path : request.paths()) {
+            if (changed.contains(path)) {
+                kept.add(path);
+            } else if (Files.exists(confinedEntry(worktree, path), LinkOption.NOFOLLOW_LINKS)) {
+                paths.add(path);
+            } else if (Files.exists(confinedEntry(primary, path), LinkOption.NOFOLLOW_LINKS)) {
+                kept.add(path);
+            }
+        }
+        return new RemovalSet(kept, paths);
+    }
+
+    /**
+     * The split of a change set's paths.
+     *
+     * @param kept  the paths the result names as kept, in the request's order
+     * @param paths the paths the change is applied to and committed at
+     */
+    private record RemovalSet(List<String> kept, List<String> paths) {
+
+        RemovalSet {
+            kept = List.copyOf(kept);
+            paths = List.copyOf(paths);
+        }
+    }
+
+    /**
+     * Whether the unit's file below the root already is what the request wants: the text in place, or no file for a
+     * removal. Such a request repeats a landing that took effect and is no conflict, whatever version it expects.
+     */
+    private static boolean unitInPlace(Path root, PrepareRequest request) {
+        var target = confined(root, request.paths().getFirst());
+        return switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+            case UnitChange.Remove _ -> !Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+            case UnitChange.Write(var text) -> Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                    && !differs(target, StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256());
+        };
     }
 
     /** Whether the path holds anything but the stored document: other bytes, or no regular file where one is. */

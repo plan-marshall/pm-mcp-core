@@ -492,8 +492,16 @@ system before the first is written or deleted; a symbolic link is never followed
 `path_outside_set` for every kind. A `unit` request names exactly one path. Its `UnitExpectation`, where the request
 carries one, is what the unit's file is expected to be where the change takes effect — the bytes' SHA-256, or absence
 — and is checked in the primary checkout under `landing.files` and in the worktree at the fetched base otherwise: a
-file that is another version refuses the prepare `unit_changed` and nothing is written. A document of a removal whose
-path holds a directory or a link is kept like an edited one.
+file that is another version refuses the prepare `unit_changed` and nothing is written. Before that comparison the
+prepare looks whether the unit already is what the request wants, the text in place or no file for a removal
+(`unitInPlace`): such a request repeats a landing that took effect, whatever version it expects, and is answered as
+_The repeat of a finished landing_ below says. A document of a removal whose
+path holds a directory or a link is kept like an edited one. A document of a removal that the base branch does not
+have, a file absent from the worktree at the fetched base, is left out of the commit, which could not name a path
+that is in none of its trees; the other documents are removed. While the primary checkout still holds that document
+the result names it in `kept`, so the caller sees that the original is still there; where it is in neither place its
+removal is already true and it is not named. A removal in which no document is on the base is `nothing_to_land` and
+names the originals the same way. Under `landing.files` nothing is compared with the base.
 `landing.files`:: The change is prepared in the primary checkout and nothing is committed (`left`).
 `landing.pull-request` and `landing.main`:: The base is fetched first, by name with an explicit refspec, and so is
 the branch of a pull-request landing, whose fetch may fail because the branch does not exist yet; a failed fetch of
@@ -550,7 +558,14 @@ every retry until it is deleted on the remote. Under `landing.main` a prepare re
 push finds the change on the base and answers `nothing_to_land`. That answer is no receipt of the earlier push: a
 prepare that stopped before its push and whose documents were all kept answers the same, so the caller that restarts
 confirms a landing from the base branch itself, and reads `kept`.
-The refusals:: `nothing_to_land` (an empty set, a commit that would change nothing, every document kept),
+The repeat of a finished landing:: A prepare repeated after its change took effect answers by the landing in force.
+Under `landing.files` it answers `left` and writes nothing: the primary checkout already holds the text, or no longer
+holds the file. Under `landing.main` it answers `nothing_to_land`: the fetched base already holds the change. Under
+`landing.pull-request` it answers `nothing_to_land` once the base holds the change; while only the branch carries it,
+the branch's head is reported again (`branch_pushed`) and no second commit is made. In all three a unit that is
+neither the expected version nor the requested change is refused `unit_changed`.
+The refusals:: `nothing_to_land` (an empty set, a commit that would change nothing, a unit that already is what the
+request wants on the base, every document kept, no document of a removal on the base),
 `path_outside_set`, `base_unreachable`, `unit_changed`, `worktree_failed`, `commit_failed`, and `refused_push` with the head that was
 not accepted. A worktree that cannot be removed after the push changes no outcome; the result's detail names it
 (`worktree_not_removed`), and a directory the prepare walked around changes none either (`leftover_initializing`).
@@ -564,7 +579,8 @@ expected version of a unit in the checkout and on the fetched base, the
 branch a `nothing_to_land` run would have left, the base that moved on the remote, the failed fetch, the leftover
 worktree of the same and of another landing, the landing stopped while its worktree is added, after its staging and
 by a commit that fails after it, the leftover with a person's staged edit and the one somebody locked, the rejected
-push, the removal with one bad path, the document edited
+push, the removal of a document the base does not have, the repeat of a placing and of a removal of a unit under
+each landing and the unit with a third content, the removal with one bad path, the document edited
 after the intake under each landing); `EpicWorktreeTest` proves that `ensure()` runs the stranded-change guard and
 refuses a symbolic link. The decisions are
 link:{adr}/017-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/017],

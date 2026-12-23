@@ -270,6 +270,36 @@ class ShortLandingTest {
                         "the refusal names them"));
     }
 
+    @Test
+    @DisplayName("the repeat of a finished unit landing is passed on: left in the checkout, nothing_to_land on the base")
+    void theRepeatOfAFinishedLandingIsNoConflict() {
+        // the detail prefix is the git half's contract word for a directory an addition that stopped left behind
+        var leftBehind = "leftover_initializing: /tmp/project/.marshall/local/worktrees/_short-landing-unit-0";
+        ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+        EpicLandingPort epic = createMock(EpicLandingPort.class);
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.LEFT).build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.REFUSED)
+                        .refusal(ShortLandingGitPort.NOTHING_TO_LAND).detail(leftBehind).build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.LANDED).head("abc123")
+                        .detail(leftBehind).build());
+        replay(git, epic);
+
+        var files = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.files"), git, epic);
+        var repeated = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+        var landed = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+        verify(git, epic);
+
+        assertAll("what the git half answered for a repeat",
+                () -> assertEquals(new Left(List.of()), files, "the files landing is left as it is"),
+                () -> assertEquals(Refused.builder().cause(ShortLanding.NOTHING_TO_LAND).path(leftBehind).build(),
+                        repeated, "the repeat on the base is nothing_to_land"),
+                () -> assertEquals(new Landed("abc123", List.of(), leftBehind), landed,
+                        "a landing names the directory left behind"));
+    }
+
     @Nested
     @DisplayName("refusals")
     class Refusals {
