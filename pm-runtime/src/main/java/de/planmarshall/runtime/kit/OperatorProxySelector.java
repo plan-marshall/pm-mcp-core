@@ -28,7 +28,8 @@ import org.jspecify.annotations.Nullable;
  * calls (Credentials &amp; Enrolment § Outbound HTTPS Hardening: the calls honour the operator's {@code proxy} setting
  * and no other proxy source). {@code cui-http} has no proxy option and its client sets none, so a client takes the
  * JVM's default {@link ProxySelector} at the moment it is built and keeps it. The composition therefore installs this
- * selector at the daemon's start, before any handler of {@code cui-http} is built, with the setting or without one.
+ * selector at the daemon's start, before any handler of {@code cui-http} is built, with the setting or without one;
+ * that installation is the part of {@code plan-marshall-mcp}, and no class of this module makes it.
  * <p>
  * The selector answers from the setting alone: a request to an {@code https} address goes through
  * {@code https_proxy}, unless its host is one of {@code no_proxy}; every other address, and every address when the
@@ -60,13 +61,14 @@ public final class OperatorProxySelector extends ProxySelector {
      * @param httpsProxy the value of {@code proxy.https_proxy}, {@code http://host[:port]}, or {@code null} when the
      *                   operator set none
      * @param noProxy    the hosts of {@code proxy.no_proxy}, reached directly; a host is matched as a whole name,
-     *                   whatever its case and without the white space around it, and in no other spelling: an
-     *                   entry with a trailing dot or another form of an IP address matches no request
+     *                   whatever its case and without the white space around it, and in no other spelling: a name
+     *                   with a trailing dot and the same name without one do not match each other, and neither do
+     *                   two forms of one IP address
      * @return the selector to install as the JVM's default
      * @throws NullPointerException     if {@code noProxy} or one of its hosts is {@code null}
      * @throws IllegalArgumentException if the proxy address has another scheme than {@code http}, no host, user
-     *                                  information, a path, a query or a fragment; the message names its scheme and
-     *                                  host only
+     *                                  information, a path other than {@code /}, a query or a fragment; the
+     *                                  message names its scheme and host only
      */
     public static OperatorProxySelector of(@Nullable URI httpsProxy, Collection<String> noProxy) {
         var directHosts = Objects.requireNonNull(noProxy, "noProxy").stream()

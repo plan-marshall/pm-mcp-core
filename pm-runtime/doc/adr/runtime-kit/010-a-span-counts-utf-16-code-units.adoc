@@ -12,8 +12,9 @@ Accepted.
 == Context
 
 `AbsoluteAddressScan.Span` carries an offset and a length, and nothing said in which unit. For text of the Basic
-Multilingual Plane the candidates agree; a character outside it is one code point, two UTF-16 code units and four UTF-8
-bytes, and a combining sequence is several of each for one character on the screen.
+Multilingual Plane a code point is one UTF-16 code unit, so those two counts agree, while its UTF-8 bytes are one to
+three. A character outside that plane is one code point, two UTF-16 code units and four UTF-8 bytes, and a combining
+sequence is several of each for one character on the screen.
 
 == Decision
 

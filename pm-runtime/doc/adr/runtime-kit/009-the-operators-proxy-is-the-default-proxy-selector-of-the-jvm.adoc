@@ -21,11 +21,11 @@ the setting. The handler builds its JDK client without a call of `proxy(...)`; s
 `OperatorProxySelector.of(httpsProxy, noProxy)` makes a `ProxySelector` from the two values. It sends a request to an
 `https` address through the proxy unless its host is one of `no_proxy`, and every other address directly. A host is
 matched as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
-brackets, and in no other spelling. Without `https_proxy` every
+brackets, and in no other spelling: a name with a trailing dot and the same name without one do not match each other. Without `https_proxy` every
 address is direct. It reads no system property and no environment variable.
 
-The proxy address is `http://host[:port]`, port 80 when none is given. Another scheme, user information, a path, a
-query or a fragment is refused with a message that names scheme and host only. The address is not resolved when the
+The proxy address is `http://host[:port]`, with or without a closing `/`, port 80 when none is given. Another scheme,
+user information, a path other than `/`, a query or a fragment is refused with a message that names scheme and host only. The address is not resolved when the
 selector is made.
 
 The composition installs the selector with `ProxySelector.setDefault` at the daemon's start, before any `HttpHandler`

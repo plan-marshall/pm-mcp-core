@@ -57,8 +57,10 @@ import org.jspecify.annotations.Nullable;
  * schedule ({@code KitCallersArchTest}).
  * <p>
  * The client of {@code cui-http} sets no proxy of its own, so it takes the JVM's default
- * {@link java.net.ProxySelector} when it is built, which is once per request here; the composition installs
- * {@link OperatorProxySelector} there, made from the operator's {@code proxy} setting.
+ * {@link java.net.ProxySelector} when it is built, which is once per request here. A request takes the operator's
+ * route only when {@link OperatorProxySelector}, made from the operator's {@code proxy} setting, is that default:
+ * installing it is the composition's part, in {@code plan-marshall-mcp}, and no class of this module does it. Until
+ * then a request takes the route of the JVM's own selector.
  *
  * @since 0.1
  */
@@ -363,12 +365,12 @@ public final class ArchiveFetcher {
                 .header(USER_AGENT_HEADER, USER_AGENT);
         if (firstHop) {
             var credentialOfOrigin = credential.credentialFor(current);
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed failed) {
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed(var reason)) {
                 return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
-                        "the credential store failed: " + failed.reason().code());
+                        "the credential store failed: " + reason.code());
             }
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found found) {
-                request.header(AUTHORIZATION, "Bearer " + found.secret());
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found(var secret)) {
+                request.header(AUTHORIZATION, "Bearer " + secret);
             }
         }
         request.GET();

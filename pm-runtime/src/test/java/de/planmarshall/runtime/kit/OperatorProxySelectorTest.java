@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import mockwebserver3.MockWebServer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -198,7 +199,7 @@ class OperatorProxySelectorTest {
         }
     }
 
-    private static void restore(String property, String previousValue) {
+    private static void restore(String property, @Nullable String previousValue) {
         if (previousValue == null) {
             System.clearProperty(property);
         } else {

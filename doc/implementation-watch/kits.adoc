@@ -122,8 +122,9 @@ fetched with that credential; the same source on a host without an entry is fetc
 the credential of another origin.
 Remaining:: Implemented for the archive half on 2026-12-20: the bounded HTTPS archive download `ArchiveFetcher` (hashes
 into a temporary file and places it under its digest, never over an existing file, only on a matching SHA-256; refuses
-`digest_mismatch`, `too_large`, `timed_out`, `redirect_refused`, `unreachable` and `time_bound_invalid` leaving nothing
-behind; sends only the request), the read-only
+with a code of
+link:../../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetchRefusal.java[`ArchiveFetchRefusal`] leaving
+nothing behind; sends only the request), the read-only
 `ReleaseLookup` of a newer release of an archive or release-asset source on `kit check` (a failed lookup is
 `unreachable` or `malformed_response`, never "no newer release"; the git commit lookup is the providers epic's), the
 origin rule `SourceCredential` over the recorded credential store (no new store; no credential sent to another origin,

@@ -264,10 +264,11 @@ noProxy)` makes that selector from the operator's `proxy` setting of `machine-co
 
 * a request to an `https` address goes through `https_proxy`, unless its host is one of `no_proxy`; a host is matched
   as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
-  brackets, and in no other spelling;
+  brackets, and in no other spelling (a name with a trailing dot and the same name without one do not match each
+  other);
 * every other address is reached directly, and so is every address when `https_proxy` is `null`;
-* the proxy address is `http://host[:port]`, port 80 without one; another scheme, user information, a path, a query or
-  a fragment is refused with a message that names scheme and host only, and the address is not resolved when the
+* the proxy address is `http://host[:port]`, with or without a closing `/`, port 80 without one; another scheme, user
+  information, a path other than `/`, a query or a fragment is refused with a message that names scheme and host only, and the address is not resolved when the
   selector is made.
 
 The selector reads no system property and no environment variable, so the composition installs it with
