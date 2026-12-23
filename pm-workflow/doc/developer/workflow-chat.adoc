@@ -158,11 +158,128 @@ proposal the chat's open one and records the previously open one `replaced`; `me
 as its own turn through the transcript store and keeps the proposal open; `end` drops the open proposal and applies
 nothing; `accept` of an open proposal records it `accepted` and of a replaced one answers `Refused(conflict, ...)`,
 while `reject` of a replaced proposal is taken and records it `rejected`. Later plans consume this class: a plan's
-proposal window adds only the queued-revision `conflict`, and the states, notices and instance-version `conflict` at
-accept are built beside it. `ChatReadBackTest` checks the message, `end`, replacement, the refused accept and the
+proposal window (<<_the_chat_on_a_plan>>) adds only the queued-revision `conflict`, and the states, notices and
+instance-version `conflict` at accept are built beside it. `ChatReadBackTest` checks the message, `end`, replacement, the refused accept and the
 taken reject for a plan's chat and for an epic's.
 
+[#_the_chat_on_a_plan]
+== The Chat on a Plan
+
+Three classes take a revision from a plan's chat to the plan. None of them starts a worker or opens a transaction;
+the assembly calls them from the chat routes and from the plan's task boundary.
+
+=== The Proposal Window
+
+`ProposalWindow` is the proposal window of one plan across its chats
+(link:../adr/workflow-chat/004-a-plans-proposal-window-refuses-a-second-queued-revision-and-carries-the-chosen-pause.adoc[ADR
+workflow-chat/004]). It consumes each chat's `ChatReadBack` and keeps no proposal itself.
+
+[cols="2,4"]
+|===
+|Call |Effect
+
+|`propose(chatId, readBack, turnId, change, holding)`
+|opens the chat's window; `holding` is the chat's origin when the operator chose to pause the plan with the proposal,
+else `null`. The pause is asked for once per window
+
+|`accept(chatId, readBack, proposalId)`
+|answers `Refused(conflict, "a revision is already queued")` while `QueuedPort` reports a queued revision of the plan,
+from any chat; the proposal stays open. Otherwise the read-back's answer
+
+|`queuedAfterAccept(chatId)`
+|closes the window after `PlanChatApply.accept` queued the revision; a chosen pause stays, the revision applies on the
+operator's start
+
+|`refusedAfterAccept(chatId)`
+|closes the window after a check failed at the accept and releases a chosen pause
+
+|`reject`, `chatEnded`
+|the read-back's reject and end; the window closes when the chat has no open proposal left, and a chosen pause is
+released
+
+|`planEnded()`
+|closes every window; a later `propose` is an `IllegalStateException`
+|===
+
+`PausePort.pause(planId, origin)` asks for the pause form `after_task` and returns whether it set the pause; the
+window calls `PausePort.start` only for a pause it set. Without the operator's choice the pause port is never called.
+
+=== Accept, Queue and Boundary
+
+`PlanChatApply` is the plan's part of the apply path `chat.apply`
+(link:../adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR
+workflow-chat/005]). Both functions run in the caller's open transaction of the plan scope.
+
+*`accept(scope, transaction, AcceptInput, ports)`* returns `Queued` or `Refused`:
+
+. a queued revision in the status refuses with `conflict`, check `revision_queued`;
+. `ReplanApply.precheck` runs every check of the apply with the guards of an operator's revision
+  (link:workflow-engine.adoc#_re_planning_submit_apply[Submit, Apply and the End of a Wait]); a failed check is the
+  refusal;
+. the status member `queued_revision` is written: the chat, the turn, the subject (`plan` with the plan id, or
+  `decision` with the decision id for a decision's chat) and `applies`: `chat.applies.on_start` for a paused plan,
+  else `chat.applies.after_task` with `boundaryTaskId`. A plan that is not paused and names no task is an
+  `IllegalArgumentException`.
+
+*`boundary(scope, transaction, BoundaryInput, ports, BoundaryPorts)`* returns `Applied`, `Refused` or `Lapsed`:
+
+. the status does not queue the revision the input names: `Refused(conflict, revision_not_queued)`, nothing changes;
+. `inWindow` is false (the plan left Phase 5 and finalize before the merge): the member is cleared, `Lapsed`;
+. `ReplanApply.apply` with the chat as origin: a refusal clears the member and is returned with its check; an applied
+  revision wrote the operator's record (`decided_by` `operator`, the chat, no trigger, not charged), the amendment of
+  source `operator`, the report `plan.revised`, and cleared the member;
+. `PlanFollow.onRevision` tells the epic in the same transaction; `EpicPlanFollow` appends the `revised` record for an
+  orchestrated plan and nothing for another;
+. when `BoundaryInput.waiting` names a decision whose asking task is among `Revised.removedTaskIds`, `DecisionWaitPort`
+  withdraws a held `awaiting_answer` task and closes the decision `withdrawn` (`asking_task_removed`). A decision a
+  state asked, and one whose asking task the revision keeps, stay open.
+
+The boundary is the end of the task `applies` names, the start of a paused plan, or, for a plan that is not paused and
+waits on a decision with no task running, that wait. The conflict of an accept with an older instance version is not
+checked here (PLAN-CL-80).
+
+=== A Changed Intent
+
+`IntentRevision.propose(Change)` gives what the chat proposes for a changed intent
+(link:../adr/workflow-chat/006-a-changed-intent-is-a-revision-inside-the-surface-and-a-follow-up-outside.adoc[ADR
+workflow-chat/006]): `Revised` with a `reintegrate_in_plan` that carries `revised_intent`, or `FollowUp` with the
+follow-up plan and the paths outside when an affected file of a changed deliverable or a target file of a new task is
+not covered by the plan's surface. The revision goes through `PlanChatApply` like every other; the intent record takes
+its next revision at the boundary, with its `Satisfies` coverage checked at the accept and again there.
+
+=== The Ports and Who Wires Them
+
+No caller in this repository wires these; the assembly `plan-marshall-mcp` does
+(link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
+
+[cols="2,4"]
+|===
+|Port |To be wired to
+
+|`ProposalWindow.QueuedPort`
+|the `queued_revision` of the plan's status
+
+|`ProposalWindow.PausePort`
+|the pause (form `after_task`) and start acts of the plan, with the chat as origin
+
+|`PlanChatApply.DecisionWaitPort`
+|the withdrawal of a held task and the close of a decision as `withdrawn`, in the transaction handed in
+
+|`PlanFollow`
+|`EpicPlanFollow` over the epic's queue store and its told port
+
+|`ReplanPorts`
+|as for re-planning (link:workflow-engine.adoc#_re_planning_ports[The Ports and Who Wires Them])
+
+|`ChatApplyPrimitive.ApplyPort`
+|an adapter that calls `PlanChatApply.accept` for a plan's subject
+|===
+
 == Invariants and Failure Modes
+
+* A plan queues at most one revision; a second accept is refused `conflict` and never replaces the queued one.
+* A queued revision leaves the queue exactly once: applied, refused at its boundary, or lapsed.
+* The window releases only a pause it set, and never asks for one the operator did not choose.
 
 * A subject with no planning role, with an undefined routed role or with an unqualified routed role never opens a chat
   record; the refusal carries the closed reason code.
@@ -185,7 +302,12 @@ streamed reply, the split secret, the step message keys, the submitted replaceme
 bound and the restart), `ChatReadBackTest` (the open proposal while writing on, `end`, the replacement, the conflict
 accept and the taken reject for a plan and an epic), `ChatIdTest`, `ChatRecordStoreTest`,
 `ChatRecordSchemaParityTest`, `ChatTurnCodecTest`, `ChatTurnSchemaParityTest`, `ChatTranscriptStoreTest` and
-`ChatTranscriptLocationTest` in `pm-core`.
+`ChatTranscriptLocationTest` in `pm-core`. For the chat on a plan: `ProposalWindowTest` (the conflict from a second
+chat and from the same chat, the coexisting proposals of two chats, the four closing events, the chosen pause with
+the pause port as an EasyMock mock), `PlanChatApplyTest` (the accept and its member, the refusals, the apply at the
+boundary with every write and the epic's record, the detached control, the refusal and the lapse at the boundary, the
+decision's chat with the withdrawn and the open decision, the changed intent) and `IntentRevisionTest` (the revision,
+the follow-up and the plan without a surface); `QueuedRevisionTest` in `pm-core`.
 
 == Specification and ADRs
 
@@ -199,3 +321,9 @@ accept and the taken reject for a plan and an epic), `ChatIdTest`, `ChatRecordSt
   chat's lock
 * link:../adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR
   workflow-chat/003] — the carry-over masking window, the reply bound and the read-back owner
+* link:../adr/workflow-chat/004-a-plans-proposal-window-refuses-a-second-queued-revision-and-carries-the-chosen-pause.adoc[ADR
+  workflow-chat/004] — the proposal window of a plan and its pause
+* link:../adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR
+  workflow-chat/005] — the accept, the queue and the boundary of a chat's revision
+* link:../adr/workflow-chat/006-a-changed-intent-is-a-revision-inside-the-surface-and-a-follow-up-outside.adoc[ADR
+  workflow-chat/006] — the changed intent

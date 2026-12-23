@@ -33,6 +33,9 @@ revised intent (`revised_intent_refused`) and the re-derive of the declared foot
 `outline.md`, the intent revision, the removed and the new plan tasks, the follow-up record, the instance version,
 the re-planning record, the gaps, the amendment and the corrections.
 
+Amended by PLAN-CL-77 (deliverable 6): the submit asks the same list as the apply, not the guards alone
+(link:039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR 039]).
+
 A new task names itself and the new tasks it depends on by a key that is local to the submit. The guards give each
 new task an id after the highest existing task number, in the order of the submit, and resolve the keys in
 `depends_on` to those ids; an id of an existing task is kept as it is.

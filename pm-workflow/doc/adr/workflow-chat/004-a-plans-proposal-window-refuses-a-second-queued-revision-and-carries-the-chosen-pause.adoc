@@ -1,0 +1,55 @@
+= ADR 004: A Plan's Proposal Window Refuses a Second Queued Revision and Carries the Chosen Pause
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+`ChatReadBack` owns the one open proposal of a chat (ADR 003). A plan can have several chats, each with an open
+proposal, and at most one accepted revision waiting for its task boundary. The specification lets the operator pause
+the plan at its next task boundary while a proposal is open, and has the plan resumed when the proposal closes without
+an accepted apply. The spec of this plan names a pause port of `core.spi`; there is none: `PlanPause` is a predicate
+over the status, and pausing and starting a plan are acts of `PlanActivityActs`, which the assembly calls.
+
+== Decision
+
+`ProposalWindow` is the proposal window of one plan across its chats. It consumes the chats' `ChatReadBack` and keeps
+no proposal of its own.
+
+* A window opens when a chat proposes and closes on the accept of its proposal (`queuedAfterAccept`), on its refusal
+  (the operator's reject, or `refusedAfterAccept` when a check failed at the accept), on the chat's end and on the
+  plan's end. A proposal of another chat replaces nothing.
+* `accept` reads the plan's queued revision through `QueuedPort` before it asks the read-back. While one is queued it
+  answers `Refused` with the reason `conflict` and the finding `a revision is already queued`, for another chat and
+  for the same chat, and leaves the proposal open, so that it can still be rejected.
+* The pause is the operator's choice, handed in with `propose` as the chat's origin. `PausePort.pause` asks for the
+  pause form `after_task` and says whether it set the pause; `PausePort.start` releases it. The window releases only a
+  pause it set, once, when the window closes without an accepted apply. A queued revision keeps the pause: the
+  revision applies on the operator's start.
+* The window never asks for a pause on its own.
+
+== Alternatives Considered
+
+* *Put the queue check into `ChatReadBack`.* Rejected: the read-back is the owner for every subject, and only a plan
+  has a queue.
+* *A pause port in `core.spi`.* Rejected: no second caller exists, and the port's two calls are the window's own
+  contract with the assembly.
+* *Release every pause when the window closes.* Rejected: a plan the operator paused before the proposal would be
+  started by a reject.
+
+== Consequences
+
+* The assembly wires `QueuedPort` to the plan's status and `PausePort` to the pause and start acts of the plan, and
+  calls `chatEnded` and `planEnded`.
+* The window is in memory like the read-backs it consumes; a restart loses open proposals and their windows together.
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 1; state-catalogue.adoc § A Proposal's States;
+05-finalize-and-configuration.adoc § Revision from a Chat.

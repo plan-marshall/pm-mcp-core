@@ -1,0 +1,57 @@
+= ADR 039: A Submit Asks Every Check of Its Apply Before Its Record Is Written
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+ADR 036 runs the guards of a revision at the submit and again at the apply. The apply asked three more things the
+submit did not: the outline loop-back budget of a re-entry at the outline, the intent record's acceptance of a revised
+intent, and the re-derivation of the declared files. A submit that passed the guards and failed one of these was
+accepted, its record appended and charged to the re-planning budget, and then refused at `replan.apply` with no worker
+left to correct it. Two further holes had the same effect: a re-entry at the outline dropped the `revised_intent` of
+its revision, and a revision checked by an `OutlineValidator` without the ports of the derivation dry-run passed with
+that check silently left out.
+
+== Decision
+
+`ReplanApply.precheck(scope, status, revising, ports)` is the one list of everything that may refuse a revision, asked
+without a write: `RevisionGuards.check`, the outline loop-back budget for a re-entry at the outline, the dry
+acceptance of a revised intent, and `DeclaredFootprintPort.check` over the deliverables that stay active. A re-entry
+at the outline asks no footprint, because the outline phase derives it again at its gate.
+
+* `ReplanApply.submit`, `ReplanApply.apply` and the accept of a chat's revision (`PlanChatApply.accept`) all call it.
+  A submit it refuses appends no record and charges nothing.
+* `DeclaredFootprintPort` gains `check(OutlineRecord)`, the derivation of `rederive` without its write.
+* A re-entry at the outline stores the `revised_intent` of its revision as the next revision of the intent record, in
+  the apply's transaction.
+* `OutlineValidator.derivationWired()` says whether the validator carries the dry-run's ports. The guards refuse a
+  revision with `derivation_dry_run_unwired` when it does not.
+* The profile rule of a new task (the classifier of its target files against the task's profile) is not asked here:
+  the domain build extensions own it and none is in this repository. It is a row of
+  link:../../../../doc/plans/owed-outside.adoc[Owed outside this repository].
+
+== Alternatives Considered
+
+* *Repeat the three checks in `submit` by hand.* Rejected: two lists drift, which is how the hole arose.
+* *Use `rederive` in a transaction that is rolled back.* Rejected: a refusal is a value before anything is staged
+  (ADR 036), and the submit's transaction also carries the record of an accepted submit.
+* *Skip the dry-run where it is not wired.* Rejected: a revision would be accepted unchecked and nobody would see it.
+
+== Consequences
+
+* An implementation of `DeclaredFootprintPort` implements `check`; the interface is no functional interface any more.
+* A caller that wires an `OutlineValidator` without the dry-run's ports gets every revision refused, which shows the
+  missing wiring at the first submit.
+* The submit needs the context of the intent acceptance (`SubmitInput.intentContext`) when its revision carries an
+  intent.
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 6; 08-dynamic-re-planning.adoc § Actions and Guards; ADR 036.
