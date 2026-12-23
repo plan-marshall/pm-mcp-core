@@ -32,6 +32,7 @@ import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MergeMutex.Holder;
 import de.planmarshall.core.store.MessageEvent;
+import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ReportEvent;
 import de.planmarshall.core.store.ReviewDraft;
@@ -163,6 +164,13 @@ public class CoreGenerators {
      */
     public static TypedGenerator<LandingEnvelope> landingEnvelopes(String planId) {
         return new LandingEnvelopeGenerator(planId);
+    }
+
+    /**
+     * @return a generator of valid own calls of the kind {@code design}
+     */
+    public static TypedGenerator<OwnCall> ownCalls() {
+        return new OwnCallGenerator();
     }
 
     /** @return a generator of valid step records with every optional member set */

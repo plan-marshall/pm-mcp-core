@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. Amended by ADR 009 (the facts of the submit are read from the held submit of the task record, and the
+boundary check runs at the submit) and ADR 010 (the records of the own calls are staged first); the last consequence
+is settled by ADR 011.
 
 == Date
 
