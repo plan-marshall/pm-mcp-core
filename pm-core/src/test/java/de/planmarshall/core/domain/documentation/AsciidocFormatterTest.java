@@ -759,17 +759,37 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("caps the shared tracker table work budget at one pass limit across many tables")
+        @DisplayName("shares one table work budget across the tables of a tracker pass")
         void trackerWorkBudgetIsSharedAcrossTables() {
+            var single = new BlockTracker();
+            feedRepeatedCellTable(single);
+            var perTable = single.tableWorkSpent();
+            assertTrue(perTable > 0 && perTable * 2 <= BlockTracker.TABLE_WORK_BUDGET,
+                    "One table spends a proper fraction of the budget");
+            var tablesToExhaust = Math.ceilDiv(BlockTracker.TABLE_WORK_BUDGET, perTable);
+            var expected = new ArrayList<Long>();
+            var spent = new ArrayList<Long>();
             var tracker = new BlockTracker();
-            for (int table = 0; table < 50; table++) {
-                tracker.toggled("|===");
-                tracker.toggled("1000000*|x");
-                tracker.toggled("|===");
+
+            for (long table = 1; table <= tablesToExhaust + 1; table++) {
+                feedRepeatedCellTable(tracker);
+                expected.add(Math.min(table * perTable, BlockTracker.TABLE_WORK_BUDGET));
+                spent.add(tracker.tableWorkSpent());
             }
 
-            assertTrue(tracker.tableWorkSpent() <= BlockTracker.TABLE_WORK_BUDGET,
-                    "The tracker budget is shared across all tables in one pass");
+            assertAll("The shared table work budget (one table " + perTable + ", after each table " + spent + ")",
+                    () -> assertEquals(expected, spent, "Spent work after k tables is k times one table"),
+                    () -> assertEquals(BlockTracker.TABLE_WORK_BUDGET, spent.get(spent.size() - 2),
+                            "The budget is exhausted before the last table"),
+                    () -> assertEquals(spent.get(spent.size() - 2), spent.getLast(),
+                            "The table after exhaustion adds no work"));
+        }
+
+        /** Contract fixture: one table of one line whose repeated default cell costs a fixed share of the budget. */
+        private static void feedRepeatedCellTable(BlockTracker tracker) {
+            tracker.toggled("|===");
+            tracker.toggled("10000*|x");
+            tracker.toggled("|===");
         }
 
         @Test

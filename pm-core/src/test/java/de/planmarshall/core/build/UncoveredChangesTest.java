@@ -191,8 +191,8 @@ class UncoveredChangesTest {
     }
 
     @Test
-    @DisplayName("pin test: the uncovered-changes join stays linear on a generated large input")
-    void largeJoinIsLinear() {
+    @DisplayName("pin test: the join of 2,000 exact paths completes within the bound and joins every file")
+    void largeExactJoinCompletesWithinTheBound() {
         var reported = new TreeMap<String, CoverageLineRecords.FileLines>();
         var changed = new TreeMap<String, Set<Integer>>();
         for (int index = 0; index < 2_000; index++) {
@@ -206,7 +206,7 @@ class UncoveredChangesTest {
 
         var joined = assertTimeoutPreemptively(Duration.ofSeconds(2),
                 () -> UncoveredChanges.join(records, changedSet, false),
-                "the join is linear in the changed paths");
+                "the join of 2,000 exact paths completes in time");
 
         assertAll("large join",
                 () -> assertEquals(Status.DERIVED, joined.status(), "the large join derives its ranges"),

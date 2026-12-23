@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,12 +31,14 @@ import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.DiagnosticPaths;
+import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels;
 import de.planmarshall.core.build.GateCoverage;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GateFactsWriter;
 import de.planmarshall.core.build.ParsedBuild;
+import de.planmarshall.core.build.PopulationCheck;
 import de.planmarshall.core.build.SideStateFilter;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
@@ -72,7 +75,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
  * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. Only a normally completed {@code FAILED} gate reaches the
+ * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt alone is baseline-only
+ * only when {@link GateInput#coverageOnlyFailure()} says that coverage is the gate's only failure; without that fact
+ * it records a failed {@code build} row and the report says so. Only a normally completed {@code FAILED} gate reaches the
  * baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED},
  * {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome
  * and no baseline attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build
@@ -86,6 +91,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private static final String ALREADY_PRESENT = "already present";
     private static final String BUILD_ROW = "; build row ";
     private static final String FOR = " for ";
+    private static final String WITHOUT_BASELINE_RED_ROW = " recorded without a baseline_red row; ";
     private static final BuildLogParsers PARSERS = BuildLogParsers.compiled();
     private static final BuildSystemRecords BUILD_SYSTEMS = BuildSystemRecords.compiled();
 
@@ -96,6 +102,45 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private final AuditSink auditSink;
     private final Clock clock;
     private final GateInputs inputs;
+    private final PopulationEvaluator populationEvaluator;
+
+    /**
+     * The examined-population check of a gate, {@link FootprintLabels#evaluate(ExaminedPopulation, Collection)} in
+     * production. It is a member of the step because no input of a {@link GateInput} can make that check throw, so a
+     * test of the step's failure path replaces it to raise the fault.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    interface PopulationEvaluator {
+
+        /**
+         * @param examined the examined population the parser extracted
+         * @param modules  the footprint modules whose labels the check resolves
+         * @return the result of the population check
+         */
+        PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<FootprintLabels.ModuleInput> modules);
+    }
+
+    /**
+     * The two things the step reads a gate through: the adapter that supplies the gate inputs of a settled job and
+     * the examined-population check. They are one argument of the package-private constructor so that a test can
+     * replace the check without a constructor of more than seven parameters.
+     *
+     * @param inputs              the gate inputs of a settled job
+     * @param populationEvaluator the examined-population check the step applies
+     * @since 0.1
+     */
+    record GateReading(GateInputs inputs, PopulationEvaluator populationEvaluator) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        GateReading {
+            Objects.requireNonNull(inputs, "inputs");
+            Objects.requireNonNull(populationEvaluator, "populationEvaluator");
+        }
+    }
 
     /**
      * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row.
@@ -120,10 +165,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param worktreeRoot             the root of the worktree the diagnostics were read in
      * @param baseWorktreeRoot         the root of the baseline worktree the base diagnostics were read in, or
      *                                 {@code null} when they share the plan worktree root (or are already relative)
-     * @param proofSource              the proof source of a proof-backed baseline-red row; a fail-closed debt-only
-     *                                 row carries {@code baseline_debt_only} instead
+     * @param proofSource              the proof source of a proof-backed baseline-red row; a debt-only row carries
+     *                                 {@code baseline_debt_only} instead
      * @param mergeBase                the 40-hex merge base
-     * @param baseCommit               the 40-hex base commit whose result proved the failures
+     * @param baseCommit               the 40-hex base commit the proof rests on: the commit whose result proved the
+     *                                 failures, or for a debt-only row the commit the coverage comparison was taken
+     *                                 against
      * @param baseDiagnostics          the base run's diagnostics, or {@code null} when the base result could not be
      *                                 obtained (fail-closed)
      * @param parsedBuild              the parsed build output of the job
@@ -137,6 +184,14 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * @param coverageReportModifiedAt the coverage report's modification instant, or {@code null} when no report was
      *                                 read
      * @param coverageFailures         the plan run's coverage threshold failures
+     * @param coverageOnlyFailure      whether the adapter established that the coverage threshold is the gate's only
+     *                                 failure; only the adapter knows which failure of the gate is the coverage one
+     *                                 ({@link BaselineVerdictEngine.BaselineInput}), so the step never derives it and
+     *                                 never second-guesses it. The adapter establishes it positively (the failing
+     *                                 goal or check of the gate is the coverage one), never from the absence of other
+     *                                 parsed failures or from measured test counts. A builder that does not set it
+     *                                 leaves it {@code false}, which fails closed: no {@code baseline_red} row then
+     *                                 rests on coverage debt alone
      * @param derived                  the build-row members of the run
      * @since 0.1
      */
@@ -160,6 +215,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     RoutePrecedence routePrecedence,
     @Nullable Instant coverageReportModifiedAt,
     List<CoverageFailure> coverageFailures,
+    boolean coverageOnlyFailure,
     BuildRowMembers.Derived derived) {
 
         /**
@@ -202,13 +258,31 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      */
     public ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
             JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateInputs inputs) {
+        this(records, lockManager, ledger, ledgerScope, auditSink, clock,
+                new GateReading(inputs, FootprintLabels::evaluate));
+    }
+
+    /**
+     * @param records     the job records of the job's store
+     * @param lockManager the lock manager of the runtime
+     * @param ledger      the change ledger of the ledger scope
+     * @param ledgerScope the scope whose lock the ledger append holds
+     * @param auditSink   where the append's audit record is delivered
+     * @param clock       the clock of the row's instant
+     * @param reading     the gate inputs of a settled job and the examined-population check the step applies
+     * @throws NullPointerException if a component is {@code null}
+     */
+    ChangeLedgerRowStep(JobRecordStore records, LockManager lockManager, ChangeLedger ledger,
+            JournalScope ledgerScope, AuditSink auditSink, Clock clock, GateReading reading) {
+        Objects.requireNonNull(reading, "reading");
+        this.populationEvaluator = reading.populationEvaluator();
         this.records = Objects.requireNonNull(records, "records");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.ledger = Objects.requireNonNull(ledger, "ledger");
         this.ledgerScope = Objects.requireNonNull(ledgerScope, "ledgerScope");
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.clock = Objects.requireNonNull(clock, "clock");
-        this.inputs = Objects.requireNonNull(inputs, "inputs");
+        this.inputs = reading.inputs();
     }
 
     @Override
@@ -334,8 +408,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return spawnedAt != null ? spawnedAt : job.createdAt();
     }
 
-    private static @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
-        var population = FootprintLabels.evaluate(input.parsedBuild().examinedPopulation(),
+    private @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
+        var population = populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(),
                 input.footprintModules());
         boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
@@ -439,29 +513,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         }
         var verdict = evaluateVerdict(input);
         var factsText = String.join("; ", verdict.facts());
-        boolean unattributedTests = unattributedFailingTests(input, verdict);
-        boolean measuredRed = !input.parsedBuild().diagnostics().isEmpty()
-                || input.parsedBuild().testCounts() instanceof TestCounts.Measured;
-        boolean explainsRed = BaselineRedRow.explainsRed(verdict, measuredRed);
-        if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
-            var remainder = verdict.planCaused().stream()
-                    .map(FailureFingerprint::of).sorted().toList();
-            var coverageModules = verdict.planCausedCoverageFailures().stream()
-                    .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
-            return stampFailedGateRow(input, "gate_facts persisted; plan-caused red recorded without a "
-                    + "baseline_red row: failed build row ",
-                    "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
-                            + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
-                            + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText);
-        }
-        if (unattributedTests) {
-            return stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered by "
-                    + "baseline diagnostics; failed build row ",
-                    " recorded without a baseline_red row; " + factsText);
-        }
-        if (!explainsRed) {
-            return stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic explains the "
-                    + "red; failed build row ", " recorded without a baseline_red row; " + factsText);
+        var failedRow = failedRowOfUnexplainedRed(input, verdict, factsText);
+        if (failedRow.isPresent()) {
+            return failedRow.get();
         }
         var modules = input.derived().modules();
         boolean baselineProofDurable = false;
@@ -480,7 +534,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                                 .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(modules)
                                 .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
                                 .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
-                        measuredRed);
+                        input.coverageOnlyFailure());
                 if (maybeRow.isPresent()) {
                     appendIn(transaction, maybeRow.get());
                 }
@@ -499,6 +553,41 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             }
             throw e;
         }
+    }
+
+    /**
+     * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
+     * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
+     * only failure, or no error-severity baseline diagnostic at all.
+     *
+     * @return the outcome of the failed row, or empty where the baseline explains the red
+     */
+    private Optional<Outcome> failedRowOfUnexplainedRed(GateInput input, BaselineVerdict verdict, String factsText) {
+        if (!verdict.planCaused().isEmpty() || !verdict.planCausedCoverageFailures().isEmpty()) {
+            var remainder = verdict.planCaused().stream()
+                    .map(FailureFingerprint::of).sorted().toList();
+            var coverageModules = verdict.planCausedCoverageFailures().stream()
+                    .map(BaselineVerdictEngine.CoverageFailure::module).distinct().sorted().toList();
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; plan-caused red recorded without a "
+                    + "baseline_red row: failed build row ",
+                    "; plan-caused diagnostics: " + verdict.planCaused().size() + " " + remainder
+                            + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
+                            + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText));
+        }
+        if (unattributedFailingTests(input, verdict)) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered "
+                    + "by baseline diagnostics; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
+        }
+        if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
+            return Optional.empty();
+        }
+        if (BaselineRedRow.explainsRed(verdict, true)) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; coverage is not shown to be the gate's "
+                    + "only failure, so the baseline debt alone explains no red; failed build row ",
+                    WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
+        }
+        return Optional.of(stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic "
+                + "explains the red; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
     }
 
     private Outcome stampFailedGateRow(GateInput input, String prefix, String suffix) {
