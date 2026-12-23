@@ -104,7 +104,7 @@ artifact.
 * link:doc/adr/workflow-finalize/[`doc/adr/workflow-finalize/`]: the finalize step descriptor and the pipeline checks.
 * link:doc/adr/workflow-hypermedia/[`doc/adr/workflow-hypermedia/`]: the typed values of the representation forms.
 * link:doc/adr/workflow-input/[`doc/adr/workflow-input/`]: the input types, the path rules and the slot key.
-* link:doc/adr/workflow-land/[`doc/adr/workflow-land/`]: a landing is stamped from the observed pull-request state.
+* link:doc/adr/workflow-land/[`doc/adr/workflow-land/`]: a landing is stamped from the observed pull-request state; a short landing is one pull request, decided from the observation, with one cause set and one identity per landing.
 * link:doc/adr/workflow-model/[`doc/adr/workflow-model/`]: the one model caller, the grading run and the model identity
   of a quorum.
 * link:doc/adr/workflow-onboarding/[`doc/adr/workflow-onboarding/`]: the automatic run's vocabulary and its router.
@@ -120,7 +120,7 @@ artifact.
 * link:doc/adr/workflow-start/[`doc/adr/workflow-start/`]: `start.create-scope` is an ordered write completed by reconcilers.
 * link:doc/adr/workflow-task/[`doc/adr/workflow-task/`]: the task protocol: the protocol decides and the runtime
   transports, the re-offer budget, the `agent_started` audit and the delivery record.
-* link:doc/adr/workflow-unit/[`doc/adr/workflow-unit/`]: the loaders of the default and the project-owned units.
+* link:doc/adr/workflow-unit/[`doc/adr/workflow-unit/`]: the loaders of the default and the project-owned units, the size cap of the validation, when a project unit is in force and the landing of a project-level placing.
 * link:doc/adr/workflow-verify/[`doc/adr/workflow-verify/`]: the static verifier, the fuzzer, the compiled invariants and the declaration bounds.
 
 The index of all ADRs of the repository is link:../doc/adr/README.adoc[`doc/adr/README.adoc`].

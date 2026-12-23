@@ -475,15 +475,76 @@ link:../../../../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind
 == The Short-Landing Git Primitive
 
 `git.land-short` (`ShortLandingGitPrimitive`, `de.planmarshall.provider.git.primitive`) is the git half of a short
-landing and serves `ShortLandingGitPort`. It takes the change set as paths from the caller, never reading git status:
-`setup` copies the `WORKSPACE` scope paths from the primary checkout, `unit` writes or deletes the unit at its path
-below `.marshall/config/` or `.marshall/recipes/`, and `removal` deletes the removal request's paths. Under
-`landing.pull-request` and `landing.main` it prepares a short-lived worktree of the base branch under
-`.marshall/local/worktrees/`, writes the change set, stages exactly the set's paths, commits with the call site's
-message and pushes (a branch or the base branch), removing the worktree on every exit. Under `landing.files` it runs
-in the primary checkout and commits nothing; only `removal` deletes the moved tracked documents there. An empty set is
-`nothing_to_land`, a path outside the kind's set `path_outside_set`, and an unreachable base `base_unreachable`.
+landing and serves `ShortLandingGitPort`
+(link:{spec}/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings]).
+It takes the change set as paths and the change as values from the caller and never reads git status.
 
-Tests: `ShortLandingGitPrimitiveTest` (real repository fixture: each kind, the refusal, the removed worktree, the
-byte-equal primary checkout); the decision is
-link:{adr}/016-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/016].
+What each kind changes:: `setup` copies the `WORKSPACE` scope paths from the primary checkout. `unit` writes the text
+of `UnitChange.Write` or removes the file for `UnitChange.Remove` at its path below `.marshall/config/` or
+`.marshall/recipes/`. The text is written to a file beside the unit (`.unit-<file name>.tmp`, one name per unit) and moved over it in
+one step, so an interrupted write leaves the earlier version or the new one, never a part; the staged file takes the
+permissions of the unit it replaces, the next write of the unit replaces a staged file a stopped process left, and
+the recovery of a leftover worktree deletes it as the landing's own; the check of the expected version and
+that move are two steps, and an editor who saves the file between them is overwritten, which nothing here locks out. A `unit` request with a path and no change does not exist. `removal` deletes the request's paths
+whose file still holds the SHA-256 the request carries for it and keeps the others, naming them in the result
+(`kept`). Every path is checked against the kind's set before anything is fetched or written, and confined on the file
+system before the first is written or deleted; a symbolic link is never followed, and a path with a `.git` segment is
+`path_outside_set` for every kind. A `unit` request names exactly one path. Its `UnitExpectation`, where the request
+carries one, is what the unit's file is expected to be where the change takes effect — the bytes' SHA-256, or absence
+— and is checked in the primary checkout under `landing.files` and in the worktree at the fetched base otherwise: a
+file that is another version refuses the prepare `unit_changed` and nothing is written. A document of a removal whose
+path holds a directory or a link is kept like an edited one.
+`landing.files`:: The change is prepared in the primary checkout and nothing is committed (`left`).
+`landing.pull-request` and `landing.main`:: The base is fetched first, by name with an explicit refspec, and so is
+the branch of a pull-request landing, whose fetch may fail because the branch does not exist yet; a failed fetch of
+the base or a remote without the base
+branch is `base_unreachable`, and the local base branch is never the start point. The change is prepared in one
+short-lived worktree per landing, detached at the fetched base head, below `.marshall/local/worktrees/`; the primary
+checkout is not written and no local branch is created. The set's paths are staged and committed with the call site's
+message and the commit is pushed by its id, to the landing's branch or onto the base branch. The worktree is removed on
+every exit.
+The worktree of a landing:: Its path is derived from the kind, the landing variant, the base branch, the branch of a
+pull-request landing, the paths and the change itself — a unit's text or removal, a removal's digests, and for a setup
+the digest or the absence of each file in the primary checkout —
+(`worktreePath`), so the next prepare of the same landing finds what a crash left: it restores the set's paths to the
+worktree's head, each confined inside the worktree first, and removes the worktree, never by force. A symbolic link at
+one of the paths, as a removal keeps one the base tracks, is left as it is: no landing writes a link. Before that
+reset each path of the set must hold the worktree's head or the change the request prepares: other content is
+somebody's edit, stays, and refuses the prepare `worktree_failed` with the detail `leftover_holds_foreign_content`. A
+leftover that holds a file outside the set stays and refuses likewise, unless git ignores that file: the non-forced
+removal of a worktree takes ignored files with it, as `git worktree remove` does. So is a directory at that path that git no
+longer registers as a worktree, which only a person removes. A landing that differs in one of the six has another
+path, so the removal of a unit never meets the worktree of its placing. Two requests equal in all six are one landing;
+nothing here serialises them, and running one landing twice at the same time is the caller's to prevent. `WorktreeRoots.below`
+confines the path on the file system and refuses a symbolic link at `.marshall`, `.marshall/local`,
+`.marshall/local/worktrees` or the worktree's own name; `EpicWorktree` uses the same check for the shared epic
+worktree.
+A branch that exists on the remote:: It carries the change only when its content at the set's paths equals the prepared
+change, differs from the base there, changes no document this prepare keeps and changes nothing but the set's paths
+since its merge base with the fetched base; then its head is pushed and reported again and no second commit is made. Any
+other branch of that name is not built on: the commit starts from the fetched base and is pushed without force, so
+the remote refuses it (`refused_push`) unless the branch is an ancestor of the base, which the push moves forward. A
+branch that carries the change is used again, whatever became of an earlier pull request on it. A branch that does
+not carry it and is no ancestor of the base, as one left by a squash-merged pull request for another change, refuses
+every retry until it is deleted on the remote. Under `landing.main` a prepare repeated after a crash that followed the
+push finds the change on the base and answers `nothing_to_land`. That answer is no receipt of the earlier push: a
+prepare that stopped before its push and whose documents were all kept answers the same, so the caller that restarts
+confirms a landing from the base branch itself, and reads `kept`.
+The refusals:: `nothing_to_land` (an empty set, a commit that would change nothing, every document kept),
+`path_outside_set`, `base_unreachable`, `unit_changed`, `worktree_failed`, `commit_failed`, and `refused_push` with the head that was
+not accepted. A worktree that cannot be removed after the push changes no outcome; the result's detail names it
+(`worktree_not_removed`).
+
+The push and the fetch run with no credential of the primitive's own; binding the project's git credential is owed to
+the assembly (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
+
+Tests: `ShortLandingGitPrimitiveTest` (real repository fixture: each kind, the refusals, the removed worktree, the
+byte-equal primary checkout) and `ShortLandingGitPrimitiveRecoveryTest` (a bare remote: the explicit unit change, the
+expected version of a unit in the checkout and on the fetched base, the
+branch a `nothing_to_land` run would have left, the base that moved on the remote, the failed fetch, the leftover
+worktree of the same and of another landing, the rejected push, the removal with one bad path, the document edited
+after the intake under each landing); `EpicWorktreeTest` proves that `ensure()` runs the stranded-change guard and
+refuses a symbolic link. The decisions are
+link:{adr}/017-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/017],
+link:{adr}/018-a-short-landing-works-detached-in-one-worktree-per-landing.adoc[ADR provider-git-primitive/018] and
+link:{adr}/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019].

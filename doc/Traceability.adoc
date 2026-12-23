@@ -2245,32 +2245,54 @@ link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-lev
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 
-Implementation (the short landings of State Catalogue § Short Landings: the `ShortLandingGitPort` primitive and the pure
-`ShortLanding` sequence per kind and landing in force with the refusal causes `nothing_to_land`, `path_outside_set` and
-`base_unreachable`; the `ShortLandingWait` settlement and the `landing_failed` hold; the `ShortLandingStates` in-flight
-port; the `RemovalRequest` value; the `CaptureRefPort` and `ReferencesCreatePort` declarations; the compiled
-sub-workflows, their unit text, the registration and the hold rendering are owed outside to `plan-marshall-mcp`; the
-`CreateScopeSequence` and its reconcilers are not built):
+Implementation (the short landings of State Catalogue § Short Landings: the `ShortLandingGitPort` primitive, which
+takes a unit's change as a value, fetches the base, works detached in one worktree per landing and removes a document
+only while it holds its stored digest, and the pure `ShortLanding` sequence per kind and landing in force with the
+refusal causes its constants name, the check of a unit's expected version where the change takes effect among them; the `ShortLandingWait` settlement from the observation first, the one
+cause set `LandingFailureCause` it shares with the hold record, the stall bound, the retry with the operator's act and
+the `landing_failed` hold; the `ShortLandingStates` in-flight port keyed per landing; the `RemovalRequest` value with
+the digest of each stored document, filled by the documents intake; the `CaptureRefPort` and `ReferencesCreatePort`
+declarations; the compiled sub-workflows, their unit text, the registration, the callers, the wait loop, the instances
+behind the in-flight view, the push credential, the pull-request adapter and the hold rendering are owed outside to
+`plan-marshall-mcp`; the `CreateScopeSequence` and its reconcilers are not built):
 link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingKind.java[ShortLandingKind],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/ShortLandingGitPort.java[ShortLandingGitPort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/RemovalRequest.java[RemovalRequest],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/LandingFailureCause.java[LandingFailureCause],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java[InFlightLandingStatePort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/CaptureRefPort.java[CaptureRefPort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/ReferencesCreatePort.java[ReferencesCreatePort],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicLandingPort.java[EpicLandingPort],
 link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitive.java[ShortLandingGitPrimitive],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLanding.java[ShortLanding],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingWait.java[ShortLandingWait],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingStates.java[ShortLandingStates]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/land/ShortLandingStates.java[ShortLandingStates],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLanding.java[ProjectUnitLanding],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/WorktreeRoots.java[WorktreeRoots],
+link:../pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/primitive/EpicWorktree.java[EpicWorktree],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/Hold.java[Hold]
 
 Verified by: link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitiveTest.java[ShortLandingGitPrimitiveTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/ShortLandingGitPrimitiveRecoveryTest.java[ShortLandingGitPrimitiveRecoveryTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/EpicWorktreeTest.java[EpicWorktreeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/ShortLandingValuesTest.java[ShortLandingValuesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingTest.java[ShortLandingTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingWaitTest.java[ShortLandingWaitTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingWaitTest.java[ShortLandingWaitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/land/ShortLandingStatesTest.java[ShortLandingStatesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldTest.java[HoldTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest]
 
 Documentation: link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc#_the_short_landing_git_primitive[Commit Primitives Developer Guide § The Short-Landing Git Primitive],
 link:../pm-workflow/doc/developer/workflow-land.adoc#_short_landings[The Landing Package Developer Guide § Short Landings],
 link:../pm-workflow/doc/developer/workflow-start.adoc[The Start Package Developer Guide],
-link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/016],
-link:../pm-workflow/doc/adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002]
+link:../pm-runtime/doc/developer/runtime-documents-intake.adoc[The Documents Intake Developer Guide],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/017-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/017],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/018-a-short-landing-works-detached-in-one-worktree-per-landing.adoc[ADR provider-git-primitive/018],
+link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019],
+link:../pm-workflow/doc/adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002],
+link:../pm-workflow/doc/adr/workflow-land/003-the-observation-decides-a-short-landing-and-one-set-names-its-causes.adoc[ADR workflow-land/003]
 
 Implementation (the `scope subworkflow` header with its `result` declaration and its inputs in the unit frontmatter (`InputDecl`, `InputType`, `UnitFrontmatter` with `readsConfig`, `readsFact` and `inputs`), the `call` states with their bound arguments, the result guards on call-site transitions, and the call frame type, parsed into and printed from the immutable tree; the execution of bullets 1 and 3, as far as the library modules carry it and not yet wired into the runtime `pm-mcpd`: a `call` pushes a frame with the bound arguments and `pushed_at` onto the persisted `call_stack` of at most five frames, and the phase of the scope is the phase sub-workflow on that stack, which every unit called within the phase shares, a resting state inside a sub-workflow is persisted with the call stack, a terminal pops exactly one frame and the calling state routes its outcome, choosing among the routes of `done` by the result guard that holds, and the server step-out and the implicit `step_out` of a resting link state unwind one frame; bullet 2 as the static verifier's call-graph check (Rule 7, at most five frames) and exit-contract check (Rule 6); the plan unit calling the seven phase sub-workflows, each a unit of its own, with the compiled invariants decided over the call-resolved graph of the composed version and each phase unit held to its own phase's invariants; and, for the project-owned units, the compiled invariants `INV-GIT-1` (the six stages of `git.commit_and_push` in order on every path, its exit contract `done` plus `stepped_out`, no force push but the lease-protected one) and `INV-REM-5` (every call site of a remediation unit routes `exhausted` and `stepped_out` to the phase fallback or the re-planning state and binds every budget within its hard cap); the representation of the call path and the shipped `git.commit_and_push` unit are not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java[UnitFrontmatterReader],
@@ -3025,10 +3047,12 @@ designable refusals at machine and project level, and the call-resolved graph ke
 in the recipe registry; the composition accepting a recipe unit as the plan's root, its empty harvest and the
 no-route verifier rule; the recipe start logic and creation hand-over port; the catalogue of building blocks in the
 project and machine scopes generated from its registries with a content digest, the validation of a unit with its
-dry-run composition against each project environment, the placing and removal decisions with their refusal codes and
-the confined machine write, and the validate-answer structure with state lines, transitions, call targets and entry
-bindings. Not implemented here: the designer routes, the project-level write of an accepted placing or removal and the
-short landing (`git.land-unit`, PLAN-CL-66), the designer endpoints, the web app's designer and the content of the
+dry-run composition against each project environment and the size cap of the level's loader, the placing and removal
+decisions with their refusal codes and the confined machine write, the validate-answer structure with state lines,
+transitions, call targets and entry bindings, the glue from an accepted project-level placing or removal to exactly one
+short landing `git.land-unit`, which writes no file itself, and the verdict when a project unit is in force for a new
+and for a running plan. Not implemented here: the designer routes and endpoints with their call of the glue, the unit
+text of `git-land-unit`, the raise of `config_drift` from the verdict, the web app's designer and the content of the
 built-in units and recipes):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java[UnitResolver],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitNames.java[UnitNames],
@@ -3037,6 +3061,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.j
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitValidation.java[UnitValidation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitPlacement.java[UnitPlacement],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLanding.java[ProjectUnitLanding],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitInForce.java[UnitInForce],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowStructure.java[WorkflowStructure],
@@ -3058,6 +3084,8 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/InstalledUnitsTe
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/BuildingBlockCatalogueTest.java[BuildingBlockCatalogueTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitValidationTest.java[UnitValidationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitPlacementTest.java[UnitPlacementTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLandingTest.java[ProjectUnitLandingTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitInForceTest.java[UnitInForceTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorStructureTest.java[WorkflowValidatorStructureTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/MachineUnitLoaderTest.java[MachineUnitLoaderTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProjectUnitLoaderTest.java[ProjectUnitLoaderTest],
@@ -3076,6 +3104,8 @@ link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_installed_units[Workfl
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_the_building_block_catalogue[Workflow Units Developer Guide § The Building Block Catalogue],
 link:../pm-workflow/doc/developer/workflow-unit.adoc#_validation_placing_and_removal[Workflow Units Developer Guide § Validation, Placing and Removal],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_placing_at_project_level[Workflow Units Developer Guide § Placing at Project Level],
+link:../pm-workflow/doc/developer/workflow-unit.adoc#_when_a_project_unit_is_in_force[Workflow Units Developer Guide § When a Project Unit Is in Force],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_structuring_the_validate_answer[Workflow Verification Developer Guide § Structuring the Validate Answer],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_compiled_invariants[Workflow Verification Developer Guide § Compiled Invariants],
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_inv_axis_1[Workflow Verification Developer Guide § INV-AXIS-1],

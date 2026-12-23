@@ -1,0 +1,62 @@
+= ADR workflow-land/003: The Observation Decides a Short Landing and One Set Names Its Causes
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+ADR 002 gave the short landing its wait, its hold and its in-flight view. Four things were not true (landing
+`PLAN-CL-82`, S8 to S11): the wait named a refused merge and push `merge_refused` and `push_refused` and folded
+`cancelled` into `closed`, while the hold record `Hold.Cause` of `pm-runtime` has `refused_merge`, `refused_push` and
+`cancelled`; `settle` answered `failed` for a refused command before it looked at the pull request, so a merged pull
+request was held as failed and offered `give_up`; a retry of the failed head was blocked for ever, also for the
+operator, so a landing that only timed out could not be retried; and the view was keyed by project and kind, so a
+second `unit` landing overwrote the first, the end of one removed both, and a late pull-request report brought back a
+landing that had ended.
+
+== Decision
+
+* The causes are the enum `LandingFailureCause` of `pm-core` (`ejected`, `closed`, `timed_out`, `cancelled`,
+  `refused_merge`, `refused_push`). `Hold.Cause` takes the wire names of its `landing_failed` constants from it and
+  `ShortLandingWait.Failed` carries the enum. `HoldTest` fails when the hold gains, loses or renames one, and
+  `ShortLandingWaitTest` when the wait produces more or fewer than the set.
+* `settle` decides from the observation first: `merged` is `landed`, and an observed `ejected`, `closed`, `cancelled`
+  or `timed_out` names the cause. Only for an open pull request does a refused push, then a refused merge, fail the
+  landing; after them a wait whose last progress is older than the stall bound is `timed_out`. The last progress, the
+  moment and the bound of `finalize.merge-queue-wait` are inputs; the wait reads no clock.
+* `retry(failedHead, currentHead, operatorAct)`: without the act the failed head is blocked, with it the same head is
+  allowed.
+* `holdOf(kind, refused)` turns a refusal of `ShortLanding` whose cause is `refused_push` into the hold with the
+  kind's acts; every other refusal is no hold.
+* `InFlightLanding` has a `landingId`. `ShortLandingStates` is keyed by it, every change is one atomic map step,
+  `pullRequest` changes a landing in flight only, and `ended(landingId, exit)` takes the landing out for each of
+  `landed`, `left`, `failed` and `given-up`. A failed landing is therefore no running work; a retry lists it again.
+
+== Alternatives Considered
+
+* *Keeping the wait's spelling and renaming the hold's.* Rejected: the hold record is the stored and rendered
+  contract, and the epic landing already uses its names.
+* *A string set in each module and a test that compares two literals lists.* Rejected: `pm-runtime` and `pm-workflow`
+  may not depend on each other, so the shared type lives in `pm-core` and neither side can drift alone.
+* *Listing a failed landing until the operator acts.* Rejected: the release of a project lets a running landing
+  finish first; a landing that waits for the operator would hold the release for an unbounded time. The hold shows it.
+* *The wait reading the clock and the configuration itself.* Rejected: the decision stays a pure function the tests
+  drive; the loop that owns the clock is the assembly's.
+
+== Consequences
+
+The specification sentence on the causes and on the running work follows (State Catalogue § Short Landings).
+`RunningWork` orders two landings of one start time by their identity. The callers, the wait loop, the instances that
+feed the view across a restart and the rendering of the hold are owed to the assembly, one row each in
+`doc/plans/owed-outside.adoc`, and watched by `PM-WATCH-PHASE-136`.
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 5
+* landing `PLAN-CL-82`, findings S8 to S11
+* State Catalogue § Short Landings and § Holds and Their Acts; requirement PM-WF-16

@@ -1,0 +1,51 @@
+= ADR provider-git-primitive/019: A Removal Deletes a Document Only While It Holds the Stored Digest
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+A move of documents into a source directory stores their content in the pending entry and hands the tracked
+originals to the short landing `git.land-removal` (ADR 017). The request named the paths alone. An edit the operator
+made between the intake and the landing was deleted with the file, while the entry held the older content, so the
+newer one existed nowhere (landing `PLAN-CL-61`, M2). The removal also deleted path by path, so one bad path left the
+earlier ones deleted, and it admitted a path below `.git/`.
+
+== Decision
+
+`RemovalRequest` carries each path with the SHA-256 of the content that was stored for it, and the documents intake
+fills it from the stored copy. The prepare compares the digest with the file in the primary checkout and, under
+`landing.pull-request` and `landing.main`, with the file in the worktree at the fetched base. A file that differs in
+either place, or is no regular file any more — a directory or a link stands where the document was —, is kept and
+named in the outcome (`kept`); a path that holds nothing is not kept, its removal is already true. The others are
+removed. A branch of the pull request that an earlier attempt pushed and that removes a document this prepare keeps is
+not adopted. A
+request whose every document was kept is `nothing_to_land` and opens no landing. Every path of the request is confined
+and checked before the first is deleted, and a path with a `.git` segment is `path_outside_set` for every kind.
+
+== Alternatives Considered
+
+* *Comparing in the primary checkout only.* Rejected: under `landing.main` the commit removes the file from the
+  base branch, where a colleague's pushed edit would be lost the same way.
+* *Refusing the whole removal when one document changed.* Rejected: the untouched documents were moved as the
+  operator asked; the changed one is the exception the outcome names.
+* *Persisting the request.* Not decided here: the request stays a value of the intake's outcome, so a stop between
+  the intake's commit and the landing leaves a copy. The guide says so and the caller's row in `owed-outside.adoc`
+  carries the choice.
+
+== Consequences
+
+`ShortLanding` passes `kept` through each of its outcomes. `ShortLandingGitPrimitiveRecoveryTest` proves the kept
+and the removed document under the three landings and the all-changed case, and `DocumentsIntakeTest` that the
+request's digest is the stored copy's.
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverables 4 (f) and 6
+* landing `PLAN-CL-61`, finding M2
+* State Catalogue § Short Landings; requirement PM-WF-16

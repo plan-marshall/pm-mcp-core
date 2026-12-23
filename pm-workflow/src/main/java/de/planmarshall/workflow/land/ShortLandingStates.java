@@ -19,13 +19,18 @@ import java.util.concurrent.ConcurrentMap;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
 
 /**
- * The in-flight landing state of a project's short landings (State Catalogue § Short Landings): exposes the landing
- * while it is in flight, before its terminal {@code landed}, {@code left} or {@code given-up} state; a
- * {@code failed} landing stays visible as the hold {@code landing_failed} until the operator retries or gives up. In
- * production the source is the short-landing instances hosted by the project's workspace scope; that hosting and the
- * callers that report a landing's state are owed outside to {@code plan-marshall-mcp}. Until they are wired this
- * holder is the framework-free view the tests drive and the assembly binds; it is not a durable record and does not
- * survive a restart on its own.
+ * The in-flight landing state of a project's short landings (PM-WF-16; State Catalogue § Short Landings): a landing
+ * is listed from its prepare until it ends as {@code landed}, {@code left}, {@code failed} or {@code given-up}, and
+ * not after. A failed landing waits for the operator as the hold {@code landing_failed} and is no running work: the
+ * release of a project waits for the landings in this view and never for one that waits for the operator. A retry
+ * starts the landing again and lists it again.
+ * <p>
+ * Each landing has its own identity, so two landings of one kind in one project stand side by side and the end of
+ * one leaves the other. Every change is one atomic step on the landing's entry: a pull request reported for a landing
+ * that ended in between changes nothing and brings nothing back.
+ * <p>
+ * This holder is the framework-free view the tests drive. It keeps its state in memory and survives no restart; the
+ * workspace-scope instances that feed the view and make it survive one are owed to the assembly.
  *
  * @since 0.1
  */
@@ -33,55 +38,53 @@ public final class ShortLandingStates implements InFlightLandingStatePort {
 
     private final ConcurrentMap<String, InFlightLanding> landings = new ConcurrentHashMap<>();
 
-    private static String key(String projectId, String kind) {
-        return projectId + "|" + kind;
-    }
-
     /**
-     * Records a short landing in flight from its prepare.
+     * Records a short landing in flight from its prepare; a retry of a landing that ended lists it again.
      *
      * @param landing the landing
      */
     public void started(InFlightLanding landing) {
         Objects.requireNonNull(landing, "landing");
-        landings.put(key(landing.projectId(), landing.kind()), landing);
+        landings.put(landing.landingId(), landing);
     }
 
     /**
-     * Records the pull request of a landing in flight.
+     * Records the pull request of a landing in flight. A landing that is not in flight, because it ended or never
+     * started, is not brought back.
      *
-     * @param projectId   the project
-     * @param kind        the kind
+     * @param landingId   the identity of the landing
      * @param pullRequest the open pull request number
      * @param state       the current state
      */
-    public void pullRequest(String projectId, String kind, int pullRequest, String state) {
-        var current = landings.get(key(projectId, kind));
-        if (current != null) {
-            landings.put(key(projectId, kind), InFlightLanding.builder()
-                    .projectId(current.projectId())
-                    .kind(current.kind())
-                    .state(state)
-                    .pullRequest(pullRequest)
-                    .startedAt(current.startedAt())
-                    .build());
-        }
+    public void pullRequest(String landingId, int pullRequest, String state) {
+        Objects.requireNonNull(landingId, "landingId");
+        Objects.requireNonNull(state, "state");
+        landings.computeIfPresent(landingId, (_, current) -> InFlightLanding.builder()
+                .landingId(current.landingId())
+                .projectId(current.projectId())
+                .kind(current.kind())
+                .state(state)
+                .pullRequest(pullRequest)
+                .startedAt(current.startedAt())
+                .build());
     }
 
     /**
-     * Records a landing as terminal: it leaves the in-flight state.
+     * Records the end of a landing: with each of the four exits it leaves the in-flight state.
      *
-     * @param projectId the project
-     * @param kind      the kind
+     * @param landingId the identity of the landing
+     * @param exit      how the landing ended
      */
-    public void ended(String projectId, String kind) {
-        landings.remove(key(Objects.requireNonNull(projectId, "projectId"), Objects.requireNonNull(kind, "kind")));
+    public void ended(String landingId, ShortLandingWait.Exit exit) {
+        Objects.requireNonNull(exit, "exit");
+        landings.remove(Objects.requireNonNull(landingId, "landingId"));
     }
 
     @Override
     public List<InFlightLanding> inFlight() {
         var listed = new ArrayList<>(landings.values());
-        listed.sort(Comparator.comparing(InFlightLanding::projectId).thenComparing(InFlightLanding::kind));
+        listed.sort(Comparator.comparing(InFlightLanding::projectId).thenComparing(InFlightLanding::kind)
+                .thenComparing(InFlightLanding::startedAt).thenComparing(InFlightLanding::landingId));
         return List.copyOf(listed);
     }
 }

@@ -1,0 +1,45 @@
+= ADR workflow-unit/020: When a Project Unit Is in Force Is a Verdict over Facts
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+A unit placed at project level is a file in the repository, and it reaches a plan through git: a new plan starts
+from the base branch, a running plan works in its own worktree and takes the base branch's changes at its sync. Under
+`landing.files` the placing leaves the file uncommitted in the primary checkout, where no plan reads it. A machine unit
+is a file of the runtime and has no such way to go. Nothing stated when a placed unit counts for which plan, so a
+caller could show a unit as in force that no plan would compose.
+
+== Decision
+
+`UnitInForce` is a pure verdict over facts the caller passes: the unit's level, the landing in force, whether the
+base branch's commit holds the unit, and for a running plan whether its worktree holds it after its sync. For a new
+plan a project unit is in force once the base branch holds it and the next level answers until then; for a running plan
+it is due for adoption once its worktree holds it; a machine unit is in force from its placing. The verdict names the
+reason it waits for (`awaits_commit` under `landing.files`, `awaits_landing`, `awaits_sync`). It reads no git and
+raises nothing.
+
+== Alternatives Considered
+
+* *Reading git in the verdict.* Rejected: `pm-workflow` may not depend on a git library, and the facts differ per
+  caller (the designer's list, the phase handshake).
+* *Raising `config_drift` here.* Rejected: the raise belongs to the phase handshake with the `config_hash`
+  recomputation, both owed to the assembly; the adoption itself is the shipped `PlanInstanceComposer` path.
+* *Treating `landing.files` as in force at once.* Rejected: the file is in no commit, so neither a new plan's start
+  point nor a running plan's sync can hold it.
+
+== Consequences
+
+`UnitInForceTest` proves the verdict per landing variant before and after the landing and the sync. The assembly
+supplies the facts and raises `config_drift` from the verdict (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 1
+* Workflow DSL § Designing a Process; State Catalogue § Short Landings; requirements PM-WF-22 and PM-WF-16
