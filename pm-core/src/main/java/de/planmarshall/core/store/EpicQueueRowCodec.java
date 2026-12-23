@@ -41,6 +41,7 @@ import de.planmarshall.core.store.EpicQueueRow.Disposition;
 import de.planmarshall.core.store.EpicQueueRow.FollowUp;
 import de.planmarshall.core.store.EpicQueueRow.Held;
 import de.planmarshall.core.store.EpicQueueRow.Intake;
+import de.planmarshall.core.store.EpicQueueRow.PromotedFrom;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 
 /**
@@ -83,6 +84,10 @@ public class EpicQueueRowCodec {
     private static final String FIELD_KIND = "kind";
     private static final String FIELD_SPLIT_REF = "split_ref";
     private static final String FIELD_DISPOSITION = "disposition";
+    private static final String FIELD_ORIGIN = "origin";
+    private static final String FIELD_PROMOTED_FROM = "promoted_from";
+    private static final String FIELD_ITEM_ID = "item_id";
+    private static final String FIELD_DRAFT_UPDATED_AT = "draft_updated_at";
     private static final String FIELD_STAGED_AT = "staged_at";
     private static final String FIELD_STARTED_AT = "started_at";
     private static final String FIELD_UPDATED_AT = "updated_at";
@@ -94,7 +99,8 @@ public class EpicQueueRowCodec {
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_PLAN_ID, FIELD_ORDINAL,
             FIELD_POSITION, FIELD_WORKSTREAM_ID, FIELD_STATUS, FIELD_HELD, FIELD_PREREQUISITES,
             FIELD_DECLARED_SURFACE, FIELD_SPEC_SECTION, FIELD_DONE_WHEN, FIELD_INTAKE, FIELD_FOLLOW_UP,
-            FIELD_DISPOSITION, FIELD_STAGED_AT, FIELD_STARTED_AT, FIELD_UPDATED_AT);
+            FIELD_DISPOSITION, FIELD_ORIGIN, FIELD_PROMOTED_FROM, FIELD_STAGED_AT, FIELD_STARTED_AT,
+            FIELD_UPDATED_AT);
 
     /** The members the row requires: every member but {@code intake}, {@code follow_up} and {@code disposition}. */
     public static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, FIELD_PLAN_ID, FIELD_ORDINAL,
@@ -118,6 +124,12 @@ public class EpicQueueRowCodec {
 
     /** The members of a disposition, in the order of the schema. */
     public static final List<String> DISPOSITION_MEMBERS = List.of(FIELD_KIND, FIELD_MESSAGE_ID, FIELD_AT);
+
+    /** The members of {@code origin}; all are required. */
+    public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
+
+    /** The members of {@code promoted_from}; both are required. */
+    public static final List<String> PROMOTED_FROM_MEMBERS = List.of(FIELD_ITEM_ID, FIELD_DRAFT_UPDATED_AT);
 
     /**
      * @param row the row
@@ -146,6 +158,10 @@ public class EpicQueueRowCodec {
             writeIntake(generator, row.intake());
             writeFollowUp(generator, row.followUp());
             writeDisposition(generator, row.disposition());
+            if (row.origin() != null) {
+                ChatOriginJson.write(generator, FIELD_ORIGIN, row.origin());
+            }
+            writePromotedFrom(generator, row.promotedFrom());
             writeInstant(generator, FIELD_STAGED_AT, row.stagedAt());
             writeInstant(generator, FIELD_STARTED_AT, row.startedAt());
             writeInstant(generator, FIELD_UPDATED_AT, row.updatedAt());
@@ -195,6 +211,8 @@ public class EpicQueueRowCodec {
                 case FIELD_INTAKE -> row.intake(readIntake(parser, field));
                 case FIELD_FOLLOW_UP -> row.followUp(readFollowUp(parser, field));
                 case FIELD_DISPOSITION -> row.disposition(readDisposition(parser, field));
+                case FIELD_ORIGIN -> row.origin(ChatOriginJson.read(parser, field));
+                case FIELD_PROMOTED_FROM -> row.promotedFrom(readPromotedFrom(parser, field));
                 case FIELD_STAGED_AT -> row.stagedAt(StrictJson.instant(parser, field));
                 case FIELD_STARTED_AT -> row.startedAt(nullableInstant(parser, field).orElse(null));
                 case FIELD_UPDATED_AT -> row.updatedAt(StrictJson.instant(parser, field));
@@ -292,6 +310,34 @@ public class EpicQueueRowCodec {
         }
         requireFields(seen, name, DISPOSITION_MEMBERS.toArray(String[]::new));
         return new Disposition(kind, messageId, at);
+    }
+
+    private static void writePromotedFrom(JsonGenerator generator, @Nullable PromotedFrom promotedFrom)
+            throws IOException {
+        if (promotedFrom == null) {
+            return;
+        }
+        generator.writeObjectFieldStart(FIELD_PROMOTED_FROM);
+        generator.writeStringField(FIELD_ITEM_ID, promotedFrom.itemId());
+        writeInstant(generator, FIELD_DRAFT_UPDATED_AT, promotedFrom.draftUpdatedAt());
+        generator.writeEndObject();
+    }
+
+    private static PromotedFrom readPromotedFrom(JsonParser parser, String name) throws IOException {
+        requireObject(parser, name);
+        String itemId = null;
+        Instant draftUpdatedAt = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_ITEM_ID -> itemId = string(parser, field);
+                case FIELD_DRAFT_UPDATED_AT -> draftUpdatedAt = StrictJson.instant(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, name, PROMOTED_FROM_MEMBERS.toArray(String[]::new));
+        return new PromotedFrom(itemId, draftUpdatedAt);
     }
 
     private static Status status(String wireName) {

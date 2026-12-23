@@ -91,6 +91,8 @@ class EpicQueueRowSchemaParityTest {
                 .intake(row.intake())
                 .followUp(row.followUp())
                 .disposition(row.disposition())
+                .origin(row.origin())
+                .promotedFrom(row.promotedFrom())
                 .stagedAt(row.stagedAt())
                 .startedAt(row.startedAt())
                 .updatedAt(row.updatedAt());
@@ -119,7 +121,17 @@ class EpicQueueRowSchemaParityTest {
                         "the follow-up members are the file's in order"),
                 () -> assertEquals(EpicQueueRowCodec.DISPOSITION_MEMBERS,
                         SchemaParity.properties(itemSchema("disposition")),
-                        "the disposition members are the file's in order"));
+                        "the disposition members are the file's in order"),
+                () -> assertEquals(EpicQueueRowCodec.ORIGIN_MEMBERS, SchemaParity.properties(itemSchema("origin")),
+                        "the origin members are the file's in order"),
+                () -> assertEquals(EpicQueueRowCodec.ORIGIN_MEMBERS, SchemaParity.required(itemSchema("origin")),
+                        "every origin member is required"),
+                () -> assertEquals(EpicQueueRowCodec.PROMOTED_FROM_MEMBERS,
+                        SchemaParity.properties(itemSchema("promoted_from")),
+                        "the promoted-from members are the file's in order"),
+                () -> assertEquals(EpicQueueRowCodec.PROMOTED_FROM_MEMBERS,
+                        SchemaParity.required(itemSchema("promoted_from")),
+                        "every promoted-from member is required"));
     }
 
     @Test
@@ -133,7 +145,8 @@ class EpicQueueRowSchemaParityTest {
                         "the codec refuses exactly the required members"),
                 () -> assertTrue(EpicQueueRowCodec.REQUIRED.contains("position"),
                         "the position is a required member"),
-                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"));
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("origin"), "the origin is optional"));
     }
 
     @Test
@@ -297,7 +310,8 @@ class EpicQueueRowSchemaParityTest {
     @DisplayName("every document the codec writes validates")
     void writtenDocumentsAreValid() {
         var row = row();
-        var withoutOptional = copyOf(row).intake(null).followUp(null).disposition(null).build();
+        var withoutOptional = copyOf(row).intake(null).followUp(null).disposition(null).origin(null)
+                .promotedFrom(null).build();
         var bare = copyOf(withoutOptional).workstreamId(null).held(null).startedAt(null).build();
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
 

@@ -306,7 +306,8 @@ public final class DecompositionCommit {
         var updated = new EpicQueueRow(existing.formatVersion(), existing.planId(), existing.ordinal(),
                 existing.position(), row.workstreamId(), existing.status(), existing.held(), row.prerequisites(),
                 row.declaredSurface(), row.specSection(), row.doneWhen(), existing.intake(), existing.followUp(),
-                existing.disposition(), existing.stagedAt(), existing.startedAt(), now);
+                existing.disposition(), existing.origin(), existing.promotedFrom(), existing.stagedAt(),
+                existing.startedAt(), now);
         queue.replace(updated);
     }
 

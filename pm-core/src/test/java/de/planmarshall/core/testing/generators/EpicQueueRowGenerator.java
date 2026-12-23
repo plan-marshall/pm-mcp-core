@@ -20,6 +20,7 @@ import de.planmarshall.core.store.EpicQueueRow.Disposition;
 import de.planmarshall.core.store.EpicQueueRow.FollowUp;
 import de.planmarshall.core.store.EpicQueueRow.Held;
 import de.planmarshall.core.store.EpicQueueRow.Intake;
+import de.planmarshall.core.store.EpicQueueRow.PromotedFrom;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 
 /**
@@ -53,6 +54,8 @@ public final class EpicQueueRowGenerator implements TypedGenerator<EpicQueueRow>
                 .intake(new Intake("epic-" + suffix, prerequisite, "the epic's queue", messageId))
                 .followUp(new FollowUp(prerequisite, "FU-" + suffix, FollowUp.Kind.PREREQUISITE, null))
                 .disposition(new Disposition(Disposition.Kind.LEFT_ALONE, messageId, instant()))
+                .origin(new ChatOriginGenerator().next())
+                .promotedFrom(new PromotedFrom("EI-" + suffix, instant()))
                 .stagedAt(instant())
                 .startedAt(instant())
                 .updatedAt(instant())

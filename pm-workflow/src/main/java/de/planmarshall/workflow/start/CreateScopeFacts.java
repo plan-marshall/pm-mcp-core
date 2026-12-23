@@ -196,8 +196,8 @@ class CreateScopeFacts {
     static EpicQueueRow started(EpicQueueRow row, Instant createdAt) {
         return new EpicQueueRow(row.formatVersion(), row.planId(), row.ordinal(), row.position(), row.workstreamId(),
                 EpicQueueRow.Status.RUNNING, row.held(), row.prerequisites(), row.declaredSurface(),
-                row.specSection(), row.doneWhen(), row.intake(), row.followUp(), row.disposition(), row.stagedAt(),
-                createdAt, createdAt);
+                row.specSection(), row.doneWhen(), row.intake(), row.followUp(), row.disposition(), row.origin(),
+                row.promotedFrom(), row.stagedAt(), createdAt, createdAt);
     }
 
     /**

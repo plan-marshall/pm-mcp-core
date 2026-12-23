@@ -172,11 +172,14 @@ class EpicQueueRowCodecTest {
     }
 
     @Test
-    @DisplayName("the required members are every member but the three optional ones")
+    @DisplayName("the required members are every member but the five optional ones")
     void requiredMembersAreTheFiles() {
         assertAll("the required members",
-                () -> assertEquals(EpicQueueRowCodec.MEMBERS.size(), EpicQueueRowCodec.REQUIRED.size() + 3,
-                        "three members are optional"),
+                () -> assertEquals(EpicQueueRowCodec.MEMBERS.size(), EpicQueueRowCodec.REQUIRED.size() + 5,
+                        "five members are optional"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("origin"), "the chat origin is optional"),
+                () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("promoted_from"),
+                        "the promotion marker is optional"),
                 () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("intake"), "the intake is optional"),
                 () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("follow_up"), "the follow-up is optional"),
                 () -> assertFalse(EpicQueueRowCodec.REQUIRED.contains("disposition"),
@@ -313,6 +316,68 @@ class EpicQueueRowCodecTest {
                 () -> assertEquals("ws-1", row.workstreamId(), "the workstream id is read"),
                 () -> assertEquals(new Held("row_unknown", AT), row.held(), "the hold is read back"),
                 () -> assertEquals(AT, row.startedAt(), "the start instant is read"));
+    }
+
+    @Test
+    @DisplayName("a row staged from a chat round-trips its origin, and a row without a chat carries none")
+    void chatOriginRoundTrips() {
+        // The origin's members and id forms are the wire format of the schema file.
+        var staged = read(withStagedAfter("origin",
+                "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}"));
+        var written = EpicQueueRowCodec.write(staged);
+
+        assertAll("the chat origin",
+                () -> assertEquals(ChatOrigin.of("chat-0123456789abcdef", "t-0001"), staged.origin(),
+                        "the origin names the chat and the turn"),
+                () -> assertEquals(staged, EpicQueueRowCodec.read(FILE, written), "the origin round-trips"),
+                () -> assertNull(read(document()).origin(), "a row without a chat has no origin"),
+                () -> assertFalse(new String(EpicQueueRowCodec.write(read(document())), UTF_8).contains("origin"),
+                        "a row without a chat writes no origin"));
+    }
+
+    static Stream<Named<String>> refusedOrigins() {
+        return Stream.of(
+                Named.of("another kind", "{\"kind\":\"operator\",\"chat_id\":\"chat-0123456789abcdef\","
+                        + "\"turn_id\":\"t-0001\"}"),
+                Named.of("a missing turn", "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\"}"),
+                Named.of("a malformed chat id", "{\"kind\":\"chat\",\"chat_id\":\"chat-1\",\"turn_id\":\"t-0001\"}"),
+                Named.of("a malformed turn id", "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\","
+                        + "\"turn_id\":\"turn-1\"}"),
+                Named.of("an undeclared member", "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\","
+                        + "\"turn_id\":\"t-0001\",\"subject\":\"plan\"}"),
+                Named.of("a boolean", "true"),
+                Named.of("an explicit null", "null"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("refusedOrigins")
+    @DisplayName("an origin that is not the closed chat form is refused with the member named")
+    void originOutsideTheClosedFormIsRefused(String origin) {
+        var refusal = refused(withStagedAfter("origin", origin));
+
+        assertTrue(refusal.getMessage().contains("origin") || refusal.getMessage().contains("subject"),
+                "the refusal names the origin member");
+    }
+
+    @Test
+    @DisplayName("a promoted row round-trips the register item and draft version it was promoted from")
+    void promotionMarkerRoundTrips() {
+        // The marker's members are the wire format of the schema file.
+        var promoted = read(withStagedAfter("promoted_from",
+                "{\"item_id\":\"EI-7\",\"draft_updated_at\":\"2026-12-11T09:00:00Z\"}"));
+        var written = EpicQueueRowCodec.write(promoted);
+        var malformed = refused(withStagedAfter("promoted_from",
+                "{\"item_id\":\"item-7\",\"draft_updated_at\":\"2026-12-11T09:00:00Z\"}"));
+        var incomplete = refused(withStagedAfter("promoted_from", "{\"item_id\":\"EI-7\"}"));
+
+        assertAll("the promotion marker",
+                () -> assertEquals(new EpicQueueRow.PromotedFrom("EI-7", AT), promoted.promotedFrom(),
+                        "the marker names the item and the draft"),
+                () -> assertEquals(promoted, EpicQueueRowCodec.read(FILE, written), "the marker round-trips"),
+                () -> assertNull(read(document()).promotedFrom(), "a decomposed row has no marker"),
+                () -> assertTrue(malformed.getMessage().contains("item_id"), "the refusal names the item id"),
+                () -> assertTrue(incomplete.getMessage().contains("draft_updated_at"),
+                        "the refusal names the missing member"));
     }
 
     @Test

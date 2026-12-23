@@ -20,6 +20,7 @@ import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleSkill;
 import de.planmarshall.core.role.qualification.DecisionCalibrationRecord;
 import de.planmarshall.core.spi.Command;
+import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.CleanupEvent;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.EpicHeader;
@@ -63,6 +64,11 @@ public class CoreGenerators {
     /** @return a generator of valid role skills */
     public static TypedGenerator<RoleSkill> roleSkills() {
         return new RoleSkillGenerator();
+    }
+
+    /** @return a generator of valid chat origins, the chat and the turn of an accepted proposal */
+    public static TypedGenerator<ChatOrigin> chatOrigins() {
+        return new ChatOriginGenerator();
     }
 
     /** @return a generator of valid chat ids */
