@@ -29,9 +29,11 @@ read, `complete` otherwise. Exactly a map that is not complete carries a `cause`
 computed `Reach`; the record refuses the other combinations.
 
 The reach is computed from the head crawl: the touched modules through `OwningModule` over the module roots (both
-paths of a rename count), their direct dependents through `ModuleGraph.neighbours`. Where a touched module is
-`edges_partial`, or the graph of several modules holds no edge, the dependents are named as not computed with the
-graph's own reason. Each list names at most 20 modules beside its count.
+paths of a rename count), their direct dependents are the sources of the head edges
+that end at one of them. Where a module of the head is
+`edges_partial`, the dependents are named as not computed with the graph's own reason: a dependent is the source of
+an edge, and the edges of such a module are not all known. An edge source that answers no edge for modules that are
+not partial is the measured answer that none depends on another. Each list names at most 20 modules beside its count.
 
 `ChangeMap.asFacts()` is the one member `change_map` as the facts carry it. No class outside `ChangeMap*` reads the
 map: `ChangeMapTest.isReadByNoGate` scans the main sources of the module.

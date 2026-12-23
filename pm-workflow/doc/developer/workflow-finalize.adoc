@@ -532,15 +532,19 @@ that failed, or no listing port, is `thirdPartyFailure`. `partialCause()` joins 
 `ChangeMap.State`:: `indeterminate` when the footprint is not `measured` or a tree could not be read, `partial` when
 `partialCause()` is present, `complete` otherwise. A map that is not complete carries its `cause`.
 `ChangeMap.Reach`:: For a complete map, the modules with a path of the footprint (`OwningModule` over the module
-roots of the head crawl; both paths of a rename) and the other modules that depend on them directly
-(`ModuleGraph.neighbours`), each as a count and at most 20 names. The dependents are named as not computed where a
-touched module is `edges_partial` or the graph holds no edge. A partial or indeterminate map names the whole reach
+roots of the head crawl; both paths of a rename) and the other modules that depend on them directly (the sources
+of the head edges that end at a touched module), each as a count and at most 20 names. The dependents are named as not computed where a
+module of the head is `edges_partial`: a dependent is the source of an edge, and the edges of such a module are not
+all known. A partial or indeterminate map names the whole reach
 as not computed.
 `HardToUndo`:: The answered decisions of reversibility `costly` or `irreversible`, `irreversible` first, each with
-its title, the option taken, the decider kind and the URI `pm://plan/{plan_id}/questions#{question_id}`.
+its title, the choice that stands (a later `corrected` record replaces the decided one), the decider kind of the
+record that choice comes from, and the URI `pm://plan/{plan_id}/questions#{question_id}`
+(link:../adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024]).
 `ChangeMapRenderer`:: The fixed-width text: a box per module with its edges (`+-->` added, `--->` unchanged, `--x`
 removed) and its removed and replaced dependencies, the lists alone above 20 boxes, then the reach and, when there
-is one, the hard-to-undo decisions. The rendering of one map is byte-stable.
+is one, the hard-to-undo decisions. The rendering of one map is byte-stable, and no value breaks out of its line
+(link:../adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023]).
 
 `ChangeMap.asFacts()` answers the member `change_map` with `state`, `modules_added`, `modules_removed`, `edges_added`
 and `edges_removed` (`from`, `to`), `replaced` (`module`, `scope`, `removed`, `added`), `reach`, `hard_to_undo` and,

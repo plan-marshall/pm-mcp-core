@@ -2862,7 +2862,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/HardToUndo.j
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapRendererTest.java[ChangeMapRendererTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTest.java[HardToUndoTest]
 
-Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR workflow-finalize/022]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024]
 
 [#PM-WF-22]
 === PM-WF-22: Designing a Process
@@ -3499,7 +3499,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapRen
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTest.java[HardToUndoTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
 
-Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021], link:../pm-workflow/doc/adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR workflow-finalize/022], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021], link:../pm-workflow/doc/adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR workflow-finalize/022], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons

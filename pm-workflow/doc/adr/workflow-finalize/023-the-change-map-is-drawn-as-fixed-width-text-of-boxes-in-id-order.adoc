@@ -1,0 +1,48 @@
+= ADR 023: The Change Map Is Drawn as Fixed-Width Text of Boxes in Id Order
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification asks for a fixed-width text diagram of at most 20 boxes — the modules the delta names and those
+with a path in the realized footprint, each with its direct neighbours — with an added edge drawn `+-->`, a removed
+edge `--x`, a removed or replaced third-party dependency under its module, the reach and the hard-to-undo decisions
+below, and the lists alone for a larger map. It does not say how the boxes are placed. The text is to stand in a
+pull-request body, so it has to be the same bytes for the same map, and no value of the map may break out of its
+line.
+
+== Decision
+
+`ChangeMapRenderer.render` draws one box per module, one below the other, ordered by module id, with the markers
+`[added]`, `[removed]` and `[edges_partial]`; under a box stand the edges that start at its module (`+-->` added,
+`--->` unchanged, `--x` removed) and its removed and replaced third-party dependencies. The boxes are the modules
+the delta names and those the reach names, each with its direct neighbours; a map whose reach is not computed draws
+the modules of the delta alone. Above 20 boxes, or when the reach names fewer modules than it counts, the lists
+alone are rendered, with the modules whose edges are not all known as a list of their own. Every line is one line:
+control, format and line-separator characters of a value become a space. Lines end with a line feed.
+
+== Alternatives Considered
+
+1. **A two-dimensional layout with routed edges.** *Rejected*: the positioned layout of `workflow.diagram` is the
+   form for a client that draws; a routed text layout is not byte-stable under a small change of the map and is hard
+   to read in a pull-request body.
+2. **Draw the first 20 boxes of a larger map.** *Rejected*: the specification renders a larger map as the lists
+   alone, and a cut diagram reads as the whole.
+
+== Consequences
+
+* `ChangeMapRendererTest` holds the rendering equal to the golden file `finalize/change-map-diagram.golden.txt`,
+  two renderings byte-equal, a map of 20 boxes drawn and one of 21 listed.
+* The adapter of the map to `LayoutGraph` for the web app is not built here.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], items 3 and 5
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverable 3
