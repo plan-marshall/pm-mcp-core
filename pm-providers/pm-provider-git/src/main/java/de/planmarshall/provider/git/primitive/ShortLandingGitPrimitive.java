@@ -468,27 +468,40 @@ public final class ShortLandingGitPrimitive
         if (head.isEmpty() || !opened.isOk()) {
             return Optional.empty();
         }
-        var gitDirectory = opened.value().commonDir();
+        var onBranch = head.get();
+        var carries = holdsThePreparedChange(primary, worktree, opened.value().commonDir(), onBranch, paths)
+                && changedBetween(primary, baseHead, onBranch, paths)
+                && (kept.isEmpty() || sameBetween(primary, baseHead, onBranch, kept));
+        return carries ? head : Optional.empty();
+    }
+
+    /** Whether a commit's content at every path is the change prepared in the worktree. */
+    private boolean holdsThePreparedChange(Path primary, Path worktree, Path gitDirectory, String commit,
+            List<String> paths) {
         for (var path : paths) {
-            var prepared = confined(worktree, path);
-            var onBranch = git.readFile(new ReadFileInput(gitDirectory, head.get(), path));
-            if (!onBranch.isOk() && !absentAt(primary, head.get(), onBranch)) {
-                return Optional.empty();
+            var read = git.readFile(new ReadFileInput(gitDirectory, commit, path));
+            if (!read.isOk() && !absentAt(primary, commit, read)) {
+                return false;
             }
-            if (!sameContent(prepared, onBranch.isOk() ? onBranch.value() : null, !onBranch.isOk())) {
-                return Optional.empty();
-            }
-        }
-        if (!kept.isEmpty()) {
-            var keptChanged = git.diff(DiffInput.builder().root(primary).oldRevision(baseHead)
-                    .newRevision(head.get()).paths(kept).build());
-            if (!keptChanged.isOk() || !keptChanged.value().isEmpty()) {
-                return Optional.empty();
+            if (!sameContent(confined(worktree, path), read.isOk() ? read.value() : null, !read.isOk())) {
+                return false;
             }
         }
-        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(baseHead).newRevision(head.get())
+        return true;
+    }
+
+    /** Whether two commits differ at the paths; a diff that cannot be made is no difference. */
+    private boolean changedBetween(Path primary, String older, String newer, List<String> paths) {
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(older).newRevision(newer)
                 .paths(paths).build());
-        return changed.isOk() && !changed.value().isEmpty() ? head : Optional.empty();
+        return changed.isOk() && !changed.value().isEmpty();
+    }
+
+    /** Whether two commits are the same at the paths; a diff that cannot be made is not the same. */
+    private boolean sameBetween(Path primary, String older, String newer, List<String> paths) {
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(older).newRevision(newer)
+                .paths(paths).build());
+        return changed.isOk() && changed.value().isEmpty();
     }
 
     private static boolean sameContent(Path prepared, byte @Nullable [] onBranch,
