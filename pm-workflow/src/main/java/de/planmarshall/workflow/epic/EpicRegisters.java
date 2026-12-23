@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.NeedsOperatorSource;
+import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.EpicRegisterItem.Origin;
 import de.planmarshall.core.store.EpicRegisterItem.Register;
@@ -114,6 +115,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
     private final String epicId;
     private final LockManager lockManager;
     private final LockKey epicLock;
+    private final @Nullable ChatOrigin dispositionOrigin;
 
     /**
      * @param store       the epic's register store
@@ -126,6 +128,12 @@ public final class EpicRegisters implements NeedsOperatorSource {
      *                                  key belongs to another epic
      */
     public EpicRegisters(EpicRegisterStore store, String epicId, LockManager lockManager, LockKey epicLock) {
+        this(store, epicId, lockManager, epicLock, null);
+    }
+
+    private EpicRegisters(EpicRegisterStore store, String epicId, LockManager lockManager, LockKey epicLock,
+            @Nullable ChatOrigin dispositionOrigin) {
+        this.dispositionOrigin = dispositionOrigin;
         this.store = Objects.requireNonNull(store, "store");
         this.epicId = Objects.requireNonNull(epicId, "epicId");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
@@ -139,6 +147,18 @@ public final class EpicRegisters implements NeedsOperatorSource {
         if (!epicLock.id().equals(epicId)) {
             throw new IllegalArgumentException("The epic lock belongs to another epic: " + epicLock.id());
         }
+    }
+
+    /**
+     * The registers as a disposition from a chat writes them (PM-WF-24): every record a transition of the returned
+     * view writes carries the origin as its {@code disposition_origin}. A transition of the registers themselves writes
+     * none, so a later disposition no chat led to never keeps an earlier one's origin.
+     *
+     * @param origin the chat and the turn of the proposal the operator accepted, or {@code null} for none
+     * @return the view whose transitions record the origin
+     */
+    public EpicRegisters dispositionsFrom(@Nullable ChatOrigin origin) {
+        return new EpicRegisters(store, epicId, lockManager, epicLock, origin);
     }
 
     /**
@@ -642,7 +662,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
         }
     }
 
-    private static EpicRegisterItem.EpicRegisterItemBuilder copyOf(EpicRegisterItem current) {
+    private EpicRegisterItem.EpicRegisterItemBuilder copyOf(EpicRegisterItem current) {
         return EpicRegisterItem.builder()
                 .formatVersion(current.formatVersion())
                 .itemId(current.itemId())
@@ -654,6 +674,7 @@ public final class EpicRegisters implements NeedsOperatorSource {
                 .dropReason(current.dropReason())
                 .trigger(current.trigger())
                 .promotedTo(current.promotedTo())
+                .dispositionOrigin(dispositionOrigin)
                 .openedAt(current.openedAt())
                 .updatedAt(current.updatedAt());
     }
