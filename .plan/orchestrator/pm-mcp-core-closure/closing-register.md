@@ -18,6 +18,13 @@ Standing rule R22 point 7: every minor without a carrier is dispositioned here b
 
 - **The landing-record minors of the predecessor** (orchestrator, 2026-12-11; the default profile keeps minors in their landing record): those of PLAN-V2-276, -278, -286, -287 and the R22 minors (R25); the 141 minors of the conformance family (R32); the residues of the old watches Wa59, Wa61, Wa63 to Wa79, Wa10 and Wa17 (R58). Each stays in its landing record in the predecessor's archive.
 - **The minors of the five last landings** (orchestrator, 2026-12-11): PLAN-V2-03, -14, -23, -44 and -52. Each stays in `.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/landings/PLAN-V2-NN.md`, § Minors kept here. Their majors are folded into PLAN-CL-05, -33, -25 and -02 and into the architecture epic's PLAN-AR-12.
+- **Rests of landed plans** (orchestrator, 2026-12-23, handle-open; the operator's rule that only majors become deliverables):
+  - PLAN-CL-89: a mixed refusal names every overlap and every unevaluable member in one list; Phase Workflows 08 (`:284`) asks for exactly that.
+  - PLAN-CL-57 D6: the test of the consequence class needs its consumer, which is owed to plan-marshall-mcp and registered.
+  - PLAN-CL-98 D4: the clause on releasing a lease after a failed start is dropped, because that path holds no lease; the bound of 64 hosts is tested (`JobRecordCodecTest`).
+  - PLAN-CL-63 and -64: the self-referential directory check and the canonical form of unit names, the catalogue digest without bodies, and one hand-written double in the baseline.
+  - PLAN-CL-84: the generator half of (f). PLAN-CL-62: one assertion of `RecipeRegistryTest` that cannot fail.
+  - The leads of the providers epic: Forgejo answers `CONFLICT` for an unchanged head (`ForgejoCiProvider.java:259-267`), the code scanning's call of `ci.prObserve`, the fail-closed `blockedRefusal`, a refusal without a reason in `Finding`, `EpicWorktreeTest.deletedWorktreeRecreated` on one host, the branch coverage of `pm-runtime` on lane hosts (not re-measured).
 
 ## Folded into a staged plan
 
