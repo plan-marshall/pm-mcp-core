@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -23,15 +24,16 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
-import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanTaskCodec;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Status;
-import de.planmarshall.core.store.ReportFrom;
-import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.TaskSnapshot;
+import de.planmarshall.core.store.TaskSubmit;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.task.TaskRefusal;
 
 /**
@@ -43,8 +45,20 @@ import de.planmarshall.workflow.task.TaskRefusal;
  * offers {@code submit:TASK-NNN}, {@code ask:TASK-NNN}, {@code infeasible:TASK-NNN} and {@code yield:envelope-M} only
  * in {@code envelope.task.active}; in {@code envelope.task.awaiting_answer} it offers only {@code ack} once an answer is
  * delivered; {@code envelope.completed} offers no link. A link its state does not offer is refused with
- * {@link TaskRefusal#LINK_NOT_AVAILABLE}; a non-empty {@code own_calls} list on {@code submit} is refused with
- * {@link TaskRefusal#INVALID_LINK_ARGS} until {@code PLAN-CL-48} declares the parameter's use.
+ * {@link TaskRefusal#LINK_NOT_AVAILABLE}.
+ * <p>
+ * A {@code submit:TASK-NNN} moves nothing by itself. {@link #submit} admits it: the link is offered, and the required
+ * parameter {@code own_calls} has the shape of its schema ({@link OwnCalls}); a submit without the parameter, or with
+ * an item beyond its bounds, is refused with {@link TaskRefusal#INVALID_LINK_ARGS} naming the item. The admitted
+ * submit is verified by {@link TaskSubmitVerification}, which holds the task in progress in
+ * {@code envelope.task.active} while the re-run runs; the held job is read from the task's record
+ * ({@link #heldJob()}), so an entity built again over the same stores finds it. The entity advances only from an
+ * accepted settlement ({@link #settled}): a pending, a rejected and an indeterminate verification leave it where it
+ * is.
+ * <p>
+ * An off-track end reports nothing itself: {@link #offTrack} returns the {@code task.off_track} report it owes as a
+ * value of the result ({@link Result#owedReport()}), which the caller hands to the report sink after the transaction
+ * of the transition committed.
  * <p>
  * Every early end completes the entity with the closed {@link MetricsRow.YieldReason} of the exit taken (no second
  * enumeration) and moves the remaining unfinished plan tasks to {@code envelope-(M+1)}; the moved task records carry
@@ -114,12 +128,16 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      * @param movedTasks    the remaining plan tasks moved to the next envelope
      * @param nextEnvelopeId the next envelope id when tasks moved, or {@code null}
      * @param yieldReason   the recorded yield reason, or {@code null}
+     * @param ownCalls      the own calls an admitted submit stated; {@code null} on every other result
+     * @param owedReport    the {@code task.off_track} report an accepted off-track end owes, handed to the sink by the
+     *                      caller after its commit; {@code null} when none is owed
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Result(boolean accepted, @Nullable TaskRefusal refusal, @Nullable String detail,
     EnvelopeEntity entity, List<MovedTask> movedTasks, @Nullable String nextEnvelopeId,
-    MetricsRow.@Nullable YieldReason yieldReason) {
+    MetricsRow.@Nullable YieldReason yieldReason, @Nullable List<OwnCall> ownCalls,
+    @Nullable OffTrackReport owedReport) {
 
         /**
          * @param accepted       whether the transition was accepted
@@ -129,14 +147,21 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
          * @param movedTasks     the tasks moved to the next envelope
          * @param nextEnvelopeId the next envelope id
          * @param yieldReason    the recorded yield reason
+         * @param ownCalls       the own calls of an admitted submit
+         * @param owedReport     the report an accepted off-track end owes
          * @throws NullPointerException     if the entity is {@code null}
-         * @throws IllegalArgumentException if the acceptance and refusal disagree
+         * @throws IllegalArgumentException if the acceptance and refusal disagree, or a refused result carries own
+         *                                  calls or owes a report
          */
         public Result {
             Objects.requireNonNull(entity, "entity");
             movedTasks = List.copyOf(Objects.requireNonNull(movedTasks, "movedTasks"));
+            ownCalls = ownCalls == null ? null : List.copyOf(ownCalls);
             if (accepted == (refusal != null)) {
                 throw new IllegalArgumentException("A result carries a refusal exactly when it is refused");
+            }
+            if (!accepted && (ownCalls != null || owedReport != null)) {
+                throw new IllegalArgumentException("A refused transition admits no own call and owes no report");
             }
             if (accepted && yieldReason != null && entity.yieldReason() != yieldReason) {
                 throw new IllegalArgumentException("An accepted result records the entity's yield reason");
@@ -174,6 +199,16 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
                     .entity(entity)
                     .movedTasks(List.of())
                     .build();
+        }
+
+        /** @return the own calls of an admitted submit; empty on every other result */
+        public Optional<List<OwnCall>> admittedOwnCalls() {
+            return Optional.ofNullable(ownCalls);
+        }
+
+        /** @return the report the caller hands to the sink after its commit; empty when none is owed */
+        public Optional<OffTrackReport> owed() {
+            return Optional.ofNullable(owedReport);
         }
     }
 
@@ -278,13 +313,17 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
     }
 
     /**
-     * Submits the current plan task.
+     * Admits the submit of the current plan task. The entity does not move: the admitted submit is verified by
+     * {@link TaskSubmitVerification}, and the entity advances from the accepted settlement alone ({@link #settled}).
      *
      * @param taskId   the submitted task id
-     * @param ownCalls the declared own_calls parameter; a non-empty list is refused as unknown
-     * @return the transition result
+     * @param ownCalls the value of the required parameter {@code own_calls}; {@code null} when the submit carries
+     *                 none
+     * @return the unchanged entity with the own calls as read, or the refusal: {@code link_not_available} where the
+     *         state does not offer the link, {@code invalid_link_args} naming the item where the parameter is missing
+     *         or an item breaks the schema {@code own-call}
      */
-    public Result submit(String taskId, List<?> ownCalls) {
+    public Result submit(String taskId, @Nullable List<?> ownCalls) {
         Objects.requireNonNull(taskId, ARG_TASK_ID);
         if (state != State.TASK_ACTIVE) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "submit in " + state.wireName());
@@ -292,9 +331,58 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         if (!factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "submit:" + taskId);
         }
-        if (!ownCalls.isEmpty()) {
-            return Result.refused(this, TaskRefusal.INVALID_LINK_ARGS, "unknown parameter own_calls");
+        return switch (OwnCalls.read(ownCalls)) {
+            case OwnCalls.Refused(var detail) -> Result.refused(this, TaskRefusal.INVALID_LINK_ARGS, detail);
+            case OwnCalls.Calls(var calls) ->
+                Result.accepted(this, List.of(), null).toBuilder().ownCalls(calls).build();
+        };
+    }
+
+    /**
+     * @return the job the current task's submit is held for, the {@code active_job} binding of
+     *         {@code envelope.task.active}; empty when no re-run is bound to the task
+     */
+    public Optional<WorkflowStatus.ActiveJob> heldJob() {
+        if (state != State.TASK_ACTIVE) {
+            return Optional.empty();
         }
+        return currentTask().heldSubmit().flatMap(TaskSubmit::job)
+                .map(jobId -> new WorkflowStatus.ActiveJob(State.TASK_ACTIVE.wireName(), jobId));
+    }
+
+    /**
+     * Advances the entity from the settlement of the current task's submit. Only an accepted settlement, which
+     * completed the current task, moves the entity: to the next plan task, to the end of the envelope after its last
+     * task, or to the early end of a chain tail. Every other settlement leaves the entity where it is.
+     *
+     * @param settlement what the accepting transaction staged for the current task's submit
+     * @return the transition result; refused with {@code link_not_available} for a settlement that completed nothing
+     *         or another task
+     * @throws NullPointerException if the settlement is {@code null}
+     */
+    public Result settled(TaskSubmitVerification.Settlement settlement) {
+        Objects.requireNonNull(settlement, "settlement");
+        if (state != State.TASK_ACTIVE) {
+            return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "settlement in " + state.wireName());
+        }
+        if (!(settlement instanceof TaskSubmitVerification.Completed completed)
+                || !completed.task().taskId().equals(factsTaskId())
+                || completed.task().status() != Status.COMPLETED) {
+            return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "no accepted settlement of " + factsTaskId());
+        }
+        var tasks = new ArrayList<>(planTasks);
+        tasks.set(currentIndex, completed.task());
+        var settledEntity = EnvelopeEntity.builder()
+                .envelopeId(envelopeId)
+                .state(state)
+                .planTasks(tasks)
+                .currentIndex(currentIndex)
+                .chainTailTaskIds(chainTailTaskIds)
+                .build();
+        return settledEntity.advance();
+    }
+
+    private Result advance() {
         if (currentIndex + 1 >= planTasks.size()) {
             return completedWithoutMove();
         }
@@ -303,16 +391,6 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         }
         var next = copyWithState(State.TASK_ACTIVE, currentIndex + 1, null, null, null);
         return Result.accepted(next, List.of(), null);
-    }
-
-    /**
-     * Submits the current plan task without own calls.
-     *
-     * @param taskId the submitted task id
-     * @return the transition result
-     */
-    public Result submit(String taskId) {
-        return submit(taskId, List.of());
     }
 
     /**
@@ -384,11 +462,14 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
      *
      * @param taskId      the infeasible task id
      * @param disposition the disposition carrying the worker's evidence
+     * @param end         the snapshot taken when the task ended, which the transaction that ends the task records, so
+     *                    what the task changed is its own and never the next task's
      * @return the transition result
      */
-    public Result infeasible(String taskId, PlanTaskRecord.Disposition disposition) {
+    public Result infeasible(String taskId, PlanTaskRecord.Disposition disposition, TaskSnapshot end) {
         Objects.requireNonNull(taskId, ARG_TASK_ID);
         Objects.requireNonNull(disposition, "disposition");
+        Objects.requireNonNull(end, "end");
         if (state != State.TASK_ACTIVE || !factsTaskId().equals(taskId)) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
         }
@@ -399,7 +480,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         if (current.status().terminal()) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
         }
-        var infeasibleTask = current.infeasible(disposition);
+        var infeasibleTask = current.infeasible(disposition, end).withEndOrderAfter(planTasks);
         var updatedTasks = new ArrayList<>(planTasks);
         updatedTasks.set(currentIndex, infeasibleTask);
         var blocked = transitiveDependents(taskId);
@@ -429,55 +510,33 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
     }
 
     /**
-     * Takes the server-side end for an activity signal. The report is written once through the port for the actions
-     * {@code yield} and {@code restart}; the action {@code yield} completes the entity with {@code yield_reason:
-     * off_track} and moves the remaining tasks, while {@code restart} leaves the entity for the re-offer.
+     * Takes the server-side end for an activity signal. The action {@code yield} completes the entity with
+     * {@code yield_reason: off_track} and moves the remaining tasks, while {@code restart} leaves the entity for the
+     * re-offer. The entity reports nothing: an accepted end with the action {@code yield} or {@code restart} owes the
+     * {@code task.off_track} report, which the result carries as a value ({@link Result#owedReport()}) for the caller
+     * to hand to the report sink once, after the transaction of the transition committed. A refused end owes none,
+     * and so does a repeat after the entity left {@code envelope.task.active}.
      *
      * @param activity   the task's activity journal path, the report's detail
      * @param action     the action the role artifact chose
-     * @param sink       the report sink port
      * @param projectId  the project of the plan
      * @param planId     the plan
      * @param detailPath the local-API path of the activity journal
-     * @return the transition result
+     * @return the transition result, with the report it owes
      */
-    public Result offTrack(String activity, SignalAction action, ReportSink sink, String projectId, String planId,
+    public Result offTrack(String activity, SignalAction action, String projectId, String planId,
             String detailPath) {
         Objects.requireNonNull(action, "action");
         if (state != State.TASK_ACTIVE) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "off-track end");
         }
-        reportOffTrack(sink, projectId, planId, factsTaskId(), activity, detailPath, action);
-        if (action == SignalAction.YIELD) {
-            return endEarly(MetricsRow.YieldReason.OFF_TRACK, null);
+        var transition = action == SignalAction.YIELD ? endEarly(MetricsRow.YieldReason.OFF_TRACK, null)
+                : Result.accepted(this, List.of(), null);
+        if (!OffTrackReport.owedFor(action)) {
+            return transition;
         }
-        return Result.accepted(this, List.of(), null);
-    }
-
-    /**
-     * Writes the {@code task.off_track} report through the sink exactly when the action is {@code yield} or
-     * {@code restart}, and not for the other actions.
-     *
-     * @param sink       the report sink port
-     * @param projectId  the project of the plan
-     * @param planId     the plan
-     * @param taskId     the current plan task
-     * @param activity   the task's activity, as the report detail
-     * @param detailPath the local-API path of the activity journal
-     * @param action     the action the role artifact chose
-     * @throws NullPointerException if the sink or a mandatory value is {@code null}
-     */
-    public static void reportOffTrack(ReportSink sink, String projectId, String planId, String taskId, String activity,
-            String detailPath, SignalAction action) {
-        Objects.requireNonNull(sink, "sink");
-        Objects.requireNonNull(action, "action");
-        if (action != SignalAction.YIELD && action != SignalAction.RESTART) {
-            return;
-        }
-        sink.report(ReportKind.TASK_OFF_TRACK, ReportFrom.plan(projectId, planId),
-                Map.of("plan_id", planId, "task_id", taskId),
-                Map.of("plan_id", planId, "task_id", taskId, "activity", activity),
-                detailPath);
+        return transition.toBuilder().owedReport(OffTrackReport.builder().projectId(projectId).planId(planId)
+                .taskId(factsTaskId()).activity(activity).detailPath(detailPath).action(action).build()).build();
     }
 
     /**

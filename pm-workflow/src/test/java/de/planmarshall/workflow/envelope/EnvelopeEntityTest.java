@@ -31,12 +31,14 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
@@ -44,6 +46,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
@@ -62,8 +65,15 @@ import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ServedModels;
+import de.planmarshall.core.store.TaskSnapshot;
+import de.planmarshall.core.store.TaskSubmit;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.envelope.EnvelopeEntity.Result;
 import de.planmarshall.workflow.envelope.EnvelopeEntity.State;
+import de.planmarshall.workflow.envelope.TaskSubmitVerification.Completed;
+import de.planmarshall.workflow.envelope.TaskSubmitVerification.Indeterminate;
+import de.planmarshall.workflow.envelope.TaskSubmitVerification.NotAccepted;
+import de.planmarshall.workflow.envelope.TaskSubmitVerification.Rejected;
 import de.planmarshall.workflow.task.TaskRefusal;
 import de.planmarshall.workflow.task.TestLocks;
 
@@ -80,6 +90,9 @@ class EnvelopeEntityTest {
     private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");
     private static final String PROJECT = "project-a";
     private static final String PLAN = "plan-a";
+    private static final String ACTIVITY = "activity.jsonl";
+    // The local-API path of the plan's activity journal.
+    private static final String DETAIL_PATH = "pm://plans/plan-a/activity";
 
     private static String title() {
         return Generators.letterStrings(5, 18).next();
@@ -115,6 +128,12 @@ class EnvelopeEntityTest {
 
     private static PlanTaskRecord completed(String taskId, String deliverable) {
         return task(taskId, deliverable, Status.COMPLETED);
+    }
+
+    /** The accepted settlement of the entity's current task, as the accepting transaction answers it. */
+    private static Result accept(EnvelopeEntity entity) {
+        return entity.settled(Completed.builder()
+                .task(completed(entity.factsTaskId(), entity.currentTask().deliverableId())).build());
     }
 
     private static EnvelopeEntity twoDeliverables() {
@@ -173,17 +192,19 @@ class EnvelopeEntityTest {
         }
 
         @Test
-        @DisplayName("submit advances facts.task_id to the next plan task and completes at the last")
-        void submitAdvancesTheTask() {
+        @DisplayName("an accepted settlement advances facts.task_id to the next task and completes at the last")
+        void acceptedSettlementAdvancesTheTask() {
             var started = EnvelopeEntity.start("envelope-1",
                     List.of(pending("TASK-001", "D1"), pending("TASK-002", "D1"), pending("TASK-003", "D1")));
 
-            var first = started.submit("TASK-001");
-            var second = first.entity().submit("TASK-002");
-            var third = second.entity().submit("TASK-003");
+            var first = accept(started);
+            var second = accept(first.entity());
+            var third = accept(second.entity());
 
             assertAll("The sequential advancement",
-                    () -> assertTrue(first.accepted(), "The first submit is accepted"),
+                    () -> assertTrue(first.accepted(), "The first settlement is accepted"),
+                    () -> assertEquals(Status.COMPLETED, first.entity().planTasks().getFirst().status(),
+                            "The entity holds the completed task"),
                     () -> assertEquals("TASK-002", first.entity().factsTaskId(),
                             "facts.task_id follows the entity"),
                     () -> assertEquals(List.of("submit:TASK-002", "ask:TASK-002", "infeasible:TASK-002",
@@ -222,7 +243,7 @@ class EnvelopeEntityTest {
         void chainTailCompletesWithChainTail() {
             var entity = twoDeliverables();
 
-            var result = entity.submit("TASK-001");
+            var result = accept(entity);
 
             assertAll("The chain-tail end",
                     () -> assertEquals(State.COMPLETED, result.entity().state(), "The chain tail completes the entity"),
@@ -274,7 +295,7 @@ class EnvelopeEntityTest {
         @DisplayName("refuses a link its state does not offer and a submit of another task")
         void refusesUnavailableLinks() {
             var active = twoDeliverables();
-            var completed = active.submit("TASK-001").entity();
+            var completed = accept(active).entity();
             var awaiting = active.ask("TASK-001", "Q-001", null, true).entity();
 
             assertAll("The link omissions",
@@ -282,25 +303,105 @@ class EnvelopeEntityTest {
                             "ack is not offered in the active state"),
                     () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, active.deliverAnswer("x").refusal(),
                             "deliverAnswer is not offered in the active state"),
-                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, awaiting.submit("TASK-001").refusal(),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, awaiting.submit("TASK-001", List.of()).refusal(),
                             "submit is not offered while awaiting the answer"),
-                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, completed.submit("TASK-001").refusal(),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, completed.submit("TASK-001", List.of()).refusal(),
                             "submit is not offered in the completed state"),
-                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, active.submit("TASK-002").refusal(),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, active.submit("TASK-002", List.of()).refusal(),
                             "A submit of a task that is not current is refused"));
         }
 
         @Test
-        @DisplayName("a non-empty own_calls list is refused as an unknown parameter")
-        void refusesNonEmptyOwnCalls() {
-            var result = twoDeliverables().submit("TASK-001", List.of("a-call"));
+        @DisplayName("a submit is admitted with its own calls and moves nothing: the entity waits for the settlement")
+        void submitAdmitsAndDoesNotAdvance() {
+            var entity = twoDeliverables();
+            var call = Map.of("call", title() + title(), "options", List.of(title()), "reason", title() + title(),
+                    "touches", List.of(), "kind", "design");
 
-            assertAll("The declared but ignored own_calls",
-                    () -> assertFalse(result.accepted(), "The non-empty list is refused"),
-                    () -> assertEquals(TaskRefusal.INVALID_LINK_ARGS, result.refusal(),
-                            "The refusal is invalid_link_args"),
-                    () -> assertEquals("unknown parameter own_calls", result.detail(),
-                            "The refusal says the parameter is unknown"));
+            var empty = entity.submit("TASK-001", List.of());
+            var one = entity.submit("TASK-001", List.of(call));
+
+            assertAll("The admitted submit",
+                    () -> assertTrue(empty.accepted(), "An empty list is accepted"),
+                    () -> assertEquals(Optional.of(List.of()), empty.admittedOwnCalls(),
+                            "The empty list states no own call"),
+                    () -> assertEquals(entity, empty.entity(), "The submit does not move the entity"),
+                    () -> assertEquals("TASK-001", one.entity().factsTaskId(), "The task stays the current one"),
+                    () -> assertEquals(call.get("call"), one.admittedOwnCalls().orElseThrow().getFirst().call(),
+                            "The own call is read from the parameter"),
+                    () -> assertTrue(entity.heldJob().isEmpty(), "A task without a bound re-run holds no job"));
+        }
+
+        @Test
+        @DisplayName("a submit without own_calls, and one with an item beyond its schema, is refused naming it")
+        void refusesAMissingOrInvalidOwnCallsParameter() {
+            var entity = twoDeliverables();
+            var unknownKind = Map.of("call", title() + title(), "options", List.of(title()), "reason",
+                    title() + title(), "touches", List.of(), "kind", "refactor");
+
+            var missing = entity.submit("TASK-001", null);
+            var invalid = entity.submit("TASK-001", List.of(unknownKind));
+
+            assertAll("The refused parameter",
+                    () -> assertEquals(TaskRefusal.INVALID_LINK_ARGS, missing.refusal(),
+                            "A missing parameter is invalid_link_args"),
+                    // The details are the contract of the refusal: the parameter and the item are named.
+                    () -> assertEquals("the required parameter 'own_calls' is missing", missing.detail(),
+                            "The refusal names the parameter"),
+                    () -> assertEquals(TaskRefusal.INVALID_LINK_ARGS, invalid.refusal(),
+                            "An unknown kind is invalid_link_args"),
+                    () -> assertTrue(invalid.detail().startsWith("own_calls[0]: 'kind'"),
+                            "The refusal names the item and its member"),
+                    () -> assertTrue(invalid.admittedOwnCalls().isEmpty(), "A refused submit admits no call"));
+        }
+
+        @Test
+        @DisplayName("a pending, rejected or indeterminate verification does not advance the entity")
+        void onlyAnAcceptedSettlementAdvances() {
+            var entity = twoDeliverables();
+            // The job id follows the grammar of a build job id.
+            var jobId = "b-0123456789abcdef";
+            var rejected = new NotAccepted(new Rejected(jobId, Outcome.FAILED));
+            var indeterminate = new NotAccepted(new Indeterminate(jobId, Outcome.TIMED_OUT.wireName()));
+            var ofAnotherTask = Completed.builder().task(completed("TASK-002", "D2")).build();
+            var notCompleted = Completed.builder().task(pending("TASK-001", "D1")).build();
+
+            assertAll("The entity that waits",
+                    () -> assertEquals(entity, entity.submit("TASK-001", List.of()).entity(),
+                            "A pending verification leaves the entity"),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, entity.settled(rejected).refusal(),
+                            "A rejected verification does not advance"),
+                    () -> assertEquals(entity, entity.settled(rejected).entity(),
+                            "The rejected task stays the current one"),
+                    () -> assertEquals(entity, entity.settled(indeterminate).entity(),
+                            "An indeterminate verification does not advance"),
+                    () -> assertFalse(entity.settled(ofAnotherTask).accepted(),
+                            "A settlement of another task does not advance"),
+                    () -> assertFalse(entity.settled(notCompleted).accepted(),
+                            "A task that is not completed does not advance"),
+                    () -> assertFalse(accept(entity).entity().settled(rejected).accepted(),
+                            "A completed entity takes no settlement"),
+                    () -> assertEquals(State.COMPLETED, accept(entity).entity().state(),
+                            "The accepted settlement advances"));
+        }
+
+        @Test
+        @DisplayName("a held submit is read from the task's record, so a new entity finds the running job")
+        void heldJobIsReadFromTheTaskRecord() {
+            // The job id follows the grammar of a build job id, the digest that of a SHA-256.
+            var jobId = "b-0123456789abcdef";
+            var held = task("TASK-001", "D1", Status.IN_PROGRESS).withSubmit(TaskSubmit.builder().jobId(jobId)
+                    .end(TaskSnapshot.measured(List.of(), AT)).worktreeSha("a".repeat(64)).ownCalls(List.of())
+                    .submittedAt(AT).build());
+
+            var entity = EnvelopeEntity.start("envelope-1", List.of(held, pending("TASK-002", "D2")));
+
+            assertAll("The held job",
+                    // The state id is the contract of the binding.
+                    () -> assertEquals(Optional.of(new WorkflowStatus.ActiveJob("envelope.task.active", jobId)),
+                            entity.heldJob(), "The entity names the running job"),
+                    () -> assertTrue(accept(entity).entity().heldJob().isEmpty(),
+                            "A completed entity holds no job"));
         }
 
         @Test
@@ -310,10 +411,10 @@ class EnvelopeEntityTest {
                     List.of(pending("TASK-001", "D1"), pending("TASK-002", "D2")),
                     Set.of("TASK-002", "TASK-003"));
 
-            var result = entity.submit("TASK-001");
+            var result = accept(entity);
 
             assertAll("The full-graph chain tail",
-                    () -> assertTrue(result.accepted(), "The submit is accepted"),
+                    () -> assertTrue(result.accepted(), "The settlement is accepted"),
                     () -> assertEquals(State.TASK_ACTIVE, result.entity().state(), "The entity stays active"),
                     () -> assertEquals("TASK-002", result.entity().factsTaskId(), "The next task becomes current"),
                     () -> assertNull(result.yieldReason(), "A non-tail D1 task records no chain_tail"));
@@ -366,7 +467,7 @@ class EnvelopeEntityTest {
         @Test
         @DisplayName("chain_tail moves exactly the unfinished tasks after the chain tail")
         void chainTailMovesTheUnfinishedTasks() {
-            var result = fourTasks().submit("TASK-002");
+            var result = accept(fourTasks());
 
             assertAll("The chain_tail exit",
                     () -> assertEquals(MetricsRow.YieldReason.CHAIN_TAIL, result.yieldReason(),
@@ -404,24 +505,110 @@ class EnvelopeEntityTest {
         }
 
         @Test
-        @DisplayName("off_track moves exactly the unfinished tasks and reports once")
-        void offTrackMovesAndReports() {
-            ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(ReportKind.TASK_OFF_TRACK, ReportFrom.plan(PROJECT, PLAN),
-                    Map.of("plan_id", PLAN, "task_id", "TASK-002"),
-                    Map.of("plan_id", PLAN, "task_id", "TASK-002", "activity", "activity.jsonl"),
-                    "pm://plans/plan-a/activity")).andReturn(null);
-            replay(sink);
-
-            var result = fourTasks().offTrack("activity.jsonl", SignalAction.YIELD, sink, PROJECT, PLAN,
-                    "pm://plans/plan-a/activity");
+        @DisplayName("off_track moves exactly the unfinished tasks and owes its report as a value")
+        void offTrackMovesAndOwesTheReport() {
+            var result = fourTasks().offTrack(ACTIVITY, SignalAction.YIELD, PROJECT, PLAN, DETAIL_PATH);
 
             assertAll("The off_track exit",
                     () -> assertEquals(MetricsRow.YieldReason.OFF_TRACK, result.yieldReason(),
                             "The exit records off_track"),
                     () -> assertEquals(List.of("TASK-002", "TASK-004"), movedIds(result),
-                            "The unfinished tasks move, the current one included"));
-            verify(sink);
+                            "The unfinished tasks move, the current one included"),
+                    () -> assertEquals(Optional.of(OffTrackReport.builder().projectId(PROJECT).planId(PLAN)
+                                    .taskId("TASK-002").activity(ACTIVITY).detailPath(DETAIL_PATH)
+                                    .action(SignalAction.YIELD).build()), result.owed(),
+                            "The result carries the report it owes"),
+                    () -> assertEquals(ReportKind.TASK_OFF_TRACK, result.owed().orElseThrow().kind(),
+                            "The owed report is task.off_track"));
+        }
+
+        @Test
+        @DisplayName("a restart changes no state and owes one report per accepted call; show owes none")
+        void restartOwesOneReportAndShowNone() {
+            var entity = fourTasks();
+
+            var restart = entity.offTrack(ACTIVITY, SignalAction.RESTART, PROJECT, PLAN, DETAIL_PATH);
+            var show = entity.offTrack(ACTIVITY, SignalAction.SHOW, PROJECT, PLAN, DETAIL_PATH);
+
+            var forShow = OffTrackReport.builder().projectId(PROJECT).planId(PLAN).taskId("TASK-002")
+                    .activity(ACTIVITY).detailPath(DETAIL_PATH).action(SignalAction.SHOW);
+            assertAll("The actions that end nothing",
+                    () -> assertTrue(restart.accepted(), "The restart is accepted"),
+                    () -> assertEquals(entity, restart.entity(), "The restart leaves the entity"),
+                    () -> assertEquals(SignalAction.RESTART, restart.owed().orElseThrow().action(),
+                            "The restart owes its report"),
+                    () -> assertTrue(show.accepted(), "The show is accepted"),
+                    () -> assertTrue(show.owed().isEmpty(), "A show owes no report"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            forShow::build,
+                            "No report exists for the action show"));
+        }
+
+        @Test
+        @DisplayName("an off-track end outside task_active is refused link_not_available and owes no report")
+        void offTrackOutsideTheActiveStateOwesNone() {
+            var left = fourTasks().offTrack(ACTIVITY, SignalAction.YIELD, PROJECT, PLAN, DETAIL_PATH).entity();
+            var awaiting = twoDeliverables().ask("TASK-001", "Q-001", null, true).entity();
+
+            var repeatedYield = left.offTrack(ACTIVITY, SignalAction.YIELD, PROJECT, PLAN, DETAIL_PATH);
+            var repeatedRestart = left.offTrack(ACTIVITY, SignalAction.RESTART, PROJECT, PLAN, DETAIL_PATH);
+            var whileAwaiting = awaiting.offTrack(ACTIVITY, SignalAction.RESTART, PROJECT, PLAN, DETAIL_PATH);
+
+            assertAll("The off-track end outside the active state",
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, repeatedYield.refusal(),
+                            "A repeated yield is refused"),
+                    () -> assertTrue(repeatedYield.owed().isEmpty(), "A repeated yield owes no report"),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, repeatedRestart.refusal(),
+                            "A restart after the end is refused"),
+                    () -> assertTrue(repeatedRestart.owed().isEmpty(), "A repeat after the end owes none"),
+                    () -> assertEquals(TaskRefusal.LINK_NOT_AVAILABLE, whileAwaiting.refusal(),
+                            "An end while awaiting is refused"),
+                    () -> assertTrue(whileAwaiting.owed().isEmpty(), "A refused end owes no report"));
+        }
+
+        @Test
+        @DisplayName("the owed report reaches the sink after the commit, once, and never when the commit is refused")
+        void theReportIsHandedOverAfterTheCommitOnly(@TempDir Path base) throws Exception {
+            var scope = JournalScope.plan(base, PROJECT, PLAN);
+            Files.createDirectories(scope.journalFile().getParent());
+            Files.createDirectories(scope.pathBase().resolve("tasks"));
+            var locks = new TestLocks();
+            AuditSink audit = createNiceMock(AuditSink.class);
+            var metrics = new MetricsStore(scope);
+            var clock = Clock.fixed(AT, ZoneOffset.UTC);
+            var result = fourTasks().offTrack(ACTIVITY, SignalAction.YIELD, PROJECT, PLAN, DETAIL_PATH);
+            ScopeTransaction.StepHook refusing = createMock(ScopeTransaction.StepHook.class);
+            refusing.after(ScopeTransaction.Step.STAGE, 0);
+            expectLastCall().andThrow(new IllegalStateException("commit refused"));
+            ReportSink untouched = createMock(ReportSink.class);
+            ReportSink sink = createMock(ReportSink.class);
+            // The argument names are the contract of the report's subject and body.
+            expect(sink.report(ReportKind.TASK_OFF_TRACK, ReportFrom.plan(PROJECT, PLAN),
+                    Map.of("plan_id", PLAN, "task_id", "TASK-002"),
+                    Map.of("plan_id", PLAN, "task_id", "TASK-002", "activity", ACTIVITY), DETAIL_PATH))
+                    .andReturn(null).once();
+            replay(refusing, untouched, sink);
+
+            Executable refusedCommit = () -> {
+                try (var lock = locks.openTransaction()) {
+                    lock.acquire(scope.lockKey());
+                    var transaction = ScopeTransaction.open(lock, scope, audit, clock, refusing);
+                    EnvelopeEntity.stageEarlyEnd(result, transaction, metrics, metricsRow());
+                    transaction.commit();
+                    result.owed().orElseThrow().handTo(untouched);
+                }
+            };
+            assertThrows(IllegalStateException.class, refusedCommit, "The refused commit stops before the report");
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                EnvelopeEntity.stageEarlyEnd(result, transaction, metrics, metricsRow());
+                transaction.commit();
+                result.owed().orElseThrow().handTo(sink);
+            }
+
+            assertEquals(1, metrics.snapshot().taskRows().size(), "The committed end wrote its metrics row");
+            verify(refusing, untouched, sink);
         }
 
         @Test
@@ -439,7 +626,9 @@ class EnvelopeEntityTest {
                     task("TASK-003", "D1", Status.PENDING, List.of("TASK-002")),
                     pending("TASK-004", "D1")));
 
-            var result = entity.infeasible("TASK-001", disposition);
+            var end = TaskSnapshot.measured(List.of(), AT);
+
+            var result = entity.infeasible("TASK-001", disposition, end);
 
             assertAll("The infeasible transition",
                     () -> assertTrue(result.accepted(), "The infeasible transition is accepted"),
@@ -447,6 +636,10 @@ class EnvelopeEntityTest {
                     () -> assertNull(result.yieldReason(), "An infeasible task records no yield reason"),
                     () -> assertEquals(Status.INFEASIBLE, result.entity().currentTask().status(),
                             "The current task becomes infeasible"),
+                    () -> assertEquals(Optional.of(end), result.entity().currentTask().endSnapshot(),
+                            "The infeasible task records its end snapshot"),
+                    () -> assertEquals(1, result.entity().currentTask().endOrder(),
+                            "The infeasible end takes its place in the order"),
                     () -> assertEquals(disposition.evidence(),
                             result.entity().currentTask().disposition().evidence(),
                             "The infeasible task keeps the worker's evidence"),
@@ -465,7 +658,7 @@ class EnvelopeEntityTest {
                     .recordedAt(AT)
                     .build();
 
-            var result = pendingEntity().infeasible("TASK-001", disposition);
+            var result = pendingEntity().infeasible("TASK-001", disposition, TaskSnapshot.measured(List.of(), AT));
 
             assertAll("The evidence check",
                     () -> assertFalse(result.accepted(), "The empty evidence is refused"),
@@ -505,26 +698,6 @@ class EnvelopeEntityTest {
                     () -> assertEquals(MetricsRow.YieldReason.CONTEXT, updated.yieldReason(),
                             "The row's yield_reason is the recorded reason"),
                     () -> assertNull(row.yieldReason(), "The original row is unchanged"));
-        }
-
-        @Test
-        @DisplayName("the report is written once for yield and restart and never for show")
-        void reportsOnlyForYieldAndRestart() {
-            ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(ReportKind.TASK_OFF_TRACK, ReportFrom.plan(PROJECT, PLAN),
-                    Map.of("plan_id", PLAN, "task_id", "TASK-002"),
-                    Map.of("plan_id", PLAN, "task_id", "TASK-002", "activity", "activity.jsonl"),
-                    "pm://plans/plan-a/activity")).andReturn(null).times(2);
-            replay(sink);
-
-            EnvelopeEntity.reportOffTrack(sink, PROJECT, PLAN, "TASK-002", "activity.jsonl",
-                    "pm://plans/plan-a/activity", SignalAction.YIELD);
-            EnvelopeEntity.reportOffTrack(sink, PROJECT, PLAN, "TASK-002", "activity.jsonl",
-                    "pm://plans/plan-a/activity", SignalAction.RESTART);
-            EnvelopeEntity.reportOffTrack(sink, PROJECT, PLAN, "TASK-002", "activity.jsonl",
-                    "pm://plans/plan-a/activity", SignalAction.SHOW);
-
-            verify(sink);
         }
 
         @Test

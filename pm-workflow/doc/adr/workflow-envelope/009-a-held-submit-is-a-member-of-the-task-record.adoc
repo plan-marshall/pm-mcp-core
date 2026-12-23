@@ -1,0 +1,91 @@
+= ADR 009: A Held Submit Is a Member of the Task Record
+:nofooter:
+
+== Status
+
+Accepted. Amends ADR 007 (the start) and ADR 008 (what the acceptance carries and how the transaction is entered).
+
+== Date
+
+2026-12-23
+
+== Context
+
+After `PLAN-CL-47` the re-run of a submit was started and judged, but nothing held the submit: `start` only returned
+`Held`, no store recorded the job, a second `start` started a second job, and `EnvelopeEntity.submit` advanced to the
+next task without any verification. The facts of the submit (the end snapshot, the verdict of the boundary check, the
+`worktree_sha`) were arguments of `settle`, so a settlement after a restart had to take them again, from a worktree
+that later writes had changed. A task that declares no command, and one whose own end snapshot could not be taken,
+had no honest end (`landings/PLAN-CL-47.md`, M2 to M5).
+
+== Decision
+
+* The held submit is the member `submit` of the plan-task record (`TaskSubmit`, ADR
+  link:../../../../pm-core/doc/adr/core-store/154-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc[core-store/154]):
+  the job's identifier, the end snapshot of the submit, the `worktree_sha` with its failure, the own calls and the
+  instant. Only a task `in_progress` carries it. No sidecar and no second store: the record that says the task is in
+  progress says by what it is held, and one transaction changes both.
+* A submit runs in four steps, each a function of `TaskSubmitVerification`:
+  `submit` judges the facts and stages the hold without a job (the durable intent of the start); after the caller's
+  commit `start` starts the job through `JobStarter`; `bind` writes the job's identifier to the hold, the
+  `active_job` binding of `envelope.task.active`; when the job ends, `judge` names the job in its decision and
+  `settle` runs the accepting transaction from the facts the record holds.
+* `settle` takes no fact of the submit as an argument. It accepts only the job the record names: the end of another
+  job answers `NotAccepted` with the reason `another_job` and stages nothing.
+* The boundary verdict of a held submit is `within` by construction, because `submit` refuses every other verdict
+  before anything is staged; the record keeps it as the constant `boundary`.
+* A submit of a task whose hold names a job is answered `AlreadyHeld` with that job and starts none. A hold without a
+  job binds none: the job may or may not have been started, so a repeated submit replaces the hold with its own
+  facts. No job settles a hold without a job: `settle` answers `submit_unbound`, which also covers a job that ends
+  before its binding is committed; the caller delivers the job's end again after the commit of `bind`, and it then
+  settles, or is refused as another job's when the hold was replaced and bound to another.
+* A decision that does not accept (`Rejected`, `Indeterminate`) and a start the runtime refused release the hold
+  (`release`), so the next submit takes its own snapshot.
+* The ends that were missing: a task whose profile requires no command (`documentation`, `verification`) and that
+  declares none has nothing to re-run; `submit` runs the accepting transaction at once and the task is completed with
+  `verification_state: unverified`, never `passed` (`Unverified`). A task of the profiles `implementation`,
+  `module_testing` or `integration_testing` without a command stays `verification_not_declared`. A submit whose own
+  end snapshot is `unavailable` is `Unjudged` with `snapshot_unavailable`: nothing is staged, and a repeated submit
+  takes a new snapshot. Where only a snapshot before the task is unavailable, `TaskBoundaryCheck` judges the protected
+  paths over every path of the task's own snapshot.
+* `EnvelopeEntity.submit` admits the submit (the link is offered, the parameter `own_calls` has its shape) and moves
+  nothing. `EnvelopeEntity.settled(Settlement)` advances, and only for a `Completed` settlement of the current task.
+  `EnvelopeEntity.heldJob()` reads the binding from the current task's record, so an entity built again over the same
+  stores finds it.
+* A transaction without a target cannot be committed (`ScopeTransaction.commit`), so `Submitted.staged()` and
+  `Settlement.staged()` say whether the caller commits.
+* `Completed.unplanned()` answers an empty `Optional` where no Task Diff Record could be appended, and
+  `Completed.unattributed()` carries the paths that changed between two tasks.
+
+== Alternatives Considered
+
+* A sidecar beside the task record, as the delivered answer has: rejected because the hold and the status must change
+  together, and a second file needs its own recovery rule for the case that one of the two is written.
+* Recording the job in `WorkflowStatus.activeJobs` alone: rejected because the status names a job per state and holds
+  no snapshot; the facts would still need a store, and the plan state is not the entity's (the entity's submits move
+  only the entity).
+* An idempotency key on `JobStarter.start`: it would close the window between the intent and the binding, but the
+  port has none and its contract is `pm-core`'s and the assembly's; the window is closed here by binding no job to an
+  intent and refusing the orphan's end.
+* Taking the snapshot again at the settlement: rejected, it holds the writes made while the job ran.
+
+== Consequences
+
+* The durable record proves the hold: `TaskSubmitVerificationTest.heldSubmitSurvivesARestartWithItsFacts` reads the
+  record through new store objects and settles with it; `secondSubmitOfAHeldTaskStartsNoJob`,
+  `anIntentWithoutAJobIsReplaced` and `anAcceptanceOfAnotherJobIsRefused` show the three answers.
+* Between the intent and the binding a started job can be orphaned by a crash. It consumes a build slot until it ends
+  and settles nothing.
+* An accepting transaction the decision log refuses releases the hold (`decision_log_refused`), like a decision that
+  does not accept: a task is never left held by a job that has ended, and the next submit runs the verification again.
+* The delivery of a job's end again after `submit_unbound` is the assembly's; a caller that drops that end leaves a
+  bound hold whose job has ended, and nothing here ends it.
+* The steps are sequenced by the assembly, which also owns the taking of the snapshots, the diff digests and the wiring
+  of the job's end; no class of `src/main` calls `TaskSubmitVerification` yet.
+* ADR 008's order holds with one write before it: the decision-log records of the own calls (ADR 010).
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Task Envelope Execution], item 2
+* State Catalogue Specification, link:../../../../doc/specification/state-catalogue/10-entity-units.adoc[Entity Units]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md` Deliverable 6
