@@ -17,6 +17,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 import lombok.Builder;
@@ -25,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.discovery.ModuleCrawl;
 import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
 import de.planmarshall.core.discovery.ModuleEdge;
+import de.planmarshall.core.domain.DiscoveredModuleFacts;
 import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun;
 
@@ -309,29 +312,27 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
 
     /** The module ids of both sides whose descriptor failed, every id when a crawl-level diagnostic is among them. */
     private static Set<String> unreliableModules(CrawledTree base, CrawledTree head, List<FailedDescriptor> failed) {
-        var unreliable = new TreeSet<String>();
         var directories = new TreeSet<String>();
         var wholeCrawl = false;
         for (var descriptor : failed) {
             var path = descriptor.path();
-            var slash = path.lastIndexOf('/');
-            var directory = slash < 0 ? ROOT : path.substring(0, slash);
+            var directory = parentOf(path);
             var manifestDirectory = PLUGIN_DIRECTORY.equals(directory) || directory.endsWith("/" + PLUGIN_DIRECTORY);
             wholeCrawl |= ROOT.equals(path) || (manifestDirectory && path.endsWith("/" + MARKETPLACE_MANIFEST));
-            if (manifestDirectory) {
-                var parent = directory.lastIndexOf('/');
-                directory = parent < 0 ? ROOT : directory.substring(0, parent);
-            }
-            directories.add(directory);
+            directories.add(manifestDirectory ? parentOf(directory) : directory);
         }
-        for (var tree : List.of(base, head)) {
-            for (var module : tree.snapshot().modules()) {
-                if (wholeCrawl || directories.contains(module.path())) {
-                    unreliable.add(module.moduleId());
-                }
-            }
-        }
-        return unreliable;
+        var everyModule = wholeCrawl;
+        return Stream.of(base, head)
+                .flatMap(tree -> tree.snapshot().modules().stream())
+                .filter(module -> everyModule || directories.contains(module.path()))
+                .map(DiscoveredModuleFacts::moduleId)
+                .collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /** The directory of a repository-relative path; the root for a path without one. */
+    private static String parentOf(String path) {
+        var slash = path.lastIndexOf('/');
+        return slash < 0 ? ROOT : path.substring(0, slash);
     }
 
     private static Optional<String> edgeFailure(CrawledTree base, CrawledTree head) {

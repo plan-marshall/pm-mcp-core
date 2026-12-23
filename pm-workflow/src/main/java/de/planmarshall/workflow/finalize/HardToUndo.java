@@ -136,7 +136,7 @@ public final class HardToUndo {
             var standing = standing(line.decisionId(), decisionLog);
             options.add(option(line, standing));
             if (first) {
-                decider = standing.map(record -> record.decider().kind()).orElse(null);
+                decider = standing.map(stands -> stands.decider().kind()).orElse(null);
                 first = false;
             }
         }
@@ -165,9 +165,9 @@ public final class HardToUndo {
 
     /** The choice of the record that stands, else the option keys of the answer. */
     private static String option(QuestionRecord answered, Optional<DecisionRecord> standing) {
-        var choice = standing.map(DecisionRecord::choice);
-        if (choice.isPresent()) {
-            return choice.get();
+        var choice = standing.isPresent() ? standing.get().choice() : null;
+        if (choice != null) {
+            return choice;
         }
         var answer = answered.answer();
         if (answer == null || answer.branchKeys().isEmpty()) {
