@@ -146,14 +146,6 @@ public final class ModuleDiscovery {
         }
     }
 
-    /**
-     * @param fileName the name of a file, without its directory
-     * @return whether the shipped catalogue attributes a file of that name to a build system as its descriptor
-     */
-    static boolean isDescriptorName(String fileName) {
-        return COMPILED_CATALOG.isDescriptor(fileName);
-    }
-
     /** The directories a crawl never descends into: version control and plan state. */
     private static final Set<String> SKIPPED_DIRECTORIES = Set.of(".git", ".gradle", ".idea", ".plan");
 
@@ -1232,5 +1224,13 @@ public final class ModuleDiscovery {
                 throw new IllegalStateException(SHA_256 + " is available on every JVM", e);
             }
         }
+    }
+
+    /**
+     * @param fileName the name of a file, without its directory
+     * @return whether the shipped catalogue attributes a file of that name to a build system as its descriptor
+     */
+    static boolean isDescriptorName(String fileName) {
+        return COMPILED_CATALOG.isDescriptor(fileName);
     }
 }
