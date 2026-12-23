@@ -36,7 +36,9 @@ import java.util.function.UnaryOperator;
 
 import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.spi.validation.OutlineValidator;
+import de.planmarshall.core.spi.validation.TaskDerivation;
 import de.planmarshall.core.store.AuditCodec;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.IntentAcceptance;
@@ -69,6 +71,7 @@ import de.planmarshall.core.store.OutlineStoreFile;
 import de.planmarshall.core.store.PlanTaskCodec;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskWriter;
+import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.RetryCounters;
@@ -211,6 +214,31 @@ final class ReplanFixtures {
         return trigger;
     }
 
+    /** Raises a pending trigger {@code infeasible} whose evidence is the named tasks, as the envelope return gives it. */
+    ReplanTrigger pendingInfeasible(String... taskIds) {
+        var trigger = CoreGenerators.replanTriggers().next(ReplanTrigger.Kind.INFEASIBLE).toBuilder()
+                .evidenceKey(String.join(",", taskIds)).build();
+        update(status -> status.withReplanPending(trigger));
+        return trigger;
+    }
+
+    /** Sets a stored plan task infeasible by its worker, as an ended envelope leaves it. */
+    void infeasible(String taskId) {
+        var task = storedTask(taskId).infeasible(PlanTaskRecord.Disposition.builder()
+                .by(PlanTaskRecord.DispositionBy.WORKER).reason(text(5, 40)).recordedAt(AT).build());
+        committed(transaction -> {
+            transaction.replace(PlanTaskWriter.storePath(taskId), PlanTaskCodec.write(task));
+            return null;
+        });
+    }
+
+    /** The queued revision of a chat on this plan, as the operator's accept writes it. */
+    static QueuedRevision queued() {
+        return QueuedRevision.builder().chatId("chat-" + text(4, 10)).turnId("turn-" + text(4, 10))
+                .subject(new QueuedRevision.Subject(QueuedRevision.SubjectKind.PLAN, PLAN))
+                .applies(QueuedRevision.Applies.afterTask("TASK-001")).build();
+    }
+
     // --- the plan as the planning phases left it ----------------------------------------------------------------
 
     /** Three deliverables: 2 depends on 1, 3 stands alone; the criteria AC-1 to AC-3 are satisfied one each. */
@@ -301,7 +329,22 @@ final class ReplanFixtures {
     RevisionGuards.Input guards(ReplanActions.Submit submit) {
         return RevisionGuards.Input.builder().outline(outlineStore()).intent(intentStore().current().intentRecord())
                 .tasks(storedTasks()).submit(submit).knownDecisions(Set.of("D-0001", "D-0002"))
-                .validator(new OutlineValidator()).at(AT).build();
+                .validator(wiredValidator()).at(AT).build();
+    }
+
+    /**
+     * The validator with the derivation dry-run wired, as the assembly hands it in: every profile resolves the
+     * fixture skill and every path derives one verification command. A revision is refused without the dry-run.
+     */
+    static OutlineValidator wiredValidator() {
+        TaskDerivation.SkillResolution skills = createNiceMock(TaskDerivation.SkillResolution.class);
+        expect(skills.resolve(anyObject(), anyObject())).andStubReturn(List.of("skill://pm/core/SKILL.md"));
+        VerificationDerivation verification = createNiceMock(VerificationDerivation.class);
+        // The command is the fixture's: the dry-run only asks that a path derives one.
+        expect(verification.derive(anyObject()))
+                .andStubReturn(new VerificationDerivation.Derived(List.of("verify fixture")));
+        replay(skills, verification);
+        return new OutlineValidator(TaskDerivation.MethodVariant.TESTS_AFTER, skills, verification);
     }
 
     // --- the unit and its declarations --------------------------------------------------------------------------
@@ -355,6 +398,7 @@ final class ReplanFixtures {
      */
     static ReplanPorts nicePorts() {
         DeclaredFootprintPort footprint = createNiceMock(DeclaredFootprintPort.class);
+        expect(footprint.check(anyObject())).andStubReturn(Optional.empty());
         expect(footprint.rederive(anyObject(), anyObject())).andStubReturn(Optional.empty());
         InstanceVersionPort versions = createNiceMock(InstanceVersionPort.class);
         expect(versions.compose(anyObject(), anyObject())).andStubReturn(2);

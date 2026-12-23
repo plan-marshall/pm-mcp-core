@@ -27,7 +27,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The check is a pure walk over the waits of the project's running plans, handed in as values: a plan waits on
  * {@code plan:<plan_id>} or on {@code pull_request:<number>}, and a pull request that is the recorded pull request of
- * a running plan counts as that plan. A prerequisite no running plan stands behind (a pull request of nobody, a
+ * a running plan counts as that plan, and the recorded pull request of the submitting plan as the submitting plan,
+ * whether or not the list holds it. A prerequisite no running plan stands behind (a pull request of nobody, a
  * follow-up of the submit) waits on nothing and closes no cycle.
  *
  * @since 0.1
@@ -84,24 +85,27 @@ public class PrerequisiteCycle {
     /**
      * Finds the cycle a wait of the submitting plan would close.
      *
-     * @param submittingPlan the plan that submits the wait
-     * @param prerequisite   the prerequisite it wants to wait for
-     * @param running        the running plans of the project with their waits
+     * @param submitting   the plan that submits the wait, with its recorded pull request: the walk counts a wait on
+     *                     that pull request as a wait on the submitting plan, also when the list of running plans
+     *                     does not hold the plan; its own waits are not read
+     * @param prerequisite the prerequisite it wants to wait for
+     * @param running      the running plans of the project with their waits
      * @return the cycle, empty when the wait closes none
      */
-    public static Optional<Cycle> find(String submittingPlan, String prerequisite, List<RunningPlan> running) {
-        Objects.requireNonNull(submittingPlan, "submittingPlan");
+    public static Optional<Cycle> find(RunningPlan submitting, String prerequisite, List<RunningPlan> running) {
+        Objects.requireNonNull(submitting, "submitting");
         Objects.requireNonNull(prerequisite, "prerequisite");
         Objects.requireNonNull(running, "running");
         var path = new ArrayList<String>();
-        path.add(submittingPlan);
-        return walk(submittingPlan, prerequisite, running, path, new HashSet<>()) ? Optional.of(new Cycle(path))
+        path.add(submitting.planId());
+        return walk(submitting, prerequisite, running, path, new HashSet<>()) ? Optional.of(new Cycle(path))
                 : Optional.empty();
     }
 
-    private static boolean walk(String submittingPlan, String prerequisite, List<RunningPlan> running,
+    private static boolean walk(RunningPlan submitting, String prerequisite, List<RunningPlan> running,
             List<String> path, Set<String> visited) {
-        if (prerequisite.equals(PLAN + submittingPlan)) {
+        if (prerequisite.equals(PLAN + submitting.planId())
+                || submitting.pullRequest() != null && prerequisite.equals(PULL_REQUEST + submitting.pullRequest())) {
             return true;
         }
         var behind = planBehind(prerequisite, running);
@@ -109,7 +113,7 @@ public class PrerequisiteCycle {
             return false;
         }
         var plan = behind.get();
-        if (plan.planId().equals(submittingPlan)) {
+        if (plan.planId().equals(submitting.planId())) {
             return true;
         }
         if (!visited.add(plan.planId())) {
@@ -117,7 +121,7 @@ public class PrerequisiteCycle {
         }
         path.add(plan.planId());
         for (var next : plan.waitsOn()) {
-            if (walk(submittingPlan, next, running, path, visited)) {
+            if (walk(submitting, next, running, path, visited)) {
                 return true;
             }
         }

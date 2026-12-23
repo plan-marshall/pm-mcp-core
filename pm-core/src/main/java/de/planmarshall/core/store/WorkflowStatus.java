@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.SequencedSet;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import lombok.Builder;
@@ -104,6 +105,14 @@ import de.planmarshall.core.id.RoleName;
  *                           otherwise and when the plan was never re-planned
  * @param followUps          the append-only follow-up plans the re-plannings recorded, each follow-up id once; plan
  *                           scopes only, empty otherwise
+ * @param queuedRevision     the revision the operator accepted in a chat that waits for the plan's next task
+ *                           boundary (PM-WF-24); plan scopes only, {@code null} while none waits
+ * @param outlineGatePassed  whether {@code outline.gate} has passed for the plan; {@code false} for every scope
+ *                           that is not a plan, whatever is handed in. The record sets
+ *                           it itself whenever it is built in a place only a passed gate reaches
+ *                           ({@link #reachedBehindOutlineGate()}), and it is never taken back, so a plan that a
+ *                           {@code revise} of the outline review returned to its authoring state still says so.
+ *                           The codec writes the member only for such a returned plan, where no other member says it
  * @since 0.1
  */
 @With
@@ -143,7 +152,17 @@ Map<String, StepRecord> steps,
 long watchRestarts,
 @Nullable ReplanTrigger replanPending,
 List<ReplanRecord> replans,
-List<FollowUpRecord> followUps) {
+List<FollowUpRecord> followUps,
+@Nullable QueuedRevision queuedRevision,
+boolean outlineGatePassed) {
+
+    /** The phases of a plan whose outline gate has not passed yet, unless another member says otherwise. */
+    private static final Set<String> PHASES_UP_TO_THE_OUTLINE_GATE = Set.of("phase-1-init", "phase-2-refine",
+            "phase-3-outline");
+
+    /** The states of the outline phase that only a passed outline gate reaches: its review and the review's router. */
+    private static final Set<String> STATES_BEHIND_THE_OUTLINE_GATE = Set.of("outline.review",
+            "outline.route-review");
 
     /** The deepest call stack the schema admits. */
     public static final int MAX_CALL_DEPTH = 5;
@@ -289,6 +308,61 @@ List<FollowUpRecord> followUps) {
         replans = replans == null ? List.of() : List.copyOf(replans);
         followUps = followUps == null ? List.of() : List.copyOf(followUps);
         requireReplanning(scopeType, replanPending, replans, followUps);
+        if (scopeType != JournalScopeType.PLAN && queuedRevision != null) {
+            throw new IllegalArgumentException(
+                    "'queued_revision' is kept for the plan scope only: " + scopeType.wireName());
+        }
+        outlineGatePassed = scopeType == JournalScopeType.PLAN && (outlineGatePassed
+                || behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions));
+    }
+
+    private static boolean behindOutlineGate(String phase, String state, List<CallFrame> callStack,
+            long outlineLoopBacks, long outlineReviewRevisions) {
+        return !PHASES_UP_TO_THE_OUTLINE_GATE.contains(phase) || outlineLoopBacks > 0 || outlineReviewRevisions > 0
+                || STATES_BEHIND_THE_OUTLINE_GATE.contains(state)
+                || callStack.stream().anyMatch(frame -> STATES_BEHIND_THE_OUTLINE_GATE.contains(frame.callerStateId()));
+    }
+
+    /**
+     * Whether the plan stands in a place only a passed {@code outline.gate} reaches: a phase after
+     * {@code phase-3-outline} (only the gate, or the approval of its review, leads into Phase 4), a taken
+     * {@code loop_back_outline} (it left Phase 4), a charged revision of the outline review, or the outline review or
+     * its router as the current state or as a calling state of the call stack. A status built in such a place carries
+     * {@code outline_gate_passed}, and keeps it wherever the plan goes next.
+     *
+     * @return whether the place itself says that the gate has passed
+     */
+    public boolean reachedBehindOutlineGate() {
+        return scopeType == JournalScopeType.PLAN
+                && behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions);
+    }
+
+    /** @return the revision that waits for the plan's next task boundary; empty when none is queued */
+    public Optional<QueuedRevision> queued() {
+        return Optional.ofNullable(queuedRevision);
+    }
+
+    /**
+     * The infeasible plan tasks a re-planning has answered (PM-WF-17): every task id in the evidence key of a trigger
+     * {@code infeasible} whose re-planning ended {@code done} or {@code reentered}, that is with a revision applied
+     * or with the plan continuing where it stood. Such a task keeps its status and its evidence and holds the plan no
+     * longer: it raises no trigger again and does not keep the plan from completing. A task of a re-planning that was
+     * handed back, stepped out of or is still open is not answered.
+     *
+     * @return the ids of the answered infeasible plan tasks
+     */
+    public Set<String> answeredInfeasibleTasks() {
+        var answered = new TreeSet<String>();
+        for (var replan : replans) {
+            var trigger = replan.judgedTrigger();
+            var outcome = replan.exit();
+            if (trigger.isPresent() && trigger.get().kind() == ReplanTrigger.Kind.INFEASIBLE && outcome.isPresent()
+                    && (outcome.get() == ReplanRecord.Outcome.DONE
+                    || outcome.get() == ReplanRecord.Outcome.REENTERED)) {
+                answered.addAll(List.of(trigger.get().evidenceKey().split(",")));
+            }
+        }
+        return Set.copyOf(answered);
     }
 
     /**

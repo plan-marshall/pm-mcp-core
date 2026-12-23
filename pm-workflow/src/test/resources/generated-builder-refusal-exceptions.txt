@@ -82,3 +82,4 @@ de.planmarshall.workflow.engine.ReplanTriggers$Ceiling=validated
 de.planmarshall.workflow.engine.ReplanUnit$Facts=null
 de.planmarshall.workflow.engine.RevisionGuards$Passed=null
 de.planmarshall.workflow.envelope.TaskSubmitVerification$Acceptance=null
+de.planmarshall.workflow.engine.ReplanApply$Revised=null

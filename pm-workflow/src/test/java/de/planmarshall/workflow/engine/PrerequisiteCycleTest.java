@@ -37,13 +37,17 @@ class PrerequisiteCycleTest {
         return name + "-" + Generators.letterStrings(4, 8).next().toLowerCase(Locale.ROOT);
     }
 
+    private static RunningPlan submitting(String planId) {
+        return new RunningPlan(planId, null, List.of());
+    }
+
     @Test
     @DisplayName("finds the cycle of two plans waiting on each other")
     void twoPlanCycle() {
         var first = plan("first");
         var second = plan("second");
 
-        var cycle = PrerequisiteCycle.find(first, "plan:" + second,
+        var cycle = PrerequisiteCycle.find(submitting(first), "plan:" + second,
                 List.of(new RunningPlan(first, null, List.of()),
                         new RunningPlan(second, null, List.of("plan:" + first))));
 
@@ -57,7 +61,7 @@ class PrerequisiteCycleTest {
         var second = plan("second");
         var third = plan("third");
 
-        var cycle = PrerequisiteCycle.find(first, "plan:" + second,
+        var cycle = PrerequisiteCycle.find(submitting(first), "plan:" + second,
                 List.of(new RunningPlan(second, null, List.of("plan:" + third)),
                         new RunningPlan(third, null, List.of("plan:" + first))));
 
@@ -75,7 +79,7 @@ class PrerequisiteCycleTest {
         var second = plan("second");
         var number = Generators.integers(1, 9999).next();
 
-        var cycle = PrerequisiteCycle.find(first, "pull_request:" + number,
+        var cycle = PrerequisiteCycle.find(submitting(first), "pull_request:" + number,
                 List.of(new RunningPlan(second, number, List.of("plan:" + first))));
 
         assertEquals(List.of(first, second), cycle.orElseThrow().plans(),
@@ -89,11 +93,40 @@ class PrerequisiteCycleTest {
         var second = plan("second");
         var number = Generators.integers(1, 9999).next();
 
-        var cycle = PrerequisiteCycle.find(first, "plan:" + second,
+        var cycle = PrerequisiteCycle.find(submitting(first), "plan:" + second,
                 List.of(new RunningPlan(first, number, List.of()),
                         new RunningPlan(second, null, List.of("pull_request:" + number))));
 
         assertEquals(List.of(first, second), cycle.orElseThrow().plans(), "the cycle through its pull request");
+    }
+
+    @Test
+    @DisplayName("finds the cycle through the submitting plan's own pull request when the list does not hold the plan")
+    void cycleThroughOwnPullRequestOfAnUnlistedPlan() {
+        var first = plan("first");
+        var second = plan("second");
+        var own = Generators.integers(1, 4999).next();
+        var other = Generators.integers(5000, 9999).next();
+
+        var cycle = PrerequisiteCycle.find(new RunningPlan(first, own, List.of()), "pull_request:" + other,
+                List.of(new RunningPlan(second, other, List.of("pull_request:" + own))));
+
+        assertEquals(List.of(first, second), cycle.orElseThrow().plans(), "the cycle closes at its pull request");
+    }
+
+    @Test
+    @DisplayName("matched control: a wait on a pull request that is not the submitting plan's own closes no cycle")
+    void foreignPullRequestIsNoCycle() {
+        var first = plan("first");
+        var second = plan("second");
+        var own = Generators.integers(1, 2999).next();
+        var other = Generators.integers(3000, 5999).next();
+        var foreign = Generators.integers(6000, 9999).next();
+
+        var cycle = PrerequisiteCycle.find(new RunningPlan(first, own, List.of()), "pull_request:" + other,
+                List.of(new RunningPlan(second, other, List.of("pull_request:" + foreign))));
+
+        assertTrue(cycle.isEmpty(), "a foreign pull request closes no cycle");
     }
 
     @Test
@@ -107,11 +140,11 @@ class PrerequisiteCycleTest {
                 new RunningPlan(third, null, List.of("pull_request:" + number)));
 
         assertAll(
-                () -> assertTrue(PrerequisiteCycle.find(first, "plan:" + second, running).isEmpty(),
+                () -> assertTrue(PrerequisiteCycle.find(submitting(first), "plan:" + second, running).isEmpty(),
                         "a chain that ends is no cycle"),
-                () -> assertTrue(PrerequisiteCycle.find(first, "pull_request:" + number, running).isEmpty(),
+                () -> assertTrue(PrerequisiteCycle.find(submitting(first), "pull_request:" + number, running).isEmpty(),
                         "a pull request of no running plan waits on nothing"),
-                () -> assertTrue(PrerequisiteCycle.find(first, "follow_up:1", running).isEmpty(),
+                () -> assertTrue(PrerequisiteCycle.find(submitting(first), "follow_up:1", running).isEmpty(),
                         "a follow-up of the submit waits on nothing"));
     }
 
@@ -122,7 +155,7 @@ class PrerequisiteCycleTest {
         var second = plan("second");
         var third = plan("third");
 
-        var cycle = PrerequisiteCycle.find(first, "plan:" + second,
+        var cycle = PrerequisiteCycle.find(submitting(first), "plan:" + second,
                 List.of(new RunningPlan(second, null, List.of("plan:" + third)),
                         new RunningPlan(third, null, List.of("plan:" + second))));
 

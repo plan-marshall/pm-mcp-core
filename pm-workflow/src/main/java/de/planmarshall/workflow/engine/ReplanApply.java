@@ -44,7 +44,9 @@ import de.planmarshall.core.store.OutlineRenderer;
 import de.planmarshall.core.store.OutlineStore;
 import de.planmarshall.core.store.OutlineStoreFile;
 import de.planmarshall.core.store.PlanTaskCodec;
+import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskWriter;
+import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Action;
 import de.planmarshall.core.store.ReplanRecord.DecidedBy;
@@ -107,6 +109,12 @@ public class ReplanApply {
     /** The check a revision fails when the intent record refuses its revised intent. */
     public static final String REVISED_INTENT_REFUSED = "revised_intent_refused";
 
+    /** The check a second apply of a chat's revision fails: the plan's status queues no such revision. */
+    public static final String REVISION_NOT_QUEUED = "revision_not_queued";
+
+    /** The code of a refusal that is no failed guard but a state the call does not fit. */
+    public static final String CONFLICT = "conflict";
+
     /** The check a wait fails when the server cannot observe its prerequisite. */
     public static final String PREREQUISITE_UNOBSERVABLE = "prerequisite_unobservable";
 
@@ -137,11 +145,15 @@ public class ReplanApply {
      * @param declarations  the declarations of the bound unit
      * @param committedWork whether Phase 5 committed work beyond the base
      * @param at            the instant of the transaction
+     * @param intentContext the context of the intent record's acceptance; needed when the revision carries an intent
+     * @param pullRequest   the number of the plan's recorded pull request, which a wait must not close a cycle
+     *                      through; {@code null} while the plan has none
      */
     @Builder
     public record SubmitInput(String planId, String phase, String queueTaskId, RevisionGuards.@Nullable Input guards,
     Submit submit, Set<String> knownDecisions, List<RunningPlan> runningPlans,
-    @Nullable Set<Integer> openPullRequests, boolean epicPlan, ReplanDeclarations declarations, boolean committedWork, Instant at) {
+    @Nullable Set<Integer> openPullRequests, boolean epicPlan, ReplanDeclarations declarations, boolean committedWork, Instant at,
+    IntentAcceptance.@Nullable Context intentContext, @Nullable Integer pullRequest) {
 
         /**
          * @throws NullPointerException if a required component is {@code null}
@@ -180,7 +192,7 @@ public class ReplanApply {
      * @param check  the failed check, or the reason {@code prerequisite_cycle}
      * @param detail what was refused; for a cycle the plans of the cycle
      */
-    public record Refused(String code, String check, String detail) implements Taken, Applied {
+    public record Refused(String code, String check, String detail) implements Taken, Applied, Prechecked {
 
         static Refused of(Rejected rejected) {
             return new Refused(rejected.code(), rejected.check(), rejected.detail());
@@ -206,7 +218,7 @@ public class ReplanApply {
         var status = ReplanUnit.status(scope, transaction);
         var trigger = status.pendingReplan().orElseThrow(
                 () -> new IllegalStateException("the re-planning task submitted without a pending trigger"));
-        var refusal = refusal(input, trigger).or(() -> outlineReentrySpent(submit, status));
+        var refusal = refusal(scope, status, input, trigger, ports);
         if (refusal.isPresent()) {
             return refusal.get();
         }
@@ -258,7 +270,8 @@ public class ReplanApply {
         return new Accepted(appended, next, planOutcome);
     }
 
-    private static Optional<Refused> refusal(SubmitInput input, ReplanTrigger trigger) {
+    private static Optional<Refused> refusal(JournalScope scope, WorkflowStatus status, SubmitInput input,
+            ReplanTrigger trigger, ReplanPorts ports) {
         var submit = input.submit();
         if (submit.action() == Action.REBASE_AND_REVERIFY_ONLY && trigger.kind() == ReplanTrigger.Kind.INFEASIBLE) {
             return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, RevisionGuards.ACTION_SHAPE,
@@ -266,8 +279,9 @@ public class ReplanApply {
         }
         if (submit.revised().isPresent()) {
             var guards = Objects.requireNonNull(input.guards(), "guards");
-            return RevisionGuards.check(guards) instanceof Rejected rejected ? Optional.of(Refused.of(rejected))
-                    : Optional.empty();
+            return precheck(scope, status, Revising.builder().guards(guards).taskId(input.queueTaskId())
+                    .intentContext(input.intentContext()).build(), ports) instanceof Refused refused
+                            ? Optional.of(refused) : Optional.empty();
         }
         var unknown = RevisionGuards.corrects(submit, input.knownDecisions());
         if (unknown.isPresent()) {
@@ -278,10 +292,110 @@ public class ReplanApply {
                 return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, PREREQUISITE_UNOBSERVABLE,
                         "the server cannot observe the prerequisite '%s'".formatted(wait.prerequisite())));
             }
-            return PrerequisiteCycle.find(input.planId(), wait.prerequisite(), input.runningPlans())
+            return PrerequisiteCycle.find(new RunningPlan(input.planId(), input.pullRequest(), List.of()),
+                    wait.prerequisite(), input.runningPlans())
                     .map(cycle -> new Refused("rejected", PrerequisiteCycle.PREREQUISITE_CYCLE, cycle.detail()));
         }
         return Optional.empty();
+    }
+
+    /**
+     * What the checks of a revision read.
+     *
+     * @param guards        what the guards read, with the plan as it is
+     * @param taskId        the task whose submission carries the revision, named by a revision of the intent record
+     * @param intentContext the context of the intent record's acceptance; needed when the revision carries an intent
+     */
+    @Builder
+    public record Revising(RevisionGuards.Input guards, String taskId,
+    IntentAcceptance.@Nullable Context intentContext) {
+
+        /**
+         * @throws NullPointerException if the guards or the task id is {@code null}
+         */
+        public Revising {
+            Objects.requireNonNull(guards, "guards");
+            Objects.requireNonNull(taskId, "taskId");
+        }
+    }
+
+    /** What the checks of a revision gave. */
+    public sealed interface Prechecked permits Ready, Refused {
+    }
+
+    /**
+     * Every check passed; the values are what the apply writes.
+     *
+     * @param passed         what the guards gave
+     * @param intentRevision the next revision of the intent record; {@code null} for a revision that keeps the intent
+     */
+    public record Ready(Passed passed, IntentStore.@Nullable Revision intentRevision) implements Prechecked {
+
+        /**
+         * @throws NullPointerException if the guards' values are {@code null}
+         */
+        public Ready {
+            Objects.requireNonNull(passed, "passed");
+        }
+    }
+
+    /**
+     * Everything that may refuse a revision, asked without a write: the guards, the outline loop-back budget of a
+     * re-entry at the outline, the acceptance of a revised intent by the intent record, and whether the declared
+     * files can be re-derived from the revised outline. The submit of the re-planning task, the accept of a revision
+     * in a chat and the apply all ask it, so a submit the apply would refuse is refused before its record is written
+     * and charged.
+     * <p>
+     * A re-entry at the outline writes no outline here, so its declared files are not asked for: the outline phase
+     * derives them again at its gate.
+     *
+     * @param scope    the plan's scope
+     * @param status   the plan's status as the caller's transaction reads it
+     * @param revising what the checks read
+     * @param ports    the ports of re-planning
+     * @return the values to apply, or the refusal naming the first failed check
+     * @throws NullPointerException if the revision carries an intent and no context of its acceptance is named
+     */
+    public static Prechecked precheck(JournalScope scope, WorkflowStatus status, Revising revising,
+            ReplanPorts ports) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(revising, "revising");
+        Objects.requireNonNull(ports, "ports");
+        var guards = revising.guards();
+        var submit = guards.submit();
+        var checked = RevisionGuards.check(guards);
+        if (!(checked instanceof Passed passed)) {
+            return Refused.of((Rejected) checked);
+        }
+        var spent = outlineReentrySpent(submit, status);
+        if (spent.isPresent()) {
+            return spent.get();
+        }
+        IntentStore.Revision intentRevision = null;
+        if (passed.intent() != null) {
+            var before = new IntentStoreFile(scope).snapshot().orElse(null);
+            intentRevision = new IntentStore.Revision(before == null ? 1 : before.current().revision() + 1,
+                    guards.at(), revising.taskId(), passed.intent());
+            var context = Objects.requireNonNull(revising.intentContext(),
+                    "a revision with a revised intent names the context of its acceptance");
+            if (IntentAcceptance.accept(before, IntentSubmission.REPLAN, intentRevision, context)
+                    instanceof IntentAcceptance.Refused(var detail)) {
+                return new Refused(RevisionGuards.INVALID_LINK_ARGS, REVISED_INTENT_REFUSED, detail);
+            }
+        }
+        if (!outlineReentry(submit)) {
+            var footprint = ports.declaredFootprint().check(passed.active());
+            if (footprint.isPresent()) {
+                return new Refused(RevisionGuards.INVALID_LINK_ARGS, footprint.get().code(),
+                        footprint.get().detail());
+            }
+        }
+        return new Ready(passed, intentRevision);
+    }
+
+    private static boolean outlineReentry(Submit submit) {
+        return submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE;
     }
 
     /**
@@ -330,7 +444,7 @@ public class ReplanApply {
      * apply; empty for every other submit and while the budget lasts.
      */
     private static Optional<Refused> outlineReentrySpent(Submit submit, WorkflowStatus status) {
-        if (submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE
+        if (outlineReentry(submit)
                 && !(LoopBackBudget.outlineLoopBack(status) instanceof LoopBackBudget.Charge.Granted)) {
             return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, OUTLINE_LOOP_BACK_SPENT,
                     "the outline loop-back budget is spent, so the plan takes no re-entry at the outline"));
@@ -383,15 +497,18 @@ public class ReplanApply {
      * @param taskId        the task that submitted the revision, named by the revisions it writes
      * @param intentContext the context of the intent record's acceptance; needed when the revision carries an intent
      * @param splitRef      the ref a split preserved the branch head as; {@code null} otherwise
+     * @param queued        for a revision from a chat: the queued revision the operator's accept wrote to the status,
+     *                      which the apply takes out of the queue; {@code null} for a revision of the task
      */
     @Builder(toBuilder = true)
     public record ApplyInput(String projectId, String planId, String phase, RevisionGuards.Input guards,
     @Nullable String replanId, ReplanRecord.@Nullable Chat chat, String taskId,
-    IntentAcceptance.@Nullable Context intentContext, @Nullable String splitRef) {
+    IntentAcceptance.@Nullable Context intentContext, @Nullable String splitRef, @Nullable QueuedRevision queued) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException unless exactly one of the record and the chat is named
+         * @throws IllegalArgumentException unless exactly one of the record and the chat is named, and the queued
+         *                                  revision exactly with the chat
          */
         public ApplyInput {
             Objects.requireNonNull(projectId, "projectId");
@@ -402,6 +519,10 @@ public class ReplanApply {
             if ((replanId == null) == (chat == null)) {
                 throw new IllegalArgumentException(
                         "an apply names the record of the task's submit or the chat of the operator, one of them");
+            }
+            if ((chat == null) != (queued == null)) {
+                throw new IllegalArgumentException(
+                        "an apply of a chat's revision names the queued revision it takes, and no other apply does");
             }
         }
     }
@@ -417,8 +538,23 @@ public class ReplanApply {
      * @param outcome {@value ReplanApply#TASKS_ADDED}, {@value ReplanApply#OUTLINE_REENTRY} or
      *                {@value ReplanApply#SETTLED}
      * @param exit    the exit of the unit the outcome leads to
+     * @param removedTaskIds the plan tasks the revision set {@code removed}
      */
-    public record Revised(ReplanRecord replan, String outcome, ReplanUnit.Exit exit) implements Applied {
+    @Builder
+    public record Revised(ReplanRecord replan, String outcome, ReplanUnit.Exit exit, List<String> removedTaskIds)
+            implements Applied {
+
+        /**
+         * Copies the ids.
+         *
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Revised {
+            Objects.requireNonNull(replan, "replan");
+            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(exit, "exit");
+            removedTaskIds = List.copyOf(removedTaskIds);
+        }
     }
 
     /**
@@ -439,11 +575,12 @@ public class ReplanApply {
         Objects.requireNonNull(ports, "ports");
         var guards = input.guards();
         var submit = guards.submit();
-        var checked = RevisionGuards.check(guards);
-        if (!(checked instanceof Passed passed)) {
-            return Refused.of((Rejected) checked);
-        }
         var status = ReplanUnit.status(scope, transaction);
+        if (input.queued() != null && !status.queued().filter(input.queued()::equals).isPresent()) {
+            return new Refused(CONFLICT, REVISION_NOT_QUEUED,
+                    "the plan queues no revision of the chat %s and the turn %s: it is applied, refused or lapsed"
+                            .formatted(input.queued().chatId(), input.queued().turnId()));
+        }
         if (input.replanId() != null) {
             var open = status.replan(input.replanId()).orElseThrow(() -> new IllegalStateException(
                     "the plan holds no re-planning record " + input.replanId()));
@@ -453,23 +590,21 @@ public class ReplanApply {
             }
             requireAcceptedSubmit(open, guards);
         }
-        if (submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE) {
-            if (!(LoopBackBudget.outlineLoopBack(status) instanceof LoopBackBudget.Charge.Granted granted)) {
-                return outlineReentrySpent(submit, status).orElseThrow();
-            }
-            new WorkflowStatusStore(scope).update(transaction,
-                    current -> current.toBuilder().outlineLoopBacks(granted.status().outlineLoopBacks())
-                            .loopBackIteration(granted.status().loopBackIteration()).build());
-            var replan = recorded(scope, transaction, input, passed, List.of(), null);
-            corrections(scope, transaction, input, replan, ports);
-            return new Revised(replan, OUTLINE_REENTRY, ReplanUnit.Exit.REAUTHOR);
+        var prechecked = precheck(scope, status, Revising.builder().guards(guards).taskId(input.taskId())
+                .intentContext(input.intentContext()).build(), ports);
+        if (!(prechecked instanceof Ready(var passed, var intentRevision))) {
+            return (Refused) prechecked;
         }
         var intentFile = new IntentStoreFile(scope);
-        var intentRevision = intentRevision(input, passed, intentFile);
-        if (intentRevision.isPresent() && IntentAcceptance.accept(intentFile.snapshot().orElse(null),
-                IntentSubmission.REPLAN, intentRevision.get(), intentContext(input))
-                instanceof IntentAcceptance.Refused(var detail)) {
-            return new Refused(RevisionGuards.INVALID_LINK_ARGS, REVISED_INTENT_REFUSED, detail);
+        if (outlineReentry(submit)) {
+            var granted = (LoopBackBudget.Charge.Granted) LoopBackBudget.outlineLoopBack(status);
+            new WorkflowStatusStore(scope).update(transaction,
+                    current -> current.toBuilder().outlineLoopBacks(granted.status().outlineLoopBacks())
+                            .loopBackIteration(granted.status().loopBackIteration()).queuedRevision(null).build());
+            acceptIntent(transaction, intentFile, intentRevision, input);
+            var replan = recorded(scope, transaction, input, passed, List.of(), null);
+            corrections(scope, transaction, input, replan, ports);
+            return new Revised(replan, OUTLINE_REENTRY, ReplanUnit.Exit.REAUTHOR, List.of());
         }
         var footprint = ports.declaredFootprint().rederive(transaction, passed.active());
         if (footprint.isPresent()) {
@@ -480,8 +615,7 @@ public class ReplanApply {
                 .revision(guards.outline().current().revision() + 1).submittedAt(guards.at()).taskId(input.taskId())
                 .outlineRecord(passed.outline()).build(), passed.moved());
         transaction.replace(OUTLINE_MD, OutlineRenderer.render(outline).getBytes(StandardCharsets.UTF_8));
-        intentRevision.ifPresent(revision -> intentFile.accept(transaction, IntentSubmission.REPLAN, revision,
-                intentContext(input)));
+        acceptIntent(transaction, intentFile, intentRevision, input);
         writeTasks(transaction, guards, passed);
         var followUps = followUps(scope, transaction, input, passed);
         var version = ports.instanceVersions().compose(transaction,
@@ -498,27 +632,33 @@ public class ReplanApply {
                 .source(guards.operatorRevision() ? DeciderKind.OPERATOR : DeciderKind.ROLE)
                 .text("%s: %s".formatted(replan.replanId(), submit.judgment().rationale())).build());
         corrections(scope, transaction, input, replan, ports);
+        if (input.queued() != null) {
+            new WorkflowStatusStore(scope).update(transaction, current -> current.withQueuedRevision(null));
+        }
+        var removedIds = passed.removed().stream().map(PlanTaskRecord::taskId).toList();
         transaction.afterCommit(() -> ports.reports().report(ReportKind.PLAN_REVISED,
                 ReportFrom.plan(input.projectId(), input.planId()), Map.of("plan_id", input.planId()),
                 Map.of("replan_id", replan.replanId(), "action", replan.action().wireName()),
                 ReportKind.PLAN_REVISED.detailPath(input.planId())));
-        return passed.created().isEmpty() ? new Revised(replan, SETTLED, ReplanUnit.Exit.DONE)
-                : new Revised(replan, TASKS_ADDED, ReplanUnit.Exit.REENTERED);
+        return passed.created().isEmpty() ? new Revised(replan, SETTLED, ReplanUnit.Exit.DONE, removedIds)
+                : new Revised(replan, TASKS_ADDED, ReplanUnit.Exit.REENTERED, removedIds);
     }
 
-    private static Optional<IntentStore.Revision> intentRevision(ApplyInput input, Passed passed,
-            IntentStoreFile intentFile) {
-        if (passed.intent() == null) {
-            return Optional.empty();
+    /**
+     * Stores a revised intent as the next revision of the intent record, in the transaction that takes the revision
+     * or the re-entry at the outline. The acceptance was asked by {@link #precheck} before the first write.
+     */
+    private static void acceptIntent(ScopeTransaction transaction, IntentStoreFile intentFile,
+            IntentStore.@Nullable Revision revision, ApplyInput input) {
+        if (revision == null) {
+            return;
         }
-        var current = intentFile.snapshot().map(store -> store.current().revision()).orElse(0);
-        return Optional.of(new IntentStore.Revision(current + 1, input.guards().at(), input.taskId(),
-                passed.intent()));
-    }
-
-    private static IntentAcceptance.Context intentContext(ApplyInput input) {
-        return Objects.requireNonNull(input.intentContext(),
+        var context = Objects.requireNonNull(input.intentContext(),
                 "a revision with a revised intent names the context of its acceptance");
+        if (intentFile.accept(transaction, IntentSubmission.REPLAN, revision, context)
+                instanceof IntentAcceptance.Refused(var detail)) {
+            throw new IllegalStateException("the checked revised intent was refused: " + detail);
+        }
     }
 
     private static void writeTasks(ScopeTransaction transaction, RevisionGuards.Input guards, Passed passed) {
@@ -526,6 +666,10 @@ public class ReplanApply {
         for (var removed : passed.removed()) {
             existing.replaceAll(task -> task.taskId().equals(removed.taskId()) ? removed : task);
             transaction.replace(PlanTaskWriter.storePath(removed.taskId()), PlanTaskCodec.write(removed));
+        }
+        for (var repointed : passed.repointed()) {
+            existing.replaceAll(task -> task.taskId().equals(repointed.taskId()) ? repointed : task);
+            transaction.replace(PlanTaskWriter.storePath(repointed.taskId()), PlanTaskCodec.write(repointed));
         }
         if (!passed.created().isEmpty() && PlanTaskWriter.writeBatch(transaction, existing,
                 passed.created()) instanceof TaskGraphValidator.Refused refused) {

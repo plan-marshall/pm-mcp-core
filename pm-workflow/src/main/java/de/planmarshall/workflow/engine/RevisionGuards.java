@@ -60,6 +60,11 @@ import de.planmarshall.workflow.plan.PlanQGateVerdict;
  * <li>{@value #KEPT_DELIVERABLE_CHANGED}: a {@code kept} deliverable is the deliverable as it stands;</li>
  * <li>{@value #LAST_DELIVERABLE_REMOVED}: at least one deliverable stays;</li>
  * <li>{@value #NEW_TASK_DELIVERABLE}: a new task belongs to an {@code amended} or {@code new} deliverable;</li>
+ * <li>{@value #REPLACED_TASK_INVALID}: a new task replaces an infeasible task of the plan, and each such task has
+ * at most one replacement; the dependents of the replaced task that have not ended are pointed at the new task here,
+ * before the graph is checked, so the apply writes what was checked;</li>
+ * <li>{@value #DERIVATION_DRY_RUN_UNWIRED}: a validator without the ports of the derivation dry-run is refused, never
+ * taken as a dry-run that passed;</li>
  * <li>{@value #ACTION_SHAPE}: what the action itself fixes (the outline re-entry carries no new task, a split moves
  * at least one deliverable to its one follow-up, a deferred deliverable has its follow-up);</li>
  * <li>{@value #REVIEWED_CRITERION_CHANGED}: a revision of the task never rewrites a criterion the operator reviewed
@@ -105,6 +110,15 @@ public class RevisionGuards {
 
     /** A new task breaks the form of a plan task, or names a dependency the submit does not hold. */
     public static final String NEW_TASK_INVALID = "new_task_invalid";
+
+    /**
+     * A new task replaces a task that is not an infeasible task of the plan, or one that another new task of the
+     * submit replaces already.
+     */
+    public static final String REPLACED_TASK_INVALID = "replaced_task_invalid";
+
+    /** The outline validator was handed in without the ports of the derivation dry-run. */
+    public static final String DERIVATION_DRY_RUN_UNWIRED = "derivation_dry_run_unwired";
 
     /** The revised outline breaks the form of an outline record. */
     public static final String OUTLINE_INVALID = "outline_invalid";
@@ -159,11 +173,14 @@ public class RevisionGuards {
      * @param changes   the change of every deliverable, in the order of the revised outline
      * @param removed   the plan tasks the revision sets {@code removed}, already in that status
      * @param created   the new plan tasks with their new ids
+     * @param repointed the plan tasks that depended on a replaced infeasible task, already depending on the new task
+     *                  that replaces it
      * @param intent    the intent record the revision carries; {@code null} when it keeps the plan's
      */
     @Builder
     public record Passed(OutlineRecord outline, OutlineRecord active, Map<Integer, DeliveryStatus> moved, Map<Integer, Change> changes,
-    List<PlanTaskRecord> removed, List<PlanTaskRecord> created, @Nullable IntentRecord intent) implements Checked {
+    List<PlanTaskRecord> removed, List<PlanTaskRecord> created, List<PlanTaskRecord> repointed,
+    @Nullable IntentRecord intent) implements Checked {
 
         /**
          * Copies the collections, keeping their order.
@@ -177,6 +194,7 @@ public class RevisionGuards {
             changes = Collections.unmodifiableMap(new LinkedHashMap<>(changes));
             removed = List.copyOf(removed);
             created = List.copyOf(created);
+            repointed = List.copyOf(repointed);
         }
     }
 
@@ -246,6 +264,10 @@ public class RevisionGuards {
                     .filter(deliverable -> stays(input.outline(), changes, deliverable.number())).toList());
         } catch (IllegalArgumentException refused) {
             return Rejected.of(OUTLINE_INVALID, refused.getMessage());
+        }
+        if (!input.validator().derivationWired()) {
+            return Rejected.of(DERIVATION_DRY_RUN_UNWIRED,
+                    "the outline validator carries no ports of the derivation dry-run, so the revision is not checked");
         }
         var violations = input.validator().validate(active, intent);
         if (!violations.isEmpty()) {
@@ -411,6 +433,17 @@ public class RevisionGuards {
         if (refusal.isPresent()) {
             return refusal.get();
         }
+        var replacements = new LinkedHashMap<String, String>();
+        var replaced = replacements(input, revision, created, replacements);
+        if (replaced.isPresent()) {
+            return replaced.get();
+        }
+        var repointed = new ArrayList<PlanTaskRecord>();
+        existing.replaceAll(task -> {
+            var pointed = repointed(task, replacements);
+            pointed.ifPresent(repointed::add);
+            return pointed.orElse(task);
+        });
         var combined = new ArrayList<>(existing);
         combined.addAll(created);
         if (TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {
@@ -423,7 +456,50 @@ public class RevisionGuards {
             return Rejected.of(blocking.get().ruleId(), "%s: %s".formatted(blocking.get().taskId(),
                     blocking.get().detail()));
         }
-        return new Passed(stored, active, moved, changes, removed, created, intent);
+        return new Passed(stored, active, moved, changes, removed, created, repointed, intent);
+    }
+
+    /**
+     * Reads which infeasible task every new task replaces, into {@code replacements} by the id of the replaced task.
+     * The replaced task is an infeasible task of the plan, and one infeasible task has at most one replacement.
+     */
+    private static Optional<Rejected> replacements(Input input, Revision revision, List<PlanTaskRecord> created,
+            Map<String, String> replacements) {
+        for (var index = 0; index < revision.newTasks().size(); index++) {
+            var replaces = revision.newTasks().get(index).replaces();
+            if (replaces == null) {
+                continue;
+            }
+            var infeasible = input.tasks().stream()
+                    .anyMatch(task -> task.taskId().equals(replaces) && task.status() == Status.INFEASIBLE);
+            if (!infeasible) {
+                return Optional.of(Rejected.of(REPLACED_TASK_INVALID,
+                        "the new task '%s' replaces %s, which is no infeasible task of the plan"
+                                .formatted(revision.newTasks().get(index).key(), replaces)));
+            }
+            if (replacements.put(replaces, created.get(index).taskId()) != null) {
+                return Optional.of(Rejected.of(REPLACED_TASK_INVALID,
+                        "the infeasible task %s is replaced by more than one new task".formatted(replaces)));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The task with its dependencies on replaced infeasible tasks pointed at their replacements; empty for a task
+     * that ended, which keeps its dependencies as history, and for one that depends on no replaced task.
+     */
+    private static Optional<PlanTaskRecord> repointed(PlanTaskRecord task, Map<String, String> replacements) {
+        if (task.status().terminal() || task.dependsOn().stream().noneMatch(replacements::containsKey)) {
+            return Optional.empty();
+        }
+        return Optional.of(task.toBuilder().dependsOn(pointed(task.dependsOn(), replacements))
+                .derivationDependsOn(pointed(task.derivationDependsOn(), replacements)).build());
+    }
+
+    private static List<String> pointed(List<String> dependencies, Map<String, String> replacements) {
+        return dependencies.stream().map(dependency -> replacements.getOrDefault(dependency, dependency)).distinct()
+                .toList();
     }
 
     private static PlanTaskRecord created(NewTask task, Map<String, String> keys) {

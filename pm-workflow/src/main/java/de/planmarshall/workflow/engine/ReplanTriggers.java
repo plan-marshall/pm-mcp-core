@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
@@ -43,7 +44,9 @@ import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
  * <ul>
  * <li>{@code infeasible}: the return outcome {@code infeasible_pending} of an envelope, or {@code none_runnable} of the
  * exit barrier, with the ids of the infeasible plan tasks. The outcome is taken as the value the caller hands in and
- * never derived here from the plan-task statuses. The evidence key is the sorted set of the task ids.</li>
+ * never derived here from the plan-task statuses. The evidence key is the sorted set of the task ids, without the
+ * tasks a re-planning has answered ({@link WorkflowStatus#answeredInfeasibleTasks()}): an answered task is no evidence
+ * of a new trigger, and a task that became infeasible afterwards raises one with a key of its own.</li>
  * <li>{@code ceiling}: the {@code exhausted} outcome of a remediation call, taken as
  * {@link LoopBackBudget.Charge.Exhausted} or as the outcome name. The evidence key is the policy class and the renewal
  * it was spent in. An exhausted call always raises the trigger, also for a key a record already judged: the unit then
@@ -118,6 +121,11 @@ public class ReplanTriggers {
         public Infeasible {
             Objects.requireNonNull(outcome, "outcome");
             taskIds = List.copyOf(taskIds);
+        }
+
+        /** The return without the tasks a re-planning has answered, which are no evidence of a new trigger. */
+        Infeasible without(Set<String> answered) {
+            return new Infeasible(outcome, taskIds.stream().filter(taskId -> !answered.contains(taskId)).toList());
         }
 
         boolean raises() {
@@ -270,7 +278,8 @@ public class ReplanTriggers {
         if (status.pendingReplan().isPresent()) {
             throw new IllegalStateException("the plan carries a pending trigger the unit has not judged yet");
         }
-        var infeasible = observed.infeasible();
+        var infeasible = observed.infeasible() == null ? null
+                : observed.infeasible().without(status.answeredInfeasibleTasks());
         if (infeasible != null && infeasible.raises()
                 && !status.replanJudged(Kind.INFEASIBLE, infeasible.evidenceKey())) {
             return new Evaluation(trigger(Kind.INFEASIBLE, infeasible.evidenceKey(), checkpoint).build(), List.of());

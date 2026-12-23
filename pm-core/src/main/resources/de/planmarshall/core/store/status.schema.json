@@ -288,6 +288,11 @@
       "default": 0,
       "description": "Light-lane plan scopes only: the revise answers of the outline review, charged by outline.route-review on every path, bounded by the same default and hard cap as the fix budget of qgate-findings (timeouts.adoc, Remediation Budgets), raised like that fix budget; never reset (phase-workflows/02, Outline Review)."
     },
+    "outline_gate_passed": {
+      "type": "boolean",
+      "default": false,
+      "description": "Plan scopes only: whether outline.gate has passed. Set by the status writer whenever the plan stands in a place only a passed gate reaches (a phase after phase-3-outline, outline.review or outline.route-review as the current or a calling state, outline_loop_backs or outline_review_revisions above 0) and never taken back, so a plan that a revise of the outline review returned to its authoring state still says so. Written only where the document does not say it otherwise, that is for such a returned plan; absent, it is derived from those members on read; the references store refuses a changed declared_files by it (Three-Way File Footprint Reconciliation)."
+    },
     "policy_counters": {
       "type": "object",
       "description": "Plan scopes only: consumed budgets per remediation policy class (ci-failure, review-findings, build-failure, merge-conflict, qgate-findings, analysis), counted per plan and class, persisted, never reset by re-entering the unit, by a new HEAD, or by a re-composition; the effective ceilings are the bound arguments of the plan instance.",
@@ -307,6 +312,42 @@
     "replan_pending": { "oneOf": [{ "type": "null" }, { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/replan-record.json#/$defs/trigger" }], "description": "Plan scopes only: the re-planning trigger a checkpoint raised and the replan unit has not yet judged (Re-Planning Record)." },
     "replans": { "type": "array", "description": "Plan scopes only, append-only: one record per judged re-planning trigger and per revision the operator accepted in a chat (Re-Planning Record).", "items": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/replan-record.json" } },
     "follow_ups": { "type": "array", "description": "Plan scopes only, append-only: the follow-up plans re-plannings recorded (Re-Planning Record, Follow-Up Record).", "items": { "$ref": "https://cuioss.de/plan-marshall-mcp/schemas/follow-up-record.json" } },
+    "queued_revision": {
+      "type": ["object", "null"],
+      "description": "Plan scopes only: the revision the operator accepted in a chat that waits for the plan's next task boundary (phase-workflows/08, Revision from a Chat); absent or null while none waits. Set by chat.apply when the accepted revision passed its guards, cleared when it is applied, refused at its boundary, or lapses. A plan holds one. Whether the chat is still open (chat_open) is derived on read from the chat's state and never stored.",
+      "required": ["chat_id", "turn_id", "subject", "applies"],
+      "additionalProperties": false,
+      "properties": {
+        "chat_id": { "type": "string", "minLength": 1, "description": "The chat whose proposal the operator accepted." },
+        "turn_id": { "type": "string", "minLength": 1, "description": "The turn of the accepted proposal." },
+        "subject": {
+          "type": "object",
+          "description": "The subject of that chat: the plan's own chat, or the chat of a decision of the plan.",
+          "required": ["kind", "id"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "type": "string", "enum": ["plan", "decision"] },
+            "id": { "type": "string", "minLength": 1, "description": "The plan id, or the id of the decision." }
+          }
+        },
+        "applies": {
+          "type": "object",
+          "description": "The point the revision applies at, as a message key with its arguments: chat.applies.after_task with task_id, or chat.applies.on_start while the plan is paused.",
+          "required": ["key", "args"],
+          "additionalProperties": false,
+          "properties": {
+            "key": { "type": "string", "enum": ["chat.applies.after_task", "chat.applies.on_start"] },
+            "args": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "task_id": { "type": "string", "pattern": "^TASK-\\d{3,}$", "description": "chat.applies.after_task only: the plan task after which the revision applies." }
+              }
+            }
+          }
+        }
+      }
+    },
     "settle_trigger": {
       "type": ["object", "null"],
       "description": "Written by the transition entering finalize.settle-commit; drives push_mode=post_pr_conditional (push iff order > 20). A non-step caller (execute.exit-barrier, land.exit-barrier, finalize.adopt-pr) records step_id null and order 0 (no push). Cleared when finalize.settle-commit is left.",

@@ -35,7 +35,9 @@ import de.planmarshall.core.store.QuestionRecord;
  * {@code chain_tail}, {@code remediation_chain_tail}, {@code continue}, {@code all_complete}. It reads no store, no
  * queue and no clock. A task that ended without its required submits is re-offered within the compiled re-offer budget
  * and closes {@code lost} once the budget is spent; the exit {@code hand_back} follows when no task can run.
- * {@code infeasible_pending} carries the {@code infeasible} trigger as a value for {@code PLAN-CL-43}.
+ * {@code infeasible_pending} carries the {@code infeasible} trigger as a value for {@code PLAN-CL-43}. An infeasible
+ * task that a re-planning has answered is settled: it is handed in by its id, raises the outcome no more, and counts
+ * as ended for {@code all_complete}, so a re-planned plan can finish.
  *
  * @since 0.1
  */
@@ -153,15 +155,20 @@ public class EnvelopeReturn {
      * @param end           the envelope's recorded end
      * @param tasks         the plan-task records
      * @param openQuestions the open question records, empty when none is open
+     * @param answeredInfeasible the ids of the infeasible plan tasks a re-planning has answered
+     *                      ({@link de.planmarshall.core.store.WorkflowStatus#answeredInfeasibleTasks()}): such a
+     *                      task is settled, so it neither raises {@code infeasible_pending} again nor keeps the plan
+     *                      from being complete
      * @return the evaluation
      * @throws NullPointerException     if an argument or a task is {@code null}
      * @throws IllegalArgumentException if the task graph is corrupt
      */
     public static Evaluation evaluate(EnvelopeEnd end, List<PlanTaskRecord> tasks,
-            List<QuestionRecord> openQuestions) {
+            List<QuestionRecord> openQuestions, Set<String> answeredInfeasible) {
         Objects.requireNonNull(end, "end");
         Objects.requireNonNull(tasks, "tasks");
         Objects.requireNonNull(openQuestions, "openQuestions");
+        Objects.requireNonNull(answeredInfeasible, "answeredInfeasible");
         var ordered = PlanTaskRecord.topologicalOrder(tasks);
         var runnable = PlanTaskRecord.runnableTasks(ordered);
         var inProgress = ordered.stream().filter(task -> task.status() == Status.IN_PROGRESS).toList();
@@ -173,8 +180,10 @@ public class EnvelopeReturn {
             return Evaluation.builder().action(Action.RE_OFFER).handBack(false).build();
         }
         var allComplete = ordered.stream()
-                .allMatch(task -> task.status() == Status.COMPLETED || task.status() == Status.REMOVED);
-        var infeasible = ordered.stream().anyMatch(task -> task.status() == Status.INFEASIBLE);
+                .allMatch(task -> task.status() == Status.COMPLETED || task.status() == Status.REMOVED
+                        || answered(task, answeredInfeasible));
+        var infeasible = ordered.stream()
+                .anyMatch(task -> task.status() == Status.INFEASIBLE && !answered(task, answeredInfeasible));
         var chainTails = chainTails(ordered);
         var chainTailFinished = chainTailFinished(end, ordered, chainTails);
         var finished = ordered.stream().filter(task -> task.status() == Status.COMPLETED).toList();
@@ -197,6 +206,10 @@ public class EnvelopeReturn {
             return outcome(Outcome.ALL_COMPLETE, null);
         }
         return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
+    }
+
+    private static boolean answered(PlanTaskRecord task, Set<String> answeredInfeasible) {
+        return task.status() == Status.INFEASIBLE && answeredInfeasible.contains(task.taskId());
     }
 
     private static boolean chainTailFinished(EnvelopeEnd end, List<PlanTaskRecord> ordered,

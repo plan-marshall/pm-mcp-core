@@ -109,6 +109,10 @@ import org.junit.jupiter.api.io.TempDir;
  * rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc} and
  * PLAN-CL-47 deliverable 1, which the pin names since.</li>
+ * <li>{@code de/planmarshall/core/store/status.schema.json}: adds the optional members {@code outline_gate_passed} and
+ * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
+ * for PLAN-CL-77 deliverables 2 and 7(b).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -311,7 +315,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
+                a("pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc",
+                        "a561c6491ead3eaaf0afda394f4961ef88135794c4aea86701d95378cf693440"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 a("pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc",
                         "229246acaea2fbd727c48d187f68fd63b0c28f457582c82251c8373c88d487ce"));
