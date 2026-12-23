@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-61",
+  "slug": "source-intake-documents-and-ledger",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-61-source-intake-documents-and-ledger",
+  "pr": "#1179",
+  "landing": "landings/PLAN-CL-61.md",
+  "seq": 61
+}
