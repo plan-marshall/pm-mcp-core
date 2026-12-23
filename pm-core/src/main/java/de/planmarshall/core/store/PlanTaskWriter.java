@@ -111,36 +111,87 @@ public class PlanTaskWriter {
     }
 
     /**
-     * Stages the end of a task in the accepting transaction of its submit (PM-IMPL-7): the record in status
-     * {@code completed} with the snapshot taken when the task ended.
+     * Stages the end of a task in the transaction that ends it (PM-IMPL-7): the accepting transaction of its submit,
+     * with the record in status {@code completed}, or the transaction of its {@code infeasible:TASK-NNN}, with the
+     * record in status {@code infeasible}. The ended record carries the snapshot taken when the task ended, and the
+     * writer places that end among the plan's ended tasks ({@link PlanTaskRecord#withEndOrderAfter(List)}).
      * <p>
      * The caller's record is checked against the durable record first, under the scope lock the transaction holds: only
-     * a task whose stored record equals the given one and is in progress is completed. A task another writer already
-     * completed, moved or disposed of is left as it is and nothing is staged, so a submit accepted twice writes once.
+     * a task whose stored record equals the given one and has not ended is ended. A task another writer already
+     * completed, moved or disposed of is left as it is and nothing is staged, so an end accepted twice writes once.
      * The graph is not checked again, because a status change adds no dependency.
      *
      * @param transaction the open transaction of the plan scope
+     * @param task        the task as the caller read it, not ended
+     * @param ended       the same task in its terminal status, with its end snapshot
+     * @param planTasks   the plan's tasks as the caller read them under the scope lock
+     * @return the ended record that was staged, with its end order; empty when the durable record is absent, differs
+     *         from the given one or has ended, and nothing was staged
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the ended record is another task's, is not terminal or carries no end
+     *                                  snapshot
+     * @throws StoreRefusal             if the stored record is unreadable
+     */
+    public static Optional<PlanTaskRecord> end(ScopeTransaction transaction, PlanTaskRecord task,
+            PlanTaskRecord ended, List<PlanTaskRecord> planTasks) {
+        Objects.requireNonNull(ended, "ended");
+        Objects.requireNonNull(planTasks, "planTasks");
+        if (!sameDurable(transaction, task)) {
+            return Optional.empty();
+        }
+        if (!ended.taskId().equals(task.taskId()) || !ended.status().terminal()) {
+            throw new IllegalArgumentException("The ended record is the terminal record of the same task");
+        }
+        var placed = ended.withEndOrderAfter(planTasks);
+        transaction.replace(storePath(task.taskId()), PlanTaskCodec.write(placed));
+        return Optional.of(placed);
+    }
+
+    /**
+     * Stages a change of a task that stays in progress: the hold of its submit, the job the hold is bound to, or the
+     * release of the hold. The caller's record is checked against the durable record as {@link #end} checks it, so a
+     * hold another writer changed meanwhile is not overwritten.
+     *
+     * @param transaction the open transaction of the plan scope
      * @param task        the task as the caller read it, in progress
-     * @param end         the snapshot taken when the task ended
-     * @return the completed record that was staged; empty when the durable record is absent, differs from the given
-     *         one or is not in progress, and nothing was staged
+     * @param changed     the same task, still in progress
+     * @return the record that was staged; empty when the durable record is absent, differs from the given one or is
+     *         not in progress, and nothing was staged
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the changed record is another task's or is not in progress
+     * @throws StoreRefusal             if the stored record is unreadable
+     */
+    public static Optional<PlanTaskRecord> hold(ScopeTransaction transaction, PlanTaskRecord task,
+            PlanTaskRecord changed) {
+        Objects.requireNonNull(changed, "changed");
+        if (!sameDurable(transaction, task) || task.status() != PlanTaskRecord.Status.IN_PROGRESS) {
+            return Optional.empty();
+        }
+        if (!changed.taskId().equals(task.taskId()) || changed.status() != PlanTaskRecord.Status.IN_PROGRESS) {
+            throw new IllegalArgumentException("The changed record is the in-progress record of the same task");
+        }
+        transaction.replace(storePath(task.taskId()), PlanTaskCodec.write(changed));
+        return Optional.of(changed);
+    }
+
+    /**
+     * Reads the durable record of a task under the scope lock of the transaction.
+     *
+     * @param transaction the open transaction of the plan scope
+     * @param taskId      the task id
+     * @return the stored record; empty when the plan holds no such task
      * @throws NullPointerException if an argument is {@code null}
      * @throws StoreRefusal         if the stored record is unreadable
      */
-    public static Optional<PlanTaskRecord> complete(ScopeTransaction transaction, PlanTaskRecord task,
-            TaskSnapshot end) {
+    public static Optional<PlanTaskRecord> durable(ScopeTransaction transaction, String taskId) {
         Objects.requireNonNull(transaction, TRANSACTION);
+        var file = transaction.scope().resolve(storePath(taskId));
+        return StoreSnapshot.read(file).content().map(document -> PlanTaskCodec.read(file, document));
+    }
+
+    private static boolean sameDurable(ScopeTransaction transaction, PlanTaskRecord task) {
         Objects.requireNonNull(task, "task");
-        Objects.requireNonNull(end, "end");
-        var path = storePath(task.taskId());
-        var file = transaction.scope().resolve(path);
-        var durable = StoreSnapshot.read(file).content().map(document -> PlanTaskCodec.read(file, document));
-        if (durable.isEmpty() || !durable.get().equals(task)
-                || task.status() != PlanTaskRecord.Status.IN_PROGRESS) {
-            return Optional.empty();
-        }
-        var completed = task.complete(end);
-        transaction.replace(path, PlanTaskCodec.write(completed));
-        return Optional.of(completed);
+        var stored = durable(transaction, task.taskId());
+        return stored.isPresent() && stored.get().equals(task) && !task.status().terminal();
     }
 }

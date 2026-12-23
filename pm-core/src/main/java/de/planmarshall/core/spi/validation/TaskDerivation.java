@@ -703,14 +703,12 @@ public class TaskDerivation {
     }
 
     private static PlanTaskRecord removedByOutlineGate(PlanTaskRecord task, Instant now) {
-        return new PlanTaskRecord(task.taskId(), task.deliverableId(), task.title(), task.profile(),
-                PlanTaskRecord.Status.REMOVED, task.dependsOn(), task.derivationDependsOn(),
-                Disposition.builder().by(DispositionBy.OUTLINE_GATE)
+        return task.toBuilder().status(PlanTaskRecord.Status.REMOVED)
+                .disposition(Disposition.builder().by(DispositionBy.OUTLINE_GATE)
                         .reason("the deliverable %s is no longer in the outline".formatted(task.deliverableId()))
-                        .recordedAt(now).build(),
-                task.costSize(), task.predictedCostTokens(), task.predictedCostBasis(), task.envelopeId(),
-                task.skills(), task.targetFiles(), task.verification(), task.steps(),
-                task.status() == PlanTaskRecord.Status.PENDING ? null : task.snapshot());
+                        .recordedAt(now).build())
+                .snapshot(task.status() == PlanTaskRecord.Status.PENDING ? null : task.snapshot())
+                .submit(null).build();
     }
 
     private static List<String> declaredPaths(Deliverable deliverable) {
@@ -846,24 +844,9 @@ public class TaskDerivation {
 
         private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn,
                 List<String> derivationDependsOn) {
-            return PlanTaskRecord.builder()
-                    .taskId(task.taskId())
-                    .deliverableId(task.deliverableId())
-                    .title(task.title())
-                    .profile(task.profile())
-                    .status(task.status())
+            return task.toBuilder()
                     .dependsOn(List.copyOf(dependsOn))
                     .derivationDependsOn(List.copyOf(derivationDependsOn))
-                    .disposition(task.disposition())
-                    .costSize(task.costSize())
-                    .predictedCostTokens(task.predictedCostTokens())
-                    .predictedCostBasis(task.predictedCostBasis())
-                    .envelopeId(task.envelopeId())
-                    .skills(task.skills())
-                    .targetFiles(task.targetFiles())
-                    .verification(task.verification())
-                    .steps(task.steps())
-                    .snapshot(task.snapshot())
                     .build();
         }
 

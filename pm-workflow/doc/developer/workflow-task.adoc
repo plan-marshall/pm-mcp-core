@@ -201,17 +201,30 @@ transitions.
   `fallback_reason`; a known good suspension still resumes. That offer carries the answer, and its `ack` is the
   answer's acknowledgement (`acknowledgeAnswer` accepts the `offered` task).
 * `fallback(call, reason, at)` — and `fallback(queueTaskId, reason, at)` for a suspended task the server holds no lease
-  of — closes the task `asked` with its question id, records the reason on the continuation, drops the stored session
-  and moves the delivered answer to the next task. The carried-next entry is keyed by the scope, the role, the task
-  kind and the plan task (the answer's plan task id, else the task's entity; not scope and role alone), so a
-  consultation task selected first never takes another task's answer; a successor selected in the same wait carries
-  it too, and a leftover answer record on a closed `asked` task is recovered into the carried entry. `endScope`
-  prunes the entries of the ended scope and deletes its answer records after its task records are written, without
-  decoding them, so a malformed sidecar cannot fail a scope end.
+  of — closes the task `asked` with its question id, records the reason on the continuation and drops the stored
+  session. The delivered answer is not moved: its `DeliveredAnswerRecord` stays with the closed task and is the
+  durable next-task entry
+  (link:../adr/workflow-task/010-the-fallback-answer-stays-durable-until-the-successors-offer.adoc[ADR 010]). Every
+  `wait()` reads the records of the closed `asked` tasks that carry a `fallback_reason` and the record's own question;
+  the entry is keyed by the scope, the role, the task kind and the plan task (the answer's plan task id, else the
+  task's entity; not scope and role alone), so a consultation task selected first never takes another task's answer,
+  and a successor selected in the same wait carries it too. The transaction that records the successor's offer
+  deletes the record after the offered task is written, and nothing else does: a `wait()` without a matching task
+  and a `restartSweep` keep it, so a restart between the fallback and the successor's offer still delivers the answer
+  in `facts.answers`. No process-local map holds an answer on its way to a successor; `carriedAnswers` only repeats
+  the answer of an offer that is not yet acknowledged. `endScope` deletes the answer records of the ended scope after
+  its task records are written, without decoding them, so a malformed sidecar cannot fail a scope end, and an ended
+  scope carries no answer forward.
+* An unreadable delivered-answer record refuses the close that would hand its answer on, before the queue is written;
+  no method throws a `StoreRefusal` for it after its commit. `fallback(call, …)` and `acknowledgeAnswer` answer
+  `link_not_available`; `fallback(queueTaskId, …)`, `checkResume` and `resumeUnacknowledged` answer empty; `restartSweep`
+  leaves the suspension as it is, names it in no list and returns its released leases and swept records. The task and
+  its record stay as evidence until the record is repaired or the scope ends.
 
 The form, the bounds and the fallback reasons are `workflow.question`'s
 (link:../adr/workflow-task/005-the-answer-is-delivered-in-memory-and-reopens-the-task.adoc[ADR 005], superseded by
-link:../adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR 009]).
+link:../adr/workflow-task/009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR 009], amended
+by link:../adr/workflow-task/010-the-fallback-answer-stays-durable-until-the-successors-offer.adoc[ADR 010]).
 
 
 == The Operator's End of a Plan

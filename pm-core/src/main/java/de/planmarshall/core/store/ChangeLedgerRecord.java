@@ -492,7 +492,7 @@ Instant recordedAt) {
      *
      * @param taskId             the task
      * @param deliverableId      the task's deliverable
-     * @param changedPaths       the paths changed since the previous task's end snapshot, present and possibly empty
+     * @param changedPaths       the paths the task changed ({@link TaskChangeSet}), present and possibly empty
      * @param worktreeSha        the working-tree digest at submit, or {@code unavailable}
      * @param worktreeShaFailure why the digest is unavailable; non-null exactly then
      * @param recordedAt         the instant the row is recorded
