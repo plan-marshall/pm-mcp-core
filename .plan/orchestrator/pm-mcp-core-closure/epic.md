@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: a repeated `arch-constraint` finding matches by component and rule** (handle-open question 4 of 6; `landings/PLAN-CL-68.md` L3-5). The same rule broken in another component gets its own lesson. The next leftover plan carries it (Open Defects).
 - 2026-12-23 — **Operator: the plan's history records the calling step** (handle-open question 3 of 6; `landings/PLAN-CL-23.md` L3-3). Each line of `history.jsonl` also names the call-site state id of every open frame, beside the sub-workflow ids of `call_path`. The next leftover plan carries it as its first deliverable (Open Defects).
 - 2026-12-23 — **Operator: this repository writes the plan's gap records** (handle-open question 2 of 6): typed in `pm-core`, written in the transaction of the status, PLAN-CL-88 D8. The fallbacks of the assembly call the same operation.
 - 2026-12-23 — **Operator: the tamper check of every store read inside an act is not built** (handle-open question 1 of 6; closes the rest of PLAN-CL-17). It is recorded as a later improvement; PLAN-CL-102 D6 (e) corrects the register row and the specification sentence.
@@ -141,7 +142,9 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — closes when both plans land]
 - **Decided, for the next leftover plan** (none is staged; every similar plan is full or running): the calling step in the plan's history, PLAN-CL-23 (history.md:944-945). Surface: `history-line.schema.json`, `PlanHistoryLine`, `PlanHistoryCodec` and `PlanHistory` in `pm-core`; the writer `WorkflowEngine`; the readers `PlanProcessTree`, `ProcessEvents`, `PlanTimeline`, `PlanProcessLayout` and `PlanProcessStates`; Store Schemas 02 § The Plan's History; ADR `workflow-plan/036`, which states the limit. Shown by a plan in which `finalize.remediate-ci` and `finalize.remediate-barrier-ci` both call `remediation.ci-failure`: the events of the second call stand under the second step in the tree, the events and the timeline. Verify first the other readers (`HoldActs`, `StalledScopeDetector`, `PlanEndActs`, `PlanCompletionReport`).
   [keep: open_item — staged with the next leftover plan]
-- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
+- **Decided, for the next leftover plan:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965). `ArchConstraintRecurrence` (`matches`, `reinforceMatching`) and its test compare the component and the normalised rule, as the duplicate check does; Store Schemas 10 § arch-constraint Recurrence and the ADRs `core-store/134` and `/136` say so. Shown by an add of the same rule for a second component: it creates a second lesson and leaves the count of the first alone, for an `active` and for an `upstream_pending` one.
+  [keep: open_item — staged with the next leftover plan]
+- **For the operator:** the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
   [keep: open_item — put to the operator one per turn since 2026-12-23]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
