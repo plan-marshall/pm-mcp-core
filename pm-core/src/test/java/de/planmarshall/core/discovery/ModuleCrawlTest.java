@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -43,8 +45,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
 import de.planmarshall.core.discovery.ModuleCrawl.TwoTrees;
@@ -196,7 +196,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("equals the crawl of the same fixture directory read from disk")
-        void equalsTheDiskCrawl() throws IOException {
+        void equalsTheDiskCrawl() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -214,7 +214,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("calls only the tree read on the port and leaves the worktree as it was")
-        void writesNothingToTheWorktree() throws IOException {
+        void writesNothingToTheWorktree() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             DiscoveryFixtures.file(worktree, "core/src/main/java/Uncommitted.java", "class Uncommitted {}");
@@ -229,7 +229,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("reads the content of descriptors and documents only")
-        void readsOnlyTheContentTheCrawlReads() throws IOException {
+        void readsOnlyTheContentTheCrawlReads() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -249,7 +249,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("crawls a nested project at its repository-relative path")
-        void crawlsANestedProject() throws IOException {
+        void crawlsANestedProject() throws Exception {
             polyglot(baseFixture.resolve("engine"));
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -262,7 +262,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("crawls a project the base does not hold yet as an empty tree")
-        void crawlsAnAbsentNestedProject() throws IOException {
+        void crawlsAnAbsentNestedProject() throws Exception {
             DiscoveryFixtures.file(baseFixture, "README.adoc", "= Other\n");
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -286,7 +286,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("marks a Maven module edges_partial and an npm module not")
-        void marksMavenModulesPartial() throws IOException {
+        void marksMavenModulesPartial() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -302,7 +302,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("takes the npm edges from the edge source and drops an edge to no module")
-        void takesNpmEdgesFromTheSource() throws IOException {
+        void takesNpmEdgesFromTheSource() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -321,7 +321,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("marks every module edges_partial when the edge source fails")
-        void marksEveryModulePartialOnAFailedSource() throws IOException {
+        void marksEveryModulePartialOnAFailedSource() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -338,7 +338,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("names a descriptor unparsable at the base and keeps its module")
-        void namesADescriptorUnparsableAtTheBase() throws IOException {
+        void namesADescriptorUnparsableAtTheBase() throws Exception {
             polyglot(baseFixture);
             DiscoveryFixtures.file(baseFixture, "core/pom.xml", BROKEN_POM);
             polyglot(worktree);
@@ -361,7 +361,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("names a descriptor unparsable in the worktree")
-        void namesADescriptorUnparsableAtTheHead() throws IOException {
+        void namesADescriptorUnparsableAtTheHead() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             DiscoveryFixtures.file(worktree, "core/pom.xml", BROKEN_POM);
@@ -371,7 +371,7 @@ class ModuleCrawlTest {
 
             assertAll(
                     () -> assertEquals(List.of("core/pom.xml"), trees.head().failedDescriptors().stream()
-                            .map(DiscoveryDiagnostic::path).distinct().toList(),
+                                    .map(DiscoveryDiagnostic::path).distinct().toList(),
                             "The broken head descriptor should be named"),
                     () -> assertTrue(trees.base().failedDescriptors().isEmpty(),
                             "The intact base names no descriptor"));
@@ -379,7 +379,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("does not name the note of a descriptor that is no module")
-        void ignoresTheNoteOfANonModuleDescriptor() throws IOException {
+        void ignoresTheNoteOfANonModuleDescriptor() throws Exception {
             polyglot(baseFixture);
             polyglot(worktree);
             DiscoveryFixtures.file(worktree, "core/target/classes/pom.xml", BROKEN_POM);
@@ -401,7 +401,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("answers the base as unreadable when the tree read fails")
-        void answersAFailedTreeRead() throws IOException {
+        void answersAFailedTreeRead() throws Exception {
             polyglot(worktree);
             var reason = Generators.letterStrings(5, 20).next();
             var git = serving(Result.failed(reason));
@@ -414,7 +414,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("answers the base as unreadable when a descriptor blob cannot be read")
-        void answersAFailedBlobRead() throws IOException {
+        void answersAFailedBlobRead() throws Exception {
             polyglot(worktree);
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
@@ -429,10 +429,10 @@ class ModuleCrawlTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = { "../escape/pom.xml", "/absolute/pom.xml", "core/../../pom.xml", "", "core//pom.xml",
-                ".git/config", "a\\b/pom.xml" })
+        @ValueSource(strings = {"../escape/pom.xml", "/absolute/pom.xml", "core/../../pom.xml", "", "core//pom.xml",
+                ".git/config", "a\\b/pom.xml"})
         @DisplayName("refuses a tree path that is no plain repository-relative path (the paths are the contract)")
-        void refusesAPathOutsideTheRepository(String path) throws IOException {
+        void refusesAPathOutsideTheRepository(String path) throws Exception {
             polyglot(worktree);
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of(path)).anyTimes();
@@ -450,7 +450,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("answers the head as unreadable when the project root is outside the workspace roots")
-        void answersARefusedHead() throws IOException {
+        void answersARefusedHead() throws Exception {
             polyglot(baseFixture);
             var elsewhere = DiscoveryFixtures.directory(temp, "elsewhere");
             var git = serving(Result.of(treeOf(baseFixture)));
@@ -476,7 +476,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("is refused inside the worktree before the port is called")
-        void isRefusedInsideTheWorktree() throws IOException {
+        void isRefusedInsideTheWorktree() throws Exception {
             var inside = DiscoveryFixtures.directory(worktree, "scratch");
             var git = untouched();
             var request = request(git).scratchDirectory(inside).build();
@@ -498,7 +498,7 @@ class ModuleCrawlTest {
 
         @Test
         @DisplayName("is refused when it is not empty")
-        void isRefusedWhenNotEmpty() throws IOException {
+        void isRefusedWhenNotEmpty() throws Exception {
             DiscoveryFixtures.file(scratch, "left-over.txt", "x");
             var git = untouched();
             var request = request(git).build();
