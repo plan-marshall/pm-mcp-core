@@ -34,6 +34,7 @@ import de.planmarshall.workflow.envelope.TaskBoundaryCheck.EmptyDiff;
 import de.planmarshall.workflow.envelope.TaskBoundaryCheck.FootprintViolation;
 import de.planmarshall.workflow.envelope.TaskBoundaryCheck.Inputs;
 import de.planmarshall.workflow.envelope.TaskBoundaryCheck.Kind;
+import de.planmarshall.workflow.envelope.TaskBoundaryCheck.SnapshotUnavailable;
 import de.planmarshall.workflow.envelope.TaskBoundaryCheck.Within;
 import de.planmarshall.workflow.task.TaskRefusal;
 
@@ -162,17 +163,44 @@ class TaskBoundaryCheckTest {
     }
 
     @Test
-    @DisplayName("unknown changed paths skip the empty-diff and protected halves; an observed breach still raises")
-    void unknownChangedPaths() {
-        var within = TaskBoundaryCheck.check(Inputs.builder().profile(Profile.IMPLEMENTATION).build());
+    @DisplayName("an own snapshot that could not be taken is indeterminate; an observed breach still raises")
+    void ownSnapshotUnavailable() {
+        var unjudged = TaskBoundaryCheck.check(Inputs.builder().profile(Profile.IMPLEMENTATION).build());
         var breached = TaskBoundaryCheck.check(
                 Inputs.builder().profile(Profile.IMPLEMENTATION).outsideWorktree(List.of(breach)).build());
 
-        assertAll("Without a measured diff",
-                () -> assertInstanceOf(Within.class, within, "An unmeasured diff is not judged as empty"),
+        assertAll("Without the task's own snapshot",
+                () -> assertInstanceOf(SnapshotUnavailable.class, unjudged,
+                        "An unseen task is never within its boundary"),
+                // The reason is the contract of the indeterminate submit.
+                () -> assertEquals("snapshot_unavailable", SnapshotUnavailable.REASON,
+                        "The verdict has its reason code"),
                 () -> assertEquals(Kind.BOUNDARY,
                         assertInstanceOf(FootprintViolation.class, breached, "The observed breach raises").kind(),
                         "The observed breach is a boundary breach"));
+    }
+
+    @Test
+    @DisplayName("unknown changed paths with an own snapshot judge the protected paths over every path of it")
+    void predecessorUnavailableJudgesEveryOwnPath() {
+        var inputs = Inputs.builder().profile(Profile.IMPLEMENTATION).changedPathDiffs(Map.of(PROTECTED, DIFF));
+
+        var breached = TaskBoundaryCheck.check(inputs.snapshotPaths(List.of(changed, PROTECTED)).build());
+        var accepted = TaskBoundaryCheck.check(inputs.snapshotPaths(List.of(changed, PROTECTED))
+                .acceptedProtectedDiffs(List.of(new ProtectedDiffAcceptance(PROTECTED, DIFF))).build());
+        var nothingProtected = TaskBoundaryCheck.check(inputs.acceptedProtectedDiffs(List.of())
+                .snapshotPaths(List.of(changed)).build());
+        var emptySnapshot = TaskBoundaryCheck.check(inputs.snapshotPaths(List.of()).build());
+
+        assertAll("The task's own paths",
+                () -> assertEquals(List.of(PROTECTED),
+                        assertInstanceOf(FootprintViolation.class, breached,
+                                "An unaccepted protected path is refused").breachingPaths(),
+                        "The protected path of the snapshot is named"),
+                () -> assertInstanceOf(Within.class, accepted, "The accepted diff is no breach"),
+                () -> assertInstanceOf(Within.class, nothingProtected, "No protected path is no breach"),
+                () -> assertInstanceOf(Within.class, emptySnapshot,
+                        "An unmeasured diff is not judged as empty"));
     }
 
     @Test
