@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -49,6 +50,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.testing.routing.Routing;
 
@@ -175,16 +179,17 @@ class ArchiveFetcherTest {
     }
 
     @Test
-    @DisplayName("a root URL places the archive under the default name")
-    void rootUrlPlacesDefaultName() {
+    @DisplayName("a root URL places the archive under its digest like every other URL")
+    void rootUrlPlacesUnderDigest() {
         var content = word();
         routing.on("GET", "/", Routing.response(200, content, Map.of()));
+        var expected = digest(content.getBytes(StandardCharsets.UTF_8));
 
-        var result = fetcher.fetch(remote(root.resolve("/"), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
-                Duration.ofSeconds(5)), destination);
+        var result = fetcher.fetch(remote(root.resolve("/"), expected, 1024, Duration.ofSeconds(5)), destination);
 
         var fetched = assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the root archive is fetched");
-        assertEquals(destination.resolve("archive"), fetched.location(), "a pathless URL places as archive");
+        assertEquals(destination.resolve(expected + ".archive"), fetched.location(),
+                "a pathless URL places under the digest");
     }
 
     @Test
@@ -408,5 +413,111 @@ class ArchiveFetcherTest {
         try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
         }
+    }
+
+    static Stream<Arguments> digestsThatAreNoPin() {
+        var valid = digest("pin".getBytes(StandardCharsets.UTF_8));
+        // The shapes are the contract: a SHA-256 pin is exactly 64 lowercase hexadecimal digits.
+        return Stream.of(
+                Arguments.of("blank", " "),
+                Arguments.of("63 digits", valid.substring(1)),
+                Arguments.of("65 digits", valid + "0"),
+                Arguments.of("uppercase digits", valid.toUpperCase(Locale.ROOT)),
+                Arguments.of("a letter beyond f", "g" + valid.substring(1)),
+                Arguments.of("a space for a digit", " " + valid.substring(1)),
+                Arguments.of("a colon for a digit", ":" + valid.substring(1)),
+                Arguments.of("a digit of another script", "\u0661" + valid.substring(1)),
+                Arguments.of("a trailing line break", valid + "\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("digestsThatAreNoPin")
+    @DisplayName("a pin that is not 64 lowercase hexadecimal digits is refused")
+    void digestShapeValidated(String shape, String digest) {
+        var url = root.resolve("/" + word());
+        var limits = new ArchiveFetcher.Source.Limits(1, Duration.ofSeconds(1));
+
+        assertThrows(IllegalArgumentException.class, () -> new ArchiveFetcher.Source.Remote(url, digest, limits),
+                "A pin of another shape is refused");
+    }
+
+    static Stream<Arguments> hugeTimeBounds() {
+        return Stream.of(
+                Arguments.of("the largest duration", Duration.ofSeconds(Long.MAX_VALUE)),
+                Arguments.of("beyond the nanosecond range", Duration.ofDays(365L * 300)),
+                Arguments.of("one nanosecond above the largest bound",
+                        ArchiveFetcher.Source.Limits.MAX_TIME_BOUND.plusNanos(1)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("hugeTimeBounds")
+    @DisplayName("a time bound above the largest one is refused time_bound_invalid without a request")
+    void hugeTimeBoundRefused(String boundName, Duration timeBound) {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
+                timeBound), destination);
+
+        assertRefused(result, ArchiveFetchRefusal.TIME_BOUND_INVALID);
+        assertAll("a huge bound is refused before anything is sent",
+                () -> assertEquals("time_bound_invalid", ArchiveFetchRefusal.TIME_BOUND_INVALID.code(),
+                        "the refusal code is time_bound_invalid"),
+                () -> assertEquals(0, routing.requests().size(), "the fixture server saw no request"));
+    }
+
+    @Test
+    @DisplayName("the largest time bound is accepted")
+    void largestTimeBoundAccepted() {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+
+        var result = fetcher.fetch(remote(root.resolve(path), digest(content.getBytes(StandardCharsets.UTF_8)), 1024,
+                ArchiveFetcher.Source.Limits.MAX_TIME_BOUND), destination);
+
+        assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the largest bound still fetches");
+    }
+
+    @Test
+    @DisplayName("the archive is stored under the name of its digest, not under a name the URL gives")
+    void storedNameIsTheDigest() {
+        var segment = word();
+        var content = word();
+        routing.on("GET", "/" + segment, Routing.response(200, content, Map.of()));
+        var expected = digest(content.getBytes(StandardCharsets.UTF_8));
+
+        var result = fetcher.fetch(remote(root.resolve("/" + segment), expected, 1024, Duration.ofSeconds(5)),
+                destination);
+
+        var fetched = assertInstanceOf(ArchiveFetcher.Result.Fetched.class, result, "the archive is fetched");
+        assertAll("the stored name comes from the pin alone",
+                () -> assertEquals(destination.resolve(expected + ".archive"), fetched.location(),
+                        "the archive is stored under its digest"),
+                () -> assertFalse(Files.exists(destination.resolve(segment)),
+                        "no file carries the URL's last segment"));
+    }
+
+    @Test
+    @DisplayName("an existing file under the archive's name is never replaced")
+    void existingFileNeverReplaced() throws Exception {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+        var expected = digest(content.getBytes(StandardCharsets.UTF_8));
+        var occupied = word() + "-" + word();
+        var taken = Files.writeString(destination.resolve(expected + ".archive"), occupied);
+
+        var result = fetcher.fetch(remote(root.resolve(path), expected, 1024, Duration.ofSeconds(5)), destination);
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class, result, "the fetch is refused");
+        assertAll("the file that was there stays as it was",
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "a taken place is refused unreachable"),
+                // The word is how the intake tells a taken name from a source that was not reached.
+                () -> assertTrue(refused.detail().contains("taken"), "the detail says the name is taken"),
+                () -> assertEquals(occupied, Files.readString(taken), "the existing file keeps its content"),
+                () -> assertEquals(1, entries().length, "no temporary file stays beside it"));
     }
 }

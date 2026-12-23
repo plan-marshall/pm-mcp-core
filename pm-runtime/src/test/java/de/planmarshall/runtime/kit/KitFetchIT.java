@@ -172,9 +172,14 @@ class KitFetchIT {
                         "the lookup writes nothing into the intake directory"));
     }
 
-    @Test
-    @DisplayName("a runtime start, a plan worker end and an onboarding without a kit act make no request")
-    void noKitActMakesNoRequest() throws Exception {
+    /**
+     * The guarded section of the no-kit-act guard: a runtime start, a project onboarding and a plan worker end, with
+     * one act run between them. The guard passes an act that does nothing; its matched control passes one kit act, so
+     * the counts the guard asserts as zero are shown to move when a kit act runs inside the section.
+     *
+     * @param actInsideTheSection what runs inside the section, after the runtime start
+     */
+    private void startOnboardAndEndAPlan(Runnable actInsideTheSection) throws Exception {
         var runtimeBase = TestBases.create("pkrs");
         try {
             var paths = new MachinePaths(runtimeBase, MachinePaths.Os.current());
@@ -189,6 +194,7 @@ class KitFetchIT {
         } finally {
             TestBases.delete(runtimeBase);
         }
+        actInsideTheSection.run();
         var onboardingBase = TestBases.create("pkos");
         try {
             List<AuditEvent> events = new CopyOnWriteArrayList<>();
@@ -215,6 +221,15 @@ class KitFetchIT {
                 .end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, now));
         assertEquals(new WorkerEndPort.EndResult.Ended(0), ended, "The plan ending request has no job to cancel");
         verify(workers, jobs);
+    }
+
+    @Test
+    @DisplayName("a runtime start, a plan worker end and an onboarding without a kit act make no request")
+    void noKitActMakesNoRequest() throws Exception {
+        startOnboardAndEndAPlan(() -> {
+            // No kit act: the section runs as the runtime runs it without the operator's kit verbs.
+        });
+
         var mainClasses = new ClassFileImporter()
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("de.planmarshall.runtime");
@@ -233,6 +248,22 @@ class KitFetchIT {
                         "No start-up or plan class calls the kit fetchers"),
                 () -> assertEquals(0, routing.requests().size(), "The fixture saw no request without a kit act"),
                 () -> assertEquals(0, server.getRequestCount(), "The mock server saw no request without a kit act"));
+    }
+
+    @Test
+    @DisplayName("the matched control: one kit act inside the same section is counted by the same two counters")
+    void oneKitActInsideTheSectionIsCounted() throws Exception {
+        var path = "/" + word();
+        var content = word();
+        routing.on("GET", path, Routing.response(200, content, Map.of()));
+        var request = new ArchiveFetcher.Source.Remote(root.resolve(path),
+                digest(content.getBytes(StandardCharsets.UTF_8)), 1024, Duration.ofSeconds(5));
+
+        startOnboardAndEndAPlan(() -> fetcher.fetch(request, intakeDirectory));
+
+        assertAll("the counters of the no-kit-act guard see a kit act in its section",
+                () -> assertEquals(1, routing.requests().size(), "The fixture saw the one request of the kit act"),
+                () -> assertEquals(1, server.getRequestCount(), "The mock server saw the request of the kit act"));
     }
 
     @Test
