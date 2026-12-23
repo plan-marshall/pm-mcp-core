@@ -6,6 +6,10 @@
 
 Accepted.
 
+Amended in place on 2026-12-23 (PLAN-AR-29 deliverable 2): a `baseline_red` row counts as already present only when
+the latest row of the gate also holds every fingerprint the new row would accept. The Decision, the Alternatives and
+the Consequences below state the amended rule, and the section _Amendment of 2026-12-23_ says what changed and why.
+
 == Date
 
 2026-12-18
@@ -32,12 +36,28 @@ failure before any gate input exists has no gate identity or tree digest and is 
 row. The unclaimed-file coverage rule reads the build map alone: an unclaimed path is no production or test source and
 needs no coverage entry, with no second deny-list in the step.
 
+A `baseline_red` row is already present only when the latest row of the gate is a `baseline_red` row of the same
+`worktree_sha` that covers the modules of the run and holds every fingerprint the new row would accept. Otherwise the
+new row is appended in the same lock transaction and reported as stamped: a second red of the same gate and tree with
+another base failure, and a debt-only red after a diagnostic red, each add their own row. The fingerprints compared
+are those of the row `BaselineRedRow.fromVerdict` builds for the run, not a second computation, so the row is built
+before the decision and written only when it is needed. The same failures, and a subset of the latest row's, append
+nothing.
+
 == Alternatives Considered
 
 * *Keep the unlocked read and rely on the final deduplication check at commit.* Not taken: the check-then-act spans two
   transactions, so two readers can both pass the check and append.
 * *Skip refused ledger lines and read the rest.* Not taken: a partial view can make an existing row look absent and
   stamp a duplicate or a row over an unreadable ledger.
+* *Take the latest `baseline_red` row of the tree as the row of every red of that tree* (the rule until 2026-12-23).
+  Not taken any more: the pre-merge barrier covers a red check by the union of the fingerprints of all such rows
+  (`BarrierEvaluator.coveredByBaseline`), so a second red with other base failures left no row for them and the
+  barrier held a change whose every failure the base shows.
+* *Compare the new row with the union of every `baseline_red` row of the tree instead of the latest one.* Not taken:
+  the latest row is the one the freshness gate reads, and the plan that set the rule (PLAN-AR-29) names it as the
+  reference. The price is that two reds that alternate on one tree append a row at every change, at most one per
+  settlement; no accepted fingerprint is lost either way.
 
 == Consequences
 
@@ -45,8 +65,23 @@ needs no coverage entry, with no second deny-list in the step.
 `ChangeLedger.read(LockTransaction)` inside the append transaction. `ChangeLedgerRowStepTest` pins the two-thread
 single-stamp test, the refused-line report and the failed-row record on the failure paths.
 
+A tree can hold several `baseline_red` rows of one gate, and the merge barrier reads their union. `FreshnessGate`
+reads the latest row of the gate alone, so a module-scoped row appended after a whole-tree row of the same tree leaves
+a whole-tree requirement stale (`missing_module_build`) until the gate runs again for the whole tree. That fails
+closed: the gate is run once more, and no red is accepted that no row proves.
+
+== Amendment of 2026-12-23
+
+`stampRed` treated the latest row of the gate as already stamped when it was a `baseline_red` row of the same
+`worktree_sha` that covered the modules, whatever failures it accepted. A second red run of the same gate on the same
+tree with other base failures was therefore not recorded, although the merge barrier reads the union of the rows (the
+landing analysis of PLAN-AR-28, finding L3-1). The result failed closed and held a good change. The decision now also
+compares the fingerprints, inside the same lock transaction, so two concurrent settlements of the same red still stamp
+once. No format version changes: the row is unchanged.
+
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
 * Work package: PLAN-AR-19 deliverable 4(c) of the closed `build-parsers-and-gate-honesty` package
+* Amendment of 2026-12-23: PLAN-AR-29 deliverable 2 (the landing analysis of PLAN-AR-28, finding L3-1)
 * Tests: link:../../../src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[`ChangeLedgerRowStepTest`]

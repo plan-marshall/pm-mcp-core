@@ -4737,6 +4737,36 @@ link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[
 link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024 (amended 2026-12-22)],
 link:plans/owed-outside.adoc[Owed Outside]
 
+Implementation (PLAN-AR-29: beside the supplied fact that coverage is the gate's only failure, a warning that is also
+on the base does not withhold the `baseline_red` row of a debt-only red — `BaselineRedRow.explainsRed` asks for no
+error-severity baseline diagnostic instead of an empty baseline, and `fromVerdict` gives such a row the
+`baseline_debt_only` proof source and the fingerprints of the debt alone; a `baseline_red` row is already present only
+when the latest row of the gate also holds every fingerprint the new row would accept, so a second red of the same
+tree with another base failure appends its own row in the same lock transaction; the fault of the recovery append
+after a failed stamp is attached to the first failure as a suppressed exception, unless it is that failure itself, and
+the runner passes the cause of a failed settlement step, where there is one, as the exception of `PM_RUNTIME-207`):
+link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner]
+
+Verified by (the debt-only red beside a baseline warning with and without the supplied fact, with its proof source and
+the fingerprints of the debt alone; the pins of the unchanged results — an error-severity test-count summary on the
+baseline, a plan-caused warning beside debt, a warnings-only baseline without debt, and a red an error-severity
+baseline diagnostic explains; the second `baseline_red` row for other failures and for a debt-only red after a
+diagnostic red, and no row for the same failures or a subset; the suppressed recovery fault and the same fault thrown
+twice; the log call of `PM_RUNTIME-207` with and without the throwable; the catch table of ADR 035):
+link:../pm-core/src/test/java/de/planmarshall/core/build/BaselineRedRowTest.java[BaselineRedRowTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/SubprocessJobRunnerTest.java[SubprocessJobRunnerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/CatchAuditAdrTest.java[CatchAuditAdrTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Job Runtime Developer Guide § Change Ledger Row Settlement],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (item 4, _Verdict_)],
+link:../pm-core/doc/adr/core-build/024-the-fail-closed-verdict-reports-no-debt-and-the-red-needs-a-measured-cause.adoc[ADR core-build/024 (amended 2026-12-23)],
+link:../pm-runtime/doc/adr/runtime-job/033-the-change-ledger-rows-are-read-inside-the-append-transaction.adoc[ADR runtime-job/033 (amended 2026-12-23)],
+link:adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035]
+
 [#PM-SVC-1]
 === PM-SVC-1: Change Ledger, Gate Honesty Verification & Outcome Record
 
