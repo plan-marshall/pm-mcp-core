@@ -1,0 +1,47 @@
+= ADR runtime-kit/013: The intake driver runs from one operator act to the next wait
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+The intake has six steps, two of them model calls and two waits for the operator. `pm-runtime` may not depend on the
+workflow engine, which owns the states, the waits and the model caller, and the driver is owed here so that the assembly
+only wires it.
+
+== Decision
+
+`KitIntake` has one method per act of the operator: `add` and `update` run fetch, digests, level 1, the unscreened
+storage, level 2 and, for a clean item, the labeller; `accept` and `reject` answer the wait on a suspicious item;
+`confirm` answers the wait on the proposal. Each returns a `KitIntakeStep`: one of the three outcomes (`Recorded`,
+`Refused`, `Rejected`) or one of the two waits (`Suspicious`, `Proposed`) with the `KitIntakeCase` the next act is called
+with. The driver holds no state between two acts; the caller holds the case. The screener and the labeller are
+synchronous ports. A refused confirmation returns the same wait with its refusal, so the operator corrects and confirms
+again.
+
+== Alternatives Considered
+
+One method that takes callbacks for the operator's decisions:: Rejected. A wait for the operator lasts as long as the
+operator takes; a thread held in a callback for that time is what the engine's waits exist to avoid.
+
+A state machine stored below the intake area:: Rejected. The state catalogue already has the states of the kit intake;
+a second persisted state would have to be kept in step with it.
+
+== Consequences
+
+The states of the catalogue map to the methods one to one, and the assembly's states call them. An intake does not
+survive a restart of the daemon by itself: the caller keeps the case or starts the intake again, and the verdict cache
+makes the second run cheap. A case is a value the caller could change; `confirm` therefore checks the files of the area
+against the digests of the case, and the labels and the names against the stores, before it writes.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverables 2 to 5);
+link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake];
+link:../../../../doc/specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake].
