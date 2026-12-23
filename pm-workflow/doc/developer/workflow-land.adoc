@@ -2,9 +2,10 @@
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-15[PM-WF-15]_
 :nofooter:
 
-Package `de.planmarshall.workflow.land` holds the landing outcome intended as the shared stamping rule for the epic
-landing job and the short landings of `PLAN-CL-82`. The production wiring to those consumers is owed to the assembly
-(`plan-marshall-mcp`); this repository currently has no production caller of `LandingOutcome.stamp`.
+Package `de.planmarshall.workflow.land` holds the landing outcome, the shared stamping rule of the epic landing job
+and the short landings, and the decisions of a short landing. `ShortLandingWait.settle` stamps through
+`LandingOutcome.stamp`; the production wiring of the epic landing job and of the short landings' callers is owed to
+the assembly (`plan-marshall-mcp`).
 
 == The landing outcome
 
@@ -23,19 +24,94 @@ link:../adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-reques
 
 == Short Landings
 
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
+
 `ShortLanding` decides the prepare and commit sequence of a short landing (`removal`, `unit`, `setup`) over
-`ShortLandingGitPort` and the reused `EpicLandingPort`: `landing.files` leaves the change uncommitted in the primary
-checkout (`left`), `landing.main` lands on the base branch and `landing.pull-request` pushes a branch and opens one
-pull request, reusing the one the provider already shows open. A refusal names its cause `nothing_to_land`,
-`path_outside_set` or `base_unreachable`; a `removal` accepts the `RemovalRequest` value.
+`ShortLandingGitPort` and the reused `EpicLandingPort`
+(link:../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings]):
+`landing.files` leaves the change uncommitted in the primary checkout (`Left`), `landing.main` lands on the base branch
+(`Landed`) and `landing.pull-request` pushes a branch and opens one pull request, reusing the one the provider already
+shows open (`PullRequestOpened`).
 
-`ShortLandingWait` stamps the end through `LandingOutcome` from the observed pull-request state only and dispatches
-the merge through `EpicLandingPort.dispatch` (`ShortLandingWait.dispatch`), shows a failure as the hold
-`landing_failed` with its cause (`ejected`, `closed`, `timed_out`, `merge_refused`, `push_refused`) and its
-acts (`retry` for every kind, `give_up` for `removal` and `setup` only; `give_up` of a `unit` is refused), and blocks
-a retry of the failed head until a new head. `ShortLandingStates` is the framework-free in-flight view: in production
-the state comes from the short-landing instances hosted by the project's workspace scope (owed outside to
-`plan-marshall-mcp`); this holder is where that instance state is exposed while the wiring is owed.
+The request carries the change as a value. A `unit` request names its path and its change, `UnitChange.Write(text)` or
+`UnitChange.Remove()`; a path with no change is refused at construction, so an absent text never means a removal. A
+`removal` request carries the `RemovalRequest`: each path with the SHA-256 of the content that was stored for it. The
+git half keeps a document that no longer holds that content and names it in `kept`, which every outcome carries; a
+request whose every document was kept is `nothing_to_land`. `Landed` and `PullRequestOpened` also carry `leftover`:
+why the short-lived worktree is still there after the push, when it could not be removed; the landing stays a
+success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
+the commit this landing pushed to its branch, beside `head`, the other head the pull request reports; where the
+remote branch is now is the caller's to read.
 
-Tests: `ShortLandingTest`, `ShortLandingWaitTest`; the design decision is
-link:../adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002].
+A `Refused` names its cause, and with a refused push also the head that was not accepted:
+
+[cols="1,3",options="header"]
+|===
+|Cause |When
+
+|`nothing_to_land`
+|The change set is empty, the commit would change nothing, or every document of a removal was kept.
+
+|`path_outside_set`
+|A path lies outside the kind's set, or below a `.git` directory.
+
+|`base_unreachable`
+|The fetch of the base branch failed or the remote has no such branch.
+
+|`unit_changed`
+|The unit's file is not the version the request's `UnitExpectation` names where the change takes effect; nothing is
+written.
+
+|`worktree_failed`
+|The short-lived worktree could not be added, or a leftover of the same landing could not be cleared.
+
+|`commit_failed`
+|The commit in the worktree failed.
+
+|`pull_request_head_mismatch`
+|The open pull request of the branch has another head than the pushed one.
+
+|`refused_push`
+|The remote refused the push. This one is a failed landing: `ShortLandingWait.holdOf` turns it into the hold.
+|===
+
+`ShortLandingWait` decides the end of a landing whose pull request is open. `dispatch` sends the merge through
+`EpicLandingPort.dispatch`. `settle(WaitInput)` stamps the end through `LandingOutcome` and decides from the
+observation first: `merged` with its merge commit is `Landed` whatever the merge or the push command answered, and an
+observed `ejected`, `closed`, `cancelled` or `timed_out` is `Failed` with that cause. Only for an open pull request does
+a refused push, then a refused merge, fail the landing; after them a wait whose `lastProgress` lies further back from
+`now` than `stallBound`, the bound of `finalize.merge-queue-wait`, is `timed_out`; otherwise the result is `Pending`.
+The wait reads no clock and no configuration: the three values are inputs.
+
+A `Failed` is the hold `landing_failed` with its cause and its acts: `retry` for every kind, `give_up` for `removal`
+and `setup` only (`giveUp` of a `unit` is `GiveUpRefused`). The causes are the constants of the enum
+`LandingFailureCause` of `pm-core`, from which the hold record
+`Hold.Cause` of `pm-runtime` takes the wire names of its `landing_failed` constants, so the two cannot drift.
+`holdOf(kind, refused)` answers the same hold for a refusal of `ShortLanding` whose cause is `refused_push` and empty
+for every other refusal. `retry(failedHead, currentHead, operatorAct)` blocks the failed head without the operator's
+act and allows it with it, so nothing retries a failed head on its own and a landing that only timed out can be retried
+on its head.
+
+`ShortLandingStates` is the in-flight view behind `InFlightLandingStatePort`, which `RunningWork` and the project
+release read. Each landing has its own `landingId`, so two landings of one kind in one project stand side by side.
+`started` lists a landing from its prepare, `pullRequest` changes a landing in flight only and never brings one back,
+and `ended(landingId, exit)` takes it out for each of the four ends `landed`, `left`, `failed` and `given-up`. A failed
+landing is therefore no running work: it waits for the operator as the hold, and the release of a project never waits
+for it; a retry lists it again. Every change is one atomic step on the landing's entry. A landing that ended
+`timed_out` is not thereby finished at the provider: a merge the provider accepted may still complete, so the caller
+that releases a project on an empty view first confirms the pull request's state (owed, below).
+
+This repository holds these decisions and one caller of `ShortLanding.land`, the glue `ProjectUnitLanding`, which itself has none here. The view is kept in memory and survives no restart. The
+workspace-scope instances that feed it, the callers, the wait loop, the rendering of the hold, the push credential and
+the `openPullRequest` adapter are owed to the assembly, one row each in
+link:../../../doc/plans/owed-outside.adoc[`owed-outside`], and watched by
+link:../../../doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-136[PM-WATCH-PHASE-136].
+
+Tests: `ShortLandingTest` (the sequence, the explicit unit change, the kept documents, the head of a refused push),
+`ShortLandingWaitTest` (the observation before a command, the one cause set, the stall bound, the retry with the
+operator's act, `holdOf`), `ShortLandingStatesTest` (two landings of one kind, the four ends, the late pull request,
+the retry). The design decisions are
+link:../adr/workflow-land/002-a-short-landing-is-one-pull-request-from-a-short-lived-worktree.adoc[ADR workflow-land/002]
+and
+link:../adr/workflow-land/003-the-observation-decides-a-short-landing-and-one-set-names-its-causes.adoc[ADR workflow-land/003];
+the glue from a project-level placing is in link:workflow-unit.adoc#_placing_at_project_level[the unit guide § Placing at Project Level].

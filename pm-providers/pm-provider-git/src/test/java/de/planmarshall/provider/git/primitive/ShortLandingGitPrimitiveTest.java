@@ -21,12 +21,17 @@ import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.easymock.EasyMock;
 import org.eclipse.jgit.api.Git;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,8 +40,10 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.PushInput;
@@ -91,12 +98,13 @@ class ShortLandingGitPrimitiveTest {
         primitive = new ShortLandingGitPrimitive(git, author, committer);
     }
 
-    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent) {
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths,
+            @Nullable String unitContent) {
         return request(kind, landing, paths, unitContent, "pm-mcp/land-" + Generators.letterStrings(4, 8).next());
     }
 
-    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent,
-            String branch) {
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths,
+            @Nullable String unitContent, @Nullable String branch) {
         return PrepareRequest.builder()
                 .kind(kind)
                 .landing(landing)
@@ -105,8 +113,30 @@ class ShortLandingGitPrimitiveTest {
                 .branch(branch)
                 .message("chore(config): " + Generators.letterStrings(4, 20).next())
                 .paths(paths)
-                .unitContent(unitContent)
+                .unitChange(unitChange(kind, unitContent).orElse(null))
+                .removalDigests(kind == ShortLandingKind.REMOVAL ? storedDigests(paths) : Map.of())
                 .build();
+    }
+
+    /** The change of a unit request: the text to write, or the removal where the test names no text. */
+    private static Optional<UnitChange> unitChange(ShortLandingKind kind, @Nullable String unitContent) {
+        if (kind != ShortLandingKind.UNIT) {
+            return Optional.empty();
+        }
+        return Optional.of(unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent));
+    }
+
+    /** The digests of a removal whose documents are stored as the primary checkout holds them now. */
+    private Map<String, String> storedDigests(List<String> paths) {
+        var digests = new HashMap<String, String>();
+        for (var path : paths) {
+            try {
+                digests.put(path, StoreDigest.of(Files.readAllBytes(repo.resolve(path))).sha256());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return digests;
     }
 
     private boolean worktreeGone() {
@@ -232,7 +262,7 @@ class ShortLandingGitPrimitiveTest {
     }
 
     @Test
-    @DisplayName("an existing branch without the requested unit receives and commits the unit content")
+    @DisplayName("a nothing_to_land run pushes nothing and the next request with content pushes its branch")
     void existingBranchReceivesRequestedUnit() {
         var path = ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
         var branch = "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
@@ -245,11 +275,11 @@ class ShortLandingGitPrimitiveTest {
 
         assertAll("the branch content resume",
                 () -> assertEquals(Outcome.REFUSED, emptyAttempt.outcome(),
-                        "the empty attempt commits nothing and keeps the branch"),
+                        "the empty attempt commits and pushes nothing"),
                 () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, emptyAttempt.refusal(),
                         "the empty attempt refuses nothing_to_land"),
                 () -> assertEquals(Outcome.BRANCH_PUSHED, contentAttempt.outcome(),
-                        "the content attempt commits on the existing branch"),
+                        "the content attempt pushes the branch"),
                 () -> assertNotEquals(baseHead, contentAttempt.head(),
                         "the branch moved by the requested content commit"),
                 () -> assertTrue(tree.isOk() && tree.value().stream()

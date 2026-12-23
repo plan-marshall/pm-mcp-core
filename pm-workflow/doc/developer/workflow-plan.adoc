@@ -929,7 +929,7 @@ the named refusal `in_flight_landing_unreadable`, and a landing kind outside `KI
 epics and landings are all absent is absent even when a workspace `needs_operator` entry exists: that entry is carried
 by the machine scope, not by the project. The order puts what needs the operator first, then newest `created_at` first;
 projects put what needs the operator first, then `oldestActiveAt` descending (newest oldest-active-work start first)
-with the project id as tie-break; landings are ordered by `startedAt` descending. `ProjectDetail.of` carries a
+with the project id as tie-break; landings are ordered by `startedAt` descending, then by kind, state and the landing's own identity (`landingId`), so two landings of one kind started at the same moment stand side by side in one order. A landing is in flight from its prepare until it ends as `landed`, `left`, `failed` or `given-up`; a failed one waits as the hold `landing_failed` and is no running work (link:workflow-land.adoc#_short_landings[the landing guide § Short Landings]). `ProjectDetail.of` carries a
 project's active plans, active epics, onboarding state and summary
 (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038]).
 

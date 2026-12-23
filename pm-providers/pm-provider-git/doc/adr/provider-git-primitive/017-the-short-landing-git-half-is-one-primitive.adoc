@@ -1,4 +1,4 @@
-= ADR provider-git-primitive/016: The Short Landing's Git Half Is One Primitive
+= ADR provider-git-primitive/017: The Short Landing's Git Half Is One Primitive
 
 == Status
 

@@ -10,7 +10,6 @@
 package de.planmarshall.provider.git.primitive;
 
 import de.cuioss.git.document.core.GitOutcome;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -63,8 +62,6 @@ public final class EpicWorktree {
     /** The contract prefix of the epic ledger paths in the primary checkout. */
     private static final String EPICS_PREFIX = LedgerPaths.ACTIVE_DIRECTORY + "/";
 
-    private static final String WORKTREES_RELATIVE = ".marshall/local/worktrees";
-
     private static final String ORIGIN_PREFIX = "origin/";
 
     private static final String REFS_HEADS = "refs/heads/";
@@ -98,15 +95,15 @@ public final class EpicWorktree {
     }
 
     /**
+     * The place of the shared epic worktree. The confinement looks at the file system: a symbolic link at
+     * {@code .marshall/local} or below it would lead the worktree out of the project and is refused.
+     *
      * @return the absolute path of the shared epic worktree below the project root
+     * @throws IllegalStateException if a symbolic link stands at {@code .marshall}, {@code .marshall/local},
+     *                               {@code .marshall/local/worktrees} or at the worktree's own name
      */
     public Path worktreePath() {
-        var base = projectRoot.resolve(WORKTREES_RELATIVE).normalize();
-        var path = base.resolve(ProjectResolution.EPICS_WORKTREE).normalize();
-        if (!path.startsWith(base)) {
-            throw new IllegalStateException("The shared epic worktree leaves .marshall/local/worktrees: " + path);
-        }
-        return path;
+        return WorktreeRoots.below(projectRoot, ProjectResolution.EPICS_WORKTREE);
     }
 
     /**
@@ -117,9 +114,9 @@ public final class EpicWorktree {
      * directory is cleared first, so the branch is recreated from its commits rather than from the default branch.
      *
      * @return whether the worktree was created or reused, with its path
-     * @throws IllegalStateException if a stranded ledger change blocks the first write, the worktree list is
-     *                               unreadable, a live worktree is on another branch, a stale entry cannot be cleared
-     *                               or the worktree cannot be added
+     * @throws IllegalStateException if a stranded ledger change blocks the first write, a symbolic link stands on the
+     *                               way to the worktree, the worktree list is unreadable, a live worktree is on
+     *                               another branch, a stale entry cannot be cleared or the worktree cannot be added
      */
     public EnsureOutcome ensure() {
         var verdict = guardStrandedChanges();
@@ -131,7 +128,8 @@ public final class EpicWorktree {
         if (!listed.isOk()) {
             throw new IllegalStateException("The worktrees cannot be listed: " + listed.outcome());
         }
-        var existing = listed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
+        var existing = listed.value().stream()
+                .filter(worktree -> WorktreeRoots.samePath(worktree.path(), path)).findFirst();
         if (existing.isPresent() && !existing.get().prunable() && Files.exists(path)) {
             return reuse(existing.get(), path);
         }
@@ -170,7 +168,8 @@ public final class EpicWorktree {
         if (!refreshed.isOk()) {
             throw new IllegalStateException("The worktrees cannot be listed: " + refreshed.outcome());
         }
-        var current = refreshed.value().stream().filter(worktree -> samePath(worktree.path(), path)).findFirst();
+        var current = refreshed.value().stream()
+                .filter(worktree -> WorktreeRoots.samePath(worktree.path(), path)).findFirst();
         if (current.isPresent() && !current.get().prunable() && Files.exists(path)) {
             throw new IllegalStateException("The epic worktree was restored while clearing a stale entry: " + path);
         }
@@ -276,14 +275,6 @@ public final class EpicWorktree {
             paths.removeIf(path -> !path.startsWith(EPICS_PREFIX));
             return Collections.unmodifiableSortedSet(paths);
         };
-    }
-
-    private static boolean samePath(Path listed, Path expected) {
-        try {
-            return listed.toRealPath().equals(expected.toRealPath());
-        } catch (IOException _) {
-            return listed.toAbsolutePath().normalize().equals(expected.toAbsolutePath().normalize());
-        }
     }
 
     /** Whether {@link #ensure()} created the worktree or reused it. */

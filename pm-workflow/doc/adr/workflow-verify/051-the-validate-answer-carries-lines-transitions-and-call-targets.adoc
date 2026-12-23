@@ -62,7 +62,7 @@ to the sender; the `pm-api` record and the web app's rendering remain owed to `p
 
 == Source
 
-link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverable 4, inbox
+Work package `process-designer` (done; link:../../../../doc/plans/README.adoc[the index]), PLAN-CL-64 deliverable 4, inbox
 message `ui-improvements-orchestrator-003` ask 1,
 link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
 Process], `WorkflowStructure`.
