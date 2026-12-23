@@ -35,6 +35,11 @@ out of its transaction.
   written (`QueueStore.updateAllAfter`). A `wait()` that offers no matching task and a `restartSweep` keep it.
   `endScope` still deletes every answer record of the ended scope.
 * `carriedAnswers` stays process-local: it only repeats the answer of an offer that is not yet acknowledged.
+* The hand-over survives a failed deletion in the same process: the merged answer is put into `carriedAnswers` also
+  when the offer's transaction throws after its writes (the deletion of a record failed), and the closed tasks it
+  came from are remembered (`handedOn`), so the retried `wait()` answers the offer with the answer, hands a surviving
+  record to no second task and deletes it again. No test provokes the failed deletion: `QueueStore` is final and
+  deletes real files, and a hand-written double of it is not allowed (ADR `doc/adr/026`).
 * An unreadable record refuses the close before the queue is written and is never thrown after the commit:
   `fallback(call, …)` and `acknowledgeAnswer` return `CallResult.Refused` with `link_not_available`;
   `fallback(queueTaskId, …)`, `checkResume` and `resumeUnacknowledged` return empty; `restartSweep` leaves the

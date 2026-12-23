@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -316,6 +317,12 @@ class TaskSubmitRecordTest {
             var otherBoundary = written.replace("\"boundary\":\"within\"", "\"boundary\":\"empty_diff\"");
 
             var otherBoundaryBytes = otherBoundary.getBytes(StandardCharsets.UTF_8);
+            // The members are the contract of the schema: a failure without a command is no failure record.
+            var emptyCommand = written.replace("\"command\":[\"git\",\"status\"]", "\"command\":[]")
+                    .getBytes(StandardCharsets.UTF_8);
+            var designWithSite = written.replace("\"kind\":\"design\",\"site\":null",
+                    "\"kind\":\"design\",\"site\":\"a/b:1\"");
+            var longSite = written.replace("\"site\":\"" + pathA + ":", "\"site\":\"" + "a".repeat(501) + ":");
             assertAll("The held submit in the record",
                     () -> assertEquals(intent, PlanTaskCodec.read(FILE, intentDocument),
                             "The intent without a job round-trips"),
@@ -333,6 +340,14 @@ class TaskSubmitRecordTest {
                     () -> assertThrows(StoreRefusal.class,
                             () -> PlanTaskCodec.read(FILE, otherBoundaryBytes),
                             "The codec refuses another boundary verdict"),
+                    () -> assertThrows(StoreRefusal.class, () -> PlanTaskCodec.read(FILE, emptyCommand),
+                            "A failure without a command is refused"),
+                    () -> assertNotEquals(written, designWithSite, "The design call was given a site"),
+                    () -> assertFalse(SchemaValidation.validate(schema, designWithSite).isEmpty(),
+                            "The schema refuses a design call with a site"),
+                    () -> assertNotEquals(written, longSite, "The shortcut was given a long site"),
+                    () -> assertFalse(SchemaValidation.validate(schema, longSite).isEmpty(),
+                            "The schema refuses a site over its bound"),
                     () -> assertTrue(bound.complete(end).heldSubmit().isEmpty(),
                             "Completing drops the held submit"),
                     () -> assertTrue(bound.infeasible(disposition(), end).heldSubmit().isEmpty(),
@@ -584,6 +599,29 @@ class TaskSubmitRecordTest {
                             "The path changed between them is unattributed"),
                     () -> assertEquals(Optional.of(List.of()), ofFirst.unattributed(),
                             "Nothing before the first task is unattributed"));
+        }
+
+        @Test
+        @DisplayName("of an ended task is measured against the end before its own, never against a later end")
+        void anEndedTaskIsNotMeasuredAgainstALaterEnd() {
+            var digestA = hex(64);
+            var endOfFirst = TaskSnapshot.measured(List.of(new Entry(pathA, digestA)), at);
+            var endOfSecond = TaskSnapshot.measured(List.of(new Entry(pathA, digestA), new Entry(pathB, hex(64))),
+                    at.plusSeconds(60));
+            var first = task("TASK-001", Status.COMPLETED).snapshot(new Snapshots(null, endOfFirst, 1)).build();
+            var second = task("TASK-002", Status.COMPLETED).snapshot(new Snapshots(null, endOfSecond, 2)).build();
+            var tasks = List.of(first, second);
+
+            var ofFirst = TaskChangeSet.of(tasks, first, endOfFirst);
+            var ofSecond = TaskChangeSet.of(tasks, second, endOfSecond);
+
+            assertAll("The change sets of two ended tasks",
+                    () -> assertEquals(Optional.of(List.of(pathA)), ofFirst.changed(),
+                            "The first end is measured against the base"),
+                    () -> assertEquals(Optional.of(List.of(pathB)), ofSecond.changed(),
+                            "The second end is measured against the first"),
+                    () -> assertEquals(Optional.empty(), PlanTaskRecord.previousEndSnapshot(tasks, "TASK-001"),
+                            "No task ended before the first"));
         }
 
         @Test

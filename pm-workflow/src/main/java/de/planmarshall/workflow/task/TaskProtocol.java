@@ -109,6 +109,13 @@ public final class TaskProtocol {
     private final Map<String, Answers> carriedAnswers = new ConcurrentHashMap<>();
 
     /**
+     * The closed tasks whose answer a wait handed to a successor while the deletion of their delivered-answer record
+     * is not confirmed, because the transaction failed after the hand-over. Their answer is carried already, so a
+     * later wait hands it to no second task and deletes the record again.
+     */
+    private final Set<String> handedOn = ConcurrentHashMap.newKeySet();
+
+    /**
      * Serializes the carried answers with the queue transactions that close or offer a task, so a concurrent wait
      * cannot prune or hand out an answer between another call's commit and its bookkeeping. Every method takes this
      * lock before the queue lock.
@@ -120,7 +127,14 @@ public final class TaskProtocol {
     String planTaskId) {
     }
 
-    private record PendingAnswerTransfer(String queueTaskId, Answers answers) {
+    /**
+     * The answers one wait's transaction hands to the successor it offers.
+     *
+     * @param queueTaskId the offered successor
+     * @param answers     the merged answers
+     * @param sources     the closed tasks whose delivered-answer records held them
+     */
+    private record PendingAnswerTransfer(String queueTaskId, Answers answers, List<String> sources) {
     }
 
     private TaskProtocol(Builder builder) {
@@ -275,40 +289,52 @@ public final class TaskProtocol {
             var transfer = new AtomicReference<PendingAnswerTransfer>();
             var fallen = new ArrayList<PendingNext>();
             var deletes = new ArrayList<String>();
-            queue.updateAllAfter(records -> {
-                pruneDeliveries(records);
-                if (jobState.hasEnded(request.generationId())) {
-                    answer.set(new WaitAnswer.End(WaitAnswer.EndReason.JOB_ENDED));
-                    return records;
+            try {
+                offerUnderTheQueueLock(request, at, answer, transfer, new PendingAnswers(fallen, deletes));
+            } finally {
+                var pending = transfer.get();
+                if (pending != null) {
+                    carriedAnswers.put(pending.queueTaskId(), pending.answers());
+                    handedOn.addAll(pending.sources());
                 }
-                if (fenced().contains(request.generationId())) {
-                    answer.set(new WaitAnswer.End(WaitAnswer.EndReason.FENCED));
-                    return records;
-                }
-                if (!request.generationDigest().equals(request.roleDigest())) {
-                    answer.set(new WaitAnswer.End(WaitAnswer.EndReason.RECYCLED));
-                    return records;
-                }
-                reconcileDeliveredAnswers(records, fallen, deletes);
-                var gated = applyResumeGates(records, at, fallen);
-                var held = heldBy(gated, request.generationId());
-                if (held.isPresent()) {
-                    return answerHeld(gated, held.get(), request, at, answer);
-                }
-                var selected = select(gated, request);
-                if (selected.isEmpty()) {
-                    answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
-                    return gated;
-                }
-                var offered = lease(selected.get(), request, at);
-                return offer(gated, selected.get(), offered, answer, transfer, new PendingAnswers(fallen, deletes));
-            }, transaction -> deleteDeliveredAnswers(transaction, deletes));
-            var pending = transfer.get();
-            if (pending != null) {
-                carriedAnswers.put(pending.queueTaskId(), pending.answers());
             }
+            handedOn.removeAll(deletes);
             return answer.get();
         }
+    }
+
+    private void offerUnderTheQueueLock(WaitRequest request, Instant at, AtomicReference<WaitAnswer> answer,
+            AtomicReference<PendingAnswerTransfer> transfer, PendingAnswers pendingAnswers) {
+        var fallen = pendingAnswers.fallen();
+        var deletes = pendingAnswers.deletes();
+        queue.updateAllAfter(records -> {
+            pruneDeliveries(records);
+            if (jobState.hasEnded(request.generationId())) {
+                answer.set(new WaitAnswer.End(WaitAnswer.EndReason.JOB_ENDED));
+                return records;
+            }
+            if (fenced().contains(request.generationId())) {
+                answer.set(new WaitAnswer.End(WaitAnswer.EndReason.FENCED));
+                return records;
+            }
+            if (!request.generationDigest().equals(request.roleDigest())) {
+                answer.set(new WaitAnswer.End(WaitAnswer.EndReason.RECYCLED));
+                return records;
+            }
+            reconcileDeliveredAnswers(records, fallen, deletes);
+            var gated = applyResumeGates(records, at, fallen);
+            var held = heldBy(gated, request.generationId());
+            if (held.isPresent()) {
+                return answerHeld(gated, held.get(), request, at, answer);
+            }
+            var selected = select(gated, request);
+            if (selected.isEmpty()) {
+                answer.set(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK));
+                return gated;
+            }
+            var offered = lease(selected.get(), request, at);
+            return offer(gated, selected.get(), offered, answer, transfer, pendingAnswers);
+        }, transaction -> deleteDeliveredAnswers(transaction, deletes));
     }
 
     /**
@@ -344,6 +370,10 @@ public final class TaskProtocol {
 
     private void reconcileDeliveredAnswer(QueueTaskRecord task, String queueTaskId,
             List<PendingNext> fallen, List<String> deletes) {
+        if (handedOn.contains(queueTaskId)) {
+            deletes.add(queueTaskId);
+            return;
+        }
         try {
             var sidecar = queue.readDeliveredAnswer(queueTaskId).orElse(null);
             if (sidecar == null) {
@@ -413,7 +443,8 @@ public final class TaskProtocol {
                 if (!matched.isEmpty()) {
                     next = merged(matched);
                     matched.forEach(taken -> pending.deletes().add(taken.queueTaskId()));
-                    transfer.set(new PendingAnswerTransfer(selected.queueTaskId(), next));
+                    transfer.set(new PendingAnswerTransfer(selected.queueTaskId(), next,
+                            matched.stream().map(PendingNext::queueTaskId).toList()));
                 }
             }
         }

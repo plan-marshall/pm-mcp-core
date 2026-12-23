@@ -141,8 +141,7 @@ class TaskSubmitCodec {
                 case FIELD_END -> end = PlanTaskCodec.readOptionalSnapshot(parser, name + "." + field).orElse(null);
                 case FIELD_BOUNDARY -> boundary = string(parser, field);
                 case FIELD_WORKTREE_SHA -> worktreeSha = string(parser, field);
-                case FIELD_WORKTREE_SHA_FAILURE ->
-                    failure = ChangeLedgerCodec.nullableWorktreeShaFailure(parser, field).orElse(null);
+                case FIELD_WORKTREE_SHA_FAILURE -> failure = worktreeShaFailure(parser, name + "." + field);
                 case FIELD_OWN_CALLS -> ownCalls = array(parser, field,
                         (item, itemName) -> readOwnCall(item, itemName, false).call());
                 case FIELD_SUBMITTED_AT -> submittedAt = instant(parser, field);
@@ -159,6 +158,15 @@ class TaskSubmitCodec {
         }
         try {
             return new TaskSubmit(jobId, end, worktreeSha, failure, ownCalls, submittedAt);
+        } catch (IllegalArgumentException e) {
+            throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
+        }
+    }
+
+    private static @Nullable WorktreeShaFailure worktreeShaFailure(JsonParser parser, String name)
+            throws IOException {
+        try {
+            return ChangeLedgerCodec.nullableWorktreeShaFailure(parser, FIELD_WORKTREE_SHA_FAILURE).orElse(null);
         } catch (IllegalArgumentException e) {
             throw unreadable(DETAIL_FORMAT.formatted(name, e.getMessage()), e);
         }

@@ -718,8 +718,13 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
     public static Optional<TaskSnapshot> previousEndSnapshot(List<PlanTaskRecord> tasks, String taskId) {
         Objects.requireNonNull(tasks, "tasks");
         Objects.requireNonNull(taskId, "taskId");
+        var own = tasks.stream()
+                .filter(task -> task.taskId().equals(taskId))
+                .mapToInt(PlanTaskRecord::endOrder)
+                .max().orElse(0);
         return tasks.stream()
                 .filter(task -> !task.taskId().equals(taskId))
+                .filter(task -> own == 0 || task.endOrder() < own)
                 .flatMap(task -> task.endSnapshot()
                         .map(end -> new EndedTask(task.taskId(), end, task.endOrder())).stream())
                 .max(Comparator.comparingInt(EndedTask::order)

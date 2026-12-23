@@ -317,7 +317,7 @@ class ConfigFileKindPinTest {
                 p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 a("pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc",
-                        "df8a08ad0bcb5f8f396d7dcecfae6a3934bad526ec1a73044a1b80b36035c346"));
+                        "26ad6604d7f947ea6376350425802b1d520643ed5047d1ade954f713b105bdab"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
                 p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));
         pins.put("de/planmarshall/core/store/waiver-request.schema.json",
