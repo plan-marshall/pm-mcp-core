@@ -500,8 +500,6 @@ class TaskSubmitVerificationTest {
             var stale = second.withStartSnapshot(snapshot());
             plan.seed(illegal);
             var pending = SubmitFixture.task(SECOND, "D2", Status.PENDING).build();
-            var builder = submission(second, snapshot(declared));
-
             var ofPending = submission(second, snapshot(declared)).task(pending);
             assertAll("The unjudged submits",
                     // The reasons are the contract of the indeterminate submit.

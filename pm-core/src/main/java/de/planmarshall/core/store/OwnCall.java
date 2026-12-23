@@ -70,7 +70,7 @@ public record OwnCall(String call, List<String> options, String reason, List<Str
     public static final Pattern DECISION_ID = Pattern.compile("DC-\\d{1,4}");
 
     private static final Pattern DELIVERABLE_ID = Pattern.compile("D(\\d+)");
-    private static final Pattern SITE = Pattern.compile("(.+):([1-9]\\d{0,8})");
+    private static final Pattern SITE_FORM = Pattern.compile("(.+):([1-9]\\d{0,8})");
 
     private static final String MEMBER_SITE = "site";
 
@@ -159,7 +159,7 @@ public record OwnCall(String call, List<String> options, String reason, List<Str
             var siteOfShortcut = requireShortcutMember(site, MEMBER_SITE);
             requireShortcutMember(limit, "limit");
             requireShortcutMember(endsWhen, "ends_when");
-            if (!SITE.matcher(siteOfShortcut).matches()) {
+            if (!SITE_FORM.matcher(siteOfShortcut).matches()) {
                 throw new IllegalArgumentException("'site' is no path with a line, <path>:<line>: " + site);
             }
         } else {
@@ -196,7 +196,7 @@ public record OwnCall(String call, List<String> options, String reason, List<Str
         if (site == null) {
             return Optional.empty();
         }
-        var matcher = SITE.matcher(site);
+        var matcher = SITE_FORM.matcher(site);
         return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
     }
 

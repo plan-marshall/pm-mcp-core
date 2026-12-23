@@ -223,7 +223,7 @@ final class SubmitFixture {
         return switch (result) {
             case TaskSubmitVerification.Submitted submitted -> submitted.staged();
             case TaskSubmitVerification.Settlement settlement -> settlement.staged();
-            case Optional<?> record -> record.isPresent();
+            case Optional<?> written -> written.isPresent();
             default -> true;
         };
     }

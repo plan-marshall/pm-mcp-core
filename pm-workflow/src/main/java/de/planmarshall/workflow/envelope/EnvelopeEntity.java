@@ -332,9 +332,9 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "submit:" + taskId);
         }
         return switch (OwnCalls.read(ownCalls)) {
-            case OwnCalls.Refused refused -> Result.refused(this, refused.refusal(), refused.detail());
-            case OwnCalls.Calls calls ->
-                Result.accepted(this, List.of(), null).toBuilder().ownCalls(calls.calls()).build();
+            case OwnCalls.Refused(var detail) -> Result.refused(this, TaskRefusal.INVALID_LINK_ARGS, detail);
+            case OwnCalls.Calls(var calls) ->
+                Result.accepted(this, List.of(), null).toBuilder().ownCalls(calls).build();
         };
     }
 

@@ -471,12 +471,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         if (steps.isEmpty()) {
             throw new IllegalArgumentException("A plan task carries at least one step");
         }
-        if (snapshot != null && status == Status.PENDING) {
-            throw new IllegalArgumentException("A pending task carries no snapshot");
-        }
-        if (snapshot != null && snapshot.end() != null && !status.terminal()) {
-            throw new IllegalArgumentException("Only a task that ended carries an end snapshot");
-        }
+        requireSnapshotOfStatus(status, snapshot);
         if (submit != null && status != Status.IN_PROGRESS) {
             throw new IllegalArgumentException("Only a task in progress carries a held submit");
         }
@@ -485,15 +480,32 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
             throw new IllegalArgumentException("Only a completed task carries a verification state");
         }
         if (ownCalls != null) {
-            if (!accepted) {
-                throw new IllegalArgumentException("Only a completed task carries recorded own calls");
-            }
-            ownCalls = List.copyOf(ownCalls);
-            if (ownCalls.size() > OwnCall.MAX_ITEMS) {
-                throw new IllegalArgumentException(
-                        "'own_calls' holds at most %d items: %d".formatted(OwnCall.MAX_ITEMS, ownCalls.size()));
-            }
+            ownCalls = acceptedOwnCalls(accepted, ownCalls);
         }
+    }
+
+    private static void requireSnapshotOfStatus(Status status, @Nullable Snapshots snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        if (status == Status.PENDING) {
+            throw new IllegalArgumentException("A pending task carries no snapshot");
+        }
+        if (snapshot.end() != null && !status.terminal()) {
+            throw new IllegalArgumentException("Only a task that ended carries an end snapshot");
+        }
+    }
+
+    private static List<OwnCall.Recorded> acceptedOwnCalls(boolean accepted, List<OwnCall.Recorded> ownCalls) {
+        if (!accepted) {
+            throw new IllegalArgumentException("Only a completed task carries recorded own calls");
+        }
+        var copy = List.copyOf(ownCalls);
+        if (copy.size() > OwnCall.MAX_ITEMS) {
+            throw new IllegalArgumentException(
+                    "'own_calls' holds at most %d items: %d".formatted(OwnCall.MAX_ITEMS, copy.size()));
+        }
+        return copy;
     }
 
     private static List<String> dependencies(List<String> values) {
@@ -697,7 +709,7 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
 
     /** @return the place of the task's end among the plan's ended tasks; 0 when no ending transaction wrote one */
     public int endOrder() {
-        return snapshot == null || snapshot.endOrder() == null ? 0 : snapshot.endOrder();
+        return Optional.ofNullable(snapshot).map(Snapshots::endOrder).orElse(0);
     }
 
     /** @return the held submit of the task; empty when no submit is held */
