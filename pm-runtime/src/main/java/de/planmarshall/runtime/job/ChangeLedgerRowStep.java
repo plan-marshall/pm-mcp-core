@@ -567,11 +567,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * it fails closed as one.
      */
     private ChangeLedgerRecord baselineRedRow(GateInput input, BaselineVerdict verdict) {
-        return BaselineRedRow.fromVerdict(BaselineRedRow.RowSpec.builder()
+        var spec = BaselineRedRow.RowSpec.builder()
                 .gateKind(input.gateKind()).worktreeSha(input.worktreeSha()).modules(input.derived().modules())
                 .mergeBase(input.mergeBase()).baseCommit(input.baseCommit())
-                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build(), verdict,
-                input.coverageOnlyFailure())
+                .proofSource(input.proofSource()).recordedAt(Instant.now(clock)).build();
+        return BaselineRedRow.fromVerdict(spec, verdict, input.coverageOnlyFailure())
                 .orElseThrow(() -> new IllegalStateException("an explained red has no baseline_red row"));
     }
 
