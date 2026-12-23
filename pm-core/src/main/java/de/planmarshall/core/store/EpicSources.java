@@ -205,7 +205,8 @@ public final class EpicSources {
     /**
      * Copies an entry's source directory into the ledger: every file verified against the manifest before it is
      * written, the manifest last, and every directory a file was written into forced to the disk before the copy
-     * returns, so the caller removes the entry only after the copy is durable. The caller holds the epic lock.
+     * returns, with the directories the copy created and the parent of the ledger directory, so the caller removes
+     * the entry only after the copy is durable. The caller holds the epic lock.
      * <p>
      * A file that is in the ledger already with the content the manifest names is kept, so a copy a crash cut off is
      * completed by its repetition; a file that is there with another content, a file of the ledger's source directory
@@ -222,10 +223,26 @@ public final class EpicSources {
     int copy(Path sourceDirectory, SourceManifest manifest) {
         var directory = directory();
         requireNoLink(directory);
+        // The ledger directory may be new as well, and an earlier, cut-off copy may have created it unforced: the
+        // directories from the nearest one that was there before, and the parent of the ledger directory, are forced
+        var written = new LinkedHashSet<Path>();
+        var existing = directory;
+        while (existing != null && !Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+            existing = existing.getParent();
+        }
+        var ledgerParent = ledgerDirectory.getParent();
+        if (ledgerParent != null) {
+            written.add(ledgerParent);
+        }
+        for (var created = directory; created != null && existing != null && created.startsWith(existing);
+                created = created.getParent()) {
+            written.add(created);
+        }
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
-            throw new UncheckedIOException("The source directory of the epic ledger cannot be created: " + directory, e);
+            throw new UncheckedIOException("The source directory of the epic ledger cannot be created: " + directory,
+                    e);
         }
         PendingEntryCreation.requireOnlyManifestFiles(directory, manifest);
         // Every file is verified before the first is written: a file that differs refuses with nothing placed
@@ -235,8 +252,7 @@ public final class EpicSources {
                 verified.put(stored.path(), PendingEntryCreation.verified(sourceDirectory, stored));
             }
         }
-        // The ledger directory first: it holds the entry of the source directory and of the staged name
-        var written = new LinkedHashSet<Path>();
+        // The ledger directory holds the entry of the source directory and of the staged name
         written.add(ledgerDirectory);
         verified.forEach((path, content) -> place(directory, path, content, written));
         place(directory, SourceManifestCodec.FILE_NAME, SourceManifestCodec.write(manifest), written);

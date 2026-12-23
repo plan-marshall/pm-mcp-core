@@ -305,28 +305,29 @@ public final class DocumentsIntake {
      */
     private static void deleteOriginal(Path file, String sha256) {
         try {
-            BasicFileAttributes attributes;
-            try {
-                attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            } catch (NoSuchFileException _) {
-                // Gone already: nothing is left where it was. An original that cannot be reached is logged below
-                return;
-            }
-            if (!attributes.isRegularFile()) {
+            if (holds(file, sha256)) {
+                Files.deleteIfExists(file);
+            } else {
                 LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
-                return;
             }
-            byte[] content;
-            try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                content = in.readNBytes((int) DocumentsCheck.MAX_DOCUMENT_BYTES + 1);
-            }
-            if (!sha256.equals(StoreDigest.of(content).sha256())) {
-                LOGGER.warn(RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, CHANGED);
-                return;
-            }
-            Files.deleteIfExists(file);
+        } catch (NoSuchFileException _) {
+            // Gone already: nothing is left where it was. An original that cannot be reached is logged below
         } catch (IOException e) {
             LOGGER.warn(e, RuntimeLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED, file, e.getMessage());
+        }
+    }
+
+    /**
+     * @return whether the file is a regular file with the stored content, read without following a link
+     * @throws NoSuchFileException if the file is gone
+     */
+    private static boolean holds(Path file, String sha256) throws IOException {
+        if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+            return false;
+        }
+        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            return sha256.equals(
+                    StoreDigest.of(in.readNBytes((int) DocumentsCheck.MAX_DOCUMENT_BYTES + 1)).sha256());
         }
     }
 

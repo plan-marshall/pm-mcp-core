@@ -135,7 +135,10 @@ here opens a connection.
   a link, and its real path is compared with the checked one immediately before; a directory *above* the file that is
   exchanged for a link between that comparison and the open is not detected. Whoever can do that writes in the
   operator's checkout or home directory already. The comparison of the content before a move's deletion and the open
-  share this limit. Opening every component through a directory handle (`SecureDirectoryStream`) closes it on the
+  share this limit.
+* The deletion of a moved original is a comparison followed by a delete, two calls: an original that is changed between
+  the two is deleted with its change. No file API here makes the two one; the comparison narrows the window from the
+  whole time between the read and the commit to that between two calls. Opening every component through a directory handle (`SecureDirectoryStream`) closes it on the
   platforms that have one and is left for a follow-up.
 * No tracked file is deleted by the intake, under any landing. The `RemovalRequest` names paths and no content: the
   short landing deletes what is at the path when it runs, so an edit made to a tracked original after the intake and
