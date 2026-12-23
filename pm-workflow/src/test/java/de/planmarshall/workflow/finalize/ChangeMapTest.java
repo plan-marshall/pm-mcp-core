@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.finalize.ChangeMapFixtures.asked;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.decided;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.measured;
 import static de.planmarshall.workflow.finalize.ChangeMapFixtures.unresolved;
+import static org.easymock.EasyMock.anyInt;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
@@ -160,7 +161,7 @@ class ChangeMapTest {
     private RevisionTree baseTree() throws IOException {
         RevisionTree tree = createMock(RevisionTree.class);
         expect(tree.paths()).andReturn(filesOf(baseFixture)).anyTimes();
-        expect(tree.content(anyString())).andAnswer(() -> {
+        expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
             String path = getCurrentArgument(0);
             return Result.of(Files.readAllBytes(baseFixture.resolve(path)));
         }).anyTimes();

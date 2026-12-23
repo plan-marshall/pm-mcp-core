@@ -93,11 +93,14 @@ public interface WorktreeGitRead {
         List<String> paths();
 
         /**
-         * @param path a path of {@link #paths()}
-         * @return the content of the blob at the path, or the failure of a path the tree does not hold or a blob git
-         *         cannot read
+         * @param path     a path of {@link #paths()}
+         * @param maxBytes the most bytes the caller reads; a longer blob is answered with its first
+         *                 {@code maxBytes} bytes, so a reader that refuses a file above a size asks for one byte
+         *                 more than that size and never holds the rest
+         * @return the content of the blob at the path, at most {@code maxBytes} bytes of it, or the failure of a
+         *         path the tree does not hold or a blob git cannot read
          */
-        Result<byte[]> content(String path);
+        Result<byte[]> content(String path, int maxBytes);
     }
 
     /**

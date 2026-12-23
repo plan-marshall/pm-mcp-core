@@ -116,6 +116,23 @@ class HardToUndoTest {
     }
 
     @Test
+    @DisplayName("names no decider when the record of the first answered part is missing")
+    void namesNoDeciderOfALaterPart() {
+        List<QuestionRecord> questions = List.of(
+                asked("Q-050", "Q-050", Reversibility.COSTLY, "Split the store"),
+                asked("Q-051", "Q-050", null, "unused"),
+                answered("Q-050", "D-0050", "split"),
+                answered("Q-051", "D-0051", "later"));
+        List<DecisionRecord> log = List.of(decided("D-0051", DeciderKind.OPERATOR, "later"));
+
+        var entries = HardToUndo.of(planId, questions, log);
+
+        assertAll(
+                () -> assertEquals("split; later", entries.getFirst().optionTaken(), "Both options should join"),
+                () -> assertNull(entries.getFirst().decider(), "The first part has no record of a decider"));
+    }
+
+    @Test
     @DisplayName("leaves out a decision that is not answered")
     void leavesOutAnOpenDecision() {
         List<QuestionRecord> questions = List.of(

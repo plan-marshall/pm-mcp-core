@@ -26,7 +26,8 @@ derivable from the descriptors.
 read lazily, or the failure of the read. `ModuleCrawl.crawl(Request)` writes that tree into a scratch directory the
 caller supplies — the content of the files the crawl reads (the descriptors, `tsconfig.json`, AsciiDoc and Markdown
 documents, JSON below `.claude-plugin`), every other file empty — and runs the same `ModuleDiscovery.discover` over
-it and over the worktree. The scratch directory must exist, be empty and be disjoint from the project root; the
+it and over the worktree. The scratch directory must exist, be empty and be disjoint from the enrolled root, from every live
+worktree and from the project root; a blob is asked for with the size limit of the live crawl plus one byte; the
 crawl refuses another one before the port is called, and the caller owns its creation and its removal. A tree that
 cannot be read, a path of the tree or a project path that is no plain relative path, and a blob that cannot be read
 answer `Unreadable` naming the side and the reason; nothing is thrown for them, and a refused project path is

@@ -41,9 +41,11 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * The third-party coordinates are those of the sanity check's {@code dependencies} step for the build at the current
  * {@code HEAD}: {@link ThirdParty#read} runs the step's offline listing again and compares it with the baseline by
  * the step's own rule (group, artifact, version and scope per module). A removed and an added coordinate of the same
- * module and scope form a {@link Replaced} pair and leave the added and the removed list: first those of the same
- * group and artifact (a changed version), then the one removed and the one added coordinate that remain; where more
- * remain, none is paired, because the records do not say which replaced which.
+ * module and scope form a {@link Replaced} pair and leave the added and the removed list: first the one removed and
+ * the one added coordinate of the same group and artifact (a changed version), then the one removed and the one
+ * added coordinate that remain; where more than one stands on a side, none is paired, because the records do not say
+ * which replaced which. An edge that starts at a module whose edges are not all known on either side is stated
+ * neither as added nor as removed.
  *
  * @param modulesAdded      the ids of the modules only the head holds, ordered
  * @param modulesRemoved    the ids of the modules only the base holds, ordered
@@ -66,6 +68,8 @@ List<Replaced> replaced, List<FailedDescriptor> failedDescriptors, List<ModuleEd
 Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPartyFailure) {
 
     private static final String ROOT = ".";
+    private static final String PLUGIN_DIRECTORY = ".claude-plugin";
+    private static final String MARKETPLACE_MANIFEST = "marketplace.json";
 
     private static final Comparator<Coordinate> COORDINATE_ORDER = Comparator.comparing(Coordinate::module)
             .thenComparing(Coordinate::group).thenComparing(Coordinate::artifact)
@@ -247,16 +251,20 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         var edgeFailure = edgeFailure(base, head);
         var partial = new TreeSet<>(base.edgesPartial());
         partial.addAll(head.edgesPartial());
-        var edgesKnown = edgeFailure == null;
+        var edgesKnown = edgeFailure.isEmpty();
+        var unknownSources = new TreeSet<>(unreliable);
+        unknownSources.addAll(partial);
         return withoutTrees(thirdParty).toBuilder()
                 .modulesAdded(difference(headIds, baseIds, unreliable))
                 .modulesRemoved(difference(baseIds, headIds, unreliable))
-                .edgesAdded(edgesKnown ? edgeDifference(head.edges(), base.edges(), unreliable) : List.of())
-                .edgesRemoved(edgesKnown ? edgeDifference(base.edges(), head.edges(), unreliable) : List.of())
+                .edgesAdded(edgesKnown ? edgeDifference(head.edges(), base.edges(), unreliable, unknownSources)
+                        : List.of())
+                .edgesRemoved(edgesKnown ? edgeDifference(base.edges(), head.edges(), unreliable, unknownSources)
+                        : List.of())
                 .failedDescriptors(failed)
                 .headEdges(List.copyOf(new TreeSet<>(head.edges())))
                 .edgesPartial(partial)
-                .edgeFailure(edgeFailure)
+                .edgeFailure(edgeFailure.orElse(null))
                 .build();
     }
 
@@ -306,9 +314,15 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         var wholeCrawl = false;
         for (var descriptor : failed) {
             var path = descriptor.path();
-            wholeCrawl |= ROOT.equals(path);
             var slash = path.lastIndexOf('/');
-            directories.add(slash < 0 ? ROOT : path.substring(0, slash));
+            var directory = slash < 0 ? ROOT : path.substring(0, slash);
+            var manifestDirectory = directory.equals(PLUGIN_DIRECTORY) || directory.endsWith("/" + PLUGIN_DIRECTORY);
+            wholeCrawl |= ROOT.equals(path) || (manifestDirectory && path.endsWith("/" + MARKETPLACE_MANIFEST));
+            if (manifestDirectory) {
+                var parent = directory.lastIndexOf('/');
+                directory = parent < 0 ? ROOT : directory.substring(0, parent);
+            }
+            directories.add(directory);
         }
         for (var tree : List.of(base, head)) {
             for (var module : tree.snapshot().modules()) {
@@ -320,7 +334,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         return unreliable;
     }
 
-    private static @Nullable String edgeFailure(CrawledTree base, CrawledTree head) {
+    private static Optional<String> edgeFailure(CrawledTree base, CrawledTree head) {
         var failures = new ArrayList<String>();
         if (base.edgeFailure() != null) {
             failures.add(ModuleCrawl.BASE_SIDE + ": " + base.edgeFailure());
@@ -328,7 +342,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         if (head.edgeFailure() != null) {
             failures.add(ModuleCrawl.HEAD_SIDE + ": " + head.edgeFailure());
         }
-        return failures.isEmpty() ? null : String.join(", ", failures);
+        return failures.isEmpty() ? Optional.empty() : Optional.of(String.join(", ", failures));
     }
 
     private static TreeSet<String> moduleIds(CrawledTree tree) {
@@ -344,11 +358,15 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         return List.copyOf(difference);
     }
 
+    /**
+     * The edges only the minuend holds, without those that end at a module whose descriptor failed and those that
+     * start at a module whose edges are not all known on a side: their absence on the other side is not measured.
+     */
     private static List<ModuleEdge> edgeDifference(List<ModuleEdge> minuend, List<ModuleEdge> subtrahend,
-            Set<String> unreliable) {
+            Set<String> unreliable, Set<String> unknownSources) {
         var difference = new TreeSet<>(minuend);
         subtrahend.forEach(difference::remove);
-        difference.removeIf(edge -> unreliable.contains(edge.from()) || unreliable.contains(edge.to()));
+        difference.removeIf(edge -> unknownSources.contains(edge.from()) || unreliable.contains(edge.to()));
         return List.copyOf(difference);
     }
 
@@ -360,8 +378,12 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
         for (var group : groups) {
             var gone = removed.stream().filter(coordinate -> inGroup(coordinate, group)).toList();
             for (var before : gone) {
-                added.stream().filter(after -> inGroup(after, group) && after.id().equals(before.id())).findFirst()
-                        .ifPresent(after -> pair(before, after, added, removed, replaced));
+                var sameRemoved = gone.stream().filter(other -> other.id().equals(before.id())).count();
+                var sameAdded = added.stream().filter(after -> inGroup(after, group) && after.id().equals(before.id()))
+                        .toList();
+                if (sameRemoved == 1 && sameAdded.size() == 1) {
+                    pair(before, sameAdded.getFirst(), added, removed, replaced);
+                }
             }
             var stillGone = removed.stream().filter(coordinate -> inGroup(coordinate, group)).toList();
             var stillNew = added.stream().filter(coordinate -> inGroup(coordinate, group)).toList();

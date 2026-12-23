@@ -513,7 +513,8 @@ content-digest read of the task snapshot: one `PathDigest` per asked path, with 
 content in the worktree or `null` for a path that does not exist there; an answer that does not hold exactly the asked
 paths is not a snapshot (link:core-store.adoc#_the_task_snapshot_and_the_change_attribution[Scope Stores Developer
 Guide § The Task Snapshot and the Change Attribution]). `treeAt(revision)` answers a `RevisionTree`, the paths of the
-tree at a revision and the content of one path, read from git objects without a checkout; the two-tree crawl consumes
+tree at a revision and the content of one path up to a number of bytes the caller names, read from git objects
+without a checkout; the two-tree crawl consumes
 it (link:core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery § The Crawl Over Two Trees]). `PLAN-CL-83`
 reuses the status read; the port's one adapter is owed to `plan-marshall-mcp`, and no class of this repository
 implements it. The capture in `pm-workflow` `finalize` consumes the port

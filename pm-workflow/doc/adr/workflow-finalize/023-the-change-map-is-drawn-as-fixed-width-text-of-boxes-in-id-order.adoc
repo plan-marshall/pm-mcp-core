@@ -24,7 +24,8 @@ line.
 `[added]`, `[removed]` and `[edges_partial]`; under a box stand the edges that start at its module (`+-->` added,
 `--->` unchanged, `--x` removed) and its removed and replaced third-party dependencies. The boxes are the modules
 the delta names and those the reach names, each with its direct neighbours; a map whose reach is not computed draws
-the modules of the delta alone. Above 20 boxes, or when the reach names fewer modules than it counts, the lists
+the modules of the delta with their direct neighbours. A complete map without a box says that nothing changed only
+when no third-party coordinate is added, and says that the edges are not all known when a module is `edges_partial`. Above 20 boxes, or when the reach names fewer modules than it counts, the lists
 alone are rendered, with the modules whose edges are not all known as a list of their own. Every line is one line:
 control, format and line-separator characters of a value become a space. Lines end with a line feed.
 

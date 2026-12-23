@@ -232,6 +232,34 @@ class ChangeMapRendererTest {
     }
 
     @Test
+    @DisplayName("says that nothing changed only without an added coordinate and with every edge known")
+    void saysNothingChangedOnlyWhenItIsKnown() {
+        var reach = Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
+                .build();
+        var addition = new ThirdParty(List.of(new Coordinate("app", "org.x", "a", "1", "compile")), List.of(), null);
+        var partial = tree(List.of(module("core", "core", "maven")), List.of(), Set.of("core"), List.of(), null);
+        var same = tree(List.of(npm("app")), List.of());
+
+        var added = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE, ChangeMapDelta.withoutTrees(addition),
+                reach, List.of(), null));
+        var unknown = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
+                ChangeMapDelta.of(new TwoTrees(partial, partial), NO_THIRD_PARTY), reach, List.of(), null));
+        var unchanged = ChangeMapRenderer.render(new ChangeMap(State.COMPLETE,
+                ChangeMapDelta.of(new TwoTrees(same, same), NO_THIRD_PARTY), reach, List.of(), null));
+
+        assertAll(
+                () -> assertFalse(added.contains("No module"), "An added coordinate is a change"),
+                () -> assertTrue(added.contains("Third-party added\n  app: org.x:a:1 (compile)\n"),
+                        "The added coordinate should be listed"),
+                () -> assertTrue(unknown.contains(ChangeMapRenderer.NO_CHANGE_EDGES_UNKNOWN),
+                        "Unknown edges should be named"),
+                () -> assertTrue(unknown.contains("Edges not all known\n  core\n"),
+                        "The partial module should be listed"),
+                () -> assertTrue(unchanged.contains(ChangeMapRenderer.NO_CHANGE),
+                        "A measured absence is no change"));
+    }
+
+    @Test
     @DisplayName("draws a map of exactly 20 boxes and lists one of 21 (the limit is the contract)")
     void drawsUpToTwentyBoxes() {
         var twenty = ChangeMapRenderer.render(added(ChangeMapRenderer.MAX_BOXES));
@@ -309,8 +337,8 @@ class ChangeMapRendererTest {
                         """), "The failed descriptor should be named"),
                 () -> assertTrue(rendering.endsWith("Reach: not computed (the map is partial)\n"),
                         "The reach should be named not computed"),
-                () -> assertTrue(second.contains("No module, module edge or third-party dependency is added"),
-                        "An unchanged map should say so"),
+                () -> assertTrue(second.contains(ChangeMapRenderer.NO_CHANGE_EDGES_UNKNOWN),
+                        "Unknown edges are no measured absence"),
                 () -> assertTrue(second.contains("modules with a changed path: 0\n"),
                         "A computed reach of none reads 0"),
                 () -> assertTrue(second.contains("directly: not computed (edges unknown)"),

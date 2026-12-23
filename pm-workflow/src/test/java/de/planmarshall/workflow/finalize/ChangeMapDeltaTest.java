@@ -146,6 +146,21 @@ class ChangeMapDeltaTest {
         }
 
         @Test
+        @DisplayName("pairs no version where two of one group and artifact stand on a side")
+        void pairsNoAmbiguousVersion() {
+            var thirdParty = thirdParty(
+                    List.of(listed("org.a", "x", "3", "compile"), listed("org.a", "x", "4", "compile")),
+                    List.of(accepted("org.a", "x", "1", "compile"), accepted("org.a", "x", "2", "compile")));
+
+            var delta = ChangeMapDelta.withoutTrees(thirdParty);
+
+            assertAll(
+                    () -> assertTrue(delta.replaced().isEmpty(), "Two versions each are no certain pair"),
+                    () -> assertEquals(2, delta.thirdPartyAdded().size(), "Both added versions should stay"),
+                    () -> assertEquals(2, delta.thirdPartyRemoved().size(), "Both removed versions should stay"));
+        }
+
+        @Test
         @DisplayName("states an unchanged build as no third-party change")
         void statesNoThirdPartyChange() {
             var thirdParty = thirdParty(List.of(listed("org.a", "x", "1.0", "")),
@@ -185,6 +200,49 @@ class ChangeMapDeltaTest {
                             delta.partialCause(), "The cause should carry the diagnostic"),
                     () -> assertEquals(Set.of("core", "core-artifact"), delta.edgesPartial(),
                             "The partial modules of both sides are carried"));
+        }
+
+        @Test
+        @DisplayName("states no module change on a broken marketplace manifest (the manifest path is the contract)")
+        void statesNothingOnABrokenMarketplaceManifest() {
+            var failed = List.of(new DiscoveryDiagnostic("marketplace/.claude-plugin/marketplace.json", "broken"));
+            var base = tree(List.of(npm("app")), List.of(), Set.of(), failed, null);
+            var head = tree(List.of(npm("app"), module("bundle", "marketplace/bundles/bundle", "marshall-plugin")),
+                    List.of());
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertTrue(delta.modulesAdded().isEmpty(), "A bundle the base could not list is not added"),
+                    () -> assertEquals(1, delta.failedDescriptors().size(), "The manifest should be named"));
+        }
+
+        @Test
+        @DisplayName("keeps the bundle of a broken plugin manifest out of the delta (the path is the contract)")
+        void keepsTheBundleOfABrokenPluginManifestOut() {
+            var failed = List.of(
+                    new DiscoveryDiagnostic("marketplace/bundles/bundle/.claude-plugin/plugin.json", "broken"));
+            var base = tree(List.of(npm("app")), List.of(), Set.of(), failed, null);
+            var head = tree(List.of(npm("app"), npm("fresh"),
+                    module("bundle", "marketplace/bundles/bundle", "marshall-plugin")), List.of());
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertEquals(List.of("fresh"), delta.modulesAdded(), "Only the reliable module is added");
+        }
+
+        @Test
+        @DisplayName("states no edge of a module whose edges are not all known on a side")
+        void statesNoEdgeOfAPartialModule() {
+            var base = tree(List.of(module("core", "core", "maven"), npm("ui"), npm("lib")), List.of(),
+                    Set.of("core"), List.of(), null);
+            var head = tree(List.of(module("core", "core", "maven"), npm("ui"), npm("lib")),
+                    List.of(new ModuleEdge("core", "lib"), new ModuleEdge("ui", "core")), Set.of(), List.of(), null);
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertEquals(List.of(new ModuleEdge("ui", "core")), delta.edgesAdded(),
+                    "Only the edge of a known source is added");
         }
 
         @Test

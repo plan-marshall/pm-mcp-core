@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.discovery;
 
+import static org.easymock.EasyMock.anyInt;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
@@ -140,7 +141,7 @@ class ModuleCrawlTest {
     private RevisionTree treeOf(Path fixture) throws IOException {
         RevisionTree tree = createMock(RevisionTree.class);
         expect(tree.paths()).andReturn(filesOf(fixture)).anyTimes();
-        expect(tree.content(anyString())).andAnswer(() -> {
+        expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
             String path = getCurrentArgument(0);
             contentRequests.add(path);
             return Result.of(Files.readAllBytes(fixture.resolve(path)));
@@ -418,7 +419,7 @@ class ModuleCrawlTest {
             polyglot(worktree);
             RevisionTree tree = createMock(RevisionTree.class);
             expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
-            expect(tree.content("pom.xml")).andReturn(Result.failed("no such object"));
+            expect(tree.content("pom.xml", ModuleCrawl.CONTENT_LIMIT)).andReturn(Result.failed("no such object"));
             replay(tree);
             var git = serving(Result.of(tree));
 
@@ -487,6 +488,30 @@ class ModuleCrawlTest {
         }
 
         @Test
+        @DisplayName("is refused in the worktree beside a nested project and in a live worktree")
+        void isRefusedBesideANestedProject() throws Exception {
+            var project = DiscoveryFixtures.directory(worktree, "engine");
+            var beside = DiscoveryFixtures.directory(worktree, "scratch");
+            var linked = DiscoveryFixtures.directory(temp, "linked");
+            var inLinked = DiscoveryFixtures.directory(linked, "scratch");
+            var git = untouched();
+            var nested = request(git).projectRoot(project).scratchDirectory(beside).build();
+            var relative = request(git).projectRoot(Path.of("engine"))
+                    .scratchDirectory(DiscoveryFixtures.directory(project, "scratch")).build();
+            var live = request(git).roots(new WorkspaceRoots(worktree, Set.of(linked))).scratchDirectory(inLinked)
+                    .build();
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(nested),
+                            "A scratch directory beside the project is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(relative),
+                            "A scratch directory in a relative project is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(live),
+                            "A scratch directory in a live worktree is refused"));
+            verify(git);
+        }
+
+        @Test
         @DisplayName("is refused when it contains the worktree")
         void isRefusedAroundTheWorktree() {
             var git = untouched();
@@ -534,6 +559,44 @@ class ModuleCrawlTest {
             assertEquals(new Unreadable(ModuleCrawl.BASE_SIDE, "the project path is refused: " + projectPath),
                     outcome, "The project path should be refused");
             verify(git);
+        }
+
+        @Test
+        @DisplayName("takes no more of a blob than the size the live crawl refuses plus one byte")
+        void takesNoMoreThanTheLimit() throws Exception {
+            polyglot(worktree);
+            var asked = new ArrayList<Integer>();
+            RevisionTree tree = createMock(RevisionTree.class);
+            expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
+            expect(tree.content(anyString(), anyInt())).andAnswer(() -> {
+                asked.add(getCurrentArgument(1));
+                return Result.of(new byte[ModuleCrawl.CONTENT_LIMIT + 7]);
+            });
+            replay(tree);
+            var git = serving(Result.of(tree));
+
+            crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(List.of(ModuleCrawl.CONTENT_LIMIT), asked,
+                            "The port should be asked for the limit"),
+                    () -> assertEquals(ModuleCrawl.CONTENT_LIMIT, Files.size(scratch.resolve("pom.xml")),
+                            "A longer answer is cut at the limit"));
+        }
+
+        @Test
+        @DisplayName("names a marketplace manifest unparsable at the base (the manifest path is the contract)")
+        void namesAnUnparsableMarketplaceManifest() throws Exception {
+            polyglot(baseFixture);
+            DiscoveryFixtures.file(baseFixture, "marketplace/.claude-plugin/marketplace.json", "{ broken");
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertEquals(List.of("marketplace/.claude-plugin/marketplace.json"),
+                    trees.base().failedDescriptors().stream().map(DiscoveryDiagnostic::path).distinct().toList(),
+                    "The broken manifest should be named");
         }
 
         @ParameterizedTest(name = "{0}")

@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import lombok.experimental.UtilityClass;
+
 
 import org.jspecify.annotations.Nullable;
 
@@ -39,13 +41,11 @@ import de.planmarshall.workflow.testing.generators.CommitShaGenerator;
  * The values the change-map tests build their trees, footprints and decision records from. The module ids, paths and
  * record ids a test passes are its fixture and the contract of its assertions.
  */
-final class ChangeMapFixtures {
+@UtilityClass
+class ChangeMapFixtures {
 
     /** A descriptor hash of the form the snapshot requires; its value is read by no assertion. */
     static final String HASH = "0".repeat(64);
-
-    private ChangeMapFixtures() {
-    }
 
     static DiscoveredModuleFacts module(String id, String path, String buildSystem) {
         return DiscoveredModuleFacts.builder().moduleId(id).path(path).declaredDependencies(List.of())

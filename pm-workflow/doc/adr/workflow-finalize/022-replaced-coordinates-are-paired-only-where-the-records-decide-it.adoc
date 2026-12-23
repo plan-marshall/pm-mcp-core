@@ -18,8 +18,9 @@ the dependencies baseline, compared by group, artifact, version and scope per mo
 
 == Decision
 
-`ChangeMapDelta` pairs, per module and scope, first a removed and an added coordinate of the same group and artifact
-(a changed version), then the one removed and the one added coordinate that remain. Where more than one remains on a
+`ChangeMapDelta` pairs, per module and scope, first the one removed and the one added coordinate of the same group
+and artifact (a changed version; two versions of one artifact on a side pair none of them), then the one removed and
+the one added coordinate that remain. Where more than one remains on a
 side, none is paired: they stay in the added and the removed list. A paired coordinate leaves both lists.
 
 == Alternatives Considered

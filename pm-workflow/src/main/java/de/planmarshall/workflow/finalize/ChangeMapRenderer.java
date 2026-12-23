@@ -44,6 +44,15 @@ public final class ChangeMapRenderer {
     /** The most boxes a diagram draws. */
     public static final int MAX_BOXES = 20;
 
+    /** The sentence of a complete map without a change, every edge of both trees known. */
+    static final String NO_CHANGE = "No module, module edge or third-party dependency is added, removed or replaced.";
+
+    /** The sentence of a complete map without a stated change whose edges are not all known. */
+    static final String NO_CHANGE_EDGES_UNKNOWN = "No module or third-party dependency is added, removed or replaced; "
+            + "the module edges are not all known.";
+
+    private static final String EDGES_NOT_ALL_KNOWN = "Edges not all known";
+
     /** The arrow of an added edge. */
     public static final String ADDED_EDGE = "+-->";
 
@@ -71,11 +80,15 @@ public final class ChangeMapRenderer {
         if (boxes.size() > MAX_BOXES || map.reach().touchedTotal() > map.reach().touched().size()) {
             lists(map, lines);
         } else if (boxes.isEmpty()) {
-            if (map.state() == ChangeMap.State.COMPLETE) {
-                lines.add("No module, module edge or third-party dependency is added, removed or replaced.");
+            if (map.state() == ChangeMap.State.COMPLETE && map.delta().thirdPartyAdded().isEmpty()) {
+                lines.add(map.delta().edgesPartial().isEmpty() ? NO_CHANGE : NO_CHANGE_EDGES_UNKNOWN);
                 lines.add("");
             }
             thirdPartyAdded(map.delta(), lines);
+            if (!map.delta().edgesPartial().isEmpty()) {
+                list(EDGES_NOT_ALL_KNOWN, List.copyOf(new TreeSet<>(map.delta().edgesPartial())), lines);
+                lines.add("");
+            }
         } else {
             boxes.forEach(module -> box(module, map.delta(), lines));
             thirdPartyAdded(map.delta(), lines);
@@ -166,7 +179,7 @@ public final class ChangeMapRenderer {
         list("Modules removed", delta.modulesRemoved(), lines);
         list("Edges added", delta.edgesAdded().stream().map(edge -> edge(edge, ADDED_EDGE)).toList(), lines);
         list("Edges removed", delta.edgesRemoved().stream().map(edge -> edge(edge, REMOVED_EDGE)).toList(), lines);
-        list("Edges not all known", List.copyOf(new TreeSet<>(delta.edgesPartial())), lines);
+        list(EDGES_NOT_ALL_KNOWN, List.copyOf(new TreeSet<>(delta.edgesPartial())), lines);
         list("Third-party removed", delta.thirdPartyRemoved().stream()
                 .map(coordinate -> coordinate.module() + ": " + coordinate.text() + scope(coordinate.scope()))
                 .toList(), lines);

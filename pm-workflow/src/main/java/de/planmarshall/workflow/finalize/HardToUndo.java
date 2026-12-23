@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -126,6 +127,7 @@ public final class HardToUndo {
             List<QuestionRecord> questions, List<DecisionRecord> decisionLog) {
         var options = new ArrayList<String>();
         DeciderKind decider = null;
+        var first = true;
         for (var line : questions) {
             var set = setOfQuestion.getOrDefault(line.questionId(), line.questionId());
             if (line.event() != QuestionEvent.ANSWERED || !firstQuestion.equals(set)) {
@@ -133,8 +135,9 @@ public final class HardToUndo {
             }
             var standing = standing(line.decisionId(), decisionLog);
             options.add(option(line, standing));
-            if (decider == null && standing != null) {
-                decider = standing.decider().kind();
+            if (first) {
+                decider = standing.map(record -> record.decider().kind()).orElse(null);
+                first = false;
             }
         }
         return new Taken(options, decider);
@@ -142,9 +145,9 @@ public final class HardToUndo {
 
     /**
      * The decision-log record whose choice stands for a decision id: the decided line, replaced by each later
-     * corrected line that names a choice; {@code null} when the log holds no decided line of that id.
+     * corrected line that names a choice; empty when the log holds no decided line of that id.
      */
-    private static @Nullable DecisionRecord standing(@Nullable String decisionId, List<DecisionRecord> decisionLog) {
+    private static Optional<DecisionRecord> standing(@Nullable String decisionId, List<DecisionRecord> decisionLog) {
         DecisionRecord standing = null;
         for (var line : decisionLog) {
             if (!line.decisionId().equals(decisionId)) {
@@ -157,14 +160,14 @@ public final class HardToUndo {
                 standing = line;
             }
         }
-        return standing;
+        return Optional.ofNullable(standing);
     }
 
     /** The choice of the record that stands, else the option keys of the answer. */
-    private static String option(QuestionRecord answered, @Nullable DecisionRecord standing) {
-        var choice = standing == null ? null : standing.choice();
-        if (choice != null) {
-            return choice;
+    private static String option(QuestionRecord answered, Optional<DecisionRecord> standing) {
+        var choice = standing.map(DecisionRecord::choice);
+        if (choice.isPresent()) {
+            return choice.get();
         }
         var answer = answered.answer();
         if (answer == null || answer.branchKeys().isEmpty()) {

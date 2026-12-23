@@ -14,11 +14,13 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -26,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.IgnoredPathSource;
 import de.planmarshall.core.spi.WorktreeGitRead;
+import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.WorkspaceRoots;
 
 /**
@@ -56,8 +59,20 @@ public final class ModuleCrawl {
     /** The side of the worktree at {@code HEAD}. */
     public static final String HEAD_SIDE = "head";
 
-    /** The build systems whose module edges only an enrolled discovery job provides. */
-    private static final Set<String> JOB_ONLY_BUILD_SYSTEMS = Set.of("maven", "gradle");
+    /**
+     * The build systems whose module edges only an enrolled discovery job provides: those of the shipped catalogue
+     * that carry a template of the discovery job.
+     */
+    private static final Set<String> JOB_ONLY_BUILD_SYSTEMS = Arrays.stream(ProjectEnrolment.BuildSystem.values())
+            .filter(buildSystem -> DiscoveryTemplates.compiledDefault(buildSystem).isPresent())
+            .map(ProjectEnrolment.BuildSystem::wireName)
+            .collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * The most bytes of a blob the crawl takes: one more than the size above which the live crawl refuses a
+     * descriptor or a document, so an oversized file is refused by the base crawl with the same diagnostic.
+     */
+    static final int CONTENT_LIMIT = (int) ModuleDiscovery.MAX_DESCRIPTOR_BYTES + 1;
 
     /** The directory whose manifests the plugin scan reads. */
     private static final String PLUGIN_DIRECTORY = "/.claude-plugin/";
@@ -179,12 +194,12 @@ public final class ModuleCrawl {
      * @return both trees, or the side that could not be read
      * @throws NullPointerException     if the request is {@code null}
      * @throws IllegalArgumentException if the scratch directory is no empty directory or is not disjoint from the
-     *                                  project root
+     *                                  worktree and the project root
      */
     public static Outcome crawl(Request request) {
         Objects.requireNonNull(request, "request");
         var scratch = request.scratchDirectory();
-        scratchRefusal(scratch, request.projectRoot()).ifPresent(refusal -> {
+        scratchRefusal(scratch, request.roots(), request.projectRoot()).ifPresent(refusal -> {
             throw new IllegalArgumentException(refusal);
         });
         var projectPath = request.projectPath() == null ? "" : request.projectPath();
@@ -230,8 +245,12 @@ public final class ModuleCrawl {
                 || (name.endsWith(".json") && ("/" + path).contains(PLUGIN_DIRECTORY));
     }
 
-    /** Why the scratch directory is refused; empty when it is an empty directory disjoint from the project root. */
-    private static Optional<String> scratchRefusal(Path scratch, Path projectRoot) {
+    /**
+     * Why the scratch directory is refused; empty when it is an empty directory disjoint from the enrolled root,
+     * from every live worktree and from the project root, which is resolved against the enrolled root as the crawl
+     * resolves it.
+     */
+    private static Optional<String> scratchRefusal(Path scratch, WorkspaceRoots roots, Path projectRoot) {
         if (!Files.isDirectory(scratch)) {
             return Optional.of("The scratch directory is no directory: " + scratch);
         }
@@ -243,9 +262,14 @@ public final class ModuleCrawl {
             return Optional.of("The scratch directory cannot be read: " + e);
         }
         var canonicalScratch = ConfinedFiles.canonicalRoot(scratch);
-        var canonicalProject = ConfinedFiles.canonicalRoot(projectRoot);
-        if (canonicalScratch.startsWith(canonicalProject) || canonicalProject.startsWith(canonicalScratch)) {
-            return Optional.of("The scratch directory and the project root must be disjoint: " + scratch);
+        var trees = new ArrayList<Path>(roots.liveWorktrees());
+        trees.add(roots.enrolledRoot());
+        trees.add(roots.enrolledRoot().resolve(projectRoot));
+        for (var root : trees) {
+            var canonicalRoot = ConfinedFiles.canonicalRoot(root);
+            if (canonicalScratch.startsWith(canonicalRoot) || canonicalRoot.startsWith(canonicalScratch)) {
+                return Optional.of("The scratch directory and the worktree must be disjoint: " + scratch);
+            }
         }
         return Optional.empty();
     }
@@ -267,11 +291,12 @@ public final class ModuleCrawl {
             var target = scratch.resolve(path);
             Files.createDirectories(target.getParent());
             if (readsContent(path)) {
-                var content = tree.content(path);
+                var content = tree.content(path, CONTENT_LIMIT);
                 if (content.failed()) {
                     return Optional.of(path + ": " + content.failure());
                 }
-                Files.write(target, content.value());
+                var bytes = content.value();
+                Files.write(target, bytes.length > CONTENT_LIMIT ? Arrays.copyOf(bytes, CONTENT_LIMIT) : bytes);
             } else {
                 Files.write(target, new byte[0]);
             }
@@ -315,8 +340,9 @@ public final class ModuleCrawl {
     }
 
     /**
-     * The diagnostics that name a module descriptor or the crawl root: a note about a descriptor the crawl excludes
-     * as no module (one in a build-output or a fixture directory) is none.
+     * The diagnostics that name a module descriptor, a manifest below {@code .claude-plugin} or the crawl root: a
+     * note about a descriptor the crawl excludes as no module (one in a build-output or a fixture directory) is
+     * none.
      */
     private static List<DiscoveryDiagnostic> failedDescriptors(ModuleDiscoverySnapshot snapshot) {
         var modulePaths = new TreeSet<String>();
@@ -326,7 +352,8 @@ public final class ModuleCrawl {
             var path = diagnostic.path();
             var slash = path.lastIndexOf('/');
             var directory = slash < 0 ? ROOT : path.substring(0, slash);
-            if (ROOT.equals(path) || (ModuleDiscovery.isDescriptorName(path.substring(slash + 1))
+            var manifest = path.endsWith(".json") && ("/" + path).contains(PLUGIN_DIRECTORY);
+            if (ROOT.equals(path) || manifest || (ModuleDiscovery.isDescriptorName(path.substring(slash + 1))
                     && modulePaths.contains(directory))) {
                 failed.add(diagnostic);
             }

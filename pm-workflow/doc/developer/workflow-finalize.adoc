@@ -527,7 +527,9 @@ listing adds to and removes from the baseline, compared by group, artifact, vers
 and an added coordinate of one module and scope form a `Replaced` pair where the records decide it
 (link:../adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR
 workflow-finalize/022]). A module in the directory of a descriptor that failed to parse is left out of the added and
-removed modules and edges and named in `failedDescriptors`; a failed edge source states no edge change; a listing
+removed modules and edges and named in `failedDescriptors`, a failed marketplace manifest leaves every module out,
+and an edge that starts at a module whose edges are not all known on a side is stated neither as added nor as
+removed; a failed edge source states no edge change; a listing
 that failed, or no listing port, is `thirdPartyFailure`. `partialCause()` joins them.
 `ChangeMap.State`:: `indeterminate` when the footprint is not `measured` or a tree could not be read, `partial` when
 `partialCause()` is present, `complete` otherwise. A map that is not complete carries its `cause`.
