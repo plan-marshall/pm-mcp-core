@@ -308,12 +308,21 @@ boolean outlineGatePassed) {
         replans = replans == null ? List.of() : List.copyOf(replans);
         followUps = followUps == null ? List.of() : List.copyOf(followUps);
         requireReplanning(scopeType, replanPending, replans, followUps);
+        requirePlanOnlyQueue(scopeType, queuedRevision);
+        outlineGatePassed = latchedOutlineGate(scopeType, outlineGatePassed,
+                behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions));
+    }
+
+    private static void requirePlanOnlyQueue(JournalScopeType scopeType, @Nullable QueuedRevision queuedRevision) {
         if (scopeType != JournalScopeType.PLAN && queuedRevision != null) {
             throw new IllegalArgumentException(
                     "'queued_revision' is kept for the plan scope only: " + scopeType.wireName());
         }
-        outlineGatePassed = scopeType == JournalScopeType.PLAN && (outlineGatePassed
-                || behindOutlineGate(phase, state, callStack, outlineLoopBacks, outlineReviewRevisions));
+    }
+
+    /** The latch of the passed outline gate: a plan's value once set stays set, another scope has none. */
+    private static boolean latchedOutlineGate(JournalScopeType scopeType, boolean passedBefore, boolean behindGate) {
+        return scopeType == JournalScopeType.PLAN && (passedBefore || behindGate);
     }
 
     private static boolean behindOutlineGate(String phase, String state, List<CallFrame> callStack,

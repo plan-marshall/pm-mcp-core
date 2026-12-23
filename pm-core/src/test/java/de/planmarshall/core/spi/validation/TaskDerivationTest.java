@@ -419,7 +419,11 @@ class TaskDerivationTest {
                             "The dry-run carries its own rule id"),
                     () -> assertTrue(refused.getFirst().message().contains("verification_commands_missing"),
                             "The violation names the derivation failure"),
-                    () -> assertTrue(accepted.isEmpty(), "The derivable outline is accepted"));
+                    () -> assertTrue(accepted.isEmpty(), "The derivable outline is accepted"),
+                    () -> assertTrue(new OutlineValidator(MethodVariant.TEST_FIRST, skills, port()).derivationWired(),
+                            "The validator with its ports is wired"),
+                    () -> assertFalse(new OutlineValidator().derivationWired(),
+                            "The validator without ports is not wired"));
         }
     }
 

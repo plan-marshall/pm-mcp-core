@@ -1203,6 +1203,27 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("an infeasible task replaced by two new tasks of one submit is refused")
+        void replacedTwiceRefused() {
+            plan.infeasible("TASK-001");
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 1, Change.AMENDED)),
+                    List.of(newTask("again", 1).toBuilder().replaces("TASK-001").build(),
+                            newTask("oncemore", 1).toBuilder().replaces("TASK-001").build()), null),
+                    Reentry.EXECUTE);
+            plan.pendingInfeasible("TASK-001");
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(submit).build(), ports),
+                    "the submit is refused");
+
+            // The check is the contract of the refusal.
+            assertAll(
+                    () -> assertEquals("replaced_task_invalid", refused.check(), "the replacement is refused"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is written for it"));
+            verify(mocks(ports));
+        }
+
+        @Test
         @DisplayName("a replacement of a task that is not infeasible is refused before the first write")
         void replacedTaskMustBeInfeasible() {
             var submit = replacing("TASK-001");

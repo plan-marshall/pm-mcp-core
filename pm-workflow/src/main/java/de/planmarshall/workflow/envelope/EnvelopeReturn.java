@@ -174,14 +174,9 @@ public class EnvelopeReturn {
         var inProgress = ordered.stream().filter(task -> task.status() == Status.IN_PROGRESS).toList();
         var hasWork = !runnable.isEmpty() || !inProgress.isEmpty();
         if (!end.submitted()) {
-            if (end.countedAttempts() > end.reOfferBudget()) {
-                return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
-            }
-            return Evaluation.builder().action(Action.RE_OFFER).handBack(false).build();
+            return notSubmitted(end, hasWork);
         }
-        var allComplete = ordered.stream()
-                .allMatch(task -> task.status() == Status.COMPLETED || task.status() == Status.REMOVED
-                        || answered(task, answeredInfeasible));
+        var allComplete = ordered.stream().allMatch(task -> settled(task, answeredInfeasible));
         var infeasible = ordered.stream()
                 .anyMatch(task -> task.status() == Status.INFEASIBLE && !answered(task, answeredInfeasible));
         var chainTails = chainTails(ordered);
@@ -206,6 +201,18 @@ public class EnvelopeReturn {
             return outcome(Outcome.ALL_COMPLETE, null);
         }
         return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
+    }
+
+    private static Evaluation notSubmitted(EnvelopeEnd end, boolean hasWork) {
+        if (end.countedAttempts() > end.reOfferBudget()) {
+            return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
+        }
+        return Evaluation.builder().action(Action.RE_OFFER).handBack(false).build();
+    }
+
+    private static boolean settled(PlanTaskRecord task, Set<String> answeredInfeasible) {
+        return task.status() == Status.COMPLETED || task.status() == Status.REMOVED
+                || answered(task, answeredInfeasible);
     }
 
     private static boolean answered(PlanTaskRecord task, Set<String> answeredInfeasible) {
