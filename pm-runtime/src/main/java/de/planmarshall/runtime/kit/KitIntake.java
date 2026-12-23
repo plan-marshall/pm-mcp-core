@@ -262,27 +262,21 @@ public final class KitIntake {
         if (content instanceof Content.Skill(var files)) {
             storeUnscreened(area, files);
         }
+        var screening = screening(request, checked, recorded);
+        var dropped = droppedTools(recorded, tools(content));
         var intake = KitIntakeCase.builder().intakeId(intakeId).request(request).source(source).digests(digests)
                 .tools(tools(content)).parts(checked.cleaned()).description(checked.description())
-                .authorLabels(checked.authorLabels()).proposalProblems(List.of());
-        return screened(intake, checked, recorded);
+                .authorLabels(checked.authorLabels()).proposalProblems(List.of()).screening(screening)
+                .update(recorded == null ? null : KitUpdate.of(recorded, source, digests)).droppedTools(dropped)
+                .droppedFrom(dropped.isEmpty() ? List.of() : ports.users().usersOf(request.itemId())).build();
+        return screening.suspicious() ? new KitIntakeStep.Suspicious(intake) : label(intake);
     }
 
-    private KitIntakeStep screened(KitIntakeCase.KitIntakeCaseBuilder building, KitLevelOne.Checked checked,
+    private KitScreening screening(KitIntakeRequest request, KitLevelOne.Checked checked,
             @Nullable KitItemRecord recorded) {
-        var unscreened = building.screening(new KitScreening(IntakeVerdict.SUSPICIOUS, Map.of(), Map.of(), null))
-                .droppedTools(List.of()).droppedFrom(List.of()).build();
-        var id = unscreened.request().itemId();
-        var subject = new Subject(id, checked.description(), checked.cleaned());
-        var screening = KitScreenings.screen(ports, subject, changed(subject, recorded),
-                unscreened.request().kind() == KitItemKind.SKILL,
+        var subject = new Subject(request.itemId(), checked.description(), checked.cleaned());
+        return KitScreenings.screen(ports, subject, changed(subject, recorded), request.kind() == KitItemKind.SKILL,
                 recorded != null && recorded.verdicts().untrusted() ? RECORDED_UNTRUSTED : null);
-        var dropped = droppedTools(recorded, unscreened.tools());
-        var intake = unscreened.toBuilder().screening(screening)
-                .update(recorded == null ? null : KitUpdate.of(recorded, unscreened.source(), unscreened.digests()))
-                .droppedTools(dropped).droppedFrom(dropped.isEmpty() ? List.of() : ports.users().usersOf(id))
-                .build();
-        return screening.suspicious() ? new KitIntakeStep.Suspicious(intake) : label(intake);
     }
 
     private static List<KitTool> tools(Content content) {
