@@ -528,6 +528,47 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("the content a setup landing carries is part of its worktree's identity")
+        void theSetupContentIsPartOfTheWorktreesIdentity() throws Exception {
+            var path = ".marshall/config/" + Generators.letterStrings(4, 8).next() + ".json";
+            var request = PrepareRequest.builder().kind(ShortLandingKind.SETUP).landing(MAIN)
+                    .primaryCheckout(fixture.repo).baseBranch(fixture.defaultBranch)
+                    .message(ShortLandingRepository.message()).paths(List.of(path)).build();
+            var absent = ShortLandingGitPrimitive.worktreePath(request);
+            var content = text();
+            ShortLandingRepository.write(fixture.repo, path, content);
+            var first = ShortLandingGitPrimitive.worktreePath(request);
+            var again = ShortLandingGitPrimitive.worktreePath(request);
+            ShortLandingRepository.write(fixture.repo, path, content + text());
+            var second = ShortLandingGitPrimitive.worktreePath(request);
+
+            assertAll("the worktree of a setup landing",
+                    () -> assertEquals(first, again, "the same content has the same worktree"),
+                    () -> assertNotEquals(first, second, "other content is another landing"),
+                    () -> assertNotEquals(first, absent, "an absent file is another landing"));
+        }
+
+        @Test
+        @DisplayName("a unit is put in place in one step: no staged file stays beside it")
+        void theUnitIsReplacedInOneStep() throws Exception {
+            var path = unitPath();
+            ShortLandingRepository.write(fixture.repo, path, text());
+            var content = text();
+
+            var result = primitive.prepare(unit(FILES, path, new UnitChange.Write(content), null));
+
+            var target = fixture.repo.resolve(path);
+            try (var siblings = Files.list(target.getParent())) {
+                var staged = siblings.map(sibling -> sibling.getFileName().toString())
+                        .filter(name -> name.startsWith(ShortLandingGitPrimitive.STAGED_PREFIX)).toList();
+                assertAll("the replaced unit",
+                        () -> assertEquals(Outcome.LEFT, result.outcome(), "the files landing leaves the file"),
+                        () -> assertEquals(content, Files.readString(target), "the unit holds the new text"),
+                        () -> assertEquals(List.of(), staged, "no staged file stays in the directory"));
+            }
+        }
+
+        @Test
         @DisplayName("the worktree a crash left with the prepared change is cleared by the same landing's next prepare")
         void ownLeftoverIsCleared() throws Exception {
             var path = unitPath();
@@ -547,6 +588,28 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
                             "the landed commit carries the requested text"),
                     () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover and the new worktree are gone"));
+        }
+
+        @Test
+        @DisplayName("stated limit: a file git ignores does not hold a leftover, it goes with the worktree as git removes it")
+        void anIgnoredFileInALeftover() throws Exception {
+            var ignored = Generators.letterStrings(6, 10).next() + ".ignored";
+            var ignoring = fixture.commitAndPush(".gitignore", "*.ignored\n");
+            var path = unitPath();
+            var request = unit(MAIN, path, new UnitChange.Write(text()), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                            .createBranch(false).startPoint(ignoring).build()).isOk(),
+                    "the crashed run left its worktree");
+            ShortLandingRepository.write(leftover, ignored, text());
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare over a leftover with an ignored file",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertFalse(Files.exists(leftover.resolve(ignored)), "the ignored file went with it"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover worktree is gone"));
         }
 
         @Test
@@ -707,16 +770,40 @@ class ShortLandingGitPrimitiveRecoveryTest {
             fixture.commitAndPush(good, text());
             var outside = temp.resolve("outside-" + Generators.letterStrings(4, 8).next() + ".md");
             Files.writeString(outside, text(), StandardCharsets.UTF_8);
-            Files.createSymbolicLink(fixture.repo.resolve(bad), outside);
+            var linked = "z-" + Generators.letterStrings(4, 8).next();
+            Files.createSymbolicLink(fixture.repo.resolve(linked), outside.getParent());
+            var below = linked + "/" + outside.getFileName();
             var digests = stored(good);
-            digests.put(bad, digests.get(good));
+            digests.put(below, digests.get(good));
             var request = removal(FILES, digests, null);
 
             assertThrows(IllegalArgumentException.class, () -> primitive.prepare(request),
-                    "the symbolic link is never followed");
+                    "a link above the path is never followed");
 
             assertAll("the refused removal",
                     () -> assertTrue(Files.exists(fixture.repo.resolve(good)), "the good path is not deleted"),
+                    () -> assertTrue(Files.exists(outside), "the file outside is untouched"));
+        }
+
+        @Test
+        @DisplayName("a document replaced by a symbolic link is kept and named; the other documents are removed")
+        void aLinkInPlaceOfTheDocumentIsKept() throws Exception {
+            var good = "a-" + Generators.letterStrings(4, 8).next() + ".md";
+            var link = "z-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(good, text());
+            var outside = temp.resolve("outside-" + Generators.letterStrings(4, 8).next() + ".md");
+            Files.writeString(outside, text(), StandardCharsets.UTF_8);
+            Files.createSymbolicLink(fixture.repo.resolve(link), outside);
+            var digests = stored(good);
+            digests.put(link, digests.get(good));
+
+            var result = primitive.prepare(removal(FILES, digests, null));
+
+            assertAll("the removal beside a linked document",
+                    () -> assertEquals(Outcome.LEFT, result.outcome(), "the files removal is carried out"),
+                    () -> assertEquals(List.of(link), result.kept(), "the linked document is named as kept"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(good)), "the stored document is removed"),
+                    () -> assertTrue(Files.isSymbolicLink(fixture.repo.resolve(link)), "the link itself stays"),
                     () -> assertTrue(Files.exists(outside), "the file outside is untouched"));
         }
 

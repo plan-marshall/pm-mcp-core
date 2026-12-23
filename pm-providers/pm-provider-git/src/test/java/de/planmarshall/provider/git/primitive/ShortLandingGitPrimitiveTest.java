@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.easymock.EasyMock;
 import org.eclipse.jgit.api.Git;
 import org.jspecify.annotations.Nullable;
@@ -112,17 +113,17 @@ class ShortLandingGitPrimitiveTest {
                 .branch(branch)
                 .message("chore(config): " + Generators.letterStrings(4, 20).next())
                 .paths(paths)
-                .unitChange(unitChange(kind, unitContent))
+                .unitChange(unitChange(kind, unitContent).orElse(null))
                 .removalDigests(kind == ShortLandingKind.REMOVAL ? storedDigests(paths) : Map.of())
                 .build();
     }
 
     /** The change of a unit request: the text to write, or the removal where the test names no text. */
-    private static @Nullable UnitChange unitChange(ShortLandingKind kind, @Nullable String unitContent) {
+    private static Optional<UnitChange> unitChange(ShortLandingKind kind, @Nullable String unitContent) {
         if (kind != ShortLandingKind.UNIT) {
-            return null;
+            return Optional.empty();
         }
-        return unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent);
+        return Optional.of(unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent));
     }
 
     /** The digests of a removal whose documents are stored as the primary checkout holds them now. */

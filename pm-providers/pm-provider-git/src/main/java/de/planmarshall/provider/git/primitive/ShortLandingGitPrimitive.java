@@ -124,6 +124,11 @@ public final class ShortLandingGitPrimitive
 
     private static final String WORKTREE_PREFIX = "_short-landing-";
 
+    /** The name prefix of the file a unit's text is written to before it is moved over the unit. */
+    static final String STAGED_PREFIX = ".unit-";
+
+    private static final String LINK_NEVER_FOLLOWED = "A symbolic link is never followed: ";
+
     private static final int IDENTITY_LENGTH = 16;
 
     private final GitOperations git;
@@ -298,7 +303,8 @@ public final class ShortLandingGitPrimitive
     /** What the request changes, as far as the paths do not say it: a unit's change and a removal's digests. */
     private static String changeIdentity(PrepareRequest request) {
         return switch (request.kind()) {
-            case SETUP -> "";
+            case SETUP -> request.paths().stream().map(path -> setupIdentity(request.primaryCheckout(), path))
+                    .collect(Collectors.joining("\n"));
             case REMOVAL -> request.paths().stream().map(request.removalDigests()::get)
                     .collect(Collectors.joining("\n"));
             case UNIT -> switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
@@ -307,6 +313,19 @@ public final class ShortLandingGitPrimitive
                         + StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
             };
         };
+    }
+
+    /** What a setup landing carries at one path: the digest of the primary checkout's file, or its absence. */
+    private static String setupIdentity(Path primary, String path) {
+        var source = confined(primary, path);
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
+            return "absent";
+        }
+        try {
+            return StoreDigest.of(Files.readAllBytes(source)).sha256();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The setup change cannot be read: " + path, e);
+        }
     }
 
     /**
@@ -373,7 +392,7 @@ public final class ShortLandingGitPrimitive
         }
         var current = present ? Files.readAllBytes(target) : null;
         var ownHead = atHead.isOk() ? atHead.value() : null;
-        return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path))
+        return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path).orElse(null))
                 ? Optional.empty()
                 : Optional.of(LEFTOVER_FOREIGN + ": " + path);
     }
@@ -391,16 +410,18 @@ public final class ShortLandingGitPrimitive
         return read.outcome() == GitOutcome.NOT_FOUND && logHead(root, commit).isPresent();
     }
 
-    /** The bytes this request writes at a path; {@code null} where it leaves no file. */
-    private static byte @Nullable [] prepared(PrepareRequest request, String path) throws IOException {
+    /** The bytes this request writes at a path; empty where it leaves no file. */
+    private static Optional<byte[]> prepared(PrepareRequest request, String path) throws IOException {
         return switch (request.kind()) {
-            case REMOVAL -> null;
+            case REMOVAL -> Optional.empty();
             case UNIT -> request.unitChange() instanceof UnitChange.Write(var text)
-                    ? text.getBytes(StandardCharsets.UTF_8)
-                    : null;
+                    ? Optional.of(text.getBytes(StandardCharsets.UTF_8))
+                    : Optional.empty();
             case SETUP -> {
                 var source = confined(request.primaryCheckout(), path);
-                yield Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) ? Files.readAllBytes(source) : null;
+                yield Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)
+                        ? Optional.of(Files.readAllBytes(source))
+                        : Optional.empty();
             }
         };
     }
@@ -662,15 +683,26 @@ public final class ShortLandingGitPrimitive
         try {
             switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
                 case UnitChange.Remove _ -> Files.deleteIfExists(target);
-                case UnitChange.Write(var text) -> {
-                    if (target.getParent() != null) {
-                        Files.createDirectories(target.getParent());
-                    }
-                    Files.writeString(target, text, StandardCharsets.UTF_8);
-                }
+                case UnitChange.Write(var text) -> replace(target, text);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("The unit cannot be written: " + path, e);
+        }
+    }
+
+    /**
+     * Puts the text at the target in one step: it is written to a file beside the target and moved over it, so an
+     * interrupted write leaves the earlier version or the new one and never a part of either.
+     */
+    private static void replace(Path target, String text) throws IOException {
+        var directory = Objects.requireNonNull(target.getParent(), "parent");
+        Files.createDirectories(directory);
+        var staged = Files.createTempFile(directory, STAGED_PREFIX, null);
+        try {
+            Files.writeString(staged, text, StandardCharsets.UTF_8);
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(staged);
         }
     }
 
@@ -684,13 +716,13 @@ public final class ShortLandingGitPrimitive
     private static List<String> changedDocuments(PrepareRequest request, List<Path> roots) {
         for (var root : roots) {
             for (var path : request.paths()) {
-                confined(root, path);
+                confinedEntry(root, path);
             }
         }
         var kept = new ArrayList<String>();
         for (var path : request.paths()) {
             var stored = Objects.requireNonNull(request.removalDigests().get(path), "digest");
-            if (roots.stream().anyMatch(root -> differs(confined(root, path), stored))) {
+            if (roots.stream().anyMatch(root -> differs(confinedEntry(root, path), stored))) {
                 kept.add(path);
             }
         }
@@ -743,6 +775,18 @@ public final class ShortLandingGitPrimitive
     }
 
     private static Path confined(Path root, String path) {
+        var resolved = confinedEntry(root, path);
+        if (Files.isSymbolicLink(resolved)) {
+            throw new IllegalArgumentException(LINK_NEVER_FOLLOWED + path);
+        }
+        return resolved;
+    }
+
+    /**
+     * The path below the root as an entry to look at and never through: a symbolic link above it is refused, one
+     * that stands at the path itself is returned as the entry it is, for the caller to classify without following.
+     */
+    private static Path confinedEntry(Path root, String path) {
         var base = root.toAbsolutePath().normalize();
         var resolved = base.resolve(path).normalize();
         if (!resolved.startsWith(base)) {
@@ -750,11 +794,9 @@ public final class ShortLandingGitPrimitive
         }
         try {
             var realBase = base.toRealPath();
-            var current = base;
-            for (var segment : Path.of(path).normalize()) {
-                current = current.resolve(segment);
-                if (Files.isSymbolicLink(current)) {
-                    throw new IllegalArgumentException("A symbolic link is never followed: " + path);
+            for (var above = resolved.getParent(); above != null && !above.equals(base); above = above.getParent()) {
+                if (Files.isSymbolicLink(above)) {
+                    throw new IllegalArgumentException(LINK_NEVER_FOLLOWED + path);
                 }
             }
             requireInside(realBase, resolved, path);
@@ -765,7 +807,8 @@ public final class ShortLandingGitPrimitive
     }
 
     private static void requireInside(Path realBase, Path resolved, String path) throws IOException {
-        if (Files.exists(resolved) && !resolved.toRealPath().startsWith(realBase)) {
+        if (!Files.isSymbolicLink(resolved) && Files.exists(resolved)
+                && !resolved.toRealPath().startsWith(realBase)) {
             throw new IllegalArgumentException("The path resolves outside the checkout: " + path);
         }
         var parent = resolved.getParent();

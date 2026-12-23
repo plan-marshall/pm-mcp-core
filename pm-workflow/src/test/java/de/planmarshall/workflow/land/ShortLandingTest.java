@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.EpicLandingPort.OpenPullRequest;
@@ -306,8 +308,34 @@ class ShortLandingTest {
             verify(git, epic);
 
             var refused = assertInstanceOf(Refused.class, outcome, "the mismatched pull request is refused");
-            assertEquals(ShortLanding.PULL_REQUEST_HEAD_MISMATCH, refused.cause(),
-                    "the cause names the head mismatch");
+            assertAll("the refusal after the push",
+                    () -> assertEquals(ShortLanding.PULL_REQUEST_HEAD_MISMATCH, refused.cause(),
+                            "the cause names the head mismatch"),
+                    () -> assertEquals("other", refused.head(), "the pull request's other head is named"),
+                    () -> assertEquals("abc123", refused.pushed(), "the pushed commit is named as well"),
+                    () -> assertNull(refused.leftover(), "a removed worktree leaves no leftover"));
+        }
+
+        @Test
+        @DisplayName("a head mismatch after the push still names the worktree the git half could not remove")
+        void pullRequestHeadMismatchKeepsTheLeftover() {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            var branch = "pm-mcp/land-unit";
+            var leftover = Generators.letterStrings(8, 20).next();
+            expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                    .andReturn(ShortLandingGitPort.Result.builder().outcome(ShortLandingGitPort.Outcome.BRANCH_PUSHED)
+                            .head("abc123").branch(branch).detail(leftover).build());
+            expect(epic.openPullRequest(branch)).andReturn(Optional.of(new OpenPullRequest(9, "other", branch)));
+            replay(git, epic);
+
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.pull-request"), git, epic);
+            verify(git, epic);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the mismatched pull request is refused");
+            assertAll("the refusal with a leftover worktree",
+                    () -> assertEquals(leftover, refused.leftover(), "the leftover is not lost in the refusal"),
+                    () -> assertEquals("abc123", refused.pushed(), "the pushed commit is named"));
         }
 
         @Test

@@ -146,13 +146,16 @@ class ShortLandingValuesTest {
             var path = name() + ".md";
             var checkout = Path.of(name());
             var change = new UnitChange.Write(name());
+            var base = name();
+            var branch = name();
+            var message = name();
 
             var built = PrepareRequest.builder().kind(ShortLandingKind.UNIT).landing("landing.main")
-                    .primaryCheckout(checkout).baseBranch("main").branch("b").message("m").paths(List.of(path))
+                    .primaryCheckout(checkout).baseBranch(base).branch(branch).message(message).paths(List.of(path))
                     .unitChange(change).removalDigests(Map.of(path, DIGEST))
                     .unitExpectation(UnitExpectation.holding(DIGEST)).build();
 
-            assertEquals(new PrepareRequest(ShortLandingKind.UNIT, "landing.main", checkout, "main", "b", "m",
+            assertEquals(new PrepareRequest(ShortLandingKind.UNIT, "landing.main", checkout, base, branch, message,
                             List.of(path), change, Map.of(path, DIGEST), new UnitExpectation(DIGEST)), built,
                     "builder and constructor agree");
         }

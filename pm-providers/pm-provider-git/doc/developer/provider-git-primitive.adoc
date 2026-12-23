@@ -481,7 +481,9 @@ It takes the change set as paths and the change as values from the caller and ne
 
 What each kind changes:: `setup` copies the `WORKSPACE` scope paths from the primary checkout. `unit` writes the text
 of `UnitChange.Write` or removes the file for `UnitChange.Remove` at its path below `.marshall/config/` or
-`.marshall/recipes/`; a `unit` request with a path and no change does not exist. `removal` deletes the request's paths
+`.marshall/recipes/`. The text is written to a file beside the unit (`.unit-*.tmp`) and moved over it in one step, so
+an interrupted write leaves the earlier version or the new one, never a part; the check of the expected version and
+that move are two steps, and an editor who saves the file between them is overwritten, which nothing here locks out. A `unit` request with a path and no change does not exist. `removal` deletes the request's paths
 whose file still holds the SHA-256 the request carries for it and keeps the others, naming them in the result
 (`kept`). Every path is checked against the kind's set before anything is fetched or written, and confined on the file
 system before the first is written or deleted; a symbolic link is never followed, and a path with a `.git` segment is
@@ -500,12 +502,14 @@ checkout is not written and no local branch is created. The set's paths are stag
 message and the commit is pushed by its id, to the landing's branch or onto the base branch. The worktree is removed on
 every exit.
 The worktree of a landing:: Its path is derived from the kind, the landing variant, the base branch, the branch of a
-pull-request landing, the paths and the change itself — a unit's text or removal, a removal's digests —
+pull-request landing, the paths and the change itself — a unit's text or removal, a removal's digests, and for a setup
+the digest or the absence of each file in the primary checkout —
 (`worktreePath`), so the next prepare of the same landing finds what a crash left: it restores the set's paths to the
 worktree's head, each confined inside the worktree first, and removes the worktree, never by force. Before that
 reset each path of the set must hold the worktree's head or the change the request prepares: other content is
 somebody's edit, stays, and refuses the prepare `worktree_failed` with the detail `leftover_holds_foreign_content`. A
-leftover that holds a file outside the set stays and refuses likewise; so is a directory at that path that git no
+leftover that holds a file outside the set stays and refuses likewise, unless git ignores that file: the non-forced
+removal of a worktree takes ignored files with it, as `git worktree remove` does. So is a directory at that path that git no
 longer registers as a worktree, which only a person removes. A landing that differs in one of the six has another
 path, so the removal of a unit never meets the worktree of its placing. Two requests equal in all six are one landing;
 nothing here serialises them, and running one landing twice at the same time is the caller's to prevent. `WorktreeRoots.below`

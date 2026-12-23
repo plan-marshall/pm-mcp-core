@@ -193,11 +193,15 @@ public class ShortLanding {
      *              where the refusal has none
      * @param kept  the documents of a removal that were kept because their file changed after the intake; empty
      *              where none
+     * @param pushed   the commit this landing pushed to its branch before the refusal, which the remote branch now
+     *                 holds; {@code null} where the refusal comes before a push
+     * @param leftover why the short-lived worktree is still there after the push, as the git half reports it;
+     *                 {@code null} where it was removed or the refusal comes before a push
      * @since 0.1
      */
     @Builder
-    public record Refused(String cause, @Nullable String path, @Nullable String head, List<String> kept)
-            implements Outcome {
+    public record Refused(String cause, @Nullable String path, @Nullable String head, List<String> kept,
+            @Nullable String pushed, @Nullable String leftover) implements Outcome {
 
         /** @throws NullPointerException if the cause is {@code null} */
         public Refused {
@@ -210,7 +214,7 @@ public class ShortLanding {
          * @param path  the offending path or detail, or {@code null}
          */
         public Refused(String cause, @Nullable String path) {
-            this(cause, path, null, List.of());
+            this(cause, path, null, List.of(), null, null);
         }
     }
 
@@ -278,7 +282,7 @@ public class ShortLanding {
             return open.head().equals(head)
                     ? new PullRequestOpened(open, result.kept(), result.detail())
                     : Refused.builder().cause(PULL_REQUEST_HEAD_MISMATCH).path(open.head()).head(open.head())
-                    .kept(result.kept()).build();
+                    .kept(result.kept()).pushed(head).leftover(result.detail()).build();
         }
         return new PullRequestOpened(epicLanding.openPullRequest(OpenRequest.builder()
                 .branch(branch)
