@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -41,7 +42,15 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * serves the release of an archive or release-asset source only; the lookup of a commit of a git source is a bounded
  * operation of kind {@code git} and belongs to the providers epic.
  * <p>
- * A lookup that failed is {@link #UNREACHABLE} or {@link #MALFORMED_RESPONSE}, never "no newer release" (ADR-019). The
+ * The address is the one the registry records for the item ({@link KitSource#releaseUrlValue()}): the operator stated it
+ * when the item was added, and nothing derives it. The release document is a JSON object with the string members
+ * {@code latest_release} and {@code published}, an ISO-8601 instant, both required. A release is newer exactly when it was
+ * published after the recorded pin was recorded; the names of two releases are never compared, so an older release, or the
+ * recorded one under another name, is no newer release (PM-SKILL-6).
+ * <p>
+ * A lookup that failed is {@link #UNREACHABLE}, {@link #MALFORMED_RESPONSE} or {@link #TIME_BOUND_INVALID}, never "no
+ * newer release" (ADR-019). A time bound above {@link ArchiveFetcher.Source.Limits#MAX_TIME_BOUND} is refused before
+ * anything is sent, because its conversion would overflow instead of bounding the lookup. The
  * credential rule of the source's origin applies unchanged: the request carries the credential of the entry whose origin
  * is the source's host and no credential otherwise.
  *
@@ -54,6 +63,9 @@ public final class ReleaseLookup {
 
     /** The failure code of an answer that is no usable release document. */
     public static final String MALFORMED_RESPONSE = "malformed_response";
+
+    /** The failure code of a time bound above the largest one a lookup accepts. */
+    public static final String TIME_BOUND_INVALID = "time_bound_invalid";
 
     /** The compiled client name sent as {@code User-Agent}; it names no host fact. */
     public static final String USER_AGENT = ArchiveFetcher.USER_AGENT;
@@ -106,26 +118,20 @@ public final class ReleaseLookup {
     }
 
     /**
-     * One release lookup: the source's release URL, the recorded pin and when the pin was recorded.
+     * One release lookup: the release URL the operator stated when the item was added, and when its pin was recorded.
      *
-     * @param releaseUrl       the HTTPS URL of the source's release document
-     * @param recordedRelease  the recorded pin's release identifier
-     * @param recordedAt       when the pin was recorded
+     * @param releaseUrl the HTTPS URL of the source's release document, as the registry records it
+     * @param recordedAt when the pin was recorded
      * @since 0.1
      */
-    public record Request(URI releaseUrl, String recordedRelease, Instant recordedAt) {
+    public record Request(URI releaseUrl, Instant recordedAt) {
 
         /**
-         * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the release identifier is blank
+         * @throws NullPointerException if a component is {@code null}
          */
         public Request {
             Objects.requireNonNull(releaseUrl, "releaseUrl");
-            Objects.requireNonNull(recordedRelease, "recordedRelease");
             Objects.requireNonNull(recordedAt, "recordedAt");
-            if (recordedRelease.isBlank()) {
-                throw new IllegalArgumentException("The recorded release is blank");
-            }
         }
     }
 
@@ -137,7 +143,7 @@ public final class ReleaseLookup {
     public sealed interface Result permits Result.Newer, Result.None, Result.Failed {
 
         /**
-         * A newer release was found.
+         * A newer release was found: one published after the recorded pin.
          *
          * @param release         the release the source names as latest
          * @param recordedPinAge  how old the recorded pin is
@@ -155,7 +161,7 @@ public final class ReleaseLookup {
         }
 
         /**
-         * No newer release was found.
+         * No newer release was found: the latest one was published at or before the recorded pin.
          *
          * @param recordedPinAge how old the recorded pin is
          * @since 0.1
@@ -171,7 +177,7 @@ public final class ReleaseLookup {
         /**
          * The lookup failed; it never means "no newer release".
          *
-         * @param reasonCode {@link #UNREACHABLE} or {@link #MALFORMED_RESPONSE}
+         * @param reasonCode {@link #UNREACHABLE}, {@link #MALFORMED_RESPONSE} or {@link #TIME_BOUND_INVALID}
          * @param detail     what failed, never a credential
          * @since 0.1
          */
@@ -190,12 +196,16 @@ public final class ReleaseLookup {
     /**
      * Looks up a newer release of the item's source.
      *
-     * @param request the source's release URL, its recorded pin and when the pin was recorded
+     * @param request the source's recorded release URL and when its pin was recorded
      * @return a newer release or none, with the age of the recorded pin, or the failure
      */
     public Result lookup(Request request) {
         Objects.requireNonNull(request, "request");
         var url = request.releaseUrl();
+        if (readTimeout.compareTo(ArchiveFetcher.Source.Limits.MAX_TIME_BOUND) > 0) {
+            return new Result.Failed(TIME_BOUND_INVALID,
+                    "the time bound exceeds " + ArchiveFetcher.Source.Limits.MAX_TIME_BOUND);
+        }
         if (!ArchiveFetcher.validatedHttps(url)) {
             return new Result.Failed(UNREACHABLE, "the source URL is not a valid HTTPS URL");
         }
@@ -332,12 +342,24 @@ public final class ReleaseLookup {
             if (latest.isEmpty()) {
                 return new Result.Failed(MALFORMED_RESPONSE, "the answer names no latest release");
             }
+            var published = root.member("published").flatMap(JsonNode::text).flatMap(ReleaseLookup::instant);
+            if (published.isEmpty()) {
+                return new Result.Failed(MALFORMED_RESPONSE, "the answer names no instant of publication");
+            }
             var age = recordedPinAge(request.recordedAt());
-            return latest.get().equals(request.recordedRelease())
-                    ? new Result.None(age)
-                    : new Result.Newer(latest.get(), age);
+            return published.get().isAfter(request.recordedAt())
+                    ? new Result.Newer(latest.get(), age)
+                    : new Result.None(age);
         } catch (ProfileRefusal _) {
             return new Result.Failed(MALFORMED_RESPONSE, "the answer is no JSON release document");
+        }
+    }
+
+    private static Optional<Instant> instant(String text) {
+        try {
+            return Optional.of(Instant.parse(text.trim()));
+        } catch (DateTimeParseException _) {
+            return Optional.empty();
         }
     }
 

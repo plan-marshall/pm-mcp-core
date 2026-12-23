@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-48",
+  "slug": "own-calls",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-48-own-calls",
+  "pr": "#1199",
+  "landing": "landings/PLAN-CL-48.md",
+  "seq": 48
+}

@@ -1,0 +1,75 @@
+= ADR runtime-kit/016: The registry is the commit of a confirmation
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+A confirmation writes up to four things: an accepted technology into the vocabulary, the item into the registry, a
+skill's files into the machine skill directory and a server's credential into the credential store. They are four stores
+with no common transaction, and the specification asks that a credential is stored only with the confirmed entry and that
+the recorded pin stays in use until the confirmation.
+
+== Decision
+
+`KitIntakeRecorder` checks everything it can before it writes: that a suspicious item was accepted, the labels against
+the vocabulary and the machine's ecosystems, the name, the `provides` conflict and the replaced shipped item; then it
+stages a skill's files beside the skill directory and checks each against the digest that was screened
+(`content_changed`). Its first write is an accepted technology, which stays if the item is then refused: it is the
+operator's own decision and harms nothing. Then it writes the registry, which is the commit; after it, the staged
+directory is moved into place, the shipped item is replaced, and the credential is stored.
+
+The registry's revision orders the registry writes of two confirmations, but not the moves of the files after them. The
+recorder therefore confirms one intake at a time, under a lock of its own, and the composition holds one driver per base.
+
+A step that fails with the registry write or after it takes back what this confirmation wrote, and nothing else. The
+registry write itself is part of it: a store may have replaced the document and failed afterwards. The registry's
+revision is the token of ownership, not the entry's value, because two confirmations can write equal entries: the
+recorder keeps the revision of its last registry write, reads the registry again and undoes the entry (the new item is
+removed, an updated one gets its recorded state again) only while the registry is still at that revision; the undo names
+it, so the store refuses the undo if the registry changes in between. A registry that another writer wrote since, with a
+status change, a removal or an equal entry of a second driver, is left as it is. A registry write that threw is never undone. A
+revision conflict and a refusal are raised before anything is written. Any other failure comes before or after the
+replacement of the document, and the store raises the same exception for both: only a registry that is still at the
+revision the operator saw was certainly not written, and the answer is `registry_unwritable` then. At any other revision
+this confirmation, an equal one or another writer after it may have written; the recorder does not guess, undoes nothing
+and reports `take_back_failed`. With the entry, the shipped item it replaced gets the override it had before (none,
+switched off, or another replacement), because removing the replacement alone would make a switched-off item active;
+the credential store gets the value it held before the confirmation, or none; and exactly the files that were moved are
+put back: the recorder tracks whether the recorded files were set aside and whether the new ones were moved in. A
+take-back that fails itself, or finds another writer's entry, is reported as `take_back_failed`. Deleting the intake area
+and the set-aside files after a successful confirmation is best effort.
+
+A credential belongs to the destination it was stated for. A server added again at the same destination without a new
+credential is fetched with the stored one, as the proxy will call it, and stays authenticated; at another destination it
+is recorded as not authenticated and the stored credential is deleted with the confirmation.
+
+== Alternatives Considered
+
+Store the credential first:: Rejected. A failure of the registry would leave a credential without an entry, which the
+specification excludes.
+
+Write the files first:: Rejected. A served directory would hold files of an item the registry does not know.
+
+== Consequences
+
+Between the commit and the move, for the time of two renames, the registry names the new pin while the directory holds
+the old files; the staged copy is complete before the commit, so only a failing rename opens that window further, and it
+is taken back where the registry allows. A crash inside the window leaves a `.intake-<id>` or `.replaced-<id>` directory
+beside the skill directory, which nothing serves, and may leave the entry without its files: an update at the recorded
+pin finds that the installed files are not the recorded ones and installs them again, so `pin_unchanged` is not the
+answer there. `take_back_failed` leaves the entry recorded; the operator removes the item or adds it again. The lock is
+the recorder's own, so it orders confirmations of one process only; the runtime is one daemon per base. To put back a
+server's credential the recorder reads the stored one before it writes the new one, and holds it for the time of the
+confirmation.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverable 4); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake]
+(_Confirm_).

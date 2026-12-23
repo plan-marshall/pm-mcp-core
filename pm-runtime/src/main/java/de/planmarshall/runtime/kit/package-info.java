@@ -17,6 +17,10 @@
  * the credential of the source's origin, and the intake's server-side flag on an absolute address in a skill's cleaned
  * text (Kits § Intake, Level 2; {@code PM-WATCH-TOOL-31}). The fetchers are plain classes with no entry point that runs
  * by itself: only the kit's operator-act path calls them.
+ * <p>
+ * That path is the intake driver {@link de.planmarshall.runtime.kit.KitIntake} (Kits § Intake): fetch, digests, level 1,
+ * the unscreened storage, level 2, the labeller's proposal and the operator's confirmation, over the ports of
+ * {@link de.planmarshall.runtime.kit.KitIntakePorts}.
  */
 @NullMarked
 package de.planmarshall.runtime.kit;
