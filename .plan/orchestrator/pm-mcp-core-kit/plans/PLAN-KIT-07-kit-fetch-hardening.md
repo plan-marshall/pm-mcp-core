@@ -11,7 +11,7 @@ A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without
 
 ## Objective
 
-Close the open defects of PLAN-KIT-03 before the intake driver calls the fetchers: a credential origin with a password in an exception message, a failing secret store read as "no entry", the unbound operator proxy, the unchecked digest and duration, the overwritable archive name, a quadratic scan and two tests that cannot fail.
+Close the open defects of PLAN-KIT-03 before the intake driver calls the fetchers: a credential origin with a password in an exception message, a failing secret store read as "no entry", the unbound operator proxy, the unchecked digest and duration, the overwritable archive name, a quadratic scan and a test that cannot fail.
 
 ## Deliverables
 
@@ -19,16 +19,16 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
    - Done when: failing at `2e4b02acc`: an origin `https://user:secret@host` is refused with a message that contains neither `user` nor `secret`; a throwing store yields the distinct outcome; the matched control for an absent entry still yields none.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
    - Persona: security-expert
-2. `ArchiveFetcher`: a digest is checked as 64 lowercase hexadecimal digits (not only non-blank), a huge `Duration` is refused with a typed refusal instead of `ArithmeticException`, the archive's stored name is not the final redirect's last segment and an existing file is never replaced (`REPLACE_EXISTING` removed), and the operator's proxy setting (`machine-config.json` `proxy`) is bound.
+2. `ArchiveFetcher`: a digest is checked as 64 lowercase hexadecimal digits (not only non-blank), a huge `Duration` is refused with a typed refusal instead of `ArithmeticException`, the archive's stored name is not the final redirect's last segment and an existing file is never replaced (`REPLACE_EXISTING` removed), and the operator's proxy setting (`machine-config.json` `proxy`: `https_proxy`, `no_proxy`) is bound. `cui-http` 3.2 has no proxy option, so the route is a `ProxySelector` made from the setting that the composition installs as the JVM's default; the class and its test are here, the installation at the daemon's start is owed to `plan-marshall-mcp` (row in `owed-outside.adoc`). If the verify-first check refutes this route, the proxy part is dropped, stays documented as a gap of every destination class and is named in the landing; no `HttpClient` beside `cui-http`, no dependency change.
    - Done when: failing at `2e4b02acc`: each case has a test; a fetch through a recording proxy fixture reaches only the proxy; the `KitFetchIT` matched control still sees no request without a kit act.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
    - Persona: implementer
-3. `AbsoluteAddressScan`: the scheme-run pattern is linear on a long scheme-character run, and the unit of span offsets is decided and documented (UTF-16 code units versus the bytes or characters the operator sees) with a supplementary-plane test.
-   - Done when: failing at `2e4b02acc`: a 200000-character scheme-run input completes within a bounded time in a test; offsets of a file with a supplementary character match the documented unit.
+3. `AbsoluteAddressScan`: the scheme-run pattern is linear on a long scheme-character run, the trimming of unbalanced closers is linear on a long run of `)` or `]` (it counts the whole match again per closer today), and the unit of span offsets is decided and documented (UTF-16 code units versus the bytes or characters the operator sees) with a supplementary-plane test.
+   - Done when: failing at `2e4b02acc`: a 200000-character scheme-run input, and an address followed by 200000 closers, each complete within a bounded time in a test; offsets of a file with a supplementary character match the documented unit.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-security, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging
    - Persona: implementer
-4. Two tests that cannot fail are made to fail: the exemption-map test checks the map of `OutboundCallsArchTest`, not its own constant, and `noKitActMakesNoRequest` asserts counts that a matched control (one kit act) makes non-zero.
-   - Done when: each test fails when the map grows by one class / when the control act runs without the assertion's guard.
+4. A test that cannot fail is made to fail: `noKitActMakesNoRequest` asserts counts that a matched control (one kit act) makes non-zero. (The exemption-map test, named here before, already checks the map itself; see Claim Labels. It is not changed.)
+   - Done when: the test fails when one kit act runs inside the guarded section.
    - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
@@ -43,9 +43,13 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 
 - OBSERVED: the userinfo-bearing origin is refused with a message that includes the origin — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java:57-61`.
 - OBSERVED: a failing store reads as empty — `SourceCredential.java:99-109` (catch of `SecretStoreException`).
-- HYPOTHESIS: the digest is checked only for blank, a huge `Duration` throws `ArithmeticException`, the archive name is the redirect's last segment with `REPLACE_EXISTING`, neither fetcher binds the proxy — carried from the landing analysis; confirm in `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java` (verify before you build on it).
-- HYPOTHESIS: the scan regex is worst-case quadratic — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java` (verify before you build on it).
-- HYPOTHESIS: the two tests are as described in `ArchiveFetcherTest`/`KitFetchIT`/`OutboundCallsArchTest` (verify before you build on it).
+- OBSERVED: the digest is checked only for blank — `ArchiveFetcher.java:155-157`; the archive name is the last segment of the final redirect and is placed with `REPLACE_EXISTING` — `ArchiveFetcher.java:362-363,372,498-505`, all at `341eb5d7a`.
+- HYPOTHESIS: a huge `Duration` throws `ArithmeticException` — `Duration.toMillis()` and `toNanos()` at `ArchiveFetcher.java:411,442`; the first call stands inside the `try` of `attempt`, whose `catch` does not name `ArithmeticException` (verify before you build on it). `ReleaseLookup.java:246,284` has the same two calls; that file is PLAN-KIT-11's.
+- OBSERVED: neither fetcher binds the proxy, and the `HttpHandler` builder of `cui-http` 3.2 has no proxy method — `pm-runtime/doc/developer/runtime-kit.adoc:230-232`; the rule is `doc/specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc:43` ("the operator's `proxy` setting ... and no other proxy source").
+- HYPOTHESIS: the client `cui-http` builds sets no proxy, so the JDK uses `ProxySelector.getDefault()` for it (verify before you build on it).
+- HYPOTHESIS: the scan is worst-case quadratic in two places — the pattern at `AbsoluteAddressScan.java:47` on a scheme-character run without `://`, and `trimUnbalanced` with `count` at `:127-143` on a run of closers (verify before you build on it).
+- OBSERVED: `exemptionMapDidNotGrow` asserts the size and the names of `EXEMPTIONS`, the map the rule itself uses — `OutboundCallsArchTest.java:135,247,456-461`; it fails when the map grows, so the former premise "checks its own constant" is refuted.
+- OBSERVED: in `noKitActMakesNoRequest` no started part knows the fixture server's address, so the two zero counts hold whatever the code does — `KitFetchIT.java:177-235`.
 - Verify-first clause: confirm each HYPOTHESIS by a failing test before changing code; a refuted one is dropped and recorded.
 
 ## Expected Surface
@@ -53,6 +57,7 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java`
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/kit/OperatorProxySelector.java` (new, deliverable 2; the name is the plan's)
 - OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/kit/`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java`, `doc/LogMessages.adoc`
 - OBSERVED: `pm-runtime/doc/developer/runtime-kit.adoc`
@@ -62,7 +67,7 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 
 - Depends on: none
 - Overlaps with: PLAN-KIT-09 and PLAN-KIT-11 (same package, other files)
-- Adjacent to: `pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java` is read; edit only to fix deliverable 4.
+- Adjacent to: `pm-runtime/src/test/java/de/planmarshall/runtime/guard/OutboundCallsArchTest.java` is read, not changed.
 
 ## Hand-Off Command
 

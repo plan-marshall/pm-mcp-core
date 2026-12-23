@@ -15,7 +15,7 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 
 ## Deliverables
 
-1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic. OPERATOR DECISION 2026-12-21: refuse such an item at corpus load with a named reason (a `zero_tool` role's `kit-item` item is unchanged); build it, test it, and state it in the ADRs `core-role/012` and `workflow-model/004`'s successors (next free numbers on `origin/main`).
+1. `kit-item` topic rule: a corpus item whose topic names the prompt `kit-item` for a role that is not `zero_tool` is today excluded from `own` and given to no topic, except an item of the role `worker`, which is graded as `generic`. OPERATOR DECISION 2026-12-21: refuse such an item at corpus load with a named reason (a `zero_tool` role's `kit-item` item is unchanged); build it, test it, and state it in the ADRs `core-role/012` and `workflow-model/004`'s successors (next free numbers on `origin/main`); correct the sentence of `pm-corpus/README.adoc` that says such an item "would be graded nowhere".
    - Done when: failing at `2e4b02acc`: the rule is recorded in the spec and an ADR and a fixture with such an item is refused with its named reason; a `zero_tool` role's item still gets `kit-item`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -46,6 +46,8 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 - HYPOTHESIS: no type check of those two fields, unknown top-level members ignored, bounds hand-copied without a parity test — confirm in `MachineQualification.java` (verify before you build on it).
 - HYPOTHESIS: the two tests and the three exception records as described; the exceptions file is `generated-builder-refusal-exceptions.txt` under `pm-core/src/test/resources` (locate it before you build on it).
 - HYPOTHESIS: a generator for `Scope` is placed in `de.planmarshall.core.testing.generators` registered by `CoreGenerators` (ADR 012 of the repository).
+- OBSERVED: a `kit-item` item of the role `worker` would be graded as `generic` for every role that is not `zero_tool`, while `pm-corpus/README.adoc:63` says "graded nowhere" — `RoleTopics.java:69,95-97,150` at `2ea5f79de` (landing of PLAN-KIT-19, F2). No such item exists, and `CorpusValidationTest` fails on one.
+- OBSERVED: `ImportedItem.Target.answer` is a `String`, while the six items of `corpus/kit-labelling/` hold an object there, the only ones of the corpus — `ImportedItem.java:144` at `2ea5f79de` (F7). This repository has no loader for own items: say in the landing whether the load rule of deliverable 1 meets them, and register a needed change of the loader as owed outside.
 
 ## Expected Surface
 
@@ -53,7 +55,7 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/model/MachineQualificationTest.java`, `pm-workflow/src/test/java/de/planmarshall/workflow/model/ModelCallerTest.java`
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopePackerTest.java`, `pm-core/src/test/java/de/planmarshall/core/role/qualification/`, `pm-core/src/test/java/de/planmarshall/core/testing/generators/` and the exceptions file
-- OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc` [append]
+- OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc`, `pm-corpus/README.adoc` [append]
 
 ## Dependencies and Sequencing
 

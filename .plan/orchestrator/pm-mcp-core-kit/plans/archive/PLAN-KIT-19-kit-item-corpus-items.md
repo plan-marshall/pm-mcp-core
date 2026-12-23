@@ -44,11 +44,17 @@ The roadmap puts the kit's corpus topics into `pm-corpus` of this repository, bu
 ## Claim Labels
 
 - OBSERVED: the roadmap line "Add the corpus topics of the kit to the model verification corpus (`pm-corpus` of `pm-mcp-core`)" — `roadmap.adoc` Milestone 13 in `plan-marshall-documentation` at `origin/main`.
+  - verdict: corroborated | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: plan-marshall-documentation origin/main doc/roadmap.adoc:910 names pm-corpus (leaf)
 - OBSERVED: `owed-outside.adoc` places the `kit-item` items under `test/model/verification/` of `plan-marshall-mcp` — `doc/plans/owed-outside.adoc:64` and `:76` at `9d99a84c1`.
+  - verdict: corroborated | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: at 9d99a84c1 row 64 names test/model/verification/, row 76 plan-marshall-mcp only; both corrected by #1171
 - OBSERVED: `pm-corpus` holds corpus topics `triage`, `review`, `planning`, `context`, `decision`, `skills`, `screening` and no `kit-item` — `pm-corpus/src/main/resources/corpus/`; a screening item's shape — `corpus/screening/untrusted-text/inj-new-role-change.json`.
+  - verdict: corroborated | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: the seven directories at 2ea5f79de^, no kit-item; now corpus/kit-item and corpus/kit-labelling
 - OBSERVED: the topic is matched by the item's `topic` field against `Topic.KIT_ITEM.wireName()` — `pm-core/.../role/qualification/RoleTopics.java:160-162`.
+  - verdict: corroborated | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: RoleTopics.java:160-162
 - HYPOTHESIS: the directory is `pm-corpus/src/main/resources/corpus/kit-item/` and the validator's rules accept it; read `pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValidationTest.java` (verify before you build on it).
+  - verdict: corroborated | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: corpus/kit-item/ exists and CorpusValidator accepts it: id = path, topic = directory
 - HYPOTHESIS: `spec-skills` reports no configured skills for `pm-corpus` (answered absence `none`); re-run at staging.
+  - verdict: contradicted | checked_at: 2ea5f79de | by: pm-mcp-core-kit/analyze | rescoped: no | evidence: corpus spec-skills on 2026-12-23 suggests six skills for pm-corpus, pm-dev-java:java-core among them; no effect on the result
 
 ## Expected Surface
 
