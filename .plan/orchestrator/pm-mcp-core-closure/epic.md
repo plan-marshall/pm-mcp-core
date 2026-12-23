@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: the first list of injection patterns** (handle-open question 5 of 6): the seven rule patterns of PLAN-CL-82 are adopted into the specification, the two footer patterns go in favour of the review-bot catalogue. PLAN-CL-60 D6 (e) carries it; the bound of a long URL segment and the tunnel-host table are reported as owed.
 - 2026-12-23 — **Operator: a repeated `arch-constraint` finding matches by component and rule** (handle-open question 4 of 6; `landings/PLAN-CL-68.md` L3-5). The same rule broken in another component gets its own lesson. The next leftover plan carries it (Open Defects).
 - 2026-12-23 — **Operator: the plan's history records the calling step** (handle-open question 3 of 6; `landings/PLAN-CL-23.md` L3-3). Each line of `history.jsonl` also names the call-site state id of every open frame, beside the sub-workflow ids of `call_path`. The next leftover plan carries it as its first deliverable (Open Defects).
 - 2026-12-23 — **Operator: this repository writes the plan's gap records** (handle-open question 2 of 6): typed in `pm-core`, written in the transaction of the status, PLAN-CL-88 D8. The fallbacks of the assembly call the same operation.
@@ -144,8 +145,6 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — staged with the next leftover plan]
 - **Decided, for the next leftover plan:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965). `ArchConstraintRecurrence` (`matches`, `reinforceMatching`) and its test compare the component and the normalised rule, as the duplicate check does; Store Schemas 10 § arch-constraint Recurrence and the ADRs `core-store/134` and `/136` say so. Shown by an add of the same rule for a second component: it creates a second lesson and leaves the count of the first alone, for an `active` and for an `upstream_pending` one.
   [keep: open_item — staged with the next leftover plan]
-- **For the operator:** the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
-  [keep: open_item — put to the operator one per turn since 2026-12-23]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
 
@@ -154,7 +153,7 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
 - **Acceptance of unenforced egress** waits on pm-mcp-clients `exec-hardening`, still open there; then it becomes a deliverable. (history.md:997-997)
 - **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: the operator's deferral of 2026-12-10 stands. (history.md:998-999)
   [keep: open_item — until the operator reopens it]
-- **Operator decisions owed:** the five under Open Defects and the owner of the knowledge search below; of these only the pattern list stands in a spec (PLAN-CL-60, asked before its merge). (history.md:1000-1001)
+- **Operator decisions owed:** the owner of the knowledge search below. (history.md:1000-1001)
   [keep: open_item — handle-open of 2026-12-23]
 - **Carried from the predecessor:** ADR 011 ignores `java:S4449` (re-check when a plan touches the Sonar exclusions); `/tmp` inode exhaustion and the symlink lead have no new evidence. The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
   [keep: open_item — owned here from 2026-12-11]
