@@ -31,7 +31,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,6 +48,7 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.spi.WaitSlicePort;
 import de.planmarshall.core.store.MergeMutex.AdmissionOutcome;
 import de.planmarshall.core.store.MergeMutex.Fate;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The cross-plan merge mutex: FIFO admission, the idempotent waiter, the position kept on release, the dead holder
@@ -317,26 +325,76 @@ class MergeMutexTest {
     }
 
     @Test
-    @DisplayName("two queued requests in concurrent transactions are both kept")
-    void concurrentUpdatesAreNotLost() {
-        var store = store(WaitSlicePort.noop());
+    @DisplayName("two threads that request the mutex at once both keep their queue position")
+    void concurrentUpdatesAreNotLost() throws Exception {
+        var store = new MergeMutex(base, new SerializingLockManager(), WaitSlicePort.noop());
         var holder = owner("plan-a-" + identifier(2, 5));
-        var second = owner("plan-b-" + identifier(2, 5));
-        var third = owner("plan-c-" + identifier(2, 5));
         store.request(REPO, holder, NOW, LEASE);
-
-        var secondAdmission = store.request(REPO, second, NOW.plusSeconds(1), LEASE);
-        var thirdAdmission = store.request(REPO, third, NOW.plusSeconds(2), LEASE);
+        var rounds = 25;
+        var positions = new ArrayList<Integer>();
+        var owners = new ArrayList<LeaseOwner>();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            for (var round = 0; round < rounds; round++) {
+                var start = new CountDownLatch(1);
+                var at = NOW.plusSeconds(round + 1L);
+                var pair = List.of(owner("plan-b-" + round + "-" + identifier(2, 5)),
+                        owner("plan-c-" + round + "-" + identifier(2, 5)));
+                var futures = new ArrayList<Future<MergeMutex.Admission>>();
+                for (var requester : pair) {
+                    Callable<MergeMutex.Admission> request = () -> {
+                        start.await();
+                        return store.request(REPO, requester, at, LEASE);
+                    };
+                    futures.add(executor.submit(request));
+                }
+                start.countDown();
+                for (var future : futures) {
+                    positions.add(future.get().queuePosition());
+                }
+                owners.addAll(pair);
+            }
+        }
         var waiting = store.snapshot(REPO).waiting();
+        var queued = waiting.stream().map(entry -> entry.owner().scopeId()).toList();
+        var expectedPositions = IntStream.rangeClosed(2, 2 * rounds + 1).boxed().toList();
 
-        assertAll("concurrent enqueues both survive",
-                () -> assertEquals(2, secondAdmission.queuePosition(), "the second plan waits second"),
-                () -> assertEquals(3, thirdAdmission.queuePosition(), "the third plan waits third"),
-                () -> assertEquals(3, waiting.size(), "the holder and both waiters are queued"),
-                () -> assertEquals(second.projectId(), waiting.get(1).owner().projectId(),
-                        "the second plan keeps its queue position"),
-                () -> assertEquals(third.projectId(), waiting.get(2).owner().projectId(),
-                        "the third plan keeps its queue position"));
+        assertAll("two threads enqueue at once in every round",
+                () -> assertEquals(2 * rounds + 1, waiting.size(), "the holder and every requester are queued"),
+                () -> assertEquals(holder.scopeId(), queued.getFirst(), "the holder keeps the head of the queue"),
+                () -> assertEquals(owners.stream().map(LeaseOwner::scopeId).sorted().toList(),
+                        queued.stream().skip(1).sorted().toList(), "no update of either thread is lost"),
+                () -> assertEquals(expectedPositions, positions.stream().sorted().toList(),
+                        "every requester was answered its own queue position"),
+                () -> assertEquals(positions, owners.stream()
+                                .map(requester -> queued.indexOf(requester.scopeId()) + 1).toList(),
+                        "each answered position is the stored queue position"));
+    }
+
+    @Test
+    @DisplayName("a generated holder and a released entry behind it round-trip through the codec")
+    void generatedHolderRoundTrips() {
+        var holder = CoreGenerators.mergeMutexHolders().next();
+        var released = owner("plan-b-" + identifier(2, 5));
+        var waiter = owner("plan-c-" + identifier(2, 5));
+        var queue = new MergeMutex.RepositoryQueue(holder, List.of(
+                new MergeMutex.Waiting(holder.owner(), holder.acquiredAt()),
+                new MergeMutex.Waiting(released, holder.acquiredAt().plusSeconds(1), true),
+                new MergeMutex.Waiting(waiter, holder.acquiredAt().plusSeconds(2))));
+        var document = new MergeMutex.Document(Map.of(REPO, queue));
+
+        var written = MergeQueueCodec.write(document);
+        var read = MergeQueueCodec.read(base.resolve("state").resolve("merge-queue.json"), written);
+        var text = new String(written, StandardCharsets.UTF_8);
+
+        // "released":true is the wire form of Store Schemas, Machine Lease Stores: written only when true.
+        assertAll("the round trip of a generated holder",
+                () -> assertEquals(document, read, "the document reads back as it was written"),
+                () -> assertEquals(holder, read.repositories().get(REPO).holder(), "the generated holder is kept"),
+                () -> assertEquals(List.of(false, true, false), read.repositories().get(REPO).waiting().stream()
+                        .map(MergeMutex.Waiting::released).toList(), "only the released entry reads released"),
+                () -> assertEquals(1, text.split("\"released\":true", -1).length - 1,
+                        "released is written once, for the released entry"),
+                () -> assertFalse(text.contains("\"released\":false"), "released is never written as false"));
     }
 
     @Test

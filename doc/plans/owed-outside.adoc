@@ -531,7 +531,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The task diff's unit and adapter
 |`PLAN-CL-47` (task-diff-record)
-|The unit text of `submit:TASK-NNN` and the route, which calls `TaskSnapshotCapture`, `TaskBoundaryCheck` and `TaskSubmitVerification` and, at the end of the re-run's job, `settle` in one transaction of the plan scope; the adapter of `WorktreeGitRead` with its content-digest read `contentDigests`; the observation of the paths a worker dirtied outside the plan worktree and of the changed pinned files; the wiring of `SubprocessJobRunner` into the submit and the mapping of the re-run request's arguments (`verb`, `verb_2`, …, primitive `build.verify-task`) into the verified job's target by the assembly's `PrimitiveJobs`; the rendering of the refusal `invalid_link_args` / `empty_diff` and of `footprint_violation`; on the operator's accept or refuse route of protected diffs, the complete set of the protected paths with their diffs, read from the site and never from the bounded facts of the commit check.
+|The unit text of `submit:TASK-NNN` and the route, which calls `TaskSnapshotCapture`, `TaskBoundaryCheck` and `TaskSubmitVerification` and, at the end of the re-run's job, `settle` in one transaction of the plan scope; the adapter of `WorktreeGitRead` with its content-digest read `contentDigests`; the observation of the paths a worker dirtied outside the plan worktree and of the changed pinned files; the wiring of `SubprocessJobRunner` into the submit and the mapping of the re-run request's arguments (`verb`, `verb_2`, …, primitive `build.verify-task`) into the verified job's target by the assembly's `PrimitiveJobs`; the rendering of the refusal `invalid_link_args` / `empty_diff` and of `footprint_violation`; on the operator's accept or refuse route of protected diffs, the complete set of the protected paths with their diffs, read from the site and never from the bounded facts of the commit check. The `references.json` record that receives the unplanned changes shipped with `PLAN-CL-87` (deliverable 4, merge `a4aa8658c`): `ReferencesRecord` and `ReferencesStore`.
 |`plan-marshall-mcp`
 |`task-diff-record`
 
@@ -638,7 +638,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`security-audit-and-code-scanning`
 
 |The Phase 4 remainder
-|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|`PLAN-CL-87` (phase-4-remainder-and-footprint-record; shipped, merge `a4aa8658c`)
 |The unit text of `phase-4-plan.pmwf` and of the two method variants, with their routes and links; the one git-job adapter behind that plan's worktree-read port (with the reads `PLAN-CL-47` and `PLAN-CL-49` add), the wiring of the verification derivation to `PLAN-AR-02`'s, and the triggers of the re-capture where no seam is found at the head. Its owed documentation item — the `roadmap.adoc:615` "Remaining" text — is the documentation table's row.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`phase-sub-workflows`
@@ -1490,6 +1490,48 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The workspace-scope source that reports the project-owned workspace setups under the workspace address so that a project with no plan still shows its open workspace setups; `PlanNeedsOperator` in `pm-workflow` owns the workspace setup read today and a project with no plan shows no workspace setup.
 |`plan-marshall-mcp` (the assembly)
 |`process-and-overview`
+
+|The first write of a plan's `references.json` and the derivation of its footprint from the outline
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The callers of `ReferencesRecord.deriveFootprint` and of `ReferencesStore.write`: no class in `src/main` of this repository calls either (PLAN-CL-87, merge `a4aa8658c`). `deriveFootprint` turns an accepted outline record into the declared files and the three derived keys, and `ReferencesStore.write` stores the record in the plan scope's transaction and refuses a change of `declared_files` after the outline gate. The assembly calls both when Phase 3 accepts the outline; the re-planning apply calls the re-derive entry of the same store (`rederiveDeclaredFiles`) through a port, and the unplanned changes of a task are written through `write`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 3 and Phase 4 unit text and routes); in this repository `PLAN-CL-43` (re-planning: the write guard and the re-derive entry) and `PLAN-CL-47` (task-diff-record: the unplanned changes)
+|`phase-sub-workflows`
+
+|The read of a plan's `references.json` for the reconciliation and the task boundary
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `ReferencesStore.snapshot`: no class in `src/main` of this repository calls it outside the store. It returns the stored record, or empty when the plan has none, and is the read the footprint resolver's persisted tier, the three-way reconciliation and the task boundary check take their record from.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text and routes); in this repository `PLAN-CL-47` (task-diff-record: the boundary check and the unplanned changes)
+|`phase-sub-workflows`
+
+|The persisting of a realized-footprint capture
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `ReferencesStore.persistCapture`: no class in `src/main` of this repository calls it. It writes the realized files, the renames and the realized state of one capture into the record, in the plan scope's transaction. The capture triggers of the row "The worktree-read adapter, the `VerificationDerivation` wiring and the re-capture triggers" above are its callers: each trigger captures through `FootprintCapture` and persists the result through this entry.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text)
+|`phase-sub-workflows`
+
+|The amendment of one plan task and the amend route for task status changes
+|PLAN-CL-101 deliverable 2 (the `PLAN-CL-87` landing; R24)
+|The caller of `PlanTaskWriter.amend` and the amend route for task status changes: no class in `src/main` of this repository calls `amend` (`TaskDerivation` writes through `writeBatch` and the transaction). `amend` checks the complete task graph with one existing task replaced and stages the amended record only when the graph is accepted. The route that changes a task's status (a task set to `done`, `infeasible` or `removed`) and its unit text are the assembly's; the re-planning apply sets the tasks of a moved deliverable to `removed`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the Phase 4 and Phase 5 unit text and routes); in this repository `PLAN-CL-43` (re-planning: the tasks of a moved deliverable)
+|`process-and-overview`
+
+|The adapter of `AdoptionWritePort` and the release of the merge lease a routing decision states
+|PLAN-CL-101 deliverable 3 (the `PLAN-CL-55` landing, M2; R24)
+|The adapter of `AdoptionWritePort`: in one transaction of the plan scope it writes the observed base as `base_branch` of the plan's overrides, re-stamps `main_sha` from the observed base head and runs the decision-log append it is handed. The port promises no rollback: the three share the fate of that transaction, which its recovery completes once the journal is durable, so the adapter reports a failure after that point as indeterminate and the next gate entry reads the base to find out. `MergeGateEntry` refuses a retarget whose base head was not read, so the caller reads the head before the gate entry. The adoption commits before the gate entry's result is recorded, and after it the next gate entry sees no retarget: the assembly records the route to `finalize.adopt-pr` and the sync it leads to in that same transaction, or reconstructs it on recovery from the retarget's decision-log entry, and keeps it until the sync has discharged it; `MergeSync` does not infer a rebase from a changed base alone. And the lease release: `MergeRefusalRouting.Decision.leaseReleased` states for each routing decision whether the merge lease is released (every `not_mergeable` refusal, the first `checks_pending` at a head among them, a moved head, and the result of an enqueue, observed or `enqueued_indeterminate`); the caller releases through `MergeMutex.releaseKeepingPosition` when it is `true`. It is `false` only for a returned plan, which is no refusal and has no lease to release. The release is a transaction of its own on the machine store and cannot join the plan-scope transaction that records the route: the adapter defines the order and the recovery of an interruption between the two, and, because `MergeMutex` matches a release by the owning scope and not by the acquisition, it keeps a late release from clearing a lease the plan has taken again. This repository holds the decision and the port, no adapter and no caller.
+|`plan-marshall-mcp` (`pm-mcp-server`, the adapters of the merge path and its routes)
+|`finalize-pipeline-and-merge`
+
+|The no-op of `sync-baseline`, the architecture guard of Phase-Exit Completeness and the open clauses of the refusal watch
+|PLAN-CL-101 deliverable 4 (the `PLAN-CL-55` landing, M3; R24; `PM-WATCH-PHASE-18`, `PM-WATCH-PHASE-79`, `PM-WATCH-PHASE-83`)
+|The tests of the watch remainders: (a) the regression scenario of the step `sync-baseline`, a no-op for a branch ahead and behind 0 through merges (`PM-WATCH-PHASE-18`); (b) an architecture test that forbids a second implementation of Phase-Exit Completeness beside `PhaseExitCompleteness`, and the selector of `finalize.next-step` resolving `PhaseExitCompleteness.shared()` and never selecting order `70` while a lower-order step is unmet (`PM-WATCH-PHASE-79`; ADR `workflow-finalize/010`); (c) the unit text of `finalize.merge-refused` offering no link, the route of `finalize.merge-evidence-wait` on `all_green`, and the request log of the recorded provider showing no administrative flag (`PM-WATCH-PHASE-83`). The caller of `MergeSync.pushStepOut` and of the queue outcome of `CiWaitObservation.mergeQueueWait` (the routes into `finalize.hand-back`, `finalize.next-step` and `finalize.merge-queue-exit`) is the same assembly code.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize unit text, routes and its architecture tests)
+|`finalize-pipeline-and-merge`
+
+|The write of the currency decision's skip basis by the finalize step
+|PLAN-CL-101 deliverable 5 (the `PLAN-CL-55` landing, M5; R24)
+|The caller of `PhaseExitCompleteness.recordCurrencyDecision`: no class in `src/main` of this repository calls it. It puts the `skip_basis` of one `VerdictCurrencyEvaluator.Decision` on the step record; the finalize step that evaluates the currency of a `headDependent` step calls it for every decision, skip or re-fire, and stores the record in the plan scope's transaction.
+|`plan-marshall-mcp` (`pm-mcp-server`, the finalize step selection)
+|`finalize-pipeline-and-merge`
 |===
 
 == To `pm-mcp-clients`
@@ -1726,7 +1768,7 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`domain-extensions-and-architecture`
 
 |The `roadmap.adoc:615` "Remaining" text
-|staged `PLAN-CL-87` (phase-4-remainder-and-footprint-record)
+|`PLAN-CL-87` (phase-4-remainder-and-footprint-record; shipped, merge `a4aa8658c`)
 |The "Remaining" text of `roadmap.adoc:615` is brought to what that plan's Phase 4 deliverables now do; it is owed to the documentation repository (R05), named in that plan's pull request and not edited there.
 |`plan-marshall-documentation`
 |`phase-sub-workflows`

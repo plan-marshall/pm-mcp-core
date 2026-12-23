@@ -28,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -117,7 +118,7 @@ class PlanNeedsOperatorTest {
         expect(records.scopePath()).andReturn(SCOPE).anyTimes();
         expect(records.workspacePath()).andReturn(WORKSPACE).anyTimes();
         expect(records.planQuestions()).andReturn(plan).once();
-        expect(records.waiverRequests()).andReturn(waivers).once();
+        expect(records.status()).andReturn(Optional.of(status("plan-fixture", waivers, null))).once();
         expect(records.workspaceQuestions()).andReturn(workspace).once();
         replay(records);
         return records;
@@ -384,7 +385,7 @@ class PlanNeedsOperatorTest {
     }
 
     @Test
-    @DisplayName("contributions reads the plan status once per call through a recording source")
+    @DisplayName("contributions reads the status document once per call, counted at the Records status seam")
     void contributionsReadStatusOncePerCall() {
         var projectId = newProjectId();
         var planId = newPlanId();
@@ -392,25 +393,29 @@ class PlanNeedsOperatorTest {
         var waiverId = newWaiverId();
         var scopePath = "/api/v1/plans/" + planId;
         var workspacePath = "/api/v1/projects/" + projectId + "/workspace";
+        var status = Optional.of(status(planId, List.of(waiver(waiverId, null)), pausedRecord()));
         var statusReads = new AtomicInteger();
         PlanNeedsOperator.Records records = createMock(PlanNeedsOperator.Records.class);
         expect(records.scopePath()).andReturn(scopePath).anyTimes();
         expect(records.workspacePath()).andReturn(workspacePath).anyTimes();
         expect(records.planQuestions())
                 .andReturn(List.of(asked(questionId, QuestionRecord.QuestionClass.TASK))).times(2);
-        expect(records.waiverRequests()).andAnswer(() -> {
+        // status() is the only member of the seam that reads the status document, so each call is one read of it.
+        expect(records.status()).andAnswer(() -> {
             statusReads.incrementAndGet();
-            return List.of(waiver(waiverId, null));
+            return status;
         }).anyTimes();
         expect(records.workspaceQuestions()).andReturn(List.of()).times(2);
         replay(records);
         var source = new PlanNeedsOperator(planId, records);
 
         var entries = source.contributions();
+        var readsAfterFirstCall = statusReads.get();
         var repeated = source.contributions();
 
-        assertAll("the recording source counts one status read per call",
-                () -> assertEquals(2, statusReads.get(), "the status is read once per contributions call"),
+        assertAll("the status document is read once per contributions call",
+                () -> assertEquals(1, readsAfterFirstCall, "one call reads the status document once"),
+                () -> assertEquals(2, statusReads.get(), "a second call adds exactly one status read"),
                 () -> assertEquals(List.of(Kind.DECISION, Kind.WAIVER_REQUEST), kinds(entries),
                         "the call contributes from the single status read"),
                 () -> assertEquals(entries, repeated, "a repeated call contributes the same entries"));
@@ -471,15 +476,20 @@ class PlanNeedsOperatorTest {
         return entries.stream().filter(entry -> entry.kind() == kind).mapToLong(Entry::count).sum();
     }
 
+    private static WorkflowStatus status(String planId, List<WaiverRequest> waivers,
+            @Nullable PlanPauseRecord pause) {
+        return WorkflowStatus.builder()
+                .scopeType(JournalScopeType.PLAN).scopeId(planId).phase("phase-5-execute").state("execute.task")
+                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(waivers).pause(pause)
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
+                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build();
+    }
+
     private static void writeStatus(JournalScope planScope, String planId, List<WaiverRequest> waivers,
             @Nullable PlanPauseRecord pause) throws IOException {
         var statusFile = planScope.resolve("mcp/status.json");
         Files.createDirectories(statusFile.getParent());
-        Files.write(statusFile, WorkflowStatusCodec.write(WorkflowStatus.builder()
-                .scopeType(JournalScopeType.PLAN).scopeId(planId).phase("phase-5-execute").state("execute.task")
-                .callStack(List.of()).policyCounters(Map.of()).waiverRequests(waivers).pause(pause)
-                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
-                .createdAt(AT).phaseEnteredAt(AT).updatedAt(AT).retained(Map.of()).build()));
+        Files.write(statusFile, WorkflowStatusCodec.write(status(planId, waivers, pause)));
     }
 
     private static void writeLines(Path file, List<QuestionRecord> records) throws IOException {
