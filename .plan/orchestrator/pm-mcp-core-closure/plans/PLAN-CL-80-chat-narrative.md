@@ -82,15 +82,22 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 
 ## Claim Labels
 
-- OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`.
+- OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the proposal state `LAPSED` exists (`ChatReadBack.java:221`, PLAN-CL-75); the `chat.line.*` keys, the notice turn and `since_last_turn` are still missing.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
 - OBSERVED: `CompositionEvent` carries `REPLAN("replan", Trigger.SERVER)` (`CompositionEvent.java:62`); the plan history and the epic ledger events are the sources the lines derive from.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
 - HYPOTHESIS: PLAN-CL-77 has written the full `queued_revision` member in `WorkflowStatus`, `WorkflowStatusCodec` and `status.schema.json` (its deliverable 2, grilling pass 3, B-13), so deliverable 3 adds behaviour only and no member; a member PLAN-CL-77 left out is reported through the inbox, not added here silently (verify-first, D3(a)).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: future: PLAN-CL-77 unbuilt, no queued_revision yet
 - HYPOTHESIS: the instance version a plan's proposal is made against exists on the plan's instance header (`InstanceHeaderReader`) and moves on every accepted change (verify-first, D4(a)).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version exists but moves only when a version is composed (status.schema.json:79; WorkflowEngine ~:1846), not on each accepted act
 - HYPOTHESIS: the catalogue's `chat.line.*` keys are specified in `state-catalogue.adoc` §148 onward in a table, so the code's enum follows that table row by row (verify-first, D1(a)).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
+- `pm-core/src/test/java/de/planmarshall/core/store/ChatTranscriptStoreTest.java` [deliverable 6(d); added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLine.java` (new)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLines.java` (new; the derivation from events)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NoticeTurn.java` (new)

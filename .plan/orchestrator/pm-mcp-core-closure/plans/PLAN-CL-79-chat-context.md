@@ -87,16 +87,25 @@ A chat answers from what the role was given: a warm worker of its routed role bo
 
 ## Claim Labels
 
-- OBSERVED: `QuestionRecord.Answer` carries the shipped pair `afterChat` (boolean) and `chat` (`QuestionRecord.ChatReference`: `chatId` and `turnId`), checked together (`QuestionRecord.java:370-433`, #850), so the question record already names the chat and the turn and is not changed by this plan; `decision-record.schema.json:43` types the decision-log `after_chat` as boolean or null, and no Java writer of that member exists at `origin/main` (text query, 2026-12-11; PLAN-CL-32 writes it); `replan-record.schema.json:15` types the `chat` member with `queue_task_id`, `channel` and `device_id` only.
-- OBSERVED: no `since_last_turn`, `disposition_origin`, `origin` of kind chat or `chat-reply` kind exists in `pm-*/src/main` or `src/main/resources` (path query at `820d9a5c`); `register-item.schema.json` carries an unrelated `origin`.
+- OBSERVED: `QuestionRecord.Answer` carries the shipped pair `afterChat` (boolean) and `chat` (`QuestionRecord.ChatReference`: `chatId` and `turnId`), checked together (`QuestionRecord.java:370-433`, #850), so the question record already names the chat and the turn and is not changed by this plan; `decision-record.schema.json:43` types the decision-log `after_chat` as boolean or null, and no Java writer of that member exists at `origin/main` (text query, 2026-12-11; PLAN-CL-32 writes it); `replan-record.schema.json:15` types the `chat` member with `queue_task_id`, `channel` and `device_id` only. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — a Java writer of the decision log's `after_chat` exists (`DecisionRecordCodec.java:248`, PLAN-CL-32), as a boolean; the rest holds.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: a Java writer of after_chat exists: DecisionRecordCodec:248 (91588ffe9). Rest holds: QuestionRecord :392, :424; schema :43
+- OBSERVED: no `since_last_turn`, `disposition_origin`, `origin` of kind chat or `chat-reply` kind exists in `pm-*/src/main` or `src/main/resources` (path query at `820d9a5c`); `register-item.schema.json` carries an unrelated `origin`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the kind `chat-reply` exists (`RoleUse.java:75`, PLAN-CL-78); `since_last_turn`, `disposition_origin` and an origin of kind chat are still missing.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: chat-reply kind exists: wf/model/RoleUse:75 (6ffa6de3e). No since_last_turn, disposition_origin or chat origin
 - OBSERVED: the worker-side seams exist: `WorkerSupervisor`, `WorkerRecycling`, `LaunchComposer`, `ModelCaller`, and `ActivityEventMapper`; the chat bounds are in the timeouts specification (`02-runtime-leases-operator-web.adoc:382-386`).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: all five classes exist; timeouts/02 :382, :390
 - HYPOTHESIS: the warm-slot and offer-bound machinery serves a chat-bound generation without a new slot kind (verify-first, D1(a): `WarmServing`, `ModelSlots`, `ItemTaskOffers`).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: design question; WarmServing, ModelSlots, ItemTaskOffers exist
 - OBSERVED (settled): the decision record's `after_chat` change is this plan's deliverable 5 (grilling G7); PLAN-V2-23 has landed (#850) without it and PLAN-CL-32 writes the boolean as shipped (verify-first, D5(a): re-read the record at the head of `main`).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: after_chat is still boolean at head
 - HYPOTHESIS: the `read_only` class and the tool set `read_only` exist for the default roles (`refine`, `replan`, `decompose`), and the `chat-reply` kind's declaration (PLAN-CL-75 deliverable 4) is all the narrowing needs beside this plan's rule (verify-first, D2(a)).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: read_only class and RoleUse:87 exist; "all that is needed" is design: RoleComposition:55 refuses a class mismatch today
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
+- `pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleComposition.java` [deliverable 2(b); added by the cleanup of 2026-12-23]
+- `pm-workflow/src/test/java/de/planmarshall/workflow/model/RoleCompositionTest.java` [deliverable 2(b); added by the cleanup of 2026-12-23]
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerRecycling.java`
 - OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/launch/LaunchComposer.java`

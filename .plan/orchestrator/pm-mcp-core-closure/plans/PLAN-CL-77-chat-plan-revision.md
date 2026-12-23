@@ -94,13 +94,20 @@ The operator can steer a running plan by chatting with the planning role: the ch
 ## Claim Labels
 
 - OBSERVED: `CompositionEvent.REPLAN("replan", Trigger.SERVER)` exists (`CompositionEvent.java:62`); `replan-record.schema.json:15` requires only `queue_task_id`, `channel` and `device_id` in its `chat` member; no class of `pm-*/src/main` writes a `queued_revision` or a proposal window (path query at `820d9a5c`).
-- OBSERVED: no chat engine exists at `820d9a5c` (PLAN-CL-75 builds it); the re-planning path `replan.apply-revision` is the package `re-planning`'s T5 and is not in PLAN-CL-43's T1 to T4 and T6.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositionEvent:62; replan-record.schema.json:15; no queued_revision or window
+- OBSERVED: no chat engine exists at `820d9a5c` (PLAN-CL-75 builds it); the re-planning path `replan.apply-revision` is the package `re-planning`'s T5 and is not in PLAN-CL-43's T1 to T4 and T6. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the chat engine exists (`workflow/chat`, PLAN-CL-75 and -78); T5 is still open.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: true only as dated at 820d9a5c: wf/chat now exists (6ffa6de3e). The T5-open half holds (re-planning.adoc:15)
 - OBSERVED: `status.schema.json` has no `queued_revision` member at `origin/main` (text query, 2026-12-11); `WorkflowStatusCodec` (`WorkflowStatusCodec.java:170` lists the members) must gain it; the specified shape is `state-catalogue.adoc:134` and `phase-workflows/08-dynamic-re-planning.adoc:136`.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no queued_revision; codec MEMBERS :241; state-catalogue :134; phase-workflows/08 :137-138
 - OBSERVED: the State Catalogue at the head keeps the decision chat's revision applied through `chat.apply` (`state-catalogue.adoc:136`, `:216`, `:222`, `:231`) and replaces an open proposal only "of the same chat" (`:140`).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue :136, :141, :217, :220ff
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
+- `pm-core/src/main/java/de/planmarshall/core/store/TaskGraphValidator.java` [deliverable 5(b); added by the cleanup of 2026-12-23]
+- `pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java` [deliverable 5(b); added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ProposalWindow.java` (new)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/PlanChatApply.java` (new)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/IntentRevision.java` (new)

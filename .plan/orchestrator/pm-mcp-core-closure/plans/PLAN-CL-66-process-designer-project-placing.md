@@ -75,12 +75,16 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Claim Labels
 
-- OBSERVED (at `820d9a5c`): no class implements a short landing or a `git-land-<kind>` state; no code names `landing_failed` (`pm-*/src/main` has none); the specification defines both (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc:113-150`, `01-conventions-generic-conditions.adoc:281`). PLAN-CL-82 builds them (`ShortLanding`, `ShortLandingWait`); re-read at the head of `main`.
+- OBSERVED (at `820d9a5c`): no class implements a short landing or a `git-land-<kind>` state; no code names `landing_failed` (`pm-*/src/main` has none); the specification defines both (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc:113-150`, `01-conventions-generic-conditions.adoc:281`). PLAN-CL-82 builds them (`ShortLanding`, `ShortLandingWait`); re-read at the head of `main`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — `ShortLanding` and `ShortLandingWait` with `landing_failed` landed with PLAN-CL-82 (`0b71cd46a`); deliverables 4 and 5 repair them.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: wf/land/ShortLanding, ShortLandingWait (:37 landing_failed) exist (0b71cd46a)
 - OBSERVED: the specification's prepare of a short landing writes the unit in the primary checkout only for `landing.files` and otherwise prepares in a short-lived worktree of the base branch (`doc/specification/state-catalogue/18-plan-unit-axes-short-landings.adoc`, state `git-land-<kind>.prepare`).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue/18 :129
 - HYPOTHESIS: the engine side of D9 left here is a pure in-force function plus the glue from a placing decision to a `unit` landing. Verify-first: read the specification's item 5 of Designing a Process, `PlanInstanceComposer`'s `config_drift` path and PLAN-CL-82's landing at the head of `main`; reduce deliverable 2 to what PLAN-CL-82 does not build.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no in-force function or placing->landing glue; ShortLanding has no caller
 
 ## Expected Surface
 
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java` [deliverable 5(f); added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitInForce.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLanding.java` (new) — deliverable 2
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java` — `config_drift` and `config_adopted`, read

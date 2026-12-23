@@ -64,17 +64,26 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Claim Labels
 
-- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/grant-record.schema.json` ships; no Java type, codec, store or parity test names a grant (`pm-core/src` has none).
-- OBSERVED: the entry move is `PendingEntryCreation.move` (`PendingEntryCreation.java:127`), which moves the source files, the chat, the decision and the questions (`QuestionLog.moveEntryQuestions`) between two open transactions and refuses an epic target (`:127-131`); it moves no grant line.
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/grant-record.schema.json` ships; no Java type, codec, store or parity test names a grant (`pm-core/src` has none). Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — `GrantCheckPort` (`core.spi`) names the grant since PLAN-CL-59; there is still no record type, codec, store or parity test.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: spi/GrantCheckPort:27 names grant (d6a198cd7); still no record type, codec, store, parity test
+- OBSERVED: the entry move is `PendingEntryCreation.move` (`PendingEntryCreation.java:127`), which moves the source files, the chat, the decision and the questions (`QuestionLog.moveEntryQuestions`) between two open transactions and refuses an epic target (`:127-131`); it moves no grant line. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — `PendingEntryCreation.move` (`:157`) admits an epic target since PLAN-CL-61; it still moves no grant line.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: PendingEntryCreation.move :157 supports epic targets (4b16b169a); still moves no grant line (:201-203)
 - OBSERVED: the append-only line stores are built on `JsonlStoreFile` (`JsonlStoreFile.java:68`): `QuestionLog`, `WaiverLog`, `PlanHistory`, `ChangeLedger`, `AuditLog`.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JsonlStoreFile:68
 - OBSERVED: `WorkspaceConfinement` (`pm-runtime/.../workspace/WorkspaceConfinement.java:33`) decides path confinement for the plan's own roots; it knows no grant.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: runtime WorkspaceConfinement:33
 - OBSERVED: the audit schema is generic (the category enum includes `operator`); no code writes `access_granted` (`doc/specification/store-schemas/12-machine-stores.adoc` § Audit Log lists the event).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: audit-record.schema.json:17; nothing writes access_granted; store-schemas/12 :393
 - HYPOTHESIS: the check lives in `pm-runtime` (`runtime.workspace`) and raises the condition through the engine's condition type in `pm-workflow`. Verify-first: `pm-workflow` cannot depend on `pm-runtime` and neither on the other; the check is a function of `pm-core` types (the stores) and the condition's raising is the engine's, so the seam is a port. Read `workflow/engine/` for the existing `precondition_unmet` raising and fix the port before building.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GrantCheckPort unimplemented; WorkflowEngine :157, :427
 - HYPOTHESIS: the hold's act (the grant) is registered by the assembly. Verify-first: the holds table of `state-catalogue/01-conventions-generic-conditions.adoc#holds` and PLAN-CL-17's hold records.
-- HYPOTHESIS: the plan-ended refusal reads the plan's status through an existing port. Verify-first: `PlanStatusStore`/`ScopeIntegrity` for the ended state.
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: assembly is another repo; state-catalogue/01 :241, :286 hold
+- HYPOTHESIS: the plan-ended refusal reads the plan's status through an existing port. Verify-first: `PlanStatusStore`/`ScopeIntegrity` for the ended state. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — no `PlanStatusStore` and no port reads a plan's status; the reader is `WorkflowStatusStore` (`read()` `:66`, `read(transaction)` `:101`).
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: no PlanStatusStore and no spi port reads plan status; it is cs/WorkflowStatusStore:34 (:66, :101). ScopeIntegrity exists
 
 ## Expected Surface
 
+- `pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java` [deliverable 3; added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantRecord.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantCodec.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java` (new) — deliverable 2
