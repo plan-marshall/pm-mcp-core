@@ -153,7 +153,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestone 8; the client work of `pm-mcp-clients`
 
 |link:chat-plan-revision.adoc[`chat-plan-revision`]
-|A plan's revision from a chat, applied through the re-planning path
+|A plan's revision from a chat, applied through the re-planning path. The proposal window, the accept with its queue (`queued_revision`), the apply at the boundary with the record, the report and the epic told, the decision closed `withdrawn` and the changed intent are built by PLAN-CL-77 as functions over the caller's transaction, their callers and ports owed to `plan-marshall-mcp`; the conflict of an accept with an older instance version remains (PLAN-CL-80)
 |`open`
 |`chat`; `re-planning` (the re-planning of a running plan, its unit `replan` and its guards)
 |Milestone 9; the client work of `pm-mcp-clients`
@@ -321,7 +321,7 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |Milestones 8 and 10
 
 |link:re-planning.adoc[`re-planning`]
-|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback. The record, the trigger detection, the engine's reading of the unit, the actions and guards with the apply, and the budget and fallback are built by PLAN-CL-43 as functions over the caller's transaction, their wiring owed to `plan-marshall-mcp`; the apply path of a revision from a chat remains
+|The re-planning of a running plan: the record, the server-detected triggers (without `capability_conflict` and `intent_amended`, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-36[L-36]), the unit `replan` with its actions and guards, and the budgets and fallback. The record, the trigger detection, the engine's reading of the unit, the actions and guards with the apply, and the budget and fallback are built by PLAN-CL-43 as functions over the caller's transaction, their wiring owed to `plan-marshall-mcp`; the apply path of a revision from a chat, the re-integration of an infeasible task and the submit that refuses what its apply would refuse are built by PLAN-CL-77
 |`open`
 |
 |Milestones 9 and 10

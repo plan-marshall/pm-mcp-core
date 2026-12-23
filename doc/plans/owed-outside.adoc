@@ -1593,6 +1593,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, the finalize step selection)
 |`finalize-pipeline-and-merge`
 
+|The callers and adapters of a plan's chat revision
+|PLAN-CL-77 deliverables 1 to 4 (package `chat-plan-revision`)
+|The adapter of `ChatApplyPrimitive.ApplyPort` that calls `PlanChatApply.accept` for a plan's subject and the plan's `ProposalWindow` around it (`queuedAfterAccept`, `refusedAfterAccept`, `chatEnded`, `planEnded`); the call of `PlanChatApply.boundary` at the end of a task (`execute.replan-check`), at `finalize.next-step`, at the start of a paused plan and at a decision wait with no task running, with `inWindow` and the guards' input read from the stores; the adapters of `ProposalWindow.QueuedPort` and `PausePort` (pause form `after_task`, the plan's start), of `PlanChatApply.DecisionWaitPort` (the held task withdrawn, the decision closed `withdrawn`), of `PlanFollow` (`EpicPlanFollow`) and of `ReplanPorts` with `DeclaredFootprintPort.check`; `IntentRevision.Change.surface` from the plan's row. No class in `src/main` of this repository calls them.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the plan's boundary states)
+|`chat-plan-revision`
+
+|The routes, events and unit text of a plan's chat revision
+|PLAN-CL-77 (Owed outside of the spec)
+|The routes of a plan's chat and the events of a proposal and of the queue (`plan.revision_queued`, the refused and the lapsed revision); the text of `chat.pmwf` and `replan.pmwf` for the proposal of a revision, the facts of an infeasible task with `replaces` and the answer to a submit refused by `ReplanApply.precheck`.
+|`plan-marshall-mcp` (`pm-mcp-server` and the default units)
+|`chat-plan-revision`
+
+|The profile rule of a new task of a revision
+|PLAN-CL-77 deliverable 6
+|The file-type classifier and profile requirement over the new tasks of a revision: `OutlineValidator` leaves it to the domain build extensions, none of which is in this repository, so neither `ReplanApply.precheck` nor the guards ask it. The assembly that wires the extensions adds the check to the submit and the accept.
+|`plan-marshall-mcp` (`pm-mcp-server`, the domain build extensions)
+|`chat-plan-revision`
+
+|The answered infeasible tasks handed to the envelope return
+|PLAN-CL-77 deliverable 5
+|The caller of `EnvelopeReturn.evaluate` hands in `WorkflowStatus.answeredInfeasibleTasks()`; with an empty set an answered infeasible task raises `infeasible_pending` again.
+|`plan-marshall-mcp` (`pm-mcp-server`, `execute.evaluate-envelope-return`)
+|`re-planning`
+
 |The installation of the operator's proxy selector at the daemon's start
 |PLAN-KIT-07 deliverable 2 (ADR `runtime-kit/009`; R24)
 |The call `ProxySelector.setDefault(OperatorProxySelector.of(httpsProxy, noProxy))` before any `HttpHandler` of `cui-http` is built (its client takes the default selector when it is built and keeps it), with `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json`, also when the operator set no proxy (the selector then makes every address direct and keeps the JVM's own selector, which reads system properties, out). No class in `src/main` of this repository installs it, so until then no destination class of the closed outbound list takes the operator's route. `OperatorProxySelector.of` refuses a proxy address that is not `http://host[:port]` with an `IllegalArgumentException`: the composition reports an `https://` proxy address, which the schema of the setting allows and the JDK client cannot speak to.
@@ -1757,6 +1781,11 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The CLI variant of the git identity contract: `pm-provider-git` carries only `JGitOperations` and `GitIdentity` resolves against a JGit `Repository`; the CLI half lives with the CLI-variant package.
 |`pm-mcp-clients` (`exec-hardening`)
 |none
+|The proposal view and the status line of a queued revision
+|PLAN-CL-77 (Owed outside of the spec)
+|The view of a proposed revision with the pause the operator may choose, the answer `conflict` with `a revision is already queued`, and the status line of `queued_revision` from its message key (`chat.applies.after_task` with `task_id`, `chat.applies.on_start`) with `chat_open`.
+|`pm-mcp-clients` (the chat views)
+|`chat-plan-revision`
 |===
 
 == To `plan-marshall-documentation`

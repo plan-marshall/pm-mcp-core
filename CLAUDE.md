@@ -184,6 +184,12 @@ them with a fixture project below `src/guard-controls`:
   type only: a parameter, field or record component that may be absent is `@Nullable`.
 - A record of four or more components carries `@Builder` (the documented rule of `java-lombok`); a smaller one keeps
   its canonical constructor. A class that holds only static methods is a Lombok `@UtilityClass`.
+  `GeneratedBuilderContractTest` of `pm-core`, `pm-workflow` and `pm-runtime` checks every such record: one whose
+  constructor refuses the generated placeholders needs its entry in that module's
+  `src/test/resources/generated-builder-refusal-exceptions.txt` or `generated-builder-null-placeholders.txt`.
+- The audit table of ADR `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` cites each kept
+  generic `catch` by file and line, and `CatchAuditAdrTest` of `pm-runtime` fails when a cited line moves. Add new
+  code to a file the table names below its cited lines, or re-derive the rows.
 - Logging: `private static final CuiLogger LOGGER = new CuiLogger(X.class);` (cui-java-tools), `%s` placeholders,
   exception first; no slf4j, log4j, `System.out`/`System.err`. INFO/WARN/ERROR messages are `LogRecord` constants in
   the holder of the module that logs them, one holder per module in its own `log` package: `CoreLogMessages`

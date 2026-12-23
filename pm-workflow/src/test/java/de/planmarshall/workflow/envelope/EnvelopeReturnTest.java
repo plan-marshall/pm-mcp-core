@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -132,7 +133,7 @@ class EnvelopeReturnTest {
         void questionPending() {
             var tasks = List.of(pending("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()), Set.of());
 
             assertAll("The question_pending outcome",
                     () -> assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
@@ -145,7 +146,7 @@ class EnvelopeReturnTest {
         void infeasiblePending() {
             var tasks = List.of(infeasible("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
 
             assertAll("The infeasible_pending outcome",
                     () -> assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
@@ -159,7 +160,7 @@ class EnvelopeReturnTest {
         void chainTail() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "A finished chain tail yields chain_tail");
         }
@@ -169,7 +170,7 @@ class EnvelopeReturnTest {
         void historicalChainTailDoesNotRepeat() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.CONTINUE, outcome(evaluation),
                     "A chain tail from an earlier envelope keeps the loop going");
@@ -180,7 +181,7 @@ class EnvelopeReturnTest {
         void remediationChainTail() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(evaluation),
                     "A remediation chain tail yields remediation_chain_tail");
@@ -191,7 +192,7 @@ class EnvelopeReturnTest {
         void continueOutcome() {
             var tasks = List.of(pending("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.CONTINUE, outcome(evaluation), "Runnable tasks yield continue");
         }
@@ -203,7 +204,7 @@ class EnvelopeReturnTest {
             var end = EnvelopeEnd.builder().submitted(true).yieldReason(MetricsRow.YieldReason.CONTEXT)
                     .countedAttempts(0).reOfferBudget(2).build();
 
-            var evaluation = EnvelopeReturn.evaluate(end, tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(end, tasks, List.of(), Set.of());
 
             assertEquals(Outcome.CONTINUE, outcome(evaluation),
                     "An in-progress task remains resumable work");
@@ -214,7 +215,7 @@ class EnvelopeReturnTest {
         void removedTaskDoesNotBlockAllComplete() {
             var tasks = List.of(completed("TASK-001", "D1"), removed("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation),
                     "Removed tasks are ignored for completion");
@@ -225,8 +226,8 @@ class EnvelopeReturnTest {
         void finalChainTailPrecedesAllComplete() {
             var tasks = List.of(completed("TASK-001", "D1"));
 
-            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
-            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(), Set.of());
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(), Set.of());
 
             assertAll("The final chain-tail precedence",
                     () -> assertEquals(Outcome.CHAIN_TAIL, outcome(chain),
@@ -240,7 +241,7 @@ class EnvelopeReturnTest {
         void allCompleteMatchedControl() {
             var tasks = List.of(completed("TASK-001", "D1"), completed("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
 
             assertAll("The all_complete control",
                     () -> assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation),
@@ -258,7 +259,7 @@ class EnvelopeReturnTest {
         void questionBeforeInfeasible() {
             var tasks = List.of(infeasible("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()), Set.of());
 
             assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
                     "question_pending wins over infeasible_pending");
@@ -269,7 +270,7 @@ class EnvelopeReturnTest {
         void infeasibleBeforeChainTail() {
             var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
                     "infeasible_pending wins over chain_tail");
@@ -280,7 +281,7 @@ class EnvelopeReturnTest {
         void chainTailBeforeContinue() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.CHAIN_TAIL, outcome(evaluation), "chain_tail wins over continue");
         }
@@ -290,8 +291,8 @@ class EnvelopeReturnTest {
         void questionBeforeChainTails() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(openQuestion()));
-            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(openQuestion()));
+            var chain = EnvelopeReturn.evaluate(submittedChainTail(), tasks, List.of(openQuestion()), Set.of());
+            var remediation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(openQuestion()), Set.of());
 
             assertAll("The question precedence over the chain tails",
                     () -> assertEquals(Outcome.QUESTION_PENDING, outcome(chain),
@@ -305,7 +306,7 @@ class EnvelopeReturnTest {
         void questionBeforeAllComplete() {
             var tasks = List.of(completed("TASK-001", "D1"), completed("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()), Set.of());
 
             assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation),
                     "question_pending wins over all_complete");
@@ -316,7 +317,7 @@ class EnvelopeReturnTest {
         void infeasibleBeforeRemediation() {
             var tasks = List.of(completed("TASK-001", "D1"), infeasible("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation),
                     "infeasible_pending wins over remediation_chain_tail");
@@ -327,7 +328,7 @@ class EnvelopeReturnTest {
         void remediationBeforeContinue() {
             var tasks = List.of(completed("TASK-001", "D1"), pending("TASK-002", "D2"));
 
-            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of());
+            var evaluation = EnvelopeReturn.evaluate(submittedRemediation(), tasks, List.of(), Set.of());
 
             assertEquals(Outcome.REMEDIATION_CHAIN_TAIL, outcome(evaluation),
                     "remediation_chain_tail wins over continue");
@@ -338,7 +339,7 @@ class EnvelopeReturnTest {
         void questionBeforeContinue() {
             var tasks = List.of(pending("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()));
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(openQuestion()), Set.of());
 
             assertEquals(Outcome.QUESTION_PENDING, outcome(evaluation), "question_pending wins over continue");
         }
@@ -355,6 +356,51 @@ class EnvelopeReturnTest {
     }
 
     @Nested
+    @DisplayName("an infeasible task a re-planning has answered")
+    class AnsweredInfeasible {
+
+        @Test
+        @DisplayName("holds the plan no longer: with the other tasks completed the plan is all_complete")
+        void answeredTaskLetsThePlanComplete() {
+            var tasks = List.of(infeasible("TASK-001", "D1"), completed("TASK-002", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of("TASK-001"));
+
+            assertEquals(Outcome.ALL_COMPLETE, outcome(evaluation), "the answered task counts as settled");
+        }
+
+        @Test
+        @DisplayName("matched control: the same tasks without the answer return infeasible_pending")
+        void unansweredTaskStillHolds() {
+            var tasks = List.of(infeasible("TASK-001", "D1"), completed("TASK-002", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of());
+
+            assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation), "the unanswered task still holds");
+        }
+
+        @Test
+        @DisplayName("a task that becomes infeasible after the answer raises infeasible_pending again")
+        void laterInfeasibleTaskRaisesAgain() {
+            var tasks = List.of(infeasible("TASK-001", "D1"), infeasible("TASK-002", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of("TASK-001"));
+
+            assertEquals(Outcome.INFEASIBLE_PENDING, outcome(evaluation), "the later infeasible task holds");
+        }
+
+        @Test
+        @DisplayName("an answer for a task that is not infeasible settles nothing")
+        void answerOfAnotherStatusSettlesNothing() {
+            var tasks = List.of(pending("TASK-001", "D1"));
+
+            var evaluation = EnvelopeReturn.evaluate(submitted(), tasks, List.of(), Set.of("TASK-001"));
+
+            assertEquals(Outcome.CONTINUE, outcome(evaluation), "a pending task still has work to do");
+        }
+    }
+
+    @Nested
     @DisplayName("the re-offer budget, lost and hand_back")
     class ReOffer {
 
@@ -364,10 +410,10 @@ class EnvelopeReturnTest {
             var tasks = List.of(infeasible("TASK-001", "D1"));
             var within = EnvelopeReturn.evaluate(
                     EnvelopeEnd.builder().submitted(false).countedAttempts(2).reOfferBudget(2).build(),
-                    tasks, List.of());
+                    tasks, List.of(), Set.of());
             var spent = EnvelopeReturn.evaluate(
                     EnvelopeEnd.builder().submitted(false).countedAttempts(3).reOfferBudget(2).build(),
-                    tasks, List.of());
+                    tasks, List.of(), Set.of());
 
             assertAll("The re-offer budget",
                     () -> assertEquals(Action.RE_OFFER, within.action(), "The budget still allows a re-offer"),
@@ -383,7 +429,7 @@ class EnvelopeReturnTest {
 
             var evaluation = EnvelopeReturn.evaluate(
                     EnvelopeEnd.builder().submitted(false).countedAttempts(3).reOfferBudget(2).build(),
-                    tasks, List.of());
+                    tasks, List.of(), Set.of());
 
             assertAll("The lost task with a runnable task",
                     () -> assertEquals(Action.LOST, evaluation.action(), "The spent budget closes the task lost"),

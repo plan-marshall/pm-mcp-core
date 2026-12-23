@@ -2607,6 +2607,37 @@ link:../pm-workflow/doc/adr/workflow-engine/035-a-trigger-is-raised-once-per-evi
 link:../pm-workflow/doc/adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR workflow-engine/036],
 link:../pm-workflow/doc/adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR workflow-engine/037]
 
+Implementation (PLAN-CL-77: an infeasible task answered by its re-planning and replaced by a new task, the submit
+that asks every check of its apply, the cycle through the submitting plan's own pull request, the status member that
+keeps a deep plan's passed outline gate, and the apply of a chat's queued revision):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanApply.java[ReplanApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanActions.java[ReplanActions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanUnit.java[ReplanUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PrerequisiteCycle.java[PrerequisiteCycle],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/DeclaredFootprintPort.java[DeclaredFootprintPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeReturn.java[EnvelopeReturn],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java[WorkflowStatusCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QueuedRevision.java[QueuedRevision],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesStore.java[ReferencesStore],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/OutlineValidator.java[OutlineValidator]
+
+Verified by (PLAN-CL-77): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanApplyTest.java[ReplanApplyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionGuardsTest.java[RevisionGuardsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanUnitTest.java[ReplanUnitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/PrerequisiteCycleTest.java[PrerequisiteCycleTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeReturnTest.java[EnvelopeReturnTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QueuedRevisionTest.java[QueuedRevisionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesStoreTest.java[ReferencesStoreTest]
+
+Documentation (PLAN-CL-77): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
+link:../pm-workflow/doc/developer/workflow-chat.adoc#_the_chat_on_a_plan[The Chat Engine Developer Guide § The Chat on a Plan],
+link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038],
+link:../pm-workflow/doc/adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR workflow-engine/039],
+link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR core-store/153]
+
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
 
@@ -3152,7 +3183,10 @@ the transcript-location resolver reusing that mapping, the reply written into it
 with its carry-over masking window, the stop through `ChatReplyStopPort`, the chat read-back's within-chat proposal
 replacement and refused accept of a replaced proposal, the chat primitives `chat.open`, `chat.route`, `chat.apply`,
 `chat.end` and `chat.carried`, and the contract of the compiled unit `chat` called or hosted with the task kind
-`chat-reply` of class `read_only`; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
+`chat-reply` of class `read_only`; for a plan's chat the proposal window with the queued-revision `conflict` and the
+chosen pause, the accept that queues a checked revision in `queued_revision`, its apply, refusal or lapse at the
+plan's boundary with the epic told and a decision closed `withdrawn`, and the changed intent as a revision or a
+follow-up; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
 content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
 link:../pm-core/src/main/java/de/planmarshall/core/id/ChatId.java[ChatId],
 link:../pm-core/src/main/java/de/planmarshall/core/id/TurnId.java[TurnId],
@@ -3170,6 +3204,10 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatSubject.java
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatRouting.java[ChatRouting],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReadBack.java[ChatReadBack],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ProposalWindow.java[ProposalWindow],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/PlanChatApply.java[PlanChatApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/IntentRevision.java[IntentRevision],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QueuedRevision.java[QueuedRevision],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java[ChatUnitContract],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatOpenPrimitive.java[ChatOpenPrimitive],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/ChatRoutePrimitive.java[ChatRoutePrimitive],
@@ -3188,6 +3226,10 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatRoutingTest.
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/ChatPrimitivesTest.java[ChatPrimitivesTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyTest.java[ChatReplyTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReadBackTest.java[ChatReadBackTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ProposalWindowTest.java[ProposalWindowTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/PlanChatApplyTest.java[PlanChatApplyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/IntentRevisionTest.java[IntentRevisionTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QueuedRevisionTest.java[QueuedRevisionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
@@ -3198,6 +3240,10 @@ link:../pm-core/doc/developer/core-store.adoc#_chat_turns_and_the_transcript_sto
 link:../pm-workflow/doc/adr/workflow-chat/001-the-chat-subjects-and-their-routing-table.adoc[ADR workflow-chat/001],
 link:../pm-workflow/doc/adr/workflow-chat/002-the-hosted-chat-is-one-instance-per-subject.adoc[ADR workflow-chat/002],
 link:../pm-workflow/doc/adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR workflow-chat/003],
+link:../pm-workflow/doc/adr/workflow-chat/004-a-plans-proposal-window-refuses-a-second-queued-revision-and-carries-the-chosen-pause.adoc[ADR workflow-chat/004],
+link:../pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005],
+link:../pm-workflow/doc/adr/workflow-chat/006-a-changed-intent-is-a-revision-inside-the-surface-and-a-follow-up-outside.adoc[ADR workflow-chat/006],
+link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR core-store/153],
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
 link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112],
 link:../pm-core/doc/adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126],

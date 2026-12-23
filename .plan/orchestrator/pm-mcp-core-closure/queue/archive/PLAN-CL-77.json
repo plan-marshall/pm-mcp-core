@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-77",
+  "slug": "chat-plan-revision",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-77-chat-plan-revision",
+  "pr": "#1198",
+  "landing": "landings/PLAN-CL-77.md",
+  "seq": 77
+}
