@@ -766,7 +766,6 @@ class ShortLandingGitPrimitiveRecoveryTest {
         @DisplayName("a removal with one bad path deletes nothing")
         void oneBadPathDeletesNothing() throws Exception {
             var good = "a-" + Generators.letterStrings(4, 8).next() + ".md";
-            var bad = "z-" + Generators.letterStrings(4, 8).next() + ".md";
             fixture.commitAndPush(good, text());
             var outside = temp.resolve("outside-" + Generators.letterStrings(4, 8).next() + ".md");
             Files.writeString(outside, text(), StandardCharsets.UTF_8);
