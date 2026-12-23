@@ -1,4 +1,4 @@
-= ADR 154: The Access Grant Has Three Stores, and a Moved Line Grants Nothing
+= ADR 155: The Access Grant Has Three Stores, and a Moved Line Grants Nothing
 :nofooter:
 
 == Status

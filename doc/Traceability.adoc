@@ -1164,8 +1164,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/workspace/AccessGrantCh
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
-link:../pm-core/doc/adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/154],
-link:../pm-core/doc/adr/core-store/155-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-WF-11]
@@ -5187,8 +5187,8 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/workspace/AccessGrantCh
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
-link:../pm-core/doc/adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/154],
-link:../pm-core/doc/adr/core-store/155-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-3]
@@ -5473,8 +5473,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[Grant
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
 link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
-link:../pm-core/doc/adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/154],
-link:../pm-core/doc/adr/core-store/155-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
 link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-8]

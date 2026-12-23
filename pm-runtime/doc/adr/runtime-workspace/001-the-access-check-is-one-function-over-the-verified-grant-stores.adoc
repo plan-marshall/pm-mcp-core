@@ -24,8 +24,8 @@ state-catalogue/01-conventions-generic-conditions.adoc § Holds and Their Acts).
   admits the access, or `Held` with the condition `precondition_unmet`, the reason `grant_missing` and the facts of
   the hold. A question names a target, an access and either the plan or the entry that asks.
 * A plan is answered from its own store alone, from the lines given since its creation
-  (link:../../../../pm-core/doc/adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR
-  core-store/154]). A start is answered from its entry's store and from the project's store.
+  (link:../../../../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR
+  core-store/155]). A start is answered from its entry's store and from the project's store.
 * A target matches a grant of the same kind and value: a project by its id, an organisation by its name, a repository
   by its name and forge, where a grant without `host` is the project's own provider. An organisation grant opens no
   repository. `read-write` covers `read`.

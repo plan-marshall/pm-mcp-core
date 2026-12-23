@@ -4593,12 +4593,12 @@ try (var transaction = locks.openTransaction()) {
   `access_not_read` are decided before a transaction is opened.
 * *The line and its audit record are one transaction.* The `operator` record `access_granted` is owed in the journal of
   the transaction that appends the line
-  (link:../adr/core-store/155-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR 155]).
+  (link:../adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR 156]).
 * *The act is idempotent.* A second act with the same target, access, reason and operator appends nothing.
 * *A moved line grants nothing.* `PendingEntryCreation.move` carries the entry's lines into the new scope's store
   through `GrantLog.moveEntryGrants`; a plan is granted only by `Lines.grantedSince(createdAt)`, the lines given after
   it was created
-  (link:../adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 154]).
+  (link:../adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 155]).
 * *Only a verified store grants.* A line written past the sidecar, and every other line of that store, is not
   answered by `readVerified`.
 * *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
