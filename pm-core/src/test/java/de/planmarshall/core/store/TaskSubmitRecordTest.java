@@ -136,10 +136,10 @@ class TaskSubmitRecordTest {
             } else {
                 assertAll("The text beyond its edge",
                         () -> assertTrue(assertThrows(IllegalArgumentException.class, call::build,
-                                "A call beyond its bounds is refused").getMessage().contains("'call'"),
+                                        "A call beyond its bounds is refused").getMessage().contains("'call'"),
                                 "The refusal names the member call"),
                         () -> assertTrue(assertThrows(IllegalArgumentException.class, reason::build,
-                                "A reason beyond its bounds is refused").getMessage().contains("'reason'"),
+                                        "A reason beyond its bounds is refused").getMessage().contains("'reason'"),
                                 "The refusal names the member reason"));
             }
         }
@@ -158,7 +158,7 @@ class TaskSubmitRecordTest {
                 assertEquals(options, call.build().options(), "The options at their edge are kept");
             } else {
                 assertTrue(assertThrows(IllegalArgumentException.class, call::build,
-                        "Options beyond their bounds are refused").getMessage().contains("'options"),
+                                "Options beyond their bounds are refused").getMessage().contains("'options"),
                         "The refusal names the member options");
             }
         }
@@ -188,7 +188,7 @@ class TaskSubmitRecordTest {
 
             assertAll("The refused touches",
                     () -> assertTrue(assertThrows(IllegalArgumentException.class, other::build,
-                            "An identifier of another form is refused").getMessage().contains("'touches'"),
+                                    "An identifier of another form is refused").getMessage().contains("'touches'"),
                             "The refusal names the member touches"),
                     () -> assertThrows(IllegalArgumentException.class, twice::build,
                             "An identifier named twice is refused"));
@@ -206,7 +206,7 @@ class TaskSubmitRecordTest {
             }
 
             assertTrue(assertThrows(IllegalArgumentException.class, shortcut::build,
-                    "A shortcut lacking a member is refused").getMessage().contains("'" + member + "'"),
+                            "A shortcut lacking a member is refused").getMessage().contains("'" + member + "'"),
                     "The refusal names the missing member");
         }
 
@@ -322,7 +322,7 @@ class TaskSubmitRecordTest {
                     () -> assertTrue(SchemaValidation.validate(schema, written).isEmpty(),
                             "The written record passes its schema"),
                     () -> assertTrue(SchemaValidation.validate(schema,
-                            new String(intentDocument, StandardCharsets.UTF_8)).isEmpty(),
+                                    new String(intentDocument, StandardCharsets.UTF_8)).isEmpty(),
                             "The intent passes its schema"),
                     () -> assertEquals("submit", SchemaParity.members(boundDocument).getLast(),
                             "The submit member is written last"),
@@ -463,7 +463,7 @@ class TaskSubmitRecordTest {
                     () -> assertEquals(results.getFirst().orElseThrow(), readBack,
                             "The staged record is the stored one"),
                     () -> assertTrue(SchemaValidation.validate(schema,
-                            new String(PlanTaskCodec.write(readBack), StandardCharsets.UTF_8)).isEmpty(),
+                                    new String(PlanTaskCodec.write(readBack), StandardCharsets.UTF_8)).isEmpty(),
                             "The infeasible record passes its schema"));
         }
 
@@ -563,7 +563,7 @@ class TaskSubmitRecordTest {
             var startOfSecond = TaskSnapshot.measured(
                     List.of(new Entry(pathA, digestA), new Entry(between, hex(64))), at.plusSeconds(60));
             var endOfSecond = TaskSnapshot.measured(List.of(new Entry(pathA, digestA),
-                    new Entry(between, startOfSecond.entries().get(1).digest()), new Entry(pathB, digestB)),
+                            new Entry(between, startOfSecond.entries().get(1).digest()), new Entry(pathB, digestB)),
                     at.plusSeconds(120));
             var first = task("TASK-001", Status.COMPLETED).snapshot(new Snapshots(null, endOfFirst, 1)).build();
             var second = task("TASK-002", Status.IN_PROGRESS).build().withStartSnapshot(startOfSecond);

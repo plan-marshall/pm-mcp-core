@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+
 import org.easymock.Capture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -375,7 +376,7 @@ class TaskSubmitVerificationTest {
                             "An empty diff of a writing task is refused"),
                     () -> assertEquals(List.of(breach),
                             assertInstanceOf(FootprintViolation.class, assertInstanceOf(BoundaryRefused.class,
-                                    breached, "The breach refuses the submit").verdict(),
+                                            breached, "The breach refuses the submit").verdict(),
                                     "The verdict is the footprint violation").breachingPaths(),
                             "The breaching path is named"),
                     () -> assertEquals(first, plan.stored(FIRST), "The task is unchanged, without a hold"),
@@ -426,7 +427,7 @@ class TaskSubmitVerificationTest {
             assertAll("The task after an unavailable predecessor",
                     () -> assertEquals(List.of(PROTECTED),
                             assertInstanceOf(FootprintViolation.class, assertInstanceOf(BoundaryRefused.class,
-                                    refused, "The protected path refuses the submit").verdict(),
+                                            refused, "The protected path refuses the submit").verdict(),
                                     "The verdict is the footprint violation").breachingPaths(),
                             "The unaccepted protected path is named"),
                     () -> assertTrue(completed.row().isEmpty(), "No row is appended for an unmeasured diff"),
@@ -504,14 +505,14 @@ class TaskSubmitVerificationTest {
 
             assertAll("The own calls at the submit",
                     () -> assertEquals(1, assertInstanceOf(OwnCallsRefused.class, refused,
-                            "The unknown identifier refuses the submit").violation().index(),
+                                    "The unknown identifier refuses the submit").violation().index(),
                             "The second item is at fault"),
                     // The item name is the contract of the refusal's detail.
                     () -> assertTrue(assertInstanceOf(OwnCallsRefused.class, outside,
                             "A site off the changed paths refuses").violation().detail()
                             .startsWith("own_calls[0]: 'site'"), "The refusal names the item and its site"),
                     () -> assertEquals(List.of(good), assertInstanceOf(Intended.class, accepted,
-                            "The passing call is held").task().heldSubmit().orElseThrow().ownCalls(),
+                                    "The passing call is held").task().heldSubmit().orElseThrow().ownCalls(),
                             "The held submit keeps the own call"),
                     () -> assertTrue(plan.decisions().isEmpty(), "No record is written at the submit"));
         }
@@ -580,7 +581,7 @@ class TaskSubmitVerificationTest {
                     () -> assertEquals(List.of(shortcut, design), kept.stream().map(OwnCall.Recorded::call).toList(),
                             "The task record keeps the whole calls"),
                     () -> assertTrue(kept.stream().allMatch(
-                            call -> plan.stores.decisions().read().holdsDecision(call.decisionId())),
+                                    call -> plan.stores.decisions().read().holdsDecision(call.decisionId())),
                             "Each id resolves to its record in the log"),
                     // The decision point, the state, the kinds and the role are the contract of the record.
                     () -> assertEquals("execute.own-call", records.getFirst().decisionPoint(),

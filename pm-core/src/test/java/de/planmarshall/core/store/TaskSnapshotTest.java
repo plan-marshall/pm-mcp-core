@@ -296,7 +296,7 @@ class TaskSnapshotTest {
                     () -> assertEquals(18, SchemaParity.members(document).size(),
                             "The full record writes all eighteen members"),
                     () -> assertEquals(SchemaParity.properties(SchemaResource.load(SCHEMA)).stream()
-                            .filter(member -> !SUBMIT_MEMBERS.contains(member)).toList(),
+                                    .filter(member -> !SUBMIT_MEMBERS.contains(member)).toList(),
                             SchemaParity.members(document), "The members follow the schema's order"),
                     () -> assertEquals(Optional.of(end), readBack.endSnapshot(),
                             "The end snapshot is read back"));

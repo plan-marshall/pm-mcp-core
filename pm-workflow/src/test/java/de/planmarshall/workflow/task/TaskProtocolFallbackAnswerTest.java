@@ -69,12 +69,12 @@ class TaskProtocolFallbackAnswerTest {
     enum GateClose {
 
         WAIT_GATE {
-            @Override
-            boolean close(TaskProtocol protocol, Instant at) {
-                protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), at);
-                return false;
-            }
-        },
+        @Override
+        boolean close(TaskProtocol protocol, Instant at) {
+            protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), at);
+            return false;
+        }
+    },
         CHECK_RESUME {
             @Override
             boolean close(TaskProtocol protocol, Instant at) {
@@ -240,7 +240,7 @@ class TaskProtocolFallbackAnswerTest {
     @ParameterizedTest(name = "closed by {0}")
     @EnumSource(value = GateClose.class, mode = EnumSource.Mode.EXCLUDE, names = "WAIT_GATE")
     @DisplayName("a corrupt answer record refuses the server's close: no closed task and no exception")
-    void corruptAnswerRefusesTheServersClose(GateClose close, @TempDir Path base) throws IOException {
+    void corruptAnswerRefusesTheServersClose(GateClose close, @TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(expiredSuspension());
@@ -259,7 +259,7 @@ class TaskProtocolFallbackAnswerTest {
 
     @Test
     @DisplayName("the restart sweep keeps its result beside a corrupt answer record")
-    void restartSweepKeepsItsResultBesideACorruptAnswer(@TempDir Path base) throws IOException {
+    void restartSweepKeepsItsResultBesideACorruptAnswer(@TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(expiredSuspension());
@@ -280,7 +280,7 @@ class TaskProtocolFallbackAnswerTest {
 
     @Test
     @DisplayName("a corrupt answer record refuses the worker's fallback link_not_available")
-    void corruptAnswerRefusesTheWorkersFallback(@TempDir Path base) throws IOException {
+    void corruptAnswerRefusesTheWorkersFallback(@TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         var protocol = protocol(queue, locks);
@@ -299,7 +299,7 @@ class TaskProtocolFallbackAnswerTest {
 
     @Test
     @DisplayName("a corrupt answer record refuses the answer acknowledgement link_not_available")
-    void corruptAnswerRefusesTheAnswerAcknowledgement(@TempDir Path base) throws IOException {
+    void corruptAnswerRefusesTheAnswerAcknowledgement(@TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         var protocol = protocol(queue, locks);
@@ -318,7 +318,7 @@ class TaskProtocolFallbackAnswerTest {
 
     @Test
     @DisplayName("a corrupt answer record refuses the unacknowledged-resume close")
-    void corruptAnswerRefusesTheUnacknowledgedResume(@TempDir Path base) throws IOException {
+    void corruptAnswerRefusesTheUnacknowledgedResume(@TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(suspendedTask(resumeContinuation(AT.plusSeconds(3600))));

@@ -12,6 +12,7 @@ package de.planmarshall.workflow.envelope;
 import java.util.Map;
 import java.util.Objects;
 
+
 import lombok.Builder;
 
 import de.planmarshall.core.queue.QueueTaskRecord.SignalAction;

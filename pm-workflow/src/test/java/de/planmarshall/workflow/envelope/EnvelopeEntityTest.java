@@ -514,8 +514,8 @@ class EnvelopeEntityTest {
                     () -> assertEquals(List.of("TASK-002", "TASK-004"), movedIds(result),
                             "The unfinished tasks move, the current one included"),
                     () -> assertEquals(Optional.of(OffTrackReport.builder().projectId(PROJECT).planId(PLAN)
-                            .taskId("TASK-002").activity(ACTIVITY).detailPath(DETAIL_PATH)
-                            .action(SignalAction.YIELD).build()), result.owed(),
+                                    .taskId("TASK-002").activity(ACTIVITY).detailPath(DETAIL_PATH)
+                                    .action(SignalAction.YIELD).build()), result.owed(),
                             "The result carries the report it owes"),
                     () -> assertEquals(ReportKind.TASK_OFF_TRACK, result.owed().orElseThrow().kind(),
                             "The owed report is task.off_track"));

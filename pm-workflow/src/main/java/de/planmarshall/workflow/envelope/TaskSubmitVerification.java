@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
@@ -513,8 +514,8 @@ public class TaskSubmitVerification {
         if (!declaresCommand(task)) {
             return task.requiresVerificationCommand() ? new Unjudged(NOT_DECLARED)
                     : new Unverified(accept(transaction, stores, task, held, VerificationState.UNVERIFIED,
-                            new Acceptance(task, submission.planTasks(), submission.ownCallContext(),
-                                    submission.at())));
+                    new Acceptance(task, submission.planTasks(), submission.ownCallContext(),
+                            submission.at())));
         }
         var request = startRequest(submission.scopeId(), task);
         if (request.isEmpty()) {
