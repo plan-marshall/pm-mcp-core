@@ -1684,7 +1684,7 @@ class SubprocessJobRunnerTest {
             expect(failing.run(anyObject(SettlementStep.Settled.class))).andStubReturn(failed);
             replay(failing);
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system()),
-                    (job, ignoredJobId) -> ENVIRONMENT, (job, output, cut) -> SUCCESS, request -> Optional.empty(),
+                    (_, _) -> ENVIRONMENT, (_, _, _) -> SUCCESS, _ -> Optional.empty(),
                     null, Map.of(Name.CHANGE_LEDGER_ROW, failing));
             return started(runner.start(git(30, "ok")));
         }
