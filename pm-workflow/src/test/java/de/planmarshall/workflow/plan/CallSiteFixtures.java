@@ -151,6 +151,7 @@ final class CallSiteFixtures {
                 .node(node)
                 .callPath(callerPath == null ? List.of() : List.of(UNIT))
                 .callerPath(callerPath)
+                // the phase id is the contract: the unit of the two call sites is the finalize phase
                 .phase("phase-6-finalize")
                 .outcome(outcome)
                 .instanceVersion(2)

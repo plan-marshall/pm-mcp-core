@@ -637,9 +637,10 @@ public final class WorkflowEngine {
             case StateBehavior.QuestionWait question when event instanceof EngineEvent.QuestionResolved resolved ->
                 resolve(run, status, node, question, resolved);
             case StateBehavior.InteractiveLinks links when event instanceof EngineEvent.OperatorAct act -> {
+                var link = linkOf(links, act);
                 run.fillSlotFromOperator(node, act);
-                yield chainOrRaise(status, run, run.runPrimitive(node, primitiveOf(linkOf(links, act)),
-                        linkOf(links, act).transitions(), act.parameters()));
+                yield chainOrRaise(status, run, run.runPrimitive(node, primitiveOf(link), link.transitions(),
+                        act.parameters()));
             }
             default -> throw new IllegalStateException("the state '%s' accepted %s, which it cannot route"
                     .formatted(node.id(), event));

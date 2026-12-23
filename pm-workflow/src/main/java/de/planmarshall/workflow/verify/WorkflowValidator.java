@@ -1081,8 +1081,8 @@ public final class WorkflowValidator {
         var bounds = TextBounds.of(param.type());
         if (bounds == null) {
             violations.add(parameterViolation(state, param.location(), link, primitive,
-                    "declares the free parameter '%s' as %s, but the parameter record declares a text"
-                            .formatted(param.name(), param.type())));
+                    "declares the free parameter '%s' as %s, but the parameter record declares a %s"
+                            .formatted(param.name(), param.type(), typeName(freeParam.secret()))));
             return;
         }
         if (bounds.secret() != freeParam.secret()) {

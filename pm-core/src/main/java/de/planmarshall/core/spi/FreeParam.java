@@ -19,8 +19,8 @@ import java.lang.annotation.Target;
  * Marks a component of the parameter record of a primitive as a free parameter (PM-IMPL-5): a value the caller of
  * the link supplies, in contrast to a component the engine resolves from persisted state.
  * <p>
- * The annotation declares the bounds of a text parameter, and whether it is a secret, and nothing more. Reading it, binding the supplied value
- * and refusing a value outside the bounds is the work of the engine.
+ * The annotation declares the bounds of a text parameter, and whether it is a secret, and nothing more. Reading it,
+ * binding the supplied value and refusing a value outside the bounds is the work of the engine.
  *
  * @since 0.1
  */

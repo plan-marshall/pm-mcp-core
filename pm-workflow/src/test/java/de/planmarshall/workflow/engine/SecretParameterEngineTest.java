@@ -114,6 +114,7 @@ class SecretParameterEngineTest {
 
     @BeforeEach
     void createEngine() throws IOException {
+        // the project id only names the directory of the scope; nothing compares it
         scope = JournalScope.plan(base, "pm-mcp-core", PLAN_ID);
         Files.createDirectories(scope.journalFile().getParent());
         history = new PlanHistory(scope);

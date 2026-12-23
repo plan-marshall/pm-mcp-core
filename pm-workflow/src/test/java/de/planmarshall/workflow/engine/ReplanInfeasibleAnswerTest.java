@@ -375,6 +375,8 @@ class ReplanInfeasibleAnswerTest {
 
             reauthored();
 
+            // the ids are the contract of the fixture plan: TASK-002 depends on the infeasible task, and the
+            // derivation numbers the successor after the three tasks the plan holds
             var successor = plan.storedTask("TASK-004");
             assertAll(
                     () -> assertEquals(before, plan.storedTask(DEPENDED_ON),

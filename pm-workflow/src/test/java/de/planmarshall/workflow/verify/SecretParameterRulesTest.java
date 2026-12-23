@@ -83,6 +83,7 @@ class SecretParameterRulesTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = ';', value = {
             "token: text[8..64];as a text, but the parameter record declares a secret",
+            "token: int[8..64];but the parameter record declares a secret",
             "token: secret[1..64];but the parameter record declares 8..64",
             "token: secret;but the parameter record declares 8..64"
     })
