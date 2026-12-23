@@ -424,6 +424,8 @@ class ArchiveFetcherTest {
                 Arguments.of("65 digits", valid + "0"),
                 Arguments.of("uppercase digits", valid.toUpperCase(Locale.ROOT)),
                 Arguments.of("a letter beyond f", "g" + valid.substring(1)),
+                Arguments.of("a space for a digit", " " + valid.substring(1)),
+                Arguments.of("a colon for a digit", ":" + valid.substring(1)),
                 Arguments.of("a digit of another script", "\u0661" + valid.substring(1)),
                 Arguments.of("a trailing line break", valid + "\n"));
     }
@@ -513,6 +515,8 @@ class ArchiveFetcherTest {
         assertAll("the file that was there stays as it was",
                 () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
                         "a taken place is refused unreachable"),
+                // The word is how the intake tells a taken name from a source that was not reached.
+                () -> assertTrue(refused.detail().contains("taken"), "the detail says the name is taken"),
                 () -> assertEquals(occupied, Files.readString(taken), "the existing file keeps its content"),
                 () -> assertEquals(1, entries().length, "no temporary file stays beside it"));
     }

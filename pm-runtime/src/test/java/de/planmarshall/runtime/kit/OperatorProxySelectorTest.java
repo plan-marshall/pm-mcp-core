@@ -167,16 +167,43 @@ class OperatorProxySelectorTest {
     }
 
     @Test
-    @DisplayName("without the setting a fetch reaches no proxy")
-    void absentSettingReachesNoProxy() throws Exception {
-        ProxySelector.setDefault(OperatorProxySelector.of(null, List.of()));
+    @DisplayName("without the setting no system property makes a proxy, and its matched control does")
+    void absentSettingReadsNoSystemProperty() {
+        // The property names are the JVM's contract for its own default selector, which the setting replaces.
+        var hostProperty = "https.proxyHost";
+        var portProperty = "https.proxyPort";
+        var previousHost = System.getProperty(hostProperty);
+        var previousPort = System.getProperty(portProperty);
+        var source = URI.create("https://" + word() + ".invalid/" + word());
+        System.setProperty(hostProperty, proxyAddress.getHost());
+        System.setProperty(portProperty, String.valueOf(proxyAddress.getPort()));
+        try {
+            ProxySelector.setDefault(OperatorProxySelector.of(null, List.of()));
+            var direct = fetch(source);
+            var requestsWithTheSelector = proxy.getRequestCount();
+            ProxySelector.setDefault(previous);
+            var throughTheProperty = fetch(source);
 
-        var result = fetch(URI.create("https://127.0.0.1:" + freePort() + "/" + word()));
+            assertAll("only the JVM's own selector follows the system property",
+                    () -> assertInstanceOf(ArchiveFetcher.Result.Refused.class, direct,
+                            "the direct fetch resolves no host and is refused"),
+                    () -> assertEquals(0, requestsWithTheSelector, "the selector sent nothing to the proxy"),
+                    () -> assertInstanceOf(ArchiveFetcher.Result.Refused.class, throughTheProperty,
+                            "the control gets no tunnel and is refused"),
+                    () -> assertEquals(1, proxy.getRequestCount(),
+                            "the JVM's own selector reached the proxy"));
+        } finally {
+            restore(hostProperty, previousHost);
+            restore(portProperty, previousPort);
+        }
+    }
 
-        assertAll("the absent setting is the direct route",
-                () -> assertInstanceOf(ArchiveFetcher.Result.Refused.class, result,
-                        "the direct fetch finds no listener and is refused"),
-                () -> assertEquals(0, proxy.getRequestCount(), "no request reached the fixture proxy"));
+    private static void restore(String property, String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(property);
+        } else {
+            System.setProperty(property, previousValue);
+        }
     }
 
     static Stream<Arguments> routes() {
@@ -186,6 +213,7 @@ class OperatorProxySelectorTest {
                 Arguments.of("an https address in another case", "HTTPS://Source.Example/kit", true),
                 Arguments.of("a host of no_proxy", "https://direct.example/kit", false),
                 Arguments.of("a host of no_proxy in another case", "https://DIRECT.example:8443/kit", false),
+                Arguments.of("a host of no_proxy written with white space", "https://padded.example/kit", false),
                 Arguments.of("an IPv6 host of no_proxy", "https://[::1]:8443/kit", false),
                 Arguments.of("a subdomain of a no_proxy host", "https://sub.direct.example/kit", true),
                 Arguments.of("a cleartext address", "http://source.example/kit", false),
@@ -198,7 +226,7 @@ class OperatorProxySelectorTest {
     @DisplayName("only an https address outside no_proxy takes the operator's proxy")
     void routeFollowsTheSetting(String name, String address, boolean proxied) {
         var selector = OperatorProxySelector.of(URI.create("http://proxy.example:3128/"),
-                List.of("Direct.Example", "[::1]"));
+                List.of("Direct.Example", "[::1]", " padded.example "));
 
         var selected = selector.select(URI.create(address));
 
@@ -211,6 +239,7 @@ class OperatorProxySelectorTest {
     @Test
     @DisplayName("a proxy address without a port uses port 80, and a failed connection changes no route")
     void defaultPortAndNoFallback() {
+        // The reserved example names are the fixture: no request is sent to them.
         var selector = OperatorProxySelector.of(URI.create("http://proxy.example"), List.of());
         var source = URI.create("https://source.example/kit");
         var route = List.of(new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.example", 80)));
@@ -227,7 +256,9 @@ class OperatorProxySelectorTest {
         // The shapes are the contract: the JDK client speaks cleartext CONNECT to a proxy, and the setting carries
         // no credential, path, query or fragment.
         return Stream.of(
-                Arguments.of("a proxy reached over TLS", "https://%s:%s@proxy.example:3128"),
+                Arguments.of("a proxy reached over TLS", "https://proxy.example:3128"),
+                Arguments.of("a proxy of another protocol", "socks://proxy.example:1080"),
+                Arguments.of("a proxy over TLS with user information", "https://%s:%s@proxy.example:3128"),
                 Arguments.of("user information", "http://%s:%s@proxy.example:3128"),
                 Arguments.of("a registry-based authority", "http://%s:%s@proxy_host"),
                 Arguments.of("a path", "http://proxy.example:3128/%s/%s"),

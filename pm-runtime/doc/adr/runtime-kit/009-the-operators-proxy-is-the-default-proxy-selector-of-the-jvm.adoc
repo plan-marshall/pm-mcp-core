@@ -13,22 +13,23 @@ Accepted.
 
 The outbound HTTPS calls honour the operator's `proxy` setting of `machine-config.json` (`https_proxy`, `no_proxy`) and
 no other proxy source. The builder of `cui-http` 3.2's `HttpHandler` has no proxy option, so no destination class bound
-the setting. The handler builds its JDK client without a call of `proxy(...)`; such a client asks
-`ProxySelector.getDefault()` for every request. The JVM's own default selector reads system properties.
+the setting. The handler builds its JDK client without a call of `proxy(...)`; such a client takes
+`ProxySelector.getDefault()` when it is built and keeps it. The JVM's own default selector reads system properties.
 
 == Decision
 
 `OperatorProxySelector.of(httpsProxy, noProxy)` makes a `ProxySelector` from the two values. It sends a request to an
 `https` address through the proxy unless its host is one of `no_proxy`, and every other address directly. A host is
-matched as a whole name, whatever its case, an IPv6 literal with or without its brackets. Without `https_proxy` every
+matched as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
+brackets, and in no other spelling. Without `https_proxy` every
 address is direct. It reads no system property and no environment variable.
 
 The proxy address is `http://host[:port]`, port 80 when none is given. Another scheme, user information, a path, a
 query or a fragment is refused with a message that names scheme and host only. The address is not resolved when the
 selector is made.
 
-The composition installs the selector with `ProxySelector.setDefault` at the daemon's start, also when the operator set
-no proxy. That installation is owed to `plan-marshall-mcp`.
+The composition installs the selector with `ProxySelector.setDefault` at the daemon's start, before any `HttpHandler`
+is built, also when the operator set no proxy. That installation is owed to `plan-marshall-mcp`.
 
 == Alternatives Considered
 
@@ -48,7 +49,8 @@ written anywhere.
 == Consequences
 
 Every JDK HTTP client of the process takes the operator's route, the kit's fetchers and the other destination classes
-alike, once the composition installs the selector; until then the gap stands for all of them. A client that names its
+alike, when it is built after the composition installed the selector; until then the gap stands for all of them, and
+a handler built before the installation keeps the selector of that moment. A client that names its
 own proxy is not affected. Client sockets ask the selector with a `socket` address and are always direct. A
 configuration with an `https://` proxy address has to be reported by the composition.
 

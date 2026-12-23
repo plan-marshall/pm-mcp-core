@@ -140,11 +140,11 @@ public class AbsoluteAddressScan {
     }
 
     private static boolean isLetter(char character) {
-        return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
     }
 
     private static boolean isSchemeCharacter(char character) {
-        return isLetter(character) || character >= '0' && character <= '9'
+        return isLetter(character) || (character >= '0' && character <= '9')
                 || character == '+' || character == '.' || character == '-';
     }
 
@@ -158,7 +158,7 @@ public class AbsoluteAddressScan {
     }
 
     private static boolean endsAddress(char character) {
-        return character == ' ' || character >= '\t' && character <= '\r' || ADDRESS_END.indexOf(character) >= 0;
+        return character == ' ' || (character >= '\t' && character <= '\r') || ADDRESS_END.indexOf(character) >= 0;
     }
 
     /**

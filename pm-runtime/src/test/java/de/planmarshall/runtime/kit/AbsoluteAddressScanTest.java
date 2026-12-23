@@ -227,6 +227,51 @@ class AbsoluteAddressScanTest {
                         "the matched text is the scheme and its address"));
     }
 
+    static Stream<Arguments> addressBoundaries() {
+        // The characters around the address are the contract: what may start a scheme and what ends an address.
+        return Stream.of(
+                Arguments.of("a tab ends the address", "See ", "\tnow"),
+                Arguments.of("a line break ends the address", "See ", "\r\nnow"),
+                Arguments.of("a form feed ends the address", "See ", "\fnow"),
+                Arguments.of("an underscore starts no scheme", "See _", " now"),
+                Arguments.of("an at sign starts no scheme", "See @", " now"),
+                Arguments.of("a brace starts no scheme", "See {", " now"),
+                Arguments.of("a slash starts no scheme", "See /", " now"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("addressBoundaries")
+    @DisplayName("the address starts at its scheme's first letter and ends at white space")
+    void addressBoundariesAreExact(String boundary, String before, String after) {
+        var address = address();
+        var text = before + address + after;
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("the span is the address and nothing around it",
+                () -> assertEquals(1, spans.size(), "the address yields one span"),
+                () -> assertEquals(before.length(), spans.get(0).offset(), "the span starts at the scheme"),
+                () -> assertEquals(address, spans.get(0).matchedText(), "the matched text is the address"));
+    }
+
+    @Test
+    @DisplayName("a control character below the white space range and a balanced bracket stay in the address")
+    void controlCharacterAndBalancedBracketStay() {
+        // U+0001 is no white space of the address rule, and the bracket of an IPv6 authority closes its opener.
+        var withControl = address() + "\u0001x";
+        var bracketed = "https://[::1]";
+        var text = withControl + " " + bracketed;
+
+        var spans = AbsoluteAddressScan.scan(Map.of(SKILL, text)).get(SKILL);
+
+        assertAll("neither character ends or trims the address",
+                () -> assertEquals(2, spans.size(), "both addresses yield a span"),
+                () -> assertEquals(withControl, spans.get(0).matchedText(),
+                        "the control character stays in the address"),
+                () -> assertEquals(bracketed, spans.get(1).matchedText(),
+                        "the balanced closing bracket stays"));
+    }
+
     static Stream<Arguments> closerRuns() {
         return Stream.of(
                 Arguments.of("parentheses", ")".repeat(LONG_RUN)),

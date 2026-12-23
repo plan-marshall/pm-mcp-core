@@ -193,7 +193,9 @@ Only a matching digest places it, as `<sha256>.archive`: the name comes from the
 it. The file is placed by a hard link, which the filesystem creates only for a name that is free, so a file that is
 already there is never replaced
 (link:../adr/runtime-kit/007-the-archive-is-stored-under-its-digest-and-never-replaces-a-file.adoc[ADR runtime-kit/007]).
-Every refusal deletes the temporary file, and if that removal fails the refusal detail names the cleanup failure. Same-origin redirects are
+Every refusal deletes the temporary file, and if that removal fails the refusal detail names the cleanup failure. A
+second fetch of the same pin into the same directory is refused as `unreachable` with the detail that the name is
+taken, after its download: the file that is there is not read, so it is not vouched for either. Same-origin redirects are
 followed by `cui-http` (at most one hop per request; the handler drains an intermediate same-origin redirect body with no
 bounded subscriber hook in `cui-http` 3.2); a cross-origin redirect is followed only when its target is a valid HTTPS URL,
 by a fresh request that carries no credential, so the `Authorization` header is dropped at the hop. The whole transfer's
@@ -255,19 +257,22 @@ did not grow. `SourceCredential` uses no HTTP client and is not a destination cl
 
 == The Operator's Proxy
 
-`cui-http` 3.2's `HttpHandler` builder has no proxy option, and the JDK client it builds sets none, so that client asks
-the JVM's default `ProxySelector` for every request. `OperatorProxySelector.of(URI httpsProxy, Collection<String>
+`cui-http` 3.2's `HttpHandler` builder has no proxy option, and the JDK client it builds sets none, so that client
+takes the JVM's default `ProxySelector` at the moment it is built and keeps it. The kit's fetchers build a handler per
+request; a class that builds its handler once keeps the selector that was the default then. `OperatorProxySelector.of(URI httpsProxy, Collection<String>
 noProxy)` makes that selector from the operator's `proxy` setting of `machine-config.json`:
 
 * a request to an `https` address goes through `https_proxy`, unless its host is one of `no_proxy`; a host is matched
-  as a whole name, whatever its case, an IPv6 literal with or without its brackets;
+  as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
+  brackets, and in no other spelling;
 * every other address is reached directly, and so is every address when `https_proxy` is `null`;
 * the proxy address is `http://host[:port]`, port 80 without one; another scheme, user information, a path, a query or
   a fragment is refused with a message that names scheme and host only, and the address is not resolved when the
   selector is made.
 
 The selector reads no system property and no environment variable, so the composition installs it with
-`ProxySelector.setDefault` at the daemon's start also when the operator set no proxy. That installation is owed to
+`ProxySelector.setDefault` at the daemon's start, before any `HttpHandler` is built, also when the operator set no
+proxy. That installation is owed to
 `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); until it is made, no destination class takes the operator's route.
 The selector opens no connection and is no destination class
 (link:../adr/runtime-kit/009-the-operators-proxy-is-the-default-proxy-selector-of-the-jvm.adoc[ADR runtime-kit/009]).

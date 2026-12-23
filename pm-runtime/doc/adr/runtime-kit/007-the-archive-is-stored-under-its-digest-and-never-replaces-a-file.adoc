@@ -24,7 +24,7 @@ from the pin alone.
 
 The bytes are placed by a hard link from the temporary file to that name, which the filesystem creates only when no
 file has the name; the temporary name is removed afterwards. A name that is taken refuses the fetch as `unreachable`,
-and the file that was there stays as it was.
+with a detail that says so, and the file that was there stays as it was.
 
 == Alternatives Considered
 
@@ -41,6 +41,9 @@ Accept an uppercase digest and compare without case:: Rejected. The digest is no
 two names.
 
 == Consequences
+
+A second fetch of the same pin into the same directory is refused, after its download, with the detail that the name is
+taken; the file that is there is not read and so not vouched for. The intake fetches into a directory of its own.
 
 The stored name says nothing about the archive's format, so the intake has to read the kind from the content. A
 destination directory on a filesystem without hard links refuses every fetch as `unreachable`. The last path segment of

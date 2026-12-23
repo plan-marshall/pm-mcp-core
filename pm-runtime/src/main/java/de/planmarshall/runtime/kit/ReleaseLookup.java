@@ -209,11 +209,11 @@ public final class ReleaseLookup {
                     .timeout(bound.get())
                     .header(USER_AGENT_HEADER, USER_AGENT);
             var credentialOfOrigin = credential.credentialFor(url);
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed(var reason)) {
-                return new Result.Failed(UNREACHABLE, "the credential store failed: " + reason.code());
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed failed) {
+                return new Result.Failed(UNREACHABLE, "the credential store failed: " + failed.reason().code());
             }
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found(var secret)) {
-                builder.header(AUTHORIZATION, "Bearer " + secret);
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found found) {
+                builder.header(AUTHORIZATION, "Bearer " + found.secret());
             }
             builder.GET();
             var answer = handler.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());

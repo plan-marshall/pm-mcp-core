@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -46,16 +47,18 @@ import org.jspecify.annotations.Nullable;
  * oversized body, a transfer beyond the time bound, a time bound above {@link Source.Limits#MAX_TIME_BOUND}, a redirect
  * to a non-HTTPS URL, a failed connection and a failing credential store each end in an {@link ArchiveFetchRefusal};
  * the temporary file is removed on every refusal, and if the filesystem refuses that removal the refusal's detail
- * names the cleanup failure while the intake owns removing its directory.
+ * names the cleanup failure while the intake owns removing its directory. After a placed archive the temporary name
+ * is removed too; a removal the filesystem refuses then is not reported, and the name stays for the intake to remove
+ * with its directory.
  * <p>
  * The request carries only the transfer: a {@code GET} with the compiled {@link #USER_AGENT} and, when the source's
  * origin has a credential entry, its {@code Authorization}; nothing about the machine and no body. The class is a plain
  * object with no entry point of its own: only the kit's operator-act path calls it, never start-up, a plan run or a
  * schedule ({@code KitCallersArchTest}).
  * <p>
- * The client of {@code cui-http} sets no proxy of its own, so the request takes the route the JVM's default
- * {@link java.net.ProxySelector} gives it; the composition installs {@link OperatorProxySelector} there, made from
- * the operator's {@code proxy} setting.
+ * The client of {@code cui-http} sets no proxy of its own, so it takes the JVM's default
+ * {@link java.net.ProxySelector} when it is built, which is once per request here; the composition installs
+ * {@link OperatorProxySelector} there, made from the operator's {@code proxy} setting.
  *
  * @since 0.1
  */
@@ -170,8 +173,11 @@ public final class ArchiveFetcher {
             }
 
             private static boolean isSha256Hex(String digest) {
-                return digest.length() == SHA_256_HEX_LENGTH
-                        && digest.chars().allMatch(digit -> digit >= '0' && digit <= '9' || digit >= 'a' && digit <= 'f');
+                return digest.length() == SHA_256_HEX_LENGTH && digest.chars().allMatch(Remote::isLowercaseHex);
+            }
+
+            private static boolean isLowercaseHex(int digit) {
+                return (digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f');
             }
 
             /**
@@ -357,12 +363,12 @@ public final class ArchiveFetcher {
                 .header(USER_AGENT_HEADER, USER_AGENT);
         if (firstHop) {
             var credentialOfOrigin = credential.credentialFor(current);
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed(var reason)) {
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed failed) {
                 return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
-                        "the credential store failed: " + reason.code());
+                        "the credential store failed: " + failed.reason().code());
             }
-            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found(var secret)) {
-                request.header(AUTHORIZATION, "Bearer " + secret);
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found found) {
+                request.header(AUTHORIZATION, "Bearer " + found.secret());
             }
         }
         request.GET();
@@ -403,6 +409,9 @@ public final class ArchiveFetcher {
         try {
             Files.createLink(target, temporary);
             return new Result.Fetched(target);
+        } catch (FileAlreadyExistsException _) {
+            return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                    "the archive's name in the destination directory is taken");
         } catch (IOException | UnsupportedOperationException failure) {
             return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
                     "the archive could not be placed: " + failure.getClass().getSimpleName());

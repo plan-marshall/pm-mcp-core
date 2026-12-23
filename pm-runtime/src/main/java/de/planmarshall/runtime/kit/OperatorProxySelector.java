@@ -26,9 +26,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * The operator's {@code proxy} setting of {@code machine-config.json} as the route of the runtime's outbound HTTPS
  * calls (Credentials &amp; Enrolment § Outbound HTTPS Hardening: the calls honour the operator's {@code proxy} setting
- * and no other proxy source). {@code cui-http} has no proxy option and its client sets none, so the client asks the
- * JVM's default {@link ProxySelector}; the composition installs this selector there at the daemon's start, with the
- * setting or without one.
+ * and no other proxy source). {@code cui-http} has no proxy option and its client sets none, so a client takes the
+ * JVM's default {@link ProxySelector} at the moment it is built and keeps it. The composition therefore installs this
+ * selector at the daemon's start, before any handler of {@code cui-http} is built, with the setting or without one.
  * <p>
  * The selector answers from the setting alone: a request to an {@code https} address goes through
  * {@code https_proxy}, unless its host is one of {@code no_proxy}; every other address, and every address when the
@@ -60,7 +60,8 @@ public final class OperatorProxySelector extends ProxySelector {
      * @param httpsProxy the value of {@code proxy.https_proxy}, {@code http://host[:port]}, or {@code null} when the
      *                   operator set none
      * @param noProxy    the hosts of {@code proxy.no_proxy}, reached directly; a host is matched as a whole name,
-     *                   whatever its case
+     *                   whatever its case and without the white space around it, and in no other spelling: an
+     *                   entry with a trailing dot or another form of an IP address matches no request
      * @return the selector to install as the JVM's default
      * @throws NullPointerException     if {@code noProxy} or one of its hosts is {@code null}
      * @throws IllegalArgumentException if the proxy address has another scheme than {@code http}, no host, user
@@ -77,7 +78,7 @@ public final class OperatorProxySelector extends ProxySelector {
         var path = httpsProxy.getRawPath();
         if (!HTTP.equalsIgnoreCase(httpsProxy.getScheme()) || httpsProxy.getHost() == null
                 || httpsProxy.getRawUserInfo() != null
-                || path != null && !path.isEmpty() && !"/".equals(path)
+                || (path != null && !path.isEmpty() && !"/".equals(path))
                 || httpsProxy.getRawQuery() != null || httpsProxy.getRawFragment() != null) {
             throw new IllegalArgumentException("Not an HTTP proxy address: scheme " + httpsProxy.getScheme()
                     + ", host " + httpsProxy.getHost());
@@ -112,7 +113,7 @@ public final class OperatorProxySelector extends ProxySelector {
 
     /** @return the host in lower case, an IPv6 literal without its brackets */
     private static String hostKey(String host) {
-        var name = host.toLowerCase(Locale.ROOT);
+        var name = host.strip().toLowerCase(Locale.ROOT);
         return name.startsWith("[") && name.endsWith("]") ? name.substring(1, name.length() - 1) : name;
     }
 }
