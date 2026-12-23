@@ -18,13 +18,27 @@ The specification sections named are the single statement of what each task buil
 
 *Status after PLAN-CL-55:* task 3 is built in this repository — the cross-plan merge mutex and its FIFO queue
 (`MergeMutex`, `MergeQueueCodec`, `merge-queue.schema.json`), `git.branch-sync-state` and `MergeSync`,
-`MergeRefusalRouting` with its value types and ports, `MergeGateEntry` with adoption and `finalize.open-pr`, and
+`MergeRefusalRouting` with its value types and ports, `MergeGateEntry` with the adoption decision (the write is a
+port, see the status after PLAN-CL-101) and `finalize.open-pr`, and
 `CiWaitObservation` with the wait slices and the merge-queue stall deadline; task 5's in-repo share (the observing
 writer of the CI-wait record and the wait slices) is built; the PLAN-CL-54 leftovers (skip-basis write, public
-completion entry, remediation round, schema parity and strict codec, test cleanups) and the operator-path directory
-rule are built. The CI adapters and the mapping onto `MergeRefusalClass` and `PullRequestObservation`, the states and
+completion entry, remediation round, schema parity and strict codec) and the operator-path directory rule are built;
+the skip-basis write has no caller here and the test cleanups were completed by PLAN-CL-101 (status below). The CI adapters and the mapping onto `MergeRefusalClass` and `PullRequestObservation`, the states and
 routes as unit text, the daemon wiring of the mutex and its plan-liveness read, and the port adapters stay owed to
 `plan-marshall-mcp`; task 10 remains.
+
+*Status after PLAN-CL-101:* the statement above is corrected where it said more than the tests proved. The adoption
+of a retargeted pull request is a decision plus a port, not a write: `MergeGateEntry` hands the observed base and its
+head to `AdoptionWritePort`, whose adapter writes `base_branch`, re-stamps `main_sha` and appends the decision-log
+record in one transaction; the adapter is owed to `plan-marshall-mcp`. `MergeRefusalRouting.Decision` states whether
+the merge lease is released, and the release itself is the caller's, owed with the adapter. The merge-queue landing
+wait states its outcome (`merged`, `ejected`, `closed`, `timed_out` as no verdict), and a push whose remote state is
+unknown hands the plan back `stepped_out`. Of the PLAN-CL-54 leftovers the skip-basis write is built as
+`PhaseExitCompleteness.recordCurrencyDecision` and has no caller here (owed row); the test cleanups are built only as
+far as these tests prove: the merge mutex under two threads that request at once, the composite matrix against a
+table of its own, and the schema parity of the proposal disposition and of `h_rec` and `h_cur`. The watch items
+`PM-WATCH-PHASE-18`, `PM-WATCH-PHASE-79` and `PM-WATCH-PHASE-83` are back as remainders that name their open
+clauses, each with a row in link:owed-outside.adoc[the owed-outside register].
 
 . *Verdict currency and re-entry*: the `open_ended` exception reads the build-neutral derivation of the freshness gate: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_fail_closed_head_at_completion_anchor_obligation[Phase Workflows § Fail-Closed `head_at_completion` Anchor Obligation]; link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_deterministic_verdict_currency_algorithm_verdictcurrencyevaluator[§ Deterministic Verdict Currency Algorithm]; link:../specification/phase-workflows/03-q-gate-and-execute.adoc#build-neutral-since-build[§ Worktree Freshness Gate].
 . *The step records of a firing and Phase-Exit Completeness*: link:../specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_step_records_re_fire_loop_back_rules[Phase Workflows § Step Records, Re-Fire & Loop-Back Rules].

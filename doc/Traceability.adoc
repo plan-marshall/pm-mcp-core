@@ -1017,6 +1017,42 @@ link:../pm-core/doc/adr/core-store/084-the-move-carries-the-manifests-files-and-
 link:../pm-core/doc/adr/core-store/085-the-pending-entry-record-keeps-format-version-1.adoc[ADR core-store/085],
 link:../pm-core/doc/adr/core-store/086-the-cross-commit-window-belongs-to-the-assembly.adoc[ADR core-store/086]
 
+Implementation (documents as a source of a start, checked, copied or moved into the entry's source directory with
+origin, size and digest, the mode from the machine's `sources.documents_mode`, and the removal request of a moved
+tracked file; an epic's sources copied into its git-tracked ledger by the creation, with the header's source list and
+their reader; the entries of a project listed and an entry resolved by its id alone; the write order of
+`start.create-scope` for a plan with the recovery of its capture ref, epic row and lesson claim; the routes, the unit
+`source-documents`, the git adapters and the registration of `start.create-scope` are `pm-mcp-server`'s):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsCheck.java[DocumentsCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsListing.java[DocumentsListing],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/PendingEntryIndex.java[PendingEntryIndex],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/TrackedPathPort.java[TrackedPathPort],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSources.java[EpicSources],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/CreateScopeSequence.java[CreateScopeSequence],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/CaptureRefReconciler.java[CaptureRefReconciler],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/EpicRowStartedReconciler.java[EpicRowStartedReconciler],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/start/LessonClaimReconciler.java[LessonClaimReconciler]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsCheckTest.java[DocumentsCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsListingTest.java[DocumentsListingTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/PendingEntryIndexTest.java[PendingEntryIndexTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationEpicTest.java[PendingEntryCreationEpicTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicSourcesTest.java[EpicSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeSequenceTest.java[CreateScopeSequenceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/start/CreateScopeReconcilersTest.java[CreateScopeReconcilersTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-documents-intake.adoc[Documents Intake Developer Guide],
+link:../pm-runtime/doc/developer/runtime-entry.adoc[Pending Entry Reader and Index Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_an_epics_sources_in_its_ledger[Scope Stores Developer Guide § An Epic's
+Sources in Its Ledger], link:../pm-workflow/doc/developer/workflow-start.adoc[Start Package Developer Guide],
+link:../pm-runtime/doc/adr/runtime-entry/002-documents-are-checked-by-their-real-path-and-a-move-deletes-after-the-commit.adoc[ADR runtime-entry/002],
+link:../pm-runtime/doc/adr/runtime-entry/004-an-entry-id-two-projects-hold-is-ambiguous-at-the-top-level.adoc[ADR runtime-entry/004],
+link:../pm-core/doc/adr/core-store/152-an-epics-sources-are-copied-into-its-ledger-by-the-creation.adoc[ADR core-store/152],
+link:../pm-workflow/doc/adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]
+
 Implementation (the start gate of `start.open` / `start-epic.open` and the re-check of `start.create-scope`, the
 source offers and the per-kind source logic, and the options asked when needed; the `.pmwf` units and their routes
 are owed to `plan-marshall-mcp`):
@@ -1574,7 +1610,10 @@ the gate entry, the adoption of a pull request and the merged case of `finalize.
 writer and the wait slices `ci`, `merge_queue`, `provider_rate_limit` and `merge_mutex`; the merge-queue landing
 wait's stall deadline; the shared commit-id pattern, the persisted skip basis from a decision, the public
 completion entry and the remediation round of `PhaseExitCompleteness`; and the operator-path directory rule with
-its matched pair; the adapters and the daemon wiring stay owed to `plan-marshall-mcp`):
+its matched pair; the adapters and the daemon wiring stay owed to `plan-marshall-mcp`. The adoption is a decision
+plus a port, not a write: `AdoptionWritePort` is handed the observed base, and its adapter, which writes
+`base_branch`, re-stamps `main_sha` and appends the decision-log record in one transaction, is owed; the release of
+the merge lease is stated by `MergeRefusalRouting.Decision` and done by the caller, PLAN-CL-101):
 link:../pm-core/src/main/java/de/planmarshall/core/store/MergeMutex.java[MergeMutex],
 link:../pm-core/src/main/java/de/planmarshall/core/store/MergeQueueCodec.java[MergeQueueCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/CommitIdFormat.java[CommitIdFormat],
@@ -1588,7 +1627,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MergeGateEnt
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CiWaitObservation.java[CiWaitObservation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/FindingsWritePort.java[FindingsWritePort],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/TransmissionRetryPort.java[TransmissionRetryPort],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/DecisionLogPort.java[DecisionLogPort]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/DecisionLogPort.java[DecisionLogPort],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/AdoptionWritePort.java[AdoptionWritePort]
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/MergeMutexTest.java[MergeMutexTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/StepRecordSchemaParityTest.java[StepRecordSchemaParityTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java[WorkflowStatusCodecTest],
@@ -1597,6 +1637,8 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeSyncTes
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeRefusalRoutingTest.java[MergeRefusalRoutingTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MergeGateEntryTest.java[MergeGateEntryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CiWaitObservationTest.java[CiWaitObservationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/PhaseExitCompletenessPropertyTest.java[PhaseExitCompletenessPropertyTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluatorTest.java[CompositeWaitEvaluatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierEvaluatorTest.java[BarrierEvaluatorTest]
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path],
 link:../pm-core/doc/developer/core-store.adoc[`core.store` Developer Guide],
@@ -1604,6 +1646,7 @@ link:../pm-providers/pm-provider-git/doc/developer/provider-git-primitive.adoc[P
 link:../pm-core/doc/adr/core-store/144-the-merge-mutex-is-a-machine-store.adoc[ADR core-store/144],
 link:../pm-workflow/doc/adr/workflow-finalize/018-the-merge-path-decides-over-observed-values.adoc[ADR workflow-finalize/018],
 link:../pm-workflow/doc/adr/workflow-finalize/019-an-operator-path-names-a-directory-as-git-does.adoc[ADR workflow-finalize/019],
+link:../pm-workflow/doc/adr/workflow-finalize/020-the-merge-path-states-its-writes-and-its-lease.adoc[ADR workflow-finalize/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-branch-sync-state-probe-reads-the-git-contract.adoc[ADR provider-git-primitive/016]
 
 [#PM-WF-14]
@@ -4780,6 +4823,23 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/sanity/AddedLinesStep
 Documentation: link:../pm-core/doc/developer/core-text.adoc#_the_ledger_text_check[Hidden-Character Table Developer Guide § The Ledger Text Check],
 link:../pm-workflow/doc/developer/workflow-sanity.adoc[Sanity Check Developer Guide],
 link:../pm-core/doc/adr/core-text/001-the-ledger-text-check.adoc[ADR core-text/001]
+
+Implementation (documents the operator marks as written by others recorded with the trust `third_party`, never screened
+and counted by their manifest; the listing of files, a move and documents outside the checkout admitted only from the
+terminal client and the loopback listener, decided from the listener a request arrived on):
+link:../pm-core/src/main/java/de/planmarshall/core/store/SourceManifest.java[SourceManifest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/LoopbackOnly.java[LoopbackOnly],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsIntake.java[DocumentsIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/entry/DocumentsListing.java[DocumentsListing]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/SourceManifestCodecTest.java[SourceManifestCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/LoopbackOnlyTest.java[LoopbackOnlyTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsIntakeTest.java[DocumentsIntakeTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/entry/DocumentsListingTest.java[DocumentsListingTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-documents-intake.adoc[Documents Intake Developer Guide],
+link:../pm-core/doc/adr/core-store/151-a-third-party-source-carries-no-verdict.adoc[ADR core-store/151],
+link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-the-listener-of-the-request.adoc[ADR runtime-entry/003]
 
 [#PM-SEC-2]
 === PM-SEC-2: Workspace Confinement & Path Traversal Prevention

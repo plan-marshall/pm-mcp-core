@@ -366,7 +366,7 @@ class PendingEntryCreationTest {
         var discarded = creation.finish(entryId);
 
         assertAll(
-                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1), moved,
+                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1, List.of()), moved,
                         "the move should carry every member of the entry"),
                 () -> assertArrayEquals(SourceManifestCodec.write(manifest),
                         Files.readAllBytes(plan.pathBase().resolve("sources/sources.json")),
@@ -428,7 +428,7 @@ class PendingEntryCreationTest {
     }
 
     @Test
-    @DisplayName("an epic target is refused with its reason: an epic's sources belong to its ledger")
+    @DisplayName("a creation built without the ledger resolver refuses an epic target with its reason")
     void refusesAnEpicTarget() throws Exception {
         prepareEntry();
         var epic = JournalScope.epic(base, PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
@@ -453,8 +453,8 @@ class PendingEntryCreationTest {
         assertAll(
                 () -> assertTrue(refusal.getMessage().contains("ledger"),
                         "the reason should name the epic's ledger"),
-                () -> assertTrue(refusal.getMessage().contains("ledger copy"),
-                        "the reason should name the ledger copy that is owed"),
+                () -> assertTrue(refusal.getMessage().contains("built without the resolver"),
+                        "the reason should name the missing ledger resolver"),
                 () -> assertFalse(refusal.getMessage().contains("PLAN-V2-133"),
                         "the reason should name the capability, not a plan id"),
                 () -> assertTrue(Files.exists(epic.pathBase().resolve(probe)),

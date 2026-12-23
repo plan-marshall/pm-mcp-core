@@ -54,12 +54,14 @@ public final class OrderedWrite {
 
     /**
      * Called after each step of {@link #run(LockManager)}, once its transaction is closed. The tests of crash
-     * consistency stop the order there by throwing; production passes {@link #NONE}.
+     * consistency stop the order there by throwing; production passes {@link #NONE}. The hook is public, as
+     * {@link ScopeTransaction.StepHook} is, because an order is declared in the module of its flow and its crash
+     * tests live beside it: {@code pm-workflow}'s {@code start.create-scope} is the first.
      *
      * @since 0.1
      */
     @FunctionalInterface
-    interface StepHook {
+    public interface StepHook {
 
         /** The hook that does nothing. */
         StepHook NONE = step -> {
@@ -82,10 +84,11 @@ public final class OrderedWrite {
     }
 
     /**
-     * @param hook called after each step
-     * @see #OrderedWrite(List)
+     * @param steps the steps in their order, the authoritative store first
+     * @param hook  called after each step; {@link StepHook#NONE} in production
+     * @throws IllegalArgumentException if there is no step
      */
-    OrderedWrite(List<WriteStep> steps, StepHook hook) {
+    public OrderedWrite(List<WriteStep> steps, StepHook hook) {
         this.steps = List.copyOf(steps);
         this.hook = Objects.requireNonNull(hook, "hook");
         if (this.steps.isEmpty()) {
