@@ -432,8 +432,8 @@ another one is refused with an `IllegalArgumentException` before the port is cal
 `TwoTrees`:: The `CrawledTree` of the base and of the head: the snapshot, the edges between its modules, the ids of
 the modules whose edges are not all known (`edgesPartial`), the descriptors that failed to parse
 (`failedDescriptors`) and the failure of the edge source, when it failed.
-`Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree is no plain
-relative path, or a blob could not be read.
+`Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree or the
+project path of the request is no plain relative path, or a blob could not be read.
 
 The edges come through the port `ModuleEdgeSource`, called once per tree with its snapshot. An edge that names an
 unknown module or a module itself is dropped. A Maven or a Gradle module is always `edgesPartial`, because its edges

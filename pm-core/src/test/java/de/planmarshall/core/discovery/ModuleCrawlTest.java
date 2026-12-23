@@ -519,6 +519,58 @@ class ModuleCrawlTest {
     }
 
     @Nested
+    @DisplayName("The paths the crawl trusts")
+    class TrustedPaths {
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"../outside", "/absolute", "sub/", "sub/../other", ".git", "a\\b"})
+        @DisplayName("refuses a project path that is no plain relative path before the port is called (path forms)")
+        void refusesAProjectPath(String projectPath) {
+            WorktreeGitRead git = createStrictMock(WorktreeGitRead.class);
+            replay(git);
+
+            var outcome = ModuleCrawl.crawl(request(git).projectPath(projectPath).build());
+
+            assertEquals(new Unreadable(ModuleCrawl.BASE_SIDE, "the project path is refused: " + projectPath),
+                    outcome, "The project path should be refused");
+            verify(git);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"pom.xml", "sub/package.json", "ui/tsconfig.json", "doc/guide.adoc", "README.md",
+                "plugin/.claude-plugin/plugin.json"})
+        @DisplayName("reads the content of a descriptor, a tsconfig, a document and a plugin manifest (fixture paths)")
+        void readsTheContentTheCrawlReads(String path) {
+            assertTrue(ModuleCrawl.readsContent(path), "The crawl reads the content of this file");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"src/data.json", "core/src/main/java/A.java", "notes.txt"})
+        @DisplayName("writes every other file empty (fixture paths)")
+        void readsNoOtherContent(String path) {
+            assertFalse(ModuleCrawl.readsContent(path), "The crawl reads no content of this file");
+        }
+
+        @Test
+        @DisplayName("marks a Gradle subproject edges_partial on both sides")
+        void marksGradleModulesPartial() throws Exception {
+            for (var root : List.of(baseFixture, worktree)) {
+                DiscoveryFixtures.file(root, "settings.gradle.kts", "include(\"app\")\n");
+                DiscoveryFixtures.file(root, "app/src/Main.kt", "fun main() {}");
+            }
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertTrue(trees.base().edgesPartial().contains("app"),
+                            "The Gradle module of the base is partial"),
+                    () -> assertTrue(trees.head().edgesPartial().contains("app"),
+                            "The Gradle module of the head is partial"));
+        }
+    }
+
+    @Nested
     @DisplayName("The values")
     class Values {
 

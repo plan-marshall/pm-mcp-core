@@ -11,6 +11,7 @@ package de.planmarshall.core.discovery;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,7 @@ public final class ModuleCrawl {
 
     /** The directory whose manifests the plugin scan reads. */
     private static final String PLUGIN_DIRECTORY = "/.claude-plugin/";
+    private static final String PROJECT_PATH_REFUSED = "the project path is refused: ";
 
     /** The path of the crawl root in a diagnostic and of a root module. */
     private static final String ROOT = ".";
@@ -185,6 +187,10 @@ public final class ModuleCrawl {
         scratchRefusal(scratch, request.projectRoot()).ifPresent(refusal -> {
             throw new IllegalArgumentException(refusal);
         });
+        var projectPath = request.projectPath() == null ? "" : request.projectPath();
+        if (!projectPath.isEmpty() && !isPlainRelative(projectPath)) {
+            return new Unreadable(BASE_SIDE, PROJECT_PATH_REFUSED + projectPath);
+        }
         var treeRead = request.git().treeAt(request.baseRef());
         if (treeRead.failed()) {
             return new Unreadable(BASE_SIDE, treeRead.failure());
@@ -195,14 +201,14 @@ public final class ModuleCrawl {
             if (failure.isPresent()) {
                 return new Unreadable(BASE_SIDE, failure.get());
             }
-            baseRoot = request.projectPath().isEmpty() ? scratch : scratch.resolve(request.projectPath());
+            baseRoot = projectPath.isEmpty() ? scratch : scratch.resolve(projectPath);
             Files.createDirectories(baseRoot);
-        } catch (IOException e) {
+        } catch (IOException | InvalidPathException e) {
             return new Unreadable(BASE_SIDE, "the base tree cannot be written to the scratch directory: " + e);
         }
         var base = ModuleDiscovery.discover(new WorkspaceRoots(scratch, Set.of()), baseRoot, List::of);
         if (!(base instanceof DiscoveryOutcome.Discovered(var baseSnapshot))) {
-            return new Unreadable(BASE_SIDE, "the project path is refused: " + request.projectPath());
+            return new Unreadable(BASE_SIDE, PROJECT_PATH_REFUSED + projectPath);
         }
         var head = ModuleDiscovery.discover(request.roots(), request.projectRoot(), request.ignoredPaths());
         if (!(head instanceof DiscoveryOutcome.Discovered(var headSnapshot))) {
