@@ -348,7 +348,9 @@ A failure with the registry write or after it takes back what this confirmation 
 removed, or given its recorded state again, only while the registry is at the revision this confirmation wrote last; the shipped item it
 replaced gets the state it had before (active, switched off or replaced by another item); the credential store gets the
 value it held before, or none; and exactly the files that were moved are put back. A registry another writer wrote after
-the commit is left as it is, and a take-back that fails itself leaves the item recorded: both are `take_back_failed`
+the commit is left as it is, and a take-back that fails itself leaves the item recorded: both are `take_back_failed`. A registry write that fails
+is never undone: with nothing written it is `registry_unwritable`, and where the registry holds the entry all the same,
+written by this confirmation or by an equal one, it is left and reported as `take_back_failed`
 (link:../adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[ADR runtime-kit/016]).
 
 A server that is added again is recorded with the tools it offers now and keeps its timeouts; the case names the dropped

@@ -50,6 +50,9 @@ final class KitIntakeRecorder {
     /** The machine skill directory could not be written. */
     static final String SKILL_DIRECTORY_UNWRITABLE = "skill_directory_unwritable";
 
+    /** The registry could not be written, and nothing of the confirmation was. */
+    static final String REGISTRY_UNWRITABLE = "registry_unwritable";
+
     /** The operator confirmed an item whose suspicious verdict was neither accepted nor rejected. */
     static final String SCREENING_UNRESOLVED = "screening_unresolved";
 
@@ -268,9 +271,13 @@ final class KitIntakeRecorder {
 
     private KitIntakeStep takenBack(KitIntakeCase intake, Undo undo, Staged staged, Exception failure) {
         try {
-            if (!undone(undo, failure)) {
+            if (undo.written == Undo.NOT_WRITTEN && outcomeUnknown(undo, failure)) {
+                return refused(intake, TAKE_BACK_FAILED, "the registry write failed and the registry holds the "
+                        + "entry; whether this confirmation wrote it is not known, so it is left as it is");
+            }
+            if (undo.written != Undo.NOT_WRITTEN && !undone(undo)) {
                 return refused(intake, TAKE_BACK_FAILED,
-                        "the confirmation failed after the entry was changed by another; the entry is left as it is");
+                        "the confirmation failed after the registry was written by another; it is left as it is");
             }
             staged.restore();
             // A take-back that fails for any reason is reported. cui-rewrite:disable InvalidExceptionUsageRecipe
@@ -285,8 +292,23 @@ final class KitIntakeRecorder {
                 refused(intake, REVISION_CONFLICT, "the registry was changed meanwhile");
             case KitStoreRefusal _, KitVocabularyRefusal _, KitRefusal _ ->
                 refused(intake, wire((RuntimeException) failure), failure.getMessage());
-            default -> refused(intake, SKILL_DIRECTORY_UNWRITABLE, failure.getClass().getSimpleName());
+            default -> refused(intake, undo.written == Undo.NOT_WRITTEN ? REGISTRY_UNWRITABLE
+                    : SKILL_DIRECTORY_UNWRITABLE, failure.getClass().getSimpleName());
         };
+    }
+
+    /**
+     * Whether a registry write that threw may have replaced the document all the same. A conflict of the revision and a
+     * refusal are raised before anything is written. Any other failure comes before or after the replacement, and the
+     * store does not say which; where the registry then holds this confirmation's entry at the next revision, this
+     * confirmation or an equal one wrote it, and nothing is undone on a guess.
+     */
+    private boolean outcomeUnknown(Undo undo, Exception failure) {
+        if (failure instanceof SettingsConflict || failure instanceof KitStoreRefusal) {
+            return false;
+        }
+        var now = ports.registry().read();
+        return now.revision() == undo.seen + 1 && undo.item.equals(now.registered().get(undo.item.id()));
     }
 
     /**
@@ -298,13 +320,9 @@ final class KitIntakeRecorder {
      * @return {@code false} if the registry was written by another since this confirmation's commit, so nothing was
      *         undone
      */
-    private boolean undone(Undo undo, Exception failure) {
+    private boolean undone(Undo undo) {
         var now = ports.registry().read();
-        if (undo.written == Undo.NOT_WRITTEN) {
-            if (!writtenAndFailed(undo, failure, now)) {
-                return true;
-            }
-        } else if (now.revision() != undo.written) {
+        if (now.revision() != undo.written) {
             return false;
         }
         var undoneRegistry = undo.previous == null ? ports.registry().remove(undo.item.id(), now.revision()).registry()
@@ -318,18 +336,6 @@ final class KitIntakeRecorder {
             ports.secrets().delete(undo.account);
         }
         return true;
-    }
-
-    /**
-     * Whether a registry write that threw has replaced the document all the same. A conflict of the revision and a
-     * refusal are raised before anything is written; any other failure may follow the replacement, which then shows as
-     * this confirmation's entry at the next revision.
-     */
-    private static boolean writtenAndFailed(Undo undo, Exception failure, KitRegistry now) {
-        return switch (failure) {
-            case SettingsConflict _, KitStoreRefusal _ -> false;
-            default -> now.revision() == undo.seen + 1 && undo.item.equals(now.registered().get(undo.item.id()));
-        };
     }
 
     /** Gives a shipped item the state it had before this confirmation replaced it. */

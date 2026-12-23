@@ -34,9 +34,11 @@ revision is the token of ownership, not the entry's value, because two confirmat
 recorder keeps the revision of its last registry write, reads the registry again and undoes the entry (the new item is
 removed, an updated one gets its recorded state again) only while the registry is still at that revision; the undo names
 it, so the store refuses the undo if the registry changes in between. A registry that another writer wrote since, with a
-status change, a removal or an equal entry of a second driver, is left as it is. A write that threw a revision conflict
-or a refusal wrote nothing and has nothing to undo; any other failure of the write counts as written only if the registry
-is at the next revision with this confirmation's entry. With the entry, the shipped item it replaced gets the override it had before (none,
+status change, a removal or an equal entry of a second driver, is left as it is. A registry write that threw is never undone. A
+revision conflict and a refusal are raised before anything is written. Any other failure comes before or after the
+replacement of the document, and the store raises the same exception for both: where the registry then holds this
+confirmation's entry at the next revision, this confirmation or an equal one wrote it, the recorder does not guess, leaves
+it and reports `take_back_failed`; otherwise nothing was written and the answer is `registry_unwritable`. With the entry, the shipped item it replaced gets the override it had before (none,
 switched off, or another replacement), because removing the replacement alone would make a switched-off item active;
 the credential store gets the value it held before the confirmation, or none; and exactly the files that were moved are
 put back: the recorder tracks whether the recorded files were set aside and whether the new ones were moved in. A

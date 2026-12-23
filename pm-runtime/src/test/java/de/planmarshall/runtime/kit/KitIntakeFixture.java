@@ -41,6 +41,7 @@ import java.util.function.Function;
 
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.KitVocabulary;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
@@ -66,6 +67,8 @@ final class KitIntakeFixture {
     final List<KitItemUser> inUse = new ArrayList<>();
     /** What the credential store holds before the intake. */
     final Map<CredentialAccount, String> storedCredentials = new HashMap<>();
+    /** Whether the next write of a store fails before it writes, once: the store's lock cannot be opened. */
+    boolean nextStoreWriteFails;
     /** Whether reading the credential store fails as locked. */
     boolean credentialStoreLocked;
     /** The accounts whose credential the driver deleted. */
@@ -93,8 +96,17 @@ final class KitIntakeFixture {
 
     KitIntakeFixture(Path base) {
         this.base = base;
-        var locks = new FileLockManager(_ -> {
+        var fileLocks = new FileLockManager(_ -> {
         });
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andAnswer(() -> {
+            if (nextStoreWriteFails) {
+                nextStoreWriteFails = false;
+                throw new UncheckedIOException(new IOException(word()));
+            }
+            return fileLocks.openTransaction();
+        }).anyTimes();
+        replay(locks);
         KitItemUsers noUsers = createMock(KitItemUsers.class);
         expect(noUsers.usersOf(anyString())).andAnswer(() -> List.copyOf(inUse)).anyTimes();
         replay(noUsers);

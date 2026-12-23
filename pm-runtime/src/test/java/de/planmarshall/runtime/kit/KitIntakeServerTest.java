@@ -226,6 +226,47 @@ class KitIntakeServerTest {
     }
 
     @Test
+    @DisplayName("a registry write that fails beside an equal entry of an earlier confirmation undoes nothing")
+    void failedWriteBesideAnEqualEntry() {
+        var recorded = recordedAt(location, tool(id("k")));
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(tool(id("n")))));
+        var intake = fixture.start();
+        var waiting = proposed(intake.add(request().toBuilder().credential(null).build()));
+        var confirmation = fixture.confirmation(recorded.labels(), recorded.provides());
+        var first = assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(waiting, confirmation),
+                "the first confirmation is recorded");
+        // The second write fails before it writes; the store raises the same exception after a replacement.
+        fixture.nextStoreWriteFails = true;
+
+        var second = proposed(intake.confirm(waiting, confirmation));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.TAKE_BACK_FAILED), second.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the unknown outcome is reported"),
+                () -> assertEquals(first.item(), fixture.registry.read().registered().get(serverId),
+                        "the first confirmation's entry stays"));
+    }
+
+    @Test
+    @DisplayName("a registry that cannot be written ends the confirmation with nothing written (registry_unwritable)")
+    void registryUnwritable() {
+        offers(tool(id("t")));
+        var intake = fixture.start();
+        var waiting = proposed(intake.add(request()));
+        fixture.nextStoreWriteFails = true;
+
+        var step = proposed(intake.confirm(waiting, fixture.confirmation(LABELS, provides)));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.REGISTRY_UNWRITABLE), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the failed write is reported"),
+                () -> assertTrue(fixture.registry.read().registered().isEmpty(), "no entry was written"));
+        fixture.verifyPorts();
+    }
+
+    @Test
     @DisplayName("a take-back gives a shipped item the state it had before it was replaced: switched off")
     void shippedOverrideRestored() {
         var shippedId = id("sh");
