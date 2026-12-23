@@ -1207,8 +1207,8 @@ class ReplanApplyTest {
         void replacedTwiceRefused() {
             plan.infeasible("TASK-001");
             var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 1, Change.AMENDED)),
-                    List.of(newTask("again", 1).toBuilder().replaces("TASK-001").build(),
-                            newTask("oncemore", 1).toBuilder().replaces("TASK-001").build()), null),
+                            List.of(newTask("again", 1).toBuilder().replaces("TASK-001").build(),
+                                    newTask("oncemore", 1).toBuilder().replaces("TASK-001").build()), null),
                     Reentry.EXECUTE);
             plan.pendingInfeasible("TASK-001");
             replay(mocks(ports));
