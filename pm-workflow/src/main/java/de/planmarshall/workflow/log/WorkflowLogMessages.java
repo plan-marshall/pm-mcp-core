@@ -166,6 +166,19 @@ public final class WorkflowLogMessages {
                 .identifier(106)
                 .template("The pending entry %s changed after plan '%s' took it and is kept, not deleted")
                 .build();
+
+        /**
+         * Logged when the delivered-answer record of a queue task is refused by the store as unreadable while a close
+         * of the task would hand its answer on (a fallback, a resume check, the restart sweep, an acknowledgement);
+         * names the task. The close is refused before the queue is written, the record is kept as evidence, and the
+         * task stays as it is until the record is repaired or its scope ends. The refusal travels as the exception
+         * of the record. The component is {@code TaskProtocol}.
+         */
+        public static final LogRecord ANSWER_RECORD_UNREADABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(107)
+                .template("The delivered answer of task %s is unreadable; the task is kept and its close refused")
+                .build();
     }
 
     /** ERROR level messages. */

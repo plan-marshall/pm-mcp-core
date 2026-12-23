@@ -39,10 +39,13 @@ import de.planmarshall.workflow.task.TaskRefusal;
  * ({@link UnplannedChanges}).
  * <p>
  * A task that changed nothing is refused with {@link TaskRefusal#INVALID_LINK_ARGS} and the detail
- * {@value #EMPTY_DIFF_DETAIL}, unless its profile is read-only ({@link PlanTaskRecord.Profile#readOnly()}). Where the
- * task's changed paths are unknown, because its snapshot or its predecessor's could not be taken, neither the empty
- * diff nor a protected path can be judged here; the breaches the site observed are still refused, and the commit's
- * footprint check judges the protected paths before anything is committed.
+ * {@value #EMPTY_DIFF_DETAIL}, unless its profile is read-only ({@link PlanTaskRecord.Profile#readOnly()}).
+ * <p>
+ * Where the task's changed paths are unknown but its own end snapshot was taken, because only a snapshot before it is
+ * unavailable, the protected paths are judged over every path of the task's own snapshot, so an unaccepted protected
+ * change is never completed unseen; the empty diff cannot be judged then and is not refused. Where the task's own end
+ * snapshot could not be taken, nothing of the task can be judged: the breaches the site observed are still refused,
+ * and otherwise the verdict is {@link SnapshotUnavailable}, an indeterminate submit that is never a pass.
  *
  * @since 0.1
  */
@@ -78,8 +81,10 @@ public class TaskBoundaryCheck {
      * What the check judges: the task's profile and changed paths and the observations of the site.
      *
      * @param profile                the profile of the submitted task
-     * @param changedPaths           the paths the task changed since the previous task's end snapshot; {@code null}
-     *                               when they are unknown because a snapshot could not be taken
+     * @param changedPaths           the paths the task changed; {@code null} when they are unknown because a
+     *                               snapshot could not be taken
+     * @param snapshotPaths          every path of the task's own end snapshot; {@code null} when that snapshot could
+     *                               not be taken
      * @param outsideWorktree        the paths the worker dirtied outside the plan worktree
      * @param mainCheckoutBreaches   the paths of the main checkout changed where the platform confines no job
      * @param pinnedFilesChanged     the pinned build files that changed inside the worktree
@@ -88,9 +93,10 @@ public class TaskBoundaryCheck {
      * @param matchInputs            the effective hooks directory and the admitted server-written files
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Inputs(PlanTaskRecord.Profile profile, @Nullable List<String> changedPaths,
-    List<String> outsideWorktree, List<String> mainCheckoutBreaches, List<String> pinnedFilesChanged,
+    @Nullable List<String> snapshotPaths, List<String> outsideWorktree, List<String> mainCheckoutBreaches,
+    List<String> pinnedFilesChanged,
     Map<String, String> changedPathDiffs, List<ProtectedDiffAcceptance> acceptedProtectedDiffs,
     ProtectedPaths.MatchInputs matchInputs) {
 
@@ -103,6 +109,7 @@ public class TaskBoundaryCheck {
         public Inputs {
             Objects.requireNonNull(profile, "profile");
             changedPaths = changedPaths == null ? null : List.copyOf(changedPaths);
+            snapshotPaths = snapshotPaths == null ? null : List.copyOf(snapshotPaths);
             outsideWorktree = outsideWorktree == null ? List.of() : List.copyOf(outsideWorktree);
             mainCheckoutBreaches = mainCheckoutBreaches == null ? List.of() : List.copyOf(mainCheckoutBreaches);
             pinnedFilesChanged = pinnedFilesChanged == null ? List.of() : List.copyOf(pinnedFilesChanged);
@@ -118,7 +125,19 @@ public class TaskBoundaryCheck {
      *
      * @since 0.1
      */
-    public sealed interface Verdict permits Within, EmptyDiff, FootprintViolation {
+    public sealed interface Verdict permits Within, EmptyDiff, FootprintViolation, SnapshotUnavailable {
+    }
+
+    /**
+     * The task's own end snapshot could not be taken and the site observed no breach: nothing of the task can be
+     * judged, the submit is indeterminate and the task stays in progress.
+     *
+     * @since 0.1
+     */
+    public record SnapshotUnavailable() implements Verdict {
+
+        /** The reason of the indeterminate submit. */
+        public static final String REASON = "snapshot_unavailable";
     }
 
     /**
@@ -192,8 +211,9 @@ public class TaskBoundaryCheck {
      * Judges the submit of one task.
      *
      * @param inputs the task's profile and changed paths and the observations of the site
-     * @return {@link FootprintViolation} for a boundary breach, else {@link EmptyDiff} for a task that must change
-     *         something and changed nothing, else {@link Within}
+     * @return {@link FootprintViolation} for a boundary breach, else {@link SnapshotUnavailable} when the task's own
+     *         snapshot could not be taken, else {@link EmptyDiff} for a task that must change something and changed
+     *         nothing, else {@link Within}
      * @throws NullPointerException if the inputs are {@code null}
      */
     public static Verdict check(Inputs inputs) {
@@ -202,13 +222,17 @@ public class TaskBoundaryCheck {
         breaching.addAll(inputs.mainCheckoutBreaches());
         breaching.addAll(inputs.pinnedFilesChanged());
         var changedPaths = inputs.changedPaths();
-        SortedMap<String, String> protectedBreaches = changedPaths == null ? new TreeMap<>()
-                : ProtectedDiffAcceptance.unacceptedDiffs(changedPaths, inputs.changedPathDiffs(),
+        var judgedPaths = changedPaths == null ? inputs.snapshotPaths() : changedPaths;
+        SortedMap<String, String> protectedBreaches = judgedPaths == null ? new TreeMap<>()
+                : ProtectedDiffAcceptance.unacceptedDiffs(judgedPaths, inputs.changedPathDiffs(),
                 inputs.acceptedProtectedDiffs(), inputs.matchInputs());
         breaching.addAll(protectedBreaches.keySet());
         if (!breaching.isEmpty()) {
             return new FootprintViolation(protectedBreaches.isEmpty() ? Kind.BOUNDARY : Kind.PROTECTED_PATH,
                     List.copyOf(breaching), protectedBreaches);
+        }
+        if (judgedPaths == null) {
+            return new SnapshotUnavailable();
         }
         if (changedPaths != null && changedPaths.isEmpty() && !inputs.profile().readOnly()) {
             return new EmptyDiff();

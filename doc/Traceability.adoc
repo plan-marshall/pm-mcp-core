@@ -1197,6 +1197,51 @@ Developer Guide § The Verification of a Submit],
 link:../pm-workflow/doc/adr/workflow-envelope/007-the-verification-rerun-is-a-build-job-through-the-job-starter.adoc[ADR workflow-envelope/007],
 link:../pm-workflow/doc/adr/workflow-envelope/008-the-accepting-transaction-writes-status-row-and-unplanned-changes-in-that-order.adoc[ADR workflow-envelope/008]
 
+Implementation (the `PLAN-CL-48` share. The own calls of a writer: the named schema `own-call` in the default schema
+registry, the required parameter `own_calls` of `submit:TASK-NNN` with its bounds, the server checks at the submit
+against the intent record, the outline and the changed paths of the submit's end snapshot, and the own calls kept
+whole with their decision ids in the task record. The held submit: the facts of a submit recorded in the task record
+before the re-run starts and the job bound to it, the second submit answered with the running job, the settlement from
+the stored facts for the named job alone, the entity advancing only from an accepted settlement, the task without a
+command completed as `unverified`, and the indeterminate submit whose own snapshot is unavailable. A task answers for
+its own changes: the end snapshot of an infeasible task, the change set measured from the task's own start with the
+unattributed paths between two tasks, and the predecessor by the order of the ends. The off-track report owed as a
+value. Proved over the real stores of a plan scope with a fixture intent record and outline and EasyMock doubles of
+the job starter. Not built: the caller of the steps, the read of the plan's intent record and outline from their
+stores, the start snapshot's call, and the handing of the report to the sink, owed to `plan-marshall-mcp`; the reading
+of the own calls, `PLAN-CL-50`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCalls.java[OwnCalls],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCallChecks.java[OwnCallChecks],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCallRecords.java[OwnCallRecords],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskBoundaryCheck.java[TaskBoundaryCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeEntity.java[EnvelopeEntity],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OffTrackReport.java[OffTrackReport],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SchemaRegistry.java[SchemaRegistry],
+link:../pm-core/src/main/java/de/planmarshall/core/store/OwnCall.java[OwnCall],
+link:../pm-core/src/main/java/de/planmarshall/core/store/TaskSubmit.java[TaskSubmit],
+link:../pm-core/src/main/java/de/planmarshall/core/store/TaskChangeSet.java[TaskChangeSet],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/OwnCallsTest.java[OwnCallsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSubmitVerificationTest.java[TaskSubmitVerificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskBoundaryCheckTest.java[TaskBoundaryCheckTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopeEntityTest.java[EnvelopeEntityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/TaskSubmitRecordTest.java[TaskSubmitRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/TaskSnapshotTest.java[TaskSnapshotTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes
+Developer Guide § The Verification of a Submit],
+link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_off_track_report[§ The Off-Track Report],
+link:../pm-core/doc/developer/core-store.adoc#_the_held_submit_and_the_own_calls[Scope Stores Developer Guide § The
+Held Submit and the Own Calls],
+link:../pm-workflow/doc/adr/workflow-envelope/004-the-envelope-entity-is-a-pure-state-machine.adoc[ADR workflow-envelope/004],
+link:../pm-workflow/doc/adr/workflow-envelope/009-a-held-submit-is-a-member-of-the-task-record.adoc[ADR workflow-envelope/009],
+link:../pm-workflow/doc/adr/workflow-envelope/010-own-call-is-a-named-schema-whose-bounds-are-one-record.adoc[ADR workflow-envelope/010],
+link:../pm-workflow/doc/adr/workflow-envelope/011-the-own-calls-are-checked-at-the-submit-against-its-end-snapshot.adoc[ADR workflow-envelope/011],
+link:../pm-core/doc/adr/core-store/154-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc[ADR core-store/154]
+
 Implementation (the protected-path matcher of every family — `.marshall/**` with the admitted sanity team file, the
 compiled harness configurations of `HarnessIntegrationTable`, forge CI, editor files, hook definitions and the effective
 `core.hooksPath` — the compiled harness-integration table pinned by its golden copy, the compared value
@@ -2765,6 +2810,22 @@ link:../pm-runtime/doc/developer/runtime-question.adoc[Question Side of the Oper
 link:../pm-workflow/doc/adr/workflow-decision/007-the-adjudication-record-and-corrections-are-one-transaction.adoc[ADR workflow-decision/007],
 link:../pm-runtime/doc/adr/runtime-question/006-the-open-decisions-are-delivered-only-live-plans-only.adoc[ADR runtime-question/006],
 link:../pm-runtime/doc/adr/runtime-question/008-the-closing-report-runs-after-the-committing-transaction.adoc[ADR runtime-question/008]
+
+Implementation (`PLAN-CL-48`: the records of a writer's own calls at the decision point `execute.own-call`, written
+in the transaction that accepts the submit — one decided record per own call with the plan task as its subject, the
+submitting role as its decider, the call's options, the call as its choice, cut to the 64 characters a choice holds,
+and the reason as its rationale — and the identifier of each record kept with the whole call in the task record, so
+that it resolves from both; none for a refused submit, a re-run that did not pass or a task that ended without its
+submit, and once for a settlement tried twice):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCallRecords.java[OwnCallRecords],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskSubmitVerification.java[TaskSubmitVerification]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/TaskSubmitVerificationTest.java[TaskSubmitVerificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/OwnCallsTest.java[OwnCallsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-envelope.adoc#_the_verification_of_a_submit[Task Envelopes
+Developer Guide § The Verification of a Submit],
+link:../pm-workflow/doc/adr/workflow-envelope/010-own-call-is-a-named-schema-whose-bounds-are-one-record.adoc[ADR workflow-envelope/010]
 
 [#PM-WF-20]
 === PM-WF-20: Waiting for the Operator
@@ -5750,6 +5811,17 @@ Implementation (the grading of role configurations against the model verificatio
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/RoleTopicsTest.java[RoleTopicsTest], link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/ConstantBaselineTest.java[ConstantBaselineTest] (the constant answerer, the matched control, the too-uniform topic), link:../pm-core/src/test/java/de/planmarshall/core/role/qualification/ScoringTest.java[ScoringTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/RoleGraderTest.java[RoleGraderTest] (a fixture corpus with a scripted harness and judge; the runs the caller requested per item)
 
 Documentation: link:../pm-core/doc/developer/core-role.adoc[Role Developer Guide] (§ Role Qualification)
+
+Implementation (`PLAN-CL-48`, the server side a writer scenario of the _Shortcut Marker_ observes: a shortcut is
+submitted as an own call of the kind `shortcut` with its `site`, `limit` and `ends_when`, refused without them and
+refused where its site is no path the task changed. Not built here and not traced: the writer scenarios of the corpus
+and the guidance of the `implement` role skill, owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCalls.java[OwnCalls],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/OwnCallChecks.java[OwnCallChecks]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/envelope/OwnCallsTest.java[OwnCallsTest]
+
+Documentation: link:../pm-workflow/doc/adr/workflow-envelope/011-the-own-calls-are-checked-at-the-submit-against-its-end-snapshot.adoc[ADR workflow-envelope/011]
 
 == link:../../plan-marshall-documentation/doc/requirements/13-harness-profiles.adoc[Harness Profiles]
 

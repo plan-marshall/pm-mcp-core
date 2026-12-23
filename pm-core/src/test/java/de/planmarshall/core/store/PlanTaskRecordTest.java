@@ -48,6 +48,10 @@ import de.planmarshall.core.store.PlanTaskRecord.Verification;
 @SuppressWarnings("java:S5778") // the lambdas name the refused call; hoisting its arguments hides the case
 class PlanTaskRecordTest {
 
+    // The members TaskSnapshotTest and TaskSubmitRecordTest prove in the schema's order.
+    private static final List<String> SNAPSHOT_AND_SUBMIT_MEMBERS = List.of("snapshot", "submit",
+            "verification_state", "own_calls");
+
     private static final String SCHEMA = "de/planmarshall/core/store/task-record.schema.json";
     private static final Path FILE = Path.of("tasks/TASK-001.json");
     private static final Instant AT = Instant.parse("2026-12-20T10:15:30Z");
@@ -131,7 +135,7 @@ class PlanTaskRecordTest {
                             "The full record writes every schema member"),
                     () -> assertEquals(
                             SchemaParity.properties(schemaObject).stream()
-                                    .filter(member -> !"snapshot".equals(member)).toList(),
+                                    .filter(member -> !SNAPSHOT_AND_SUBMIT_MEMBERS.contains(member)).toList(),
                             SchemaParity.members(document),
                             "The members follow the schema's order"));
         }

@@ -436,24 +436,14 @@ public final class TaskDescriptionSubmission {
         var estimate = TaskCostEstimator.estimate(signals, table);
         var basis = estimate.basis() == SizeTokenTable.Basis.CALIBRATED
                 ? PredictedCostBasis.CALIBRATED : PredictedCostBasis.UNCALIBRATED;
-        return PlanTaskRecord.builder()
-                .taskId(task.taskId())
-                .deliverableId(task.deliverableId())
+        return task.toBuilder()
                 .title(submission.description())
-                .profile(task.profile())
-                .status(task.status())
                 .dependsOn(submission.dependsOn())
-                .derivationDependsOn(task.derivationDependsOn())
-                .disposition(task.disposition())
                 .costSize(CostSize.valueOf(estimate.costSize().name()))
                 .predictedCostTokens(estimate.predictedCostTokens())
                 .predictedCostBasis(basis)
-                .envelopeId(task.envelopeId())
-                .skills(task.skills())
                 .targetFiles(submission.targetFiles())
-                .verification(task.verification())
                 .steps(submission.steps())
-                .snapshot(task.snapshot())
                 .build();
     }
 
@@ -516,24 +506,8 @@ public final class TaskDescriptionSubmission {
     }
 
     private static PlanTaskRecord withVerification(PlanTaskRecord task, PlanTaskRecord.Verification verification) {
-        return PlanTaskRecord.builder()
-                .taskId(task.taskId())
-                .deliverableId(task.deliverableId())
-                .title(task.title())
-                .profile(task.profile())
-                .status(task.status())
-                .dependsOn(task.dependsOn())
-                .derivationDependsOn(task.derivationDependsOn())
-                .disposition(task.disposition())
-                .costSize(task.costSize())
-                .predictedCostTokens(task.predictedCostTokens())
-                .predictedCostBasis(task.predictedCostBasis())
-                .envelopeId(task.envelopeId())
-                .skills(task.skills())
-                .targetFiles(task.targetFiles())
+        return task.toBuilder()
                 .verification(verification)
-                .steps(task.steps())
-                .snapshot(task.snapshot())
                 .build();
     }
 

@@ -126,6 +126,9 @@ although every step succeeded, and the command after it is then not run: read th
   the Bash timeout of 600000 ends it first: give it `--timeout 540` there.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
   is at the end of the log `log_file` names.
+- One wait per Bash call: a build, a `build_server wait`, a `ci checks wait` or a `wait-for-queue-settle` is the only
+  waiting command of its call. Two of them in one call run past the Bash timeout of 600000, and the call goes to the
+  background.
 
 ## Rules
 
@@ -142,6 +145,8 @@ although every step succeeded, and the command after it is then not run: read th
   tool, and bring the body up to date after every push.
 - A defect you fix, your own find or a reviewer's, is searched for in the rest of the spec's modules. Fix every place
   with the same pattern in the same pull request; leave one as residue only when it would break the file limit.
+- A result shape the spec fixes is closed: when a reviewer asks for a member it does not have, do not add it. Answer
+  the finding with that reason and name it in the landing's Residue; the shape changes in the specification first.
 - Keep the progress file current: decisions, evidence, what is done. After a restart or a compaction, read it.
 - Before a deliverable, load the skills and the persona its `Skills:` and `Persona:` lines name
   (`plan-marshall:persona-<name>`), and the coding skills standing rule R20 lists when it applies.
@@ -237,11 +242,20 @@ although every step succeeded, and the command after it is then not run: read th
        - `java:S8491`, a Javadoc comment with no declaration below it, which a method inserted between a comment and
          its method leaves.
        - `java:S1192`, a string literal repeated in one file: give it a constant.
+       - `java:S2637`, of the type bug, a `@Nullable` value that reaches a non-null type, also through `Optional.map`
+         over a nullable accessor or an accessor read twice: read it once into a local variable and branch on that.
+       - `java:S6213`, a lambda parameter or local variable named `record` or another restricted identifier: rename
+         it.
+       - `java:S1871`, two branches of an `if` or a `switch` with the same body: join their conditions.
+       - `java:S6126`, a concatenated string of several lines: write a text block.
+       - `java:S1130`, a `throws` clause for an exception the method cannot throw: remove it.
        - `java:S4144`, two methods with the same body, also two parameterized tests that differ in their values only:
          make them one test, or give each the shape its case needs.
 6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports
-   a conflict, merge it into the branch and pass gates 1 and 3 to 5 again. A move confined to the orchestrator ledger
-   needs no merge: it brings no source, and the merge queue builds the merge. Then `ci pr merge-queue --pr-number <N>`
+   a conflict, merge it into the branch and pass gates 1 and 3 to 5 again. Gate 1 after such a merge is the same as
+   before it: a green `verify -Ppre-commit` that rewrote nothing, with the builds the rules add, and no plain `verify`
+   on top. A move confined to the orchestrator ledger needs no merge: it brings no source, and the merge queue builds
+   the merge. Then `ci pr merge-queue --pr-number <N>`
    and `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. A `settle: timeout` with
    the pull request still in the queue is no failure, another pull request may be ahead of it: call it again. Confirm
    with `ci pr view` that the state reads `merged` with a merge commit. If the queue drops it, find out why, fix it,
