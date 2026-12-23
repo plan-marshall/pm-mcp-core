@@ -602,7 +602,7 @@ List<Step> steps, @Nullable Snapshots snapshot) {
     public boolean lacksRequiredCriterion() {
         var requires = status != Status.REMOVED && status != Status.INFEASIBLE
                 && (profile == Profile.IMPLEMENTATION || profile == Profile.MODULE_TESTING
-                        || profile == Profile.INTEGRATION_TESTING);
+                || profile == Profile.INTEGRATION_TESTING);
         return requires && (verification == null || verification.criteria().isEmpty());
     }
 
