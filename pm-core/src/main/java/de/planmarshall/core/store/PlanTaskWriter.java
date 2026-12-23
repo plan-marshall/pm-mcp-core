@@ -70,12 +70,14 @@ public class PlanTaskWriter {
     }
 
     /**
-     * Checks the complete graph with one existing task replaced and stages the amendment when it is accepted.
+     * Checks the complete graph with one existing task replaced and stages the amendment when it is accepted. An
+     * amended implementing or testing task that carries no criterion is refused first, with the detail
+     * {@value PlanTaskRecord#VERIFICATION_CRITERION_MISSING}, and nothing is staged.
      *
      * @param transaction the open transaction of the plan scope
      * @param existing    the plan's existing tasks
      * @param amended     the amended record of one existing task
-     * @return the graph check's result; on a refusal nothing is staged
+     * @return the graph check's result or the criterion refusal; on a refusal nothing is staged
      * @throws NullPointerException     if an argument or a task is {@code null}
      * @throws IllegalArgumentException if the amended task is no task of the plan or a task id occurs twice
      */
@@ -93,6 +95,12 @@ public class PlanTaskWriter {
         }
         if (!combined.containsKey(amended.taskId())) {
             throw new IllegalArgumentException("The amended task is no task of the plan: " + amended.taskId());
+        }
+        if (amended.lacksRequiredCriterion()) {
+            return new TaskGraphValidator.Refused(PlanTaskRecord.VERIFICATION_CRITERION_MISSING,
+                    List.of(amended.taskId()),
+                    "the amended task '%s' of profile %s carries no criterion"
+                            .formatted(amended.taskId(), amended.profile().wireName()));
         }
         combined.put(amended.taskId(), amended);
         var result = TaskGraphValidator.validate(new ArrayList<>(combined.values()));

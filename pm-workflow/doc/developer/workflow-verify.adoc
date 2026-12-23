@@ -402,6 +402,11 @@ It applies to the plan unit and to the phase units `phase-1-init` and `phase-3-o
 The ratchet clause holds per lane (link:../adr/workflow-verify/029-inv-init-2-per-lane-with-a-lane-input.adoc[ADR 029]): `InitInvariants` requires it only where the lane `check` receives is `light` or `null`.
 A `deep` version of a plan instance holds no state of the light route, its states pruned with `other_lane` (link:workflow-plan.adoc#_lane_pruning[Plan Instance § Lane Pruning]), so it owes no ratchet; a version of the `land` or `adopt` lane owes none either.
 
+`INV-INIT-2` is the static half of the ratchet: it proves that a unit can leave the light lane only toward `deep`. The
+run-time decision that takes that edge is the light gate's
+(link:workflow-classification.adoc#_the_light_gate[Classification Developer Guide § The Light Gate]), whose `ratchet()`
+names the values the engine locks.
+
 The two callers pass the lane they know:
 
 * `PlanInstanceComposer` passes the lane of the version it composes for every event after `start`, and none for `start`, where both lanes are open;

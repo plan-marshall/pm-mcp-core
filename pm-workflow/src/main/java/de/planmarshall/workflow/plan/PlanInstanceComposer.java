@@ -39,6 +39,7 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
+import de.planmarshall.workflow.finalize.FootprintResolver;
 import de.planmarshall.workflow.model.CompositionRefusal;
 import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.RoleComposition;
@@ -127,6 +128,10 @@ public final class PlanInstanceComposer {
     private static final Set<String> BOUND_SUB_UNITS = Set.of("git.commit_and_push", "replan",
             DeclarationBounds.ADJUDICATION_UNIT);
 
+    private static final String REQUEST_ARGUMENT = "request";
+
+    private static final String RESOLVER_ARGUMENT = "resolver";
+
     /** The landing variant that lands into the main checkout's files and owns its own step at order 70. */
     private static final String LANDING_FILES = "landing.files";
 
@@ -202,6 +207,51 @@ public final class PlanInstanceComposer {
     }
 
     /**
+     * Composes the version of the event {@code realized} in the transaction that enters {@code execute.verify-sweep},
+     * and again when a loop-back or a re-planning added tasks and the last of them committed (Phase Workflows §
+     * Footprint-Driven Scope). The realized footprint is the one the footprint resolver answered
+     * ({@link FootprintResolver}): a measured footprint replaces the footprint of the request's facts, and a footprint
+     * that is not measured is supplied as absent, so the version keeps the steps a prune over the plan's change would
+     * remove and records no footprint digest.
+     *
+     * @param request   what the composition reads; its event is {@link CompositionEvent#REALIZED}
+     * @param footprint the realized footprint, as the footprint resolver answered it
+     * @param project   what the project provides for the landing check; {@code null} where no project is known
+     * @param resolver  the resolved units of the project, the machine and the compiled defaults
+     * @return the composed version, or its refusal
+     * @throws NullPointerException     if the request, the footprint or the resolver is {@code null}
+     * @throws IllegalArgumentException if the request's event is not {@link CompositionEvent#REALIZED}
+     */
+    public CompositionResult composeRealized(CompositionRequest request, FootprintResolver.Resolution footprint,
+            LandingVariantValidation.@Nullable Project project, UnitResolver resolver) {
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
+        Objects.requireNonNull(footprint, "footprint");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
+        if (request.event() != CompositionEvent.REALIZED) {
+            throw new IllegalArgumentException(
+                    "the realized composition composes the event realized, not " + request.event().wireName());
+        }
+        var facts = footprint.measured()
+                ? request.facts().withRealizedFootprint(footprint.realizedFiles())
+                : request.facts().withoutRealizedFootprint();
+        return compose(CompositionRequest.builder()
+                .planId(request.planId())
+                .event(request.event())
+                .template(request.template())
+                .templates(request.templates())
+                .subUnits(request.subUnits())
+                .facts(facts)
+                .configHash(request.configHash())
+                .providersDigest(request.providersDigest())
+                .waivers(request.waivers())
+                .position(request.position())
+                .previous(request.previous())
+                .verificationSteps(request.verificationSteps())
+                .finalizeSteps(request.finalizeSteps())
+                .build(), project, resolver);
+    }
+
+    /**
      * Composes and verifies the version the request asks for with the units resolved by level: every template and
      * sub-unit the resolver holds is taken at its level in force (the project copy, then the machine copy, then the
      * compiled default) with the origin of that level, a unit the resolver does not hold keeping the request's copy.
@@ -212,7 +262,7 @@ public final class PlanInstanceComposer {
      * @throws NullPointerException if an argument is {@code null}
      */
     public CompositionResult compose(CompositionRequest request, UnitResolver resolver) {
-        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
         return compose(resolvedRequest(request, resolver), (LandingVariantValidation.Project) null);
     }
 
@@ -228,12 +278,12 @@ public final class PlanInstanceComposer {
      */
     public CompositionResult compose(CompositionRequest request, LandingVariantValidation.@Nullable Project project,
             UnitResolver resolver) {
-        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
         return compose(resolvedRequest(request, resolver), project);
     }
 
     private static CompositionRequest resolvedRequest(CompositionRequest request, UnitResolver resolver) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var resolvedTemplate = resolver.resolve(request.template().id());
         var template = resolvedTemplate.map(UnitResolver.Resolved::unit).orElse(request.template());
         var templates = request.templates().stream().map(reference -> {
@@ -274,7 +324,7 @@ public final class PlanInstanceComposer {
      */
     public CompositionResult compose(CompositionRequest request,
             LandingVariantValidation.@Nullable Project project) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var read = factsRead(request);
         var facts = withVariantDeclarations(landingImmuneFacts(request, read), request.subUnits());
         var effects = withLandingStepPrune(CompositionRuleEvaluator.evaluate(rules, facts), facts, request);

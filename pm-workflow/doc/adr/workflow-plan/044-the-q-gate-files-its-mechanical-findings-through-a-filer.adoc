@@ -1,0 +1,61 @@
+= ADR workflow-plan/044: The Q-Gate Files Its Mechanical Findings Through a Filer
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+The Q-Gate of the plan (`plan.qgate`) runs mechanical checks over the task bundle and decided its verdict from the
+persisted findings; its own findings were returned as values and named `not_filed`, waiting for the findings write
+seam. That seam exists: a finding of source `qgate` carries its phase and the HEAD it is raised against
+(`core.findings.Finding`), and the findings ledger appends it. The ledger's append and the allocation of finding ids
+run inside the caller's transaction, which `pm-workflow`'s pure logic does not open. The Phase 3 gate can be bypassed
+for a small change (link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#qgate-remediation-budget[Phase Workflows §
+Surgical Bypass]).
+
+== Decision
+
+1. `PlanQGateVerdict.evaluate(tasks, findings, verification, filing, findingIds, filer)` turns every mechanical finding into a
+   `Finding` of source `qgate` and hands it to the functional port `FindingFiler`, which the caller binds to the
+   ledger's append. `Filing` carries the phase, the HEAD and the instant; each finding takes its id from the supplier
+   `findingIds`, the store's allocator, as the mutation step does. The result names the filing `filed` and lists the findings.
+2. A blocking mechanical finding is filed as `major` and blocking, a non-blocking one as `minor`; both are `open` and
+   `pending`.
+3. The verdict is `blocking` when a blocking mechanical finding exists, whether or not it is filed, so an evaluation
+   without the seam cannot pass a bundle the checks refuse.
+4. The overloads without the filer stay and name the filing `not_filed`; the one without the derivation port runs the
+   checks that read the bundle alone, for a caller that holds no build map.
+5. The bypass predicate is `QgateBypass` in `workflow.classification`, beside `ChangeTypeDerivation`, whose value it
+   reads; it appends the record `phase-3-outline:qgate-bypass` through the existing `AuditSink` port.
+
+== Alternatives Considered
+
+* *Depend on the findings ledger directly.* Rejected: the ledger writes inside a scope transaction the pure logic does
+  not hold; the remediation and mutation steps already use a filer port for the same reason.
+* *Allocate the finding ids here, from a first number.* Rejected: the allocator is the store's, under the scope lock,
+  and a number handed in would make this class the second place that forms an id.
+* *Reuse `MutationStep.FindingFiler`.* Not taken: `workflow.plan` would depend on `workflow.finalize` for one
+  functional interface; the two ports have the same shape and one binding serves both.
+* *Keep the verdict over persisted findings only.* Rejected: a check that found a task without a verification command
+  would then pass a gate whose findings were not filed.
+
+== Consequences
+
+* One evaluation files each of its mechanical findings once. The caller files in the round that runs the gate; a
+  blocking filed finding is `pending` in the next evaluation's list and blocks until the remediation of the round
+  resolves it; a non-blocking one, as for a task verified in part, is filed and blocks nothing.
+* The assembly binds the filer and the id allocator in the transaction of the gate
+  (`doc/plans/owed-outside.adoc`).
+* The guards of a re-planning revision keep their call of the bundle checks and now refuse a created task without a
+  criterion as well.
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverables 1 and 6
+* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc[Phase Workflows § Q-Gate Validation Loop]

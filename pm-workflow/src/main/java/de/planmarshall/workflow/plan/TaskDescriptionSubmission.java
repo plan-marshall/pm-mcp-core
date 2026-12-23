@@ -17,16 +17,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.CostSize;
 import de.planmarshall.core.store.PlanTaskRecord.PredictedCostBasis;
 import de.planmarshall.core.store.TaskGraphValidator;
+import de.planmarshall.workflow.envelope.EnvelopeBudget;
+import de.planmarshall.workflow.envelope.EnvelopePacker;
+import de.planmarshall.workflow.envelope.EnvelopePacker.PackedEnvelope;
+import de.planmarshall.workflow.envelope.EnvelopePacker.PlannedTaskSummary;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.envelope.TaskCostEstimator;
 import de.planmarshall.workflow.verify.DeclarationBounds;
@@ -44,9 +50,17 @@ import de.planmarshall.workflow.verify.DeclarationBounds;
  * stamps the cost size, the predicted tokens and their basis from {@link TaskCostEstimator} into the task record and
  * answers the outcome {@code described}.
  * <p>
- * The seam where {@code PLAN-CL-44} Deliverable 3 adds the second {@code derive-verification} over the declared paths
- * plus the {@code target_files} and the envelope packing is the named step {@link #verifyAndPack(List)}; it is empty
- * here. The composition of the instance version of the event {@code plan} is <em>not built</em> here: the existing
+ * The same submission runs {@code derive-verification} a second time and packs the tasks into envelopes
+ * ({@link #verifyAndPack}). The second derivation goes through the {@link VerificationDerivation} port over each
+ * task's declared paths plus its submitted {@code target_files}, so the verification scope follows the files the
+ * description names; a path it returns unverified is reported in {@link Described#unverified()}, and an implementing or
+ * testing task without a criterion is refused. The packing is {@link EnvelopePacker} over the tasks in dependency
+ * order, under the budget {@link EnvelopeBudget} resolves from the values of {@link Packing}: the operator's
+ * {@code envelope_budget_tokens}, else the role's {@code context_budget_tokens}, else the harness fallback, else the
+ * compiled fallback, with the long-context threshold of the role's model beside them. Every value is handed in: this
+ * module reads no {@code local-config.json}, no role artifact and no harness profile.
+ * <p>
+ * The composition of the instance version of the event {@code plan} is <em>not built</em> here: the existing
  * {@link PlanInstanceComposer} takes a {@link CompositionRequest} without the task list, so the call is named as not
  * built until the composer takes the tasks.
  *
@@ -61,7 +75,58 @@ public final class TaskDescriptionSubmission {
     /** The detail of a refused submission whose link arguments or task order do not fit. */
     public static final String INVALID_LINK_ARGS = "invalid_link_args";
 
+    /** The refusal detail of a build map that refuses the second {@code derive-verification}. */
+    public static final String PRECONDITION_UNMET = "precondition_unmet";
+
     private static final String TASKS = "tasks";
+
+    /**
+     * What the envelope packing of a description submission reads, every value handed in by the caller.
+     *
+     * @param envelopeBudgetTokens       the operator's {@code envelope_budget_tokens} of the effective configuration;
+     *                                   {@code null} when the operator set none
+     * @param roleContextBudgetTokens    the {@code context_budget_tokens} of the envelope role's artifact;
+     *                                   {@code null} when it sets none
+     * @param harnessFallbackTokens      the harness profile's fallback; {@code null} when it sets none
+     * @param longContextThresholdTokens the long-context threshold of the role's model; {@code null} when its
+     *                                   profile names none
+     * @param role                       the role the execute unit names for the tasks
+     * @param tools                      the tools the tasks carry
+     * @param moduleByDeliverable        the module each deliverable's tasks target, by deliverable id
+     * @since 0.1
+     */
+    @Builder
+    public record Packing(@Nullable Long envelopeBudgetTokens, @Nullable Long roleContextBudgetTokens,
+    @Nullable Long harnessFallbackTokens, @Nullable Long longContextThresholdTokens, String role,
+    Set<String> tools, Map<String, String> moduleByDeliverable) {
+
+        /**
+         * @throws NullPointerException if a required value is {@code null}
+         */
+        public Packing {
+            Objects.requireNonNull(role, "role");
+            tools = Set.copyOf(Objects.requireNonNull(tools, "tools"));
+            moduleByDeliverable = Map.copyOf(Objects.requireNonNull(moduleByDeliverable, "moduleByDeliverable"));
+        }
+    }
+
+    /**
+     * The target files of one task that the second derivation returns unverified.
+     *
+     * @param taskId the task
+     * @param paths  the unverified paths, as the port returned them
+     * @since 0.1
+     */
+    public record UnverifiedTargets(String taskId, List<String> paths) {
+
+        /**
+         * @throws NullPointerException if a value is {@code null}
+         */
+        public UnverifiedTargets {
+            Objects.requireNonNull(taskId, "taskId");
+            paths = List.copyOf(Objects.requireNonNull(paths, "paths"));
+        }
+    }
 
     /**
      * One submitted task description of the {@code plan.describe-tasks} task.
@@ -130,11 +195,16 @@ public final class TaskDescriptionSubmission {
     /**
      * The accepted submission with the stamped tasks, in the recorded order.
      *
-     * @param tasks   the described tasks
-     * @param outcome {@value #DESCRIBED}
+     * @param tasks      the described tasks, each with its re-derived verification commands and its envelope id
+     * @param outcome    {@value #DESCRIBED}
+     * @param envelopes  the envelopes the tasks were packed into, in order
+     * @param budget     the per-envelope budget the packing ran under, with its source
+     * @param unverified the target files the second derivation returned unverified, per task
      * @since 0.1
      */
-    public record Described(List<PlanTaskRecord> tasks, String outcome) implements Result {
+    @Builder
+    public record Described(List<PlanTaskRecord> tasks, String outcome, List<PackedEnvelope> envelopes,
+    EnvelopeBudget.Resolution budget, List<UnverifiedTargets> unverified) implements Result {
 
         /**
          * @throws NullPointerException if a value is {@code null}
@@ -142,13 +212,17 @@ public final class TaskDescriptionSubmission {
         public Described {
             tasks = List.copyOf(Objects.requireNonNull(tasks, TASKS));
             Objects.requireNonNull(outcome, "outcome");
+            envelopes = List.copyOf(Objects.requireNonNull(envelopes, "envelopes"));
+            Objects.requireNonNull(budget, "budget");
+            unverified = List.copyOf(Objects.requireNonNull(unverified, "unverified"));
         }
     }
 
     /**
      * A refused submission.
      *
-     * @param detail  {@value #INVALID_LINK_ARGS} or the graph refusal detail
+     * @param detail  {@value #INVALID_LINK_ARGS}, the graph refusal detail, {@value #PRECONDITION_UNMET} or
+     *                {@value PlanTaskRecord#VERIFICATION_CRITERION_MISSING}
      * @param message the refusal sentence
      * @since 0.1
      */
@@ -241,17 +315,25 @@ public final class TaskDescriptionSubmission {
     }
 
     /**
-     * Accepts the task descriptions in the recorded order, re-checks the graph and stamps the cost sizing.
+     * Accepts the task descriptions in the recorded order, re-checks the graph, stamps the cost sizing, derives the
+     * verification again over the declared paths plus the submitted {@code target_files} and packs the tasks into
+     * envelopes.
      *
      * @param derivedTasks the tasks the derivation created
      * @param order        the recorded task order
      * @param submissions  the submitted descriptions, one per task in the recorded order
      * @param table        the size-to-token table
-     * @return the described tasks or the refusal
-     * @throws NullPointerException if an argument is {@code null}
+     * @param verification the port of {@code derive-verification}
+     * @param packing      the values of the envelope packing
+     * @return the described and packed tasks or the refusal
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the packing names no module for a deliverable, no role name, or a value of
+     *                                  the budget that is not positive
      */
     public static Result describe(List<PlanTaskRecord> derivedTasks, TaskOrder order, List<Submission> submissions,
-            SizeTokenTable table) {
+            SizeTokenTable table, VerificationDerivation verification, Packing packing) {
+        Objects.requireNonNull(verification, "verification");
+        Objects.requireNonNull(packing, "packing");
         Objects.requireNonNull(derivedTasks, "derivedTasks");
         Objects.requireNonNull(order, "order");
         Objects.requireNonNull(submissions, "submissions");
@@ -279,7 +361,7 @@ public final class TaskDescriptionSubmission {
         if (graph instanceof TaskGraphValidator.Refused refused) {
             return new Refused(refused.detail(), refused.message());
         }
-        return new Described(verifyAndPack(described), DESCRIBED);
+        return verifyAndPack(described, byId, verification, packing);
     }
 
     private static Optional<Result> collectKnownIds(List<PlanTaskRecord> derivedTasks,
@@ -375,15 +457,147 @@ public final class TaskDescriptionSubmission {
                 .build();
     }
 
+    /** The outcome of the second derivation for one task. */
+    sealed interface Rederivation permits Rederived, DerivationRefused {
+    }
+
     /**
-     * The named seam of {@code PLAN-CL-44} Deliverable 3: the second {@code derive-verification} over the declared
-     * paths plus the task's {@code target_files} and the envelope packing. It is empty here and returns the tasks as
-     * they are.
+     * The task with its re-derived verification commands.
      *
-     * @param tasks the described tasks
-     * @return the tasks, unchanged until the seam lands
+     * @param task       the task
+     * @param unverified the paths the derivation returned unverified
      */
-    static List<PlanTaskRecord> verifyAndPack(List<PlanTaskRecord> tasks) {
-        return List.copyOf(Objects.requireNonNull(tasks, TASKS));
+    record Rederived(PlanTaskRecord task, List<String> unverified) implements Rederivation {
+    }
+
+    /**
+     * The build map refused the derivation.
+     *
+     * @param reason the build map refusal
+     */
+    record DerivationRefused(String reason) implements Rederivation {
+    }
+
+    /**
+     * Runs {@code derive-verification} again for one described or revised task, over the paths the task declared
+     * before the submission plus the submitted {@code target_files}. It is the shared step of {@link #describe} and
+     * {@link TaskRevision#revise}. The commands are the newly derived ones followed by the task's commands the
+     * derivation does not repeat, so the deliverable's own commands stay and a command derived for an added path is
+     * added.
+     *
+     * @param before       the task before the submission, whose target files are its declared paths
+     * @param stamped      the task with the submission's values
+     * @param verification the port of {@code derive-verification}
+     * @return the task with its re-derived commands, or the build map's refusal
+     */
+    static Rederivation rederive(PlanTaskRecord before, PlanTaskRecord stamped,
+            VerificationDerivation verification) {
+        var paths = new LinkedHashSet<>(before.targetFiles());
+        paths.addAll(stamped.targetFiles());
+        var outcome = Objects.requireNonNull(verification.derive(List.copyOf(paths)), "derivation");
+        if (outcome instanceof VerificationDerivation.Refused(var reason)) {
+            return new DerivationRefused(reason);
+        }
+        var derived = (VerificationDerivation.Derived) outcome;
+        var existing = stamped.verification();
+        var commands = new LinkedHashSet<>(derived.commands());
+        if (existing != null) {
+            commands.addAll(existing.commands());
+        }
+        if (existing == null && commands.isEmpty()) {
+            return new Rederived(stamped, derived.unverified());
+        }
+        var rederived = PlanTaskRecord.Verification.builder()
+                .commands(List.copyOf(commands))
+                .criteria(existing == null ? List.of() : existing.criteria())
+                .manual(existing != null && existing.manual())
+                .build();
+        return new Rederived(withVerification(stamped, rederived), derived.unverified());
+    }
+
+    private static PlanTaskRecord withVerification(PlanTaskRecord task, PlanTaskRecord.Verification verification) {
+        return PlanTaskRecord.builder()
+                .taskId(task.taskId())
+                .deliverableId(task.deliverableId())
+                .title(task.title())
+                .profile(task.profile())
+                .status(task.status())
+                .dependsOn(task.dependsOn())
+                .derivationDependsOn(task.derivationDependsOn())
+                .disposition(task.disposition())
+                .costSize(task.costSize())
+                .predictedCostTokens(task.predictedCostTokens())
+                .predictedCostBasis(task.predictedCostBasis())
+                .envelopeId(task.envelopeId())
+                .skills(task.skills())
+                .targetFiles(task.targetFiles())
+                .verification(verification)
+                .steps(task.steps())
+                .snapshot(task.snapshot())
+                .build();
+    }
+
+    /**
+     * The second {@code derive-verification} and the envelope packing of an accepted description submission.
+     *
+     * @param described    the described tasks, in the recorded order
+     * @param derivedById  the tasks the derivation created, by id
+     * @param verification the port of {@code derive-verification}
+     * @param packing      the values of the envelope packing
+     * @return the described and packed tasks, or the refusal of the build map or of a task without a criterion
+     */
+    static Result verifyAndPack(List<PlanTaskRecord> described, Map<String, PlanTaskRecord> derivedById,
+            VerificationDerivation verification, Packing packing) {
+        var rederivedTasks = new ArrayList<PlanTaskRecord>();
+        var unverified = new ArrayList<UnverifiedTargets>();
+        for (var task : described) {
+            var rederivation = rederive(derivedById.get(task.taskId()), task, verification);
+            if (rederivation instanceof DerivationRefused(var reason)) {
+                return new Refused(PRECONDITION_UNMET, "the build map refuses derive-verification: " + reason);
+            }
+            var rederived = (Rederived) rederivation;
+            if (rederived.task().lacksRequiredCriterion()) {
+                return new Refused(PlanTaskRecord.VERIFICATION_CRITERION_MISSING,
+                        "task '%s' of profile %s carries no criterion"
+                                .formatted(task.taskId(), task.profile().wireName()));
+            }
+            rederivedTasks.add(rederived.task());
+            if (!rederived.unverified().isEmpty()) {
+                unverified.add(new UnverifiedTargets(task.taskId(), rederived.unverified()));
+            }
+        }
+        var budget = EnvelopeBudget.resolve(packing.envelopeBudgetTokens(), packing.roleContextBudgetTokens(),
+                packing.harnessFallbackTokens(), packing.longContextThresholdTokens());
+        var ordered = TaskGraphValidator.validate(rederivedTasks) instanceof TaskGraphValidator.Accepted(var order)
+                ? order : rederivedTasks;
+        var envelopes = EnvelopePacker.packEnvelopes(
+                ordered.stream().map(task -> summary(task, packing)).toList(), budget.tokens());
+        var envelopeByTask = new LinkedHashMap<String, String>();
+        for (var envelope : envelopes) {
+            envelope.taskIds().forEach(taskId -> envelopeByTask.put(taskId, envelope.envelopeId()));
+        }
+        var packed = rederivedTasks.stream()
+                .map(task -> task.withEnvelopeId(envelopeByTask.get(task.taskId()))).toList();
+        return Described.builder().tasks(packed).outcome(DESCRIBED).envelopes(envelopes).budget(budget)
+                .unverified(unverified).build();
+    }
+
+    private static PlannedTaskSummary summary(PlanTaskRecord task, Packing packing) {
+        var module = packing.moduleByDeliverable().get(task.deliverableId());
+        if (module == null) {
+            throw new IllegalArgumentException(
+                    "The packing names no module for deliverable " + task.deliverableId());
+        }
+        return PlannedTaskSummary.builder()
+                .taskId(task.taskId())
+                .moduleId(module)
+                .role(packing.role())
+                .skillUris(Set.copyOf(task.skills()))
+                .tools(packing.tools())
+                .costSize(de.planmarshall.workflow.envelope.CostSize.valueOf(
+                        Objects.requireNonNull(task.costSize(), "costSize").name()))
+                .predictedCostTokens(Objects.requireNonNull(task.predictedCostTokens(), "predictedCostTokens"))
+                .dependsOnTaskIds(task.dependsOn())
+                .build();
     }
 }

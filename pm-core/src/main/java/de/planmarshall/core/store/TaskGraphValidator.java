@@ -75,7 +75,8 @@ public class TaskGraphValidator {
     /**
      * A refused graph, a value carrying the refusal detail and the tasks it names.
      *
-     * @param detail  {@value #TASK_DEPENDENCY_CYCLE} or {@value #TASK_DEPENDENCY_UNRESOLVED}
+     * @param detail  {@value #TASK_DEPENDENCY_CYCLE} or {@value #TASK_DEPENDENCY_UNRESOLVED}; the guarded amendment
+     *                of {@link PlanTaskWriter} also answers {@value PlanTaskRecord#VERIFICATION_CRITERION_MISSING}
      * @param tasks   the tasks the refusal names, in the order of the path or the dependency
      * @param message the refusal sentence
      * @since 0.1

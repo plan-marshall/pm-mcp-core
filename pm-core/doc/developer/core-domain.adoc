@@ -310,6 +310,15 @@ is bounded before it is read: a document above 64 KiB is refused as oversized, a
 refused, and the byte, depth, string and number bounds of the shared tree reader apply to it as to every document of
 the package.
 
+The callers of the detector in the workflow engine do not import it. `init.classify` and the narrowing pass of Phase 3
+reach it through the port `workflow.classification.DomainDetectionPort`, which names domain ids and paths only; the
+assembly wires `DomainDetector` and `DomainNarrowing` behind the port. The caller side (no question on a tie, one
+narrowing per plan) is `DomainTieRule`
+(link:../../../pm-workflow/doc/developer/workflow-classification.adoc#_the_tie_rule_and_the_single_narrowing[Classification
+Developer Guide § The Tie Rule and the Single Narrowing]). The build map's routes reach the engine the same way,
+through `workflow.plan.BuildMapRouting`: `BuildMapRoute` of this package carries a glob and a role and no module, so
+the path-to-module answer is a function the assembly supplies.
+
 == Invariants and Failure Modes
 
 * *Fail-closed, never partial*: a descriptor that breaks a rule is refused as a whole with its file and key; there is no

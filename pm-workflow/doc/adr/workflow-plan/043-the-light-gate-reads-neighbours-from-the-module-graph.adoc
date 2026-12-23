@@ -1,0 +1,54 @@
+= ADR workflow-plan/043: The Light Gate Reads Neighbours from the Module Graph
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23.
+
+== Context
+
+The light gate decides whether a light outline stays light (link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#light-gate[Phase
+Workflows § Light Gate]). Its measure is the affected files `A` plus their one-hop neighbours, which the specification
+defines over the module graph, the same for every language, with no import scan. The file-level neighbours resource is
+built by the architecture plans in `pm-core`; this package may compile against none of their types (operator decision
+H1, 2026-12-11). The gate's records go to `audit.jsonl` and to the decision log, whose writers `pm-workflow` does not
+hold for this state.
+
+== Decision
+
+1. `LightGate.check` is a pure function over `A` and the port `FileNeighbourSource`, which answers per file either
+   `Resolved(paths)` or `Indeterminate(reason)` and names paths only.
+2. `neighbours` is the union of the resolved sets minus `A`. A path named twice in `A` counts once.
+3. The triggers are compiled constants: `budget_cap` above 25 for `|A| + |neighbours|`, `budget_band` above 8 for
+   `|A|`, and `neighbours_indeterminate` when any file's neighbours are not resolved.
+4. When several triggers hold, the recorded one is `neighbours_indeterminate`, then `budget_cap`, then `budget_band`.
+   The specification states no order; an unresolved set leaves the neighbour count unknown, so it is named first, and
+   the cap is the wider measure of the two counts.
+5. The result returns the ratchet values and the contents of the `lane_budget` audit record and the `lane.budget`
+   decision record. The gate appends neither.
+
+== Alternatives Considered
+
+* *Scan the imports of the affected files.* Rejected by the specification: the scan would be language-specific and
+  would differ from the graph the architecture queries answer.
+* *Count an unresolved neighbour set as empty.* Rejected by the specification: the gate fails toward the safe lane.
+* *Append both records through ports of this package.* Rejected by the staged decision (grilling pass 5, F-15): the
+  plan declares no decision-log or audit port for them; the caller wires the existing writers.
+* *Refuse a result whose outcome and trigger disagree in the record's constructor.* Not taken: `check` is the only
+  producer, and the builder contract test of the module builds every record from placeholder values.
+
+== Consequences
+
+* The gate is tested with an EasyMock double of the port at both sides of both thresholds.
+* The real neighbours behind the port, and the appends of both records, are owed to the assembly
+  (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* The plan `PLAN-CL-44` (`cl-44-qgate-build-scope-and-lane-gate`), deliverable 4
+* link:../../../../doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc#light-gate[Phase Workflows § Light Gate]
+* link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Model Work § Decision Points]

@@ -1124,6 +1124,25 @@ Stores Developer Guide § Adding a Typed Member],
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_budgets[Workflow Engine Developer Guide § Budgets],
 link:../pm-workflow/doc/adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]
 
+Implementation (the light gate `lane.budget-check` of `outline.light-gate` with its cap, band, the three triggers, the
+ratchet values and the contents of the `lane_budget` and `lane.budget` records; the caller side of the domain tie
+rule in `init.classify` and the once-only guard of the Phase 3 narrowing; both read the module graph and the detector
+through ports the assembly wires):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/LightGate.java[LightGate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/FileNeighbourSource.java[FileNeighbourSource],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/DomainTieRule.java[DomainTieRule],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/DomainDetectionPort.java[DomainDetectionPort]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/LightGateTest.java[LightGateTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/DomainTieRuleTest.java[DomainTieRuleTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_light_gate[Classification Developer
+Guide § The Light Gate],
+link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_tie_rule_and_the_single_narrowing[§ The Tie Rule
+and the Single Narrowing],
+link:../pm-workflow/doc/adr/workflow-plan/043-the-light-gate-reads-neighbours-from-the-module-graph.adoc[ADR workflow-plan/043],
+link:../pm-workflow/doc/adr/workflow-plan/046-the-caller-of-the-tie-rule-asks-no-question-and-narrows-once.adoc[ADR workflow-plan/046]
+
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
@@ -1214,6 +1233,26 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/R
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_evidence_class_of_the_refine_score[Scope Stores
 Developer Guide § The Evidence Class of the Refine Score],
 link:../pm-core/doc/adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132]
+
+Implementation (the surgical bypass predicate of the Phase 3 Q-Gate with its `phase-3-outline:qgate-bypass` audit
+record, and the Q-Gate of the plan: its mechanical findings filed as findings of source `qgate` with their phase
+through the findings write seam, the criterion rule of an implementing or testing task, and the second
+`derive-verification` whose unverified paths are flagged and never dropped):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/QgateBypass.java[QgateBypass],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/classification/QgateBypassTest.java[QgateBypassTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanQGateVerdictTest.java[PlanQGateVerdictTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java[TaskGraphValidatorTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-classification.adoc#_the_surgical_bypass_of_the_q_gate[Classification
+Developer Guide § The Surgical Bypass of the Q-Gate],
+link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow Plan Developer Guide § The Phase 4
+Task Logic], link:../pm-workflow/doc/adr/workflow-plan/044-the-q-gate-files-its-mechanical-findings-through-a-filer.adoc[ADR workflow-plan/044],
+link:../pm-core/doc/adr/core-spi/026-an-unverified-path-is-carried-and-a-task-without-a-criterion-is-refused.adoc[ADR
+core-spi/026]
 
 [#PM-WF-12]
 === PM-WF-12: Question Records vs Operator Overrides
@@ -1655,19 +1694,25 @@ link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-bran
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14]
 
 Implementation (the `PLAN-CL-87` share: the task derivation over the outline, the `VerificationDerivation` port, and
-the pure method-axis order and description submission with the cost sizing; the second derivation over
-`target_files`, the envelope packing and the `plan` composition remain owed to `PLAN-CL-44` Deliverable 3):
+the pure method-axis order and description submission with the cost sizing, the second derivation over the
+declared paths plus `target_files` and the envelope packing; the derivation carries the unverified paths and refuses
+a deliverable none of whose paths derives a command and a task without a required criterion. Not implemented yet: the
+composition of the event `plan`, because the composer takes no task list):
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/VerificationDerivation.java[VerificationDerivation],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskDescriptionSubmissionTest.java[TaskDescriptionSubmissionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TaskRevisionTest.java[TaskRevisionTest]
 
 Documentation: link:../pm-core/doc/developer/core-spi.adoc#_the_task_derivation_and_the_outline_dry_run[Core SPI Developer
 Guide § The Task Derivation and the Outline Dry-Run], link:../pm-core/doc/developer/core-spi.adoc#_the_verification_derivation_port[§
 The Verification Derivation Port], link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_phase_4_task_logic[Workflow
-Plan Developer Guide § The Phase 4 Task Logic], link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025]
+Plan Developer Guide § The Phase 4 Task Logic], link:../pm-core/doc/adr/core-spi/025-the-task-derivation-lives-beside-the-outline-validator.adoc[ADR core-spi/025],
+link:../pm-core/doc/adr/core-spi/026-an-unverified-path-is-carried-and-a-task-without-a-criterion-is-refused.adoc[ADR
+core-spi/026], link:../pm-workflow/doc/adr/workflow-plan/045-describe-tasks-derives-again-and-packs-from-handed-in-values.adoc[ADR workflow-plan/045]
 
 Implementation (the part of the third bullet by which usage limits nothing, as far as the library modules carry it: no policy class `spend`, so a status document with `policy_counters.spend` is refused on read and `LoopBackBudget` refuses the class; no remediation unit `remediation.spend`, so the remediation invariants give it no exemption and the plan instance header refuses it as a policy call unit; no `spend_overrun` route of the merge gate checked by `INV-FIN-5`; and the package `workflow.spend` stating the completion of a task and its usage only. The envelopes are traced in the implementation line of the task envelopes below; the model slots and the recording of the usage from the harness output are traced in the second implementation line below): link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationInvariants.java[RemediationInvariants],
@@ -1703,11 +1748,12 @@ budget with its precedence, the cap of its two fallbacks at the long-context thr
 (`LongContextThresholds`) and the flag on a kept value above it, and the Next-Fit packer with the sharing by module, role and
 `tools` set and the below-minimum merge on the same three criteria. No task record supplies `tools[]` yet, so every
 task carries an empty set until that source exists (link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[PM-WATCH-DISP-90]);
-the sequential task yield within an envelope is in the next implementation line.
-Not implemented yet: the wiring into `plan.describe-tasks` and the supply of the
-threshold there,
-the recalibration `cost_calibration`, the reading of
-`envelope_budget_tokens` from `local-config.json` and the rendering of `below_minimum_task`):
+the sequential task yield within an envelope is in the next implementation line. The description submission of
+`plan.describe-tasks` calls the budget and the packer with the operator's `envelope_budget_tokens`, the role's
+budget, the harness fallback and the long-context threshold handed in as values (the implementation line of the task
+derivation above). The reading of `envelope_budget_tokens` from `local-config.json` is the caller's, through the
+effective-configuration resolver of `PLAN-CL-86`.
+Not implemented yet: the recalibration `cost_calibration` and the rendering of `below_minimum_task`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/TaskCostEstimator.java[TaskCostEstimator],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/SizeTokenTable.java[SizeTokenTable],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/envelope/CostSize.java[CostSize],
@@ -2410,6 +2456,28 @@ Documentation (PLAN-CL-41): link:../pm-workflow/doc/developer/workflow-screening
 link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contract[Workflow Verification Developer Guide § Remediation Unit Contract],
 link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
 link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
+
+Implementation (the calculations of the execute parts the phases own, as pure functions: `composeRealized` returns
+the composition of the event `realized` over a resolved footprint; `VerificationScope` decides the scope of the sweep
+over the realized footprint, with the whole-tree widening of a realized relocation a module claims and the
+build-neutral `no_module`; `DeliverableBuildScope` decides the build scope of `execute.deliverable-build` from the
+deliverable's change entries and names the end `succeeded` for an empty one. The event `realized` and its reading of
+the footprint were held by the composer. Not implemented here: the transaction that enters `execute.verify-sweep` and
+calls these, the repeated call after a loop-back and the recording of the end state, which are the assembly's
+(`doc/plans/owed-outside.adoc`)):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/VerificationScope.java[VerificationScope],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/BuildMapRouting.java[BuildMapRouting],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/DeliverableBuildScope.java[DeliverableBuildScope]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RealizedCompositionTest.java[RealizedCompositionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/VerificationScopeTest.java[VerificationScopeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/DeliverableBuildScopeTest.java[DeliverableBuildScopeTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-plan.adoc#_the_realized_composition_and_the_verification_scope[Workflow
+Plan Developer Guide § The Realized Composition and the Verification Scope],
+link:../pm-workflow/doc/adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR workflow-plan/042]
 
 [#PM-WF-17]
 === PM-WF-17: Dynamic Re-Planning of a Running Plan

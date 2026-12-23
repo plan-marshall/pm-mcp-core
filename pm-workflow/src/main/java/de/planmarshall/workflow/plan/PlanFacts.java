@@ -280,6 +280,18 @@ Map<String, Map<String, CallValue>> declarations) {
     }
 
     /**
+     * These facts over a realized footprint, as the transaction that enters {@code execute.verify-sweep} supplies it.
+     *
+     * @param footprint the realized footprint, the repository-relative paths of the diff against the plan's base
+     * @return these facts with the realized footprint; every other fact unchanged
+     * @throws NullPointerException if the footprint or a path is {@code null}
+     */
+    public PlanFacts withRealizedFootprint(List<String> footprint) {
+        return new PlanFacts(lane, posture, postRun, List.copyOf(footprint), configuration, steps, tasks, axes,
+                overrides, declarations);
+    }
+
+    /**
      * The masked form of these facts the composer reads at an event that reads no realized footprint.
      *
      * @return these facts with the realized footprint absent; every other fact unchanged

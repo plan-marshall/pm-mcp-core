@@ -49,6 +49,14 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * the head task's dependency on the tail task of every prerequisite deliverable. The derived graph is checked by
  * {@link TaskGraphValidator}; every failure is a value of {@link Result}.
  * <p>
+ * No declared path is dropped unverified and no implementing or testing task is derived without a criterion (Store
+ * Schemas § Task Record: a task of profile {@code implementation}, {@code module_testing} or
+ * {@code integration_testing} requires at least one command and at least one criterion). A deliverable none of whose
+ * paths derives a command fails with {@value #VERIFICATION_PATHS_UNVERIFIED}, naming the paths, instead of deriving an
+ * empty command list; a deliverable verified in part derives its tasks and is flagged in
+ * {@link Applied#unverified()} with the paths the port returned unverified; an implementing or testing task whose
+ * deliverable declares no criterion fails with {@value #VERIFICATION_CRITERION_MISSING}.
+ * <p>
  * {@link OutlineValidator} runs {@link #derive} as its derivation dry-run, writing nothing. At {@code plan.derive-tasks}
  * {@link #deriveAtEntry} writes all tasks in one atomic batch through {@link PlanTaskWriter} and writes nothing when task
  * files exist; {@link #deriveAfterLoopBack} adds only the new tasks to a revised outline, keeps the completed and
@@ -60,6 +68,13 @@ import de.planmarshall.core.store.TaskGraphValidator;
  */
 @UtilityClass
 public class TaskDerivation {
+
+    /** The reason of a deliverable none of whose declared paths derives a verification command. */
+    public static final String VERIFICATION_PATHS_UNVERIFIED = "verification_paths_unverified";
+
+    /** The reason of an implementing or testing task whose deliverable declares no criterion. */
+    public static final String VERIFICATION_CRITERION_MISSING =
+            PlanTaskRecord.VERIFICATION_CRITERION_MISSING;
 
     /** The bound method variant of the plan, a value of the Phase 4 planning axes. */
     public enum MethodVariant {
@@ -110,18 +125,52 @@ public class TaskDerivation {
     }
 
     /**
-     * The derivation passed and produced the tasks.
+     * The declared paths of one deliverable that derive no verification while others of its paths do.
      *
-     * @param tasks the derived tasks in id order
+     * @param deliverable the number of the deliverable
+     * @param paths       the unverified paths, as the port returned them
      * @since 0.1
      */
-    public record Applied(List<PlanTaskRecord> tasks) implements Result {
+    public record UnverifiedPaths(int deliverable, List<String> paths) {
 
         /**
-         * @throws NullPointerException if the list or a task is {@code null}
+         * @throws NullPointerException     if the list or a path is {@code null}
+         * @throws IllegalArgumentException if the list is empty
+         */
+        public UnverifiedPaths {
+            paths = List.copyOf(Objects.requireNonNull(paths, "paths"));
+            if (paths.isEmpty()) {
+                throw new IllegalArgumentException("An unverified-paths flag names at least one path");
+            }
+        }
+    }
+
+    /**
+     * The derivation passed and produced the tasks.
+     *
+     * @param tasks      the derived tasks in id order
+     * @param unverified the flag of every deliverable this derivation planned a task for whose paths are verified in
+     *                   part only, in deliverable order; empty when every declared path derives a command
+     * @since 0.1
+     */
+    public record Applied(List<PlanTaskRecord> tasks, List<UnverifiedPaths> unverified) implements Result {
+
+        /**
+         * @throws NullPointerException if a list or an element is {@code null}
          */
         public Applied {
             tasks = List.copyOf(Objects.requireNonNull(tasks, "tasks"));
+            unverified = List.copyOf(Objects.requireNonNull(unverified, "unverified"));
+        }
+
+        /**
+         * The derivation of an outline whose declared paths are all verified.
+         *
+         * @param tasks the derived tasks in id order
+         * @throws NullPointerException if the list or a task is {@code null}
+         */
+        public Applied(List<PlanTaskRecord> tasks) {
+            this(tasks, List.of());
         }
     }
 
@@ -144,7 +193,8 @@ public class TaskDerivation {
     /**
      * The outline cannot be derived, or its derived task graph is refused.
      *
-     * @param reason the failure reason, naming the task graph detail or the missing verification command
+     * @param reason the failure reason, naming the task graph detail, the missing verification command, the
+     *               unverified paths or the missing criterion
      * @since 0.1
      */
     public record Failed(String reason) implements Result {
@@ -207,7 +257,7 @@ public class TaskDerivation {
                 return failure.get();
             }
         }
-        return linkAndValidate(planning.byDeliverable);
+        return linkAndValidate(planning);
     }
 
     private static Optional<Result> planDeliverable(Deliverable deliverable, DerivationContext context,
@@ -220,8 +270,9 @@ public class TaskDerivation {
             if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
-            if (plan instanceof TaskPlanned(var task)) {
+            if (plan instanceof TaskPlanned(var task, var unverified)) {
                 deliverablePlanned.add(task);
+                planning.flag(deliverable.number(), unverified);
             }
         }
         planning.byDeliverable.put(deliverable.number(), deliverablePlanned);
@@ -235,6 +286,12 @@ public class TaskDerivation {
             return new TaskFailed(new PreconditionUnmet(PreconditionUnmet.BUILD_MAP_ASPECT, refusalReason));
         }
         var commands = ((Derived) derived).commands();
+        var unverified = ((Derived) derived).unverified();
+        if (commands.isEmpty() && !unverified.isEmpty()) {
+            return new TaskFailed(new Failed(
+                    "%s: no declared path of deliverable %d derives a verification command, unverified %s"
+                            .formatted(VERIFICATION_PATHS_UNVERIFIED, deliverable.number(), unverified)));
+        }
         if (commands.isEmpty() && !deliverable.verification().isEmpty()) {
             return new TaskFailed(new Failed(
                     "%s: %s declares a verification command but derive-verification returned none"
@@ -244,15 +301,21 @@ public class TaskDerivation {
         deliverable.verification().forEach(command -> allCommands.add(command.command()));
         var criteria = deliverable.verification().stream()
                 .map(OutlineRecord.Verification::criterion).toList();
+        if (criteria.isEmpty() && profile != OutlineRecord.Profile.VERIFICATION) {
+            return new TaskFailed(new Failed(
+                    "%s: deliverable %d declares no criterion for its %s task"
+                            .formatted(VERIFICATION_CRITERION_MISSING, deliverable.number(), profile.wireName())));
+        }
         var skillsForTask = profile == OutlineRecord.Profile.VERIFICATION
                 ? List.of(SkillLoadingAxis.VERIFICATION_SKILL_URI)
                 : distinct(Objects.requireNonNull(context.skills().resolve(deliverable.domain(), profile),
                 "resolved skills"));
         return new TaskPlanned(new Planned(taskId, deliverable, profile, List.copyOf(allCommands), criteria,
-                skillsForTask, paths));
+                skillsForTask, paths), unverified);
     }
 
-    private static Result linkAndValidate(Map<Integer, List<Planned>> byDeliverable) {
+    private static Result linkAndValidate(Planning planning) {
+        var byDeliverable = planning.byDeliverable;
         var tails = new LinkedHashMap<Integer, String>();
         for (var entry : byDeliverable.entrySet()) {
             if (!entry.getValue().isEmpty()) {
@@ -270,7 +333,7 @@ public class TaskDerivation {
         if (graph instanceof TaskGraphValidator.Refused(_, _, String message)) {
             return new Failed(message);
         }
-        return new Applied(tasks);
+        return new Applied(tasks, planning.flags());
     }
 
     private static Optional<Result> appendLinkedTasks(List<Planned> plannedTasks, Map<Integer, String> tails,
@@ -399,7 +462,7 @@ public class TaskDerivation {
         if (stagingFailure.isPresent()) {
             return stagingFailure.get();
         }
-        return new Applied(finalTasks);
+        return new Applied(finalTasks, planning.flags());
     }
 
     private static int nextTaskNumber(List<PlanTaskRecord> existing) {
@@ -457,8 +520,9 @@ public class TaskDerivation {
             if (plan instanceof TaskFailed(var result)) {
                 return Optional.of(result);
             }
-            if (plan instanceof TaskPlanned(var task)) {
+            if (plan instanceof TaskPlanned(var task, var unverified)) {
                 deliverablePlanned.add(task);
+                planning.flag(deliverable.number(), unverified);
             }
         }
         if (!deliverablePlanned.isEmpty()) {
@@ -588,7 +652,7 @@ public class TaskDerivation {
     private sealed interface TaskPlan permits TaskPlanned, TaskFailed {
     }
 
-    private record TaskPlanned(Planned task) implements TaskPlan {
+    private record TaskPlanned(Planned task, List<String> unverified) implements TaskPlan {
     }
 
     private record TaskFailed(Result result) implements TaskPlan {
@@ -598,6 +662,7 @@ public class TaskDerivation {
 
         private int nextNumber;
         private final Map<Integer, List<Planned>> byDeliverable = new LinkedHashMap<>();
+        private final Map<Integer, List<String>> unverified = new LinkedHashMap<>();
 
         private Planning(int nextNumber) {
             this.nextNumber = nextNumber;
@@ -605,6 +670,17 @@ public class TaskDerivation {
 
         private String nextId() {
             return "TASK-%03d".formatted(nextNumber++);
+        }
+
+        private void flag(int deliverable, List<String> paths) {
+            if (!paths.isEmpty()) {
+                unverified.put(deliverable, paths);
+            }
+        }
+
+        private List<UnverifiedPaths> flags() {
+            return unverified.entrySet().stream()
+                    .map(entry -> new UnverifiedPaths(entry.getKey(), entry.getValue())).toList();
         }
     }
 

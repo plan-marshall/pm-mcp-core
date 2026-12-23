@@ -85,6 +85,7 @@ class TaskGraphValidatorTest {
                 .derivationDependsOn(dependsOn)
                 .skills(List.of("skill://pm/core/SKILL.md"))
                 .targetFiles(List.of("module/" + Generators.letterStrings(4, 10).next() + ".java"))
+                .verification(covered())
                 .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1)
                         .description(Generators.letterStrings(5, 20).next())
                         .status(PlanTaskRecord.StepStatus.PENDING).build()));
@@ -98,6 +99,11 @@ class TaskGraphValidatorTest {
                     .recordedAt(recordedAt).build());
         }
         return builder.build();
+    }
+
+    private static PlanTaskRecord.Verification covered() {
+        return PlanTaskRecord.Verification.builder().commands(List.of(Generators.letterStrings(5, 20).next()))
+                .criteria(List.of(Generators.letterStrings(5, 20).next())).manual(false).build();
     }
 
     private static PlanTaskRecord pending(String id, String deliverable, List<String> dependsOn) {
@@ -351,7 +357,8 @@ class TaskGraphValidatorTest {
                     .taskId(closing.taskId()).deliverableId(closing.deliverableId()).title(closing.title())
                     .profile(closing.profile()).status(closing.status()).dependsOn(List.of("TASK-002"))
                     .derivationDependsOn(List.of("TASK-002"))
-                    .skills(closing.skills()).targetFiles(closing.targetFiles()).steps(closing.steps()).build();
+                    .skills(closing.skills()).targetFiles(closing.targetFiles())
+                    .verification(closing.verification()).steps(closing.steps()).build();
 
             var result = runAmendment(List.of(a, b), cyclic);
 
@@ -360,6 +367,53 @@ class TaskGraphValidatorTest {
                             "The cyclic amendment is refused as a value"),
                     () -> assertFalse(Files.exists(fileOf("TASK-002")),
                             "No task file is written on a refusal"));
+        }
+
+        @Test
+        @DisplayName("refuses an amended implementing task with no criterion and writes no file")
+        void amendmentWithoutCriterionRefused() {
+            var a = pending("TASK-001", "D1", List.of());
+            var uncovered = PlanTaskRecord.builder()
+                    .taskId(a.taskId()).deliverableId(a.deliverableId()).title(a.title())
+                    .profile(PlanTaskRecord.Profile.IMPLEMENTATION).status(a.status()).dependsOn(List.of())
+                    .derivationDependsOn(List.of()).skills(a.skills()).targetFiles(a.targetFiles())
+                    .verification(PlanTaskRecord.Verification.builder().commands(List.of("mvn verify"))
+                            .criteria(List.of()).manual(false).build())
+                    .steps(a.steps()).build();
+
+            var result = runAmendment(List.of(a), uncovered);
+
+            assertAll(
+                    () -> assertEquals(PlanTaskRecord.VERIFICATION_CRITERION_MISSING, refused(result).detail(),
+                            "The amendment with no criterion is refused"),
+                    () -> assertEquals(List.of("TASK-001"), refused(result).tasks(),
+                            "The refusal names the amended task"),
+                    () -> assertFalse(Files.exists(fileOf("TASK-001")),
+                            "No task file is written on a refusal"));
+        }
+
+        @Test
+        @DisplayName("accepts the removal of a stored implementing task that carries no criterion")
+        void removalWithoutCriterionAccepted() {
+            var a = pending("TASK-001", "D1", List.of());
+            var removed = PlanTaskRecord.builder()
+                    .taskId(a.taskId()).deliverableId(a.deliverableId()).title(a.title())
+                    .profile(PlanTaskRecord.Profile.IMPLEMENTATION).status(PlanTaskRecord.Status.REMOVED)
+                    .dependsOn(List.of()).derivationDependsOn(List.of()).skills(a.skills())
+                    .targetFiles(a.targetFiles())
+                    .verification(PlanTaskRecord.Verification.builder().commands(List.of("mvn verify"))
+                            .criteria(List.of()).manual(false).build())
+                    .steps(a.steps())
+                    .disposition(PlanTaskRecord.Disposition.builder().by(PlanTaskRecord.DispositionBy.OUTLINE_GATE)
+                            .reason(Generators.letterStrings(5, 20).next()).recordedAt(Instant.EPOCH).build())
+                    .build();
+
+            var result = runAmendment(List.of(a), removed);
+
+            assertAll(
+                    () -> assertInstanceOf(TaskGraphValidator.Accepted.class, result,
+                            "The removal needs no criterion"),
+                    () -> assertTrue(Files.exists(fileOf("TASK-001")), "The removed task is written"));
         }
 
         @Test
@@ -373,6 +427,7 @@ class TaskGraphValidatorTest {
                     .dependsOn(List.of("TASK-001")).derivationDependsOn(List.of("TASK-001"))
                     .skills(List.of("skill://pm/core/SKILL.md"))
                     .targetFiles(List.of("module/" + Generators.letterStrings(4, 10).next() + ".java"))
+                    .verification(covered())
                     .steps(List.of(PlanTaskRecord.Step.builder().stepNumber(1)
                             .description(Generators.letterStrings(5, 20).next())
                             .status(PlanTaskRecord.StepStatus.PENDING).build()))

@@ -135,6 +135,75 @@ The signals are recorded in the specification's order `S1`, `S4`, `S5`; the audi
 under `S1`, `S4` and `S5` and whether it fired under `S1_fired`, `S4_fired` and `S5_fired`, beside `minimum_lane` and
 `lane`.
 
+[#_the_surgical_bypass_of_the_q_gate]
+== The Surgical Bypass of the Q-Gate
+
+_Specification: link:{spec}/phase-workflows/03-q-gate-and-execute.adoc#qgate-remediation-budget[Phase Workflows §
+Remediation Budget, `fix_unchanged` & Surgical Bypass]_
+
+`QgateBypass.decide(outline, planChangeType)` answers whether the Phase 3 Q-Gate is bypassed: if and only if the
+accepted outline has one deliverable, its affected files name at most three distinct paths, and the plan's derived
+`change_type` (`ChangeTypeDerivation`) is `bug_fix`, `tech_debt` or `verification`. The `Decision` carries the three
+values. The overload with an `AuditSink` appends the record `phase-3-outline:qgate-bypass` for a bypass and nothing
+for a gate that runs. The filing of the Q-Gate's own findings is `PlanQGateVerdict`'s
+(link:workflow-plan.adoc#_the_phase_4_task_logic[Plan Instance Developer Guide § The Phase 4 Task Logic]).
+
+[#_the_light_gate]
+== The Light Gate
+
+_Specification: link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#light-gate[Phase Workflows § Light Gate:
+Deterministic Budget Trigger]; link:{spec}/model-work/11-decision-records.adoc#decision-points[Model Work § Decision
+Points] (`lane.budget`)_
+
+`LightGate.check(affectedFiles, source)` is the rule `lane.budget-check` of the state `outline.light-gate`
+(link:../adr/workflow-plan/043-the-light-gate-reads-neighbours-from-the-module-graph.adoc[ADR workflow-plan/043]).
+`A` is the set of distinct affected files of the accepted light outline. For each of them the port
+`FileNeighbourSource` answers `Resolved(paths)` or `Indeterminate(reason)`; `neighbours` is the union of the resolved
+sets minus `A`. The port names paths only: the caller wires the file-level neighbours resource over the module graph
+behind it, and no import scan of a source language contributes a neighbour.
+
+[cols="2,3"]
+|===
+|Trigger |Fires when
+
+|`neighbours_indeterminate`
+|The neighbours of any file of `A` are not resolved. An unresolved set is never counted as empty.
+
+|`budget_cap`
+|`\|A\| + \|neighbours\| > 25`.
+
+|`budget_band`
+|`\|A\| > 8`.
+|===
+
+When several fire, the recorded one is the first of this order. The `Result` carries `A`, the neighbours, both counts,
+the outcome (`light` or `deep`), the trigger and the unresolved files with their reasons. `ratchet()` answers the
+values the engine locks on a failed gate: `planning_lane = deep`, `track = complex`, `lane_escalated = true` and the
+trigger. `auditEvent()` is the content of the `lane_budget` record of `audit.jsonl` and `decision()` the content of the
+`lane.budget` decision-log record (the lane, both counts, the cap and the band; the decider is the rule
+`lane.budget-check`). The gate appends neither: the caller holds the audit sink and the decision-log writer.
+
+[#_the_tie_rule_and_the_single_narrowing]
+== The Tie Rule and the Single Narrowing
+
+_Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#_deterministic_init_classifiers_workflow_settings[Phase
+Workflows § Deterministic Init Classifiers] (Tie Rule);
+link:{spec}/phase-workflows/02-planning-lanes-phases-3-4.adoc#_3_single_domain_narrowing_pass[§ Single Domain Narrowing
+Pass]_
+
+The tie rule and the narrowing themselves are the domain detector's
+(link:../../../pm-core/doc/developer/core-domain.adoc#_the_domain_detection[Core Domain Developer Guide § The Domain
+Detection]). `DomainTieRule` is the caller side, over the port `DomainDetectionPort`, which names domain ids and paths
+only (link:../adr/workflow-plan/046-the-caller-of-the-tie-rule-asks-no-question-and-narrows-once.adoc[ADR workflow-plan/046]):
+
+* `classify(port, filePaths)` takes the port's detection as the plan's `metadata.domains`. On a tie that is the union
+  of the tied top candidates. The function has no path that opens a question.
+* `narrowOnce(port, domains, declaredFiles, narrowingRecorded)` calls the port's narrowing unless the plan's decision
+  log holds an `outline.domain-narrowing` record. The caller reads that presence and hands it in. A second narrowing
+  answers `Refused` with `already_narrowed` and calls no port; the first answers `Narrowed` with the narrowed set and
+  the removed domains, the evidence of the record the caller then appends. A narrowing that answers a domain the plan
+  does not hold is an `IllegalStateException`: the pass never widens.
+
 == Invariants and Failure Modes
 
 * *Six values, no more.* A domain extension cannot add a change type; a new intent is a new constant here, with its wire
@@ -149,6 +218,11 @@ under `S1`, `S4` and `S5` and whether it fired under `S1_fired`, `S4_fired` and 
   minimum lane; a missing value is refused at `Input` construction, and a `local_changes` or `pr` plan is not routed.
 * *A heading never ends the scan.* The scan reads the whole request text under the two bounds, not the first Markdown
   section.
+* *The gates compile against no architecture type.* The bypass, the light gate and the tie rule read their inputs as
+  values or through the ports `FileNeighbourSource` and `DomainDetectionPort`; the assembly wires the real readers.
+* *The light gate fails toward `deep`.* An unresolved neighbour set escalates; it is never a count of zero.
+* *The gates append nothing but the bypass record.* The `lane_budget` and `lane.budget` contents and the
+  `outline.domain-narrowing` record are returned for the caller to append.
 
 == Testing
 
@@ -166,6 +240,18 @@ heading inside an ingested document that never shortens the read text, `local_ch
 recording nothing, the `lane_route` record carrying every signal with its value and fired flag, and the input
 refusals.
 
+link:{test}/QgateBypassTest.java[`QgateBypassTest`]:: the bypass at its three conditions for each bypassing change
+type, each condition alone keeping the gate (two deliverables, four files, another change type), a repeated path
+counted once, the audit record of a bypass through an EasyMock `AuditSink` and none for a gate that runs.
+
+link:{test}/LightGateTest.java[`LightGateTest`]:: both sides of the cap (25 and 26 files) and of the band (8 and 9),
+the cap recorded before the band, `neighbours_indeterminate` with the unresolved file and its reason, the affected
+files removed from the neighbours, the neighbours of a file of another language, the ratchet values, and the contents
+of both records.
+
+link:{test}/DomainTieRuleTest.java[`DomainTieRuleTest`]:: a tie taking the union, an unambiguous detection, the
+narrowing called once, the second narrowing refused without a call of the port, and a widening answer refused.
+
 == Specification Tracing
 
 * Specification: link:{spec}/phase-workflows/03-q-gate-and-execute.adoc[Phase Workflows § Q-Gate Validation,
@@ -176,4 +262,7 @@ refusals.
   `change_type` enumeration), link:{docs}/specification/module-structure.adoc[Module Structure Specification]
 * Requirement: link:{docs}/Requirements.adoc#PM-WF-11[PM-WF-11], link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]
 * Decisions: link:../adr/workflow-plan/031-the-plan-change-type-is-derived-from-the-deliverables.adoc[ADR workflow-plan/031],
-  link:../adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]
+  link:../adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037],
+  link:../adr/workflow-plan/043-the-light-gate-reads-neighbours-from-the-module-graph.adoc[ADR workflow-plan/043],
+  link:../adr/workflow-plan/044-the-q-gate-files-its-mechanical-findings-through-a-filer.adoc[ADR workflow-plan/044],
+  link:../adr/workflow-plan/046-the-caller-of-the-tie-rule-asks-no-question-and-narrows-once.adoc[ADR workflow-plan/046]

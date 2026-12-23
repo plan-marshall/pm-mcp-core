@@ -9,8 +9,12 @@
  */
 package de.planmarshall.workflow.plan;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -18,18 +22,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ResolveState;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.VerificationDerivation.Derived;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskRecord.Profile;
 import de.planmarshall.core.store.PlanTaskRecord.Status;
@@ -69,6 +79,17 @@ class PlanQGateVerdictTest {
                 .build();
     }
 
+    private static VerificationDerivation derivation(List<String> commands, List<String> unverified) {
+        VerificationDerivation mock = createMock(VerificationDerivation.class);
+        expect(mock.derive(EasyMock.anyObject())).andReturn(new Derived(commands, unverified)).anyTimes();
+        replay(mock);
+        return mock;
+    }
+
+    private static VerificationDerivation derivation() {
+        return derivation(List.of("mvn test"), List.of());
+    }
+
     private static Verification covered() {
         return Verification.builder().commands(List.of("mvn test")).criteria(List.of("the test is green"))
                 .manual(false).build();
@@ -104,9 +125,9 @@ class PlanQGateVerdictTest {
     void verdictFromFindingsAlone() {
         var bundle = List.of(task("TASK-001", List.of(), covered()));
 
-        var clean = PlanQGateVerdict.evaluate(bundle, List.of(finding(false, Resolution.PENDING)));
-        var resolved = PlanQGateVerdict.evaluate(bundle, List.of(finding(true, Resolution.FIXED)));
-        var blocking = PlanQGateVerdict.evaluate(bundle, List.of(finding(true, Resolution.PENDING)));
+        var clean = PlanQGateVerdict.evaluate(bundle, List.of(finding(false, Resolution.PENDING)), derivation());
+        var resolved = PlanQGateVerdict.evaluate(bundle, List.of(finding(true, Resolution.FIXED)), derivation());
+        var blocking = PlanQGateVerdict.evaluate(bundle, List.of(finding(true, Resolution.PENDING)), derivation());
 
         assertAll("The verdict from findings",
                 () -> assertEquals(PlanQGateVerdict.CLEAN, clean.verdict(),
@@ -127,7 +148,7 @@ class PlanQGateVerdictTest {
         var uncovered = Verification.builder().commands(List.of()).criteria(List.of("the test is green"))
                 .manual(false).build();
 
-        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), uncovered)), List.of());
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), uncovered)), List.of(), derivation());
 
         assertAll("The coverage check",
                 () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
@@ -147,7 +168,7 @@ class PlanQGateVerdictTest {
         var cyclic = List.of(task("TASK-001", List.of("TASK-002"), covered()),
                 task("TASK-002", List.of("TASK-001"), covered()));
 
-        var result = PlanQGateVerdict.evaluate(cyclic, List.of());
+        var result = PlanQGateVerdict.evaluate(cyclic, List.of(), derivation());
 
         assertAll("The dependency check",
                 () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
@@ -170,7 +191,7 @@ class PlanQGateVerdictTest {
             bundle.add(task("TASK-%03d".formatted(index + 1), List.of(), uncovered, profiles[index]));
         }
 
-        var result = PlanQGateVerdict.evaluate(bundle, List.of());
+        var result = PlanQGateVerdict.evaluate(bundle, List.of(), derivation());
 
         assertAll("The profile coverage",
                 () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
@@ -182,19 +203,196 @@ class PlanQGateVerdictTest {
                                 .toList(), "The findings name every uncovered task"));
     }
 
-    @Test
-    @DisplayName("accepts a task with a verification command and no criterion")
-    void acceptsCommandWithoutCriterion() {
+    @ParameterizedTest
+    @EnumSource(value = Profile.class, names = {"IMPLEMENTATION", "MODULE_TESTING", "INTEGRATION_TESTING"})
+    @DisplayName("blocks an implementing or testing task with a command and no criterion")
+    void blocksTaskWithoutCriterion(Profile profile) {
         var verification = Verification.builder().commands(List.of("mvn test")).criteria(List.of())
                 .manual(false).build();
 
-        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), verification)), List.of());
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), verification, profile)),
+                List.of(), derivation());
 
-        assertAll("The command coverage",
+        assertAll("The criterion check",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
+                        "A task without a criterion blocks the gate"),
+                () -> assertEquals(List.of(PlanQGateVerdict.RULE_VERIFICATION_CRITERION),
+                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::ruleId)
+                                .toList(), "The finding names the criterion rule"),
+                () -> assertTrue(result.mechanicalFindings().getFirst().blocking(),
+                        "The criterion finding is blocking"));
+    }
+
+    @Test
+    @DisplayName("accepts a verification task with a command and no criterion")
+    void acceptsVerificationTaskWithoutCriterion() {
+        var verification = Verification.builder().commands(List.of("mvn test")).criteria(List.of())
+                .manual(false).build();
+
+        var result = PlanQGateVerdict.evaluate(
+                List.of(task("TASK-001", List.of(), verification, Profile.VERIFICATION)), List.of(), derivation());
+
+        assertAll("The read-only control",
                 () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(),
-                        "A verification command covers the task"),
-                () -> assertTrue(result.mechanicalFindings().isEmpty(),
-                        "No mechanical finding is returned"));
+                        "A verification task needs no criterion"),
+                () -> assertTrue(result.mechanicalFindings().isEmpty(), "No mechanical finding is returned"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Status.class, names = {"REMOVED", "INFEASIBLE"})
+    @DisplayName("reads no per-task check for a removed or infeasible task: no command, no criterion, no derivation")
+    void endedTaskIsNotChecked(Status status) {
+        var disposition = PlanTaskRecord.Disposition.builder()
+                .by(status == Status.REMOVED ? PlanTaskRecord.DispositionBy.OUTLINE_GATE
+                        : PlanTaskRecord.DispositionBy.WORKER)
+                .reason(Generators.letterStrings(5, 20).next())
+                .evidence(status == Status.INFEASIBLE ? Generators.letterStrings(5, 20).next() : null)
+                .recordedAt(Instant.EPOCH).build();
+        var ended = task("TASK-001", List.of(), null).toBuilder().status(status).disposition(disposition).build();
+
+        var result = PlanQGateVerdict.evaluate(List.of(ended), List.of(),
+                derivation(List.of(), List.of("pm-core/src/main/java/A.java")));
+
+        assertAll("The ended task",
+                () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(), "An ended task blocks no gate"),
+                () -> assertTrue(result.mechanicalFindings().isEmpty(), "No check reads an ended task"));
+    }
+
+    @Test
+    @DisplayName("blocks when the second derivation verifies none of a task's target files")
+    void blocksWhollyUnverifiedTask() {
+        var unverified = List.of("pm-core/src/main/java/A.java");
+
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(),
+                derivation(List.of(), unverified));
+
+        var finding = result.mechanicalFindings().getFirst();
+        assertAll("The unverified task",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(),
+                        "A task no path of which is verified blocks"),
+                () -> assertEquals(PlanQGateVerdict.RULE_UNVERIFIED_PATHS, finding.ruleId(),
+                        "The finding names the unverified-paths rule"),
+                () -> assertEquals("TASK-001", finding.taskId(), "The finding names the task"),
+                () -> assertTrue(finding.detail().contains(unverified.getFirst()),
+                        "The finding names the unverified path"));
+    }
+
+    @Test
+    @DisplayName("flags a partly verified task without blocking the gate")
+    void flagsPartlyVerifiedTask() {
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(),
+                derivation(List.of("mvn test"), List.of("doc/unclaimed.txt")));
+
+        assertAll("The partly verified task",
+                () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(),
+                        "A partly verified task does not block"),
+                () -> assertEquals(1, result.mechanicalFindings().size(), "The unverified path is still flagged"),
+                () -> assertFalse(result.mechanicalFindings().getFirst().blocking(),
+                        "The flag is a non-blocking finding"));
+    }
+
+    @Test
+    @DisplayName("blocks once when the build map refuses the second derivation")
+    void blocksOnBuildMapRefusal() {
+        VerificationDerivation refusing = createMock(VerificationDerivation.class);
+        expect(refusing.derive(EasyMock.anyObject()))
+                .andReturn(new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_UNSEEDED))
+                .anyTimes();
+        replay(refusing);
+        var bundle = List.of(task("TASK-001", List.of(), covered()),
+                task("TASK-002", List.of("TASK-001"), covered()));
+
+        var result = PlanQGateVerdict.evaluate(bundle, List.of(), refusing);
+
+        assertAll("The build map refusal",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, result.verdict(), "A refusing build map blocks"),
+                () -> assertEquals(List.of(PlanQGateVerdict.RULE_BUILD_MAP),
+                        result.mechanicalFindings().stream().map(PlanQGateVerdict.MechanicalFinding::ruleId)
+                                .toList(), "The refusal is reported once"),
+                () -> assertTrue(result.mechanicalFindings().getFirst().detail()
+                                .contains(VerificationDerivation.Refused.BUILD_MAP_UNSEEDED),
+                        "The finding names the refusal reason"));
+    }
+
+    @Test
+    @DisplayName("files every mechanical finding as a qgate finding with its phase through the write seam")
+    void filesMechanicalFindings() {
+        var uncovered = Verification.builder().commands(List.of()).criteria(List.of()).manual(true).build();
+        var head = commit();
+        var createdAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var appended = new ArrayList<Finding>();
+        var filing = new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, head, createdAt);
+        var ids = List.of("F-7", "F-8").iterator();
+
+        var result = PlanQGateVerdict.evaluate(
+                List.of(task("TASK-001", List.of(), uncovered, Profile.VERIFICATION)), List.of(),
+                derivation(List.of("mvn test"), List.of("doc/unclaimed.txt")), filing, ids::next, appended::add);
+
+        var first = appended.getFirst();
+        assertAll("The filed findings",
+                () -> assertEquals(PlanQGateVerdict.FILED, result.filing(), "The filing state is filed"),
+                () -> assertEquals(2, appended.size(), "Both mechanical findings reach the seam"),
+                () -> assertEquals(appended, result.filed(), "The result names the filed findings"),
+                () -> assertEquals(List.of("F-7", "F-8"), appended.stream().map(Finding::findingId).toList(),
+                        "The findings take the allocator's ids"),
+                () -> assertEquals(FindingSourceKind.QGATE, first.source(), "The source of the finding is qgate"),
+                () -> assertEquals(FindingPhase.PHASE_4_PLAN, first.phase(), "The finding carries the phase"),
+                () -> assertEquals(head, first.raisedAtHead(), "The finding is raised at the given head"),
+                () -> assertEquals(PlanQGateVerdict.RULE_VERIFICATION_COVERAGE, first.ruleId(),
+                        "The finding carries the rule id"),
+                () -> assertTrue(first.blocking(), "The coverage finding is filed as blocking"),
+                () -> assertEquals(Resolution.PENDING, first.resolution(), "The filed finding is pending"),
+                () -> assertFalse(appended.get(1).blocking(), "The flag is filed as non-blocking"),
+                () -> assertEquals(Severity.MINOR, appended.get(1).severity(),
+                        "A non-blocking finding is filed as minor"));
+    }
+
+    @Test
+    @DisplayName("checks the bundle alone without the derivation port: coverage, criterion and graph")
+    void bundleChecksWithoutThePort() {
+        var bare = Verification.builder().commands(List.of("mvn test")).criteria(List.of()).manual(false).build();
+
+        var blocked = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), bare)), List.of());
+        var clean = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of());
+
+        assertAll("The bundle checks",
+                () -> assertEquals(PlanQGateVerdict.BLOCKING, blocked.verdict(),
+                        "A missing criterion blocks without the port"),
+                () -> assertEquals(PlanQGateVerdict.RULE_VERIFICATION_CRITERION,
+                        blocked.mechanicalFindings().getFirst().ruleId(), "The criterion rule is named"),
+                () -> assertEquals(PlanQGateVerdict.CLEAN, clean.verdict(), "A covered bundle is clean"));
+    }
+
+    @Test
+    @DisplayName("files a finding without a task, the build map refusal, with its detail as the summary")
+    void filesFindingWithoutTask() {
+        VerificationDerivation refusing = createMock(VerificationDerivation.class);
+        expect(refusing.derive(EasyMock.anyObject()))
+                .andReturn(new VerificationDerivation.Refused(VerificationDerivation.Refused.BUILD_MAP_INVALID))
+                .anyTimes();
+        replay(refusing);
+        var appended = new ArrayList<Finding>();
+
+        PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(), refusing,
+                new PlanQGateVerdict.Filing(FindingPhase.PHASE_4_PLAN, commit(), Instant.EPOCH), () -> "F-1",
+                appended::add);
+
+        assertAll("The finding without a task",
+                () -> assertEquals(1, appended.size(), "The refusal is filed once"),
+                () -> assertTrue(appended.getFirst().summary().startsWith("the build map refuses"),
+                        "The summary is the detail alone"),
+                () -> assertEquals("F-1", appended.getFirst().findingId(), "The id is the allocator's id"));
+    }
+
+    @Test
+    @DisplayName("files nothing and names not_filed without the seam")
+    void filesNothingWithoutTheSeam() {
+        var result = PlanQGateVerdict.evaluate(List.of(task("TASK-001", List.of(), covered())), List.of(),
+                derivation());
+
+        assertAll("The evaluation without filing",
+                () -> assertEquals(PlanQGateVerdict.NOT_FILED, result.filing(), "The filing state is not_filed"),
+                () -> assertTrue(result.filed().isEmpty(), "No finding reaches the seam"));
     }
 
     @Test
@@ -203,7 +401,7 @@ class PlanQGateVerdictTest {
         var bundle = List.of(task("TASK-001", List.of(), covered()),
                 task("TASK-002", List.of("TASK-001"), covered()));
 
-        var result = PlanQGateVerdict.evaluate(bundle, List.of());
+        var result = PlanQGateVerdict.evaluate(bundle, List.of(), derivation());
 
         assertAll("The clean control",
                 () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(),

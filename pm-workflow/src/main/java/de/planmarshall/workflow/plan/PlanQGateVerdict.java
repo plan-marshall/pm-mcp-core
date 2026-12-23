@@ -9,9 +9,11 @@
  */
 package de.planmarshall.workflow.plan;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 
 import lombok.Builder;
@@ -19,7 +21,14 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingPhase;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.FindingStatus;
 import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ResolveState;
+import de.planmarshall.core.findings.Severity;
+import de.planmarshall.core.findings.TransmitOutcome;
+import de.planmarshall.core.spi.VerificationDerivation;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.TaskGraphValidator;
 
@@ -28,12 +37,22 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * Q-Gate Validation Loop, the validator table's row "Task bundle checks (verification-command coverage, dependency
  * graph)", mechanical, blocking).
  * <p>
- * The mechanical checks over the persisted task bundle are the verification-command coverage (every task carries at
- * least one verification command) and the dependency graph ({@link TaskGraphValidator}). The verdict is
- * {@value #BLOCKING} when a blocking finding of the findings store is still pending or a mechanical check returned a
- * finding, else {@value #CLEAN}. A mechanical finding is returned as a value; its filing goes through
- * {@code PLAN-CL-51}'s findings write seam where that has landed, and is named {@value #NOT_FILED} here because the
- * seam has not landed.
+ * The mechanical checks over the persisted task bundle are the verification coverage (every task that is not
+ * {@code removed} or {@code infeasible} carries at least one verification command, and an implementing or testing task
+ * among them at least one criterion, Store Schemas § Task Record), the
+ * second {@code derive-verification} over the target files of each such task, read through the same
+ * {@link VerificationDerivation} port the task derivation and the describe and revise submissions use, and the
+ * dependency graph ({@link TaskGraphValidator}). A target file the derivation returns unverified is flagged, never
+ * dropped: the finding blocks when none of the task's files derives a command and is non-blocking when the task is
+ * verified in part. The verdict is {@value #BLOCKING} when a blocking finding of the findings store is still pending or
+ * a mechanical check returned a blocking finding, else {@value #CLEAN}.
+ * <p>
+ * A mechanical finding is a value. {@link #evaluate(List, List, VerificationDerivation, Filing, Supplier, FindingFiler)}
+ * files each as a finding of source {@code qgate} with its phase through the findings write seam ({@link FindingFiler},
+ * which the caller binds to the findings ledger's append in the transaction of the gate) under an id of the store's
+ * allocator, and names the filing {@value #FILED}. One evaluation files each of its findings once: the caller files in
+ * the round that runs the gate, and a filed finding is resolved by the remediation of that round; {@link #evaluate(List, List, VerificationDerivation)} files nothing and names it
+ * {@value #NOT_FILED}.
  *
  * @since 0.1
  */
@@ -52,8 +71,55 @@ public final class PlanQGateVerdict {
     /** The rule id of the dependency-graph check. */
     public static final String RULE_DEPENDENCY_GRAPH = "qgate.dependency-graph";
 
-    /** The filing state while the {@code PLAN-CL-51} seam has not landed. */
+    /** The rule id of the criterion check of an implementing or testing task. */
+    public static final String RULE_VERIFICATION_CRITERION = "qgate.verification-criterion";
+
+    /** The rule id of a target file the second derivation returns unverified. */
+    public static final String RULE_UNVERIFIED_PATHS = "qgate.unverified-paths";
+
+    /** The rule id of a build map that refuses the second derivation. */
+    public static final String RULE_BUILD_MAP = "qgate.build-map";
+
+    /** The filing state of an evaluation that files nothing. */
     public static final String NOT_FILED = "not_filed";
+
+    /** The filing state of an evaluation that filed its mechanical findings through the seam. */
+    public static final String FILED = "filed";
+
+    /**
+     * The findings write seam of the Q-Gate: the caller binds it to the append of the findings ledger in the
+     * transaction of the gate. A fault it throws propagates, so the transaction fails rather than losing a finding.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface FindingFiler {
+
+        /**
+         * @param finding the finding to file, of source {@code qgate} with its phase
+         */
+        void file(Finding finding);
+    }
+
+    /**
+     * What the filing of the mechanical findings reads, as values.
+     *
+     * @param phase        the phase the gate runs in
+     * @param raisedAtHead the HEAD the findings are raised against, 40 lower-case hexadecimal digits
+     * @param createdAt    the instant the findings are created
+     * @since 0.1
+     */
+    public record Filing(FindingPhase phase, String raisedAtHead, Instant createdAt) {
+
+        /**
+         * @throws NullPointerException if a value is {@code null}
+         */
+        public Filing {
+            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(raisedAtHead, "raisedAtHead");
+            Objects.requireNonNull(createdAt, "createdAt");
+        }
+    }
 
     /**
      * A mechanical finding returned as a value.
@@ -81,10 +147,13 @@ public final class PlanQGateVerdict {
      *
      * @param verdict            {@value #CLEAN} or {@value #BLOCKING}
      * @param mechanicalFindings the findings of the mechanical checks, returned as values
-     * @param filing             {@value #NOT_FILED} until the filing seam lands
+     * @param filing             {@value #FILED} or {@value #NOT_FILED}
+     * @param filed              the findings filed through the seam, one per mechanical finding and in their order
      * @since 0.1
      */
-    public record Result(String verdict, List<MechanicalFinding> mechanicalFindings, String filing) {
+    @Builder
+    public record Result(String verdict, List<MechanicalFinding> mechanicalFindings, String filing,
+    List<Finding> filed) {
 
         /**
          * @throws NullPointerException if a value is {@code null}
@@ -93,12 +162,15 @@ public final class PlanQGateVerdict {
             Objects.requireNonNull(verdict, "verdict");
             mechanicalFindings = List.copyOf(Objects.requireNonNull(mechanicalFindings, "mechanicalFindings"));
             Objects.requireNonNull(filing, "filing");
+            filed = List.copyOf(Objects.requireNonNull(filed, FILED));
         }
     }
 
     /**
-     * Runs the mechanical task-bundle checks and decides the verdict from the persisted findings alone (and the
-     * mechanical findings, which block until filed).
+     * Runs the mechanical checks that read the task bundle alone (the verification coverage, the criterion rule and
+     * the dependency graph) and decides the verdict from them and the persisted findings; the second
+     * {@code derive-verification} is not run and nothing is filed. It serves a caller that holds no build map, such
+     * as the guards of a re-planning revision over the tasks it creates.
      *
      * @param tasks    the persisted plan tasks
      * @param findings the persisted findings of the findings store
@@ -107,23 +179,135 @@ public final class PlanQGateVerdict {
      */
     public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings) {
         Objects.requireNonNull(tasks, "tasks");
-        Objects.requireNonNull(findings, "findings");
+        return verdict(bundleFindings(tasks), tasks, findings);
+    }
+
+    /**
+     * Runs the mechanical task-bundle checks, the second {@code derive-verification} included, and decides the
+     * verdict from the persisted findings and the blocking mechanical findings; nothing is filed.
+     *
+     * @param tasks        the persisted plan tasks
+     * @param findings     the persisted findings of the findings store
+     * @param verification the port of the second {@code derive-verification}
+     * @return the verdict and the mechanical findings
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
+            VerificationDerivation verification) {
+        Objects.requireNonNull(tasks, "tasks");
+        Objects.requireNonNull(verification, "verification");
+        var mechanical = bundleFindings(tasks);
+        mechanical.addAll(secondDerivation(tasks, verification));
+        return verdict(mechanical, tasks, findings);
+    }
+
+    private static List<MechanicalFinding> bundleFindings(List<PlanTaskRecord> tasks) {
         var mechanical = new ArrayList<MechanicalFinding>();
         for (var task : tasks) {
             Objects.requireNonNull(task, "task");
+            if (ended(task)) {
+                continue;
+            }
             if (!hasVerificationCoverage(task)) {
                 mechanical.add(new MechanicalFinding(RULE_VERIFICATION_COVERAGE, task.taskId(),
                         "the task carries no verification command", true));
             }
+            if (task.lacksRequiredCriterion()) {
+                mechanical.add(new MechanicalFinding(RULE_VERIFICATION_CRITERION, task.taskId(),
+                        "the %s task carries no criterion".formatted(task.profile().wireName()), true));
+            }
         }
+        return mechanical;
+    }
+
+    /** A removed or infeasible task is never worked, so no per-task check reads it; the graph check still does. */
+    private static boolean ended(PlanTaskRecord task) {
+        return task.status() == PlanTaskRecord.Status.REMOVED || task.status() == PlanTaskRecord.Status.INFEASIBLE;
+    }
+
+    private static Result verdict(List<MechanicalFinding> mechanical, List<PlanTaskRecord> tasks,
+            List<Finding> findings) {
+        Objects.requireNonNull(findings, "findings");
         var graph = TaskGraphValidator.validate(tasks);
         if (graph instanceof TaskGraphValidator.Refused refused) {
             mechanical.add(new MechanicalFinding(RULE_DEPENDENCY_GRAPH, null, refused.message(), true));
         }
-        var blocking = !mechanical.isEmpty() || findings.stream()
+        var blocking = mechanical.stream().anyMatch(MechanicalFinding::blocking) || findings.stream()
                 .map(finding -> Objects.requireNonNull(finding, "finding"))
                 .anyMatch(finding -> finding.blocking() && finding.resolution() == Resolution.PENDING);
-        return new Result(blocking ? BLOCKING : CLEAN, mechanical, NOT_FILED);
+        return new Result(blocking ? BLOCKING : CLEAN, mechanical, NOT_FILED, List.of());
+    }
+
+    /**
+     * Runs the mechanical checks like {@link #evaluate(List, List, VerificationDerivation)} and files every
+     * mechanical finding through the findings write seam, as a finding of source {@code qgate} with the phase of the
+     * gate.
+     *
+     * @param tasks        the persisted plan tasks
+     * @param findings     the persisted findings of the findings store
+     * @param verification the port of the second {@code derive-verification}
+     * @param filing       the phase, the HEAD and the instant of the filing
+     * @param findingIds   the allocator of the finding ids, the store's; asked once per mechanical finding
+     * @param filer        the findings write seam
+     * @return the verdict, the mechanical findings and the findings filed
+     * @throws NullPointerException if an argument or an element is {@code null}
+     */
+    public static Result evaluate(List<PlanTaskRecord> tasks, List<Finding> findings,
+            VerificationDerivation verification, Filing filing, Supplier<String> findingIds, FindingFiler filer) {
+        Objects.requireNonNull(filing, "filing");
+        Objects.requireNonNull(findingIds, "findingIds");
+        Objects.requireNonNull(filer, "filer");
+        var evaluated = evaluate(tasks, findings, verification);
+        var filed = new ArrayList<Finding>();
+        for (var mechanical : evaluated.mechanicalFindings()) {
+            var finding = toFinding(mechanical, filing, findingIds.get());
+            filer.file(finding);
+            filed.add(finding);
+        }
+        return new Result(evaluated.verdict(), evaluated.mechanicalFindings(), FILED, filed);
+    }
+
+    private static List<MechanicalFinding> secondDerivation(List<PlanTaskRecord> tasks,
+            VerificationDerivation verification) {
+        var found = new ArrayList<MechanicalFinding>();
+        for (var task : tasks) {
+            if (ended(task)) {
+                continue;
+            }
+            var outcome = Objects.requireNonNull(verification.derive(task.targetFiles()), "derivation");
+            if (outcome instanceof VerificationDerivation.Refused(var reason)) {
+                found.add(new MechanicalFinding(RULE_BUILD_MAP, null,
+                        "the build map refuses derive-verification: " + reason, true));
+                return found;
+            }
+            var derived = (VerificationDerivation.Derived) outcome;
+            if (!derived.unverified().isEmpty()) {
+                found.add(new MechanicalFinding(RULE_UNVERIFIED_PATHS, task.taskId(),
+                        "the target files %s derive no verification".formatted(derived.unverified()),
+                        derived.commands().isEmpty()));
+            }
+        }
+        return found;
+    }
+
+    private static Finding toFinding(MechanicalFinding mechanical, Filing filing, String findingId) {
+        var subject = mechanical.taskId() == null ? "" : mechanical.taskId() + ": ";
+        return Finding.builder()
+                .formatVersion(Finding.FORMAT_VERSION)
+                .findingId(findingId)
+                .source(FindingSourceKind.QGATE)
+                .phase(filing.phase())
+                .severity(mechanical.blocking() ? Severity.MAJOR : Severity.MINOR)
+                .blocking(mechanical.blocking())
+                .status(FindingStatus.OPEN)
+                .ruleId(mechanical.ruleId())
+                .resolution(Resolution.PENDING)
+                .summary(subject + mechanical.detail())
+                .raisedAtHead(filing.raisedAtHead())
+                .transmitOutcome(TransmitOutcome.PENDING)
+                .resolveState(ResolveState.NOT_APPLICABLE)
+                .createdAt(filing.createdAt())
+                .build();
     }
 
     private static boolean hasVerificationCoverage(PlanTaskRecord task) {

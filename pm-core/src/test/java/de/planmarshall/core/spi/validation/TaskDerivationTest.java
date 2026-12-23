@@ -34,6 +34,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.domain.SkillLoadingAxis;
 import de.planmarshall.core.service.AuditSink;
@@ -107,11 +109,21 @@ class TaskDerivationTest {
         Files.createDirectories(scope.resolve(PlanTaskWriter.TASKS_DIRECTORY));
     }
 
+    // Contract literals: the build commands the fixtures declare and derive.
+    private static final String DECLARED_COMMAND = "mvn -pl pm-core verify";
+    private static final String DERIVED_COMMAND = "mvn -pl pm-core test";
+
     private static Deliverable deliverable(int number, String gloss, List<Integer> depends,
             List<Profile> profiles, List<String> paths, List<String> commands) {
+        // A deliverable declares at least one command and criterion pair, which an implementing task requires.
+        var declared = commands.isEmpty() ? List.of(DECLARED_COMMAND) : commands;
+        return deliverableWith(number, gloss, depends, profiles, paths,
+                declared.stream().map(command -> new Verification(command, "the checks are green")).toList());
+    }
+
+    private static Deliverable deliverableWith(int number, String gloss, List<Integer> depends,
+            List<Profile> profiles, List<String> paths, List<Verification> verification) {
         var files = paths.stream().map(path -> new AffectedFile(path, FileIntent.WRITE_REPLACE, null)).toList();
-        var verification = commands.stream().map(command -> new Verification(command, "the checks are green"))
-                .toList();
         return Deliverable.builder()
                 .number(number)
                 .title("Deliverable " + number)
@@ -265,6 +277,87 @@ class TaskDerivationTest {
         }
 
         @Test
+        @DisplayName("fails a deliverable whose paths are all unverified instead of deriving an empty command list")
+        void failsWhenEveryPathIsUnverified() {
+            var path = "notes/" + CoreGenerators.lowerCaseWords(3, 10).next() + ".txt";
+            VerificationDerivation mock = createMock(VerificationDerivation.class);
+            expect(mock.derive(List.of(path))).andReturn(new Derived(List.of(), List.of(path)));
+            replay(mock);
+            var one = deliverableWith(1, "The gloss of the unclaimed deliverable", List.of(),
+                    List.of(Profile.VERIFICATION), List.of(path), List.of());
+
+            var outcome = TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills, mock);
+
+            var failed = assertInstanceOf(Failed.class, outcome, "An all-unclaimed deliverable should fail");
+            assertAll("The unverified refusal",
+                    () -> assertTrue(failed.reason().startsWith(TaskDerivation.VERIFICATION_PATHS_UNVERIFIED),
+                            "The failure names the unverified paths rule"),
+                    () -> assertTrue(failed.reason().contains(path), "The failure names the unverified path"));
+        }
+
+        @Test
+        @DisplayName("flags a deliverable verified in part with the paths the port returned unverified")
+        void flagsPartlyClaimedDeliverable() {
+            var claimed = "pm-core/src/main/java/" + CoreGenerators.lowerCaseWords(3, 10).next() + ".java";
+            var unclaimed = "notes/" + CoreGenerators.lowerCaseWords(3, 10).next() + ".txt";
+            VerificationDerivation mock = createMock(VerificationDerivation.class);
+            expect(mock.derive(List.of(claimed, unclaimed)))
+                    .andReturn(new Derived(List.of("mvn -pl pm-core test"), List.of(unclaimed)));
+            expect(mock.derive(List.of("pm-core/src/main/java/B.java")))
+                    .andReturn(new Derived(List.of("mvn -pl pm-core test")));
+            replay(mock);
+            var one = deliverable(1, "The gloss of the partly claimed deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of(claimed, unclaimed), List.of("mvn verify"));
+            var two = deliverable(2, "The gloss of the fully claimed deliverable", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of("mvn verify"));
+
+            var applied = assertInstanceOf(TaskDerivation.Applied.class,
+                    TaskDerivation.derive(outline(one, two), MethodVariant.TEST_FIRST, skills, mock),
+                    "A partly claimed deliverable still derives");
+
+            assertAll("The flag",
+                    () -> assertEquals(List.of(new TaskDerivation.UnverifiedPaths(1, List.of(unclaimed))),
+                            applied.unverified(), "Only the partly claimed deliverable is flagged"),
+                    () -> assertEquals(2, applied.tasks().size(), "Both deliverables derive their task"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = Profile.class, names = {"IMPLEMENTATION", "MODULE_TESTING", "INTEGRATION_TESTING"})
+        @DisplayName("refuses an implementing or testing task whose deliverable declares no criterion")
+        void refusesTaskWithoutCriterion(Profile profile) {
+            var one = deliverableWith(1, "The gloss of the deliverable with no criterion", List.of(),
+                    List.of(profile), List.of("pm-core/src/main/java/A.java"), List.of());
+
+            var outcome = TaskDerivation.derive(outline(one), MethodVariant.TEST_FIRST, skills,
+                    port("mvn -pl pm-core test"));
+
+            var failed = assertInstanceOf(Failed.class, outcome, "A task with no criterion should be refused");
+            assertTrue(failed.reason().startsWith(TaskDerivation.VERIFICATION_CRITERION_MISSING),
+                    "The failure names the missing criterion");
+        }
+
+        @Test
+        @DisplayName("accepts a task with a command and a criterion and a verification task with no criterion")
+        void acceptsCriterionAndReadOnlyControl() {
+            var one = deliverable(1, "The gloss of the deliverable with a criterion", List.of(),
+                    List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of("mvn verify"));
+            var two = deliverableWith(2, "The gloss of the read-only deliverable", List.of(),
+                    List.of(Profile.VERIFICATION), List.of("pm-core/src/main/java/B.java"), List.of());
+
+            var applied = assertInstanceOf(TaskDerivation.Applied.class,
+                    TaskDerivation.derive(outline(one, two), MethodVariant.TEST_FIRST, skills,
+                            port("mvn -pl pm-core test")), "The matched control derives");
+
+            assertAll("The matched control",
+                    () -> assertTrue(applied.unverified().isEmpty(), "A fully claimed outline carries no flag"),
+                    () -> assertEquals(List.of("the checks are green"),
+                            applied.tasks().getFirst().verification().criteria(),
+                            "The implementing task carries its criterion"),
+                    () -> assertTrue(applied.tasks().getLast().verification().criteria().isEmpty(),
+                            "The verification task needs no criterion"));
+        }
+
+        @Test
         @DisplayName("returns build_map_unseeded as precondition_unmet naming build_map")
         void buildMapRefusalIsPreconditionUnmet() {
             VerificationDerivation mock = createMock(VerificationDerivation.class);
@@ -315,10 +408,10 @@ class TaskDerivationTest {
                     List.of("mvn verify")));
             var derivable = outline(deliverable(1, "The gloss of the derivable outline", List.of(),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of()));
-            var validator = new OutlineValidator(MethodVariant.TEST_FIRST, skills, port());
-
-            var refused = validator.validate(notDerivable, intent);
-            var accepted = validator.validate(derivable, intent);
+            var refused = new OutlineValidator(MethodVariant.TEST_FIRST, skills, port())
+                    .validate(notDerivable, intent);
+            var accepted = new OutlineValidator(MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND))
+                    .validate(derivable, intent);
 
             assertAll("The dry-run",
                     () -> assertEquals(1, refused.size(), "The non-derivable outline is refused once"),
@@ -346,7 +439,7 @@ class TaskDerivationTest {
                         outline(deliverable(1, "The gloss of the existing task", List.of(),
                                 List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"),
                                 List.of())),
-                        MethodVariant.TEST_FIRST, skills, port());
+                        MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND));
 
                 var unchanged = assertInstanceOf(TaskDerivation.Unchanged.class, outcome,
                         "Existing task files leave the entry unchanged");
@@ -422,7 +515,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                                skills, port(), clock.instant()),
+                                skills, port(DERIVED_COMMAND), clock.instant()),
                         "The new verification task after history is applied").tasks();
                 write.commit();
             }
@@ -455,7 +548,7 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                        skills, port(), clock.instant());
+                        skills, port(DERIVED_COMMAND), clock.instant());
 
                 var failed = assertInstanceOf(TaskDerivation.Failed.class, outcome,
                         "The new task cannot depend on an infeasible prerequisite");
@@ -483,7 +576,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TEST_FIRST,
-                                skills, port(), clock.instant()),
+                                skills, port(DERIVED_COMMAND), clock.instant()),
                         "The dropped prerequisite should not refuse the revision").tasks();
                 write.commit();
             }
@@ -517,7 +610,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                                skills, port(), clock.instant()),
+                                skills, port(DERIVED_COMMAND), clock.instant()),
                         "The dependent head with the new prerequisite task is applied").tasks();
                 write.commit();
             }
@@ -550,7 +643,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, revised, MethodVariant.TESTS_AFTER,
-                                skills, port(), clock.instant()),
+                                skills, port(DERIVED_COMMAND), clock.instant()),
                         "The retained profile tasks stay in method order").tasks();
                 commitUnlessEmpty(write);
             }
@@ -578,7 +671,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, existing, outline(one, two),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
                         "The task-owned dependency survives the loop-back").tasks();
                 commitUnlessEmpty(write);
             }
@@ -611,7 +704,7 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 var outcome = TaskDerivation.deriveAfterLoopBack(write, existing, revised, MethodVariant.TEST_FIRST,
-                        skills, port(), clock.instant());
+                        skills, port(DERIVED_COMMAND), clock.instant());
                 applied = assertInstanceOf(TaskDerivation.Applied.class, outcome,
                         "The loop-back should be applied").tasks();
                 write.commit();
@@ -651,7 +744,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, outline(one), MethodVariant.TEST_FIRST,
-                                skills, port(), clock.instant()), "The dropped deliverable is applied").tasks();
+                                skills, port(DERIVED_COMMAND), clock.instant()), "The dropped deliverable is applied").tasks();
                 write.commit();
             }
             var removed = task(afterDrop, "TASK-002");
@@ -661,7 +754,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(one, two),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant().plusSeconds(60)),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant().plusSeconds(60)),
                         "The re-added deliverable is applied").tasks();
                 write.commit();
             }
@@ -694,7 +787,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, outline(kept), MethodVariant.TEST_FIRST,
-                                skills, port(), clock.instant()), "The multi-task deliverable is dropped").tasks();
+                                skills, port(DERIVED_COMMAND), clock.instant()), "The multi-task deliverable is dropped").tasks();
                 write.commit();
             }
 
@@ -727,7 +820,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterDrop = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, outline(three),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
                         "The first two deliverables are dropped").tasks();
                 write.commit();
             }
@@ -737,7 +830,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 afterReadd = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, afterDrop, outline(three, two, one),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant().plusSeconds(60)),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant().plusSeconds(60)),
                         "The dropped deliverables are re-added").tasks();
                 write.commit();
             }
@@ -778,7 +871,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, two),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
                         "The loop-back that adds a verification task is applied").tasks();
                 write.commit();
             }
@@ -821,7 +914,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 applied = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAfterLoopBack(write, initial, outline(one, revisedTwo),
-                                MethodVariant.TEST_FIRST, skills, port(), clock.instant()),
+                                MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant()),
                         "The loop-back that adds a prerequisite is applied").tasks();
                 write.commit();
             }
@@ -850,7 +943,7 @@ class TaskDerivationTest {
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 initial = assertInstanceOf(TaskDerivation.Applied.class,
                         TaskDerivation.deriveAtEntry(write, List.of(), outline(one, two), MethodVariant.TEST_FIRST,
-                                skills, port()), "The initial tasks are applied").tasks();
+                                skills, port(DERIVED_COMMAND)), "The initial tasks are applied").tasks();
                 write.commit();
             }
             var revisedOne = deliverable(1, "The gloss of the kept deliverable", List.of(2),
@@ -862,7 +955,7 @@ class TaskDerivationTest {
                 transaction.acquire(scope.lockKey());
                 var write = ScopeTransaction.open(transaction, scope, audit, clock);
                 outcome = TaskDerivation.deriveAfterLoopBack(write, initial, outline(revisedOne, revisedTwo),
-                        MethodVariant.TEST_FIRST, skills, port(), clock.instant());
+                        MethodVariant.TEST_FIRST, skills, port(DERIVED_COMMAND), clock.instant());
                 commitUnlessEmpty(write);
             }
 

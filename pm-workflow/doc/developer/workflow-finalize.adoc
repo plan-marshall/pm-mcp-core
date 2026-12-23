@@ -498,7 +498,8 @@ path outside it unplanned and never blocking; change-ledger paths with `change_o
 reported apart; per-deliverable results beside the plan-level figures; and `indeterminate` naming state and cause
 for every comparison unless `realized_state.state == measured`. The per-deliverable figures project each
 deliverable's expected modifications against the realized set; attributing change-ledger entries to a task or chain
-tail is not built here (`PLAN-CL-49` / `PLAN-CL-44` consume the ledger).
+tail is not built here; the build scope of a deliverable reads the ledger's `change` rows by `deliverable_id`
+(`workflow.plan.DeliverableBuildScope`).
 
 The engine re-capture at Phase 6 entry, after every `finalize.settle-commit`, before `branch-cleanup` removes the
 worktree, and after the rebase of `sync-baseline` or `branch-cleanup` has no engine hook at the head and is owed to
