@@ -75,13 +75,16 @@ import de.planmarshall.core.store.StoreRefusal;
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
  * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
  * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt alone is baseline-only
- * only when {@link GateInput#coverageOnlyFailure()} says that coverage is the gate's only failure; without that fact
- * it records a failed {@code build} row and the report says so. Only a normally completed {@code FAILED} gate reaches the
- * baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED}, {@code TIMED_OUT}, {@code CANCELLED},
- * {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh {@code build} row carrying that outcome
- * and no baseline attribution. If persisting {@code gate_facts} fails, a non-succeeded fate still records its build
- * row before the step returns {@link Outcome.Failed}. A store failure it can name is a {@link Outcome.Failed}.
+ * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt and no error-severity
+ * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
+ * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
+ * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
+ * red rests on the debt alone ({@code baseline_debt_only}) and accepts no fingerprint of a warning. Only a normally
+ * completed {@code FAILED} gate reaches the baseline verdict; every other non-succeeded fate ({@code FAILED_UNPARSED},
+ * {@code TIMED_OUT}, {@code CANCELLED}, {@code KILLED}, {@code INDETERMINATE}, {@code REFUSED}) records a non-fresh
+ * {@code build} row carrying that outcome and no baseline attribution. If persisting {@code gate_facts} fails, a
+ * non-succeeded fate still records its build row before the step returns {@link Outcome.Failed}. A store failure it
+ * can name is a {@link Outcome.Failed}.
  *
  * @since 0.1
  */
@@ -558,7 +561,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     /**
      * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
      * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
-     * only failure, or no error-severity baseline diagnostic at all.
+     * only failure (also where a warning of the base stands beside the debt), or neither debt nor an error-severity
+     * baseline diagnostic that explains it.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */

@@ -797,19 +797,25 @@ is its directory, its coordinate is the label source. It persists the gate facts
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
 twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic, or coverage debt
-alone beside the supplied fact that coverage is the gate's only failure, writes its `baseline_red` row for the same `worktree_sha` and completes done with
+and no error-severity baseline diagnostic beside the supplied fact that coverage is the gate's only failure, writes its
+`baseline_red` row for the same `worktree_sha` and completes done with
 `assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
-failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the
-red a failed `build` row and reports that no error-severity baseline diagnostic explains it. That coverage is the
+failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline without
+debt leaves the red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A warning
+that is also on the base is no failure of the gate, so it does not withhold the row of a debt-only red; a warning the
+base does not show is plan-caused and gives a failed `build` row, and an error-severity test-count summary on the
+baseline withholds the row, because a failed test count contradicts the fact. That coverage is the
 gate's only failure is a fact the step does not derive: `GateInput.coverageOnlyFailure` carries it from the adapter,
 because only the adapter knows which failure of the gate is the coverage one, and parsed diagnostics or measured test
 counts say that the build ran, not why it failed. Where the fact is false (a builder that does not set it leaves it
-`false`), a red whose verdict holds coverage debt alone records a failed `build` row and the report says that coverage
-is not shown to be the gate's only failure. The adapter establishes the fact positively (the failing goal or check is
+`false`), a red whose verdict holds coverage debt and no error-severity baseline diagnostic records a failed `build`
+row and the report says that coverage is not shown to be the gate's only failure, also where a baseline warning stands
+beside the debt. The adapter establishes the fact positively (the failing goal or check is
 the coverage one), never from the absence of other parsed failures, and the step does not second-guess it: with the
 fact, a debt-only red is stamped also where the parser measured no test count. A debt-only red with base
-evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
-reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
+evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur, with the
+fingerprints and the digest of the debt alone, never those of a baseline warning; a fail-closed verdict
+reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22 and 2026-12-23). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
 same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs

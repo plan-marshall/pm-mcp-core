@@ -59,6 +59,7 @@ import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.ExaminedPopulation;
+import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.MavenOutputParser;
@@ -188,6 +189,12 @@ class ChangeLedgerRowStepTest {
     private static Diagnostic diagnostic() {
         return new Diagnostic("src/App.java", 10, null, "cannot find symbol", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
+    }
+
+    /** Contract fixture: a warning the build prints at a fixed source position, not test data. */
+    private static Diagnostic warning() {
+        return new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
     }
 
     private static DiscoveredModuleFacts discoveredModule(String path, String buildSystem, String descriptor) {
@@ -354,6 +361,121 @@ class ChangeLedgerRowStepTest {
                 () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
                         "the report names the missing only-failure fact"));
+    }
+
+    @Test
+    @DisplayName("a warning Maven prints on the plan and on the base beside debt stamps the debt-only row")
+    void baselineWarningBesideDebtStampsDebtOnlyRow() {
+        // Contract: a Maven log whose only printed finding is a warning; the gate fails without an [ERROR] line.
+        var parsed = MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [WARNING] src/App.java:[10,5] deprecated api
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD FAILURE
+                """);
+        var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        var warningFingerprint = FailureFingerprint.of(parsed.diagnostics().getFirst());
+        assertAll("base warning beside debt",
+                () -> assertEquals(List.of(Severity.WARNING),
+                        parsed.diagnostics().stream().map(Diagnostic::severity).toList(),
+                        "the parser files the printed warning"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "exactly one row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
+                        "the row rests on the coverage debt alone"),
+                () -> assertEquals(1, rows.getFirst().baseline().fingerprints().size(),
+                        "the row accepts one debt fingerprint"),
+                () -> assertFalse(rows.getFirst().baseline().fingerprints().contains(warningFingerprint),
+                        "the warning is no accepted failure"));
+    }
+
+    @Test
+    @DisplayName("a baseline warning beside debt without the supplied fact records a failed build row")
+    void baselineWarningBesideDebtWithoutTheFactRecordsFailedRow() {
+        var warning = warning();
+        var input = inputBuilder(measuredFailingBuild(List.of(warning))).baseDiagnostics(List.of(warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("base warning beside debt without the fact",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
+                        "the report names the missing only-failure fact"));
+    }
+
+    @Test
+    @DisplayName("a warning the base does not show beside debt is plan-caused and records a failed build row")
+    void planCausedWarningBesideDebtRecordsFailedRow() {
+        var input = inputBuilder(measuredFailingBuild(List.of(warning()))).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("plan-caused warning beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("plan-caused diagnostics: 1"),
+                        "the report counts the plan-caused warning"));
+    }
+
+    @Test
+    @DisplayName("an error-severity test-count summary on the base beside debt records a failed build row")
+    void errorSummaryOnBaseBesideDebtRecordsFailedRow() {
+        // Contract: the summary line Maven prints for a failed test run.
+        var summary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(summary))).baseDiagnostics(List.of(summary))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("error summary beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
+    @DisplayName("a red a baseline error explains keeps its proof source and the fingerprints of error, warning and debt")
+    void errorBaselineBesideWarningKeepsProofAndFingerprints() {
+        var error = diagnostic();
+        var warning = new Diagnostic("src/Other.java", 3, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+        var input = inputBuilder(failingBuild(List.of(error, warning))).baseDiagnostics(List.of(error, warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("error baseline beside a warning and debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the proof-backed row keeps its proof source"),
+                () -> assertEquals(3, rows.getFirst().baseline().fingerprints().size(),
+                        "the row keeps error, warning and debt"),
+                () -> assertTrue(rows.getFirst().baseline().fingerprints()
+                                .containsAll(List.of(FailureFingerprint.of(error), FailureFingerprint.of(warning))),
+                        "the row names the error and the warning"));
     }
 
     @Test
