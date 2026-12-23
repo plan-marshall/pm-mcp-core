@@ -95,30 +95,31 @@ import de.planmarshall.workflow.testing.LockDoubles;
 /**
  * A plan scope in a temporary directory for the tests of re-planning (PM-WF-17): its status, outline, intent record
  * and plan tasks as the planning phases left them, written through the stores, and the values the tests hand in.
- * Every double is an EasyMock mock; the stores are the real ones.
+ * Every double is an EasyMock mock; the stores are the real ones. The class is public for the tests of the chat on a
+ * plan, which apply a revision through the same stores.
  */
-final class ReplanFixtures {
+public final class ReplanFixtures {
 
     // The fixture clock: the instant of every transaction of a test, so persisted starts and deadlines are exact.
-    static final Instant AT = Instant.parse("2026-12-22T09:00:00Z");
+    public static final Instant AT = Instant.parse("2026-12-22T09:00:00Z");
 
-    static final String PROJECT = "project-replan";
+    public static final String PROJECT = "project-replan";
 
-    static final String PLAN = "plan-replan";
+    public static final String PLAN = "plan-replan";
 
     // The phase values and state ids are the contract of the state catalogue.
-    static final String EXECUTE = "phase-5-execute";
+    public static final String EXECUTE = "phase-5-execute";
 
-    static final String FINALIZE = "phase-6-finalize";
+    public static final String FINALIZE = "phase-6-finalize";
 
     // The fixture path of the unit text, written for the tests and never copied from the product.
-    static final String UNIT_FIXTURE = "unit-fixtures/defaults/replan.pmwf";
+    public static final String UNIT_FIXTURE = "unit-fixtures/defaults/replan.pmwf";
 
     private final JournalScope scope;
 
     private final Path base;
 
-    ReplanFixtures(Path base) {
+    public ReplanFixtures(Path base) {
         this.base = base;
         this.scope = JournalScope.plan(base, PROJECT, PLAN);
         try {
@@ -142,16 +143,16 @@ final class ReplanFixtures {
         });
     }
 
-    JournalScope scope() {
+    public JournalScope scope() {
         return scope;
     }
 
     /** Runs one transaction of the plan's scope and commits it, as one locked call of the runtime does. */
-    <T> T committed(Function<ScopeTransaction, T> work) {
+    public <T> T committed(Function<ScopeTransaction, T> work) {
         return committed(AT, work);
     }
 
-    <T> T committed(Instant at, Function<ScopeTransaction, T> work) {
+    public <T> T committed(Instant at, Function<ScopeTransaction, T> work) {
         var transaction = open(at);
         var result = work.apply(transaction);
         // Every transition of the engine writes the status, so a transaction that decided to change nothing else
@@ -163,29 +164,29 @@ final class ReplanFixtures {
     }
 
     /** Opens a transaction the test leaves uncommitted, to show what a refusal staged. */
-    ScopeTransaction open(Instant at) {
+    public ScopeTransaction open(Instant at) {
         return ScopeTransaction.open(LockDoubles.holdingEverything(), scope, event -> {
             // no audit record is owed by a status write
         }, Clock.fixed(at, ZoneOffset.UTC));
     }
 
-    WorkflowStatus status() {
+    public WorkflowStatus status() {
         return new WorkflowStatusStore(scope).read().orElseThrow();
     }
 
-    void update(UnaryOperator<WorkflowStatus> change) {
+    public void update(UnaryOperator<WorkflowStatus> change) {
         committed(transaction -> new WorkflowStatusStore(scope).update(transaction, change));
     }
 
-    OutlineStore outlineStore() {
+    public OutlineStore outlineStore() {
         return new OutlineStoreFile(scope).snapshot().orElseThrow();
     }
 
-    IntentStore intentStore() {
+    public IntentStore intentStore() {
         return new IntentStoreFile(scope).snapshot().orElseThrow();
     }
 
-    List<PlanTaskRecord> storedTasks() {
+    public List<PlanTaskRecord> storedTasks() {
         var stored = new ArrayList<PlanTaskRecord>();
         for (var number = 1; number < 20; number++) {
             var file = scope.resolve(PlanTaskWriter.storePath("TASK-%03d".formatted(number)));
@@ -194,28 +195,28 @@ final class ReplanFixtures {
         return stored;
     }
 
-    PlanTaskRecord storedTask(String taskId) {
+    public PlanTaskRecord storedTask(String taskId) {
         return storedTasks().stream().filter(task -> task.taskId().equals(taskId)).findFirst().orElseThrow();
     }
 
-    Optional<String> file(String storePath) {
+    public Optional<String> file(String storePath) {
         return StoreSnapshot.read(scope.resolve(storePath)).content()
                 .map(document -> new String(document, StandardCharsets.UTF_8));
     }
 
-    IntentAcceptance.Context context() {
+    public IntentAcceptance.Context context() {
         return new IntentAcceptance.Context(PLAN, questionId -> Optional.empty(), null, base);
     }
 
     /** Raises a pending trigger in the status, as a checkpoint leaves it for the unit. */
-    ReplanTrigger pending(ReplanTrigger.Kind kind) {
+    public ReplanTrigger pending(ReplanTrigger.Kind kind) {
         var trigger = CoreGenerators.replanTriggers().next(kind);
         update(status -> status.withReplanPending(trigger));
         return trigger;
     }
 
     /** Raises a pending trigger {@code infeasible} whose evidence is the named tasks, as the envelope return gives it. */
-    ReplanTrigger pendingInfeasible(String... taskIds) {
+    public ReplanTrigger pendingInfeasible(String... taskIds) {
         var trigger = CoreGenerators.replanTriggers().next(ReplanTrigger.Kind.INFEASIBLE).toBuilder()
                 .evidenceKey(String.join(",", taskIds)).build();
         update(status -> status.withReplanPending(trigger));
@@ -223,7 +224,7 @@ final class ReplanFixtures {
     }
 
     /** Sets a stored plan task infeasible by its worker, as an ended envelope leaves it. */
-    void infeasible(String taskId) {
+    public void infeasible(String taskId) {
         var task = storedTask(taskId).infeasible(PlanTaskRecord.Disposition.builder()
                 .by(PlanTaskRecord.DispositionBy.WORKER).reason(text(5, 40)).recordedAt(AT).build());
         committed(transaction -> {
@@ -233,7 +234,7 @@ final class ReplanFixtures {
     }
 
     /** The queued revision of a chat on this plan, as the operator's accept writes it. */
-    static QueuedRevision queued() {
+    public static QueuedRevision queued() {
         return QueuedRevision.builder().chatId("chat-" + text(4, 10)).turnId("turn-" + text(4, 10))
                 .subject(new QueuedRevision.Subject(QueuedRevision.SubjectKind.PLAN, PLAN))
                 .applies(QueuedRevision.Applies.afterTask("TASK-001")).build();
@@ -242,13 +243,13 @@ final class ReplanFixtures {
     // --- the plan as the planning phases left it ----------------------------------------------------------------
 
     /** Three deliverables: 2 depends on 1, 3 stands alone; the criteria AC-1 to AC-3 are satisfied one each. */
-    static OutlineRecord outline() {
+    public static OutlineRecord outline() {
         return new OutlineRecord(text(20, 80), text(1, 40),
                 List.of(deliverable(1, List.of(), "AC-1"), deliverable(2, List.of(1), "AC-2"),
                         deliverable(3, List.of(), "AC-3")));
     }
 
-    static Deliverable deliverable(int number, List<Integer> depends, String satisfies) {
+    public static Deliverable deliverable(int number, List<Integer> depends, String satisfies) {
         // The path is the fixture's: one file per deliverable, so two deliverables never share a file.
         return new Deliverable(number, "Deliverable " + number + " " + text(3, 20), text(5, 60),
                 ChangeType.FEATURE, ExecutionMode.AUTOMATED, CoreGenerators.lowerCaseWords(1, 30).next(),
@@ -259,11 +260,11 @@ final class ReplanFixtures {
                 text(10, 80), List.of(new Verification(text(1, 40), text(5, 60))), List.of(satisfies));
     }
 
-    static IntentRecord intent() {
+    public static IntentRecord intent() {
         return intent(List.of(criterion("AC-1"), criterion("AC-2"), criterion("AC-3")));
     }
 
-    static IntentRecord intent(List<Criterion> criteria) {
+    public static IntentRecord intent(List<Criterion> criteria) {
         return new IntentRecord(CoreGenerators.punctuatedTexts(20, 60).next(),
                 CoreGenerators.punctuatedTexts(10, 40).next(), criteria, null, null,
                 List.of(new NonGoal("NG-1", CoreGenerators.punctuatedTexts(5, 40).next())),
@@ -277,19 +278,19 @@ final class ReplanFixtures {
                 List.of(new SourceClaim(CoreGenerators.punctuatedTexts(10, 60).next(), "goal", null)));
     }
 
-    static Criterion criterion(String id) {
+    public static Criterion criterion(String id) {
         // The statement follows the EARS form the intent record checks; its wording is the fixture's.
         return new Criterion(id, "WHEN a plan is revised THE system SHALL keep the criterion %s".formatted(id),
                 CriterionKind.NEW, VerifiedBy.TEST);
     }
 
     /** One task per deliverable; TASK-002 depends on TASK-001 as its deliverable does. */
-    static List<PlanTaskRecord> tasks() {
+    public static List<PlanTaskRecord> tasks() {
         return List.of(task("TASK-001", "D1", List.of()), task("TASK-002", "D2", List.of("TASK-001")),
                 task("TASK-003", "D3", List.of()));
     }
 
-    static PlanTaskRecord task(String id, String deliverable, List<String> dependsOn) {
+    public static PlanTaskRecord task(String id, String deliverable, List<String> dependsOn) {
         return PlanTaskRecord.builder().taskId(id).deliverableId(deliverable).title(text(5, 20))
                 .profile(PlanTaskRecord.Profile.IMPLEMENTATION).status(PlanTaskRecord.Status.PENDING)
                 .dependsOn(dependsOn).derivationDependsOn(dependsOn).skills(List.of("skill://pm/core/SKILL.md"))
@@ -302,23 +303,23 @@ final class ReplanFixtures {
 
     // --- what a submit carries ----------------------------------------------------------------------------------
 
-    static Judgment judgment(String... corrects) {
+    public static Judgment judgment(String... corrects) {
         return new Judgment(text(10, 80), Generators.integers(0, 100).next(), List.of(corrects));
     }
 
-    static RevisedDeliverable kept(OutlineRecord outline, int number) {
+    public static RevisedDeliverable kept(OutlineRecord outline, int number) {
         var deliverable = outline.deliverable(number).orElseThrow();
         return new RevisedDeliverable(number, ReplanRecord.Change.KEPT,
                 deliverable.title(), null);
     }
 
-    static RevisedDeliverable changed(OutlineRecord outline, int number,
+    public static RevisedDeliverable changed(OutlineRecord outline, int number,
             ReplanRecord.Change change) {
         var deliverable = outline.deliverable(number).orElseThrow();
         return new RevisedDeliverable(number, change, deliverable.title(), change.revises() ? deliverable : null);
     }
 
-    static NewTask newTask(String key, int deliverable, String... dependsOn) {
+    public static NewTask newTask(String key, int deliverable, String... dependsOn) {
         return NewTask.builder().key(key).title(text(5, 20)).deliverable(deliverable)
                 .profile(PlanTaskRecord.Profile.IMPLEMENTATION).dependsOn(List.of(dependsOn))
                 .steps(List.of(text(5, 20))).skills(List.of("skill://pm/core/SKILL.md"))
@@ -326,7 +327,7 @@ final class ReplanFixtures {
                 .verification(new PlanTaskRecord.Verification(List.of(text(3, 20)), List.of(text(5, 40)), false)).build();
     }
 
-    RevisionGuards.Input guards(ReplanActions.Submit submit) {
+    public RevisionGuards.Input guards(ReplanActions.Submit submit) {
         return RevisionGuards.Input.builder().outline(outlineStore()).intent(intentStore().current().intentRecord())
                 .tasks(storedTasks()).submit(submit).knownDecisions(Set.of("D-0001", "D-0002"))
                 .validator(wiredValidator()).at(AT).build();
@@ -336,7 +337,7 @@ final class ReplanFixtures {
      * The validator with the derivation dry-run wired, as the assembly hands it in: every profile resolves the
      * fixture skill and every path derives one verification command. A revision is refused without the dry-run.
      */
-    static OutlineValidator wiredValidator() {
+    public static OutlineValidator wiredValidator() {
         TaskDerivation.SkillResolution skills = createNiceMock(TaskDerivation.SkillResolution.class);
         expect(skills.resolve(anyObject(), anyObject())).andStubReturn(List.of("skill://pm/core/SKILL.md"));
         VerificationDerivation verification = createNiceMock(VerificationDerivation.class);
@@ -349,7 +350,7 @@ final class ReplanFixtures {
 
     // --- the unit and its declarations --------------------------------------------------------------------------
 
-    static String unitText() {
+    public static String unitText() {
         try (var in = ReplanFixtures.class.getClassLoader().getResourceAsStream(UNIT_FIXTURE)) {
             return new String(Objects.requireNonNull(in, UNIT_FIXTURE).readAllBytes(),
                     StandardCharsets.UTF_8);
@@ -358,26 +359,26 @@ final class ReplanFixtures {
         }
     }
 
-    static String digest(String text) {
+    public static String digest(String text) {
         return AuditCodec.sha256Hex(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    static UnitReference bound(String text) {
+    public static UnitReference bound(String text) {
         return UnitReference.builder().unit("replan").file("replan.pmwf").digest(digest(text))
                 .origin(UnitOrigin.PROJECT).build();
     }
 
-    static WorkflowDefinition parse(String text) {
+    public static WorkflowDefinition parse(String text) {
         return assertInstanceOf(ParseResult.Parsed.class,
                 WorkflowParser.parse("replan.pmwf", text, UnitOrigin.PROJECT), "the unit text follows the grammar")
                 .definition();
     }
 
-    static ReplanDeclarations declarations() {
+    public static ReplanDeclarations declarations() {
         return declarations(unitText());
     }
 
-    static ReplanDeclarations declarations(String text) {
+    public static ReplanDeclarations declarations(String text) {
         return assertInstanceOf(ReplanDeclarations.Read.class, ReplanDeclarations.of(parse(text), digest(text)),
                 "the unit declares values within its bounds").declarations();
     }
@@ -385,18 +386,25 @@ final class ReplanFixtures {
     // --- ports ---------------------------------------------------------------------------------------------------
 
     /** Strict mocks of every port: a call the test did not expect fails it. */
-    static ReplanPorts strictPorts() {
+    public static ReplanPorts strictPorts() {
         return ReplanPorts.builder().decisionLog(createMock(DecisionLogPort.class))
                 .amendments(createMock(AmendmentPort.class)).declaredFootprint(createMock(DeclaredFootprintPort.class))
                 .gaps(createMock(GapPort.class)).instanceVersions(createMock(InstanceVersionPort.class))
                 .waitRows(createMock(PrerequisiteWaitRowPort.class)).reports(createMock(ReportSink.class)).build();
     }
 
+    /** Replayed strict mocks of every port, for a path that calls none of them. */
+    public static ReplanPorts strictPortsReplayed() {
+        var ports = strictPorts();
+        replay(mocks(ports));
+        return ports;
+    }
+
     /**
      * Replayed nice mocks of every port, for a test that asserts the stores and not the port calls: the footprint is
      * re-derived without a refusal and the composed instance version is {@code 2}.
      */
-    static ReplanPorts nicePorts() {
+    public static ReplanPorts nicePorts() {
         DeclaredFootprintPort footprint = createNiceMock(DeclaredFootprintPort.class);
         expect(footprint.check(anyObject())).andStubReturn(Optional.empty());
         expect(footprint.rederive(anyObject(), anyObject())).andStubReturn(Optional.empty());
@@ -411,7 +419,7 @@ final class ReplanFixtures {
         return ports;
     }
 
-    static Object[] mocks(ReplanPorts ports) {
+    public static Object[] mocks(ReplanPorts ports) {
         return Arrays.stream(ReplanPorts.class.getRecordComponents()).map(component -> {
             try {
                 return component.getAccessor().invoke(ports);
