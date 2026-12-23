@@ -177,7 +177,7 @@ class GrantSchemaParityTest {
         var line = new String(GrantCodec.write(grant), UTF_8);
 
         assertAll(
-                () -> assertEquals(List.of(), SchemaValidation.validate(validator, line), "the line is valid"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(validator, line), "the written line is schema-valid"),
                 () -> assertEquals(grant, GrantCodec.read(FILE, line.getBytes(UTF_8)),
                         "the valid line decodes to its record"));
     }

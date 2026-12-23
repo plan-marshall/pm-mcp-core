@@ -259,7 +259,7 @@ class GrantActTest {
 
         @Test
         @DisplayName("is idempotent: a second identical act appends nothing and owes no second record")
-        void isIdempotent() throws IOException {
+        void isIdempotent() throws Exception {
             var request = request(new OrgTarget("org-" + CoreGenerators.lowerCaseWords(3, 12).next()), Access.READ);
             var first = toPlan(request);
             var afterFirst = everything();
@@ -268,7 +268,7 @@ class GrantActTest {
                     Clock.offset(clock, Duration.ofSeconds(5))), audit, request);
 
             assertAll(
-                    () -> assertFalse(assertInstanceOf(Granted.class, second, "the grant holds").appended(),
+                    () -> assertFalse(assertInstanceOf(Granted.class, second, "the grant should hold as granted").appended(),
                             "the second act should append nothing"),
                     () -> assertEquals(((Granted) first).grant(), ((Granted) second).grant(),
                             "the second act answers the first line"),
@@ -319,7 +319,7 @@ class GrantActTest {
             var outcome = toPlan(request);
 
             assertAll(
-                    () -> assertTrue(assertInstanceOf(Granted.class, outcome, "the grant holds").appended(),
+                    () -> assertTrue(assertInstanceOf(Granted.class, outcome, "the grant should hold as granted").appended(),
                             "the plan's grant should be appended"),
                     () -> assertEquals(2, GrantLog.ofPlan(plan).read().records().size(),
                             "the store holds the start's and the plan's"));
@@ -350,7 +350,7 @@ class GrantActTest {
 
         @Test
         @DisplayName("for the plan's own project answers own_project and writes nothing (code contract)")
-        void ownProject() throws IOException {
+        void ownProject() throws Exception {
             toPlan(request(new ProjectTarget(otherProject), Access.READ));
             auditEvents.reset();
             var before = everything();
@@ -362,7 +362,7 @@ class GrantActTest {
 
         @Test
         @DisplayName("for a project that is not enrolled answers project_not_enrolled (code contract)")
-        void unenrolledProject() throws IOException {
+        void unenrolledProject() throws Exception {
             var before = everything();
 
             var outcome = toPlan(request(GrantRecordGenerator.project(), Access.READ));
@@ -373,7 +373,7 @@ class GrantActTest {
         @ParameterizedTest(name = "a plan that ended {0}")
         @MethodSource("endedPhases")
         @DisplayName("for an ended plan answers plan_ended and writes nothing (code contract)")
-        void endedPlan(String phase) throws IOException {
+        void endedPlan(String phase) throws Exception {
             writeStatus(phase);
             var before = everything();
 
@@ -389,7 +389,7 @@ class GrantActTest {
         @ParameterizedTest(name = "{0}")
         @MethodSource("providerTargets")
         @DisplayName("of another access than read for a provider target answers access_not_read (code contract)")
-        void providerWrite(String kind, Target target) throws IOException {
+        void providerWrite(String kind, Target target) throws Exception {
             var before = everything();
 
             var outcome = toPlan(request(target, Access.READ_WRITE));
@@ -399,7 +399,7 @@ class GrantActTest {
 
         @Test
         @DisplayName("is refused the same way for a start and for the project")
-        void forAStartAndTheProject() throws IOException {
+        void forAStartAndTheProject() throws Exception {
             var before = everything();
 
             var start = toStart(request(new ProjectTarget(projectId), Access.READ));
@@ -423,7 +423,7 @@ class GrantActTest {
 
         @Test
         @DisplayName("for a plan or an entry that does not exist is an argument error, and nothing is written")
-        void unknownScope() throws IOException {
+        void unknownScope() throws Exception {
             var before = everything();
             var unknownPlan = "plan-" + CoreGenerators.lowerCaseWords(13, 20).next();
             var unknownEntry = new EntryId("ent-%016x".formatted(1L));
@@ -512,7 +512,7 @@ class GrantActTest {
                     () -> assertEquals(1, GrantLog.ofPlan(plan).read().records().size(),
                             "the line is written once"),
                     () -> assertTrue(later.getValues().stream()
-                            .anyMatch(event -> AuditEvent.ACCESS_GRANTED.equals(event.event())),
+                                    .anyMatch(event -> AuditEvent.ACCESS_GRANTED.equals(event.event())),
                             "the recovery should hand the record over"),
                     () -> assertFalse(Files.exists(plan.journalFile()), "the journal should be closed then"));
         }

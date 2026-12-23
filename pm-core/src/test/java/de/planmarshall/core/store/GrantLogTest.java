@@ -130,7 +130,7 @@ class GrantLogTest {
                     () -> assertEquals(plan.pathBase().resolve("grants.jsonl"), ofPlan.store(),
                             "a plan's store is plans/<plan_id>/grants.jsonl"),
                     () -> assertEquals(projectStore.resolve("pending").resolve(entryId.directoryName())
-                            .resolve("grants.jsonl"), ofEntry.store(),
+                                    .resolve("grants.jsonl"), ofEntry.store(),
                             "an entry's store is pending/<entry_id>/grants.jsonl"),
                     () -> assertEquals(projectStore.resolve("workspace").resolve("grants.jsonl"),
                             ofWorkspace.store(), "the project's store is workspace/grants.jsonl"),
@@ -250,7 +250,7 @@ class GrantLogTest {
         @ParameterizedTest(name = "{0} store")
         @MethodSource("kinds")
         @DisplayName("is a digest breach, and its lines grant nothing")
-        void isADigestBreach(String kind) throws IOException {
+        void isADigestBreach(String kind) throws Exception {
             var log = store(kind);
             var granted = grant();
             var forged = grant();
@@ -276,7 +276,7 @@ class GrantLogTest {
 
         @Test
         @DisplayName("and that no transaction ever wrote grants nothing either")
-        void anUntrackedStoreGrantsNothing() throws IOException {
+        void anUntrackedStoreGrantsNothing() throws Exception {
             Files.write(ofPlan.store(), line(grant()));
 
             assertAll(
@@ -302,7 +302,7 @@ class GrantLogTest {
 
         @Test
         @DisplayName("is reported by a read and never read as a line, as the other JSONL stores do (wire contract)")
-        void isReportedNotRead() throws IOException {
+        void isReportedNotRead() throws Exception {
             var grant = grant();
             append(ofPlan, grant);
             Files.writeString(ofPlan.store(), "{\"format_version\":1,\"org\":", StandardOpenOption.APPEND);
@@ -317,7 +317,7 @@ class GrantLogTest {
 
         @Test
         @DisplayName("is cut off by the next append, which records the repair in the audit log")
-        void isRepairedByTheNextAppend() throws IOException {
+        void isRepairedByTheNextAppend() throws Exception {
             var first = grant();
             var second = grant();
             append(ofPlan, first);
@@ -330,7 +330,7 @@ class GrantLogTest {
                     () -> assertEquals(List.of(first, second), lines.records(), "both lines follow each other"),
                     () -> assertNull(lines.tornTailOffset(), "the torn tail is gone"),
                     () -> assertTrue(auditEvents.getValues().stream()
-                            .anyMatch(event -> AuditEvent.JSONL_TAIL_REPAIRED.equals(event.event())),
+                                    .anyMatch(event -> AuditEvent.JSONL_TAIL_REPAIRED.equals(event.event())),
                             "the repair is recorded in the audit log"),
                     () -> assertEquals(List.of(first, second), ofPlan.readVerified().records(),
                             "the repaired store is verified again"));
@@ -338,7 +338,7 @@ class GrantLogTest {
 
         @Test
         @DisplayName("leaves a malformed complete line in place, refused with its number (wire contract)")
-        void aMalformedLineIsRefusedInPlace() throws IOException {
+        void aMalformedLineIsRefusedInPlace() throws Exception {
             var grant = grant();
             Files.write(ofPlan.store(), ("{\"format_version\":1,\"org\":\"o\",\"repo\":\"o/r\"}\n"
                     + new String(line(grant), UTF_8)).getBytes(UTF_8));
