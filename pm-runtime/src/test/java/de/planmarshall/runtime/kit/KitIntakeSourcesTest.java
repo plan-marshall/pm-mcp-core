@@ -86,7 +86,7 @@ class KitIntakeSourcesTest {
         root = uriBuilder.build().resolve("/");
         fixture = new KitIntakeFixture(base);
         fixture.archives = new ArchiveFetcher(SourceCredential.none(), sslContext);
-        fixture.rulesAccept().screenerClean().labeller(Optional.empty());
+        fixture.rulesAccept().screenerClean().labellerSilent();
     }
 
     private Map<String, String> digests() {
@@ -129,6 +129,7 @@ class KitIntakeSourcesTest {
         var intake = proposed(fixture.start().add(directoryRequest(itemId, directory)));
 
         assertStoredUnscreened(intake, KitDigests.treeDigest(digests()));
+        assertTrue(routing.requests().isEmpty(), "a directory is read without a request");
     }
 
     @Test
@@ -142,6 +143,7 @@ class KitIntakeSourcesTest {
                 .subpath(subpath).pin(commit).build()));
 
         assertStoredUnscreened(intake, commit);
+        assertTrue(routing.requests().isEmpty(), "a checkout is read without a request");
     }
 
     @Test
@@ -232,15 +234,23 @@ class KitIntakeSourcesTest {
         routing.on("GET", path, Routing.response(200, text, Map.of()));
         var releaseUrl = KitReleaseUrl.of(root.resolve("/" + word()));
 
-        var intake = proposed(fixture.start().add(request(KitSourceKind.RELEASE_ASSET,
-                root.resolve(path).toString()).pin(pin).releaseUrl(releaseUrl).build()));
+        var intake = fixture.start();
+        var waiting = assertInstanceOf(KitIntakeStep.Proposed.class, intake.add(request(
+                KitSourceKind.RELEASE_ASSET, root.resolve(path).toString()).pin(pin).releaseUrl(releaseUrl).build()),
+                "the asset should reach the confirmation");
+        var onlyTheArea = registryAndSkillsUntouched();
+        intake.confirm(waiting, fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word()));
 
         assertAll(
-                () -> assertEquals(Map.of(KitDigests.SKILL_FILE, pin), intake.digests(),
+                () -> assertEquals(Map.of(KitDigests.SKILL_FILE, pin), waiting.intake().digests(),
                         "the asset's digest is its pin"),
-                () -> assertEquals(releaseUrl, intake.source().releaseUrl(),
-                        "the release URL is recorded as stated"),
-                () -> fixture.assertOnlyTheAreaWritten(itemId));
+                () -> assertTrue(onlyTheArea, "nothing is recorded before the confirmation"),
+                () -> assertEquals(releaseUrl, fixture.registry.read().registered().get(itemId).source()
+                        .releaseUrl(), "the registry records the release URL"));
+    }
+
+    private boolean registryAndSkillsUntouched() {
+        return fixture.registry.read().registered().isEmpty() && !Files.exists(fixture.skillDirectory(itemId));
     }
 
     @Test
@@ -248,7 +258,7 @@ class KitIntakeSourcesTest {
     void releaseUrlMissing() {
         var intake = fixture.start();
 
-        var archive = refused(intake.add(request(KitSourceKind.ARCHIVE, root.resolve("/a.zip").toString())
+        var archive = refused(intake.add(request(KitSourceKind.ARCHIVE, root.resolve("/" + word() + ".zip").toString())
                 .pin(digest()).build()));
         var asset = refused(intake.add(request(KitSourceKind.RELEASE_ASSET,
                 root.resolve("/SKILL.md").toString()).pin(digest()).build()));
@@ -309,13 +319,13 @@ class KitIntakeSourcesTest {
     @Test
     @DisplayName("a directory that does not exist is unreachable; a subpath that leaves it is source_invalid")
     void directoryUnreachable() {
-        write(outside.resolve("checkout"), files);
-        write(outside.resolve("elsewhere"), files);
+        var checkout = write(outside.resolve(id("co")), files);
+        var elsewhere = write(outside.resolve(id("el")), files);
         var intake = fixture.start();
 
         var missing = refused(intake.add(directoryRequest(itemId, outside.resolve(word()))));
         var escaping = refused(intake.add(request(KitSourceKind.CHECKOUT,
-                outside.resolve("checkout").toString()).subpath("../elsewhere").pin(commit()).build()));
+                checkout.toString()).subpath("../" + elsewhere.getFileName()).pin(commit()).build()));
 
         assertAll(
                 () -> assertEquals(KitIntake.SOURCE_UNREACHABLE, missing.reason(),

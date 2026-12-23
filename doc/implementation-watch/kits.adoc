@@ -73,8 +73,8 @@ tests over mocked ports cover the driver's half of the Guard: a failed fetch end
 and a refusal of level 1 names the files and the rules (`KitIntakeSourcesTest`); a rejection at the screening and at the
 confirmation ends `rejected` (`KitIntakeScreeningTest`, `KitIntakeConfirmationTest`), each with the registry and the
 skill directory unchanged; a screener answer `Lost`, once with `role_unqualified` and once with another reason, a
-missing verdict and one outside the closed list each reach the wait on the suspicious item with the reason shown and
-never the labeller (`KitIntakeScreeningTest`); a clean verdict reaches the labeller and a confirmation ends `recorded`
+missing verdict and one outside the closed list each reach the wait on the suspicious item with the reason shown,
+and the labeller is not asked (`KitIntakeScreeningTest`); a clean verdict reaches the labeller and a confirmation ends `recorded`
 with the item `active`. The test over the compiled units and the scenario tests from each call site stay owed with the
 units.
 Source:: design review.

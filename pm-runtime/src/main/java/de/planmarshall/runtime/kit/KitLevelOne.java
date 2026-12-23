@@ -65,6 +65,7 @@ final class KitLevelOne {
     /** The prefix of every upstream tool name. */
     static final String UPSTREAM_PREFIX = "pm_up_";
 
+    private static final String FILE_SIZE = "file_size";
     private static final Pattern TOOL_NAME = Pattern.compile(ProjectKit.TOOL_NAME_PATTERN);
     private static final Pattern OUTSIDE_UPSTREAM_NAME = Pattern.compile("[^a-z0-9_]");
 
@@ -139,7 +140,7 @@ final class KitLevelOne {
                     structure.add(bounds(name, "file_count"));
                     break;
                 } else if (Files.size(entry) > MAX_FILE_BYTES) {
-                    structure.add(bounds(name, "file_size"));
+                    structure.add(bounds(name, FILE_SIZE));
                 } else {
                     files.put(name, Files.readAllBytes(entry));
                 }
@@ -157,7 +158,7 @@ final class KitLevelOne {
      */
     static SkillFiles single(Path file) throws IOException {
         return Files.size(file) > MAX_FILE_BYTES
-                ? new SkillFiles(Map.of(), List.of(bounds(KitDigests.SKILL_FILE, "file_size")))
+                ? new SkillFiles(Map.of(), List.of(bounds(KitDigests.SKILL_FILE, FILE_SIZE)))
                 : new SkillFiles(Map.of(KitDigests.SKILL_FILE, Files.readAllBytes(file)), List.of());
     }
 
@@ -178,7 +179,7 @@ final class KitLevelOne {
         var texts = new TreeMap<String, String>();
         files.forEach((file, bytes) -> {
             if (bytes.length > MAX_FILE_BYTES) {
-                findings.add(bounds(file, "file_size"));
+                findings.add(bounds(file, FILE_SIZE));
             }
             if (file.indexOf('/') >= 0 || !KitGrammar.isContainedPath(file)) {
                 findings.add(bounds(file, "file_name"));

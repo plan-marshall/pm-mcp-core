@@ -58,6 +58,9 @@ public final class KitIntake {
     /** The update's source is at the recorded pin. */
     public static final String PIN_UNCHANGED = "pin_unchanged";
 
+    /** The files of an item that passed level 1 could not be stored in the intake area. */
+    public static final String INTAKE_AREA_UNWRITABLE = "intake_area_unwritable";
+
     /** Why an update of an item the operator accepted as untrusted goes to the operator's wait again. */
     public static final String RECORDED_UNTRUSTED = "recorded_untrusted";
 
@@ -147,7 +150,7 @@ public final class KitIntake {
      */
     public KitIntakeStep reject(KitIntakeCase intake) {
         Objects.requireNonNull(intake, "intake");
-        KitIntakeRecorder.delete(KitIntakeRecorder.area(ports.base(), intake.intakeId()));
+        KitIntakeRecorder.tidy(KitIntakeRecorder.area(ports.base(), intake.intakeId()));
         return new KitIntakeStep.Rejected(intake.intakeId());
     }
 
@@ -202,6 +205,10 @@ public final class KitIntake {
         if (early.isPresent()) {
             return early.get();
         }
+        if (recorded != null && recorded.source().kind() != request.sourceKind()) {
+            return refused(KitRefusal.Reason.SOURCE_INVALID.wire(),
+                    "an update keeps the kind of the recorded source");
+        }
         var intakeId = ports.intakeIds().get();
         var area = KitIntakeRecorder.area(ports.base(), intakeId);
         KitIntakeStep step;
@@ -211,9 +218,12 @@ public final class KitIntake {
             step = refused(SOURCE_UNREACHABLE, "the source could not be read: " + e.getClass().getSimpleName());
         } catch (KitRefusal refusal) {
             step = refused(refusal.reason().wire(), refusal.getMessage());
+        } catch (RuntimeException failure) {
+            KitIntakeRecorder.tidy(area);
+            throw failure;
         }
         if (step instanceof KitIntakeStep.Refused) {
-            KitIntakeRecorder.delete(area);
+            KitIntakeRecorder.tidy(area);
         }
         return step;
     }
@@ -258,9 +268,8 @@ public final class KitIntake {
         if (recorded != null && recorded.source().pin().equals(source.pin())) {
             return refused(PIN_UNCHANGED, "the source is at the recorded pin");
         }
-        KitIntakeRecorder.delete(area);
-        if (content instanceof Content.Skill(var files)) {
-            storeUnscreened(area, files);
+        if (!storedUnscreened(area, content)) {
+            return refused(INTAKE_AREA_UNWRITABLE, "the intake area could not be written");
         }
         var screening = screening(request, checked, recorded);
         var dropped = droppedTools(recorded, tools(content));
@@ -354,11 +363,20 @@ public final class KitIntake {
         };
     }
 
-    private static void storeUnscreened(Path area, KitLevelOne.SkillFiles files) throws IOException {
-        var unscreened = area.resolve(KitIntakeRecorder.UNSCREENED);
-        Files.createDirectories(unscreened);
-        for (var file : files.files().entrySet()) {
-            Files.write(unscreened.resolve(file.getKey()), file.getValue());
+    /** Empties the area of what the fetch left there, and stores a skill's files as unscreened. */
+    private static boolean storedUnscreened(Path area, Content content) {
+        try {
+            KitIntakeRecorder.delete(area);
+            if (content instanceof Content.Skill(var files)) {
+                var unscreened = area.resolve(KitIntakeRecorder.UNSCREENED);
+                Files.createDirectories(unscreened);
+                for (var file : files.files().entrySet()) {
+                    Files.write(unscreened.resolve(file.getKey()), file.getValue());
+                }
+            }
+            return true;
+        } catch (IOException | UncheckedIOException _) {
+            return false;
         }
     }
 

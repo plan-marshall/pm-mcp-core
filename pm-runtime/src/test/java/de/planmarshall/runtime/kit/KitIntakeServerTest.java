@@ -59,7 +59,7 @@ class KitIntakeServerTest {
 
     @BeforeEach
     void createFixture() {
-        fixture = new KitIntakeFixture(base).screenerClean().labeller(Optional.empty());
+        fixture = new KitIntakeFixture(base).screenerClean().labellerSilent();
     }
 
     private KitIntakeRequest request() {
@@ -176,24 +176,24 @@ class KitIntakeServerTest {
         var schema = tool("a").inputSchema();
         var longName = KitTool.builder().name("t" + "x".repeat(60)).description(word()).inputSchema(schema)
                 .build();
+        // The tool names below are fixed, so that each finding can be told by its tool.
         var longText = KitTool.builder().name("long").description("x".repeat(257)).inputSchema(schema).build();
         var html = KitTool.builder().name("html").description("<script>" + word() + "</script>")
                 .inputSchema(schema).build();
         var lines = KitTool.builder().name("lines").description(word() + "\n" + word()).inputSchema(schema)
                 .build();
         var bare = KitTool.builder().name("bare").description(null).inputSchema(schema).build();
-        var narrow = new KitLevelOne((_, _) -> {
-            throw new IllegalStateException("a server has no skill rules");
-        }, new KitIntakePorts.ToolBounds(256, 8));
+        var spaced = KitTool.builder().name("two words").description(word()).inputSchema(schema).build();
+        var narrow = new KitLevelOne(fixture.rules, new KitIntakePorts.ToolBounds(256, 8));
 
         var report = new KitLevelOne(fixture.rules, new KitIntakePorts.ToolBounds(256, 2048))
-                .checkTools(serverId, List.of(longName, longText, html, lines, bare)).report();
+                .checkTools(serverId, List.of(longName, longText, html, lines, bare, spaced)).report();
         var schemaReport = narrow.checkTools(serverId, List.of(bare)).report();
 
         assertAll(
-                () -> assertEquals(Set.of(longName.name(), "long", "html", "lines"), report.files(),
+                () -> assertEquals(Set.of(longName.name(), "long", "html", "lines", "two words"), report.files(),
                         "each tool outside its bounds is named"),
-                () -> assertEquals(Set.of("upstream_name_length", "description_length",
+                () -> assertEquals(Set.of("upstream_name_length", "tool_name", "description_length",
                         "description_single_line", "html_block"), Set.copyOf(report.findings().stream()
                         .map(KitLevelOneReport.Finding::rule).toList()), "each rule is named once"),
                 () -> assertEquals(List.of("schema_length"), schemaReport.findings().stream()
@@ -201,12 +201,41 @@ class KitIntakeServerTest {
     }
 
     @Test
+    @DisplayName("'kit update' of a server screens its changed tools; another kind of source is refused unfetched")
+    void updateOfAServer() {
+        var kept = tool(id("k"));
+        var changed = tool(id("c"));
+        var recorded = KitItemFixtures.server(serverId, KitSourceKind.REMOTE).toBuilder()
+                .server(new KitServer(false, null, null, List.of(kept, changed))).build();
+        fixture.registry.add(recorded, fixture.registry.read().revision());
+        var offered = KitTool.builder().name(changed.name()).description(word()).inputSchema(changed.inputSchema())
+                .build();
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(recorded.source().location()), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(kept, offered)));
+        var intake = fixture.start();
+        var request = request().toBuilder().location(recorded.source().location()).credential(null).build();
+
+        var waiting = proposed(intake.update(request));
+        var otherKind = intake.update(request.toBuilder().sourceKind(KitSourceKind.TEMPLATE).pin(
+                KitItemFixtures.digest()).location(word() + "@1.2.3").build());
+
+        assertAll(
+                () -> assertEquals(Set.of(changed.name()), fixture.screened.getFirst().parts().keySet(),
+                        "only the changed tool is screened"),
+                () -> assertTrue(waiting.intake().droppedTools().isEmpty(), "no tool is dropped"),
+                () -> assertEquals("source_invalid", assertInstanceOf(KitIntakeStep.Refused.class, otherKind,
+                        "another kind of source is refused").reason(), "an update keeps the source's kind"));
+        fixture.verifyPorts();
+    }
+
+    @Test
     @DisplayName("adding a registered server again drops the tools it no longer offers and names tools and scopes")
     void reAddDropsTools() {
-        var kept = tool("navigate");
-        var added = tool("snapshot");
+        var kept = tool(id("k"));
+        var added = tool(id("a"));
+        var gone = tool(id("g"));
         var recorded = KitItemFixtures.server(serverId, KitSourceKind.REMOTE).toBuilder()
-                .server(new KitServer(false, null, null, List.of(kept, tool("gone")))).build();
+                .server(new KitServer(true, 7, 9, List.of(kept, gone))).build();
         fixture.registry.add(recorded, fixture.registry.read().revision());
         var user = new KitItemUser(word(), null);
         expect(fixture.users.usersOf(serverId)).andReturn(List.of(user));
@@ -220,9 +249,12 @@ class KitIntakeServerTest {
 
         var item = assertInstanceOf(KitIntakeStep.Recorded.class, step, "the server is recorded again").item();
         assertAll(
-                () -> assertEquals(List.of("gone"), waiting.intake().droppedTools(), "the dropped tool is named"),
+                () -> assertEquals(List.of(gone.name()), waiting.intake().droppedTools(),
+                        "the dropped tool is named"),
+                () -> assertEquals(new KitServer(true, 7, 9, List.of(kept, added)), item.server(),
+                        "timeouts and the stored credential stay"),
                 () -> assertEquals(List.of(user), waiting.intake().droppedFrom(), "the scope that loses it too"),
-                () -> assertEquals(Set.of("snapshot"), fixture.screened.getFirst().parts().keySet(),
+                () -> assertEquals(Set.of(added.name()), fixture.screened.getFirst().parts().keySet(),
                         "only the new tool is screened"),
                 () -> assertEquals(List.of(kept, added), item.server().tools(), "the dropped tool is gone"),
                 () -> assertEquals(item, fixture.registry.read().registered().get(serverId),

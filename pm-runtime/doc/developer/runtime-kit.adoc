@@ -301,9 +301,10 @@ finding ends the intake `Refused` with `level_one_refused`; nothing is stripped 
 
 === The Intake Area
 
-A skill's files are written to `kit/intake/<intake_id>/unscreened/` below the runtime's base; a download and an unpacked
-tree lie beside them. The area is deleted when the intake ends `Refused`, `Rejected` or `Recorded`. The id comes from the
-composition (`KitIntakePorts.intakeIds`).
+A download and an unpacked tree lie in `kit/intake/<intake_id>/` below the runtime's base while level 1 reads them. When
+level 1 has passed, the area is emptied and the skill's files are written to its directory `unscreened/`; a failure there
+is `intake_area_unwritable`. The area is deleted when the intake ends `Refused`, `Rejected` or `Recorded`. The id comes
+from the composition (`KitIntakePorts.intakeIds`) and is one path segment of letters, digits, `_` and `-`.
 
 === Level 2
 
@@ -327,16 +328,19 @@ operator labels the item alone. The labels of the author's frontmatter stand bes
 
 === The Confirmation
 
-`KitIntakeRecorder` is the only writer outside the intake area. It reads the vocabulary and the registry again and
+`KitIntakeRecorder` is the only writer outside the intake area. A case that is suspicious and carries no reason of an
+acceptance is `screening_unresolved`. It reads the vocabulary and the registry again and
 refuses with `label_unknown`, `ecosystem_not_on_machine`, `name_taken`, `replacement_invalid` or `provides_conflict`; a
-`KitConfirmation` that names the shipped item it replaces may hold that item's `provides`. A file of the area that is no
-longer the screened one is `content_changed`, another revision of a store `revision_conflict`. Then it writes an accepted
-technology, stages a skill's files beside `skills/<id>/`, writes the registry with the status `active`, moves the files
-into place, replaces the shipped item and stores a server's credential under `mcp-<server_id>`; a failure after the
-registry was written takes the entry back
+`KitConfirmation` that names the shipped item it replaces may hold that item's `provides`. It then stages a skill's files
+beside `skills/<id>/`, where a file of the area that is no longer the screened one is `content_changed`. Only then it
+writes: an accepted technology, which stays if the item is refused after it; the registry with the status `active`
+(another revision is `revision_conflict`); the files, moved into place; the replacement of the shipped item; and a
+server's credential under `mcp-<server_id>`. A failure after the registry was written takes the entry back and puts back
+exactly the files that were moved; a take-back that fails itself is `take_back_failed`
 (link:../adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[ADR runtime-kit/016]).
-A server that is added again is recorded with the tools it offers now; the case names the dropped tools and the projects
-and epics `KitItemUsers` answers for it.
+A server that is added again is recorded with the tools it offers now, keeps its timeouts and stays authenticated where
+the request states no new credential; the case names the dropped tools and the projects and epics `KitItemUsers` answers
+for it. An update keeps the kind of the recorded source (`source_invalid` otherwise).
 
 == The Credential of the Source's Origin
 

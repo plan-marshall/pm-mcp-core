@@ -99,7 +99,7 @@ final class KitIntakeFixture {
     }
 
     /** The screener answers with the given function; every subject it was asked about is kept. */
-    KitIntakeFixture screener(Function<Subject, Screener.Answer> answer) {
+    KitIntakeFixture screenerAnswers(Function<Subject, Screener.Answer> answer) {
         expect(screener.screen(anyObject())).andAnswer(() -> {
             Subject subject = getCurrentArgument(0);
             screened.add(subject);
@@ -110,7 +110,7 @@ final class KitIntakeFixture {
 
     /** The screener stub of the PM-WATCH-TOOL-31 guard: {@code clean} for everything it is asked about. */
     KitIntakeFixture screenerClean() {
-        return screener(KitIntakeFixture::allClean);
+        return screenerAnswers(KitIntakeFixture::allClean);
     }
 
     static Screener.Answer allClean(Subject subject) {
@@ -120,11 +120,20 @@ final class KitIntakeFixture {
         return new Screener.Answer.Verdicts(parts);
     }
 
-    /** The labeller answers with the given proposal; every schema it was given is kept. */
-    KitIntakeFixture labeller(Optional<KitLabelProposal> proposal) {
+    /** The labeller proposes the given labels; every schema it was given is kept. */
+    KitIntakeFixture labellerProposes(KitLabelProposal proposal) {
         expect(labeller.propose(anyObject(), anyObject())).andAnswer(() -> {
             schemas.add(getCurrentArgument(1));
-            return proposal;
+            return Optional.of(proposal);
+        }).anyTimes();
+        return this;
+    }
+
+    /** The labeller proposes nothing, so the operator labels the item alone; every schema it was given is kept. */
+    KitIntakeFixture labellerSilent() {
+        expect(labeller.propose(anyObject(), anyObject())).andAnswer(() -> {
+            schemas.add(getCurrentArgument(1));
+            return Optional.empty();
         }).anyTimes();
         return this;
     }

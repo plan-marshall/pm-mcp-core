@@ -47,10 +47,11 @@ List<KitTool> tools, Map<String, String> parts, String description, List<String>
 @Nullable KitUpdate update, List<String> droppedTools, List<KitItemUser> droppedFrom) {
 
     /**
-     * @throws NullPointerException if a member that is never absent is {@code null}
+     * @throws NullPointerException     if a member that is never absent is {@code null}
+     * @throws IllegalArgumentException if the intake id is no single path segment
      */
     public KitIntakeCase {
-        Objects.requireNonNull(intakeId, "intakeId");
+        KitIntakeRecorder.requireIntakeId(intakeId);
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(source, "source");
         digests = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(digests, "digests")));
@@ -72,6 +73,13 @@ List<KitTool> tools, Map<String, String> parts, String description, List<String>
     /** @return the diff against the recorded item; empty for a new item */
     public Optional<KitUpdate> updateValue() {
         return Optional.ofNullable(update);
+    }
+
+    /** @return the intake's id, item and verdict; never the source's location or the item's untrusted text */
+    @Override
+    public String toString() {
+        return "KitIntakeCase[intakeId=%s, itemId=%s, verdict=%s]".formatted(intakeId, request.itemId(),
+                screening.verdict());
     }
 
     /** @return the verdicts the confirmed item is recorded with */

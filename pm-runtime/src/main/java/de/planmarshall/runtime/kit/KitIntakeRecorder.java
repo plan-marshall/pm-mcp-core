@@ -17,7 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
-import lombok.Builder;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.SettingsConflict;
@@ -48,10 +48,19 @@ final class KitIntakeRecorder {
     /** The machine skill directory could not be written. */
     static final String SKILL_DIRECTORY_UNWRITABLE = "skill_directory_unwritable";
 
+    /** The operator confirmed an item whose suspicious verdict was neither accepted nor rejected. */
+    static final String SCREENING_UNRESOLVED = "screening_unresolved";
+
+    /** The confirmation failed after the registry was written, and the entry could not be taken back. */
+    static final String TAKE_BACK_FAILED = "take_back_failed";
+
     /** The directory of the intake area that holds the item's files, by its name marked as not yet screened. */
     static final String UNSCREENED = "unscreened";
 
     private static final String SKILLS = "skills";
+    private static final String STAGED = ".intake-";
+    private static final String REPLACED = ".replaced-";
+    private static final Pattern INTAKE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
 
     private final KitIntakePorts ports;
 
@@ -59,9 +68,33 @@ final class KitIntakeRecorder {
         this.ports = Objects.requireNonNull(ports, "ports");
     }
 
-    /** @return the intake area of an intake */
+    /**
+     * @return the intake area of an intake
+     * @throws IllegalArgumentException if the id is no single path segment of letters, digits, {@code _} and {@code -}
+     */
     static Path area(Path base, String intakeId) {
-        return base.resolve("kit").resolve("intake").resolve(intakeId);
+        return base.resolve("kit").resolve("intake").resolve(requireIntakeId(intakeId));
+    }
+
+    /**
+     * @param intakeId the id of an intake, which names its area and the staged copy of its files
+     * @return the id
+     * @throws IllegalArgumentException if the id is no single path segment of letters, digits, {@code _} and {@code -}
+     */
+    static String requireIntakeId(String intakeId) {
+        if (!INTAKE_ID.matcher(Objects.requireNonNull(intakeId, "intakeId")).matches()) {
+            throw new IllegalArgumentException("An intake id is one path segment of at most 64 characters");
+        }
+        return intakeId;
+    }
+
+    /** Deletes a directory where it can: a leftover of an ended intake is served by nothing. */
+    static void tidy(Path directory) {
+        try {
+            delete(directory);
+        } catch (UncheckedIOException _) {
+            // The leftover lies in the intake area or beside the skill directory, where nothing reads it.
+        }
     }
 
     /** @return the directory of a registered skill's files */
@@ -94,9 +127,12 @@ final class KitIntakeRecorder {
      * @return {@link KitIntakeStep.Recorded}, or the open wait with the refusal of this confirmation
      */
     KitIntakeStep record(KitIntakeCase intake, KitConfirmation confirmation) {
+        if (intake.screening().suspicious() && intake.acceptedReason() == null) {
+            return refused(intake, SCREENING_UNRESOLVED, "a suspicious item is accepted with a reason, or rejected");
+        }
         try {
             return checked(intake, confirmation).map(refusal -> refused(intake, refusal))
-                    .orElseGet(() -> write(intake, confirmation));
+                    .orElseGet(() -> staged(intake, confirmation));
         } catch (SettingsConflict _) {
             return refused(intake, REVISION_CONFLICT, "the registry or the vocabulary was changed meanwhile");
         } catch (KitStoreRefusal refusal) {
@@ -108,14 +144,40 @@ final class KitIntakeRecorder {
         }
     }
 
-    /** The checks before anything is written, and the accepted technology, which the labels may name. */
+    /** The checks that only read: the labels, with the technology they may name, the name and the job. */
     private Optional<ConfirmationRefusal> checked(KitIntakeCase intake, KitConfirmation confirmation) {
+        var ground = ground();
+        return KitLabelling.labels(confirmation.labels(), ground, confirmation.technology())
+                .or(() -> conflicts(intake, confirmation, ground.registry()));
+    }
+
+    /** Stages the screened files, then writes the accepted technology and the item. */
+    private KitIntakeStep staged(KitIntakeCase intake, KitConfirmation confirmation) {
+        var staged = stage(intake);
+        if (staged.refusal != null) {
+            return refused(intake, staged.refusal);
+        }
+        try {
+            var refusal = accepted(confirmation);
+            if (refusal.isPresent()) {
+                staged.discard();
+                return refused(intake, refusal.get());
+            }
+            return commit(intake, confirmation, staged);
+        } catch (RuntimeException failure) {
+            staged.discard();
+            throw failure;
+        }
+    }
+
+    /**
+     * Writes the technology the operator accepted. It is the operator's own decision and stays if the item is refused
+     * after it.
+     */
+    private Optional<ConfirmationRefusal> accepted(KitConfirmation confirmation) {
         var technology = confirmation.technology();
-        var before = ground();
-        var refusal = KitLabelling.labels(confirmation.labels(), before, technology)
-                .or(() -> conflicts(intake, confirmation, before.registry()));
-        if (refusal.isPresent() || technology == null) {
-            return refusal;
+        if (technology == null) {
+            return Optional.empty();
         }
         ports.vocabulary().putTechnology(technology, confirmation.vocabularyRevision());
         // The store checks its revision only, so the labels are held against the vocabulary as it stands now.
@@ -143,88 +205,101 @@ final class KitIntakeRecorder {
         return KitLabelling.providesConflict(item(intake, confirmation).item(), replaces, registry);
     }
 
-    private KitIntakeStep write(KitIntakeCase intake, KitConfirmation confirmation) {
+    /** The registry is the commit; what fails after it takes the entry back and never throws. */
+    private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
         var item = item(intake, confirmation);
-        var staged = stage(intake);
-        if (staged.refusal() != null) {
-            return refused(intake, staged.refusal());
-        }
         var previous = intake.update() == null ? null : intake.update().recorded();
+        var written = previous == null ? ports.registry().add(item, confirmation.registryRevision())
+                : ports.registry().update(item, confirmation.registryRevision());
         KitRegistry registry;
         try {
-            registry = previous == null ? ports.registry().add(item, confirmation.registryRevision())
-                    : ports.registry().update(item, confirmation.registryRevision());
-        } catch (SettingsConflict | KitStoreRefusal | KitRefusal refusal) {
-            staged.discard();
-            throw refusal;
-        }
-        try {
             staged.moveIntoPlace();
-            if (confirmation.replaces() != null) {
-                registry = ports.registry().replace(confirmation.replaces(), item.id(), registry.revision());
-            }
+            registry = confirmation.replaces() == null ? written
+                    : ports.registry().replace(confirmation.replaces(), item.id(), written.revision());
             var secret = intake.request().credential();
             if (secret != null && item.ownedCredentialKey().isPresent()) {
                 ports.secrets().put(CredentialAccount.global(item.ownedCredentialKey().get()), secret);
             }
-        } catch (IOException e) {
-            takeBack(item, previous, registry, staged);
-            return refused(intake, SKILL_DIRECTORY_UNWRITABLE, e.getClass().getSimpleName());
-        } catch (SecretStoreException e) {
-            takeBack(item, previous, registry, staged);
-            return refused(intake, e.reason().code(), "the server's credential could not be stored");
-        } catch (SettingsConflict | KitStoreRefusal refusal) {
-            takeBack(item, previous, registry, staged);
-            throw refusal;
+        } catch (IOException | RuntimeException failure) {
+            return takenBack(intake, item, previous, staged, failure);
         }
         staged.finish();
-        delete(area(ports.base(), intake.intakeId()));
+        tidy(area(ports.base(), intake.intakeId()));
         return new KitIntakeStep.Recorded(item, registry);
     }
 
-    private void takeBack(KitItemRecord item, @Nullable KitItemRecord previous, KitRegistry registry, Staged staged) {
-        if (previous == null) {
-            ports.registry().remove(item.id(), registry.revision());
-        } else {
-            ports.registry().update(previous, registry.revision());
+    private KitIntakeStep takenBack(KitIntakeCase intake, KitItemRecord item, @Nullable KitItemRecord previous,
+            Staged staged, Exception failure) {
+        try {
+            var revision = ports.registry().read().revision();
+            if (previous == null) {
+                ports.registry().remove(item.id(), revision);
+            } else {
+                ports.registry().update(previous, revision);
+            }
+            staged.restore();
+        } catch (RuntimeException _) {
+            return refused(intake, TAKE_BACK_FAILED,
+                    "the confirmation failed and the entry could not be taken back; remove the item");
         }
-        staged.restore();
+        return switch (failure) {
+            case SecretStoreException e ->
+                refused(intake, e.reason().code(), "the server's credential could not be stored");
+            case SettingsConflict _ ->
+                refused(intake, REVISION_CONFLICT, "the registry was changed meanwhile");
+            case KitStoreRefusal e -> refused(intake, e.reason().wire(), e.getMessage());
+            default -> refused(intake, SKILL_DIRECTORY_UNWRITABLE, failure.getClass().getSimpleName());
+        };
     }
 
     private KitItemRecord item(KitIntakeCase intake, KitConfirmation confirmation) {
         var request = intake.request();
-        var server = request.kind() == KitItemKind.SERVER
-                ? new KitServer(request.credential() != null, null, null, intake.tools()) : null;
         return KitItemRecord.builder().id(request.itemId()).kind(request.kind()).origin(request.origin())
                 .source(intake.source()).recordedAt(ports.clock().instant()).licence(request.licence())
                 .digests(intake.digests()).verdicts(intake.verdicts()).labels(confirmation.labels())
                 .provides(confirmation.provides()).refines(confirmation.refines())
-                .reference(confirmation.reference()).status(KitStatus.active()).server(server).build();
+                .reference(confirmation.reference()).status(KitStatus.active()).server(server(intake)).build();
+    }
+
+    /**
+     * A server that is added again keeps its timeouts, and stays authenticated where the request states no new
+     * credential: the stored one is still its own.
+     */
+    private static @Nullable KitServer server(KitIntakeCase intake) {
+        if (intake.request().kind() != KitItemKind.SERVER) {
+            return null;
+        }
+        var recorded = intake.updateValue().map(update -> update.recorded().server()).orElse(null);
+        var stated = intake.request().credential() != null;
+        return recorded == null ? new KitServer(stated, null, null, intake.tools())
+                : new KitServer(stated || recorded.authenticated(), recorded.connectTimeoutSeconds(),
+                        recorded.readTimeoutSeconds(), intake.tools());
     }
 
     /** Copies the screened files of a skill beside the skill directory; a server has no file. */
     private Staged stage(KitIntakeCase intake) {
         var target = skillDirectory(ports.base(), intake.request().itemId());
         if (intake.request().kind() != KitItemKind.SKILL) {
-            return new Staged(null, target, null, null);
+            return new Staged(null, target, null);
         }
         var source = area(ports.base(), intake.intakeId()).resolve(UNSCREENED);
-        var staging = target.resolveSibling(".intake-" + intake.intakeId());
+        var staging = target.resolveSibling(STAGED + intake.intakeId());
         try {
             delete(staging);
             Files.createDirectories(staging);
             for (var file : intake.digests().entrySet()) {
                 var bytes = Files.readAllBytes(source.resolve(file.getKey()));
                 if (!KitVerdictCache.digest(bytes).equals(file.getValue())) {
-                    delete(staging);
-                    return new Staged(null, target, null, KitLabelling.refusal(CONTENT_CHANGED,
+                    tidy(staging);
+                    return new Staged(null, target, KitLabelling.refusal(CONTENT_CHANGED,
                             "'%s' is not the file that was screened".formatted(file.getKey())));
                 }
                 Files.write(staging.resolve(file.getKey()), bytes);
             }
-            return new Staged(staging, target, target.resolveSibling(".replaced-" + intake.intakeId()), null);
+            return new Staged(staging, target, null);
         } catch (IOException | UncheckedIOException e) {
-            return new Staged(null, target, null,
+            tidy(staging);
+            return new Staged(null, target,
                     KitLabelling.refusal(SKILL_DIRECTORY_UNWRITABLE, e.getClass().getSimpleName()));
         }
     }
@@ -237,51 +312,65 @@ final class KitIntakeRecorder {
         return new KitIntakeStep.Proposed(intake, refusal);
     }
 
-    /**
-     * The files of a skill on their way into the machine skill directory.
-     *
-     * @param staging  the staged copy, or {@code null} for a server
-     * @param target   the skill's directory
-     * @param replaced where the files of the recorded pin are kept until the write is through
-     * @param refusal  why nothing was staged, or {@code null}
-     */
-    @Builder
-    private record Staged(@Nullable Path staging, Path target, @Nullable Path replaced,
-    @Nullable ConfirmationRefusal refusal) {
+    /** The files of a skill on their way into the machine skill directory, and how far they got. */
+    private static final class Staged {
+
+        private final @Nullable Path staging;
+        private final Path target;
+        private final Path replaced;
+        private final @Nullable ConfirmationRefusal refusal;
+        private boolean movedAway;
+        private boolean movedIn;
+
+        /**
+         * @param staging the staged copy, or {@code null} for a server and for a refusal
+         * @param target  the skill's directory
+         * @param refusal why nothing was staged, or {@code null}
+         */
+        Staged(@Nullable Path staging, Path target, @Nullable ConfirmationRefusal refusal) {
+            this.staging = staging;
+            this.target = target;
+            this.replaced = staging == null ? target
+                    : staging.resolveSibling(staging.getFileName().toString().replace(STAGED, REPLACED));
+            this.refusal = refusal;
+        }
 
         void discard() {
             if (staging != null) {
-                delete(staging);
+                tidy(staging);
             }
         }
 
         void moveIntoPlace() throws IOException {
-            if (staging == null || replaced == null) {
+            if (staging == null) {
                 return;
             }
             if (Files.exists(target)) {
                 Files.move(target, replaced, StandardCopyOption.ATOMIC_MOVE);
+                movedAway = true;
             }
             Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE);
+            movedIn = true;
         }
 
+        /** Puts back what {@link #moveIntoPlace()} moved, and nothing else. */
         void restore() {
-            discard();
-            if (replaced != null && Files.exists(replaced)) {
+            if (movedIn) {
                 delete(target);
+            }
+            if (movedAway) {
                 try {
                     Files.move(replaced, target, StandardCopyOption.ATOMIC_MOVE);
                 } catch (IOException e) {
                     throw new UncheckedIOException("The recorded files could not be restored", e);
                 }
-            } else if (staging != null) {
-                delete(target);
             }
+            discard();
         }
 
         void finish() {
-            if (replaced != null) {
-                delete(replaced);
+            if (movedAway) {
+                tidy(replaced);
             }
         }
     }

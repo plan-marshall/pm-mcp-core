@@ -18,13 +18,17 @@ the recorded pin stays in use until the confirmation.
 
 == Decision
 
-`KitIntakeRecorder` checks everything it can before it writes: the labels against the vocabulary and the machine's
-ecosystems, the name, the `provides` conflict, the replaced shipped item, and the files of the intake area against the
-digests that were screened (`content_changed`). It stages a skill's files beside the skill directory, then writes the
-registry, which is the commit; after it, the staged directory is moved into place, the shipped item is replaced, and the
-credential is stored. A step that fails after the commit takes the registry entry back (the new item is removed, an
-updated one gets its recorded state again) and restores the files of the recorded pin. An accepted technology is written
-before the item and stays if the item is then refused: it is the operator's own decision and harms nothing.
+`KitIntakeRecorder` checks everything it can before it writes: that a suspicious item was accepted, the labels against
+the vocabulary and the machine's ecosystems, the name, the `provides` conflict and the replaced shipped item; then it
+stages a skill's files beside the skill directory and checks each against the digest that was screened
+(`content_changed`). Its first write is an accepted technology, which stays if the item is then refused: it is the
+operator's own decision and harms nothing. Then it writes the registry, which is the commit; after it, the staged
+directory is moved into place, the shipped item is replaced, and the credential is stored. A step that fails after the
+commit takes the registry entry back (the new item is removed, an updated one gets its recorded state again) and puts
+back exactly the files it moved: the recorder tracks whether the recorded files were set aside and whether the new ones
+were moved in. A take-back that fails itself, because the registry changed again or the item is already in use, leaves
+the item recorded with its new files and is reported as `take_back_failed`. Deleting the intake area and the set-aside
+files after a successful confirmation is best effort.
 
 == Alternatives Considered
 
@@ -37,8 +41,9 @@ Write the files first:: Rejected. A served directory would hold files of an item
 
 Between the commit and the move, for the time of two renames, the registry names the new pin while the directory holds
 the old files; the staged copy is complete before the commit, so only a failing rename opens that window further, and it
-is taken back. A crash inside the window leaves a `.intake-<id>` directory beside the skill directory, which nothing
-serves.
+is taken back where the registry allows. A crash inside the window leaves a `.intake-<id>` or `.replaced-<id>` directory
+beside the skill directory, which nothing serves. `take_back_failed` leaves a server recorded without its credential; the
+operator removes the item or adds it again.
 
 == Source
 

@@ -23,12 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -71,6 +73,12 @@ class KitIntakeConfirmationTest {
                 .findFirst().orElseThrow();
     }
 
+    private static Set<String> fileNames(Path directory) throws IOException {
+        try (var entries = Files.list(directory)) {
+            return entries.map(entry -> entry.getFileName().toString()).collect(Collectors.toSet());
+        }
+    }
+
     private KitIntakeStep.Proposed proposed(KitIntakeStep step) {
         return assertInstanceOf(KitIntakeStep.Proposed.class, step, "the item should wait for confirmation");
     }
@@ -93,7 +101,7 @@ class KitIntakeConfirmationTest {
         var foreign = foreignEcosystem();
         var vocabulary = KitVocabulary.seed();
 
-        added(fixture.labeller(Optional.empty()).start());
+        added(fixture.labellerSilent().start());
         var schema = fixture.schemas.getFirst();
 
         assertAll(
@@ -114,7 +122,7 @@ class KitIntakeConfirmationTest {
     void proposalShown() {
         var proposal = proposal();
 
-        var intake = added(fixture.labeller(Optional.of(proposal)).start()).intake();
+        var intake = added(fixture.labellerProposes(proposal).start()).intake();
 
         assertAll(
                 () -> assertEquals(Optional.of(proposal), intake.proposalValue(), "the proposal is shown"),
@@ -131,7 +139,7 @@ class KitIntakeConfirmationTest {
                 .provides("Not A Job").refines("standards:" + word()).overlaps(Set.of(id("no")))
                 .technology(KitItemFixtures.technology("quarkus")).build();
 
-        var intake = added(fixture.labeller(Optional.of(invalid)).start()).intake();
+        var intake = added(fixture.labellerProposes(invalid).start()).intake();
 
         assertAll(
                 () -> assertTrue(intake.proposalValue().isEmpty(), "an invalid proposal is not shown"),
@@ -144,7 +152,7 @@ class KitIntakeConfirmationTest {
         var technology = KitItemFixtures.technology(id("t"));
         var labels = new ItemLabels("java", Set.of(technology.name()), Set.of("api"), Set.of());
         var proposal = proposal().toBuilder().labels(labels).technology(technology).build();
-        var intake = fixture.labeller(Optional.of(proposal)).start();
+        var intake = fixture.labellerProposes(proposal).start();
         var waiting = added(intake);
 
         var step = intake.confirm(waiting, fixture.confirmation(labels, provides).toBuilder()
@@ -161,7 +169,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("the confirmation writes the item active, its files into the skill directory, and ends the area")
     void recorded() throws Exception {
-        var intake = fixture.labeller(Optional.of(proposal())).start();
+        var intake = fixture.labellerProposes(proposal()).start();
 
         var step = intake.confirm(added(intake), fixture.confirmation(QUARKUS_LABELS, provides));
 
@@ -177,7 +185,7 @@ class KitIntakeConfirmationTest {
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
                                 fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                         "the skill directory holds the file"),
-                () -> assertEquals(files.size(), Files.list(fixture.skillDirectory(itemId)).count(),
+                () -> assertEquals(files.keySet(), fileNames(fixture.skillDirectory(itemId)),
                         "the skill directory holds every file"),
                 () -> assertFalse(Files.exists(fixture.area()), "the intake area is deleted"));
     }
@@ -185,7 +193,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("an ecosystem the machine lacks is refused (reason ecosystem_not_on_machine)")
     void ecosystemNotOnMachine() {
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var labels = new ItemLabels(foreignEcosystem(), Set.of(), Set.of(), Set.of());
 
         var step = intake.confirm(added(intake), fixture.confirmation(labels, provides));
@@ -196,7 +204,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("a label the vocabulary lacks, or a technology of another ecosystem, is refused (label_unknown)")
     void labelUnknown() {
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var waiting = added(intake);
 
         var concern = intake.confirm(waiting, fixture.confirmation(
@@ -211,7 +219,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("a name another item took meanwhile is refused (reason name_taken)")
     void nameTaken() {
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var waiting = added(intake);
         fixture.registry.add(KitItemFixtures.skill(itemId), fixture.registry.read().revision());
 
@@ -229,7 +237,7 @@ class KitIntakeConfirmationTest {
     void providesConflict() {
         var holder = KitItemFixtures.skill(id("ho"));
         fixture.registry.add(holder, fixture.registry.read().revision());
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
 
         var step = intake.confirm(added(intake), fixture.confirmation(QUARKUS_LABELS, holder.provides()));
 
@@ -239,7 +247,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("a confirmation at another revision than the registry holds is refused and writes nothing")
     void revisionConflict() {
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var stale = fixture.confirmation(QUARKUS_LABELS, provides).toBuilder().registryRevision(7L).build();
 
         var step = intake.confirm(added(intake), stale);
@@ -250,7 +258,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("a file of the area that changed after the screening is refused (reason content_changed)")
     void contentChanged() throws Exception {
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var waiting = added(intake);
         Files.writeString(fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE), word());
 
@@ -260,11 +268,38 @@ class KitIntakeConfirmationTest {
     }
 
     @Test
+    @DisplayName("a technology the operator accepts stays when the item is then refused; the content is checked first")
+    void acceptedTechnologyStays() throws Exception {
+        var technology = KitItemFixtures.technology(id("t"));
+        var labels = new ItemLabels("java", Set.of(technology.name()), Set.of("api"), Set.of());
+        var intake = fixture.labellerSilent().start();
+        var waiting = added(intake);
+        var stale = fixture.confirmation(labels, provides).toBuilder().technology(technology)
+                .registryRevision(7L).build();
+        var original = Files.readString(fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE));
+        Files.writeString(fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE), word());
+
+        var changed = intake.confirm(waiting, stale);
+        var afterContent = fixture.vocabulary.read().vocabulary().technology(technology.name()).isPresent();
+        Files.writeString(fixture.area().resolve("unscreened").resolve(KitDigests.SKILL_FILE), original);
+        var conflict = intake.confirm(waiting, stale);
+
+        assertRefused(changed, "content_changed");
+        assertRefused(conflict, KitIntakeRecorder.REVISION_CONFLICT);
+        assertAll(
+                () -> assertFalse(afterContent, "a changed file is refused before any write"),
+                () -> assertTrue(fixture.vocabulary.read().vocabulary().technology(technology.name())
+                        .isPresent(), "the accepted technology stays"),
+                () -> assertFalse(Files.exists(base.resolve("skills").resolve(".intake-" + fixture.intakeId)),
+                        "no staged copy is left behind"));
+    }
+
+    @Test
     @DisplayName("a shipped item's job is taken over only by an item that names it as replaced")
     void replacesShipped() {
         var shippedId = id("sh");
         fixture.shipped.add(KitItemFixtures.shipped(shippedId, provides));
-        var intake = fixture.labeller(Optional.empty()).start();
+        var intake = fixture.labellerSilent().start();
         var waiting = added(intake);
 
         var conflict = intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides));
@@ -286,7 +321,7 @@ class KitIntakeConfirmationTest {
     @Test
     @DisplayName("a rejection at the confirmation ends with nothing written")
     void rejected() {
-        var intake = fixture.labeller(Optional.of(proposal())).start();
+        var intake = fixture.labellerProposes(proposal()).start();
 
         var step = intake.reject(added(intake).intake());
 
@@ -301,7 +336,7 @@ class KitIntakeConfirmationTest {
         var invented = proposal().toBuilder()
                 .labels(new ItemLabels("java", Set.of(id("no")), Set.of("api"), Set.of())).build();
 
-        var intake = added(fixture.labeller(Optional.of(invented)).start()).intake();
+        var intake = added(fixture.labellerProposes(invented).start()).intake();
 
         assertEquals(List.of(1, true), List.of(intake.proposalProblems().size(),
                 intake.proposalValue().isEmpty()), "an invented technology drops the proposal");

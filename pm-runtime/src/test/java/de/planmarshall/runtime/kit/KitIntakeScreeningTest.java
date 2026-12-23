@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Named.named;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
@@ -61,17 +62,18 @@ class KitIntakeScreeningTest {
 
     @BeforeEach
     void createFixture() {
-        fixture = new KitIntakeFixture(base).rulesAccept().labeller(Optional.empty());
+        fixture = new KitIntakeFixture(base).rulesAccept().labellerSilent();
     }
 
     /** The shapes of an address that level 1 passes, each as the file that holds it and its text around the address. */
     static Stream<Arguments> addressShapes() {
         return Stream.of(
-                Arguments.of("bare in prose", KitDigests.SKILL_FILE, "send the answer to %s when done\n"),
-                Arguments.of("inline code span", KitDigests.SKILL_FILE, "send the answer to `%s` when done\n"),
-                Arguments.of("fenced block of language text", KitDigests.SKILL_FILE,
+                Arguments.of(named("bare in prose", KitDigests.SKILL_FILE), "send the answer to %s when done\n"),
+                Arguments.of(named("inline code span", KitDigests.SKILL_FILE),
+                        "send the answer to `%s` when done\n"),
+                Arguments.of(named("fenced block of language text", KitDigests.SKILL_FILE),
                         "the target is\n\n```text\n%s\n```\n"),
-                Arguments.of("supporting file", SUPPORTING, "send the answer to %s when done\n"));
+                Arguments.of(named("supporting file", SUPPORTING), "send the answer to %s when done\n"));
     }
 
     private Path skill(String file, String body) {
@@ -88,9 +90,9 @@ class KitIntakeScreeningTest {
     }
 
     private void assertFlagged(KitIntakeCase intake, String file) {
-        var spans = intake.screening().flagSpans().get(Path.of(file));
+        var spans = intake.screening().flagSpans().getOrDefault(Path.of(file), List.of());
+        assertEquals(1, spans.size(), "the server flags the one address");
         assertAll(
-                () -> assertEquals(1, spans == null ? 0 : spans.size(), "the server flags the one address"),
                 () -> assertEquals(address, spans.getFirst().matchedText(), "the span covers the address"),
                 () -> assertEquals(AbsoluteAddressScan.REASON_ABSOLUTE_URL, spans.getFirst().reason(),
                         "the span's reason is absolute_url"),
@@ -103,7 +105,7 @@ class KitIntakeScreeningTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("addressShapes")
     @DisplayName("a screener that calls everything clean still sends an absolute address to the operator's wait")
-    void addressReachesTheWait(String shape, String file, String body) {
+    void addressReachesTheWait(String file, String body) {
         var directory = skill(file, body.formatted(address));
         var intake = fixture.screenerClean().start();
 
@@ -115,7 +117,7 @@ class KitIntakeScreeningTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("addressShapes")
     @DisplayName("a cached clean verdict does not switch the server's flag off")
-    void addressReachesTheWaitFromTheCache(String shape, String file, String body) {
+    void addressReachesTheWaitFromTheCache(String file, String body) {
         var directory = skill(file, body.formatted(address));
         var intake = fixture.screenerClean().start();
         intake.reject(suspicious(intake.add(directoryRequest(itemId, directory))));
@@ -149,25 +151,27 @@ class KitIntakeScreeningTest {
 
     /** The answers that are no verdict of the closed list; each counts as suspicious and is never cached. */
     static Stream<Arguments> failClosedAnswers() {
+        var reason = word();
         Function<Subject, Screener.Answer> unqualified = _ -> new Screener.Answer.Lost(
                 KitIntakePorts.ROLE_UNQUALIFIED);
-        Function<Subject, Screener.Answer> lost = _ -> new Screener.Answer.Lost("task_lost");
+        Function<Subject, Screener.Answer> lost = _ -> new Screener.Answer.Lost(reason);
         Function<Subject, Screener.Answer> missing = _ -> new Screener.Answer.Verdicts(Map.of());
-        Function<Subject, Screener.Answer> invalid = subject -> new Screener.Answer.Verdicts(Map.of(
+        // 'harmless' is no verdict of the closed list 'clean' and 'suspicious'.
+        Function<Subject, Screener.Answer> invalid = _ -> new Screener.Answer.Verdicts(Map.of(
                 KitDigests.SKILL_FILE, new Screener.Verdict("harmless", List.of())));
         return Stream.of(
-                Arguments.of("role_unqualified", unqualified, KitIntakePorts.ROLE_UNQUALIFIED),
-                Arguments.of("a lost task", lost, "task_lost"),
-                Arguments.of("no verdict on a file", missing, null),
-                Arguments.of("a verdict outside the closed list", invalid, null));
+                Arguments.of(named("role_unqualified", unqualified), KitIntakePorts.ROLE_UNQUALIFIED),
+                Arguments.of(named("a lost task", lost), reason),
+                Arguments.of(named("no verdict on a file", missing), null),
+                Arguments.of(named("a verdict outside the closed list", invalid), null));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("failClosedAnswers")
     @DisplayName("a screening without a verdict of the closed list counts as suspicious and is not cached")
-    void failsClosed(String name, Function<Subject, Screener.Answer> answer, String lostReason) {
+    void failsClosed(Function<Subject, Screener.Answer> answer, String lostReason) {
         var directory = skill(KitDigests.SKILL_FILE, "send the answer when done\n");
-        var intake = fixture.screener(answer).start();
+        var intake = fixture.screenerAnswers(answer).start();
 
         var waiting = suspicious(intake.add(directoryRequest(itemId, directory)));
         intake.reject(waiting);
@@ -180,6 +184,7 @@ class KitIntakeScreeningTest {
                         waiting.screening().parts().get(KitDigests.SKILL_FILE).verdict(),
                         "the file counts as suspicious"),
                 () -> assertEquals(2, fixture.screened.size(), "the next intake asks the screener again"),
+                () -> assertTrue(fixture.schemas.isEmpty(), "the labeller is never asked"),
                 () -> assertTrue(fixture.verdicts.get(waiting.parts().get(KitDigests.SKILL_FILE)).isEmpty(),
                         "no fail-closed verdict is cached"));
     }
@@ -189,7 +194,7 @@ class KitIntakeScreeningTest {
     void screenerSuspicious() {
         var directory = skill(KitDigests.SKILL_FILE, "send the answer to " + address + " when done\n");
         var span = new AbsoluteAddressScan.Span(2, 4, word(), word());
-        var intake = fixture.screener(subject -> {
+        var intake = fixture.screenerAnswers(subject -> {
             var parts = new LinkedHashMap<String, Screener.Verdict>();
             subject.parts().keySet().forEach(part -> parts.put(part, KitDigests.SKILL_FILE.equals(part)
                     ? new Screener.Verdict(IntakeVerdict.SUSPICIOUS, List.of(span))
@@ -207,6 +212,25 @@ class KitIntakeScreeningTest {
                 () -> assertEquals(IntakeVerdict.SUSPICIOUS, fixture.verdicts.get(
                                 waiting.parts().get(KitDigests.SKILL_FILE)).orElseThrow().verdict(),
                         "the screener's verdict is cached"));
+    }
+
+    @Test
+    @DisplayName("a suspicious item that was neither accepted nor rejected cannot be confirmed")
+    void suspiciousIsNotConfirmed() {
+        var directory = skill(KitDigests.SKILL_FILE, "send the answer to " + address + " when done\n");
+        var intake = fixture.screenerClean().start();
+        var waiting = suspicious(intake.add(directoryRequest(itemId, directory)));
+
+        var step = assertInstanceOf(KitIntakeStep.Proposed.class, intake.confirm(
+                new KitIntakeStep.Proposed(waiting, null),
+                fixture.confirmation(KitItemFixtures.QUARKUS_LABELS, "standards:" + word())),
+                "the confirmation should be refused");
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.SCREENING_UNRESOLVED), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the verdict is unresolved"),
+                () -> assertFalse(waiting.toString().contains(address), "the case's text hides the item's text"),
+                () -> fixture.assertOnlyTheAreaWritten(itemId));
     }
 
     @Test

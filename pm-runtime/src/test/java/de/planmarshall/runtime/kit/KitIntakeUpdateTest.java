@@ -57,7 +57,7 @@ class KitIntakeUpdateTest {
 
     @BeforeEach
     void recordTheItem() {
-        fixture = new KitIntakeFixture(base).rulesAccept().screenerClean().labeller(Optional.empty());
+        fixture = new KitIntakeFixture(base).rulesAccept().screenerClean().labellerSilent();
         intake = fixture.start();
         directory = write(outside.resolve(word()), files);
     }
@@ -136,6 +136,33 @@ class KitIntakeUpdateTest {
                 () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
                                 fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
                         "the recorded file is unchanged"));
+    }
+
+    @Test
+    @DisplayName("an update whose files cannot be moved into place takes the entry back and keeps the files")
+    void failedMoveKeepsTheRecordedFiles() throws Exception {
+        var recorded = record();
+        Files.writeString(directory.resolve(KitDigests.SKILL_FILE), "# " + word() + "\n\n" + word() + "\n");
+        var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                intake.update(directoryRequest(itemId, directory)), "the update should wait for confirmation");
+        // A directory that is not empty stands where the recorded files are set aside, so the first rename fails.
+        var obstacle = base.resolve("skills").resolve(".replaced-" + fixture.intakeId);
+        Files.createDirectories(obstacle);
+        Files.writeString(obstacle.resolve(word()), word());
+
+        var step = assertInstanceOf(KitIntakeStep.Proposed.class, intake.confirm(waiting,
+                fixture.confirmation(QUARKUS_LABELS, provides)), "the confirmation should be refused");
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.SKILL_DIRECTORY_UNWRITABLE), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the failed move is reported"),
+                () -> assertEquals(recorded.source(), fixture.registry.read().registered().get(itemId).source(),
+                        "the registry is back at the recorded pin"),
+                () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(
+                        fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE)),
+                        "the recorded file is still in place"),
+                () -> assertFalse(Files.exists(base.resolve("skills").resolve(".intake-" + fixture.intakeId)),
+                        "the staged copy is discarded"));
     }
 
     @Test
