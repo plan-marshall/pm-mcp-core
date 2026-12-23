@@ -1635,7 +1635,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when a step of the settlement of a job fails (the fate cannot be written, the slot cannot be
-         * released); names the job id, the step and the reason. No later step runs, so a released slot never precedes
+         * released); names the job id, the step and the reason, and carries the runtime fault of the step as the
+         * exception of the log call where the step has one. No later step runs, so a released slot never precedes
          * the recorded fate; a job whose fate was not written stays {@code running} in its record and is settled
          * {@code killed} by the recovery. Logged by the runner only, for the settlement of its own jobs: a settlement
          * the recovery of a project runs ({@code JobRecoveryStep}) and that stops fails the recovery step, which is

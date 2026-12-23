@@ -59,6 +59,7 @@ import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
 import de.planmarshall.core.build.Diagnostic;
 import de.planmarshall.core.build.ExaminedPopulation;
+import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.MavenOutputParser;
@@ -188,6 +189,12 @@ class ChangeLedgerRowStepTest {
     private static Diagnostic diagnostic() {
         return new Diagnostic("src/App.java", 10, null, "cannot find symbol", Category.COMPILATION_ERROR,
                 Severity.ERROR, null);
+    }
+
+    /** Contract fixture: a warning the build prints at a fixed source position, not test data. */
+    private static Diagnostic warning() {
+        return new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
     }
 
     private static DiscoveredModuleFacts discoveredModule(String path, String buildSystem, String descriptor) {
@@ -357,6 +364,124 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("a warning Maven prints on the plan and on the base beside debt stamps the debt-only row")
+    void baselineWarningBesideDebtStampsDebtOnlyRow() {
+        // Contract: a Maven log whose only printed finding is a warning; the gate fails without an [ERROR] line.
+        var parsed = MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [WARNING] src/App.java:[10,5] deprecated api
+                [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+                [INFO] BUILD FAILURE
+                """);
+        var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        var warningFingerprint = FailureFingerprint.of(parsed.diagnostics().getFirst());
+        assertAll("base warning beside debt",
+                () -> assertEquals(List.of(Severity.WARNING),
+                        parsed.diagnostics().stream().map(Diagnostic::severity).toList(),
+                        "the parser files the printed warning"),
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "exactly one row is written"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getFirst().baseline().proofSource(),
+                        "the row rests on the coverage debt alone"),
+                () -> assertEquals(1, rows.getFirst().baseline().fingerprints().size(),
+                        "the row accepts one debt fingerprint"),
+                () -> assertFalse(rows.getFirst().baseline().fingerprints().contains(warningFingerprint),
+                        "the warning is no accepted failure"),
+                // Contract: the report names the diagnostics of the base and what the row accepts of them.
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("baseline diagnostics: 1; fingerprints accepted by the row: 1;"),
+                        "the report counts what the row accepts"));
+    }
+
+    @Test
+    @DisplayName("a baseline warning beside debt without the supplied fact records a failed build row")
+    void baselineWarningBesideDebtWithoutTheFactRecordsFailedRow() {
+        var warning = warning();
+        var input = inputBuilder(measuredFailingBuild(List.of(warning))).baseDiagnostics(List.of(warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("base warning beside debt without the fact",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report().contains(ONLY_FAILURE_NOT_SHOWN),
+                        "the report names the missing only-failure fact"));
+    }
+
+    @Test
+    @DisplayName("a warning the base does not show beside debt is plan-caused and records a failed build row")
+    void planCausedWarningBesideDebtRecordsFailedRow() {
+        var input = inputBuilder(measuredFailingBuild(List.of(warning()))).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("plan-caused warning beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("plan-caused diagnostics: 1"),
+                        "the report counts the plan-caused warning"));
+    }
+
+    @Test
+    @DisplayName("an error-severity test-count summary on the base beside debt records a failed build row")
+    void errorSummaryOnBaseBesideDebtRecordsFailedRow() {
+        // Contract: the summary line Maven prints for a failed test run.
+        var summary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(summary))).baseDiagnostics(List.of(summary))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("error summary beside debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"));
+    }
+
+    @Test
+    @DisplayName("a red a baseline error explains keeps its proof source and the fingerprints of error, warning and debt")
+    void errorBaselineBesideWarningKeepsProofAndFingerprints() {
+        var error = diagnostic();
+        var warning = warning();
+        var input = inputBuilder(failingBuild(List.of(error, warning))).baseDiagnostics(List.of(error, warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("error baseline beside a warning and debt",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done"),
+                () -> assertEquals(1, rows.size(), "one baseline_red row is written"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the proof-backed row keeps its proof source"),
+                () -> assertEquals(3, rows.getFirst().baseline().fingerprints().size(),
+                        "the row keeps error, warning and debt"),
+                () -> assertTrue(rows.getFirst().baseline().fingerprints()
+                                .containsAll(List.of(FailureFingerprint.of(error), FailureFingerprint.of(warning))),
+                        "the row names the error and the warning"));
+    }
+
+    @Test
     @DisplayName("a second settlement for the same baseline_red row does not stamp it twice")
     void baselineRedAlreadyStampedIsSuppressed() {
         var failure = diagnostic();
@@ -373,6 +498,158 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(1, rows.size(), "the baseline_red row is stamped only once"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
                         "the report says the row was already present"));
+    }
+
+    /** Contract fixture: a second compile failure at another fixed source position, not test data. */
+    private static Diagnostic otherDiagnostic() {
+        return new Diagnostic("src/Other.java", 5, null, "missing return statement", Category.COMPILATION_ERROR,
+                Severity.ERROR, null);
+    }
+
+    @Test
+    @DisplayName("a second red of the same gate and tree with other base failures appends a second baseline_red row")
+    void otherFailuresOnTheSameTreeAppendSecondRow() {
+        var first = diagnostic();
+        var other = otherDiagnostic();
+        var sha = digest();
+        var derived = derived();
+        var firstInput = inputBuilder(failingBuild(List.of(first))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(first)).build();
+        var otherInput = inputBuilder(failingBuild(List.of(other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(other)).build();
+        settle(step(firstInput), Fate.FAILED);
+
+        var rerun = step(otherInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("other base failures on the same tree",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(List.of(Kind.BASELINE_RED, Kind.BASELINE_RED),
+                        rows.stream().map(ChangeLedgerRecord::kind).toList(), "two baseline_red rows are recorded"),
+                () -> assertEquals(List.of(FailureFingerprint.of(first)),
+                        rows.getFirst().baseline().fingerprints(), "the first row keeps its own failure"),
+                () -> assertEquals(List.of(FailureFingerprint.of(other)),
+                        rows.getLast().baseline().fingerprints(), "the second row accepts the other failure"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("baseline_red row stamped"),
+                        "the report says the second row was stamped"));
+    }
+
+    @Test
+    @DisplayName("a second red whose failures are a subset of the latest row's appends nothing")
+    void subsetOfTheLatestRowAppendsNothing() {
+        var first = diagnostic();
+        var other = otherDiagnostic();
+        var sha = digest();
+        var derived = derived();
+        var bothInput = inputBuilder(failingBuild(List.of(first, other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(first, other)).build();
+        var subsetInput = inputBuilder(failingBuild(List.of(other))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(other)).build();
+        settle(step(bothInput), Fate.FAILED);
+
+        var rerun = step(subsetInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("subset of the latest row",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(1, rows.size(), "no second row is appended for a subset"),
+                () -> assertEquals(2, rows.getFirst().baseline().fingerprints().size(),
+                        "the one row holds both failures"),
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
+                        "the report says the row was already present"),
+                // Contract: the report counts the fingerprints of the row that stays in the ledger.
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report()
+                                .contains("fingerprints accepted by the row: 2;"),
+                        "the report counts the row that stays"));
+    }
+
+    @Test
+    @DisplayName("a debt-only red after a diagnostic red of the same tree appends its own baseline_red row")
+    void debtOnlyRedAfterDiagnosticRedAppendsItsRow() {
+        var failure = diagnostic();
+        var sha = digest();
+        var derived = derived();
+        var diagnosticInput = inputBuilder(failingBuild(List.of(failure))).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of(failure)).build();
+        var debtInput = inputBuilder(measuredFailingBuild(List.of())).worktreeSha(sha).derived(derived)
+                .baseDiagnostics(List.of()).coverageFailures(List.of(new CoverageFailure("untouched", false)))
+                .coverageOnlyFailure(true).build();
+        settle(step(diagnosticInput), Fate.FAILED);
+
+        var rerun = step(debtInput).run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var rows = rows();
+        assertAll("debt-only red after a diagnostic red",
+                () -> assertInstanceOf(SettlementStep.Outcome.Done.class, rerun, "the rerun completes done"),
+                () -> assertEquals(2, rows.size(), "the debt-only red appends its row"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, rows.getFirst().baseline().proofSource(),
+                        "the first row keeps its base proof"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, rows.getLast().baseline().proofSource(),
+                        "the second row rests on the debt alone"),
+                () -> assertFalse(rows.getFirst().baseline().fingerprints()
+                                .containsAll(rows.getLast().baseline().fingerprints()),
+                        "the first row does not hold the debt"));
+    }
+
+    @Test
+    @DisplayName("a fault of the recovery append is kept as a suppressed exception of the first failure")
+    void recoveryAppendFaultIsSuppressedOnTheFirstFailure() {
+        var stampFault = new IllegalStateException(Generators.letterStrings(8, 16).next());
+        var recoveryFault = new IllegalStateException(Generators.letterStrings(17, 24).next());
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        LockManager flaky = faultingAfterGateFacts(stampFault, recoveryFault);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                _ -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
+        assertAll("recovery append fault",
+                () -> assertSame(stampFault, failed.cause(), "the first failure stays the cause"),
+                () -> assertEquals(List.of(recoveryFault), List.of(stampFault.getSuppressed()),
+                        "the recovery fault is suppressed on the cause"),
+                () -> assertTrue(failed.reason().contains("could not be recorded: " + recoveryFault.getMessage()),
+                        "the report carries the recovery fault text"),
+                () -> assertTrue(rows().isEmpty(), "no row is recorded when both appends fail"),
+                () -> verify(flaky));
+    }
+
+    @Test
+    @DisplayName("the same exception thrown by the stamp and by the recovery append is not suppressed on itself")
+    void sameFaultTwiceIsNotSuppressedOnItself() {
+        var fault = new IllegalStateException(Generators.letterStrings(8, 16).next());
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        LockManager flaky = faultingAfterGateFacts(fault, fault);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                _ -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
+        assertAll("same fault twice",
+                () -> assertSame(fault, failed.cause(), "the fault stays the cause"),
+                () -> assertEquals(0, fault.getSuppressed().length, "the fault is not suppressed on itself"),
+                () -> assertTrue(failed.reason().contains("could not be recorded: " + fault.getMessage()),
+                        "the report carries the recovery fault text"),
+                () -> verify(flaky));
+    }
+
+    /**
+     * A lock manager whose first transaction (the gate facts) is the real one, whose second (the stamp) throws the
+     * first fault and whose third (the recovery append) throws the second.
+     */
+    private LockManager faultingAfterGateFacts(RuntimeException stampFault, RuntimeException recoveryFault) {
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> switch (calls.getAndIncrement()) {
+            case 0 -> lockManager.openTransaction();
+            case 1 -> throw stampFault;
+            default -> throw recoveryFault;
+        }).times(3);
+        replay(flaky);
+        return flaky;
     }
 
     @Test

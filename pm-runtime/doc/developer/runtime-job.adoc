@@ -333,7 +333,7 @@ The fence of a worker's generation is no step of the settlement: it follows in t
 A package that brings one of the seam's stores passes its step in a `Map<Name, SettlementStep>` to `JobSettlement.of(store, lockManager, replacements)`; a name the map does not carry keeps the default step, and a replacement filed under another name than its own is refused. The runner passes the map its builder receives (`settlementSteps`) to every settlement of its own jobs, so a later package replaces a seam without changing the settlement or the runner.
 A failed fate stops every later step, so a released slot never precedes the recorded fate; after the fate is recorded, `SLOT_RELEASE` and `JOB_PRIVATE_DIRECTORY` run even when an earlier step (`WORKER_QUEUE_TASK`, `METRICS_ROW`, `CHANGE_LEDGER_ROW`, `TIMING_OBSERVATION`) returned `Failed` or threw, and the report names every failed step. `CHANGE_LEDGER_ROW` also runs after a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (operator decision 2026-12-19), so those earlier failures do not prevent the attempt to record the red run's failed row. The report also names every skipped step (`Report.skippedSteps()`): a failed earlier step withholds the other non-cleanup steps and the skipped step is reported instead of disappearing silently.
 The runner settles its own jobs without a slot; the slot of a job is named by the caller of `JobSettlement`, such as the recovery of `runtime.start`.
-For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`); a recorded fate at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
+For the runner's own jobs, a settlement that stops is logged at ERROR as `PM_RUNTIME-207` (`JOB_SETTLEMENT_STEP_FAILED`), with the cause of the failed step as the exception of the log call where the step has one (a runtime fault), and with the reason alone where the step reported the failure as a value. The exception brings its cause chain and its suppressed faults into the log, so a step and a port the assembly supplies (`GateInputs` among them) keep every secret out of the messages of the faults they throw and wrap. A recorded fate is logged at INFO as `PM_RUNTIME-31` (`JOB_SETTLED`), a job that counts as running as `PM_RUNTIME-30` (`JOB_STARTED`).
 A settlement the recovery runs logs neither `PM_RUNTIME-31` nor `PM_RUNTIME-207`; one that stops fails the recovery step, logged as `PM_RUNTIME-204`.
 Of the steps after the fate, the timing observation, the change-ledger row and the slot release are implemented: the worker queue task record with its task lease release and the job-private directory removal are seams, and the slot is the caller's (none for the runner, `Slots.NONE` in the recovery until slots exist).
 The jobs part of the recovery in this runtime skips every settled job, so it does not release the slot of a job whose fate is recorded and whose slot release did not run: the leases step of the same recovery releases it on the evidence of the record, at the next start and with the audit record `slot_released`, which closes the slot-release part of link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-23[PM-WATCH-JOB-23] (`LeaseRecoveryStep`).
@@ -797,20 +797,33 @@ is its directory, its coordinate is the label source. It persists the gate facts
 `JobRecordStore.writeGateFacts` and stamps
 exactly one row: a passing whole-tree gate with `COMPLETE` gate coverage stamps its fresh `build` row once (never
 twice), an all-baseline red whose verdict has an error-severity, non-summary baseline diagnostic, or coverage debt
-alone beside the supplied fact that coverage is the gate's only failure, writes its `baseline_red` row for the same `worktree_sha` and completes done with
+and no error-severity baseline diagnostic beside the supplied fact that coverage is the gate's only failure, writes its
+`baseline_red` row for the same `worktree_sha` and completes done with
 `assurance_verdict: degraded`, and a red not provably baseline-only records its plan-caused remainder and stamps a
-failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline leaves the
-red a failed `build` row and reports that no error-severity baseline diagnostic explains it. That coverage is the
+failed `build` row for the same `worktree_sha` and gate, never a `baseline_red` row; a warnings-only baseline without
+debt leaves the red a failed `build` row and reports that no error-severity baseline diagnostic explains it. A warning
+that is also on the base is no failure of the gate, so it does not withhold the row of a debt-only red; a warning the
+base does not show is plan-caused and gives a failed `build` row, and an error-severity test-count summary on the
+baseline withholds the row, because a failed test count contradicts the fact. That coverage is the
 gate's only failure is a fact the step does not derive: `GateInput.coverageOnlyFailure` carries it from the adapter,
 because only the adapter knows which failure of the gate is the coverage one, and parsed diagnostics or measured test
 counts say that the build ran, not why it failed. Where the fact is false (a builder that does not set it leaves it
-`false`), a red whose verdict holds coverage debt alone records a failed `build` row and the report says that coverage
-is not shown to be the gate's only failure. The adapter establishes the fact positively (the failing goal or check is
+`false`), a red whose verdict holds coverage debt and no error-severity baseline diagnostic records a failed `build`
+row and the report says that coverage is not shown to be the gate's only failure, also where a baseline warning stands
+beside the debt. The adapter establishes the fact positively (the failing goal or check is
 the coverage one), never from the absence of other parsed failures, and the step does not second-guess it: with the
 fact, a debt-only red is stamped also where the parser measured no test count. A debt-only red with base
-evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur; a fail-closed verdict
-reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22). A later passing run stamps its fresh row over it, and a repeated settlement for the same `baseline_red` row or the
-same module-scoped red row is reported as already present and writes nothing. `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
+evidence and the fact records `proof_source: baseline_debt_only`, never a base failure that did not occur, with the
+fingerprints and the digest of the debt alone, never those of a baseline warning; a fail-closed verdict
+reports no debt and writes no `baseline_red` row (ADR `core-build/024`, amended 2026-12-22 and 2026-12-23). A later passing run stamps its fresh row over it, and a repeated settlement for the same module-scoped red row is
+reported as already present and writes nothing. A `baseline_red` row is already present only when the latest row of the
+gate is a `baseline_red` row of the same `worktree_sha` that covers the modules and holds every fingerprint the new row
+would accept (the fingerprints of the row `BaselineRedRow.fromVerdict` builds, not a second computation): the same
+failures and a subset of them write nothing, while a second red of the same tree with another base failure, and a
+debt-only red after a diagnostic red, append their own row in the same lock transaction, because the merge barrier
+reads the union of the rows. `FreshnessGate` reads the latest row alone, so a module-scoped row appended after a
+whole-tree row leaves a whole-tree requirement stale until the gate runs again, which fails closed (ADR
+`runtime-job/033`, amended 2026-12-23). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Measured failing tests that no
 baseline-proven test diagnostic covers withhold baseline attribution and record the failed build row. A
 `module-tests` gate needs
 measured test evidence beside the population: a lint-only log with a measured population but no measured test count is
@@ -822,8 +835,13 @@ build row before the step returns `Outcome.Failed`. A store failure the step can
 test source and needs no coverage entry, with no second deny-list in the step. `TestCountSummaries` applies a family
 predicate only to a file-less `TEST_FAILURE` diagnostic and matches Jest's `Tests: ... total` and
 `Test Suites: ... total` lines, so a file-less `TEST_FAILURE` message outside those shapes is kept. Every refused
-ledger line is named in the report (not only the first), and each `Outcome.Failed` of the step keeps the runtime fault
-as its cause. The settlement runs `CHANGE_LEDGER_ROW` regardless of a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (a
+ledger line is named in the report (not only the first), and each `Outcome.Failed` of the step that comes from a
+runtime fault keeps that fault as its cause. Where the recovery append after a failure faults as well, the report names
+the message of the second fault and the second fault itself is attached to the first failure as a suppressed exception,
+so for a job the runner settles both stack traces reach the log with `PM_RUNTIME-207` (a settlement the recovery
+runs logs no `PM_RUNTIME-207` and reports the reason alone); where the recovery append throws the first failure itself,
+nothing is attached, because a throwable cannot suppress itself, and the step still returns `Outcome.Failed`. The
+settlement runs `CHANGE_LEDGER_ROW` regardless of a failed `WORKER_QUEUE_TASK` or `METRICS_ROW` (a
 failed `FATE` still skips every later step including cleanup); the runner logs each skipped step as
 `PM_RUNTIME-169` and the recovery names the skipped steps in its failure report (ADR `runtime-job/037`).
 
