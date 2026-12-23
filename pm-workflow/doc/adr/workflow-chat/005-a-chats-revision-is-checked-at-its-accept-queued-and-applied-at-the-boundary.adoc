@@ -1,0 +1,74 @@
+= ADR 005: A Chat's Revision Is Checked at Its Accept, Queued, and Applied at the Boundary
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The apply path `chat.apply` of a plan takes the operator's accept of a revision while a task of the plan may be
+running. The revision cannot be applied under the running task, and the plan can change before the boundary. The
+status member `queued_revision` (ADR core-store/153) holds the accepted revision meanwhile. A chat inside a decision
+of a plan proposes revisions of the same plan, and a revision can remove the task that asked the decision.
+
+== Decision
+
+`PlanChatApply` is two functions over the caller's transaction of the plan scope.
+
+* `accept` refuses with `conflict` while the status holds a queued revision. Otherwise it runs
+  `ReplanApply.precheck` with the guards of an operator's revision (ADR workflow-engine/039). A revision that passes
+  is written to `queued_revision` and nothing else changes; one that fails is refused with the failed check.
+* The `applies` key of the member is `chat.applies.on_start` for a paused plan and `chat.applies.after_task` with the
+  task id otherwise. The caller names that task (`boundaryTaskId`): the running task, or for a plan that waits on a
+  decision with no task running the task that asked. A plan that is not paused and names none is a fault of the
+  caller, because the message key has no form without a task. A plan that is pausing while the named task runs takes
+  `after_task`: that boundary comes before the pause holds it.
+* `boundary` is refused with `revision_not_queued` unless the status queues exactly that revision. A plan that left
+  the window of a revision lets it lapse: the member is cleared and nothing else changes. Otherwise it calls
+  `ReplanApply.apply` with the chat as origin, which checks the revision again against the plan as it is. A refusal
+  clears the member and returns the finding. An applied revision is told to the epic through `PlanFollow.onRevision`
+  in the same transaction; `EpicPlanFollow` appends nothing for a plan no live epic started.
+* A decision's chat takes the same two functions; its member names the subject kind `decision`. The wait of a plan
+  that is not paused and runs no task is itself the boundary: the caller calls `boundary` there.
+* When the applied revision removed the task that asked the decision the plan waits on, `DecisionWaitPort` withdraws
+  a held `awaiting_answer` task and closes the decision `withdrawn` with the reason `asking_task_removed`, in the
+  apply's transaction. A revision that keeps the asking task leaves the decision open.
+* A chat's revision replaces no infeasible task (`replaced_task_invalid`): the re-planning of the task's trigger
+  answers it (ADR workflow-engine/038).
+* The conflict with an older instance version at the accept is PLAN-CL-80's and is not checked here.
+
+== Alternatives Considered
+
+* *Apply at the accept and stop the running task.* Rejected: the specification applies a revision at a task boundary,
+  and a stopped task loses its work.
+* *Check at the boundary only.* Rejected: the operator would learn of a refusal after the chat moved on.
+* *Close the decision in `pm-workflow` directly.* Rejected: the decision record and the held task are written by
+  their owners; a port keeps the apply's transaction and leaves the write with them.
+* *Tell the epic after the commit.* Rejected: the specification asks for the epic's record inside the apply's
+  transaction, so that no applied revision is ever untold.
+
+== Consequences
+
+* The assembly calls `accept` in `chat.apply`'s transaction, `boundary` at the end of a task, at the start of a paused
+  plan and at a decision wait, and wires `DecisionWaitPort`, the ports of re-planning and the event
+  `plan.revision_queued`. These are rows of `owed-outside.adoc`.
+* `PlanFollow.onRevision` takes no transaction. The epic's record is inside the apply's transaction only when the
+  assembly's `EpicToldPort` appends through that transaction; an adapter that appends on its own tells the epic of a
+  revision whose commit can still fail.
+* `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
+  the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
+  re-planning record holds no digest of a submit either (ADR workflow-engine/036).
+* A revision that can remove the asking state of a decision has no form: a revision removes deliverables and with them
+  plan tasks, never a state. A decision a state asked is therefore never withdrawn by a revision.
+* The specification has no `applies` value for a boundary without a plan task (a plan in finalize that is not
+  paused); such a caller pauses the plan first or is refused.
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverables 2 and 3; state-catalogue.adoc § Apply paths (`chat.apply`);
+05-finalize-and-configuration.adoc § Revision from a Chat; state-catalogue.adoc § A Decision's Chat.

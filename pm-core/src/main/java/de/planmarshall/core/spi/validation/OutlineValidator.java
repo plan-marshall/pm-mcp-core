@@ -118,6 +118,14 @@ public final class OutlineValidator implements ContentValidator {
         this.verificationDerivation = verificationDerivation;
     }
 
+    /**
+     * @return whether the validator carries the three inputs of the derivation dry-run, so that
+     *         {@link #validate(OutlineRecord, IntentRecord)} runs it
+     */
+    public boolean derivationWired() {
+        return methodVariant != null && skillResolution != null && verificationDerivation != null;
+    }
+
     @Override
     public List<ContentViolation> validate(String text) {
         if (text.isBlank()) {

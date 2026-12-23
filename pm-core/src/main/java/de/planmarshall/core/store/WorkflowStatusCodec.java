@@ -35,6 +35,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -236,6 +237,16 @@ public class WorkflowStatusCodec {
     private static final String REPLAN_PENDING = "replan_pending";
     private static final String REPLANS = "replans";
     private static final String FOLLOW_UPS = "follow_ups";
+    private static final String QUEUED_REVISION = "queued_revision";
+    private static final String OUTLINE_GATE_PASSED = "outline_gate_passed";
+    private static final String CHAT_ID = "chat_id";
+    private static final String TURN_ID = "turn_id";
+    private static final String SUBJECT = "subject";
+    private static final String APPLIES = "applies";
+    private static final String ARGS = "args";
+    private static final String QUEUED_SUBJECT_ID = "id";
+    private static final String APPLIES_KEY = "key";
+    private static final String APPLIES_TASK_ID = "task_id";
 
     /** Every member of the closed schema that the codec carries, in the order it declares them. */
     static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -243,15 +254,16 @@ public class WorkflowStatusCodec {
             SETUP_ASPECT, "onboard_run", "onboard_steps", STATE, CALL_STACK, SLOTS,
             "worktree_path", "entry_baseline", "merge_outcome", "owed", "branch_name", "branch_pushed_at",
             LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS, OUTLINE_LOOP_BACKS,
-            OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS, WAIVER_REQUESTS,
-            "gaps", REPLAN_PENDING, REPLANS, FOLLOW_UPS, "settle_trigger", WATCH_RESTARTS, "loop_backs",
+            OUTLINE_REVIEW_REVISIONS, OUTLINE_GATE_PASSED, POLICY_COUNTERS, WAIVER_REQUESTS,
+            "gaps", REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION, "settle_trigger", WATCH_RESTARTS, "loop_backs",
             "remediation_cause", "refine_relaunch_count", "outline_relaunch_count", "metadata",
             AMENDMENTS, STEPS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS, PENDING_CONDITION, FACTS,
             UPDATED_AT);
 
     /** The members that only the status of a plan scope carries. */
     private static final Set<String> PLAN_ONLY_MEMBERS = Set.of(OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS,
-            POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS, REPLAN_PENDING, REPLANS, FOLLOW_UPS);
+            POLICY_COUNTERS, WAIVER_REQUESTS, WATCH_RESTARTS, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
+            OUTLINE_GATE_PASSED);
 
     /** The members this codec types. */
     static final Set<String> TYPED_MEMBERS = Set.of(FIELD_FORMAT_VERSION, SCOPE_TYPE, SCOPE_ID, TITLE, CREATED_AT,
@@ -259,7 +271,8 @@ public class WorkflowStatusCodec {
             CALL_STACK, SLOTS, INSTANCE_VERSION, LOOP_BACK_ITERATION, COUNTERS, RETRY_COUNTERS, COMMIT_ATTEMPT_CAPS,
             OUTLINE_LOOP_BACKS, OUTLINE_REVIEW_REVISIONS, POLICY_COUNTERS,
             WAIVER_REQUESTS, AMENDMENTS, STEPS, WATCH_RESTARTS, CI_WAITS, ACTIVE_JOBS, ACTIVE_JOB, ACTIVE_TASKS,
-            PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS);
+            PENDING_CONDITION, UPDATED_AT, REPLAN_PENDING, REPLANS, FOLLOW_UPS, QUEUED_REVISION,
+            OUTLINE_GATE_PASSED);
 
     /** The members of the schema that are kept as raw JSON text. */
     static final Set<String> RETAINED_MEMBERS = MEMBERS.stream().filter(member -> !TYPED_MEMBERS.contains(member))
@@ -366,6 +379,8 @@ public class WorkflowStatusCodec {
             case COMMIT_ATTEMPT_CAPS -> writeCommitAttemptCaps(generator, status.commitAttemptCaps());
             case OUTLINE_LOOP_BACKS -> generator.writeNumberField(member, status.outlineLoopBacks());
             case OUTLINE_REVIEW_REVISIONS -> generator.writeNumberField(member, status.outlineReviewRevisions());
+            case OUTLINE_GATE_PASSED -> writeOutlineGatePassed(generator, status);
+            case QUEUED_REVISION -> writeQueuedRevision(generator, status.queuedRevision());
             case POLICY_COUNTERS -> writePolicyCounters(generator, status.policyCounters());
             case WAIVER_REQUESTS -> writeWaiverRequests(generator, status.waiverRequests());
             case REPLAN_PENDING -> writeReplanPending(generator, status.replanPending());
@@ -846,6 +861,118 @@ public class WorkflowStatusCodec {
         generator.writeEndObject();
     }
 
+    /**
+     * Writes the member {@code outline_gate_passed} where the document would not say it otherwise: for a plan whose
+     * gate has passed and that stands in a place a plan before the gate stands in too. Where the phase, the state, the
+     * call stack or a counter says it already, the member is omitted, and the record derives it on read.
+     */
+    private static void writeOutlineGatePassed(JsonGenerator generator, WorkflowStatus status) throws IOException {
+        if (status.outlineGatePassed() && !status.reachedBehindOutlineGate()) {
+            generator.writeBooleanField(OUTLINE_GATE_PASSED, true);
+        }
+    }
+
+    /**
+     * Writes the member {@code queued_revision}: the object with its four members in schema order; no queued revision
+     * is omitted, as an absent one reads none. Whether the chat is still open is derived on read and never written.
+     */
+    private static void writeQueuedRevision(JsonGenerator generator, @Nullable QueuedRevision queued)
+            throws IOException {
+        if (queued == null) {
+            return;
+        }
+        generator.writeObjectFieldStart(QUEUED_REVISION);
+        generator.writeStringField(CHAT_ID, queued.chatId());
+        generator.writeStringField(TURN_ID, queued.turnId());
+        generator.writeObjectFieldStart(SUBJECT);
+        generator.writeStringField(KIND, queued.subject().kind().wireName());
+        generator.writeStringField(QUEUED_SUBJECT_ID, queued.subject().id());
+        generator.writeEndObject();
+        generator.writeObjectFieldStart(APPLIES);
+        generator.writeStringField(APPLIES_KEY, queued.applies().key());
+        generator.writeObjectFieldStart(ARGS);
+        if (queued.applies().taskId() != null) {
+            generator.writeStringField(APPLIES_TASK_ID, queued.applies().taskId());
+        }
+        generator.writeEndObject();
+        generator.writeEndObject();
+        generator.writeEndObject();
+    }
+
+    /** Reads the member {@code queued_revision}; a plan without a waiting revision carries {@code null} here. */
+    private static QueuedRevision readQueuedRevision(JsonParser parser) throws IOException {
+        requireObject(parser, QUEUED_REVISION);
+        @Nullable String chatId = null;
+        @Nullable String turnId = null;
+        QueuedRevision.@Nullable Subject subject = null;
+        QueuedRevision.@Nullable Applies applies = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case CHAT_ID -> chatId = string(parser, field);
+                case TURN_ID -> turnId = string(parser, field);
+                case SUBJECT -> subject = readQueuedSubject(parser);
+                case APPLIES -> applies = readQueuedApplies(parser);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, QUEUED_REVISION, CHAT_ID, TURN_ID, SUBJECT, APPLIES);
+        return new QueuedRevision(chatId, turnId, subject, applies);
+    }
+
+    private static QueuedRevision.Subject readQueuedSubject(JsonParser parser) throws IOException {
+        requireObject(parser, SUBJECT);
+        @Nullable String kind = null;
+        @Nullable String id = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case KIND -> kind = string(parser, field);
+                case QUEUED_SUBJECT_ID -> id = string(parser, field);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, SUBJECT, KIND, QUEUED_SUBJECT_ID);
+        var named = kind;
+        var subjectKind = Arrays.stream(QueuedRevision.SubjectKind.values())
+                .filter(value -> value.wireName().equals(named)).findFirst()
+                .orElseThrow(() -> unreadable("'queued_revision.subject.kind' is plan or decision: " + named));
+        return new QueuedRevision.Subject(subjectKind, id);
+    }
+
+    private static QueuedRevision.Applies readQueuedApplies(JsonParser parser) throws IOException {
+        requireObject(parser, APPLIES);
+        @Nullable String key = null;
+        @Nullable String taskId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case APPLIES_KEY -> key = string(parser, field);
+                case ARGS -> taskId = readQueuedArgs(parser).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, APPLIES, APPLIES_KEY, ARGS);
+        return new QueuedRevision.Applies(key, taskId);
+    }
+
+    private static Optional<String> readQueuedArgs(JsonParser parser) throws IOException {
+        requireObject(parser, ARGS);
+        @Nullable String taskId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            if (!APPLIES_TASK_ID.equals(field)) {
+                throw undeclared(field);
+            }
+            taskId = string(parser, field);
+        }
+        return Optional.ofNullable(taskId);
+    }
+
     /** Writes the member {@code pending_condition}; the pending entry record writes its bootstrap's overlay with it. */
     static void writeCondition(JsonGenerator generator, @Nullable PendingCondition condition) throws IOException {
         if (condition == null) {
@@ -952,6 +1079,8 @@ public class WorkflowStatusCodec {
                             isNull(parser) ? null : readCommitAttemptCaps(parser));
                     case OUTLINE_LOOP_BACKS -> status.outlineLoopBacks(integer(parser, field));
                     case OUTLINE_REVIEW_REVISIONS -> status.outlineReviewRevisions(integer(parser, field));
+                    case OUTLINE_GATE_PASSED -> status.outlineGatePassed(StrictJson.bool(parser, field));
+                    case QUEUED_REVISION -> status.queuedRevision(isNull(parser) ? null : readQueuedRevision(parser));
                     case POLICY_COUNTERS -> status.policyCounters(
                             StrictJson.map(parser, field, WorkflowStatusCodec::readPolicyCounter));
                     case WAIVER_REQUESTS -> status.waiverRequests(

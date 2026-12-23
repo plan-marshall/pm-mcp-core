@@ -18,6 +18,11 @@
  * and a hosted chat is an instance with its own state that never moves its subject's state or call stack. The developer
  * guide is {@code pm-workflow/doc/developer/workflow-chat.adoc}.
  * <p>
+ * For a plan's chat, {@link de.planmarshall.workflow.chat.ProposalWindow} is the plan's proposal window across its
+ * chats, {@link de.planmarshall.workflow.chat.PlanChatApply} queues an accepted revision and applies it at the plan's
+ * next task boundary, and {@link de.planmarshall.workflow.chat.IntentRevision} proposes a changed intent as a revision
+ * or, outside the plan's surface, as a follow-up plan.
+ * <p>
  * Specification: {@code doc/specification/state-catalogue.adoc} § Chatting with the Planning Role.
  */
 @NullMarked

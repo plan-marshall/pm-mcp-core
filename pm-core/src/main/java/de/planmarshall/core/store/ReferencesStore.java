@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The reader and writer of a plan's {@code references.json} ({@link ReferencesRecord}, {@link ReferencesCodec}) as a
@@ -91,13 +90,6 @@ public final class ReferencesStore {
         }
     }
 
-    /** The phases of a plan whose outline gate has not passed yet, unless the status says otherwise. */
-    private static final Set<String> PHASES_UP_TO_THE_GATE = Set.of("phase-1-init", "phase-2-refine",
-            "phase-3-outline");
-
-    /** The states of the outline phase that only a passed outline gate reaches: its review and the review's router. */
-    private static final Set<String> STATES_BEHIND_THE_GATE = Set.of("outline.review", "outline.route-review");
-
     private final JournalScope scope;
     private final WorkflowStatusStore statusStore;
 
@@ -128,12 +120,12 @@ public final class ReferencesStore {
      * Writes the record, refusing a change of {@code declared_files} once the outline gate has passed.
      * <p>
      * Whether the gate has passed is read from the plan's status ({@code mcp/status.json}) as the caller's transaction
-     * would write it, under the lock the transaction holds; no caller states it. The gate has passed when the plan is
-     * in a phase after {@code phase-3-outline} (only the gate, or the approval of its review, leads into Phase 4), when
-     * the plan has taken a {@code loop_back_outline} ({@code outline_loop_backs} above 0: it left Phase 4, which it
-     * entered through the gate), or when its current state or a calling state of its call stack is the outline review
-     * or the review's router, which only a passed gate reaches. A changed {@code declared_files} of a plan without a
-     * status document is refused as well: nothing durable then says the gate is still ahead.
+     * would write it, under the lock the transaction holds; no caller states it. The status member
+     * {@code outline_gate_passed} says it: the status record sets the member itself whenever it is built in a place
+     * only a passed gate reaches ({@link WorkflowStatus#reachedBehindOutlineGate()}) and never takes it back, so a
+     * plan that a {@code revise} of the outline review returned to its authoring state is still refused. A changed
+     * {@code declared_files} of a plan without a status document is refused as well: nothing durable then says the
+     * gate is still ahead.
      *
      * @param transaction the open transaction of the plan scope
      * @param next        the record to write
@@ -157,22 +149,13 @@ public final class ReferencesStore {
                         "declared_files is not changed for a plan without a status: nothing records that "
                                 + "outline.gate is still ahead");
             }
-            if (outlineGatePassed(status.get())) {
+            if (status.get().outlineGatePassed()) {
                 return new Refused("declared_files_immutable",
                         "declared_files is immutable once outline.gate passed; only the re-derive entry may change it");
             }
         }
         transaction.replace(STORE_PATH, ReferencesCodec.write(next));
         return new Written(next);
-    }
-
-    private static boolean outlineGatePassed(WorkflowStatus status) {
-        return !PHASES_UP_TO_THE_GATE.contains(status.phase())
-                || status.outlineLoopBacks() > 0
-                || status.outlineReviewRevisions() > 0
-                || STATES_BEHIND_THE_GATE.contains(status.state())
-                || status.callStack().stream()
-                .anyMatch(frame -> STATES_BEHIND_THE_GATE.contains(frame.callerStateId()));
     }
 
     /**

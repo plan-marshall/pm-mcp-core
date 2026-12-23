@@ -1,0 +1,428 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.chat;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.IntentAcceptance;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.QueuedRevision;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.engine.ReplanApply;
+import de.planmarshall.workflow.engine.ReplanPorts;
+import de.planmarshall.workflow.engine.RevisionGuards;
+import de.planmarshall.workflow.epic.PlanFollow;
+
+/**
+ * The apply path of a revision a chat proposed for a plan, the plan's part of {@code chat.apply} (PM-WF-24,
+ * PM-WF-17; State Catalogue § Apply paths, {@code chat.apply}; Phase Workflows § Revision from a Chat).
+ * <p>
+ * Both functions run inside the caller's open transaction of the plan scope and write nothing outside it.
+ * <ul>
+ * <li>{@link #accept} takes the operator's accept: while a revision of the plan is queued it is refused
+ * {@code conflict}; otherwise the revision passes every check its apply would run
+ * ({@link ReplanApply#precheck}: the guards of a re-planning action, the acceptance of a revised intent, the
+ * re-derivation of the declared files), and a revision that passes is queued in the status member
+ * {@code queued_revision}. A refused one writes nothing and names the failed check.</li>
+ * <li>{@link #boundary} is what the plan's next task boundary does with a queued revision: it checks the revision
+ * again against the plan as it is then and applies it as {@code replan.apply} applies one
+ * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction the epic of the plan is
+ * told through {@link PlanFollow#onRevision}, which appends nothing for a plan no live epic started, and a decision
+ * whose asking task the revision removed is closed {@code withdrawn}. A revision refused at its boundary, and one of
+ * a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
+ * </ul>
+ * The subject of the chat is the plan itself or a decision of the plan; a decision's chat never applies a revision
+ * on its own, its accept takes this same path and its queued revision names the decision ({@link #subject}). The
+ * guard order of the two calls is recorded in ADR {@code workflow-chat/005}.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class PlanChatApply {
+
+    /** The reason of an accept that is refused while another revision of the plan is queued. */
+    public static final String CONFLICT = ProposalWindow.CONFLICT;
+
+    /** The check that accept names. */
+    public static final String REVISION_QUEUED = "revision_queued";
+
+    private static final String SUBJECT = "subject";
+
+    /** The reason a decision is closed {@code withdrawn} for: the revision removed the task that asked it. */
+    public static final String ASKING_TASK_REMOVED = "asking_task_removed";
+
+    /**
+     * The subject a queued revision names for a chat on a plan.
+     *
+     * @param subject the subject of the chat: the plan, or a decision asked in the plan
+     * @return the plan's own chat by the plan id, or the decision by its id
+     * @throws NullPointerException     if the subject is {@code null}
+     * @throws IllegalArgumentException if the subject is neither a plan nor a decision of a plan
+     */
+    public static QueuedRevision.Subject subject(ChatSubject subject) {
+        Objects.requireNonNull(subject, SUBJECT);
+        if (subject instanceof ChatSubject.Plan(var planId)) {
+            return new QueuedRevision.Subject(QueuedRevision.SubjectKind.PLAN, planId);
+        }
+        if (subject instanceof ChatSubject.Decision decision && decision.subject() instanceof ChatSubject.Plan) {
+            return new QueuedRevision.Subject(QueuedRevision.SubjectKind.DECISION, decision.decisionId());
+        }
+        throw new IllegalArgumentException(
+                "a revision of a plan is proposed in the plan's chat or in the chat of a decision of the plan: "
+                        + subject.kind().wireName());
+    }
+
+    /**
+     * The plan a chat's revision changes.
+     *
+     * @param subject the subject of the chat
+     * @return the plan id
+     * @throws NullPointerException     if the subject is {@code null}
+     * @throws IllegalArgumentException if the subject is neither a plan nor a decision of a plan
+     */
+    public static String planId(ChatSubject subject) {
+        Objects.requireNonNull(subject, SUBJECT);
+        if (subject instanceof ChatSubject.Plan(var planId)) {
+            return planId;
+        }
+        if (subject instanceof ChatSubject.Decision decision
+                && decision.subject() instanceof ChatSubject.Plan(var planId)) {
+            return planId;
+        }
+        throw new IllegalArgumentException("the chat's subject is no plan and no decision of a plan: "
+                + subject.kind().wireName());
+    }
+
+    /**
+     * What the operator's accept of a proposed revision carries.
+     *
+     * @param chatId         the chat
+     * @param turnId         the turn of the accepted proposal
+     * @param subject        the subject of the chat
+     * @param guards         what the guards read, with the plan as it is; an operator's revision
+     * @param taskId         the chat's task, which a revision of the intent record names
+     * @param intentContext  the context of the intent record's acceptance; needed when the revision carries an intent
+     * @param boundaryTaskId the plan task after which the revision applies: the one that runs, or for a plan that
+     *                       waits on a decision with no task running the task before the wait; {@code null} only for
+     *                       a paused plan, which applies the revision when it is started. A plan that is pausing
+     *                       while the named task runs applies the revision after that task
+     */
+    @Builder
+    public record AcceptInput(String chatId, String turnId, ChatSubject subject, RevisionGuards.Input guards,
+    String taskId, IntentAcceptance.@Nullable Context intentContext, @Nullable String boundaryTaskId) {
+
+        /**
+         * @throws NullPointerException     if a component other than the context and the boundary task is
+         *                                  {@code null}
+         * @throws IllegalArgumentException if the guards are not those of an operator's revision
+         */
+        public AcceptInput {
+            Objects.requireNonNull(chatId, "chatId");
+            Objects.requireNonNull(turnId, "turnId");
+            Objects.requireNonNull(subject, SUBJECT);
+            Objects.requireNonNull(guards, "guards");
+            Objects.requireNonNull(taskId, "taskId");
+            if (!guards.operatorRevision()) {
+                throw new IllegalArgumentException("the revision of a chat is the operator's revision");
+            }
+        }
+    }
+
+    /** What an accept gave. */
+    public sealed interface Accepted permits Queued, Refused {
+    }
+
+    /**
+     * The revision passed its checks and waits for the plan's next task boundary.
+     *
+     * @param queued the status member as written
+     */
+    public record Queued(QueuedRevision queued) implements Accepted {
+
+        /**
+         * @throws NullPointerException if the member is {@code null}
+         */
+        public Queued {
+            Objects.requireNonNull(queued, "queued");
+        }
+    }
+
+    /**
+     * A check failed; nothing of the plan changed, except that a revision refused at its boundary left the queue.
+     *
+     * @param code   the refusal code: {@code conflict} or the code of the failed guard
+     * @param check  the failed check
+     * @param detail the finding shown to the operator
+     */
+    public record Refused(String code, String check, String detail) implements Accepted, AtBoundary {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Refused {
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(check, "check");
+            Objects.requireNonNull(detail, "detail");
+        }
+
+        private static Refused of(ReplanApply.Refused refused) {
+            return new Refused(refused.code(), refused.check(), refused.detail());
+        }
+    }
+
+    /**
+     * Takes the operator's accept of a revision and queues it for the plan's next task boundary.
+     *
+     * @param scope       the plan's scope
+     * @param transaction the open transaction of that scope
+     * @param input       what the accept carries
+     * @param ports       the ports of re-planning
+     * @return the queued revision, or the refusal
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the plan is not paused and the accept names no boundary task, or the
+     *                                  subject is neither the plan nor a decision of it
+     */
+    public static Accepted accept(JournalScope scope, ScopeTransaction transaction, AcceptInput input,
+            ReplanPorts ports) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(ports, "ports");
+        var subject = subject(input.subject());
+        var status = status(scope, transaction);
+        if (status.queued().isPresent()) {
+            return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED);
+        }
+        var paused = paused(status, input.boundaryTaskId());
+        if (!paused && input.boundaryTaskId() == null) {
+            throw new IllegalArgumentException("a plan that is not paused names the task its boundary follows");
+        }
+        var prechecked = ReplanApply.precheck(scope, status, ReplanApply.Revising.builder().guards(input.guards())
+                .taskId(input.taskId()).intentContext(input.intentContext()).build(), ports);
+        if (prechecked instanceof ReplanApply.Refused refused) {
+            return Refused.of(refused);
+        }
+        var queued = QueuedRevision.builder().chatId(input.chatId()).turnId(input.turnId()).subject(subject)
+                .applies(paused ? QueuedRevision.Applies.onStart()
+                        : QueuedRevision.Applies.afterTask(Objects.requireNonNull(input.boundaryTaskId())))
+                .build();
+        new WorkflowStatusStore(scope).update(transaction, current -> current.withQueuedRevision(queued));
+        return new Queued(queued);
+    }
+
+    /**
+     * The decision a plan waits on at the boundary.
+     *
+     * @param decisionId   the decision
+     * @param askingTaskId the plan task that asked it; {@code null} where a state asked
+     * @param held         whether that task holds its envelope for the answer ({@code awaiting_answer}) instead of
+     *                     having ended with its question
+     */
+    public record AskedDecision(String decisionId, @Nullable String askingTaskId, boolean held) {
+
+        /**
+         * @throws NullPointerException     if the decision is {@code null}
+         * @throws IllegalArgumentException if a task is said to hold that is not named
+         */
+        public AskedDecision {
+            Objects.requireNonNull(decisionId, "decisionId");
+            if (held && askingTaskId == null) {
+                throw new IllegalArgumentException("a held task is named");
+            }
+        }
+    }
+
+    /**
+     * What the boundary reads.
+     *
+     * @param apply    the apply of the revision as the boundary state hands it in: the guards with the plan as it is
+     *                 now, the chat's origin, and the queued revision the status carries
+     * @param inWindow whether the plan is still within the window of a revision (Phase 5, or finalize before the
+     *                 merge); a plan that left it lets the revision lapse
+     * @param reason   the reason of the revision the epic is told, the rationale the operator accepted
+     * @param waiting  the decision the plan waits on with no task running; {@code null} at a boundary after a task
+     */
+    @Builder
+    public record BoundaryInput(ReplanApply.ApplyInput apply, boolean inWindow, String reason,
+    @Nullable AskedDecision waiting) {
+
+        /**
+         * @throws NullPointerException     if the apply or the reason is {@code null}
+         * @throws IllegalArgumentException if the apply is not that of a chat's queued revision
+         */
+        public BoundaryInput {
+            Objects.requireNonNull(apply, "apply");
+            Objects.requireNonNull(reason, "reason");
+            if (apply.chat() == null || apply.queued() == null) {
+                throw new IllegalArgumentException("the boundary applies the queued revision of a chat");
+            }
+        }
+    }
+
+    /** What the boundary made of the queued revision. */
+    public sealed interface AtBoundary permits Applied, Refused, Lapsed {
+    }
+
+    /**
+     * The revision was applied.
+     *
+     * @param revised           what the apply gave: the operator's record, the outcome and the exit
+     * @param withdrawnDecision the decision closed {@code withdrawn}, because the revision removed the task that
+     *                          asked it; {@code null} where the decision stays open or none was waited on
+     */
+    public record Applied(ReplanApply.Revised revised, @Nullable String withdrawnDecision) implements AtBoundary {
+
+        /**
+         * @throws NullPointerException if the apply's result is {@code null}
+         */
+        public Applied {
+            Objects.requireNonNull(revised, "revised");
+        }
+    }
+
+    /**
+     * The plan left the window of a revision before the boundary; the revision left the queue and changed nothing.
+     *
+     * @param queued the revision that lapsed
+     */
+    public record Lapsed(QueuedRevision queued) implements AtBoundary {
+
+        /**
+         * @throws NullPointerException if the revision is {@code null}
+         */
+        public Lapsed {
+            Objects.requireNonNull(queued, "queued");
+        }
+    }
+
+    /**
+     * The ports the boundary needs beside those of re-planning.
+     *
+     * @param follow    the epic's view of the plan
+     * @param decisions the decision the plan waits on
+     */
+    public record BoundaryPorts(PlanFollow follow, DecisionWaitPort decisions) {
+
+        /**
+         * @throws NullPointerException if a port is {@code null}
+         */
+        public BoundaryPorts {
+            Objects.requireNonNull(follow, "follow");
+            Objects.requireNonNull(decisions, "decisions");
+        }
+    }
+
+    /**
+     * What a revision does to the decision a plan waits on, inside the apply's transaction.
+     */
+    public interface DecisionWaitPort {
+
+        /**
+         * Withdraws the task that holds its envelope for the answer, as a recycle does: its attempt ends uncounted
+         * and its question is kept.
+         *
+         * @param transaction the apply's transaction
+         * @param taskId      the held plan task
+         */
+        void withdrawHeldTask(ScopeTransaction transaction, String taskId);
+
+        /**
+         * Closes the decision {@code withdrawn}.
+         *
+         * @param transaction the apply's transaction
+         * @param decisionId  the decision
+         * @param reason      the reason, {@value PlanChatApply#ASKING_TASK_REMOVED}
+         * @param removedTask the removed task that asked the decision
+         */
+        void closeWithdrawn(ScopeTransaction transaction, String decisionId, String reason, String removedTask);
+    }
+
+    /**
+     * Applies the queued revision at the plan's boundary. The boundary is the end of the task that ran, the start of
+     * a paused plan, or, for a plan that is not paused and waits on a decision with no task running, that wait.
+     *
+     * @param scope       the plan's scope
+     * @param transaction the open transaction of that scope
+     * @param input       what the boundary reads
+     * @param ports       the ports of re-planning
+     * @param boundary    the epic's view and the decision port
+     * @return the applied revision, the refusal with the failed check, or the lapse
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AtBoundary boundary(JournalScope scope, ScopeTransaction transaction, BoundaryInput input,
+            ReplanPorts ports, BoundaryPorts boundary) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(ports, "ports");
+        Objects.requireNonNull(boundary, "boundary");
+        var apply = input.apply();
+        var queued = Objects.requireNonNull(apply.queued());
+        var chat = Objects.requireNonNull(apply.chat());
+        var status = status(scope, transaction);
+        var store = new WorkflowStatusStore(scope);
+        if (!status.queued().filter(queued::equals).isPresent()) {
+            return new Refused(CONFLICT, ReplanApply.REVISION_NOT_QUEUED,
+                    "the plan queues no revision of the chat %s and the turn %s".formatted(queued.chatId(),
+                            queued.turnId()));
+        }
+        if (!input.inWindow()) {
+            store.update(transaction, current -> current.withQueuedRevision(null));
+            return new Lapsed(queued);
+        }
+        var applied = ReplanApply.apply(scope, transaction, apply, ports);
+        if (applied instanceof ReplanApply.Refused refused) {
+            store.update(transaction, current -> current.withQueuedRevision(null));
+            return Refused.of(refused);
+        }
+        var revised = (ReplanApply.Revised) applied;
+        boundary.follow().onRevision(apply.planId(), input.reason(), chat.channel().wireName(), chat.deviceId(),
+                apply.guards().at());
+        return new Applied(revised, withdrawn(transaction, input.waiting(), revised.removedTaskIds(),
+                boundary.decisions()).orElse(null));
+    }
+
+    private static Optional<String> withdrawn(ScopeTransaction transaction, @Nullable AskedDecision waiting,
+            List<String> removedTaskIds, DecisionWaitPort decisions) {
+        if (waiting == null || waiting.askingTaskId() == null
+                || !removedTaskIds.contains(waiting.askingTaskId())) {
+            return Optional.empty();
+        }
+        if (waiting.held()) {
+            decisions.withdrawHeldTask(transaction, waiting.askingTaskId());
+        }
+        decisions.closeWithdrawn(transaction, waiting.decisionId(), ASKING_TASK_REMOVED, waiting.askingTaskId());
+        return Optional.of(waiting.decisionId());
+    }
+
+    /**
+     * Whether the revision applies on the plan's start: the plan rests at its pause point, or it is pausing and the
+     * accept names no task whose end comes first. A plan that is pausing while a named task runs applies the
+     * revision after that task, at the boundary the pause holds it at.
+     */
+    private static boolean paused(WorkflowStatus status, @Nullable String boundaryTaskId) {
+        return status.pauseRecord()
+                .filter(pause -> pause.reached().isPresent() || boundaryTaskId == null).isPresent();
+    }
+
+    private static WorkflowStatus status(JournalScope scope, ScopeTransaction transaction) {
+        return new WorkflowStatusStore(scope).read(transaction).orElseThrow(
+                () -> new IllegalStateException("the plan of the chat has no status"));
+    }
+}

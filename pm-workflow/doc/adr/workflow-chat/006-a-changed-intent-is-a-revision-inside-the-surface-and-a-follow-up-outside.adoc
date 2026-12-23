@@ -1,0 +1,47 @@
+= ADR 006: A Changed Intent Is a Revision Inside the Surface and a Follow-Up Outside
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The operator can change what a running plan is for. The specification makes this a proposed revision that carries
+`revised_intent`, with no trigger and the operator as decider, applied through the path of every chat revision. A
+plan of an epic owns a declared surface; a change that needs files outside it cannot be taken into the plan.
+
+== Decision
+
+`IntentRevision.propose(Change)` is a pure function that turns the drafted change into what the chat proposes.
+
+* Where every affected file of an amended or new deliverable and every target file of a new task is covered by the
+  plan's surface (`Change.surface`, a predicate over a path), the result is `Revised` with a
+  `reintegrate_in_plan` of re-entry `execute` that carries the revised outline, the new tasks and the revised intent.
+  It is applied through `PlanChatApply`, so the acceptance of the intent with its `Satisfies` coverage is checked at
+  the accept and again at the boundary, and the record is the operator's with no trigger and no charge.
+* Where a file is outside, the result is `FollowUp` with the follow-up plan and the paths outside. Nothing of the
+  plan changes and no budget is charged.
+* A plan of no epic has no surface (`null`) and always gets the revision.
+
+== Alternatives Considered
+
+* *Refuse a change outside the surface.* Rejected: the specification asks for a follow-up proposal, which keeps the
+  operator's intent.
+* *A seventh action for an intent change.* Rejected: the six actions are the specification's closed list, and
+  `reintegrate_in_plan` already carries a revised intent.
+
+== Consequences
+
+* The staging of the follow-up as a row of the epic is the epic's (`EpicFollowUp`); the caller hands it the
+  `FollowUpPlan`.
+* The surface predicate is wired by the caller from the plan's row; none is read here.
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 4; 05-finalize-and-configuration.adoc § Revision from a Chat;
+08-dynamic-re-planning.adoc § Actions and Guards.

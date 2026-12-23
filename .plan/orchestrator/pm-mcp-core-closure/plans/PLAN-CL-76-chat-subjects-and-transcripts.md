@@ -82,19 +82,19 @@ A chat changes its subject only through the path the subject already has, after 
 ## Claim Labels
 
 - OBSERVED: the entry's transcript directory and its copy at creation exist: `PendingEntryStore.CHAT` (`PendingEntryStore.java:78`), `chatDirectory` (`:165`), `PendingEntryCreation.copyChat` (`PendingEntryCreation.java:153`, `:314`), and `PendingEntryStore.remove` and `discard` (`:283`, `:310`). Re-grounded 2026-12-19 at `2c640a065`: `PendingEntryStore.CHAT` is at `:79`; the other cited lines have shifted.
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PendingEntryStore :79, :263, :384, :411; PendingEntryCreation :201, :371
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PendingEntryStore :79, :263, :384, :411; PendingEntryCreation :201, :371
 - OBSERVED: no class of `pm-*/src/main` implements `start.store-description`, `follow_up`, a transcript resolver, or an end-first rule for an open chat (path query at `820d9a5c`); the resolver is PLAN-CL-78's (`core.store`, I12); `workflow.epic` holds `EpicTokens` only, so no staging check of an epic is built there. Re-grounded 2026-12-19 at `2c640a065`: `ChatTranscriptLocation` now exists (`pm-core/.../store/ChatTranscriptLocation.java:35`; PLAN-CL-78) and leaves the rules and refusals to a later chat plan; `workflow.epic` holds many classes beyond `EpicTokens`; `StartGate` and `StartGateTest` exist (PLAN-CL-59). Re-grounded 2026-12-21 at `498a7fee2`: `start.store-description` is built (`StartSources.storeDescription`, `StartSources.java:403`; PLAN-CL-59), so the `start.open` work adds only the `follow_up` outcome and the end-first step.
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptLocation, StartGate, StartSources:405; no follow_up outcome or end-first step
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatTranscriptLocation, StartGate, StartSources:405; no follow_up outcome or end-first step
 - OBSERVED: the specification of the subject paths is `state-catalogue.adoc:132-138` (apply paths) and the transcript locations `:173`; the chat in a decision is `state-catalogue/16-decision.adoc`.
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :132-139, :174; 16-decision.adoc
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :132-139, :174; 16-decision.adoc
 - HYPOTHESIS: the epic staging checks arrive with PLAN-CL-07 (epic-surface-and-ended-acts), reached through PLAN-CL-10's dependency, so deliverable 2 calls them and builds none (verify-first, D2(a)).
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/epic/EpicStagingCheck
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/epic/EpicStagingCheck
 - HYPOTHESIS: `epics/<epic_id>/chat/` of the machine store and the git-tracked ledger `.marshall/epics/<epic_id>/` are distinct trees (verify-first, D1(a): `filesystem-layout/`).
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatRecordStore.relativeDirectory
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ChatRecordStore.relativeDirectory
 - HYPOTHESIS: the decision read-back of PLAN-CL-33 is reachable from `workflow.chat` without a new dependency between `pm-workflow` packages the architecture tests forbid (verify-at-outline: `ArchTest` rules of `pm-workflow`).
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ReadBack in wf/decision; no ArchTest in pm-workflow
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ReadBack in wf/decision; no ArchTest in pm-workflow
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
-  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first; classes exist
+  - verdict: corroborated | checked_at: aa7550861d19408f8ce95c6ad2986d479a4b4142 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first; classes exist
 
 ## Expected Surface
 
