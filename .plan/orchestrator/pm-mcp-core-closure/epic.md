@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: the knowledge search is planned in this epic** (handle-open question 6 of 6, the last one). Staged as PLAN-CL-103 (WS-10, five deliverables, no dependency): ADRs, lessons and decision logs, searched without a model and without a library, the record in force ahead of the one it replaced. The served resource `pm://project/knowledge` stays owed to plan-marshall-mcp.
 - 2026-12-23 — **Operator: the first list of injection patterns** (handle-open question 5 of 6): the seven rule patterns of PLAN-CL-82 are adopted into the specification, the two footer patterns go in favour of the review-bot catalogue. PLAN-CL-60 D6 (e) carries it; the bound of a long URL segment and the tunnel-host table are reported as owed.
 - 2026-12-23 — **Operator: a repeated `arch-constraint` finding matches by component and rule** (handle-open question 4 of 6; `landings/PLAN-CL-68.md` L3-5). The same rule broken in another component gets its own lesson. The next leftover plan carries it (Open Defects).
 - 2026-12-23 — **Operator: the plan's history records the calling step** (handle-open question 3 of 6; `landings/PLAN-CL-23.md` L3-3). Each line of `history.jsonl` also names the call-site state id of every open frame, beside the sub-workflow ids of `call_path`. The next leftover plan carries it as its first deliverable (Open Defects).
@@ -153,16 +154,16 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
 - **Acceptance of unenforced egress** waits on pm-mcp-clients `exec-hardening`, still open there; then it becomes a deliverable. (history.md:997-997)
 - **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: the operator's deferral of 2026-12-10 stands. (history.md:998-999)
   [keep: open_item — until the operator reopens it]
-- **Operator decisions owed:** the owner of the knowledge search below. (history.md:1000-1001)
-  [keep: open_item — handle-open of 2026-12-23]
+- **Operator decisions owed:** none; the six questions of the handle-open of 2026-12-23 are answered (## Decisions). (history.md:1000-1001)
+  [keep: open_item — the next question a landing raises goes here]
 - **Carried from the predecessor:** ADR 011 ignores `java:S4449` (re-check when a plan touches the Sonar exclusions); `/tmp` inode exhaustion and the symlink lead have no new evidence. The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
   [keep: open_item — owned here from 2026-12-11]
 - **From the first closure wave:** the scope rule of `title` (ADR `core-store/100`) and the four gaps of PLAN-CL-45 are re-checked before the epic closes; the crash tests still skip as root; PLAN-CL-83 reads the merged fixtures of `WorkflowStatus` first. (history.md:1004-1005)
   [keep: open_item — re-checked before the close]
 - **JGit 8 override:** the root `pom.xml` pins `version.jgit` over the parent; it goes when the parent releases JGit 8 or issue #36 is taken. (history.md:1008-1009)
   [keep: open_item — owned by the parent release and the native build of plan-marshall-mcp; no plan here]
-- **Knowledge search without a plan** (`PM-TOOL-3`, Milestone 12): the operator names the owner; recommended is the Milestone 12 planning. (history.md:1010-1011)
-  [keep: open_item — the operator names the owner of the knowledge search]
+- **Knowledge search** (`PM-TOOL-3`): carried by PLAN-CL-103 since 2026-12-23. (history.md:1010-1011)
+  [keep: open_item — closes when PLAN-CL-103 lands]
 - PLAN-V2-52 operator questions: closed (history.md:1006-1007).
   > ↪ Archived to history.md § "Watches" — answered in the grilling pass
 
