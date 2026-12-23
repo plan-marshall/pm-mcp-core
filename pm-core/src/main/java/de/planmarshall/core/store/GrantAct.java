@@ -57,7 +57,8 @@ import de.planmarshall.core.store.WaiverRecord.Operator;
  * from the lines a start left there ({@link GrantLog.Lines#grantedSince(Instant)}).
  * <p>
  * The caller holds the lock of the scope the grant is written to (the plan's, or the workspace's for a start and for
- * the project) and has run its recovery; whether the plan ended is read from its status under that lock.
+ * the project) and has run its recovery; whether the plan ended is read from its status under that lock, and for a
+ * plan without a live status from the project's archive, into which an ended plan is moved under the same lock.
  *
  * @since 0.1
  */
@@ -190,8 +191,9 @@ public final class GrantAct {
      * @param auditSink   where the audit record of the grant is handed over
      * @param planId      the plan
      * @param request     what is granted
-     * @return the grant, or the refusal
-     * @throws IllegalArgumentException if the plan does not exist, or the reason breaks its length
+     * @return the grant, or the refusal; {@code plan_ended} also for a plan that lies in the project's archive
+     * @throws IllegalArgumentException if the plan is neither live nor in the project's archive, or the reason
+     *                                  breaks its length
      * @throws IllegalStateException    if the plan's status or the grant store does not match the digest sidecar of
      *                                  its scope: the phase and the creation instant decide the act, so nothing is
      *                                  written on a status no transaction wrote
@@ -203,8 +205,14 @@ public final class GrantAct {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(request, REQUEST);
         var scope = JournalScope.plan(base, projectId, planId);
-        var status = new WorkflowStatusStore(scope).readVerified().orElseThrow(
-                () -> new IllegalArgumentException("The plan %s does not exist".formatted(planId)));
+        var live = new WorkflowStatusStore(scope).readVerified();
+        if (live.isEmpty()) {
+            if (archived(planId)) {
+                return refused(request, Refusal.PLAN_ENDED);
+            }
+            throw new IllegalArgumentException("The plan %s does not exist".formatted(planId));
+        }
+        var status = live.get();
         if (WorkflowStatus.TERMINAL_PHASES.contains(status.phase())) {
             return refused(request, Refusal.PLAN_ENDED);
         }
@@ -262,6 +270,16 @@ public final class GrantAct {
         var workspace = JournalScope.workspace(base, projectId);
         return grantInWorkspace(transaction, auditSink, GrantLog.ofWorkspace(workspace),
                 new GrantScope(projectId, null, null), request);
+    }
+
+    /**
+     * Whether the plan lies in the project's archive, where {@link PlanArchive} moves an ended plan under the lock of
+     * its scope: such a plan ended, and its directory is read no further. The plan id was checked as an identifier
+     * when its scope was named, so the path stays below the archive; a link of that name is no archived plan.
+     */
+    private boolean archived(String planId) {
+        var directory = new ProjectStore(base, projectId).directory(ProjectStore.Directory.ARCHIVE).resolve(planId);
+        return Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS);
     }
 
     private Outcome grantInWorkspace(LockTransaction transaction, AuditSink auditSink, GrantLog log, GrantScope scope,
