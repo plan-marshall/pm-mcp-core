@@ -42,3 +42,21 @@ The schema of a grant is the file `grant-record.schema.json` in
 ----
 include::../../../pm-core/src/main/resources/de/planmarshall/core/store/grant-record.schema.json[]
 ----
+
+How the stores decide, as built in `core.store` and `runtime.workspace`:
+
+* The act's refusals carry the codes `own_project`, `project_not_enrolled`, `plan_ended` and `access_not_read`. A
+  refused act writes nothing, and a second act with the same target, access, reason and operator appends nothing.
+* A line and its audit record are one transaction of the scope: the record is owed in the transaction's journal before
+  the store is touched.
+* A plan is granted by the lines of its own store whose `at` lies after the plan's `created_at`. The lines of the
+  start lie before it, and the act stamps a plan's grant after it, so a moved line grants the plan nothing without a
+  mark on the line. The creation of the plan is refused, moving nothing, when a line of the start is not older than
+  the plan's `created_at`, and is repeated with a later instant.
+* A start is granted by the lines of its entry's store and of the project's store. A plan does not read the project's
+  store.
+* A target is admitted by a grant of the same kind and value; an `org` grant opens no repository, and a `repo` grant
+  without `host` names the project's own provider.
+* Only a store that matches the digest sidecar of its scope grants; a store that does not, grants nothing until the
+  breach is settled. A line whose audit record is still owed is in a scope with an open journal and grants nothing
+  until the record is handed over.

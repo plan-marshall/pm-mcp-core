@@ -17,6 +17,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -45,7 +46,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * and before the workspace's leaves the entry's record in place; the new scope already holds the stores, so a repeated
  * move is refused by their create targets and the operator ends the entry by abandoning it. A stop after both commits
  * and before {@link #finish} leaves the record gone and the directory behind, which the sweep removes by the evidence of
- * the four stores absent from the workspace's sidecar and from the filesystem; a second move then refuses as an entry
+ * the entry's stores absent from the workspace's sidecar and from the filesystem; a second move then refuses as an entry
  * that does not exist. The directories of the new scope
  * ({@code sources/}, {@code chat/} and the parents of the stored files) are created before the stores are staged,
  * because a transaction writes stores and never directories.
@@ -53,7 +54,9 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * The sources are copied, never moved file by file: every file is verified against the size and SHA-256 of the
  * manifest before it is written, a file that differs is refused, and the entry's directory goes whole in
  * {@link #finish}. The transcript is copied file by file, and a link or a special file in it refuses the move where the
- * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions}; the decision store is copied
+ * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions} and the grants given for the
+ * start by {@link GrantLog#moveEntryGrants}, as the record of the start that grants the new scope nothing; the decision
+ * store is copied
  * and deleted with the entry, and the facts snapshots its decisions reference are copied from the workspace's
  * {@code workspace/decision-facts/} into the plan's {@code decision-facts/}.
  * <p>
@@ -124,8 +127,37 @@ public final class PendingEntryCreation {
     }
 
     /**
-     * Adds the entry's source directory, transcript, decision store, question log and composed request document to the
-     * new scope's transaction, and the deletions of the entry's question and decision stores to the workspace's
+     * Moves an entry into the plan it creates, as {@link #move(ScopeTransaction, ScopeTransaction, EntryId)} does, and
+     * refuses the move when a grant of the start is not older than the plan. A plan is granted by the lines of its
+     * store given after its creation ({@link GrantLog.Lines#grantedSince(Instant)}), so a line of the start that is
+     * not older than the creation instant would grant the plan; nothing is staged for such an entry, and the creation
+     * is repeated with a later instant.
+     *
+     * @param workspaceTransaction an open transaction of the workspace scope
+     * @param target               an open transaction of the plan scope the entry creates
+     * @param entryId              the pending entry
+     * @param createdAt            the creation instant the plan's status carries
+     * @return what the move carried
+     * @throws IllegalStateException if a grant of the start was given at or after {@code createdAt}; otherwise as
+     *                               the move without an instant
+     */
+    public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId,
+            Instant createdAt) {
+        Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
+        Objects.requireNonNull(createdAt, "createdAt");
+        requireOwnWorkspace(workspaceTransaction);
+        var latest = GrantLog.latestOfEntry(workspace, entryId).orElse(null);
+        if (latest != null && !latest.isBefore(createdAt)) {
+            throw new IllegalStateException(
+                    "A grant of the start %s is not older than the creation of its plan".formatted(entryId));
+        }
+        return moveInto(workspaceTransaction, target, entryId);
+    }
+
+    /**
+     * Adds the entry's source directory, transcript, decision store, question log, grant store and composed request
+     * document to the new scope's transaction, and the deletions of the entry's question, decision and grant stores to
+     * the workspace's
      * transaction. For an epic target the source directory goes into the epic's ledger instead ({@link EpicSources}),
      * written at once and before the epic's scope commits, and no request document is composed.
      * <p>
@@ -143,8 +175,10 @@ public final class PendingEntryCreation {
      *                                  an epic, the target is an epic and this creation knows no ledger resolver or a
      *                                  source is an epic's queue row, the entry does not exist, or a store is a target
      *                                  of its transaction already
-     * @throws IllegalStateException    if a transaction was committed, or a facts snapshot referenced by the entry's
-     *                                  decision log is absent
+     * @throws IllegalStateException    if a transaction was committed, a facts snapshot referenced by the entry's
+     *                                  decision log is absent, or the target is a plan and the entry holds grants:
+     *                                  their move takes the creation instant of the plan
+     *                                  ({@link #move(ScopeTransaction, ScopeTransaction, EntryId, Instant)})
      * @throws StoreRefusal             if the manifest is unreadable, a stored file differs from its manifest entry, a
      *                                  stored file the manifest names is a symbolic link, leaves the source directory,
      *                                  or is no regular file (a FIFO or another special file is refused instead of
@@ -155,6 +189,18 @@ public final class PendingEntryCreation {
      * @throws UncheckedIOException     if the entry's files cannot be read or the ledger cannot be written
      */
     public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(entryId, "entryId");
+        if (target.scope().type() == JournalScopeType.PLAN
+                && GrantLog.latestOfEntry(workspace, entryId).isPresent()) {
+            throw new IllegalStateException(
+                    "The start %s holds grants: its move into a plan takes the plan's creation instant"
+                            .formatted(entryId));
+        }
+        return moveInto(workspaceTransaction, target, entryId);
+    }
+
+    private Moved moveInto(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
         Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(entryId, "entryId");
@@ -201,6 +247,7 @@ public final class PendingEntryCreation {
         var chat = copyChat(target, entryId);
         var decisions = copyDecision(workspaceTransaction, target, entryId);
         var questions = QuestionLog.moveEntryQuestions(workspaceTransaction, entryId, target);
+        var grants = GrantLog.moveEntryGrants(workspaceTransaction, entryId, target);
         if (type == JournalScopeType.PLAN) {
             put(target, REQUEST, composeRequest(sourceDirectory, manifest).getBytes(StandardCharsets.UTF_8));
         }
@@ -213,7 +260,7 @@ public final class PendingEntryCreation {
             files = new EpicSources(Objects.requireNonNull(resolver, "resolver")
                     .ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
         }
-        return new Moved(manifest.sources().size(), files, chat, questions, decisions, headerSources);
+        return new Moved(manifest.sources().size(), files, chat, questions, decisions, grants, headerSources);
     }
 
     /**
@@ -534,6 +581,8 @@ public final class PendingEntryCreation {
      * @param chatFiles       the transcript files written below {@code chat/}
      * @param questionLines   the question records moved into the scope's question store
      * @param decisionStores  the decision stores written into the scope, 0 or 1
+     * @param grantLines      the grant records of the start moved into the scope's grant store, which grant the scope
+     *                        nothing
      * @param headerSources   for an epic, the source list of its header ({@code EpicHeader.sources}), one entry per
      *                        source of the ledger copy in the order of the manifest, which the caller writes into
      *                        {@code epic.json}; empty for a plan, whose sources its own scope lists
@@ -541,7 +590,7 @@ public final class PendingEntryCreation {
      */
     @Builder
     public record Moved(int sources, int sourceFiles, int chatFiles, int questionLines, int decisionStores,
-    List<EpicHeader.Source> headerSources) {
+    int grantLines, List<EpicHeader.Source> headerSources) {
 
         /** @throws NullPointerException if the header's sources are {@code null} */
         public Moved {

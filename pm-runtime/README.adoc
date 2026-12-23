@@ -150,6 +150,8 @@ a `SNAPSHOT` that carries this suffix. The signatures `create(String)` and `dele
    initialize await and the waited request.
 * link:doc/adr/runtime-question/[`doc/adr/runtime-question/`]: the question record reader: the scope it resolves from
   the request, the whole log judged, and the lock-free, confined, read-only read.
+* link:doc/adr/runtime-workspace/[`doc/adr/runtime-workspace/`]: the access grant check as one function over the
+  verified grant stores.
 * link:doc/adr/runtime-start/[`doc/adr/runtime-start/`]: the start sequence and the lifecycle of the runtime;
   link:doc/adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013] the jobs part of recovery step 3,
   its worker part a seam; link:doc/adr/runtime-start/020-the-sweep-period-is-derived-with-a-tick-between-runs.adoc[ADR 020]

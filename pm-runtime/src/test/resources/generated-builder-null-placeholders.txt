@@ -13,3 +13,4 @@ de.planmarshall.runtime.launch.PromptComposer$PromptRequest=envelope has no plac
 de.planmarshall.runtime.question.PartAnswer=interpretation has no placeholder and null is accepted for a kind without one
 de.planmarshall.runtime.verify.StageRun=retainedWorkspace has no placeholder and null is accepted
 de.planmarshall.runtime.start.StoreResidueSweep$Row=line and storePath have no placeholder and null is accepted
+de.planmarshall.runtime.workspace.AccessGrantCheck$Question=entryId has no placeholder and null is accepted beside a plan id

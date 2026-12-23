@@ -326,9 +326,9 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |
 |Milestones 9 and 10
 
-|link:access-grants.adoc[`access-grants`]
-|The cross-project and cross-repository access grant: its record and three stores, the operator's act and its audit, and the check that holds an access without a grant
-|`open`
+|`access-grants`
+|The cross-project and cross-repository access grant: its record and three stores, the operator's act and its audit, and the check that holds an access without a grant; the verb, the web act, the hold's registration and the wiring of the access paths are owed outside
+|`done`
 |`start-source-intake`
 |Milestone 9
 

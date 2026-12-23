@@ -1178,6 +1178,23 @@ and the Single Narrowing],
 link:../pm-workflow/doc/adr/workflow-plan/043-the-light-gate-reads-neighbours-from-the-module-graph.adoc[ADR workflow-plan/043],
 link:../pm-workflow/doc/adr/workflow-plan/046-the-caller-of-the-tie-rule-asks-no-question-and-narrows-once.adoc[ADR workflow-plan/046]
 
+Implementation (the grants of a start of `PLAN-CL-69`: a source's grant given once goes to the pending entry's `grants.jsonl`, the read of the grants that apply to a start is the entry's and the project's store, the lines move into the new scope's store at `start.create-scope` as the record of the start and grant the plan nothing, and the check answers the `GrantCheckPort` through which `StartSources` asks for an issue or pull request of another repository):
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java[GrantLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantAct.java[GrantAct],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/AccessGrantCheck.java[AccessGrantCheck]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[GrantLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/GrantActTest.java[GrantActTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/workspace/AccessGrantCheckTest.java[AccessGrantCheckTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
+link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
+link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
+
 [#PM-WF-11]
 === PM-WF-11: Q-Gate Validation Loop, Change-Type & Unplanned-Change Recording
 
@@ -5212,7 +5229,7 @@ link:../pm-runtime/doc/adr/runtime-entry/003-loopback-only-acts-are-admitted-by-
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-2[PM-SEC-2]
 
-Implementation (the canonicalization of a project path, its confinement to the enrolled root and the live linked worktrees, and the outcome `path_traversal_rejected`; the confinement source, the operations that pass their paths through the check, and the cross-project grant are not implemented yet): link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
+Implementation (the canonicalization of a project path, its confinement to the enrolled root and the live linked worktrees, and the outcome `path_traversal_rejected`; the confinement source and the operations that pass their paths through the check are not implemented yet; the cross-project grant is the paragraph of `PLAN-CL-69` below): link:../pm-core/src/main/java/de/planmarshall/core/store/PathConfinement.java[PathConfinement],
 link:../pm-core/src/main/java/de/planmarshall/core/store/WorkspaceRoots.java[WorkspaceRoots],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ConfinementOutcome.java[ConfinementOutcome],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/WorkspaceConfinement.java[WorkspaceConfinement]
@@ -5284,6 +5301,31 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitNamesTest.ja
 
 Documentation: link:../pm-workflow/doc/developer/workflow-unit.adoc#_unit_names_and_confinement[Workflow Units Developer Guide § Unit Names and Confinement],
 link:../pm-workflow/doc/adr/workflow-unit/015-unit-names-are-confined-and-refused-before-any-write.adoc[ADR workflow-unit/015]
+
+Implementation (the cross-project grant of `PLAN-CL-69`, as far as the library modules carry it: the grant record with its three target shapes and its codec against `grant-record.schema.json`, the three append-only `grants.jsonl` stores of a plan, a pending entry and the workspace under the digest sidecar, the move of the entry's lines into the new scope, the operator's act with its four refusals, and the check that holds an access without a grant as `precondition_unmet` with the reason `grant_missing` and implements `GrantCheckPort`; the `pm-operator grant-access` verb, the web act, the registration of the hold's act and the wiring of every access path through the check are owed outside):
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantRecord.java[GrantRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantCodec.java[GrantCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java[GrantLog],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantAct.java[GrantAct],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryCreation.java[PendingEntryCreation],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PendingEntryStore.java[PendingEntryStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/workspace/AccessGrantCheck.java[AccessGrantCheck]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/GrantCodecTest.java[GrantCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/GrantSchemaParityTest.java[GrantSchemaParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[GrantLogTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/GrantActTest.java[GrantActTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PendingEntryCreationTest.java[PendingEntryCreationTest],
+link:../pm-core/src/test/java/de/planmarshall/core/guard/PrimitiveGrantIndependenceArchTest.java[PrimitiveGrantIndependenceArchTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/PrimitiveGrantIndependenceTest.java[PrimitiveGrantIndependenceTest (pm-workflow)],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/primitive/PrimitiveGrantIndependenceTest.java[PrimitiveGrantIndependenceTest (pm-provider-git)],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/workspace/AccessGrantCheckTest.java[AccessGrantCheckTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
+link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
+link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-3]
 === PM-SEC-3: Operator Channel Isolation (Operator CLI & Paired Web Devices)
@@ -5556,6 +5598,20 @@ link:../pm-runtime/doc/adr/runtime-audit/001-audit-trail-in-its-own-package.adoc
 link:../pm-runtime/doc/adr/runtime-audit/002-rotation-limits-supplied-by-the-caller.adoc[ADR runtime-audit/002],
 link:../pm-runtime/doc/adr/runtime-audit/003-head-keyed-by-the-enrolment-integrity-key.adoc[ADR runtime-audit/003],
 link:../pm-runtime/doc/adr/runtime-audit/004-verification-never-repairs-and-survives-rotation.adoc[ADR runtime-audit/004]
+
+Implementation (the audit mirror of an access grant of `PLAN-CL-69`: the `operator` record `access_granted` with `details{plan_id | entry_id, project_id, target, access, reason}`, owed in the journal of the transaction that appends the grant line, so the line and its record are written together or not at all, and a refused act writes neither):
+link:../pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java[AuditEvent],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantAct.java[GrantAct],
+link:../pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java[GrantLog]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/GrantActTest.java[GrantActTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/GrantLogTest.java[GrantLogTest]
+
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores Developer Guide § The Access Grant],
+link:../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace Confinement Developer Guide § The Access Grant Check],
+link:../pm-core/doc/adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR core-store/155],
+link:../pm-core/doc/adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR core-store/156],
+link:../pm-runtime/doc/adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR runtime-workspace/001]
 
 [#PM-SEC-8]
 === PM-SEC-8: Consent Before Acting
