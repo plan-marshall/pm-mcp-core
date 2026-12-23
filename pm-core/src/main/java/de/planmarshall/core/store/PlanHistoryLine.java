@@ -174,7 +174,8 @@ public record PlanHistoryLine(int formatVersion, long seq, Event event, String n
      */
     @Override
     public List<String> callerPath() {
-        return Objects.requireNonNullElse(callerPath, List.of());
+        var path = callerPath;
+        return path == null ? List.of() : path;
     }
 
     /**
