@@ -3751,6 +3751,50 @@ Verified by: link:../pm-corpus/src/test/java/de/planmarshall/corpus/CorpusValida
 Documentation: link:../pm-corpus/README.adoc#_the_kit_topics[Model Verification Corpus § The Kit Topics],
 link:../doc/adr/037-the-kit-corpus-items-live-in-pm-corpus.adoc[repository ADR 037]
 
+Implementation (PLAN-KIT-11's share: the intake driver on ports. `KitIntake` runs from one act of the operator to the
+next wait: it fetches the source at its pin (an archive and a release asset by `ArchiveFetcher`, a git source through
+the port `GitFetch` with the credential of its host, a directory and a checkout in place, a server's tool list through
+the port `ServerConnector`), computes the digest of every file, runs level 1 (`KitLevelOne`: the bounds of a skill, the
+ingestion validator in refusing mode, links that stay inside the skill, the rule checker's findings, and for a server
+the bounds of a tool and the collision of two upstream tool names), stores the files unscreened in
+`kit/intake/<intake_id>/`, runs level 2 (`KitScreenings`: the verdict per file or tool from `KitVerdictCache` or the
+port `Screener`, the server's flag from the cleaned text on every call, and `suspicious` for a lost task, an unqualified
+role and a verdict outside the closed list), asks the port `Labeller` with the `KitLabelSchema` of the machine's
+ecosystems and holds its proposal against the vocabulary and the registry (`KitLabelling`), and on the operator's
+confirmation writes the item `active`, a skill's files and a server's credential (`KitIntakeRecorder`). An update runs on
+the changed parts only and shows `KitUpdate`'s diff. `kit check` reads the recorded release URL, and `ReleaseLookup`
+calls a release newer only if it was published after the recorded pin. The adapters of the ports and the call states are
+owed outside to `plan-marshall-mcp`; the archive formats, the tool bounds and the rule checker are unowned):
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntake.java[KitIntake],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakePorts.java[KitIntakePorts],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeStep.java[KitIntakeStep],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeCase.java[KitIntakeCase],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLevelOne.java[KitLevelOne],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitScreenings.java[KitScreenings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitVerdictCache.java[KitVerdictCache],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitLabelling.java[KitLabelling],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitIntakeRecorder.java[KitIntakeRecorder],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java[ReleaseLookup]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeSourcesTest.java[KitIntakeSourcesTest]
+(each kind of source, `source_unreachable`, the refusal of level 1 and `kit check <directory>`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeScreeningTest.java[KitIntakeScreeningTest]
+(the address shapes of `PM-WATCH-TOOL-31`, also with a cached verdict, their twins and the fail-closed verdicts),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeConfirmationTest.java[KitIntakeConfirmationTest]
+(the schema, the proposal, each refusal of a confirmation, `recorded` and `rejected`),
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeServerTest.java[KitIntakeServerTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeUpdateTest.java[KitIntakeUpdateTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitIntakeCheckTest.java[KitIntakeCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/ReleaseLookupTest.java[ReleaseLookupTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc#_the_intake[The Kit's Stores and Fetches Developer Guide § The Intake],
+link:../pm-runtime/doc/adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011],
+link:../pm-runtime/doc/adr/runtime-kit/012-the-release-lookup-takes-the-time-bound-of-a-download.adoc[012],
+link:../pm-runtime/doc/adr/runtime-kit/013-the-intake-runs-from-one-operator-act-to-the-next-wait.adoc[013],
+link:../pm-runtime/doc/adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[014],
+link:../pm-runtime/doc/adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[015],
+link:../pm-runtime/doc/adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[016]
+
 == link:../../plan-marshall-documentation/doc/requirements/04-tools.adoc[Tools]
 
 [#PM-TOOL-1]

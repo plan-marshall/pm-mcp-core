@@ -1,0 +1,45 @@
+= ADR runtime-kit/011: A release is newer only if it was published after the recorded pin
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`ReleaseLookup` called a release newer whenever the name in `latest_release` differed from the name the registry
+recorded. A source that renames or reformats its releases (`v1.2` to `1.2.0`) or that lists an older maintenance release
+as its latest then reads as newer although nothing newer exists. The operator decided on 2026-12-21 that the release URL
+is recorded when the item is added, that `kit check` derives nothing, and that "newer" means published after the recorded
+pin.
+
+== Decision
+
+The release document carries two required string members: `latest_release` and `published`, the instant of the
+publication in ISO 8601. `ReleaseLookup.Request` is `(releaseUrl, recordedAt)`; the answer is `Newer` only if `published`
+is after `recordedAt`, and `None` otherwise, a publication at the very instant of the pin included. A document without a
+readable `published` is `malformed_response`. The recorded release name is no input any more.
+
+== Alternatives Considered
+
+Compare the release names as versions:: Rejected. Release names follow no one scheme, and the operator's decision
+excludes a version comparison.
+
+Treat a missing `published` as "no newer release":: Rejected. A failed lookup would read as a good answer (ADR-019 of the
+repository: a failure is never an empty result).
+
+== Consequences
+
+A source whose release document lacks `published` cannot be checked, and the operator sees `malformed_response` instead
+of a wrong "newer". The registry records no release name. The clock of the source and of the machine both enter the
+comparison; an item added between a release's publication and the recording of its pin reads that release as not newer,
+which is the stated rule.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverable 1); operator's decision of 2026-12-21;
+link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-release-source[Kits § The Machine Registry] (_Check_).

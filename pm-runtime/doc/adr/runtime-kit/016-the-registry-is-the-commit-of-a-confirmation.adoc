@@ -1,0 +1,46 @@
+= ADR runtime-kit/016: The registry is the commit of a confirmation
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+A confirmation writes up to four things: an accepted technology into the vocabulary, the item into the registry, a
+skill's files into the machine skill directory and a server's credential into the credential store. They are four stores
+with no common transaction, and the specification asks that a credential is stored only with the confirmed entry and that
+the recorded pin stays in use until the confirmation.
+
+== Decision
+
+`KitIntakeRecorder` checks everything it can before it writes: the labels against the vocabulary and the machine's
+ecosystems, the name, the `provides` conflict, the replaced shipped item, and the files of the intake area against the
+digests that were screened (`content_changed`). It stages a skill's files beside the skill directory, then writes the
+registry, which is the commit; after it, the staged directory is moved into place, the shipped item is replaced, and the
+credential is stored. A step that fails after the commit takes the registry entry back (the new item is removed, an
+updated one gets its recorded state again) and restores the files of the recorded pin. An accepted technology is written
+before the item and stays if the item is then refused: it is the operator's own decision and harms nothing.
+
+== Alternatives Considered
+
+Store the credential first:: Rejected. A failure of the registry would leave a credential without an entry, which the
+specification excludes.
+
+Write the files first:: Rejected. A served directory would hold files of an item the registry does not know.
+
+== Consequences
+
+Between the commit and the move, for the time of two renames, the registry names the new pin while the directory holds
+the old files; the staged copy is complete before the commit, so only a failing rename opens that window further, and it
+is taken back. A crash inside the window leaves a `.intake-<id>` directory beside the skill directory, which nothing
+serves.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverable 4); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake]
+(_Confirm_).

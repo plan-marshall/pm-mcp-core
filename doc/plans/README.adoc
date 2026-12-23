@@ -532,6 +532,12 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 11
 
+|`kit-intake-driver`
+|The kit's intake driver on ports (PLAN-KIT-11): `KitIntake` in `pm-runtime` (`runtime.kit`) runs fetch, digests, level 1, the unscreened storage, level 2 with the server's flag and the verdict cache, the labeller's proposal and the operator's confirmation, for skills and servers and for an update; the release source recorded with the item and "newer" as published after the pin; the adapters of its ports and its call states are owed outside to `plan-marshall-mcp`
+|`done`
+|`kit-registry-stores`
+|Milestone 13
+
 |`kit-levels-engine`
 |The levels of the kit's selection (PLAN-KIT-12): the default whitelist of a project without `kit` (deliverable 3 of `kit-selection-data`), the level operations with their refusals and the `provides` check at every level, checkout skill discovery and adoption, and the epic's selection store
 |`open`
