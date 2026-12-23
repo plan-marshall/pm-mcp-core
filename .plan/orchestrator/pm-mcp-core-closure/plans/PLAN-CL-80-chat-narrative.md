@@ -102,7 +102,7 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ChatTurn.java` (created by PLAN-CL-78; changed here: the notice kind, `lines[]`, the proposal states, B-30)
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ChatTurnCodec.java` (created by PLAN-CL-78; changed here, B-30)
 - HYPOTHESIS: `pm-core/src/main/resources/de/planmarshall/core/store/chat-turn.schema.json` (created by PLAN-CL-78; changed here, B-30)
-- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnCodecTest.java` and `ChatTurnSchemaParityTest.java` (created by PLAN-CL-78; extended here, B-30)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnCodecTest.java` and `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnSchemaParityTest.java` (created by PLAN-CL-78; extended here, B-30)
 - HYPOTHESIS: `doc/specification/store-schemas/19-chat-records.adoc` (the turn-record section, PLAN-CL-78's, extended by the notice kind and `lines[]`; number as landed)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/NarrativeLinesTest.java` (new)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/NoticeTurnTest.java` (new)
