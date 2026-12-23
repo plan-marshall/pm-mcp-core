@@ -131,38 +131,38 @@ public final class HardToUndo {
             if (line.event() != QuestionEvent.ANSWERED || !firstQuestion.equals(set)) {
                 continue;
             }
-            var decided = decided(line.decisionId(), decisionLog);
-            options.add(option(line, decided, decisionLog));
-            if (decider == null && decided != null) {
-                decider = decided.decider().kind();
+            var standing = standing(line.decisionId(), decisionLog);
+            options.add(option(line, standing));
+            if (decider == null && standing != null) {
+                decider = standing.decider().kind();
             }
         }
         return new Taken(options, decider);
     }
 
-    private static @Nullable DecisionRecord decided(@Nullable String decisionId, List<DecisionRecord> decisionLog) {
-        if (decisionId == null) {
-            return null;
-        }
-        return decisionLog.stream()
-                .filter(line -> line.event() == DecisionRecord.Event.DECIDED && decisionId.equals(line.decisionId()))
-                .findFirst().orElse(null);
-    }
-
-    /** The latest corrected choice, else the decided choice, else the option keys of the answer. */
-    private static String option(QuestionRecord answered, @Nullable DecisionRecord decided,
-            List<DecisionRecord> decisionLog) {
-        String choice = decided == null ? null : decided.choice();
-        if (decided != null) {
-            for (var line : decisionLog) {
-                if (line.event() == DecisionRecord.Event.CORRECTED && decided.decisionId().equals(line.decisionId())
-                        && line.choice() != null) {
-                    choice = line.choice();
-                }
+    /**
+     * The decision-log record whose choice stands for a decision id: the decided line, replaced by each later
+     * corrected line that names a choice; {@code null} when the log holds no decided line of that id.
+     */
+    private static @Nullable DecisionRecord standing(@Nullable String decisionId, List<DecisionRecord> decisionLog) {
+        DecisionRecord standing = null;
+        for (var line : decisionLog) {
+            if (!line.decisionId().equals(decisionId)) {
+                continue;
+            }
+            if (line.event() == DecisionRecord.Event.DECIDED && standing == null) {
+                standing = line;
+            } else if (line.event() == DecisionRecord.Event.CORRECTED && standing != null && line.choice() != null) {
+                standing = line;
             }
         }
-        if (choice != null) {
-            return choice;
+        return standing;
+    }
+
+    /** The choice of the record that stands, else the option keys of the answer. */
+    private static String option(QuestionRecord answered, @Nullable DecisionRecord standing) {
+        if (standing != null && standing.choice() != null) {
+            return standing.choice();
         }
         var answer = answered.answer();
         if (answer == null || answer.branchKeys().isEmpty()) {

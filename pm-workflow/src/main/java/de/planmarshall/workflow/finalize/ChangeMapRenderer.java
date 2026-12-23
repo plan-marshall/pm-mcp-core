@@ -11,8 +11,10 @@ package de.planmarshall.workflow.finalize;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 
 import lombok.experimental.UtilityClass;
@@ -25,8 +27,9 @@ import de.planmarshall.workflow.finalize.ChangeMap.Reach;
  * every list is ordered.
  * <p>
  * The diagram draws one box per module: the modules the delta names (an added or a removed module, an end of an
- * added or a removed edge, a module with a removed or a replaced third-party dependency) and those with a path in
- * the realized footprint, each with its direct neighbours. Below a box stand the edges that start at its module — an
+ * added or a removed edge, a module with a removed or a replaced third-party dependency) and those the reach names
+ * as having a path in the realized footprint, each with its direct neighbours; a map whose reach is not computed
+ * draws the modules of the delta alone. Below a box stand the edges that start at its module — an
  * added edge {@code +-->}, a removed edge {@code --x}, an unchanged edge {@code --->} — and the removed and replaced
  * third-party dependencies of the module. A map of more than {@value #MAX_BOXES} boxes is rendered as the lists
  * alone. Below the diagram or the lists stand the reach and the hard-to-undo decisions; a plan without such a
@@ -57,6 +60,7 @@ public final class ChangeMapRenderer {
      * @throws NullPointerException if the map is {@code null}
      */
     public static String render(ChangeMap map) {
+        Objects.requireNonNull(map, "map");
         var lines = new ArrayList<String>();
         lines.add("Change map: " + map.state().wireName());
         if (map.cause() != null) {
@@ -73,13 +77,13 @@ public final class ChangeMapRenderer {
             }
             thirdPartyAdded(map.delta(), lines);
         } else {
-            boxes.forEach(module -> box(module, map, lines));
+            boxes.forEach(module -> box(module, map.delta(), lines));
             thirdPartyAdded(map.delta(), lines);
         }
         failedDescriptors(map.delta(), lines);
         reach(map.reach(), lines);
         hardToUndo(map.hardToUndo(), lines);
-        return String.join("\n", lines) + "\n";
+        return lines.stream().map(ChangeMapRenderer::oneLineKeepingIndent).collect(Collectors.joining("\n")) + "\n";
     }
 
     /** The modules a diagram draws, ordered: the named and the touched modules with their direct neighbours. */
@@ -107,8 +111,7 @@ public final class ChangeMapRenderer {
         return boxes;
     }
 
-    private static void box(String module, ChangeMap map, List<String> lines) {
-        var delta = map.delta();
+    private static void box(String module, ChangeMapDelta delta, List<String> lines) {
         var label = new StringBuilder(module);
         if (delta.modulesAdded().contains(module)) {
             label.append(" [added]");
@@ -123,10 +126,16 @@ public final class ChangeMapRenderer {
         lines.add(border);
         lines.add("| " + label + " |");
         lines.add(border);
+        edgesOf(module, delta, lines);
+        thirdPartyOf(module, delta, lines);
+        lines.add("");
+    }
+
+    private static void edgesOf(String module, ChangeMapDelta delta, List<String> lines) {
         for (var edge : delta.headEdges()) {
             if (edge.from().equals(module)) {
-                lines.add(EDGE_INDENT + (delta.edgesAdded().contains(edge) ? ADDED_EDGE : KEPT_EDGE) + " "
-                        + edge.to());
+                var arrow = delta.edgesAdded().contains(edge) ? ADDED_EDGE : KEPT_EDGE;
+                lines.add(EDGE_INDENT + arrow + " " + edge.to());
             }
         }
         for (var edge : delta.edgesRemoved()) {
@@ -134,6 +143,9 @@ public final class ChangeMapRenderer {
                 lines.add(EDGE_INDENT + REMOVED_EDGE + "  " + edge.to());
             }
         }
+    }
+
+    private static void thirdPartyOf(String module, ChangeMapDelta delta, List<String> lines) {
         for (var coordinate : delta.thirdPartyRemoved()) {
             if (coordinate.module().equals(module)) {
                 lines.add(EDGE_INDENT + "removed: " + coordinate.text() + scope(coordinate.scope()));
@@ -145,7 +157,6 @@ public final class ChangeMapRenderer {
                         + scope(replaced.scope()));
             }
         }
-        lines.add("");
     }
 
     private static void lists(ChangeMap map, List<String> lines) {
@@ -155,6 +166,7 @@ public final class ChangeMapRenderer {
         list("Modules removed", delta.modulesRemoved(), lines);
         list("Edges added", delta.edgesAdded().stream().map(edge -> edge(edge, ADDED_EDGE)).toList(), lines);
         list("Edges removed", delta.edgesRemoved().stream().map(edge -> edge(edge, REMOVED_EDGE)).toList(), lines);
+        list("Edges not all known", List.copyOf(new TreeSet<>(delta.edgesPartial())), lines);
         list("Third-party removed", delta.thirdPartyRemoved().stream()
                 .map(coordinate -> coordinate.module() + ": " + coordinate.text() + scope(coordinate.scope()))
                 .toList(), lines);
@@ -239,6 +251,14 @@ public final class ChangeMapRenderer {
         var all = new ArrayList<>(first);
         all.addAll(second);
         return all;
+    }
+
+    /**
+     * A line of the rendering as one line: every run of control, format and line-separator characters a value
+     * brought in becomes one space, and the indentation of the line stays.
+     */
+    private static String oneLineKeepingIndent(String line) {
+        return line.replaceAll("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]+", " ");
     }
 
     /** A text on one line: every run of white space and control characters becomes one space. */

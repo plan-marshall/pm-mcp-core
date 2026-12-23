@@ -284,7 +284,7 @@ class ChangeMapTest {
         }
 
         @Test
-        @DisplayName("names the dependents as not computed where the edges of a touched module are partial")
+        @DisplayName("names the dependents as not computed where the edges of another module are not all known")
         void namesPartialDependents() throws Exception {
             write(worktree, "core/pom.xml", """
                     <project>
@@ -294,13 +294,13 @@ class ChangeMapTest {
                     </project>
                     """);
             write(baseFixture, "core/pom.xml", Files.readString(worktree.resolve("core/pom.xml")));
-            var footprint = measured(List.of("core/src/main/java/A.java"), List.of());
+            var footprint = measured(List.of("lib/src/index.js"), List.of());
 
             var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).footprint(footprint).build());
 
             assertAll(
                     () -> assertEquals(State.COMPLETE, map.state(), "A Maven module keeps the map complete"),
-                    () -> assertEquals(List.of("core"), map.reach().touched(), "The Maven module is touched"),
+                    () -> assertEquals(List.of("lib"), map.reach().touched(), "Only the npm module is touched"),
                     () -> assertEquals(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON,
                             map.reach().dependentsNotComputed(), "Unknown edges are never no dependents"),
                     () -> assertFalse(changeMap(map).get("reach").toString().contains("dependents_total"),
@@ -308,12 +308,14 @@ class ChangeMapTest {
         }
 
         @Test
-        @DisplayName("names the dependents as not computed over a graph without any edge")
-        void namesAnEmptyGraph() throws Exception {
+        @DisplayName("counts no dependent where the edge source measured that no module depends on another")
+        void countsNoDependentOverNoEdge() throws Exception {
             var map = ChangeMap.compute(input(crawl(git(1), edges(Edges.of(List.of())))).build());
 
-            assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, map.reach().dependentsNotComputed(),
-                    "An empty graph is no proof of no dependents");
+            assertAll(
+                    () -> assertNull(map.reach().dependentsNotComputed(), "A measured empty answer is computed"),
+                    () -> assertEquals(0, map.reach().dependentsTotal(), "No module depends on the touched ones"),
+                    () -> assertEquals(2, map.reach().touchedTotal(), "The touched modules are still counted"));
         }
 
         @Test
@@ -461,18 +463,20 @@ class ChangeMapTest {
         @Test
         @DisplayName("refuses a complete map with a cause and another map without one")
         void refusesAMismatchedCause() {
-            var computed = new Reach(null, 0, List.of(), 0, List.of(), null);
+            List<String> none = List.of();
+            List<HardToUndo.Entry> noDecision = List.of();
+            var computed = new Reach(null, 0, none, 0, none, null);
             var notComputed = Reach.notComputed("cause");
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ChangeMap(State.COMPLETE, delta, computed, List.of(), "cause"),
+                            () -> new ChangeMap(State.COMPLETE, delta, computed, noDecision, "cause"),
                             "A complete map carries no cause"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ChangeMap(State.PARTIAL, delta, notComputed, List.of(), null),
+                            () -> new ChangeMap(State.PARTIAL, delta, notComputed, noDecision, null),
                             "A partial map carries its cause"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new ChangeMap(State.INDETERMINATE, delta, computed, List.of(), "cause"),
+                            () -> new ChangeMap(State.INDETERMINATE, delta, computed, noDecision, "cause"),
                             "Only a complete map computes a reach"));
         }
 
@@ -480,16 +484,17 @@ class ChangeMapTest {
         @DisplayName("refuses a reach with more names than its total or with modules it did not compute")
         void refusesAnInconsistentReach() {
             var one = List.of("a");
+            List<String> none = List.of();
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Reach(null, 0, one, 0, List.of(), null),
+                            () -> new Reach(null, 0, one, 0, none, null),
                             "The names never exceed the total"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Reach(null, 0, List.of(), 0, one, null),
+                            () -> new Reach(null, 0, none, 0, one, null),
                             "The dependents never exceed the total"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Reach("reason", 1, one, 0, List.of(), null),
+                            () -> new Reach("reason", 1, one, 0, none, null),
                             "A reach not computed names no module"));
         }
     }

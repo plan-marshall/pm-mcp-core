@@ -161,7 +161,7 @@ class ChangeMapRendererTest {
             touched.add("m" + index);
         }
         var base = tree(modules.subList(0, 20), List.of(new ModuleEdge("m10", "m11")));
-        var head = tree(modules, List.of(new ModuleEdge("m10", "m30")));
+        var head = tree(modules, List.of(new ModuleEdge("m10", "m30")), Set.of("m12"), List.of(), null);
         var thirdParty = new ThirdParty(List.of(new Coordinate("m10", "org.n", "one", "1", "compile"),
                         new Coordinate("m10", "org.n", "two", "1", "compile")),
                 List.of(new Coordinate("m10", "org.o", "one", "1", "compile"),
@@ -214,7 +214,54 @@ class ChangeMapRendererTest {
                         "The added dependency should be listed"),
                 () -> assertTrue(rendering.contains("modules with a changed path: 21 (m10, "),
                         "The reach should count every module"),
+                () -> assertEquals("  m12", lines.get(lines.indexOf("Edges not all known") + 1),
+                        "The partial module should be listed"),
                 () -> assertTrue(rendering.contains(", m29, and 1 more)"), "The reach should name the rest"));
+    }
+
+    private static ChangeMap added(int modules) {
+        var head = new ArrayList<DiscoveredModuleFacts>();
+        for (var index = 0; index < modules; index++) {
+            head.add(npm("m" + (10 + index)));
+        }
+        var reach = Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of())
+                .build();
+        return new ChangeMap(State.COMPLETE,
+                ChangeMapDelta.of(new TwoTrees(tree(List.of(), List.of()), tree(head, List.of())), NO_THIRD_PARTY),
+                reach, List.of(), null);
+    }
+
+    @Test
+    @DisplayName("draws a map of exactly 20 boxes and lists one of 21 (the limit is the contract)")
+    void drawsUpToTwentyBoxes() {
+        var twenty = ChangeMapRenderer.render(added(ChangeMapRenderer.MAX_BOXES));
+        var twentyOne = ChangeMapRenderer.render(added(ChangeMapRenderer.MAX_BOXES + 1));
+
+        assertAll(
+                () -> assertEquals(20, twenty.lines().filter(line -> line.startsWith("| m")).count(),
+                        "Twenty modules are twenty boxes"),
+                () -> assertFalse(twenty.contains("listed, not drawn"), "Twenty boxes are still drawn"),
+                () -> assertTrue(twentyOne.lines().noneMatch(line -> line.startsWith("| m")),
+                        "Twenty-one modules draw no box"),
+                () -> assertTrue(twentyOne.contains("listed, not drawn"), "Twenty-one modules are listed"));
+    }
+
+    @Test
+    @DisplayName("keeps a value with a line break or a line separator on its own line")
+    void keepsEveryValueOnItsLine() {
+        var thirdParty = new ThirdParty(List.of(),
+                List.of(new Coordinate("app", "org.x", "a\nInjected: one", "1\u2028Injected: two", "compile")), null);
+        var map = new ChangeMap(State.COMPLETE, ChangeMapDelta.withoutTrees(thirdParty),
+                Reach.builder().touchedTotal(0).touched(List.of()).dependentsTotal(0).dependents(List.of()).build(),
+                List.of(), null);
+
+        var lines = ChangeMapRenderer.render(map).lines().toList();
+
+        assertAll(
+                () -> assertTrue(lines.contains("    removed: org.x:a Injected: one:1 Injected: two (compile)"),
+                        "The value should stay on one line"),
+                () -> assertTrue(lines.stream().noneMatch(line -> line.startsWith("Injected")),
+                        "No value starts a line of its own"));
     }
 
     @Test

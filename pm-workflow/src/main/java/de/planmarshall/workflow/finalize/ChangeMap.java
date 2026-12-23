@@ -21,14 +21,12 @@ import java.util.TreeSet;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.architecture.DerivationMerge.MergedDependencyEdge;
 import de.planmarshall.core.architecture.PathAttributionMerge;
 import de.planmarshall.core.discovery.ModuleCrawl;
 import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
 import de.planmarshall.core.discovery.ModuleEdge;
 import de.planmarshall.core.discovery.ModuleGraph;
 import de.planmarshall.core.discovery.OwningModule;
-import de.planmarshall.core.discovery.QueryResult;
 import de.planmarshall.core.store.DecisionRecord;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.SanityTeamFiles;
@@ -40,7 +38,7 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * edges between modules it adds or removes, the third-party coordinates it replaces, how far it reaches and which of
  * the plan's decisions would be hard to undo.
  * <p>
- * {@link #compute(Input)} is the callable step. It is computed at Phase 6 entry and again after every
+ * {@link #compute(Input)} is the callable step. It is to be called at Phase 6 entry and again after every
  * {@code finalize.settle-commit}; each call crawls both trees, runs the offline dependency listing and reads the
  * footprint it is handed anew, so a dependency a finalize commit removes is in the map of the next call. The engine
  * of this repository has no hook at either point: the caller that owns the finalize unit makes the call.
@@ -68,7 +66,6 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
     /** The most module names a reach list carries. */
     public static final int MAX_REACH_NAMES = 20;
 
-    private static final String RESOLVER_ID = "change-map";
     private static final String FROM = "from";
     private static final String TO = "to";
     private static final String MODULE = "module";
@@ -123,7 +120,8 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
      * @param dependentsTotal       how many other modules depend on a touched module directly
      * @param dependents            their ids, ordered, at most {@value ChangeMap#MAX_REACH_NAMES}
      * @param dependentsNotComputed why the dependents are not computed although the touched modules are, because
-     *                              the edges of a touched module are not all known; {@code null} otherwise
+     *                              the edges of a module of the head are not all known and a dependent is the
+     *                              source of an edge; {@code null} otherwise
      * @since 0.1
      */
     @Builder
@@ -169,7 +167,8 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
      * @param footprint         the realized footprint, resolved through {@link FootprintResolver} after its
      *                          re-capture
      * @param dependencyListing the port of the offline dependency listing; {@code null} when none is configured
-     * @param baseline          the dependencies baseline of the project
+     * @param baseline          the dependencies baseline the {@code dependencies} step compares the build with;
+     *                          a baseline that already holds what the plan had accepted shows no change for it
      * @param planId            the plan
      * @param questions         the question records of the plan
      * @param decisionLog       the decision-log records of the plan
@@ -234,10 +233,8 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
 
     private static Reach reach(CrawledTree head, FootprintResolver.Resolution footprint, String projectPath) {
         var roots = new LinkedHashMap<String, String>();
-        var ids = new TreeSet<String>();
         for (var module : head.snapshot().modules()) {
             roots.put(module.path(), module.moduleId());
-            ids.add(module.moduleId());
         }
         var owning = OwningModule.of(roots,
                 new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
@@ -255,25 +252,17 @@ public record ChangeMap(State state, ChangeMapDelta delta, Reach reach, List<Har
         }
         var builder = Reach.builder().touchedTotal(touched.size()).touched(capped(touched))
                 .dependentsTotal(0).dependents(List.of());
-        if (touched.stream().anyMatch(head.edgesPartial()::contains)) {
+        if (!head.edgesPartial().isEmpty()) {
             return builder.dependentsNotComputed(ModuleGraph.GRAPH_EDGES_UNKNOWN_REASON).build();
         }
-        var graph = ModuleGraph.of(ids, head.edges().stream().map(ChangeMap::merged).toList(), List.of());
-        if (graph.isEmptyOverMultipleModules()) {
-            return builder.dependentsNotComputed(ModuleGraph.EMPTY_GRAPH_REASON).build();
-        }
         var dependents = new TreeSet<String>();
-        for (var module : touched) {
-            if (graph.neighbours(module) instanceof QueryResult.Answered<ModuleGraph.NeighboursView>(var view, _)) {
-                view.downstream().forEach(neighbour -> dependents.add(neighbour.moduleId()));
+        for (var edge : head.edges()) {
+            if (touched.contains(edge.to())) {
+                dependents.add(edge.from());
             }
         }
         dependents.removeAll(touched);
         return builder.dependentsTotal(dependents.size()).dependents(capped(dependents)).build();
-    }
-
-    private static MergedDependencyEdge merged(ModuleEdge edge) {
-        return new MergedDependencyEdge(edge.from(), edge.to(), List.of(RESOLVER_ID), Map.of());
     }
 
     private static List<String> capped(Set<String> names) {

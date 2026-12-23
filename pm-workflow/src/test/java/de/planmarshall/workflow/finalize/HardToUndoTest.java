@@ -78,7 +78,7 @@ class HardToUndoTest {
     }
 
     @Test
-    @DisplayName("names a server rule as the decider and a later correction as the option")
+    @DisplayName("names a later correction as the option and its decider as the one who took it")
     void namesTheCorrectedOption() {
         List<QuestionRecord> questions = List.of(
                 asked("Q-010", "Q-010", Reversibility.COSTLY, "Keep the old schema"),
@@ -89,7 +89,7 @@ class HardToUndoTest {
         var entries = HardToUndo.of(planId, questions, log);
 
         assertEquals(List.of(new Entry(Reversibility.COSTLY, "Keep the old schema", "drop",
-                DeciderKind.SERVER_RULE, uri("Q-010"))), entries, "The corrected option should be listed");
+                DeciderKind.OPERATOR, uri("Q-010"))), entries, "The correction and its decider stand");
     }
 
     @Test
