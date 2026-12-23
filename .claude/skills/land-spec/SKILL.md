@@ -115,9 +115,12 @@ worktree from one call to the next.
   `killed` one.
 - A run of the tests of one module is the one build that takes a `--timeout` from the start:
   `"test -pl <module> -am -Dsurefire.failIfNoSpecifiedTests=false -Dtest=<pattern>" --timeout 900`. Without `-am` the
-  modules below come from `~/.m2`, stale or missing, and the build does not compile; with it, `-Dtest` keeps their tests
-  out and the surefire flag lets them pass without a match. The command is not measured, so the default bound of 300 s
-  ends it as `timeout`.
+  modules below come from `~/.m2`, stale or missing, and the build does not compile; with it, the surefire flag lets
+  their tests pass without a match. `-Dtest` applies to every module of the reactor: name the classes of this module by
+  its package (`<package as path>/**/*Test`), not by a bare class name a module below may match too. The flag also lets
+  the module itself pass without a match: read the test count at the end of the log, and a run that ran no test of the
+  module tested nothing. The command is not measured, so the default bound of 300 s ends it as `timeout`. In-process,
+  the Bash timeout of 600000 ends it first: give it `--timeout 540` there.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
   is at the end of the log `log_file` names.
 
@@ -150,13 +153,14 @@ worktree from one call to the next.
    skips no test, so it compiled and tested the head. When it rewrote a file, review every diff it made and commit it,
    then build with `"verify"`, the full verify `CLAUDE.md`, _Build Commands_ asks for after a resulting diff:
    OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
-   tested. Whether it rewrote one is read from `git status` in the worktree, after every run of this gate and before the
-   push: a green run has reindented a single wrapped line of a test, and a head pushed without that rewrite costs one
-   more push and one more run of the checks. Add every build the spec or the standing rules it names require (R01, for a
-   plan that works a package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as
-   `CLAUDE.md`, _Build Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change
-   touches. All green at the head. Before every run of this gate, `git fetch origin main` and merge it when it moved as
-   gate 6 says, so that one run of the builds covers your change and the merge.
+   tested. Commit your change before each run, so that `git status` shows only what the gate rewrote. Whether it rewrote
+   one is read from `git status` in the worktree, after every run of this gate and before the push: a green run has
+   reindented a single wrapped line of a test, and a head pushed without that rewrite costs one more push and one more
+   run of the checks. Add every build the spec or the standing rules it names require (R01, for a plan that works a
+   package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build
+   Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the
+   head. Before every run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one
+   run of the builds covers your change and the merge.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. It reports and does not edit. Fix what holds.
 3. Open the pull request (`ci pr create`). The body lists each "Done when" with its evidence. Wait for the checks
