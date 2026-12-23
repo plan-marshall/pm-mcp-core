@@ -814,8 +814,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`lesson-lifecycle`
 
 |The access-grant surface
-|staged `PLAN-CL-69` (access-grants-record-and-check)
-|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the clients' grant surface.
+|landed `PLAN-CL-69` (access-grants-record-and-check; package `access-grants` done)
+|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the admission that tells a start whose plan is created from one that is still pending, because the entry of a creation cut before its workspace commit keeps its grant store until the entry is removed; showing the operator a grant whose audit record is owed (`Granted.effective` false) as waiting for the recovery; the clients' grant surface.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`access-grants`
 

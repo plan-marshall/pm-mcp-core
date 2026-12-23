@@ -9,6 +9,7 @@
 |PM_CORE-2 |Operator accepted the edit of lesson '%s'
 |PM_CORE-3 |Operator retired the unreadable lesson '%s'
 |PM_CORE-4 |Operator released the stale claim of plan '%s' on lesson '%s'
+|PM_CORE-5 |Operator granted %s access to '%s', recorded in '%s'
 |===
 
 === WARN Level (100-199)
@@ -19,6 +20,7 @@
 |PM_CORE-100 |Audit record '%s' with transaction id '%s' not handed over, kept owed in '%s': %s
 |PM_CORE-101 |Incomplete staged write of the enrolment of project '%s' discarded, the enrolment is as it was before the write: %s
 |PM_CORE-103 |After-commit action of transaction '%s' failed after the commit: %s
+|PM_CORE-104 |Access grant to '%s' refused, nothing written: %s
 |===
 
 === ERROR Level (200-299)

@@ -1534,6 +1534,31 @@ public final class RuntimeLogMessages {
                 .identifier(171)
                 .template("The credential store failed for the kit source origin '%s': %s")
                 .build();
+        /**
+         * Logged when an access outside the project finds no grant and is held for the operator; names the needed
+         * access, the target (the project id, the organisation or the repository), the plan or the pending entry that
+         * asked, and the reason {@code grant_missing} of the condition {@code precondition_unmet}.
+         * <p>
+         * The component is {@code AccessGrantCheck}.
+         */
+        public static final LogRecord ACCESS_WITHOUT_GRANT_HELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(172)
+                .template("No grant of %s access to '%s' for '%s', the access is held: %s")
+                .build();
+
+        /**
+         * Logged when a grant store cannot be decided on (its digest sidecar or the plan's status is unreadable, or
+         * the store is reached through a symbolic link) and therefore grants nothing; names the scope that asked and
+         * the cause.
+         * <p>
+         * The component is {@code AccessGrantCheck}.
+         */
+        public static final LogRecord GRANT_STORE_NOT_DECIDABLE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(173)
+                .template("Grant stores of '%s' cannot be decided on and grant nothing: %s")
+                .build();
     }
 
     /** ERROR level messages. */

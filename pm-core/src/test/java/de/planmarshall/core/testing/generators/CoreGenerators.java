@@ -27,6 +27,7 @@ import de.planmarshall.core.store.EpicIntent;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.FollowUpRecord;
+import de.planmarshall.core.store.GrantRecord;
 import de.planmarshall.core.store.LandingEnvelope;
 import de.planmarshall.core.store.LeaseRecord;
 import de.planmarshall.core.store.MergeMutex.Holder;
@@ -130,6 +131,11 @@ public class CoreGenerators {
     /** @return a generator of valid cleanup job events with every member of a job item set */
     public static TypedGenerator<CleanupEvent> cleanupEvents() {
         return new CleanupEventGenerator();
+    }
+
+    /** @return a generator of valid access grant records of a generated target shape */
+    public static TypedGenerator<GrantRecord> grantRecords() {
+        return new GrantRecordGenerator();
     }
 
     /** @return a generator of valid open register items */

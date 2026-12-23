@@ -1142,6 +1142,111 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         return new AuditEvent(event, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
 
+    /** The event of an operator's access grant, the mirror of one line of a {@code grants.jsonl}. */
+    public static final String ACCESS_GRANTED = "access_granted";
+
+    /** The detail naming the target of a grant: the project id, the organisation or the repository. */
+    public static final String DETAIL_TARGET = "target";
+
+    /** The detail naming the access of a grant. */
+    public static final String DETAIL_ACCESS = "access";
+
+    /** The detail of an operator act that names the operating-system principal it was taken by. */
+    public static final String DETAIL_OS_PRINCIPAL = "os_principal";
+
+    /**
+     * The record that mirrors one line of an access grant store (Store Schemas § Audit Log, Worker, grant, and source
+     * records): an {@code operator} record with outcome {@code succeeded}, the scope the grant is recorded in (the
+     * plan or the pending entry, and the project), the target, the access and the operator's reason, and the identity
+     * of an operator act (§ Audit Log, Identity): the channel, the paired device where there is one, and the
+     * operating-system principal.
+     *
+     * @param scope    the scope the grant is recorded in
+     * @param givenBy  who gave the grant
+     * @param granted  what was granted, with the id of this one record
+     * @return the record of the mirror
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static AuditEvent accessGranted(GrantScope scope, GrantOperator givenBy, GrantedAccess granted) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(givenBy, "givenBy");
+        Objects.requireNonNull(granted, "granted");
+        var details = new LinkedHashMap<String, Object>();
+        putIfPresent(details, DETAIL_PLAN_ID, scope.planId());
+        putIfPresent(details, DETAIL_ENTRY_ID, scope.entryId());
+        details.put(DETAIL_PROJECT_ID, scope.projectId());
+        details.put(DETAIL_TARGET, granted.target());
+        details.put(DETAIL_ACCESS, granted.access());
+        details.put(DETAIL_REASON, granted.reason());
+        details.put(DETAIL_CHANNEL, givenBy.channel());
+        putIfPresent(details, DETAIL_DEVICE_ID, givenBy.deviceId());
+        details.put(DETAIL_OS_PRINCIPAL, givenBy.osPrincipal());
+        details.put(DETAIL_TRANSACTION_ID, granted.transactionId());
+        return new AuditEvent(ACCESS_GRANTED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
+    }
+
+    /**
+     * The operator of an access grant, as its audit record identifies the act.
+     *
+     * @param channel     the channel of the act: {@code cli} or {@code web}
+     * @param deviceId    the paired device of a {@code web} act; {@code null} where there is none
+     * @param osPrincipal the operating-system principal of the act
+     * @since 0.1
+     */
+    public record GrantOperator(String channel, @Nullable String deviceId, String osPrincipal) {
+
+        /** @throws NullPointerException if the channel or the principal is {@code null} */
+        public GrantOperator {
+            Objects.requireNonNull(channel, DETAIL_CHANNEL);
+            Objects.requireNonNull(osPrincipal, DETAIL_OS_PRINCIPAL);
+        }
+    }
+
+    /**
+     * What one access grant gives, as its audit record names it.
+     *
+     * @param target        the {@code project_id}, {@code org} or {@code repo} of the grant
+     * @param access        the granted access, {@code read} or {@code read-write}
+     * @param reason        the operator's reason
+     * @param transactionId the id of this one record, issued by the transaction that appends the line; the
+     *                      deduplication key by which a record handed over again is recognised as the same
+     * @since 0.1
+     */
+    @Builder
+    public record GrantedAccess(String target, String access, String reason, String transactionId) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public GrantedAccess {
+            Objects.requireNonNull(target, DETAIL_TARGET);
+            Objects.requireNonNull(access, DETAIL_ACCESS);
+            Objects.requireNonNull(reason, DETAIL_REASON);
+            Objects.requireNonNull(transactionId, TRANSACTION_ID_ARGUMENT);
+        }
+    }
+
+    /**
+     * The scope an access grant is recorded in, as its audit record names it: the plan of a plan's grant, the pending
+     * entry of a grant given once for a start, neither for a grant given for the project.
+     *
+     * @param projectId the project the grant store belongs to
+     * @param planId    the plan whose store holds the grant; {@code null} for a start's or a project's grant
+     * @param entryId   the pending entry whose store holds the grant; {@code null} for a plan's or a project's grant
+     * @since 0.1
+     */
+    public record GrantScope(String projectId, @Nullable String planId, @Nullable String entryId) {
+
+        /**
+         * @throws NullPointerException     if the project id is {@code null}
+         * @throws IllegalArgumentException if both a plan and an entry are named
+         */
+        public GrantScope {
+            Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT);
+            if (planId != null && entryId != null) {
+                throw new IllegalArgumentException("A grant is recorded for a plan or for an entry, not for both");
+            }
+        }
+    }
+
     private static AuditEvent refusal(String event, String category, String projectId, String reason) {
         return new AuditEvent(event, category, OUTCOME_REFUSED,
                 Map.of(DETAIL_PROJECT_ID, Objects.requireNonNull(projectId, PROJECT_ID_ARGUMENT), DETAIL_REASON,

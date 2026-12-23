@@ -44,7 +44,7 @@ import de.planmarshall.core.store.StoreRefusal;
  * abandoning of an entry remove the entry's stores in one transaction of the workspace and delete the directory last;
  * a stop between the two leaves the directory behind, and the record is gone then. Such a directory is the residue the
  * step removes. The evidence is decided by {@link PendingEntryStore#verify} under the workspace lock: an entry is
- * residue when its four stores are absent from the workspace's digest sidecar and from the filesystem
+ * residue when its stores are absent from the workspace's digest sidecar and from the filesystem
  * ({@link PendingEntryStore.Integrity.Absent}), so a removal a stop cut off and a crash before the creating
  * transaction committed both leave exactly that state. A file of {@code pending/} whose name does not parse as an entry
  * id is never an entry and is never selected ({@link PendingEntryStore#entryIds()}), and an entry whose record cannot be

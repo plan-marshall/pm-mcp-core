@@ -75,6 +75,12 @@ public final class PendingEntryStore {
     /** The decision store of an entry, relative to the entry's directory. */
     public static final String DECISION_LOG = "decision-log.jsonl";
 
+    /**
+     * The grant store of an entry, relative to the entry's directory: the grants given once, for this start. It is
+     * written by the first grant ({@link GrantLog#ofEntry}) and not with the entry.
+     */
+    public static final String GRANTS = GrantLog.FILE_NAME;
+
     /** The transcript directory of an entry, relative to the entry's directory. */
     public static final String CHAT = "chat";
 
@@ -322,7 +328,8 @@ public final class PendingEntryStore {
         prepareDirectories(entry.entryId());
         var contents = List.of(PendingEntryCodec.write(entry), SourceManifestCodec.write(sources), EMPTY, EMPTY);
         var paths = storePaths(entry.entryId());
-        for (var index = 0; index < paths.size(); index++) {
+        // The grant store, the last path, is written by the first grant and not with the entry
+        for (var index = 0; index < contents.size(); index++) {
             transaction.create(paths.get(index), contents.get(index));
         }
     }
@@ -370,7 +377,7 @@ public final class PendingEntryStore {
 
     /**
      * Adds the removal of an entry's stores as delete targets to a transaction of the workspace: its record, its
-     * manifest, its question and its decision store. The transcript and the files of the source directory are not
+     * manifest, its question, its decision and its grant store. The transcript and the files of the source directory are not
      * stores of the manifest and go with the directory, which {@link #discard(EntryId)} removes last. Removing an
      * entry that does not exist is no error.
      *
@@ -395,7 +402,7 @@ public final class PendingEntryStore {
      * completion of a creation, or the sweep of an entry whose removal a stop cut off. It takes no lock and is no
      * transaction target: it is called after the transaction that deleted the entry's stores, so the record is gone and
      * the workspace sidecar no longer covers them; a directory whose record still exists is refused, because deleting
-     * it would leave the four stores in the sidecar without their files. A symbolic link below the entry's directory is
+     * it would leave the stores in the sidecar without their files. A symbolic link below the entry's directory is
      * removed as a link and never followed; a link that IS the entry directory is removed as a link too. A link in a
      * parent directory is followed by the path resolution, so the caller's {@link #verify} under the lock is the guard
      * of the path (ADR core-store/084).
@@ -518,7 +525,8 @@ public final class PendingEntryStore {
             return new Integrity.Tampered(entryId, recorded);
         }
         var absent = recorded instanceof ScopeIntegrity.Absent;
-        for (var path : storePaths(entryId).subList(1, 4)) {
+        var paths = storePaths(entryId);
+        for (var path : paths.subList(1, paths.size())) {
             var verification = ScopeIntegrity.verify(transaction, scope, path, auditSink);
             if (edited(verification)) {
                 return new Integrity.Tampered(entryId, verification);
@@ -548,8 +556,9 @@ public final class PendingEntryStore {
     }
 
     /**
-     * The four stores of an entry, in the order its removal deletes them: the record first. {@link #remove} deletes all
-     * four in one transaction the journal completes, whereas {@link PendingEntryCreation#move} deletes the record last,
+     * The five stores of an entry, in the order its removal deletes them: the record first, the grant store, which
+     * exists only once a grant was given for the start, last. {@link #remove} deletes all
+     * five in one transaction the journal completes, whereas {@link PendingEntryCreation#move} deletes the record last,
      * where it is the durable evidence that the creation passed and must survive until the workspace commits.
      *
      * @param entryId the entry
@@ -559,7 +568,7 @@ public final class PendingEntryStore {
     public static List<String> storePaths(EntryId entryId) {
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         return List.of(storePath(entryId), entryPath(entryId, SOURCE_MANIFEST), entryPath(entryId, QUESTIONS),
-                entryPath(entryId, DECISION_LOG));
+                entryPath(entryId, DECISION_LOG), entryPath(entryId, GRANTS));
     }
 
     /** @return whether the entry's directory exists, however its record fares */

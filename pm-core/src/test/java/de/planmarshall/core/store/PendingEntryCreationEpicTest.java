@@ -364,7 +364,7 @@ class PendingEntryCreationEpicTest {
             var discarded = creation.finish(entryId);
 
             assertAll(
-                    () -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1,
+                    () -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1, 0,
                                     EpicSources.headerSources(manifest)), moved,
                             "the move should count the ledger's files"),
                     () -> assertEquals(chat, Files.readString(epic.pathBase().resolve("chat/session.md")),
@@ -394,7 +394,7 @@ class PendingEntryCreationEpicTest {
             var moved = move(creation, plan, true);
 
             var checks = new ArrayList<Executable>();
-            checks.add(() -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1, List.of()), moved,
+            checks.add(() -> assertEquals(new PendingEntryCreation.Moved(3, 4, 1, 2, 1, 0, List.of()), moved,
                     "the move should carry every member of the entry"));
             checks.add(() -> assertArrayEquals(SourceManifestCodec.write(manifest),
                     Files.readAllBytes(plan.pathBase().resolve("sources/sources.json")),

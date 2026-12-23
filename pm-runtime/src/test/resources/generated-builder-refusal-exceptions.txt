@@ -55,3 +55,4 @@ de.planmarshall.runtime.worker.StartFailureState=validated
 de.planmarshall.runtime.worker.SupervisorEnvironment=null
 de.planmarshall.runtime.worker.WorkerGeneration=null
 de.planmarshall.runtime.worker.WorkerStartRequest=validated
+de.planmarshall.runtime.workspace.AccessGrantCheck$Question=null
