@@ -1,0 +1,392 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.finalize;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.discovery.ModuleCrawl;
+import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
+import de.planmarshall.core.discovery.ModuleEdge;
+import de.planmarshall.core.store.SanityTeamFiles;
+import de.planmarshall.workflow.sanity.SanityRun;
+
+/**
+ * The delta of a change map (PM-WF-30): what the worktree at {@code HEAD} adds to and removes from the tree at the
+ * base revision — modules, edges between modules and third-party coordinates.
+ * <p>
+ * The modules and edges come from the two crawls of {@link ModuleCrawl}. A module whose descriptor failed to parse on
+ * either side is named in {@link #failedDescriptors()} with its diagnostic and is left out of the added and removed
+ * modules and edges: its fallback entry may carry another id, which would show the module as removed. A crawl-level
+ * diagnostic leaves every module out. When the edge source failed on either side no edge is stated as added or
+ * removed. Each of these makes the map {@code partial} ({@link #partialCause()}).
+ * <p>
+ * The third-party coordinates are those of the sanity check's {@code dependencies} step for the build at the current
+ * {@code HEAD}: {@link ThirdParty#read} runs the step's offline listing again and compares it with the baseline by
+ * the step's own rule (group, artifact, version and scope per module). A removed and an added coordinate of the same
+ * module and scope form a {@link Replaced} pair and leave the added and the removed list: first those of the same
+ * group and artifact (a changed version), then the one removed and the one added coordinate that remain; where more
+ * remain, none is paired, because the records do not say which replaced which.
+ *
+ * @param modulesAdded      the ids of the modules only the head holds, ordered
+ * @param modulesRemoved    the ids of the modules only the base holds, ordered
+ * @param edgesAdded        the edges only the head holds, ordered
+ * @param edgesRemoved      the edges only the base holds, ordered
+ * @param thirdPartyAdded   the added third-party coordinates that replace none, ordered
+ * @param thirdPartyRemoved the removed third-party coordinates that none replaces, ordered
+ * @param replaced          the replaced third-party coordinates, ordered
+ * @param failedDescriptors the descriptors that could not be read or parsed on either side
+ * @param headEdges         every edge of the head, ordered
+ * @param edgesPartial      the ids of the modules of either side whose edges are not all known
+ * @param edgeFailure       why the module edges were not derived on a side; {@code null} when they were
+ * @param thirdPartyFailure why the third-party coordinates were not read; {@code null} when they were
+ * @since 0.1
+ */
+@Builder
+public record ChangeMapDelta(List<String> modulesAdded, List<String> modulesRemoved, List<ModuleEdge> edgesAdded,
+List<ModuleEdge> edgesRemoved, List<Coordinate> thirdPartyAdded, List<Coordinate> thirdPartyRemoved,
+List<Replaced> replaced, List<FailedDescriptor> failedDescriptors, List<ModuleEdge> headEdges,
+Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPartyFailure) {
+
+    private static final String ROOT = ".";
+
+    private static final Comparator<Coordinate> COORDINATE_ORDER = Comparator.comparing(Coordinate::module)
+            .thenComparing(Coordinate::group).thenComparing(Coordinate::artifact)
+            .thenComparing(Coordinate::version).thenComparing(Coordinate::scope);
+
+    /**
+     * @throws NullPointerException if a required component is {@code null}
+     */
+    public ChangeMapDelta {
+        modulesAdded = List.copyOf(Objects.requireNonNull(modulesAdded, "modulesAdded"));
+        modulesRemoved = List.copyOf(Objects.requireNonNull(modulesRemoved, "modulesRemoved"));
+        edgesAdded = List.copyOf(Objects.requireNonNull(edgesAdded, "edgesAdded"));
+        edgesRemoved = List.copyOf(Objects.requireNonNull(edgesRemoved, "edgesRemoved"));
+        thirdPartyAdded = List.copyOf(Objects.requireNonNull(thirdPartyAdded, "thirdPartyAdded"));
+        thirdPartyRemoved = List.copyOf(Objects.requireNonNull(thirdPartyRemoved, "thirdPartyRemoved"));
+        replaced = List.copyOf(Objects.requireNonNull(replaced, "replaced"));
+        failedDescriptors = List.copyOf(Objects.requireNonNull(failedDescriptors, "failedDescriptors"));
+        headEdges = List.copyOf(Objects.requireNonNull(headEdges, "headEdges"));
+        edgesPartial = Set.copyOf(Objects.requireNonNull(edgesPartial, "edgesPartial"));
+    }
+
+    /**
+     * One third-party coordinate of a module of the build.
+     *
+     * @param module   the module of the build that resolves it, as the offline listing names it
+     * @param group    the group
+     * @param artifact the artifact
+     * @param version  the version
+     * @param scope    the scope; empty where the build tool has none
+     * @since 0.1
+     */
+    @Builder
+    public record Coordinate(String module, String group, String artifact, String version, String scope) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Coordinate {
+            Objects.requireNonNull(module, "module");
+            Objects.requireNonNull(group, "group");
+            Objects.requireNonNull(artifact, "artifact");
+            Objects.requireNonNull(version, "version");
+            Objects.requireNonNull(scope, "scope");
+        }
+
+        /** @return {@code group:artifact:version} */
+        public String text() {
+            return group + ":" + artifact + ":" + version;
+        }
+
+        private String id() {
+            return group + ":" + artifact;
+        }
+    }
+
+    /**
+     * A removed and an added third-party coordinate of the same module and scope.
+     *
+     * @param module  the module of the build
+     * @param scope   the scope both coordinates share
+     * @param removed the removed coordinate, {@code group:artifact:version}
+     * @param added   the added coordinate, {@code group:artifact:version}
+     * @since 0.1
+     */
+    @Builder
+    public record Replaced(String module, String scope, String removed, String added) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Replaced {
+            Objects.requireNonNull(module, "module");
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(removed, "removed");
+            Objects.requireNonNull(added, "added");
+        }
+    }
+
+    /**
+     * A descriptor that could not be read or parsed on one side.
+     *
+     * @param side    {@link ModuleCrawl#BASE_SIDE} or {@link ModuleCrawl#HEAD_SIDE}
+     * @param path    the path of the descriptor, {@code "."} for the crawl root
+     * @param message the diagnostic
+     * @since 0.1
+     */
+    public record FailedDescriptor(String side, String path, String message) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public FailedDescriptor {
+            Objects.requireNonNull(side, "side");
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(message, "message");
+        }
+    }
+
+    /**
+     * The third-party coordinates the build at the current {@code HEAD} adds to and removes from the baseline.
+     *
+     * @param added   the coordinates the baseline does not hold, ordered
+     * @param removed the coordinates the build no longer resolves, ordered
+     * @param failure why the offline listing could not be read; {@code null} when it was
+     * @since 0.1
+     */
+    public record ThirdParty(List<Coordinate> added, List<Coordinate> removed, @Nullable String failure) {
+
+        /** The failure of a read without a listing port. */
+        public static final String NO_LISTING_PORT = "no offline dependency listing port is configured";
+
+        /**
+         * @throws NullPointerException if a list is {@code null}
+         */
+        public ThirdParty {
+            added = List.copyOf(Objects.requireNonNull(added, "added"));
+            removed = List.copyOf(Objects.requireNonNull(removed, "removed"));
+        }
+
+        /**
+         * Runs the offline listing of the {@code dependencies} step and compares it with the baseline. The listing
+         * is read on every call, so a dependency a finalize commit removes is in the next map.
+         *
+         * @param listing  the port of the offline listing; {@code null} when none is configured
+         * @param baseline the dependencies baseline of the project
+         * @return the added and the removed coordinates, or the failure of a listing that could not be read, which
+         *         is never read as no change
+         * @throws NullPointerException if the baseline is {@code null}
+         */
+        public static ThirdParty read(SanityRun.@Nullable DependencyListing listing,
+                SanityTeamFiles.Dependencies baseline) {
+            Objects.requireNonNull(baseline, "baseline");
+            if (listing == null) {
+                return new ThirdParty(List.of(), List.of(), NO_LISTING_PORT);
+            }
+            var listed = listing.list();
+            if (!listed.readable()) {
+                return new ThirdParty(List.of(), List.of(), listed.failure());
+            }
+            var resolved = new TreeSet<>(COORDINATE_ORDER);
+            for (var module : listed.modules()) {
+                for (var coordinate : module.coordinates()) {
+                    resolved.add(new Coordinate(module.module(), coordinate.group(), coordinate.artifact(),
+                            coordinate.version(), coordinate.scope()));
+                }
+            }
+            var accepted = new TreeSet<>(COORDINATE_ORDER);
+            baseline.modules().forEach((module, coordinates) -> coordinates.forEach(coordinate -> accepted
+                    .add(new Coordinate(module, coordinate.group(), coordinate.artifact(), coordinate.version(),
+                            coordinate.scope()))));
+            var added = new TreeSet<>(COORDINATE_ORDER);
+            added.addAll(resolved);
+            added.removeAll(accepted);
+            var removed = new TreeSet<>(COORDINATE_ORDER);
+            removed.addAll(accepted);
+            removed.removeAll(resolved);
+            return new ThirdParty(List.copyOf(added), List.copyOf(removed), null);
+        }
+    }
+
+    /**
+     * @param trees      the two crawled trees
+     * @param thirdParty the third-party coordinates of the build at the current {@code HEAD}
+     * @return the delta between the base and the head
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static ChangeMapDelta of(ModuleCrawl.TwoTrees trees, ThirdParty thirdParty) {
+        Objects.requireNonNull(trees, "trees");
+        var base = trees.base();
+        var head = trees.head();
+        var failed = new ArrayList<FailedDescriptor>();
+        base.failedDescriptors().forEach(diagnostic -> failed.add(
+                new FailedDescriptor(ModuleCrawl.BASE_SIDE, diagnostic.path(), diagnostic.message())));
+        head.failedDescriptors().forEach(diagnostic -> failed.add(
+                new FailedDescriptor(ModuleCrawl.HEAD_SIDE, diagnostic.path(), diagnostic.message())));
+        var unreliable = unreliableModules(base, head, failed);
+        var baseIds = moduleIds(base);
+        var headIds = moduleIds(head);
+        var edgeFailure = edgeFailure(base, head);
+        var partial = new TreeSet<>(base.edgesPartial());
+        partial.addAll(head.edgesPartial());
+        var builder = withThirdParty(thirdParty)
+                .modulesAdded(difference(headIds, baseIds, unreliable))
+                .modulesRemoved(difference(baseIds, headIds, unreliable))
+                .failedDescriptors(failed)
+                .headEdges(List.copyOf(new TreeSet<>(head.edges())))
+                .edgesPartial(partial)
+                .edgeFailure(edgeFailure);
+        if (edgeFailure == null) {
+            builder.edgesAdded(edgeDifference(head.edges(), base.edges(), unreliable))
+                    .edgesRemoved(edgeDifference(base.edges(), head.edges(), unreliable));
+        }
+        return builder.build();
+    }
+
+    /**
+     * @param thirdParty the third-party coordinates of the build at the current {@code HEAD}
+     * @return the delta of a map whose trees could not be read: no module and no edge, the third-party coordinates
+     *         as read
+     */
+    public static ChangeMapDelta withoutTrees(ThirdParty thirdParty) {
+        return withThirdParty(thirdParty).build();
+    }
+
+    private static ChangeMapDeltaBuilder withThirdParty(ThirdParty thirdParty) {
+        Objects.requireNonNull(thirdParty, "thirdParty");
+        var added = new ArrayList<>(thirdParty.added());
+        var removed = new ArrayList<>(thirdParty.removed());
+        var replaced = pairs(added, removed);
+        return builder()
+                .modulesAdded(List.of()).modulesRemoved(List.of())
+                .edgesAdded(List.of()).edgesRemoved(List.of())
+                .thirdPartyAdded(added).thirdPartyRemoved(removed).replaced(replaced)
+                .failedDescriptors(List.of()).headEdges(List.of()).edgesPartial(Set.of())
+                .thirdPartyFailure(thirdParty.failure());
+    }
+
+    /**
+     * @return what makes the map partial, each cause named with its diagnostic and joined by {@code "; "}; empty for
+     *         a delta that is complete
+     */
+    public Optional<String> partialCause() {
+        var causes = new ArrayList<String>();
+        for (var descriptor : failedDescriptors) {
+            causes.add("descriptor not parsed at %s: %s: %s".formatted(descriptor.side(), descriptor.path(),
+                    descriptor.message()));
+        }
+        if (edgeFailure != null) {
+            causes.add("module edges not derived: " + edgeFailure);
+        }
+        if (thirdPartyFailure != null) {
+            causes.add("third-party dependencies not read: " + thirdPartyFailure);
+        }
+        return causes.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", causes));
+    }
+
+    /** The module ids of both sides whose descriptor failed, every id when a crawl-level diagnostic is among them. */
+    private static Set<String> unreliableModules(CrawledTree base, CrawledTree head, List<FailedDescriptor> failed) {
+        var unreliable = new TreeSet<String>();
+        var directories = new TreeSet<String>();
+        var wholeCrawl = false;
+        for (var descriptor : failed) {
+            var path = descriptor.path();
+            wholeCrawl |= ROOT.equals(path);
+            var slash = path.lastIndexOf('/');
+            directories.add(slash < 0 ? ROOT : path.substring(0, slash));
+        }
+        for (var tree : List.of(base, head)) {
+            for (var module : tree.snapshot().modules()) {
+                if (wholeCrawl || directories.contains(module.path())) {
+                    unreliable.add(module.moduleId());
+                }
+            }
+        }
+        return unreliable;
+    }
+
+    private static @Nullable String edgeFailure(CrawledTree base, CrawledTree head) {
+        var failures = new ArrayList<String>();
+        if (base.edgeFailure() != null) {
+            failures.add(ModuleCrawl.BASE_SIDE + ": " + base.edgeFailure());
+        }
+        if (head.edgeFailure() != null) {
+            failures.add(ModuleCrawl.HEAD_SIDE + ": " + head.edgeFailure());
+        }
+        return failures.isEmpty() ? null : String.join(", ", failures);
+    }
+
+    private static TreeSet<String> moduleIds(CrawledTree tree) {
+        var ids = new TreeSet<String>();
+        tree.snapshot().modules().forEach(module -> ids.add(module.moduleId()));
+        return ids;
+    }
+
+    private static List<String> difference(Set<String> minuend, Set<String> subtrahend, Set<String> unreliable) {
+        var difference = new TreeSet<>(minuend);
+        difference.removeAll(subtrahend);
+        difference.removeAll(unreliable);
+        return List.copyOf(difference);
+    }
+
+    private static List<ModuleEdge> edgeDifference(List<ModuleEdge> minuend, List<ModuleEdge> subtrahend,
+            Set<String> unreliable) {
+        var difference = new TreeSet<>(minuend);
+        subtrahend.forEach(difference::remove);
+        difference.removeIf(edge -> unreliable.contains(edge.from()) || unreliable.contains(edge.to()));
+        return List.copyOf(difference);
+    }
+
+    /** Pairs removed with added coordinates per module and scope and takes the paired ones out of both lists. */
+    private static List<Replaced> pairs(List<Coordinate> added, List<Coordinate> removed) {
+        var replaced = new ArrayList<Replaced>();
+        var groups = new LinkedHashSet<Group>();
+        removed.forEach(coordinate -> groups.add(new Group(coordinate.module(), coordinate.scope())));
+        for (var group : groups) {
+            var gone = removed.stream().filter(coordinate -> inGroup(coordinate, group)).toList();
+            for (var before : gone) {
+                added.stream().filter(after -> inGroup(after, group) && after.id().equals(before.id())).findFirst()
+                        .ifPresent(after -> pair(before, after, added, removed, replaced));
+            }
+            var stillGone = removed.stream().filter(coordinate -> inGroup(coordinate, group)).toList();
+            var stillNew = added.stream().filter(coordinate -> inGroup(coordinate, group)).toList();
+            if (stillGone.size() == 1 && stillNew.size() == 1) {
+                pair(stillGone.getFirst(), stillNew.getFirst(), added, removed, replaced);
+            }
+        }
+        replaced.sort(Comparator.comparing(Replaced::module).thenComparing(Replaced::scope)
+                .thenComparing(Replaced::removed));
+        return replaced;
+    }
+
+    /** The module and the scope a replaced pair shares. */
+    private record Group(String module, String scope) {
+    }
+
+    private static boolean inGroup(Coordinate coordinate, Group group) {
+        return coordinate.module().equals(group.module()) && coordinate.scope().equals(group.scope());
+    }
+
+    private static void pair(Coordinate before, Coordinate after, List<Coordinate> added, List<Coordinate> removed,
+            List<Replaced> replaced) {
+        removed.remove(before);
+        added.remove(after);
+        replaced.add(new Replaced(before.module(), before.scope(), before.text(), after.text()));
+    }
+}
