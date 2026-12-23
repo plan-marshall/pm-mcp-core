@@ -201,7 +201,7 @@ public class ShortLanding {
      */
     @Builder
     public record Refused(String cause, @Nullable String path, @Nullable String head, List<String> kept,
-            @Nullable String pushed, @Nullable String leftover) implements Outcome {
+    @Nullable String pushed, @Nullable String leftover) implements Outcome {
 
         /** @throws NullPointerException if the cause is {@code null} */
         public Refused {
