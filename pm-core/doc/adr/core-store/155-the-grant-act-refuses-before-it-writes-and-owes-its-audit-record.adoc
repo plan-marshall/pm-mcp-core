@@ -1,0 +1,59 @@
+= ADR 155: The Grant Act Refuses Before It Writes and Owes Its Audit Record in the Same Transaction
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The operator's act `grant-access` is the only writer of a grant line. It is refused for the plan's own project, an
+unenrolled project, an ended plan and a provider target with another access than `read`, and every accepted line is
+mirrored into the audit log as the `operator` record `access_granted`
+(store-schemas/15-screening-and-grants.adoc § Access Grant Record; store-schemas/12-machine-stores.adoc § Audit Log).
+The verb and the web act are the clients' and the assembly's; this repository builds the act as a library call.
+
+== Decision
+
+* `GrantAct` has one method per store: `grantToPlan`, `grantToStart` and `grantToProject`. The caller holds the lock of
+  the scope and passes its `LockTransaction` and `AuditSink`.
+* The four refusals are decided before a transaction is opened and are values (`Refused` with a `Refusal`), with the
+  codes `own_project`, `project_not_enrolled`, `plan_ended` (the specified code) and `access_not_read`. A refused act
+  opens no transaction, so no store and no journal changes. A plan or an entry that does not exist is an argument
+  error, not a refusal of the grant.
+* An accepted act opens one `ScopeTransaction`, appends the line and owes the audit record with
+  `ScopeTransaction.owe` (`AuditEvent.accessGranted` with `details{plan_id | entry_id, project_id, target, access,
+  reason, transaction_id}`), then commits. The record is in the journal before the store is touched: a write that
+  fails before the journal is durable leaves no line, and one that stops after it is completed by the recovery with
+  both the line and the record. A record the sink refuses stays owed and is handed over by the recovery.
+* The act is idempotent: a line that differs from the requested one in its `at` alone is answered as `Granted` with
+  `appended` false, and nothing is written. For a plan only the lines given since its creation are compared (ADR 154),
+  so a moved line of the start never suppresses the plan's own grant.
+* No implementation of `Primitive` may depend on `GrantLog` or `GrantAct`. `PrimitiveGrantIndependenceArchTest` proves
+  it for `pm-core` with ArchUnit; `pm-workflow` and the git provider, which have no ArchUnit, prove it with a test that
+  reads the constant pool of their compiled main classes through the class-file API of the JDK.
+
+== Alternatives Considered
+
+* *Append the audit record first, then the line, in two steps.* Rejected: a stop between the two leaves a record of a
+  grant that does not exist, or the reverse order a grant without its record.
+* *Throw for a refusal.* Rejected: a refusal is an expected answer of the act and carries a code for the client.
+* *Add ArchUnit to `pm-workflow` and the git provider.* Rejected: a dependency needs the operator's decision, and the
+  rule needs only the class names in a class file.
+* *Refuse a second identical act.* Rejected: the specification makes the act idempotent on an identical line.
+
+== Consequences
+
+* The registered set of primitives and links is the assembly's; the guard there is owed outside
+  (`owed-outside.adoc`).
+* The enrolment of the target project is read lock-free from the enrolment directory; a project released after the
+  check keeps a grant line that opens nothing, because the access itself is confined to enrolled projects.
+
+== Source
+
+Plan `PLAN-CL-69-access-grants-record-and-check` deliverable 3; store-schemas/15-screening-and-grants.adoc § Access
+Grant Record; store-schemas/12-machine-stores.adoc § Audit Log; ADR 154.

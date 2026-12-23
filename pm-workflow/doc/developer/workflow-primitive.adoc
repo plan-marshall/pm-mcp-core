@@ -73,8 +73,10 @@ carry no provider type.
   `SourceManifest`'s own rules.
 * An external source (an issue, a pull request not authored by the operator, a lesson derived from untrusted text) is
   stored untrusted and unscreened; the re-check refuses an unscreened or suspicious source.
-* Another repository is read only when `GrantCheckPort` grants the request; the port refuses `grant_missing` until an
-  adapter is wired.
+* Another repository is read only when `GrantCheckPort` grants the request. The adapter is `AccessGrantCheck` of
+  `pm-runtime` (link:../../../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[Workspace
+  Confinement § The Access Grant Check]), which answers from the entry's and the project's grant stores; until the
+  assembly wires it, `GrantCheckPort.none()` refuses every request and the source fails `grant_missing`.
 * A pull request's changed files are never trusted unless the operator authored it; a non-writable head or a
   non-open pull request fails the source.
 * A lesson's remedy travels in the manifest source; a lesson's claim/retire refusals map to the shipped

@@ -1,0 +1,57 @@
+= ADR 001: The Access Check Is One Function over the Verified Grant Stores
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+Every access outside the project — another enrolled project or its archived plans, an organisation or repository
+search, an issue or pull request of another repository named as a source of a start — runs only under an operator
+grant, and an access without one is held with `precondition_unmet` and the reason `grant_missing`
+(credentials-and-enrolment/01-provider-credentials.adoc § Cross-Repository Reads;
+state-catalogue/01-conventions-generic-conditions.adoc § Holds and Their Acts). `pm-workflow` asks through
+`core.spi.GrantCheckPort` and may not depend on `pm-runtime`.
+
+== Decision
+
+* `AccessGrantCheck` of `runtime.workspace` is the one function: `check(Question)` answers `Granted` with the line that
+  admits the access, or `Held` with the condition `precondition_unmet`, the reason `grant_missing` and the facts of
+  the hold. A question names a target, an access and either the plan or the entry that asks.
+* A plan is answered from its own store alone, from the lines given since its creation
+  (link:../../../../pm-core/doc/adr/core-store/154-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR
+  core-store/154]). A start is answered from its entry's store and from the project's store.
+* A target matches a grant of the same kind and value: a project by its id, an organisation by its name, a repository
+  by its name and forge, where a grant without `host` is the project's own provider. An organisation grant opens no
+  repository. `read-write` covers `read`.
+* Only a store that matches its digest sidecar counts. A store or a status that cannot be read grants nothing and is
+  logged (`PM_RUNTIME-173`); the hold is logged as `PM_RUNTIME-172`. The check holds no state between two calls, so a
+  retry after the grant reads the new line.
+* The class implements `GrantCheckPort`: a repository URL `https://<host>/<owner>/<name>` and the wire name of the
+  access become a question; a question it cannot read is not granted.
+
+== Alternatives Considered
+
+* *A check per access path.* Rejected: five paths would carry five copies of the store rule, and a new path would
+  have to remember it.
+* *Let a project's grant cover the project's plans.* Rejected for this plan: deliverable 4 names the plan's own store,
+  and the layout names the project's store for starts. The specification's sentence on a project grant is reported as
+  a finding.
+* *Cache the grants.* Rejected: the retry of the hold must see a grant given a moment ago.
+* *Raise an exception for a missing grant.* Rejected: the hold is an answer the engine turns into a condition.
+
+== Consequences
+
+* The check reads lock-free; a grant appended during a check is seen by the next one.
+* The wiring of every access path through the check, and the registration of the hold's act, are the assembly's
+  (`owed-outside.adoc`).
+
+== Source
+
+Plan `PLAN-CL-69-access-grants-record-and-check` deliverable 4; credentials-and-enrolment/01-provider-credentials.adoc
+§ Cross-Repository Reads; `GrantCheckPort`.

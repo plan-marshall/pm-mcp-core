@@ -78,6 +78,50 @@ record's diagnostic is enough to tell the kinds of refusal apart.
 * *No path in a message.* The WARN record names the outcome code and the reason. A caller that reports a refusal to an
   API caller gives the code and the reason, not the rejected path either.
 
+== The Access Grant Check
+_Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6], link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]_
+
+Confinement keeps an operation inside its project. link:{src}/AccessGrantCheck.java[`AccessGrantCheck`] decides the
+accesses that leave it: another enrolled project or its archived plans, an organisation or repository search, and an
+issue or a pull request of another repository named as a source of a start. Each needs an operator grant
+(link:{spec}/store-schemas/15-screening-and-grants.adoc#grant-record[Store Schemas § Access Grant Record]); the
+grant stores and the operator's act are in `core.store`
+(link:../../../pm-core/doc/developer/core-store.adoc#_the_access_grant[Scope Stores § The Access Grant]).
+
+[source,java]
+----
+var check = new AccessGrantCheck(base, projectId, providerHost);
+var question = AccessGrantCheck.Question.builder()
+        .target(new GrantRecord.ProjectTarget(otherProject)).access(GrantRecord.Access.READ).planId(planId).build();
+switch (check.check(question)) {
+    case AccessGrantCheck.Granted granted -> read(otherProject);
+    case AccessGrantCheck.Held held -> raise(held.condition(), held.facts());
+}
+----
+
+* *One function.* Every access path asks `check(Question)`; a question names the target, the access and either the plan
+  or the pending entry that asks
+  (link:../adr/runtime-workspace/001-the-access-check-is-one-function-over-the-verified-grant-stores.adoc[ADR 001]).
+* *The hold.* Without a grant the answer is `Held`: the condition `precondition_unmet`, the reason `grant_missing` and
+  the facts `reason`, `target` and `access`. The check keeps no state, so the retry after the operator's grant reads the
+  new line and proceeds.
+* *Which store answers.* A plan is answered from its own `grants.jsonl`, from the lines given since it was created; the
+  lines its start moved there grant it nothing. A start is answered from its entry's store, named by the entry id, and
+  from the project's store; a grant in another entry's store does not admit it.
+* *What a grant opens.* The same kind and value of target: a project its id, an organisation its name, a repository its
+  name and forge (no `host` is the project's provider). An organisation grant opens no repository, and a `read` grant
+  no write.
+* *Only a verified store grants.* A store that does not match its digest sidecar, or a plan status that cannot be read,
+  grants nothing; the check logs `PM_RUNTIME-173` (`GRANT_STORE_NOT_DECIDABLE`) and holds the access. Every hold is
+  logged at WARN as `PM_RUNTIME-172` (`ACCESS_WITHOUT_GRANT_HELD`) with the access, the target name and the asker; a
+  reason text and an operator are never logged.
+* *The port.* The class implements `GrantCheckPort` of `core.spi`, through which `StartSources` of `pm-workflow` asks
+  for an issue or a pull request of another repository: a URL `https://<host>/<owner>/<name>` and the wire name of the
+  access become a question, and a question that cannot be read is not granted.
+
+The check is a library call: putting it in front of every access path and registering the act of the hold are the
+assembly's.
+
 == Adding a Consumer
 
 . Obtain the `WorkspaceRoots` of the project from the same source that resolves the enrolment and the project store.
@@ -93,10 +137,23 @@ its canonical form; a relative path resolves against the root; a path inside a l
 outside the roots, a `..` traversal and a symbolic link that leaves the workspace are refused with `path_traversal_rejected`;
 every reason carries the same code; and the refusal is logged with the outcome code and the reason, never with the path.
 
+link:{test}/AccessGrantCheckTest.java[`AccessGrantCheckTest`]:: an access to another project, an archived plan, a source
+issue, an organisation and a repository is held without a grant and proceeds with one; a read grant admits no write; the
+grant of another plan, of another project and of the project's store admits no plan; the retry after the grant proceeds;
+a start is admitted by its own entry's grant and not by another entry's; the lines moved into a plan's store grant it
+nothing while a direct grant does; a forged line and an unreadable status grant nothing; and the port answers a
+repository URL and refuses a question it cannot read.
+
 == Specification Tracing
 
 * Specification: link:{spec}/job-runtime/02-confinement-and-environment.adoc[Job Runtime § Confinement and Environment],
   link:{spec}/filesystem-layout/01-repository-workspace.adoc[Filesystem Layout § Repository Workspace]
-* Requirement: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2]
+* The access grant: link:{spec}/store-schemas/15-screening-and-grants.adoc#grant-record[Store Schemas § Access Grant
+  Record], link:{spec}/credentials-and-enrolment/01-provider-credentials.adoc#cross-repository-reads[Credentials &
+  Enrolment § Cross-Repository Reads],
+  link:{spec}/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds and Their Acts]
+* Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6],
+  link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]
+* Decisions: link:../adr/runtime-workspace/[`doc/adr/runtime-workspace/`]
 * The decision-log record: link:../../../pm-core/doc/adr/core-store/010-path-confinement-on-the-canonical-path.adoc[ADR
   core-store/010] path confinement on the canonical path

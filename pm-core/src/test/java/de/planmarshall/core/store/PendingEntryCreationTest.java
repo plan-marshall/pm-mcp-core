@@ -366,7 +366,7 @@ class PendingEntryCreationTest {
         var discarded = creation.finish(entryId);
 
         assertAll(
-                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1, List.of()), moved,
+                () -> assertEquals(new PendingEntryCreation.Moved(2, 2, 1, 2, 1, 0, List.of()), moved,
                         "the move should carry every member of the entry"),
                 () -> assertArrayEquals(SourceManifestCodec.write(manifest),
                         Files.readAllBytes(plan.pathBase().resolve("sources/sources.json")),
@@ -385,6 +385,49 @@ class PendingEntryCreationTest {
                 () -> assertTrue(discarded, "the entry directory should exist until the last act"),
                 () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the directory should be gone last"),
                 () -> assertEquals(Optional.empty(), store.read(entryId), "the record should be gone"));
+    }
+
+    @Test
+    @DisplayName("the entry's grant lines move into the plan's store as the record of the start, the file with its directory")
+    void movesTheGrantsOfTheStart() throws Exception {
+        prepareEntry();
+        var first = CoreGenerators.grantRecords().next().toBuilder().at(at.minusSeconds(2)).build();
+        var second = CoreGenerators.grantRecords().next().toBuilder().at(at.minusSeconds(1)).build();
+        var ofEntry = GrantLog.ofEntry(workspace, entryId);
+        inWorkspace(transaction -> ofEntry.append(transaction, first));
+        inWorkspace(transaction -> ofEntry.append(transaction, second));
+        var entryStore = Files.readAllBytes(ofEntry.store());
+
+        var moved = move();
+        var afterTheMove = Files.exists(ofEntry.store());
+        creation.finish(entryId);
+
+        var ofPlan = GrantLog.ofPlan(plan);
+        assertAll(
+                () -> assertEquals(2, moved.grantLines(), "the move should count both grant lines"),
+                () -> assertArrayEquals(entryStore, Files.readAllBytes(ofPlan.store()),
+                        "the plan's store should hold the lines unchanged"),
+                () -> assertEquals(List.of(first, second), ofPlan.readVerified().records(),
+                        "the plan's sidecar should cover the moved lines"),
+                () -> assertFalse(afterTheMove, "the workspace transaction should delete the file"),
+                () -> assertEquals(Optional.empty(),
+                        DigestSidecar.load(workspace.sidecarFile()).digest(ofEntry.storePath()),
+                        "the workspace sidecar should drop the store"),
+                () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the directory should be gone last"),
+                () -> assertEquals(List.of(), ofPlan.read().grantedSince(at),
+                        "the moved lines should grant the plan nothing"));
+    }
+
+    @Test
+    @DisplayName("an entry without a grant store moves none, and the plan gets no grant store")
+    void movesNoGrantsWithoutAStore() throws Exception {
+        prepareEntry();
+
+        var moved = move();
+
+        assertAll(
+                () -> assertEquals(0, moved.grantLines(), "no grant line should be counted"),
+                () -> assertFalse(Files.exists(GrantLog.ofPlan(plan).store()), "the plan should get no store"));
     }
 
     @Test

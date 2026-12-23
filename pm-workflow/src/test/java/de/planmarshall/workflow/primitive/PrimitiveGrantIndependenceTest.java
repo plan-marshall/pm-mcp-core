@@ -1,0 +1,117 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.primitive;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.constantpool.ClassEntry;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.spi.Primitive;
+import de.planmarshall.core.store.GrantAct;
+import de.planmarshall.core.store.GrantLog;
+
+/**
+ * Guards that the access grant is the operator channel's alone (PM-SEC-2, PM-SEC-6; Store Schemas § Access Grant
+ * Record, "no link or primitive writes it"): no implementation of {@link Primitive} of {@code pm-workflow} names the grant store
+ * ({@link GrantLog}) or the operator's act ({@link GrantAct}) in its class file. The module has no ArchUnit, so the
+ * test reads the constant pool of every compiled main class with the class-file API of the JDK. The population control
+ * proves that implementations were found, and the detection control that a class naming the store is seen.
+ */
+@DisplayName("No primitive of the module depends on the access grant store or act")
+class PrimitiveGrantIndependenceTest {
+
+    // Build layout contract: the compiled main classes of the module the test runs in.
+    private static final Path MAIN_CLASSES = Path.of("target", "classes");
+
+    private static final String PRIMITIVE = internalName(Primitive.class);
+
+    private static final List<String> GRANT_WRITERS = List.of(internalName(GrantLog.class),
+            internalName(GrantAct.class));
+
+    /** The control of the detection: a class that names the grant store. */
+    private static final class GrantStoreCaller {
+
+        static Class<?> storeType() {
+            return GrantLog.class;
+        }
+    }
+
+    private static String internalName(Class<?> type) {
+        return type.getName().replace('.', '/');
+    }
+
+    private static ClassModel model(Path classFile) {
+        try {
+            return ClassFile.of().parse(Files.readAllBytes(classFile));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<ClassModel> mainClasses() throws IOException {
+        try (var walk = Files.walk(MAIN_CLASSES)) {
+            return walk.filter(file -> file.toString().endsWith(".class")).map(PrimitiveGrantIndependenceTest::model)
+                    .toList();
+        }
+    }
+
+    private static boolean implementsPrimitive(ClassModel model) {
+        return model.interfaces().stream().anyMatch(type -> PRIMITIVE.equals(type.asInternalName()));
+    }
+
+    /** Whether the class file names the grant store, the act, or a type nested in one of them. */
+    private static boolean namesAGrantWriter(ClassModel model) {
+        return StreamSupport.stream(model.constantPool().spliterator(), false)
+                .filter(ClassEntry.class::isInstance).map(ClassEntry.class::cast)
+                .map(ClassEntry::asInternalName)
+                .anyMatch(name -> GRANT_WRITERS.stream()
+                        .anyMatch(writer -> name.equals(writer) || name.startsWith(writer + "$")));
+    }
+
+    @Test
+    @DisplayName("no implementation of Primitive names the grant store or the act in its class file")
+    void noPrimitiveNamesTheGrant() throws IOException {
+        var primitives = mainClasses().stream().filter(PrimitiveGrantIndependenceTest::implementsPrimitive).toList();
+
+        var reaching = primitives.stream().filter(PrimitiveGrantIndependenceTest::namesAGrantWriter)
+                .map(model -> model.thisClass().asInternalName()).toList();
+
+        assertAll(
+                () -> assertFalse(primitives.isEmpty(), "the module should hold primitives to ask"),
+                () -> assertEquals(List.of(), reaching, "no primitive should name the grant store"));
+    }
+
+    @Test
+    @DisplayName("a class that names the grant store is seen, and one that does not is not (detection control)")
+    void theDetectionSeesAGrantWriter() {
+        var caller = model(Path.of("target", "test-classes",
+                internalName(GrantStoreCaller.class) + ".class"));
+        var guard = model(Path.of("target", "test-classes",
+                internalName(PrimitiveGrantIndependenceTest.class) + ".class"));
+
+        assertAll(
+                () -> assertTrue(namesAGrantWriter(caller), "a class naming the store should be seen"),
+                () -> assertTrue(namesAGrantWriter(guard), "the guard itself names both writers"),
+                () -> assertFalse(implementsPrimitive(caller), "the control is no primitive"));
+    }
+}

@@ -1,0 +1,62 @@
+= ADR 154: The Access Grant Has Three Stores, and a Moved Line Grants Nothing
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+An access outside the project exists only through an operator grant
+(store-schemas/15-screening-and-grants.adoc § Access Grant Record). A grant is given to a plan, once to a start, or to
+the project, and the specification names one append-only `grants.jsonl` for each. The lines of a start move into the
+plan's store at `start.create-scope` "as the record of the start, granting the plan nothing". The schema
+`grant-record.schema.json` is closed and stays byte-stable, so a line carries no mark of the store it was given in.
+
+== Decision
+
+* One record `GrantRecord` with a sealed `Target` of three shapes (`ProjectTarget`, `OrgTarget`, `RepoTarget` with an
+  optional `host`), read and written by `GrantCodec` through `StrictJson`. The record refuses a provider target with
+  another access than `read`, as the schema does, so no caller can build one.
+* One type `GrantLog` for the three stores, opened by `ofPlan`, `ofEntry` and `ofWorkspace`: `grants.jsonl` in the plan
+  scope, `pending/<entry_id>/grants.jsonl` and `workspace/grants.jsonl` in the workspace scope. Each is a
+  `JsonlStoreFile` written through a `ScopeTransaction`, so the digest sidecar of its scope covers it and a torn tail
+  is handled as in every other JSONL store.
+* The entry's store is created by the first grant, not by `PendingEntryStore.create`. It is the fifth path of
+  `PendingEntryStore.storePaths`, so a removal deletes it and the verification names it.
+* `GrantLog.moveEntryGrants` runs inside `PendingEntryCreation.move`, in the same two transactions as
+  `QuestionLog.moveEntryQuestions`: the complete lines are created as the target scope's `grants.jsonl` and the entry's
+  file is deleted in the workspace transaction.
+* A line grants a plan only when its `at` lies after the plan's `created_at` (`Lines.grantedSince`). A line of the start
+  was given before the plan existed, so it lies before; `GrantAct.grantToPlan` stamps a plan's grant after
+  `created_at` even where the clock does not.
+* `GrantLog.readVerified` answers the lines only where the sidecar records the store and the store matches it. A store
+  no transaction wrote, or one edited afterwards, grants nothing.
+
+== Alternatives Considered
+
+* *A member `scope` or `moved` on the line.* Rejected: the schema is closed and byte-stable, and the specification
+  moves the lines unchanged.
+* *Do not move the lines; leave them to the audit log.* Rejected: the specification names the plan's store as the
+  record of the start.
+* *A second file in the plan scope for the moved lines.* Rejected: the layout names one `grants.jsonl` per scope.
+* *Three store types.* Rejected: the three differ in their scope and path alone.
+* *Create the entry's store empty with the entry.* Rejected: every entry would carry a store most starts never use,
+  and the digest of a created entry would change for a package that entry does not concern.
+
+== Consequences
+
+* A plan whose `created_at` is later rewritten would change which lines grant it; nothing rewrites it.
+* A plan's own grant is never stamped at or before `created_at`, so its `at` may differ from the wall clock by the
+  skew between two machines' clocks; the audit record carries the time of the act.
+* An epic that a start creates receives the lines in its machine scope the same way, and they grant it nothing.
+* `PendingEntryCreation.Moved` gains the component `grantLines`.
+
+== Source
+
+Plan `PLAN-CL-69-access-grants-record-and-check` deliverables 1 and 2; store-schemas/15-screening-and-grants.adoc
+§ Access Grant Record; filesystem-layout/03-project-store.adoc; ADR 082.

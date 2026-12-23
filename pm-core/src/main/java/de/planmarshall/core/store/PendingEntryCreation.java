@@ -45,7 +45,7 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * and before the workspace's leaves the entry's record in place; the new scope already holds the stores, so a repeated
  * move is refused by their create targets and the operator ends the entry by abandoning it. A stop after both commits
  * and before {@link #finish} leaves the record gone and the directory behind, which the sweep removes by the evidence of
- * the four stores absent from the workspace's sidecar and from the filesystem; a second move then refuses as an entry
+ * the entry's stores absent from the workspace's sidecar and from the filesystem; a second move then refuses as an entry
  * that does not exist. The directories of the new scope
  * ({@code sources/}, {@code chat/} and the parents of the stored files) are created before the stores are staged,
  * because a transaction writes stores and never directories.
@@ -53,7 +53,9 @@ import de.planmarshall.core.store.SourceManifest.SourceFile;
  * The sources are copied, never moved file by file: every file is verified against the size and SHA-256 of the
  * manifest before it is written, a file that differs is refused, and the entry's directory goes whole in
  * {@link #finish}. The transcript is copied file by file, and a link or a special file in it refuses the move where the
- * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions}; the decision store is copied
+ * sources refuse one; the question log is moved by {@link QuestionLog#moveEntryQuestions} and the grants given for the
+ * start by {@link GrantLog#moveEntryGrants}, as the record of the start that grants the new scope nothing; the decision
+ * store is copied
  * and deleted with the entry, and the facts snapshots its decisions reference are copied from the workspace's
  * {@code workspace/decision-facts/} into the plan's {@code decision-facts/}.
  * <p>
@@ -124,8 +126,9 @@ public final class PendingEntryCreation {
     }
 
     /**
-     * Adds the entry's source directory, transcript, decision store, question log and composed request document to the
-     * new scope's transaction, and the deletions of the entry's question and decision stores to the workspace's
+     * Adds the entry's source directory, transcript, decision store, question log, grant store and composed request
+     * document to the new scope's transaction, and the deletions of the entry's question, decision and grant stores to
+     * the workspace's
      * transaction. For an epic target the source directory goes into the epic's ledger instead ({@link EpicSources}),
      * written at once and before the epic's scope commits, and no request document is composed.
      * <p>
@@ -201,6 +204,7 @@ public final class PendingEntryCreation {
         var chat = copyChat(target, entryId);
         var decisions = copyDecision(workspaceTransaction, target, entryId);
         var questions = QuestionLog.moveEntryQuestions(workspaceTransaction, entryId, target);
+        var grants = GrantLog.moveEntryGrants(workspaceTransaction, entryId, target);
         if (type == JournalScopeType.PLAN) {
             put(target, REQUEST, composeRequest(sourceDirectory, manifest).getBytes(StandardCharsets.UTF_8));
         }
@@ -213,7 +217,7 @@ public final class PendingEntryCreation {
             files = new EpicSources(Objects.requireNonNull(resolver, "resolver")
                     .ledgerDirectory(target.scope().scopeId())).copy(sourceDirectory, manifest);
         }
-        return new Moved(manifest.sources().size(), files, chat, questions, decisions, headerSources);
+        return new Moved(manifest.sources().size(), files, chat, questions, decisions, grants, headerSources);
     }
 
     /**
@@ -534,6 +538,8 @@ public final class PendingEntryCreation {
      * @param chatFiles       the transcript files written below {@code chat/}
      * @param questionLines   the question records moved into the scope's question store
      * @param decisionStores  the decision stores written into the scope, 0 or 1
+     * @param grantLines      the grant records of the start moved into the scope's grant store, which grant the scope
+     *                        nothing
      * @param headerSources   for an epic, the source list of its header ({@code EpicHeader.sources}), one entry per
      *                        source of the ledger copy in the order of the manifest, which the caller writes into
      *                        {@code epic.json}; empty for a plan, whose sources its own scope lists
@@ -541,7 +547,7 @@ public final class PendingEntryCreation {
      */
     @Builder
     public record Moved(int sources, int sourceFiles, int chatFiles, int questionLines, int decisionStores,
-    List<EpicHeader.Source> headerSources) {
+    int grantLines, List<EpicHeader.Source> headerSources) {
 
         /** @throws NullPointerException if the header's sources are {@code null} */
         public Moved {

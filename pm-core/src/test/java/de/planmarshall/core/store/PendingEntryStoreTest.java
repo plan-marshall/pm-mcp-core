@@ -401,7 +401,7 @@ class PendingEntryStoreTest {
         }
 
         @Test
-        @DisplayName("is removed as four delete targets of the workspace journal, the directory discarded last")
+        @DisplayName("is removed as five delete targets of the workspace journal, the directory discarded last")
         void removed() throws Exception {
             run(write -> store.create(write, entry(entryId, state)));
             ScopeTransaction.StepHook hook = (step, target) -> {
@@ -434,8 +434,10 @@ class PendingEntryStoreTest {
                                     TransactionJournal.Target.delete(
                                             "pending/" + entryId.value() + "/questions.jsonl"),
                                     TransactionJournal.Target.delete(
-                                            "pending/" + entryId.value() + "/decision-log.jsonl")),
-                            journal.targets(), "the journal should hold the entry's four delete targets"),
+                                            "pending/" + entryId.value() + "/decision-log.jsonl"),
+                                    TransactionJournal.Target.delete(
+                                            "pending/" + entryId.value() + "/grants.jsonl")),
+                            journal.targets(), "the journal should hold the five delete targets"),
                     () -> assertEquals(JournalScopeType.WORKSPACE, journal.scopeType(),
                             "the journal should be the workspace's"),
                     () -> assertEquals(Mode.DELETE, journal.targets().getFirst().mode(),
