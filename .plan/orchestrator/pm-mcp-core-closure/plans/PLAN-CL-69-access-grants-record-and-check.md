@@ -51,9 +51,11 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 ## Standing Constraints
 
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit (`820d9a5c`, `5e1cef34e` or a landing's merge), the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - Out of scope: the granted provider reads, their completeness and rate limit (PLAN-PV-07); the screening cache and batch; the multi-repo epic landing.
 - **Owed outside (plan-marshall-mcp):** the `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (that none writes a grant; deliverable 3 proves it for this repository's `Primitive` implementations), and the wiring of every access path through the check. **Owed outside (pm-mcp-clients):** the clients' grant surface.
 - Operator decisions still owed (R07): none.
+- Orchestrator (2026-12-23, PLAN-CL-61 landing, `landings/PLAN-CL-61.md`): the entry's grant file joins `PendingEntryStore.storePaths`; without it the last step of `CreateScopeSequence` neither compares nor deletes it. `PendingEntryCreation.move` admits an epic target now.
 - Orchestrator (2026-12-11, grilling pass 4, G-23, ~85 %): carrying the pass-3 G-10 settlement: `AccessGrantCheck` implements `PLAN-CL-59` deliverable 3's `core.spi` grant-check port (`grant_missing`); whichever of the two plans lands second adds the `implements` (H20 pattern); no edge.
 - Orchestrator (2026-12-11, grilling pass 4, G-24, ~75 %): for a start's source, deliverable 4 reads the pending entry's store and the workspace's; the port's input carries the entry id (a plan's access carries the plan id).
 - Orchestrator (2026-12-11, grilling pass 4, G-nit): the overlap on `PendingEntryCreation.java` is with `PLAN-CL-61` alone; `PLAN-CL-59`, `PLAN-CL-60` and `PLAN-CL-82` list it as not surface.
@@ -63,17 +65,26 @@ Build and Sonar: `verify -Ppre-commit` (its rewrites reviewed, a foreign rewrite
 
 ## Claim Labels
 
-- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/grant-record.schema.json` ships; no Java type, codec, store or parity test names a grant (`pm-core/src` has none).
-- OBSERVED: the entry move is `PendingEntryCreation.move` (`PendingEntryCreation.java:127`), which moves the source files, the chat, the decision and the questions (`QuestionLog.moveEntryQuestions`) between two open transactions and refuses an epic target (`:127-131`); it moves no grant line.
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/grant-record.schema.json` ships; no Java type, codec, store or parity test names a grant (`pm-core/src` has none). Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — `GrantCheckPort` (`core.spi`) names the grant since PLAN-CL-59; there is still no record type, codec, store or parity test.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: spi/GrantCheckPort:27 names grant (d6a198cd7); still no record type, codec, store, parity test
+- OBSERVED: the entry move is `PendingEntryCreation.move` (`PendingEntryCreation.java:127`), which moves the source files, the chat, the decision and the questions (`QuestionLog.moveEntryQuestions`) between two open transactions and refuses an epic target (`:127-131`); it moves no grant line. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — `PendingEntryCreation.move` (`:157`) admits an epic target since PLAN-CL-61; it still moves no grant line.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: PendingEntryCreation.move :157 supports epic targets (4b16b169a); still moves no grant line (:201-203)
 - OBSERVED: the append-only line stores are built on `JsonlStoreFile` (`JsonlStoreFile.java:68`): `QuestionLog`, `WaiverLog`, `PlanHistory`, `ChangeLedger`, `AuditLog`.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JsonlStoreFile:68
 - OBSERVED: `WorkspaceConfinement` (`pm-runtime/.../workspace/WorkspaceConfinement.java:33`) decides path confinement for the plan's own roots; it knows no grant.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: runtime WorkspaceConfinement:33
 - OBSERVED: the audit schema is generic (the category enum includes `operator`); no code writes `access_granted` (`doc/specification/store-schemas/12-machine-stores.adoc` § Audit Log lists the event).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: audit-record.schema.json:17; nothing writes access_granted; store-schemas/12 :393
 - HYPOTHESIS: the check lives in `pm-runtime` (`runtime.workspace`) and raises the condition through the engine's condition type in `pm-workflow`. Verify-first: `pm-workflow` cannot depend on `pm-runtime` and neither on the other; the check is a function of `pm-core` types (the stores) and the condition's raising is the engine's, so the seam is a port. Read `workflow/engine/` for the existing `precondition_unmet` raising and fix the port before building.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GrantCheckPort unimplemented; WorkflowEngine :157, :427
 - HYPOTHESIS: the hold's act (the grant) is registered by the assembly. Verify-first: the holds table of `state-catalogue/01-conventions-generic-conditions.adoc#holds` and PLAN-CL-17's hold records.
-- HYPOTHESIS: the plan-ended refusal reads the plan's status through an existing port. Verify-first: `PlanStatusStore`/`ScopeIntegrity` for the ended state.
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: assembly is another repo; state-catalogue/01 :241, :286 hold
+- HYPOTHESIS: the plan-ended refusal reads the plan's status through an existing port. Verify-first: `PlanStatusStore`/`ScopeIntegrity` for the ended state. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — no `PlanStatusStore` and no port reads a plan's status; the reader is `WorkflowStatusStore` (`read()` `:66`, `read(transaction)` `:101`).
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: no PlanStatusStore and no spi port reads plan status; it is cs/WorkflowStatusStore:34 (:66, :101). ScopeIntegrity exists
 
 ## Expected Surface
 
+- `pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java` [deliverable 3; added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantRecord.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantCodec.java` (new) — deliverable 1
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/GrantLog.java` (new) — deliverable 2

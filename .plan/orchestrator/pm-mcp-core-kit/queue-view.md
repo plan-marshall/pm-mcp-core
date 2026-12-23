@@ -4,27 +4,28 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-KIT-07 (kit-fetch-hardening) is EMITTED (2026-12-23, /land-spec on Fable) and awaits the operator's word that it runs; it takes the one slot of scope 1. PLAN-KIT-19 shipped 2026-12-22 (#1171), no major. Next: record the start, then 'analyze, land and emit' once its pull request has merged. After KIT-07, PLAN-KIT-11 is free (KIT-06 and KIT-09 have shipped); KIT-08, 10, 14, 17 and 18 have no open dependency; KIT-12, 13, 15 and 16 wait on staged plans. Emits are /land-spec on Fable (operator, until further notice). Open: layer-3 major L3-1 of PLAN-KIT-06 (ShippedLabelsCheck duplicate rule), carried by no plan.
+**Resume anchor**: PLAN-KIT-07 (kit-fetch-hardening) is RUNNING (operator, 2026-12-23, /land-spec on Fable) and holds the one slot of scope 1. Next: 'analyze, land and emit' once its pull request has merged. PLAN-KIT-19 shipped 2026-12-22 (#1171), no major; the ledger landed with #1186. Next candidate: PLAN-KIT-11 (intake driver), free once KIT-07 has shipped; KIT-08, 10, 14, 17 and 18 have no open dependency; KIT-12, 13, 15 and 16 wait on staged plans. Emits are the bare line /land-spec <spec path> on Fable, no effort (operator, until further notice). OPEN QUESTION to the operator (asked 2026-12-23, not answered): should PLAN-KIT-10 take the fix of layer-3 major L3-1 of PLAN-KIT-06 (ShippedLabelsCheck duplicate rule compares short names, not skill ids)? Recommended; no plan carries it. Ledger commits after #1186 are local and go out with the next land.
 **Phase**: orchestrating
 **Archived**: 8 rows in queue/archive/, 8 files in plans/archive/ and 3 charters in workstreams/archive/
+**Running**:
+- PLAN-KIT-07 (WS-05)
 **Queue** (staged, in order):
-1. PLAN-KIT-07 (WS-05)
-2. PLAN-KIT-08 (WS-04)
-3. PLAN-KIT-10 (WS-07)
-4. PLAN-KIT-11 (WS-05)
-5. PLAN-KIT-12 (WS-04)
-6. PLAN-KIT-13 (WS-04)
-7. PLAN-KIT-14 (WS-07)
-8. PLAN-KIT-15 (WS-07)
-9. PLAN-KIT-16 (WS-06)
-10. PLAN-KIT-17 (WS-06)
-11. PLAN-KIT-18 (WS-07)
+1. PLAN-KIT-08 (WS-04)
+2. PLAN-KIT-10 (WS-07)
+3. PLAN-KIT-11 (WS-05)
+4. PLAN-KIT-12 (WS-04)
+5. PLAN-KIT-13 (WS-04)
+6. PLAN-KIT-14 (WS-07)
+7. PLAN-KIT-15 (WS-07)
+8. PLAN-KIT-16 (WS-06)
+9. PLAN-KIT-17 (WS-06)
+10. PLAN-KIT-18 (WS-07)
 
 ## Ordered Queue
 
 | # | Plan | Workstream | Status | Surface (expected) | Lane |
 |---|------|------------|--------|--------------------|------|
-| 1 | PLAN-KIT-07 | WS-05 | staged | doc/LogMessages.adoc; doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-runtime/doc/developer/runtime-kit.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/OperatorProxySelector.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java; pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java; pm-runtime/src/test/java/de/planmarshall/runtime/kit/ | runbook |
+| 1 | PLAN-KIT-07 | WS-05 | running | doc/LogMessages.adoc; doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-runtime/doc/developer/runtime-kit.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/kit/AbsoluteAddressScan.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/ArchiveFetcher.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/OperatorProxySelector.java; pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java; pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java; pm-runtime/src/test/java/de/planmarshall/runtime/kit/ | runbook |
 | 2 | PLAN-KIT-08 | WS-04 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/owed-outside.adoc; pm-core/doc/adr/core-discovery/; pm-core/doc/developer/core-discovery.adoc; pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java; pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoverySnapshot.java; pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java; pm-core/src/main/java/de/planmarshall/core/domain/TechnologyDetector.java; pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java; pm-core/src/test/java/de/planmarshall/core/discovery/; pm-core/src/test/java/de/planmarshall/core/domain/ | runbook |
 | 3 | PLAN-KIT-10 | WS-07 | staged | doc/Traceability.adoc; doc/implementation-watch/store-schemas.adoc; doc/plans/owed-outside.adoc; pm-core/doc/developer/core-catalogue.adoc; pm-core/doc/developer/core-config.adoc; pm-core/src/main/java/de/planmarshall/core/catalogue/ServerTemplateCatalogue.java; pm-core/src/main/java/de/planmarshall/core/catalogue/TemplateVerdict.java; pm-core/src/main/java/de/planmarshall/core/config/ConfigFileReader.java; pm-core/src/main/java/de/planmarshall/core/config/ProjectKit.java; pm-core/src/test/java/de/planmarshall/core/catalogue/; pm-core/src/test/java/de/planmarshall/core/config/; pm-runtime/doc/developer/runtime-config.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java; pm-runtime/src/test/java/de/planmarshall/runtime/config/ | runbook |
 | 4 | PLAN-KIT-11 | WS-05 | staged | doc/Traceability.adoc; doc/implementation-watch/kits.adoc; doc/plans/README.adoc; doc/plans/owed-outside.adoc; doc/specification/kits/01-items-and-registry.adoc; doc/specification/kits/02-intake.adoc; pm-runtime/doc/developer/runtime-kit.adoc; pm-runtime/src/main/java/de/planmarshall/runtime/kit/; pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java; pm-runtime/src/test/java/de/planmarshall/runtime/kit/ | runbook |
