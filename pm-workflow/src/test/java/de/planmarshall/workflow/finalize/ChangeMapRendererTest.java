@@ -21,8 +21,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -61,12 +64,12 @@ class ChangeMapRendererTest {
 
     private static ChangeMap fixtureMap() {
         var base = tree(List.of(npm("app"), module("core", "core", "maven"), npm("legacy"), npm("lib"), npm("web"),
-                npm("other")),
+                        npm("other")),
                 List.of(new ModuleEdge("app", "lib"), new ModuleEdge("app", "legacy"), new ModuleEdge("lib", "core"),
                         new ModuleEdge("web", "lib")),
                 Set.of("core"), List.of(), null);
         var head = tree(List.of(npm("app"), module("core", "core", "maven"), npm("fresh"), npm("lib"), npm("web"),
-                npm("other")),
+                        npm("other")),
                 List.of(new ModuleEdge("app", "lib"), new ModuleEdge("app", "fresh"), new ModuleEdge("lib", "core"),
                         new ModuleEdge("web", "lib")),
                 Set.of("core"), List.of(), null);
@@ -93,7 +96,7 @@ class ChangeMapRendererTest {
 
     @Test
     @DisplayName("renders the fixture map as the golden diagram, the same bytes on every run")
-    void rendersTheGoldenDiagram() throws IOException {
+    void rendersTheGoldenDiagram() throws Exception {
         var map = fixtureMap();
 
         var first = ChangeMapRenderer.render(map);
@@ -141,7 +144,7 @@ class ChangeMapRendererTest {
                 ChangeMapRenderer.render(indeterminate("the footprint is pending")));
 
         for (var rendering : renderings) {
-            var lower = rendering.toLowerCase(java.util.Locale.ROOT);
+            var lower = rendering.toLowerCase(Locale.ROOT);
             assertAll(
                     () -> assertFalse(lower.contains("safe"), "No rendering names a change safe"),
                     () -> assertFalse(lower.replace("irreversible", "").contains("reversible"),
@@ -160,7 +163,7 @@ class ChangeMapRendererTest {
         var base = tree(modules.subList(0, 20), List.of(new ModuleEdge("m10", "m11")));
         var head = tree(modules, List.of(new ModuleEdge("m10", "m30")));
         var thirdParty = new ThirdParty(List.of(new Coordinate("m10", "org.n", "one", "1", "compile"),
-                new Coordinate("m10", "org.n", "two", "1", "compile")),
+                        new Coordinate("m10", "org.n", "two", "1", "compile")),
                 List.of(new Coordinate("m10", "org.o", "one", "1", "compile"),
                         new Coordinate("m10", "org.o", "two", "1", "compile"),
                         new Coordinate("m11", "org.a", "x", "1.0", "test")),

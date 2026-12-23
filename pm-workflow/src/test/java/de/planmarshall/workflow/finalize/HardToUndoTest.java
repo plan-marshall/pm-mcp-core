@@ -19,7 +19,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +31,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.DeciderKind;
 import de.planmarshall.core.store.DecisionRecord;
+import de.planmarshall.core.store.QuestionEvent;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.workflow.finalize.HardToUndo.Entry;
@@ -42,7 +47,7 @@ import de.planmarshall.workflow.finalize.HardToUndo.Entry;
 @DisplayName("Hard-to-undo decisions of a plan")
 class HardToUndoTest {
 
-    private final String planId = Generators.letterStrings(4, 12).next().toLowerCase(java.util.Locale.ROOT);
+    private final String planId = Generators.letterStrings(4, 12).next().toLowerCase(Locale.ROOT);
 
     private String uri(String questionId) {
         return "pm://plan/" + planId + "/questions#" + questionId;
@@ -65,10 +70,10 @@ class HardToUndoTest {
         var entries = HardToUndo.of(planId, questions, log);
 
         assertEquals(List.of(
-                new Entry(Reversibility.IRREVERSIBLE, "Drop the legacy module", "drop", DeciderKind.OPERATOR,
-                        uri("Q-003")),
-                new Entry(Reversibility.COSTLY, "Replace the JSON library", "replace", DeciderKind.QUORUM,
-                        uri("Q-001"))),
+                        new Entry(Reversibility.IRREVERSIBLE, "Drop the legacy module", "drop", DeciderKind.OPERATOR,
+                                uri("Q-003")),
+                        new Entry(Reversibility.COSTLY, "Replace the JSON library", "replace", DeciderKind.QUORUM,
+                                uri("Q-001"))),
                 entries, "Irreversible should precede costly");
     }
 
@@ -90,11 +95,11 @@ class HardToUndoTest {
     @Test
     @DisplayName("joins the options of the parts of one decision and takes the title of its latest revision")
     void joinsTheParts() {
-        var revised = QuestionRecord.builder().event(de.planmarshall.core.store.QuestionEvent.REVISED)
+        var revised = QuestionRecord.builder().event(QuestionEvent.REVISED)
                 .questionId("Q-020").revision(2)
                 .decision(new QuestionRecord.Decision("Split the module in two", "Header", "Description",
                         List.of(), Reversibility.IRREVERSIBLE))
-                .envelope("{}").at(java.time.Instant.EPOCH).build();
+                .envelope("{}").at(Instant.EPOCH).build();
         List<QuestionRecord> questions = List.of(
                 asked("Q-020", "Q-020", Reversibility.COSTLY, "Split the module"),
                 asked("Q-021", "Q-020", null, "unused"),

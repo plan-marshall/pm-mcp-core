@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.test.generator.Generators;
@@ -86,7 +88,7 @@ final class ChangeMapFixtures {
             String title) {
         var decision = reversibility == null ? null
                 : new QuestionRecord.Decision(title, "The header of " + questionId, "Why it is decided now",
-                        List.of(), reversibility);
+                List.of(), reversibility);
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
                 .questionClass(QuestionRecord.QuestionClass.CLARIFICATION).origin(QuestionRecord.Origin.SERVER)
                 .sourceEntity("change-map-test").questionSet(questionSet).revision(1).decision(decision)

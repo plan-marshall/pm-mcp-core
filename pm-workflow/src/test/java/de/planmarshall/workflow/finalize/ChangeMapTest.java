@@ -38,6 +38,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -197,8 +199,8 @@ class ChangeMapTest {
 
     private static SanityRun.Listing listed(String module, String group, String artifact, String version) {
         return new SanityRun.Listing(List.of(new SanityRun.ModuleListing(module,
-                List.of(SanityRun.ListedCoordinate.builder().group(group).artifact(artifact).version(version)
-                        .scope("compile").plugin(false).build()))),
+                        List.of(SanityRun.ListedCoordinate.builder().group(group).artifact(artifact).version(version)
+                                .scope("compile").plugin(false).build()))),
                 null);
     }
 
@@ -219,7 +221,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("carries the delta, the reach and the hard-to-undo decisions as the change_map facts")
-        void carriesTheFacts() throws IOException {
+        void carriesTheFacts() throws Exception {
             var git = git(1);
             var before = filesOf(worktree);
             var input = input(crawl(git, fixtureEdges()))
@@ -256,7 +258,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("counts a renamed path on both sides and a path below the project path")
-        void countsRenamesAndTheProjectPath() throws IOException {
+        void countsRenamesAndTheProjectPath() throws Exception {
             var footprint = measured(List.of("sub/web/index.js", "app/outside-the-project.js"),
                     List.of(new RealizedRename("sub/util/old.js", "sub/app/new.js")));
             for (var module : List.of("app", "lib", "util", "web", "fresh")) {
@@ -283,7 +285,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("names the dependents as not computed where the edges of a touched module are partial")
-        void namesPartialDependents() throws IOException {
+        void namesPartialDependents() throws Exception {
             write(worktree, "core/pom.xml", """
                     <project>
                       <groupId>de.planmarshall</groupId>
@@ -307,7 +309,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("names the dependents as not computed over a graph without any edge")
-        void namesAnEmptyGraph() throws IOException {
+        void namesAnEmptyGraph() throws Exception {
             var map = ChangeMap.compute(input(crawl(git(1), edges(Edges.of(List.of())))).build());
 
             assertEquals(ModuleGraph.EMPTY_GRAPH_REASON, map.reach().dependentsNotComputed(),
@@ -316,7 +318,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("names at most 20 modules of the reach and counts them all")
-        void capsTheNames() throws IOException {
+        void capsTheNames() throws Exception {
             var touched = new ArrayList<String>();
             for (var index = 10; index < 35; index++) {
                 npmModule(worktree, "m" + index);
@@ -340,7 +342,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("reads the listing again, so a dependency a finalize commit removes is in the next map")
-        void readsTheListingAgain() throws IOException {
+        void readsTheListingAgain() throws Exception {
             SanityRun.DependencyListing listing = createStrictMock(SanityRun.DependencyListing.class);
             expect(listing.list()).andReturn(listed("app", "org.a", "x", "1.0"));
             expect(listing.list()).andReturn(new SanityRun.Listing(
@@ -360,7 +362,7 @@ class ChangeMapTest {
                     () -> assertTrue(entry.delta().thirdPartyRemoved().isEmpty(),
                             "The entry map removes no dependency"),
                     () -> assertEquals(List.of("org.a:x:1.0"), afterSettle.delta().thirdPartyRemoved().stream()
-                            .map(ChangeMapDelta.Coordinate::text).toList(),
+                                    .map(ChangeMapDelta.Coordinate::text).toList(),
                             "The removed dependency reaches the map"),
                     () -> assertEquals(List.of("fresh"), entry.delta().modulesAdded(),
                             "The entry map adds the module"),
@@ -376,7 +378,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("is indeterminate with its cause when the footprint is not measured, and still a result")
-        void isIndeterminateWithoutAFootprint() throws IOException {
+        void isIndeterminateWithoutAFootprint() throws Exception {
             var reason = Generators.letterStrings(5, 30).next();
 
             var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).footprint(unresolved(reason))
@@ -398,7 +400,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("is indeterminate when the base tree cannot be read")
-        void isIndeterminateWithoutTheBaseTree() throws IOException {
+        void isIndeterminateWithoutTheBaseTree() throws Exception {
             var reason = Generators.letterStrings(5, 30).next();
             WorktreeGitRead git = createStrictMock(WorktreeGitRead.class);
             expect(git.treeAt(baseRef)).andReturn(Result.failed(reason));
@@ -416,7 +418,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("is partial and never shows a module as removed when a base descriptor does not parse")
-        void isPartialOnABrokenDescriptor() throws IOException {
+        void isPartialOnABrokenDescriptor() throws Exception {
             write(baseFixture, "legacy/package.json", "{ \"name\": ");
 
             var map = ChangeMap.compute(input(crawl(git(1), fixtureEdges())).build());
@@ -426,7 +428,7 @@ class ChangeMapTest {
                     () -> assertEquals(List.of(), changeMap(map).get("modules_removed"),
                             "The unparsed module is never removed"),
                     () -> assertTrue(String.valueOf(map.cause())
-                            .startsWith("descriptor not parsed at base_ref: legacy/package.json: "),
+                                    .startsWith("descriptor not parsed at base_ref: legacy/package.json: "),
                             "The cause should name the descriptor"),
                     () -> assertEquals(Reach.notComputed("the map is partial"), map.reach(),
                             "A partial map computes no reach"));
@@ -434,7 +436,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("is partial when the offline listing or the edge source fails")
-        void isPartialOnAFailedPort() throws IOException {
+        void isPartialOnAFailedPort() throws Exception {
             var reason = Generators.letterStrings(5, 30).next();
 
             var noListing = ChangeMap.compute(input(crawl(git(1), fixtureEdges()))
@@ -498,7 +500,7 @@ class ChangeMapTest {
 
         @Test
         @DisplayName("is read by no class outside its own: no gate and no step names ChangeMap or change_map")
-        void isReadByNoGate() throws IOException {
+        void isReadByNoGate() throws Exception {
             var sources = Path.of("src/main/java");
             List<String> readers;
             try (var walk = Files.walk(sources)) {
