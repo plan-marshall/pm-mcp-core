@@ -840,24 +840,9 @@ public class TaskDerivation {
 
         private static PlanTaskRecord withDependsOn(PlanTaskRecord task, List<String> dependsOn,
                 List<String> derivationDependsOn) {
-            return PlanTaskRecord.builder()
-                    .taskId(task.taskId())
-                    .deliverableId(task.deliverableId())
-                    .title(task.title())
-                    .profile(task.profile())
-                    .status(task.status())
+            return task.toBuilder()
                     .dependsOn(List.copyOf(dependsOn))
                     .derivationDependsOn(List.copyOf(derivationDependsOn))
-                    .disposition(task.disposition())
-                    .costSize(task.costSize())
-                    .predictedCostTokens(task.predictedCostTokens())
-                    .predictedCostBasis(task.predictedCostBasis())
-                    .envelopeId(task.envelopeId())
-                    .skills(task.skills())
-                    .targetFiles(task.targetFiles())
-                    .verification(task.verification())
-                    .steps(task.steps())
-                    .snapshot(task.snapshot())
                     .build();
         }
 

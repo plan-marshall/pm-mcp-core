@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 
@@ -48,6 +49,7 @@ import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.PlanTaskRecord.Verification;
 import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.core.store.TaskSnapshot;
+import de.planmarshall.core.store.TaskSubmit;
 import de.planmarshall.workflow.envelope.EnvelopeBudget;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.verify.DeclarationBounds;
@@ -188,12 +190,16 @@ class TaskDescriptionSubmissionTest {
         }
 
         @Test
-        @DisplayName("keeps the snapshot of a task that is already in progress")
+        @DisplayName("keeps the snapshot and the held submit of a task that is already in progress")
         void keepsTheSnapshotOfATaskInProgress() {
             var start = TaskSnapshot.measured(List.of(),
                     Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()));
             var derived = derivedTestFirst();
-            var tasks = List.of(derived.get(0).start().withStartSnapshot(start), derived.get(1), derived.get(2));
+            // The digest is the contract of a held submit: 64 hexadecimal characters.
+            var held = TaskSubmit.builder().end(start).worktreeSha("a".repeat(64)).ownCalls(List.of())
+                    .submittedAt(start.takenAt()).build();
+            var tasks = List.of(derived.get(0).start().withStartSnapshot(start).withSubmit(held), derived.get(1),
+                    derived.get(2));
             var order = TaskDescriptionSubmission.orderTasks(tasks, DeclarationBounds.METHOD_TEST_FIRST);
             var submissions = List.of(submission("TASK-001", List.of()),
                     submission("TASK-002", List.of("TASK-001")), submission("TASK-003", List.of("TASK-002")));
@@ -202,8 +208,11 @@ class TaskDescriptionSubmissionTest {
 
             var described = assertInstanceOf(TaskDescriptionSubmission.Described.class, result,
                     "The submission is accepted");
-            assertEquals(start, described.tasks().getFirst().snapshot().start(),
-                    "The described task keeps its start snapshot");
+            assertAll("The described task in progress",
+                    () -> assertEquals(start, described.tasks().getFirst().snapshot().start(),
+                            "The described task keeps its start snapshot"),
+                    () -> assertEquals(Optional.of(held), described.tasks().getFirst().heldSubmit(),
+                            "The described task keeps its held submit"));
         }
 
         @Test
