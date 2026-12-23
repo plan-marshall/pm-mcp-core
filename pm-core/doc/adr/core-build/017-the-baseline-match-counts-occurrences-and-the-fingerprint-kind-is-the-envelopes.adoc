@@ -45,7 +45,8 @@ too permissive.
 * **The fail-closed verdict reports no base proof and no debt.** When the base could not be used, `evaluate` returns an
   empty `baseline`, every diagnostic in `planCaused`, every coverage failure in `planCausedCoverageFailures`, an empty
   `baselineDebt`, and its `facts` state the diagnostic and coverage counts. A debt-only red with base evidence (a
-  readable base with no baseline diagnostic) carries `baseline_debt_only` provenance instead of a base proof (ADR
+  readable base with no error-severity baseline diagnostic) carries `baseline_debt_only` provenance instead of a base
+  proof (ADR
   `core-build/024`, restoring the contract ADR `core-build/016` held and superseding this bullet's earlier statement
   that the fail-closed verdict still reports unchanged-module debt).
 * **The diagnostic's kind is the envelope's build kind.** `FailureFingerprint` states the total mapping from `Category`

@@ -149,7 +149,10 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row.
+     * Supplies the gate inputs of a settled job; empty for a job that stamps no change-ledger row. A runtime fault of
+     * an implementation becomes the cause of the failed step, and the runner logs that cause with its whole cause
+     * chain and its suppressed faults ({@code PM_RUNTIME-207}): an implementation keeps every secret out of the
+     * messages of the faults it throws and of the faults it wraps.
      *
      * @since 0.1
      */
@@ -544,7 +547,8 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 return new Outcome.Done("gate_facts persisted; baseline_red row "
                         + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + FOR + input.gateKind()
                         + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
-                        + verdict.baseline().size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+                        + verdict.baseline().size() + "; fingerprints accepted by the row: "
+                        + acceptedFingerprints(row).size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
@@ -584,16 +588,19 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 || !input.worktreeSha().equals(latest.worktreeSha()) || !covers(latest, input.derived().modules())) {
             return false;
         }
-        var accepted = Objects.requireNonNull(latest.baseline(), "the baseline of the latest baseline_red row");
-        var wanted = Objects.requireNonNull(row.baseline(), "the baseline of the new baseline_red row");
-        return accepted.fingerprints().containsAll(wanted.fingerprints());
+        return acceptedFingerprints(latest).containsAll(acceptedFingerprints(row));
+    }
+
+    private static List<String> acceptedFingerprints(ChangeLedgerRecord baselineRed) {
+        return Objects.requireNonNull(baselineRed.baseline(), "the baseline of a baseline_red row").fingerprints();
     }
 
     /**
      * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
      * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
      * only failure (also where a warning of the base stands beside the debt), or neither debt nor an error-severity
-     * baseline diagnostic that explains it.
+     * baseline diagnostic that explains it. An error-severity test-count summary on the baseline explains no red
+     * and withholds the row of the debt beside it, so that red is reported as the last of these cases.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */

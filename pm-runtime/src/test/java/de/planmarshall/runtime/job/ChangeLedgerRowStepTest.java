@@ -392,7 +392,11 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(1, rows.getFirst().baseline().fingerprints().size(),
                         "the row accepts one debt fingerprint"),
                 () -> assertFalse(rows.getFirst().baseline().fingerprints().contains(warningFingerprint),
-                        "the warning is no accepted failure"));
+                        "the warning is no accepted failure"),
+                // Contract: the report names the diagnostics of the base and what the row accepts of them.
+                () -> assertTrue(((SettlementStep.Outcome.Done) outcome).report()
+                                .contains("baseline diagnostics: 1; fingerprints accepted by the row: 1;"),
+                        "the report counts what the row accepts"));
     }
 
     @Test
@@ -458,8 +462,7 @@ class ChangeLedgerRowStepTest {
     @DisplayName("a red a baseline error explains keeps its proof source and the fingerprints of error, warning and debt")
     void errorBaselineBesideWarningKeepsProofAndFingerprints() {
         var error = diagnostic();
-        var warning = new Diagnostic("src/Other.java", 3, null, "deprecated api", Category.DEPRECATION_WARNING,
-                Severity.WARNING, null);
+        var warning = warning();
         var input = inputBuilder(failingBuild(List.of(error, warning))).baseDiagnostics(List.of(error, warning))
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).coverageOnlyFailure(true).build();
 
