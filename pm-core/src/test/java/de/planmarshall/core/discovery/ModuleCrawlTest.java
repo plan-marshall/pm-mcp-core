@@ -1,0 +1,559 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.discovery;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArgument;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.build.IgnoredPathSource;
+import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
+import de.planmarshall.core.discovery.ModuleCrawl.TwoTrees;
+import de.planmarshall.core.discovery.ModuleCrawl.Unreadable;
+import de.planmarshall.core.discovery.ModuleEdgeSource.Edges;
+import de.planmarshall.core.spi.WorktreeGitRead;
+import de.planmarshall.core.spi.WorktreeGitRead.Result;
+import de.planmarshall.core.spi.WorktreeGitRead.RevisionTree;
+import de.planmarshall.core.store.WorkspaceRoots;
+
+/**
+ * The crawl of the change map runs the module discovery over the tree at the base revision, served from the git
+ * objects through the worktree-read port and never checked out, and over the worktree (PM-WF-30, PM-EXT-3). Reading
+ * the base through a second crawl that differs from the live one would draw edges that do not exist, and a parse
+ * failure on one side would show a module as removed; checking the base out would destroy the plan's uncommitted
+ * state. The fixture trees (a Maven and an npm module graph) are the contract; the tree read and the edge source are
+ * EasyMock doubles of the two ports, so no git repository is read.
+ */
+@EnableGeneratorController
+@DisplayName("Module crawl over two trees")
+class ModuleCrawlTest {
+
+    private static final String BROKEN_POM = "<project><artifactId>core";
+
+    @TempDir
+    Path temp;
+
+    private Path baseFixture;
+    private Path worktree;
+    private Path scratch;
+    private String baseRef;
+    private final List<String> contentRequests = new ArrayList<>();
+
+    @BeforeEach
+    void directories() throws IOException {
+        baseFixture = DiscoveryFixtures.directory(temp, "base-fixture");
+        worktree = DiscoveryFixtures.directory(temp, "worktree");
+        scratch = DiscoveryFixtures.directory(temp, "scratch");
+        baseRef = Generators.letterStrings(7, 12).next();
+    }
+
+    private static void polyglot(Path root) throws IOException {
+        DiscoveryFixtures.file(root, "pom.xml", """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>reactor</artifactId>
+                  <packaging>pom</packaging>
+                  <modules><module>core</module></modules>
+                </project>
+                """);
+        DiscoveryFixtures.file(root, "core/pom.xml", """
+                <project>
+                  <groupId>de.planmarshall</groupId>
+                  <artifactId>core</artifactId>
+                  <version>0.1.0</version>
+                </project>
+                """);
+        DiscoveryFixtures.file(root, "core/src/main/java/A.java", "class A {}");
+        DiscoveryFixtures.file(root, "core/src/test/java/ATest.java", "class ATest {}");
+        DiscoveryFixtures.file(root, "ui/package.json",
+                "{ \"name\": \"ui\", \"dependencies\": { \"lib\": \"1.0.0\" } }");
+        DiscoveryFixtures.file(root, "lib/package.json", "{ \"name\": \"lib\" }");
+        DiscoveryFixtures.file(root, "README.adoc", "= Fixture\n");
+    }
+
+    private static IgnoredPathSource noIgnoredPaths() {
+        IgnoredPathSource source = createMock(IgnoredPathSource.class);
+        try {
+            expect(source.ignoredPaths()).andReturn(List.of()).anyTimes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(source);
+        return source;
+    }
+
+    private static ModuleEdgeSource edges(Edges answer) {
+        ModuleEdgeSource source = createMock(ModuleEdgeSource.class);
+        expect(source.edges(anyObject())).andReturn(answer).anyTimes();
+        replay(source);
+        return source;
+    }
+
+    private static List<String> filesOf(Path root) throws IOException {
+        try (var walk = Files.walk(root)) {
+            return walk.filter(Files::isRegularFile)
+                    .map(file -> root.relativize(file).toString().replace('\\', '/'))
+                    .sorted()
+                    .toList();
+        }
+    }
+
+    private RevisionTree treeOf(Path fixture) throws IOException {
+        RevisionTree tree = createMock(RevisionTree.class);
+        expect(tree.paths()).andReturn(filesOf(fixture)).anyTimes();
+        expect(tree.content(anyString())).andAnswer(() -> {
+            String path = getCurrentArgument(0);
+            contentRequests.add(path);
+            return Result.of(Files.readAllBytes(fixture.resolve(path)));
+        }).anyTimes();
+        replay(tree);
+        return tree;
+    }
+
+    private WorktreeGitRead serving(Result<RevisionTree> tree) {
+        WorktreeGitRead git = createStrictMock(WorktreeGitRead.class);
+        expect(git.treeAt(baseRef)).andReturn(tree);
+        replay(git);
+        return git;
+    }
+
+    private ModuleCrawl.Request.RequestBuilder request(WorktreeGitRead git) {
+        return ModuleCrawl.Request.builder()
+                .roots(new WorkspaceRoots(worktree, Set.of()))
+                .projectRoot(worktree)
+                .ignoredPaths(noIgnoredPaths())
+                .git(git)
+                .baseRef(baseRef)
+                .scratchDirectory(scratch)
+                .edgeSource(edges(Edges.of(List.of())));
+    }
+
+    private TwoTrees crawled(ModuleCrawl.Request request) {
+        var outcome = ModuleCrawl.crawl(request);
+        assertInstanceOf(TwoTrees.class, outcome, "Both trees should be crawled");
+        return (TwoTrees) outcome;
+    }
+
+    private static ModuleDiscoverySnapshot diskCrawl(Path root) {
+        var outcome = ModuleDiscovery.discover(new WorkspaceRoots(root, Set.of()), root, noIgnoredPaths());
+        return ((DiscoveryOutcome.Discovered) outcome).snapshot();
+    }
+
+    private static Map<String, String> stateOf(Path root) throws IOException {
+        var state = new TreeMap<String, String>();
+        try (var walk = Files.walk(root)) {
+            for (var path : walk.toList()) {
+                state.put(root.relativize(path).toString(),
+                        Files.isDirectory(path) ? "directory"
+                                : Files.size(path) + "@" + Files.getLastModifiedTime(path).toMillis());
+            }
+        }
+        return state;
+    }
+
+    @Nested
+    @DisplayName("The base tree from git objects")
+    class BaseTree {
+
+        @Test
+        @DisplayName("equals the crawl of the same fixture directory read from disk")
+        void equalsTheDiskCrawl() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(diskCrawl(baseFixture), trees.base().snapshot(),
+                            "The base crawl should equal the disk crawl"),
+                    () -> assertEquals(diskCrawl(worktree), trees.head().snapshot(),
+                            "The head crawl should equal the live crawl"),
+                    () -> assertEquals(Set.of("reactor", "core", "ui", "lib"), moduleIds(trees.base()),
+                            "The base should hold the four fixture modules"));
+        }
+
+        @Test
+        @DisplayName("calls only the tree read on the port and leaves the worktree as it was")
+        void writesNothingToTheWorktree() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            DiscoveryFixtures.file(worktree, "core/src/main/java/Uncommitted.java", "class Uncommitted {}");
+            var git = serving(Result.of(treeOf(baseFixture)));
+            var before = stateOf(worktree);
+
+            crawled(request(git).build());
+
+            verify(git);
+            assertEquals(before, stateOf(worktree), "The worktree should be unchanged by the crawl");
+        }
+
+        @Test
+        @DisplayName("reads the content of descriptors and documents only")
+        void readsOnlyTheContentTheCrawlReads() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            crawled(request(git).build());
+
+            assertAll(
+                    () -> assertTrue(contentRequests.contains("core/pom.xml"),
+                            "A descriptor's content should be read"),
+                    () -> assertTrue(contentRequests.contains("README.adoc"),
+                            "A document's content should be read"),
+                    () -> assertFalse(contentRequests.contains("core/src/main/java/A.java"),
+                            "A source file's content should not be read"),
+                    () -> assertEquals(0, Files.size(scratch.resolve("core/src/main/java/A.java")),
+                            "A source file should be written empty"));
+        }
+
+        @Test
+        @DisplayName("crawls a nested project at its repository-relative path")
+        void crawlsANestedProject() throws IOException {
+            polyglot(baseFixture.resolve("engine"));
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).projectPath("engine").build());
+
+            assertEquals(diskCrawl(baseFixture.resolve("engine")), trees.base().snapshot(),
+                    "The nested base crawl should equal the disk crawl");
+        }
+
+        @Test
+        @DisplayName("crawls a project the base does not hold yet as an empty tree")
+        void crawlsAnAbsentNestedProject() throws IOException {
+            DiscoveryFixtures.file(baseFixture, "README.adoc", "= Other\n");
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).projectPath("engine").build());
+
+            assertTrue(trees.base().snapshot().modules().isEmpty(),
+                    "A project absent at the base should have no module");
+        }
+    }
+
+    private static Set<String> moduleIds(CrawledTree tree) {
+        var ids = new TreeSet<String>();
+        tree.snapshot().modules().forEach(module -> ids.add(module.moduleId()));
+        return ids;
+    }
+
+    @Nested
+    @DisplayName("Edges and diagnostics")
+    class EdgesAndDiagnostics {
+
+        @Test
+        @DisplayName("marks a Maven module edges_partial and an npm module not")
+        void marksMavenModulesPartial() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(Set.of("reactor", "core"), trees.base().edgesPartial(),
+                            "The Maven modules of the base are partial"),
+                    () -> assertEquals(Set.of("reactor", "core"), trees.head().edgesPartial(),
+                            "The Maven modules of the head are partial"));
+        }
+
+        @Test
+        @DisplayName("takes the npm edges from the edge source and drops an edge to no module")
+        void takesNpmEdgesFromTheSource() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+            var source = edges(Edges.of(List.of(new ModuleEdge("ui", "lib"), new ModuleEdge("ui", "ghost"),
+                    new ModuleEdge("lib", "lib"), new ModuleEdge("ui", "lib"))));
+
+            var trees = crawled(request(git).edgeSource(source).build());
+
+            assertAll(
+                    () -> assertEquals(List.of(new ModuleEdge("ui", "lib")), trees.base().edges(),
+                            "The base should hold the one npm edge"),
+                    () -> assertEquals(List.of(new ModuleEdge("ui", "lib")), trees.head().edges(),
+                            "The head should hold the one npm edge"),
+                    () -> assertNull(trees.head().edgeFailure(), "A derived read has no failure"));
+        }
+
+        @Test
+        @DisplayName("marks every module edges_partial when the edge source fails")
+        void marksEveryModulePartialOnAFailedSource() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+            var reason = Generators.letterStrings(5, 20).next();
+
+            var trees = crawled(request(git).edgeSource(edges(Edges.failed(reason))).build());
+
+            assertAll(
+                    () -> assertEquals(Set.of("reactor", "core", "ui", "lib"), trees.head().edgesPartial(),
+                            "Every module should be partial"),
+                    () -> assertTrue(trees.head().edges().isEmpty(), "A failed source gives no edge"),
+                    () -> assertEquals(reason, trees.head().edgeFailure(), "The failure should be named"));
+        }
+
+        @Test
+        @DisplayName("names a descriptor unparsable at the base and keeps its module")
+        void namesADescriptorUnparsableAtTheBase() throws IOException {
+            polyglot(baseFixture);
+            DiscoveryFixtures.file(baseFixture, "core/pom.xml", BROKEN_POM);
+            polyglot(worktree);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            var failed = trees.base().failedDescriptors();
+            assertAll(
+                    () -> assertEquals(List.of("core/pom.xml"),
+                            failed.stream().map(DiscoveryDiagnostic::path).distinct().toList(),
+                            "The broken descriptor should be named"),
+                    () -> assertFalse(failed.getFirst().message().isBlank(),
+                            "The diagnostic should carry its message"),
+                    () -> assertTrue(moduleIds(trees.base()).contains("core"),
+                            "The module of a broken descriptor stays"),
+                    () -> assertTrue(trees.head().failedDescriptors().isEmpty(),
+                            "The intact head names no descriptor"));
+        }
+
+        @Test
+        @DisplayName("names a descriptor unparsable in the worktree")
+        void namesADescriptorUnparsableAtTheHead() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            DiscoveryFixtures.file(worktree, "core/pom.xml", BROKEN_POM);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertEquals(List.of("core/pom.xml"), trees.head().failedDescriptors().stream()
+                            .map(DiscoveryDiagnostic::path).distinct().toList(),
+                            "The broken head descriptor should be named"),
+                    () -> assertTrue(trees.base().failedDescriptors().isEmpty(),
+                            "The intact base names no descriptor"));
+        }
+
+        @Test
+        @DisplayName("does not name the note of a descriptor that is no module")
+        void ignoresTheNoteOfANonModuleDescriptor() throws IOException {
+            polyglot(baseFixture);
+            polyglot(worktree);
+            DiscoveryFixtures.file(worktree, "core/target/classes/pom.xml", BROKEN_POM);
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var trees = crawled(request(git).build());
+
+            assertAll(
+                    () -> assertFalse(trees.head().snapshot().diagnostics().isEmpty(),
+                            "The crawl should note the excluded descriptor"),
+                    () -> assertTrue(trees.head().failedDescriptors().isEmpty(),
+                            "An excluded descriptor is no failed module"));
+        }
+    }
+
+    @Nested
+    @DisplayName("An unreadable side")
+    class UnreadableSide {
+
+        @Test
+        @DisplayName("answers the base as unreadable when the tree read fails")
+        void answersAFailedTreeRead() throws IOException {
+            polyglot(worktree);
+            var reason = Generators.letterStrings(5, 20).next();
+            var git = serving(Result.failed(reason));
+
+            var outcome = ModuleCrawl.crawl(request(git).build());
+
+            assertEquals(new Unreadable(ModuleCrawl.BASE_SIDE, reason), outcome,
+                    "A failed tree read is an unreadable base");
+        }
+
+        @Test
+        @DisplayName("answers the base as unreadable when a descriptor blob cannot be read")
+        void answersAFailedBlobRead() throws IOException {
+            polyglot(worktree);
+            RevisionTree tree = createMock(RevisionTree.class);
+            expect(tree.paths()).andReturn(List.of("pom.xml")).anyTimes();
+            expect(tree.content("pom.xml")).andReturn(Result.failed("no such object"));
+            replay(tree);
+            var git = serving(Result.of(tree));
+
+            var outcome = ModuleCrawl.crawl(request(git).build());
+
+            assertEquals(new Unreadable(ModuleCrawl.BASE_SIDE, "pom.xml: no such object"), outcome,
+                    "A failed blob read is an unreadable base");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = { "../escape/pom.xml", "/absolute/pom.xml", "core/../../pom.xml", "", "core//pom.xml",
+                ".git/config", "a\\b/pom.xml" })
+        @DisplayName("refuses a tree path that is no plain repository-relative path (the paths are the contract)")
+        void refusesAPathOutsideTheRepository(String path) throws IOException {
+            polyglot(worktree);
+            RevisionTree tree = createMock(RevisionTree.class);
+            expect(tree.paths()).andReturn(List.of(path)).anyTimes();
+            replay(tree);
+            var git = serving(Result.of(tree));
+
+            var outcome = ModuleCrawl.crawl(request(git).build());
+
+            assertAll(
+                    () -> assertInstanceOf(Unreadable.class, outcome, "An escaping path is an unreadable base"),
+                    () -> assertEquals(List.of(), filesOf(temp.resolve("scratch")),
+                            "No file should be written for the path"),
+                    () -> assertFalse(Files.exists(temp.resolve("escape")), "Nothing is written outside"));
+        }
+
+        @Test
+        @DisplayName("answers the head as unreadable when the project root is outside the workspace roots")
+        void answersARefusedHead() throws IOException {
+            polyglot(baseFixture);
+            var elsewhere = DiscoveryFixtures.directory(temp, "elsewhere");
+            var git = serving(Result.of(treeOf(baseFixture)));
+
+            var outcome = ModuleCrawl.crawl(request(git).projectRoot(elsewhere).build());
+
+            assertAll(
+                    () -> assertInstanceOf(Unreadable.class, outcome, "A refused root is an unreadable head"),
+                    () -> assertEquals(ModuleCrawl.HEAD_SIDE, ((Unreadable) outcome).side(),
+                            "The unreadable side should be the head"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The scratch directory")
+    class ScratchDirectory {
+
+        private WorktreeGitRead untouched() {
+            WorktreeGitRead git = createStrictMock(WorktreeGitRead.class);
+            replay(git);
+            return git;
+        }
+
+        @Test
+        @DisplayName("is refused inside the worktree before the port is called")
+        void isRefusedInsideTheWorktree() throws IOException {
+            var inside = DiscoveryFixtures.directory(worktree, "scratch");
+            var git = untouched();
+            var request = request(git).scratchDirectory(inside).build();
+
+            assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(request),
+                    "A scratch directory in the worktree is refused");
+            verify(git);
+        }
+
+        @Test
+        @DisplayName("is refused when it contains the worktree")
+        void isRefusedAroundTheWorktree() {
+            var git = untouched();
+            var request = request(git).scratchDirectory(temp).build();
+
+            assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(request),
+                    "A scratch directory around the worktree is refused");
+        }
+
+        @Test
+        @DisplayName("is refused when it is not empty")
+        void isRefusedWhenNotEmpty() throws IOException {
+            DiscoveryFixtures.file(scratch, "left-over.txt", "x");
+            var git = untouched();
+            var request = request(git).build();
+
+            assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(request),
+                    "A scratch directory with content is refused");
+        }
+
+        @Test
+        @DisplayName("is refused when it is no directory")
+        void isRefusedWhenMissing() {
+            var git = untouched();
+            var request = request(git).scratchDirectory(temp.resolve("missing")).build();
+
+            assertThrows(IllegalArgumentException.class, () -> ModuleCrawl.crawl(request),
+                    "A missing scratch directory is refused");
+        }
+    }
+
+    @Nested
+    @DisplayName("The values")
+    class Values {
+
+        @Test
+        @DisplayName("order edges by their source and then their target")
+        void orderEdges() {
+            var sorted = new TreeSet<>(List.of(new ModuleEdge("b", "a"), new ModuleEdge("a", "c"),
+                    new ModuleEdge("a", "b")));
+
+            assertEquals(List.of(new ModuleEdge("a", "b"), new ModuleEdge("a", "c"), new ModuleEdge("b", "a")),
+                    List.copyOf(sorted), "Edges should order by source, then target");
+        }
+
+        @Test
+        @DisplayName("refuse an edge without a module and a failed read with edges")
+        void refuseBrokenValues() {
+            var edge = List.of(new ModuleEdge("a", "b"));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge(" ", "b"),
+                            "A blank source module is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new ModuleEdge("a", ""),
+                            "An empty target module is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new Edges(edge, "failed"),
+                            "A failed read with edges is refused"),
+                    () -> assertTrue(Edges.of(edge).readable(), "A derived read should be readable"),
+                    () -> assertFalse(Edges.failed("x").readable(), "A failed read is not readable"));
+        }
+
+        @Test
+        @DisplayName("default an absent project path to the repository root")
+        void defaultTheProjectPath() {
+            WorktreeGitRead git = createMock(WorktreeGitRead.class);
+
+            assertEquals("", request(git).build().projectPath(), "An absent project path is the root");
+        }
+    }
+}
