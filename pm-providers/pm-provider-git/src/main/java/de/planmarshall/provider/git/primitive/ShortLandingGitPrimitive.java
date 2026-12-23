@@ -48,7 +48,10 @@ import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.PushInput;
 import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 import de.planmarshall.provider.git.GitOperations.RemoteInput;
+import de.planmarshall.provider.git.GitOperations.StatusInput;
+import de.planmarshall.provider.git.GitOperations.UnstageInput;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
+import de.planmarshall.provider.git.GitOperations.WorktreeStatus;
 
 /**
  * The git half of a short landing ({@code git.land-short}, PM-WF-16; State Catalogue § Short Landings): for
@@ -120,6 +123,12 @@ public final class ShortLandingGitPrimitive
     /** The detail of a leftover worktree that holds content this landing did not write: it is never reset. */
     public static final String LEFTOVER_FOREIGN = "leftover_holds_foreign_content";
 
+    /**
+     * The detail prefix of a result that names a directory an addition of the landing's worktree left behind and
+     * that this prepare walked around.
+     */
+    public static final String LEFTOVER_INITIALIZING = "leftover_initializing";
+
     private static final String REMOTE = "origin";
 
     private static final String HEADS = "refs/heads/";
@@ -136,6 +145,9 @@ public final class ShortLandingGitPrimitive
     private static final String LINK_NEVER_FOLLOWED = "A symbolic link is never followed: ";
 
     private static final int IDENTITY_LENGTH = 16;
+
+    /** How many directories a landing has: the first, and those it moves on to past an addition that stopped. */
+    private static final int DIRECTORIES = 4;
 
     private final GitOperations git;
     private final Identity author;
@@ -257,53 +269,95 @@ public final class ShortLandingGitPrimitive
         if (baseHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
-        var worktree = worktreePath(request);
-        var leftover = clearLeftover(primary, worktree, request);
-        if (leftover.isPresent()) {
-            return refused(WORKTREE_FAILED, leftover.get());
+        var leftBehind = new ArrayList<Path>();
+        for (var attempt = 0; attempt < DIRECTORIES; attempt++) {
+            var worktree = worktreePath(request, attempt);
+            var leftover = clearLeftover(primary, worktree, request);
+            if (leftover.filter(LEFTOVER_INITIALIZING::equals).isPresent()) {
+                leftBehind.add(worktree);
+                continue;
+            }
+            if (leftover.isPresent()) {
+                return naming(refused(WORKTREE_FAILED, leftover.get()), leftBehind);
+            }
+            try {
+                Files.createDirectories(worktree.getParent());
+            } catch (IOException e) {
+                return refused(WORKTREE_FAILED, e.getClass().getSimpleName() + ": " + e.getMessage());
+            }
+            var added = git.worktreeAdd(WorktreeAddInput.builder()
+                    .root(primary)
+                    .path(worktree)
+                    .createBranch(false)
+                    .startPoint(baseHead.get())
+                    .build());
+            if (added.outcome() == GitOutcome.ALREADY_EXISTS) {
+                // a directory no worktree is registered at: an addition that stopped before it registered leaves one
+                leftBehind.add(worktree);
+                continue;
+            }
+            if (!added.isOk()) {
+                return naming(refused(WORKTREE_FAILED, added.outcome().name()), leftBehind);
+            }
+            return naming(landAndDiscard(worktree, request, pullRequest, baseHead.get()), leftBehind);
         }
-        try {
-            Files.createDirectories(worktree.getParent());
-        } catch (IOException e) {
-            return refused(WORKTREE_FAILED, e.getClass().getSimpleName() + ": " + e.getMessage());
-        }
-        var added = git.worktreeAdd(WorktreeAddInput.builder()
-                .root(primary)
-                .path(worktree)
-                .createBranch(false)
-                .startPoint(baseHead.get())
-                .build());
-        if (!added.isOk()) {
-            return refused(WORKTREE_FAILED, added.outcome().name());
-        }
+        return naming(refused(WORKTREE_FAILED, null), leftBehind);
+    }
+
+    /** Lands in the added worktree and removes it on every exit; a worktree that stays is named in the result. */
+    private Result landAndDiscard(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
         Result result;
         Optional<String> stranded;
         try {
-            result = land(worktree, request, pullRequest, baseHead.get());
+            result = land(worktree, request, pullRequest, baseHead);
         } finally {
-            stranded = discard(primary, worktree, request.paths());
+            stranded = discard(request.primaryCheckout(), worktree, request.paths());
         }
         return stranded.isEmpty() ? result : withLeftover(result, stranded.get());
     }
 
+    /** Names the directories this prepare walked around in the result's detail; a result with none is unchanged. */
+    private static Result naming(Result result, List<Path> leftBehind) {
+        if (leftBehind.isEmpty()) {
+            return result;
+        }
+        return withDetail(result, LEFTOVER_INITIALIZING + ": "
+                + leftBehind.stream().map(Path::toString).collect(Collectors.joining(", ")));
+    }
+
     /**
-     * The one worktree of a landing, below {@code .marshall/local/worktrees/}: its name is derived from the kind, the
-     * landing variant, the base branch, the branch of a pull-request landing, the paths and the change (a unit's text or removal, a removal's
-     * digests), so a retry of the same landing meets the worktree a crash left, and a landing that differs in one of
-     * them, as the removal of a unit differs from its placing, never does.
+     * The first directory of a landing: {@link #worktreePath(PrepareRequest, int)} of attempt {@code 0}.
      *
      * @param request the request
      * @return the absolute path of the landing's short-lived worktree
      * @throws IllegalStateException if a symbolic link stands at {@code .marshall/local} or below
      */
     static Path worktreePath(PrepareRequest request) {
+        return worktreePath(request, 0);
+    }
+
+    /**
+     * A worktree directory of a landing, below {@code .marshall/local/worktrees/}: its name is derived from the kind,
+     * the landing variant, the base branch, the branch of a pull-request landing, the paths and the change (a unit's
+     * text or removal, a removal's digests), so a retry of the same landing meets the worktree a crash left, and a
+     * landing that differs in one of them, as the removal of a unit differs from its placing, never does. A landing
+     * works in its first directory; a later one, the same name with the attempt's number behind it, is its own as
+     * well and is used only while an addition that stopped holds the ones before it.
+     *
+     * @param request the request
+     * @param attempt the directory's position, from {@code 0}
+     * @return the absolute path of the landing's short-lived worktree
+     * @throws IllegalStateException if a symbolic link stands at {@code .marshall/local} or below
+     */
+    static Path worktreePath(PrepareRequest request, int attempt) {
         var identity = String.join("\n", request.landing(), request.baseBranch(),
                 LANDING_PULL_REQUEST.equals(request.landing()) && request.branch() != null ? request.branch() : "",
                 String.join("\n", request.paths()),
                 changeIdentity(request));
         var digest = StoreDigest.of(identity.getBytes(StandardCharsets.UTF_8)).sha256();
         return WorktreeRoots.below(request.primaryCheckout(), WORKTREE_PREFIX
-                + request.kind().name().toLowerCase(Locale.ROOT) + "-" + digest.substring(0, IDENTITY_LENGTH));
+                + request.kind().name().toLowerCase(Locale.ROOT) + "-" + digest.substring(0, IDENTITY_LENGTH)
+                + (attempt == 0 ? "" : "-" + (attempt + 1)));
     }
 
     /** What the request changes, as far as the paths do not say it: a unit's change and a removal's digests. */
@@ -335,18 +389,26 @@ public final class ShortLandingGitPrimitive
     }
 
     /**
-     * Clears the worktree an earlier prepare of the same landing left behind.
+     * Clears the worktree an earlier prepare of the same landing left behind. A leftover the addition of a worktree
+     * still holds locked is not this prepare's to force away: it answers {@link #LEFTOVER_INITIALIZING}, and the
+     * prepare works in the landing's next directory. A lock with another reason is somebody's lock and is a refusal
+     * like any other.
      *
-     * @return the reason the leftover could not be cleared, or empty when the path is free
+     * @return the reason the leftover could not be cleared, {@link #LEFTOVER_INITIALIZING} alone for a directory to
+     *         walk around, or empty when the path is free
      */
     private Optional<String> clearLeftover(Path primary, Path worktree, PrepareRequest request) {
         var listed = git.worktreeList(primary);
         if (!listed.isOk()) {
             return Optional.of(listed.outcome().name());
         }
-        var registered = listed.value().stream().anyMatch(entry -> WorktreeRoots.samePath(entry.path(), worktree));
-        if (!registered) {
+        var registered = listed.value().stream()
+                .filter(entry -> WorktreeRoots.samePath(entry.path(), worktree)).findFirst();
+        if (registered.isEmpty()) {
             return Optional.empty();
+        }
+        if (registered.get().initializing()) {
+            return clearInitializing(primary, worktree);
         }
         var removed = git.worktreeRemove(primary, worktree);
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
@@ -361,6 +423,32 @@ public final class ShortLandingGitPrimitive
         }
         var staged = removeStaged(worktree, request);
         return staged.isPresent() ? staged : discard(primary, worktree, request.paths());
+    }
+
+    /**
+     * Clears a leftover that the addition of a worktree left locked. Only one that holds nothing but the base, a
+     * worktree whose status is clean, is this prepare's to remove: the lock of the addition is released and the
+     * worktree removed as any clean one is. Every other one, a checkout that stopped half way among them, stays
+     * locked and untouched.
+     *
+     * @return empty when the worktree is gone, {@link #LEFTOVER_INITIALIZING} when it stays to be walked around, or
+     *         the reason a released worktree could not be removed
+     */
+    private Optional<String> clearInitializing(Path primary, Path worktree) {
+        var status = git.status(new StatusInput(worktree, false));
+        if (!status.isOk() || !clean(status.value())
+                || !git.releaseInitializingLock(primary, worktree).isOk()) {
+            return Optional.of(LEFTOVER_INITIALIZING);
+        }
+        var removed = git.worktreeRemove(primary, worktree);
+        return removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND
+                ? Optional.empty()
+                : Optional.of(removed.outcome().name());
+    }
+
+    private static boolean clean(WorktreeStatus status) {
+        return status.changed().isEmpty() && status.deleted().isEmpty() && status.untracked().isEmpty()
+                && status.conflicting().isEmpty();
     }
 
     /**
@@ -613,7 +701,8 @@ public final class ShortLandingGitPrimitive
 
     /**
      * Removes the landing's worktree. A worktree the change left dirty is never forced away: the set's paths are put
-     * back to the content of the worktree's own head first, then the removal is asked again.
+     * back to the content of the worktree's own head first, in the files and in the index, where a commit that
+     * stopped or failed behind its staging leaves them, then the removal is asked again.
      *
      * @return the reason the worktree is still there, or empty when it is gone
      */
@@ -628,6 +717,10 @@ public final class ShortLandingGitPrimitive
         var restored = restore(worktree, paths);
         if (restored.isPresent()) {
             return restored;
+        }
+        var unstaged = git.unstage(new UnstageInput(worktree, paths));
+        if (!unstaged.isOk()) {
+            return Optional.of(unstaged.outcome().name());
         }
         var retried = git.worktreeRemove(primary, worktree);
         return retried.isOk() ? Optional.empty() : Optional.of(retried.outcome().name());
@@ -676,9 +769,13 @@ public final class ShortLandingGitPrimitive
     }
 
     private static Result withLeftover(Result result, String reason) {
-        var leftover = WORKTREE_NOT_REMOVED + ": " + reason;
+        return withDetail(result, WORKTREE_NOT_REMOVED + ": " + reason);
+    }
+
+    /** The result with one more statement in its detail, behind the ones it carries. */
+    private static Result withDetail(Result result, String statement) {
         return Result.builder().outcome(result.outcome()).refusal(result.refusal())
-                .detail(result.detail() == null ? leftover : result.detail() + "; " + leftover)
+                .detail(result.detail() == null ? statement : result.detail() + "; " + statement)
                 .head(result.head()).branch(result.branch()).kept(result.kept()).build();
     }
 

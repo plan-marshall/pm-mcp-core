@@ -20,6 +20,7 @@ import de.cuioss.git.document.core.worktrees.WorktreeOperations;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,6 +87,12 @@ public final class JGitOperations implements GitOperations {
 
     /** The detail of {@link GitOutcome#NOTHING_TO_COMMIT}. */
     private static final String NO_CHANGES = "no changes";
+
+    /** The directory of the linked worktrees' administration below the common directory: git's own layout. */
+    private static final String WORKTREES_DIRECTORY = "worktrees";
+
+    /** The file of a linked worktree's administration directory that locks it: git's own layout. */
+    private static final String LOCK_FILE = "locked";
 
     private final RepositoryOperations repositories;
     private final WorktreeOperations worktrees;
@@ -173,7 +180,7 @@ public final class JGitOperations implements GitOperations {
                                 .createBranch(input.createBranch())
                                 .startPoint(input.startPoint())
                                 .build());
-        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value())))
+        return added.isOk() ? GitResult.ok(toWorktree(Objects.requireNonNull(added.value()), null))
                 : withoutValue(added);
     }
 
@@ -184,7 +191,49 @@ public final class JGitOperations implements GitOperations {
         if (!listed.isOk()) {
             return withoutValue(listed);
         }
-        return GitResult.ok(Objects.requireNonNull(listed.value()).stream().map(JGitOperations::toWorktree).toList());
+        var worktreesOfRoot = Objects.requireNonNull(listed.value());
+        if (worktreesOfRoot.stream().noneMatch(WorktreeOperations.Worktree::locked)) {
+            return GitResult.ok(worktreesOfRoot.stream().map(worktree -> toWorktree(worktree, null)).toList());
+        }
+        // only a locked worktree has a reason to read, and only then is the common directory asked for
+        var opened = repositories.open(root);
+        if (!opened.isOk()) {
+            return withoutValue(opened);
+        }
+        var commonDir = Objects.requireNonNull(opened.value()).commonDir();
+        var result = new ArrayList<Worktree>();
+        try {
+            for (var worktree : worktreesOfRoot) {
+                result.add(toWorktree(worktree, lockReason(commonDir, worktree).orElse(null)));
+            }
+        } catch (IOException e) {
+            return failure(e);
+        }
+        return GitResult.ok(List.copyOf(result));
+    }
+
+    /**
+     * The reason of a locked worktree: the text of git's {@code locked} file in its administration directory, trimmed.
+     * A lock file that is gone by the time it is read, or that is no regular file, names no reason.
+     *
+     * @return the reason, empty text included; empty for a worktree that is not locked
+     * @throws IOException when the lock file cannot be read
+     */
+    private static Optional<String> lockReason(Path commonDir, WorktreeOperations.Worktree worktree)
+            throws IOException {
+        var name = worktree.name();
+        if (!worktree.locked() || name == null) {
+            return Optional.empty();
+        }
+        var lock = lockFile(commonDir, name);
+        return Optional.of(Files.isRegularFile(lock, LinkOption.NOFOLLOW_LINKS)
+                ? Files.readString(lock, StandardCharsets.UTF_8).strip()
+                : "");
+    }
+
+    /** Git's lock file of a linked worktree: {@code worktrees/<name>/locked} below the common directory. */
+    private static Path lockFile(Path commonDir, String name) {
+        return commonDir.resolve(WORKTREES_DIRECTORY).resolve(name).resolve(LOCK_FILE);
     }
 
     @Override
@@ -197,6 +246,76 @@ public final class JGitOperations implements GitOperations {
     public GitResult<String> releaseBranchReservation(Path root, String branch) {
         var released = worktrees.releaseBranchReservation(root, branch);
         return released.isOk() ? released : withoutValue(released);
+    }
+
+    @Override
+    public GitResult<Path> releaseInitializingLock(Path root, Path worktree) {
+        Objects.requireNonNull(worktree, "worktree");
+        var listed = worktreeList(root);
+        if (!listed.isOk()) {
+            return withoutValue(listed);
+        }
+        var target = worktree.toAbsolutePath().normalize();
+        var found = Objects.requireNonNull(listed.value()).stream()
+                .filter(candidate -> !candidate.main() && samePath(candidate.path(), target))
+                .findFirst();
+        if (found.isEmpty()) {
+            return GitResult.of(GitOutcome.WORKTREE_NOT_FOUND, target.toString());
+        }
+        var entry = found.get();
+        if (!entry.locked()) {
+            return GitResult.of(GitOutcome.NOT_FOUND, target + " is not locked");
+        }
+        if (!entry.initializing()) {
+            return GitResult.of(GitOutcome.WORKTREE_LOCKED, target.toString());
+        }
+        var opened = repositories.open(root);
+        if (!opened.isOk()) {
+            return withoutValue(opened);
+        }
+        try {
+            Files.deleteIfExists(lockFile(Objects.requireNonNull(opened.value()).commonDir(),
+                    Objects.requireNonNull(entry.name(), "name")));
+            return GitResult.ok(entry.path());
+        } catch (IOException e) {
+            return failure(e);
+        }
+    }
+
+    /** Whether a listed worktree root, which the library reports as a real path, is the asked path. */
+    private static boolean samePath(Path listed, Path asked) {
+        if (listed.equals(asked)) {
+            return true;
+        }
+        try {
+            return Files.exists(asked, LinkOption.NOFOLLOW_LINKS) && listed.equals(asked.toRealPath());
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    @Override
+    public GitResult<List<String>> unstage(UnstageInput input) {
+        List<String> paths = input.paths();
+        var refused = refusedCommitPath(input.root(), paths);
+        if (refused.isPresent()) {
+            return CommitPathRefusals.refusedPath(refused.get());
+        }
+        if (paths.isEmpty()) {
+            return GitResult.ok(paths);
+        }
+        try (Repository repository = openRepository(input.root()); Git git = Git.wrap(repository)) {
+            var reset = git.reset();
+            paths.forEach(reset::addPath);
+            reset.call();
+            return GitResult.ok(paths);
+        } catch (RepositoryNotFoundException _) {
+            return CommitPathRefusals.refusedRepository(input.root());
+        } catch (CapabilityRefusedException e) {
+            return GitCoreMapping.capabilityRefused(e.getReason());
+        } catch (GitAPIException | IOException | JGitInternalException e) {
+            return failure(e);
+        }
     }
 
     @Override
@@ -840,7 +959,7 @@ public final class JGitOperations implements GitOperations {
     }
 
     private static Worktree toWorktree(
-            WorktreeOperations.Worktree worktree) {
+            WorktreeOperations.Worktree worktree, @Nullable String lockReason) {
         return Worktree.builder()
                 .path(worktree.path())
                 .name(worktree.name())
@@ -849,6 +968,7 @@ public final class JGitOperations implements GitOperations {
                 .main(worktree.main())
                 .locked(worktree.locked())
                 .prunable(worktree.prunable())
+                .lockReason(lockReason)
                 .build();
     }
 

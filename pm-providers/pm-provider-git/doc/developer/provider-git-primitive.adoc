@@ -507,18 +507,38 @@ The worktree of a landing:: Its path is derived from the kind, the landing varia
 pull-request landing, the paths and the change itself — a unit's text or removal, a removal's digests, and for a setup
 the digest or the absence of each file in the primary checkout —
 (`worktreePath`), so the next prepare of the same landing finds what a crash left: it restores the set's paths to the
-worktree's head, each confined inside the worktree first, and removes the worktree, never by force. A symbolic link at
+worktree's head, each confined inside the worktree first, puts the index back to the head at those paths
+(`GitOperations.unstage`), and removes the worktree, never by force. The index is part of it because a commit stages
+before it records: a landing that stopped behind its staging, or whose commit failed there, leaves the change in the
+index, and a worktree whose index differs from its head is not clean. The `discard` at the end of a prepare does the
+same, so a failed commit leaves no worktree. A symbolic link at
 one of the paths, as a removal keeps one the base tracks, is left as it is: no landing writes a link. Before that
 reset each path of the set must hold the worktree's head or the change the request prepares: other content is
 somebody's edit, stays, and refuses the prepare `worktree_failed` with the detail `leftover_holds_foreign_content`. A
 leftover that holds a file outside the set stays and refuses likewise, unless git ignores that file: the non-forced
 removal of a worktree takes ignored files with it, as `git worktree remove` does. So is a directory at that path that git no
-longer registers as a worktree, which only a person removes. A landing that differs in one of the six has another
+longer registers as a worktree, which only a person removes; the prepare does not wait for that person, as the next
+entry says. A landing that differs in one of the six has another
 path, so the removal of a unit never meets the worktree of its placing. Two requests equal in all six are one landing;
 nothing here serialises them, and running one landing twice at the same time is the caller's to prevent. `WorktreeRoots.below`
 confines the path on the file system and refuses a symbolic link at `.marshall`, `.marshall/local`,
 `.marshall/local/worktrees` or the worktree's own name; `EpicWorktree` uses the same check for the shared epic
 worktree.
+A stop while the worktree is added:: The library locks a linked worktree with the reason `initializing` while it
+writes it, and refuses to remove a locked one. A process that stops in the addition leaves that lock, and nothing ever
+releases it. `GitOperations.Worktree.lockReason` tells this lock from a person's. The prepare does not force such a
+leftover away: it works in the landing's next directory, the same name with `-2`, `-3` or `-4` behind it
+(`worktreePath(request, attempt)`), and the result's detail names each directory it walked around
+(`leftover_initializing: <path>`), behind the other statements of the detail. A directory at the landing's path
+that no worktree is registered at, which an addition leaves when it stops before it registers, is walked around and
+named the same way. A leftover locked `initializing` whose status is clean holds nothing but the base: the prepare
+releases the lock (`GitOperations.releaseInitializingLock`, which releases no other lock) and removes the worktree as
+any clean one. A checkout that stopped half way is not clean and stays, locked and untouched, until a person removes
+it; every prepare names it. A leftover that is no longer locked is cleared as the entry above says. A lock with another
+reason, or with none, is somebody's lock: it stays and the prepare is refused `worktree_failed` with the detail
+`WORKTREE_LOCKED`. With all four directories held the prepare is refused `worktree_failed` and names them. The lock
+carries no owner, so a prepare cannot tell a stopped addition from one that runs now; running one landing twice at
+the same time stays the caller's to prevent.
 A branch that exists on the remote:: It carries the change only when its content at the set's paths equals the prepared
 change, differs from the base there, changes no document this prepare keeps and changes nothing but the set's paths
 since its merge base with the fetched base; then its head is pushed and reported again and no second commit is made. Any
@@ -533,7 +553,7 @@ confirms a landing from the base branch itself, and reads `kept`.
 The refusals:: `nothing_to_land` (an empty set, a commit that would change nothing, every document kept),
 `path_outside_set`, `base_unreachable`, `unit_changed`, `worktree_failed`, `commit_failed`, and `refused_push` with the head that was
 not accepted. A worktree that cannot be removed after the push changes no outcome; the result's detail names it
-(`worktree_not_removed`).
+(`worktree_not_removed`), and a directory the prepare walked around changes none either (`leftover_initializing`).
 
 The push and the fetch run with no credential of the primitive's own; binding the project's git credential is owed to
 the assembly (link:../../../../doc/plans/owed-outside.adoc[`owed-outside`]).
@@ -542,7 +562,9 @@ Tests: `ShortLandingGitPrimitiveTest` (real repository fixture: each kind, the r
 byte-equal primary checkout) and `ShortLandingGitPrimitiveRecoveryTest` (a bare remote: the explicit unit change, the
 expected version of a unit in the checkout and on the fetched base, the
 branch a `nothing_to_land` run would have left, the base that moved on the remote, the failed fetch, the leftover
-worktree of the same and of another landing, the rejected push, the removal with one bad path, the document edited
+worktree of the same and of another landing, the landing stopped while its worktree is added, after its staging and
+by a commit that fails after it, the leftover with a person's staged edit and the one somebody locked, the rejected
+push, the removal with one bad path, the document edited
 after the intake under each landing); `EpicWorktreeTest` proves that `ensure()` runs the stranded-change guard and
 refuses a symbolic link. The decisions are
 link:{adr}/017-the-short-landing-git-half-is-one-primitive.adoc[ADR provider-git-primitive/017],

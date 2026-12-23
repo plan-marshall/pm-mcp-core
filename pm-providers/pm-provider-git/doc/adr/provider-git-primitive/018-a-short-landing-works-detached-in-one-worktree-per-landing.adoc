@@ -38,6 +38,17 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
 * A leftover is reset only where it is the landing's own: each path of the set holds the worktree's head or the change
   the request prepares. Other content there is somebody's edit; it stays and the prepare is refused `worktree_failed`
   (`leftover_holds_foreign_content`).
+* The reset covers the index as well as the files (amended 2026-12-24, `PLAN-CL-105`): the set's paths are put back
+  to the worktree's head in both. A commit stages before it records, so a landing that stopped behind its staging, or
+  whose commit failed there, left a worktree the non-forced removal refused as dirty, and every later prepare of
+  that landing ended `worktree_failed`.
+* A leftover the addition of a worktree left locked is walked around and named (amended 2026-12-24, `PLAN-CL-105`).
+  The library locks a worktree with the reason `initializing` while it writes it and removes no locked one, so a stop
+  during the addition blocked the landing for ever. The prepare now works in the landing's next directory, the
+  path above with `-2` to `-4` behind it, and its result names the directory left behind (`leftover_initializing`).
+  It removes such a leftover only when its status is clean, which says that nothing is in it but the base: then it
+  releases the lock of the addition and removes the worktree without force. A lock with another reason is somebody's
+  lock; it stays and the prepare is refused `worktree_failed`.
 * The base, and the branch of a pull-request landing, are fetched by name with an explicit refspec, so a remote
   configured with a narrower fetch specification still yields the base's head.
 * A failed worktree add and a failed commit have the causes `worktree_failed` and `commit_failed`. A worktree that
@@ -53,6 +64,14 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   a landing that runs now; a name derived from the landing can.
 * *Removing a leftover worktree by force.* Rejected: it may hold a file nobody else has; restoring the set's own
   paths and removing without force deletes only what the prepare itself wrote.
+* *Removing a leftover locked `initializing` whenever its files equal the base, a half-written checkout included.*
+  Rejected: the lock names no owner, so an addition that runs now looks the same, and a comparison of our own would
+  replace the library's judgement of what a clean worktree is. The status the library's removal asks is the one test.
+* *Refusing the prepare until a person removes the locked leftover.* Rejected: a landing must not wait for a person
+  where nothing of anybody's is at stake; the directory is named so that the person can remove it later.
+* *Changing the library to release its lock after a stop.* Not needed: the reason of the lock is readable in git's own
+  administration layout, and `GitOperations` reads and releases it there, as it already releases the branch
+  reservation an ended addition left.
 * *A force push over a branch that does not carry the change.* Rejected: the branch may be another landing's or the
   operator's; a refused push is the hold `landing_failed`, which the operator decides.
 
@@ -60,11 +79,17 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
 
 `ShortLandingGitPrimitiveRecoveryTest` proves each rule on a repository with a bare remote; the first form of its
 tests failed at `f8fabe0de` for seven of the nine behaviours and held for two (a rejected push was never `landed`, a
-removal landed under `landing.main`). The push and the fetch run without a credential of the primitive's own; binding
+removal landed under `landing.main`). The tests of the two amendments failed at the merge base `49148e3ec` for the
+landing stopped while its worktree is added, before it is registered, with a kept lock, after its staging and by a
+commit that fails after it; the leftover with a person's staged edit and the one somebody locked were refused before
+and after. A directory that stays locked with a half-written checkout is removed by a person; each prepare names it.
+The push and the fetch run without a credential of the primitive's own; binding
 the project's credential is owed to the assembly (`doc/plans/owed-outside.adoc`).
 
 == Source
 
 * plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 4
 * landing `PLAN-CL-82`, findings S1 to S4
+* plan `PLAN-CL-105-landing-answer-and-grant-leftovers` (pm-mcp-core-closure), deliverable 1; landing `PLAN-CL-66`,
+  finding M1
 * State Catalogue § Short Landings; requirement PM-WF-16

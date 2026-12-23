@@ -120,6 +120,7 @@ class GitOperationsRecordsTest {
         var main = Generators.booleans().next();
         var locked = Generators.booleans().next();
         var prunable = Generators.booleans().next();
+        var lockReason = locked ? text() : null;
 
         var built = GitOperations.Worktree.builder()
                 .path(path)
@@ -129,8 +130,9 @@ class GitOperationsRecordsTest {
                 .main(main)
                 .locked(locked)
                 .prunable(prunable)
+                .lockReason(lockReason)
                 .build();
-        var constructed = new GitOperations.Worktree(path, name, branch, head, main, locked, prunable);
+        var constructed = new GitOperations.Worktree(path, name, branch, head, main, locked, prunable, lockReason);
 
         assertEquals(constructed, built, "the builder builds the same worktree value");
     }
