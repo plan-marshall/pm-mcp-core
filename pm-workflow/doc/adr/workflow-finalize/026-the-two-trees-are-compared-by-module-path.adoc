@@ -1,0 +1,57 @@
+= ADR 026: The Two Trees Are Compared by Module Path
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The delta of the change map compared the module ids of the base and of the head. An id is the artifact name where it
+is unique and the path where two modules share a name, so a head that adds `a/core` beside `b/core` renames the id of
+the kept module from `core` to `b/core`: the map reported one module removed and two added. A descriptor the
+module-set rule excludes (a `package.json` beside a `pom.xml`) was counted as a failed descriptor and made every such
+map `partial`. A submodule and a symbolic link are entries of a git tree without content, while the worktree holds
+what they point to, so every module below one was reported as added. And an edge source that reads the descriptors of
+two build systems answered "no edge" for a module of a third.
+
+== Decision
+
+* `ChangeMapDelta.of` matches modules and edges by the path of the module. The ids it shows are the head's, and the
+  base's for a module only the base holds.
+* A diagnostic carries its kind (`DiscoveryDiagnostic.Kind`): only `NOT_READ` is a failed descriptor of a tree; the
+  exclusion note `NO_MODULE` is none. The kind stays inside the snapshot and is not written to the wire.
+* `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and symbolic links of the tree. A module at or
+  below one, on either side, is listed in `modulesNotComparable` and is neither added nor removed, and no edge of it
+  is stated. The map stays `complete`: the list says what was not compared.
+* The answer of `ModuleEdgeSource` states the build systems it covers (`Edges.buildSystems()`). A module with a build
+  system outside them is `edgesPartial`, like a module whose edges only an enrolled discovery job knows.
+
+== Alternatives Considered
+
+1. **Keep the comparison by id and detect renames.** *Rejected*: the path is what stays; an id is derived from the
+   whole module set.
+2. **Make the map `partial` for a module that is not comparable.** *Rejected*: a repository with one vendored
+   submodule would never have a complete map or a reach, for a part of the tree no plan changes.
+3. **Follow the submodule in the base read.** *Rejected*: the content of a submodule is in another repository's
+   objects, which the read port does not open.
+4. **Treat a module of an uncovered build system as having no edges.** *Rejected*: an edge the source never looked
+   for is not an absent edge.
+
+== Consequences
+
+* `ModuleCrawlTest` and `ChangeMapDeltaTest` (nested `ByPath`) and `ChangeMapTest` (nested `FalseDifferences`) cover
+  the excluded descriptor, the second module of one name, the submodule and the link, and the bundle.
+* The facts gain `modules_not_comparable[]` beside the members the specification named; the specification states it
+  (Change Map, items 1 and 7).
+* The adapter of `treeAt` has to name the submodules and symbolic links, and the feed of the edge port its coverage;
+  both are owed to `plan-marshall-mcp`.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], items 1 and 2
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-50-own-calls-and-change-map-read-and-judged.md` Deliverable 4

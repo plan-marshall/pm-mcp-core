@@ -95,13 +95,23 @@ with the footprint as its input scope, the persona `review-simplify`, lane class
 `skill://pm/finalize/simplify`, no write tool and never the plan's writer slot. `reviewFacts(candidates)` carries the
 clone candidates; a candidate is evidence for the restraint ladder's "is it already in the codebase?", never a finding.
 
+`SimplifyStep.shortcuts(calls, ended)` reads the plan's shortcuts from its own calls (`OwnCallsSection.of`), each with
+whether its ending condition is recorded as occurred: `ended` is the set of the own-call ids (`D-<n>`) for which the
+operator or the plan recorded the occurrence, handed in by the caller and never read from a submission.
+`reviewFacts(candidates, shortcuts)` adds the member `shortcuts` (`id`, `site`, `limit`, `ends_when`, `ended`); a plan
+without a shortcut has the facts of `reviewFacts(candidates)`, without the member.
+
 `CloneDetector` computes the candidates before the task, in-process and without a model: it tokenizes the added lines
 and the rest of the tree, normalizes identifiers to `i` and numeric and string literals to `l` and `s`, and reports
 every run of at least `CloneCandidate.MIN_TOKENS` (`50`) tokens that repeats the tree, at most
 `CloneCandidate.MAX_CANDIDATES` (`20`), the longest first. Comments and white space are not tokens.
 
 `SimplifyStep.recordProposals(proposals, firstNumber)` records a `submit:simplify` as `ProposalRecord`s (`SP-<n>`, disposition
-`open`). `SimplifyStep.apply(records, accepted)` applies the accepted subset: every accepted proposal becomes
+`open`). `recordProposals(proposals, firstNumber, shortcuts)` first refuses the whole submission with
+`ProposalRefused` (`invalid_link_args`, the detail naming `proposals[<index>]`, the shortcut and its ending condition)
+when a proposal names the file of the site of a shortcut that has not ended, and records nothing: a proposal carries a
+file and no line, so every change of that file could remove or rewrite the site. `SimplifyShortcutsTest` covers the
+facts, the refusal, the ended shortcut and the plan without one. `SimplifyStep.apply(records, accepted)` applies the accepted subset: every accepted proposal becomes
 `accepted`, every other open one `declined`, and `ApplyResult.applied()` tells the caller to route the change through
 `finalize.settle-commit`; an accepted id that is no open proposal of the firing is refused.
 
@@ -523,7 +533,15 @@ the sanity check's `dependencies` step (`SanityRun.DependencyListing`, `SanityTe
 question and decision-log records. Every call reads all of them anew.
 
 `ChangeMapDelta`:: The modules and edges only the head or only the base holds, and the third-party coordinates the
-listing adds to and removes from the baseline, compared by group, artifact, version and scope per module. A removed
+listing adds to and removes from the baseline, compared by group, artifact, version and scope per module. The two
+trees are matched by the path of a module, and the ids shown are the head's, else the base's
+(link:../adr/workflow-finalize/026-the-two-trees-are-compared-by-module-path.adoc[ADR workflow-finalize/026]); a
+module at or below an entry the base read does not follow is in `modulesNotComparable` and neither added nor removed.
+The baseline is the one at `base_ref`, read with `ThirdParty.baselineAt(git, baseRef, projectPath)`: a base without
+one leaves the third-party part not compared (`thirdPartyNotCompared`, the map stays complete), and one that cannot
+be read or is refused is a `thirdPartyFailure`
+(link:../adr/workflow-finalize/027-the-map-compares-with-the-baseline-at-base-ref-and-names-what-it-did-not-compute.adoc[ADR
+workflow-finalize/027]). A removed
 and an added coordinate of one module and scope form a `Replaced` pair where the records decide it
 (link:../adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR
 workflow-finalize/022]). A module in the directory of a descriptor that failed to parse is left out of the added and
@@ -548,14 +566,56 @@ removed) and its removed and replaced dependencies, the lists alone above 20 box
 is one, the hard-to-undo decisions. The rendering of one map is byte-stable, and no value breaks out of its line
 (link:../adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023]).
 
-`ChangeMap.asFacts()` answers the member `change_map` with `state`, `modules_added`, `modules_removed`, `edges_added`
-and `edges_removed` (`from`, `to`), `replaced` (`module`, `scope`, `removed`, `added`), `reach`, `hard_to_undo` and,
-for a map that is not complete, `cause`. The map is review context: it blocks nothing, and no class outside
-`ChangeMap*` names it, which `ChangeMapTest` checks over the sources of the module.
+`ChangeMap.asFacts()` answers the member `change_map` with `state`, `modules_added`, `modules_removed`,
+`modules_not_comparable`, `edges_added` and `edges_removed` (`from`, `to`), `edges_partial`, `third_party_added` and
+`third_party_removed` (`module`, `scope`, `coordinate`), `replaced` (`module`, `scope`, `removed`, `added`), `reach`,
+`hard_to_undo` and, for a map that is not complete, `cause`. Where the third-party part is not computed, the member
+`third_party_not_computed` stands in place of the three third-party lists, and where the question records or the
+decision log could not be read (`Input.logsUnreadable`), `hard_to_undo_not_computed` in place of `hard_to_undo`.
+`ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves nothing not computed. The map is review
+context: it blocks nothing, and the one class outside `ChangeMap*` that names it is `SelfReviewFacts`, which
+`ChangeMapTest` checks over the sources of the module.
 
 The tests (`ChangeMapTest`, `ChangeMapDeltaTest`, `ChangeMapRendererTest`, `HardToUndoTest`) run over fixture
 directories and record values; the base tree, the edges and the listing are EasyMock doubles of their ports. Not
 built here and owed to `plan-marshall-mcp` (link:../../../doc/plans/owed-outside.adoc[owed outside]): the two
 triggers, the adapters of the tree read, the edge port and the listing, the read of the records from their stores,
-the resource `pm://plan/{plan_id}/change-map` and the positioned layout of the map. The sections that show the map
-and the self-review facts are the work package link:../../../doc/plans/change-map.adoc[`change-map`].
+the resource `pm://plan/{plan_id}/change-map` and the positioned layout of the map. The section that shows the map
+and the self-review facts are described below.
+
+== The Server-Owned Sections
+
+Three sections of the pull-request body, which the landing record and the completion report carry as well, are pure
+functions over the plan's records, without a model and without a store read of their own
+(link:../adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR
+workflow-finalize/025]). Each answers a `BodySection`: `Rendered` with its heading and text, `Omitted` when the
+records hold nothing to list, or `Refused` (`hidden_characters`) naming the field and the position of the first
+hidden character of a value it would render. The renderers apply `HiddenCharacters` of `pm-core` to their values and
+nothing else; the Markdown stage and the credential check run where the text is sent.
+
+`OwnCallsSection`:: `## Own Calls`. `of(tasks)` reads the own calls from the task records (`own_calls[]`, each with
+the id of its decision-log record), shortcuts first, then by the number of the record. `render` lists each call with
+its kind, id, task, reason and touched identifiers, a shortcut with its site, limit and ending condition; `asFacts`
+is the same content as data.
+`ChangeMapSection`:: `## Change Map`. The one rendering of `ChangeMapRenderer.render` in a fenced block whose fence
+is longer than every run of backticks in the rendering. An empty map has no section. The renderer turns a hidden
+character into a space, so the check runs over the values of the map, never over the rendering.
+`UnplannedChangesSection`:: `## Unplanned Changes`. The `unplanned_changes[]` of the persisted references record, each
+path with its provenance: the task and its deliverable (`deliverables(tasks)`), the loop-back round, or a finalize
+commit. The realized footprint comes from `FootprintResolver`; where it is not `measured`, the section says that the
+list may not be all.
+
+No composer of the body, the landing record or the completion report calls them here: the body's composer and the
+send-time checks are owed to `plan-marshall-mcp`, and the closed landing envelope and the completion report hold no
+member for the three contents yet (link:../../../doc/plans/owed-outside.adoc[owed outside]). `OwnCallsSectionTest`,
+`ChangeMapSectionTest` and `UnplannedChangesSectionTest` call the renderers directly.
+
+== The Self-Review Facts
+
+`SelfReviewFacts.of(intentRecord, ownCalls, changeMap)` builds the facts of the task `review-requirement` in
+`finalize.self-review`: `intent_record`, `own_calls` (the data of `OwnCallsSection.asFacts`) and `change_map` (the
+member of `ChangeMap.asFacts`). The map is carried in whatever state; an `indeterminate` one names its cause, and
+the two other records are there all the same. `SelfReviewFacts.validate(submission, intentRecord, ownCalls)` hands
+the ids of the plan's recorded own calls to `SelfReviewSubmission.validate` of `core.spi.validation`, so a conflict
+that names an own call by the id of its decision-log record is accepted and one that names another id is refused
+`invalid_link_args` with the item named. `SelfReviewFactsTest` covers both and the indeterminate map.

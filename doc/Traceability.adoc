@@ -1324,6 +1324,25 @@ Task Logic], link:../pm-workflow/doc/adr/workflow-plan/044-the-q-gate-files-its-
 link:../pm-core/doc/adr/core-spi/026-an-unverified-path-is-carried-and-a-task-without-a-criterion-is-refused.adoc[ADR
 core-spi/026]
 
+Implementation (the `PLAN-CL-50` share, the reading of the own calls: the section `## Own Calls` as a pure renderer over
+the task records, shortcuts first, with the same content as data; the shortcuts as facts of the `simplify` review and
+the refusal of a proposal over the file of the site of a shortcut whose ending condition is not recorded as occurred;
+the section `## Unplanned Changes` over the `unplanned_changes[]` of the references record, with provenance. Not built:
+the composer of the body, the members of the landing record and of the completion report, the routes, and the record
+of an ended shortcut, owed outside):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/OwnCallsSection.java[OwnCallsSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnplannedChangesSection.java[UnplannedChangesSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BodySection.java[BodySection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SimplifyStep.java[SimplifyStep] (`shortcuts`, `reviewFacts`, `recordProposals`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/OwnCallsSectionTest.java[OwnCallsSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedChangesSectionTest.java[UnplannedChangesSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyShortcutsTest.java[SimplifyShortcutsTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[§ The Simplify Step],
+link:../pm-workflow/doc/adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR workflow-finalize/025]
+
 [#PM-WF-12]
 === PM-WF-12: Question Records vs Operator Overrides
 
@@ -1763,9 +1782,24 @@ reads its inputs anew on every call, so that the call after a `finalize.settle-c
 worktree at the current `HEAD`, and that blocks nothing; the two triggers are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap]
 
-Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the recomputation with a changed listing; no class outside `ChangeMap*` names the map)
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the recomputation with a changed listing; no class outside `ChangeMap*` but `SelfReviewFacts` names the map)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021]
+
+Implementation (the `PLAN-CL-50` share: the facts of the task `review-requirement` of `finalize.self-review` with the
+intent record, the plan's own calls and the change map in whatever state, and the ids of the recorded own calls handed
+to the check of the submission, so a conflict names an own call by the id of its decision-log record; the shortcut
+facts and the proposal refusal of the `simplify` step. The calls from the finalize units are owed to
+`plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SelfReviewFacts.java[SelfReviewFacts],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SimplifyStep.java[SimplifyStep]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SelfReviewFactsTest.java[SelfReviewFactsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SimplifyShortcutsTest.java[SimplifyShortcutsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the self-review facts are the one reader of the map outside `ChangeMap*`)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_self_review_facts[Finalize Pipeline Developer Guide § The Self-Review Facts],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_simplify_step[§ The Simplify Step]
 
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
@@ -3003,6 +3037,18 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTe
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024]
 
+Implementation (the `PLAN-CL-50` share: the own calls, the change map and the unplanned changes as data for a report
+(`asFacts`). `PlanCompletionReport` has no section for them and none is added here; the section is owed, see
+link:plans/owed-outside.adoc[owed outside]):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/OwnCallsSection.java[OwnCallsSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnplannedChangesSection.java[UnplannedChangesSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/OwnCallsSectionTest.java[OwnCallsSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedChangesSectionTest.java[UnplannedChangesSectionTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections]
+
 [#PM-WF-22]
 === PM-WF-22: Designing a Process
 
@@ -3644,7 +3690,7 @@ the worktree-read port into a scratch directory, and of the worktree; the delta 
 coordinates with the replaced pairs; the reach; the hard-to-undo decisions; the fixed-width rendering; and the result
 `change_map` with its state and cause. Built as a callable step over fixture trees and record values: the triggers at
 Phase 6 entry and after `finalize.settle-commit`, the adapters of the tree read, the edge port and the offline
-listing, the read of the records from their stores, the sections that show the map, the self-review facts, the
+listing, the read of the records from their stores, the
 resource `pm://plan/{plan_id}/change-map` and the positioned layout are not implemented here):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapDelta.java[ChangeMapDelta],
@@ -3662,6 +3708,37 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTe
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021], link:../pm-workflow/doc/adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR workflow-finalize/022], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
+
+Implementation (the `PLAN-CL-50` share: the sections `## Own Calls`, `## Change Map` and `## Unplanned Changes` as pure
+renderers that omit an empty section and refuse a hidden character with the field named; and the corrections of the
+map: the two trees compared by module path, the modules below a submodule or a symbolic link as not comparable, the
+excluded descriptor as no failure, the edge coverage per build system, the third-party coordinates compared with the
+baseline at `base_ref`, the added and removed coordinates and the partial edges in the facts, and the parts not
+computed named with their reason. Called by their tests alone: the composer of the body, the checks at the send and
+the member of the closed landing envelope are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BodySection.java[BodySection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/OwnCallsSection.java[OwnCallsSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapSection.java[ChangeMapSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/UnplannedChangesSection.java[UnplannedChangesSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapDelta.java[ChangeMapDelta],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryDiagnostic.java[DiscoveryDiagnostic],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SanityTeamFiles.java[SanityTeamFiles] (`parseDependencies`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/OwnCallsSectionTest.java[OwnCallsSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapSectionTest.java[ChangeMapSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/UnplannedChangesSectionTest.java[UnplannedChangesSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapDeltaTest.java[ChangeMapDeltaTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/SanityTeamFilesTest.java[SanityTeamFilesTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections],
+link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[§ The Change Map],
+link:../pm-workflow/doc/adr/workflow-finalize/025-a-server-owned-section-is-a-pure-renderer-the-composers-call.adoc[ADR workflow-finalize/025],
+link:../pm-workflow/doc/adr/workflow-finalize/026-the-two-trees-are-compared-by-module-path.adoc[ADR workflow-finalize/026],
+link:../pm-workflow/doc/adr/workflow-finalize/027-the-map-compares-with-the-baseline-at-base-ref-and-names-what-it-did-not-compute.adoc[ADR workflow-finalize/027]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons

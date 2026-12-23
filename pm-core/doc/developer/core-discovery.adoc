@@ -435,14 +435,25 @@ another one is refused with an `IllegalArgumentException` before the port is cal
 
 `TwoTrees`:: The `CrawledTree` of the base and of the head: the snapshot, the edges between its modules, the ids of
 the modules whose edges are not all known (`edgesPartial`), the descriptors that failed to parse
-(`failedDescriptors`) and the failure of the edge source, when it failed.
+(`failedDescriptors`), the failure of the edge source, when it failed, and the entries the tree read does not follow
+(`entriesNotRead`, project-relative; the base side only).
+
+A diagnostic of the snapshot is of one of two kinds (`DiscoveryDiagnostic.Kind`): `NOT_READ` for a descriptor that
+could not be read or parsed, and `NO_MODULE` for a descriptor the module-set rule excludes, such as a `package.json`
+beside a `pom.xml`. Only the first is a failed descriptor of the tree; the kind is not written to the wire
+(`ModuleDiscoveryFact` is unchanged). `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and the
+symbolic links of the tree at the revision, which `paths()` leaves out: the worktree holds their content and the tree
+of git objects does not, so the caller compares no module at or below one of them.
 `Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree or the
 project path of the request is no plain relative path, or a blob could not be read.
 
 The edges come through the port `ModuleEdgeSource`, called once per tree with its snapshot. An edge that names an
 unknown module or a module itself is dropped. A Maven or a Gradle module is always `edgesPartial`, because its edges
 are known only to an enrolled discovery job, which is not run for the map; when the source fails, every module of
-the tree is. The adapter of `treeAt` and the feed of the edge port (from `NpmEdgeResolver` and
+the tree is. The answer of the source states the build systems whose edges it holds (`Edges.buildSystems()`;
+`Edges.of(edges)` states the two descriptor resolvers, `npm` and `pyproject`): a module with a build system the
+answer does not cover, a marketplace bundle for a source that reads no component references, is `edgesPartial` as
+well, so an edge the source never looked for is not reported as absent. The adapter of `treeAt` and the feed of the edge port (from `NpmEdgeResolver` and
 `PyprojectEdgeResolver` of `core.domain`) are owed to `plan-marshall-mcp`; `ModuleCrawlTest` serves fixture
 directories through EasyMock doubles of both ports and holds the base crawl equal to a crawl of the same tree on
 disk.

@@ -1,0 +1,59 @@
+= ADR 027: The Map Compares With the Baseline at `base_ref` and Names What It Did Not Compute
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The third-party part of the change map compared the resolved coordinates with the dependencies baseline of the
+worktree. The sanity check writes an item the operator accepted into that baseline, in the plan's own commit, so a
+library the plan adds vanished from the map as soon as it was accepted. The facts carried the replaced pairs only:
+a plan that only adds or only removes a library had a `complete` map in which every list was empty. A question or
+decision log that could not be read left an empty `hard_to_undo`, which reads like "nothing is hard to undo".
+
+== Decision
+
+* `ChangeMap.Input.baseline` is a `SanityTeamFiles.DependenciesReading` of the baseline as it stands in the tree at
+  `base_ref`. `ChangeMapDelta.ThirdParty.baselineAt(git, baseRef, projectPath)` reads it through `WorktreeGitRead`
+  and parses it with `SanityTeamFiles.parseDependencies`, the parser and size bound of the file read.
+* A base whose tree holds no baseline is `Absent`: the third-party part is not compared, with that reason, and the
+  map stays `complete`, because nothing failed. A tree or blob that cannot be read and a baseline the parser refuses
+  are a failure, and the map is `partial`.
+* `ChangeMap.Input.logsUnreadable` carries the reason when the question records or the decision log could not be
+  read; the map then carries `hardToUndoNotComputed` and no entry.
+* In the facts a part that was not computed is named by one member with its reason
+  (`third_party_not_computed`, `hard_to_undo_not_computed`) in place of its lists. A list that is present was
+  computed. The facts gain `third_party_added[]`, `third_party_removed[]` and `edges_partial[]`.
+* `ChangeMap.isEmpty()` holds for a complete map that states nothing and leaves nothing not computed; only such a map
+  has no section.
+* The `dependencies` step of the sanity check keeps comparing with the worktree's baseline, so an accepted item is
+  asked once.
+
+== Alternatives Considered
+
+1. **Keep the worktree's baseline and add the accepted items back.** *Rejected*: the map would need the acceptance
+   records of the plan to undo what the baseline at `base_ref` already states.
+2. **Treat a base without a baseline as an empty one.** *Rejected*: every library of the project would be drawn as
+   added by the plan.
+3. **Make the map `partial` for a base without a baseline.** *Rejected*: a project that never set a baseline would
+   never have a reach.
+4. **Empty lists beside a `not_computed` member.** *Rejected*: a reader of the lists alone would read "none".
+
+== Consequences
+
+* `ChangeMapTest` (nested `EveryChange`) covers the added and the removed library, the accepted one, the base without
+  a baseline, the unreadable and the oversized blob, the Maven modules in `edges_partial`, the unreadable log and the
+  empty map; it also shows the removed side of a replaced coordinate as an item of the `dependencies` step.
+* `SanityTeamFiles` gains the public `parseDependencies(byte[])`.
+* The caller reads the base's baseline and states an unreadable log; both are owed to `plan-marshall-mcp`.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], items 2, 4 and 7
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-50-own-calls-and-change-map-read-and-judged.md` Deliverable 5
