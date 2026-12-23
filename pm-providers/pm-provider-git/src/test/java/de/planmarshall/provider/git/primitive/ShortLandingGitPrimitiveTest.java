@@ -252,7 +252,7 @@ class ShortLandingGitPrimitiveTest {
     }
 
     @Test
-    @DisplayName("a nothing_to_land run leaves no branch behind and the next request commits on the base")
+    @DisplayName("a nothing_to_land run pushes nothing and the next request with content pushes its branch")
     void existingBranchReceivesRequestedUnit() {
         var path = ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
         var branch = "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
@@ -265,11 +265,11 @@ class ShortLandingGitPrimitiveTest {
 
         assertAll("the branch content resume",
                 () -> assertEquals(Outcome.REFUSED, emptyAttempt.outcome(),
-                        "the empty attempt commits nothing and keeps the branch"),
+                        "the empty attempt commits and pushes nothing"),
                 () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, emptyAttempt.refusal(),
                         "the empty attempt refuses nothing_to_land"),
                 () -> assertEquals(Outcome.BRANCH_PUSHED, contentAttempt.outcome(),
-                        "the content attempt commits on the existing branch"),
+                        "the content attempt pushes the branch"),
                 () -> assertNotEquals(baseHead, contentAttempt.head(),
                         "the branch moved by the requested content commit"),
                 () -> assertTrue(tree.isOk() && tree.value().stream()

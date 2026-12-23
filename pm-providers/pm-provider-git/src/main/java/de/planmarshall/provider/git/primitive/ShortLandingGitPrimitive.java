@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.AwaitedEvent;
@@ -67,9 +68,10 @@ import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
  * there counts as carrying the change only when its content at the set's paths is the requested change and differs
  * from the fetched base there; its head is then reported again instead of a second commit. Any other branch of that
  * name is never built on: the change is committed on the base and its push is the remote's to refuse.</li>
- * <li>The worktree of a landing has one path, derived from the landing variant, the branch and the paths, so the next
- * prepare of the same landing finds a worktree a crash left and clears it; a worktree of another landing has another
- * path and is never touched.</li>
+ * <li>The worktree of a landing has one path, derived from the kind, the landing variant, the base branch, the branch,
+ * the paths and the change itself, so the next prepare of the same landing finds a worktree a crash left and clears
+ * it; a landing that differs in one of them has another path, and its worktree is never touched. Two requests equal
+ * in all of them are one landing; running them at the same time is the caller's to prevent.</li>
  * <li>A worktree that cannot be removed never hides the result: a pushed landing stays {@code landed} or
  * {@code branch_pushed} and names the leftover in its detail.</li>
  * </ul>
@@ -264,19 +266,36 @@ public final class ShortLandingGitPrimitive
 
     /**
      * The one worktree of a landing, below {@code .marshall/local/worktrees/}: its name is derived from the kind, the
-     * landing variant, the branch and the paths, so a retry of the same landing meets the worktree a crash left, and
-     * another landing never does.
+     * landing variant, the base branch, the branch of a pull-request landing, the paths and the change (a unit's text or removal, a removal's
+     * digests), so a retry of the same landing meets the worktree a crash left, and a landing that differs in one of
+     * them, as the removal of a unit differs from its placing, never does.
      *
      * @param request the request
      * @return the absolute path of the landing's short-lived worktree
      * @throws IllegalStateException if a symbolic link stands at {@code .marshall/local} or below
      */
     static Path worktreePath(PrepareRequest request) {
-        var identity = String.join("\n", request.landing(), request.branch() == null ? "" : request.branch(),
-                String.join("\n", request.paths()));
+        var identity = String.join("\n", request.landing(), request.baseBranch(),
+                LANDING_PULL_REQUEST.equals(request.landing()) && request.branch() != null ? request.branch() : "",
+                String.join("\n", request.paths()),
+                changeIdentity(request));
         var digest = StoreDigest.of(identity.getBytes(StandardCharsets.UTF_8)).sha256();
         return WorktreeRoots.below(request.primaryCheckout(), WORKTREE_PREFIX
                 + request.kind().name().toLowerCase(Locale.ROOT) + "-" + digest.substring(0, IDENTITY_LENGTH));
+    }
+
+    /** What the request changes, as far as the paths do not say it: a unit's change and a removal's digests. */
+    private static String changeIdentity(PrepareRequest request) {
+        return switch (request.kind()) {
+            case SETUP -> "";
+            case REMOVAL -> request.paths().stream().map(request.removalDigests()::get)
+                    .collect(Collectors.joining("\n"));
+            case UNIT -> switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+                case UnitChange.Remove _ -> "remove";
+                case UnitChange.Write(var text) -> "write:"
+                        + StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
+            };
+        };
     }
 
     /**
@@ -416,7 +435,8 @@ public final class ShortLandingGitPrimitive
 
     /**
      * Puts the set's paths of a worktree back to the content of its head: a file the head holds is written again, one
-     * it does not hold is deleted.
+     * it does not hold is deleted. Every path is confined inside the worktree before the first is touched, so a
+     * symbolic link at a path or above it stops the restore and the worktree stays.
      */
     private Optional<String> restore(Path worktree, List<String> paths) {
         var opened = git.open(worktree);
@@ -425,11 +445,13 @@ public final class ShortLandingGitPrimitive
         }
         var head = Objects.requireNonNull(opened.value().head());
         try {
+            var targets = new ArrayList<Path>();
             for (var path : paths) {
-                var target = worktree.resolve(path);
-                if (Files.isSymbolicLink(target)) {
-                    continue;
-                }
+                targets.add(confined(worktree, path));
+            }
+            for (var index = 0; index < paths.size(); index++) {
+                var path = paths.get(index);
+                var target = targets.get(index);
                 var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
                 if (atHead.isOk()) {
                     if (target.getParent() != null) {
@@ -442,7 +464,7 @@ public final class ShortLandingGitPrimitive
                     return Optional.of(atHead.outcome().name());
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return Optional.empty();
@@ -463,10 +485,18 @@ public final class ShortLandingGitPrimitive
         }
     }
 
+    /** Copies the set's paths; every path is confined at both ends before the first one is copied. */
     private static void applySetup(Path worktree, PrepareRequest request) {
+        var sources = new ArrayList<Path>();
+        var targets = new ArrayList<Path>();
         for (var path : request.paths()) {
-            var source = confined(request.primaryCheckout(), path);
-            var target = confined(worktree, path);
+            sources.add(confined(request.primaryCheckout(), path));
+            targets.add(confined(worktree, path));
+        }
+        for (var index = 0; index < sources.size(); index++) {
+            var path = request.paths().get(index);
+            var source = sources.get(index);
+            var target = targets.get(index);
             try {
                 if (Files.exists(source)) {
                     if (target.getParent() != null) {

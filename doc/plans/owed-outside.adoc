@@ -767,7 +767,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The callers of a short landing
 |PLAN-CL-66 deliverable 5
-|The callers that start `ShortLanding.land` for each kind (`setup.land-changes`, the designer's placing, the documents intake's move), record its start, its pull request and its end in the in-flight view (`started`, `pullRequest`, `ended`), and turn a refused push into the hold through `ShortLandingWait.holdOf`. No production caller exists in this repository.
+|The callers that start `ShortLanding.land` for each kind (`setup.land-changes`, the designer's placing, the documents intake's move), record its start, its pull request and its end in the in-flight view (`started`, `pullRequest`, `ended`), and turn a refused push into the hold through `ShortLandingWait.holdOf`. A caller also reads `nothing_to_land` of a `landing.main` prepare it repeats after a crash as the landing it already made, and runs no landing twice at the same time. The one caller in this repository is the glue `ProjectUnitLanding`, which has no caller itself.
 |`plan-marshall-mcp`
 |`start-from-clients`
 

@@ -61,7 +61,7 @@ public class ProjectUnitLanding {
      * @param baseBranch  the base branch
      * @param branch      the branch of a pull-request landing; {@code null} otherwise
      * @param message     the commit message the call site resolved
-     * @param title       the title of the pull request; {@code null} for the message's subject
+     * @param title       the title of the pull request; {@code null} for the branch's name
      * @param body        the body of the pull request; {@code null} for none
      * @since 0.1
      */

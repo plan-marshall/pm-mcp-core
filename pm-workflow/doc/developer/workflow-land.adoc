@@ -3,8 +3,9 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-
 :nofooter:
 
 Package `de.planmarshall.workflow.land` holds the landing outcome, the shared stamping rule of the epic landing job
-and the short landings, and the decisions of a short landing. The production wiring to those consumers is owed to the assembly
-(`plan-marshall-mcp`); this repository currently has no production caller of `LandingOutcome.stamp`.
+and the short landings, and the decisions of a short landing. `ShortLandingWait.settle` stamps through
+`LandingOutcome.stamp`; the production wiring of the epic landing job and of the short landings' callers is owed to
+the assembly (`plan-marshall-mcp`).
 
 == The landing outcome
 
@@ -90,7 +91,7 @@ and `ended(landingId, exit)` takes it out for each of the four ends `landed`, `l
 landing is therefore no running work: it waits for the operator as the hold, and the release of a project never waits
 for it; a retry lists it again. Every change is one atomic step on the landing's entry.
 
-This repository holds these decisions and no caller. The view is kept in memory and survives no restart. The
+This repository holds these decisions and one caller of `ShortLanding.land`, the glue `ProjectUnitLanding`, which itself has none here. The view is kept in memory and survives no restart. The
 workspace-scope instances that feed it, the callers, the wait loop, the rendering of the hold, the push credential and
 the `openPullRequest` adapter are owed to the assembly, one row each in
 link:../../../doc/plans/owed-outside.adoc[`owed-outside`], and watched by

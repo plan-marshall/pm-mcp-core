@@ -390,7 +390,7 @@ git and raises nothing.
 
 |Project unit, the base branch holds it
 |In force: a new plan starts from the base branch.
-|Not due until the plan's worktree holds it (`awaits_sync`); due after its next sync with the base branch.
+|Not due until the plan's worktree holds it too (`awaits_sync`); due after its next sync with the base branch. A file in the worktree that the base branch does not hold makes no unit due.
 
 |Machine or compiled unit
 |In force from its placing.

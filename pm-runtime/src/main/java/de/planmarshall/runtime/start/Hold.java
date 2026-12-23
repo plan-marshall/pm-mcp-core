@@ -59,8 +59,8 @@ Map<String, String> facts) {
 
     /**
      * Why a scope is held, a closed list per kind (the wire name is the cause in a record). The causes of
-     * {@code landing_failed} are the closed set {@link LandingFailureCause} of {@code pm-core}, which the wait of an
-     * epic landing and of a short landing produce: every cause of that set has its constant here, under the set's
+     * {@code landing_failed} are the closed set {@link LandingFailureCause} of {@code pm-core}, which the wait of a
+     * short landing produces: every cause of that set has its constant here, under the set's
      * own wire name, and no constant of the kind stands beside the set.
      *
      * @since 0.1

@@ -98,7 +98,7 @@ public interface ShortLandingGitPort {
      *                        {@code landing.main})
      * @param primaryCheckout the root of the project's primary checkout
      * @param baseBranch      the project's base branch
-     * @param branch          the branch to push to for {@code landing.pull-request}; {@code null} otherwise
+     * @param branch          the branch to push to for {@code landing.pull-request}; not read otherwise
      * @param message         the commit message the call site resolved
      * @param paths           the change set paths, repository-relative
      * @param unitChange      for kind {@code unit}: what happens to the unit's file; {@code null} for the other kinds
@@ -113,7 +113,7 @@ public interface ShortLandingGitPort {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if a {@code unit} request names no change, or a {@code removal} request
+         * @throws IllegalArgumentException if a {@code unit} request with a path names no change, or a {@code removal} request
          *                                  lacks the digest of one of its paths
          */
         public PrepareRequest {
@@ -144,7 +144,7 @@ public interface ShortLandingGitPort {
      *                committed
      * @param branch  the branch pushed, {@code null} when none
      * @param kept    for kind {@code removal}: the paths that were not removed because their file no longer holds the
-     *                stored content, sorted; empty where none, and a builder without it reads none
+     *                stored content, in the request's order; empty where none, and a builder without it reads none
      * @since 0.1
      */
     @Builder

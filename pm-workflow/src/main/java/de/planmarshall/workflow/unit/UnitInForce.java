@@ -129,15 +129,19 @@ public class UnitInForce {
      * The verdict for a running plan, which works in its own worktree.
      *
      * @param facts the facts of the unit
-     * @return due for a machine or compiled unit and for a project unit the plan's worktree holds; otherwise what
-     *         the unit waits for: the commit, the landing, or the plan's next sync with the base branch
+     * @return due for a machine or compiled unit and for a project unit that the base branch and the plan's worktree
+     *         both hold; otherwise what the unit waits for: the commit, the landing, or the plan's next sync with
+     *         the base branch. A file in the worktree that the base branch does not hold makes no unit due
      */
     public static Verdict forRunningPlan(Facts facts) {
         Objects.requireNonNull(facts, "facts");
-        if (facts.level() != UnitResolver.Level.PROJECT || facts.worktreeHoldsUnit()) {
+        if (facts.level() != UnitResolver.Level.PROJECT) {
             return new Verdict(true, null);
         }
-        return new Verdict(false, facts.baseHoldsUnit() ? Awaits.SYNC : beforeTheBase(facts));
+        if (!facts.baseHoldsUnit()) {
+            return new Verdict(false, beforeTheBase(facts));
+        }
+        return facts.worktreeHoldsUnit() ? new Verdict(true, null) : new Verdict(false, Awaits.SYNC);
     }
 
     private static Awaits beforeTheBase(Facts facts) {

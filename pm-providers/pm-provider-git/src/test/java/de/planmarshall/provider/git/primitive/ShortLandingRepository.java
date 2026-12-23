@@ -36,7 +36,7 @@ import de.planmarshall.provider.git.JGitOperations;
 final class ShortLandingRepository {
 
     /** The remote of the fixture, the contract name the primitive pushes to. */
-    static final String ORIGIN = "origin";
+    static final String REMOTE_NAME = "origin";
 
     private static final String HEADS = "refs/heads/";
 
@@ -59,8 +59,8 @@ final class ShortLandingRepository {
         assertTrue(git.init(repo, defaultBranch).isOk(), "the working repository is initialised");
         try (var opened = Git.open(repo.toFile())) {
             var config = opened.getRepository().getConfig();
-            config.setString("remote", ORIGIN, "url", origin.toUri().toString());
-            config.setString("remote", ORIGIN, "fetch", "+refs/heads/*:refs/remotes/origin/*");
+            config.setString("remote", REMOTE_NAME, "url", origin.toUri().toString());
+            config.setString("remote", REMOTE_NAME, "fetch", "+refs/heads/*:refs/remotes/origin/*");
             config.save();
         }
         author = new Identity(Generators.letterStrings(3, 12).next(), "author@example.com");
@@ -78,7 +78,7 @@ final class ShortLandingRepository {
         var committed = git.commit(CommitInput.builder().root(repo).message(message()).author(author)
                 .committer(committer).paths(List.of(path)).build());
         assertTrue(committed.isOk(), "the fixture commit is recorded");
-        assertTrue(git.push(PushInput.builder().root(repo).remote(ORIGIN).localRef(HEADS + defaultBranch)
+        assertTrue(git.push(PushInput.builder().root(repo).remote(REMOTE_NAME).localRef(HEADS + defaultBranch)
                 .remoteRef(HEADS + defaultBranch).build()).isOk(), "the fixture commit is pushed");
         return committed.value().id();
     }
@@ -99,7 +99,7 @@ final class ShortLandingRepository {
             var commit = clone.commit().setMessage(message()).setSign(false)
                     .setAuthor(author.name(), author.email()).setCommitter(committer.name(), committer.email())
                     .call();
-            clone.push().setRemote(ORIGIN).setRefSpecs(new RefSpec(commit.name() + ":" + HEADS + branch)).call();
+            clone.push().setRemote(REMOTE_NAME).setRefSpecs(new RefSpec(commit.name() + ":" + HEADS + branch)).call();
             return commit.name();
         }
     }
@@ -108,7 +108,7 @@ final class ShortLandingRepository {
     void remoteUnreachable(Path nowhere) throws IOException {
         try (var opened = Git.open(repo.toFile())) {
             var config = opened.getRepository().getConfig();
-            config.setString("remote", ORIGIN, "url", nowhere.toUri().toString());
+            config.setString("remote", REMOTE_NAME, "url", nowhere.toUri().toString());
             config.save();
         }
     }

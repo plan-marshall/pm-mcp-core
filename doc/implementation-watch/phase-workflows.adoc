@@ -1934,7 +1934,7 @@ Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-
 
 Anchor:: link:../specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
-Hazard:: This repository holds the decisions of a short landing and no caller: the git half, the wait's verdict, the
+Hazard:: This repository holds the decisions of a short landing and no caller but the glue `ProjectUnitLanding`, which nothing calls: the git half, the wait's verdict, the
 cause set of the hold and the in-flight view are values and functions the tests drive. An assembly that wires them
 partly shows a landing that is not there, or hides one that is: the view is kept in memory and is empty after a
 restart while a pull request is still open; a caller that does not report the end leaves a landing listed, and the

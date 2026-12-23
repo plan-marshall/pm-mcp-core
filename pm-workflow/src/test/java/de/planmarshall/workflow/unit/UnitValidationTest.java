@@ -394,13 +394,11 @@ class UnitValidationTest {
             var builder = new StringBuilder(text);
             while (missing > 0) {
                 var line = Math.min(missing, 100);
-                builder.append("#").append("a".repeat(line - 2)).append('\n');
-                missing -= line;
-                if (missing == 1) {
-                    builder.setLength(builder.length() - 1);
-                    builder.append("a\n\n");
-                    missing = 0;
+                if (line > 1) {
+                    builder.append("#").append("a".repeat(line - 2));
                 }
+                builder.append('\n');
+                missing -= line;
             }
             return builder.toString();
         }

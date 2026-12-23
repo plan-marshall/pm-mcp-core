@@ -425,6 +425,23 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("the placing and the removal of one unit, and another text, have worktrees of their own")
+        void theChangeIsPartOfTheWorktreesIdentity() {
+            var path = unitPath();
+            var content = text();
+            var placing = ShortLandingGitPrimitive.worktreePath(unit(MAIN, path, new UnitChange.Write(content), null));
+            var again = ShortLandingGitPrimitive.worktreePath(unit(MAIN, path, new UnitChange.Write(content), null));
+            var removal = ShortLandingGitPrimitive.worktreePath(unit(MAIN, path, new UnitChange.Remove(), null));
+            var otherText = ShortLandingGitPrimitive.worktreePath(
+                    unit(MAIN, path, new UnitChange.Write(content + text()), null));
+
+            assertAll("the worktree of a unit landing",
+                    () -> assertEquals(placing, again, "the same landing has the same worktree"),
+                    () -> assertNotEquals(placing, removal, "the removal never meets the placing's worktree"),
+                    () -> assertNotEquals(placing, otherText, "another text is another landing"));
+        }
+
+        @Test
         @DisplayName("the worktree a crash left with the prepared change is cleared by the same landing's next prepare")
         void ownLeftoverIsCleared() throws Exception {
             var path = unitPath();

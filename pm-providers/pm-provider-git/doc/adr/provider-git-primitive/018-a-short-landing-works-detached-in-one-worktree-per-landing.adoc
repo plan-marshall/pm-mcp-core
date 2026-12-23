@@ -27,9 +27,9 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
 * The landing creates no local branch. Its worktree is detached at the fetched base head, the commit is pushed by its
   id to `refs/heads/<branch>` (or to the base branch), and nothing but the worktree is left to clean.
 * The worktree's path is a function of the landing: `_short-landing-<kind>-<16 hex of SHA-256 over the landing, the
-  branch and the paths>` below `.marshall/local/worktrees/`. The next prepare of the same landing finds a leftover at
+  base branch, the branch of a pull-request landing, the paths and the change>` below `.marshall/local/worktrees/`. The next prepare of the same landing finds a leftover at
   that path, restores the set's paths to the worktree's head and removes it without force; a leftover that holds
-  anything else is not removed and the prepare is refused `worktree_failed`. Another landing has another path.
+  anything else is not removed and the prepare is refused `worktree_failed`. A landing that differs in one of these, as the removal of a unit differs from its placing, has another path; two equal requests are one landing, and running it twice at once is the caller's to prevent.
 * A remote branch carries the change only when its content at the set's paths equals the prepared change and differs
   from the base there. Then its head is pushed and reported again, with no second commit. Any other branch of that name
   is not built on: the commit starts from the base and the remote refuses the push, which is `refused_push`.
