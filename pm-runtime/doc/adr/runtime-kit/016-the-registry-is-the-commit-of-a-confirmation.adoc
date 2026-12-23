@@ -36,9 +36,10 @@ removed, an updated one gets its recorded state again) only while the registry i
 it, so the store refuses the undo if the registry changes in between. A registry that another writer wrote since, with a
 status change, a removal or an equal entry of a second driver, is left as it is. A registry write that threw is never undone. A
 revision conflict and a refusal are raised before anything is written. Any other failure comes before or after the
-replacement of the document, and the store raises the same exception for both: where the registry then holds this
-confirmation's entry at the next revision, this confirmation or an equal one wrote it, the recorder does not guess, leaves
-it and reports `take_back_failed`; otherwise nothing was written and the answer is `registry_unwritable`. With the entry, the shipped item it replaced gets the override it had before (none,
+replacement of the document, and the store raises the same exception for both: only a registry that is still at the
+revision the operator saw was certainly not written, and the answer is `registry_unwritable` then. At any other revision
+this confirmation, an equal one or another writer after it may have written; the recorder does not guess, undoes nothing
+and reports `take_back_failed`. With the entry, the shipped item it replaced gets the override it had before (none,
 switched off, or another replacement), because removing the replacement alone would make a switched-off item active;
 the credential store gets the value it held before the confirmation, or none; and exactly the files that were moved are
 put back: the recorder tracks whether the recorded files were set aside and whether the new ones were moved in. A

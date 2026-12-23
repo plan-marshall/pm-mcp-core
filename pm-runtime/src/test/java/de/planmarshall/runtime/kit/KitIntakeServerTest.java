@@ -32,6 +32,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.runtime.credentials.CredentialAccount;
@@ -225,9 +227,10 @@ class KitIntakeServerTest {
                         "the first confirmation's entry stays"));
     }
 
-    @Test
+    @ParameterizedTest(name = "with {0} later write(s) of another")
+    @ValueSource(ints = {0, 1, 2})
     @DisplayName("a registry write that fails beside an equal entry of an earlier confirmation undoes nothing")
-    void failedWriteBesideAnEqualEntry() {
+    void failedWriteBesideAnEqualEntry(int laterWrites) {
         var recorded = recordedAt(location, tool(id("k")));
         expect(fixture.users.usersOf(serverId)).andReturn(List.of());
         expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), isNull()))
@@ -237,6 +240,10 @@ class KitIntakeServerTest {
         var confirmation = fixture.confirmation(recorded.labels(), recorded.provides());
         var first = assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(waiting, confirmation),
                 "the first confirmation is recorded");
+        // Another writer moves the registry on, so its revision is no longer the one after the equal entry's write.
+        for (var written = 0; written < laterWrites; written++) {
+            fixture.registry.update(first.item(), fixture.registry.read().revision());
+        }
         // The second write fails before it writes; the store raises the same exception after a replacement.
         fixture.nextStoreWriteFails = true;
 

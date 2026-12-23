@@ -272,8 +272,8 @@ final class KitIntakeRecorder {
     private KitIntakeStep takenBack(KitIntakeCase intake, Undo undo, Staged staged, Exception failure) {
         try {
             if (undo.written == Undo.NOT_WRITTEN && outcomeUnknown(undo, failure)) {
-                return refused(intake, TAKE_BACK_FAILED, "the registry write failed and the registry holds the "
-                        + "entry; whether this confirmation wrote it is not known, so it is left as it is");
+                return refused(intake, TAKE_BACK_FAILED, "the registry write failed and the registry has changed; "
+                        + "whether this confirmation wrote its entry is not known, so nothing is undone");
             }
             if (undo.written != Undo.NOT_WRITTEN && !undone(undo)) {
                 return refused(intake, TAKE_BACK_FAILED,
@@ -300,15 +300,13 @@ final class KitIntakeRecorder {
     /**
      * Whether a registry write that threw may have replaced the document all the same. A conflict of the revision and a
      * refusal are raised before anything is written. Any other failure comes before or after the replacement, and the
-     * store does not say which; where the registry then holds this confirmation's entry at the next revision, this
-     * confirmation or an equal one wrote it, and nothing is undone on a guess.
+     * store does not say which: only a registry that is still at the revision the operator saw was certainly not
+     * written. At any other revision this confirmation, an equal one or another writer after it may have written, and
+     * nothing is undone on a guess.
      */
     private boolean outcomeUnknown(Undo undo, Exception failure) {
-        if (failure instanceof SettingsConflict || failure instanceof KitStoreRefusal) {
-            return false;
-        }
-        var now = ports.registry().read();
-        return now.revision() == undo.seen + 1 && undo.item.equals(now.registered().get(undo.item.id()));
+        return !(failure instanceof SettingsConflict) && !(failure instanceof KitStoreRefusal)
+                && ports.registry().read().revision() != undo.seen;
     }
 
     /**
