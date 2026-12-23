@@ -345,9 +345,9 @@ writes: an accepted technology, which stays if the item is refused after it; the
 server's credential under `mcp-<server_id>`.
 
 A failure with the registry write or after it takes back what this confirmation wrote and nothing else. The entry is
-removed, or given its recorded state again, only while it is still the entry this confirmation wrote; the shipped item it
+removed, or given its recorded state again, only while the registry is at the revision this confirmation wrote last; the shipped item it
 replaced gets the state it had before (active, switched off or replaced by another item); the credential store gets the
-value it held before, or none; and exactly the files that were moved are put back. An entry another writer changed after
+value it held before, or none; and exactly the files that were moved are put back. A registry another writer wrote after
 the commit is left as it is, and a take-back that fails itself leaves the item recorded: both are `take_back_failed`
 (link:../adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[ADR runtime-kit/016]).
 

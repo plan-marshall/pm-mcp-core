@@ -218,15 +218,17 @@ final class KitIntakeRecorder {
         var item = item(intake, confirmation);
         var replaces = confirmation.replaces();
         var undo = new Undo(item, intake.recorded(), replaces,
-                replaces == null ? null : ports.registry().read().document().shipped().get(replaces));
+                replaces == null ? null : ports.registry().read().document().shipped().get(replaces),
+                confirmation.registryRevision());
         KitRegistry registry;
         try {
             var written = undo.previous == null ? ports.registry().add(item, confirmation.registryRevision())
                     : ports.registry().update(item, confirmation.registryRevision());
-            undo.committed = true;
+            undo.written = written.revision();
             staged.moveIntoPlace();
             registry = replaces == null ? written
                     : ports.registry().replace(replaces, item.id(), written.revision());
+            undo.written = registry.revision();
             credential(intake, undo);
             // Whatever fails after the commit takes it back. cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (IOException | RuntimeException failure) {
@@ -266,7 +268,7 @@ final class KitIntakeRecorder {
 
     private KitIntakeStep takenBack(KitIntakeCase intake, Undo undo, Staged staged, Exception failure) {
         try {
-            if (!undone(undo)) {
+            if (!undone(undo, failure)) {
                 return refused(intake, TAKE_BACK_FAILED,
                         "the confirmation failed after the entry was changed by another; the entry is left as it is");
             }
@@ -288,16 +290,22 @@ final class KitIntakeRecorder {
     }
 
     /**
-     * Undoes the writes of this confirmation and of no other: the registry entry only while it is still the one this
-     * confirmation wrote, with the override of the shipped item it replaced and the credential as they were before.
+     * Undoes the writes of this confirmation and of no other. The registry's revision is the token of ownership: the
+     * entry is undone only while the registry is at the revision this confirmation wrote last, so an entry another
+     * writer wrote since, also an equal one, is left alone. With it go the override of the shipped item it replaced and
+     * the credential, as they were before.
      *
-     * @return {@code false} if the entry was committed and is no longer this confirmation's, so nothing was undone
+     * @return {@code false} if the registry was written by another since this confirmation's commit, so nothing was
+     *         undone
      */
-    private boolean undone(Undo undo) {
+    private boolean undone(Undo undo, Exception failure) {
         var now = ports.registry().read();
-        if (!undo.item.equals(now.registered().get(undo.item.id()))) {
-            // A write that threw wrote nothing; after a commit, another writer has the entry now.
-            return !undo.committed;
+        if (undo.written == Undo.NOT_WRITTEN) {
+            if (!writtenAndFailed(undo, failure, now)) {
+                return true;
+            }
+        } else if (now.revision() != undo.written) {
+            return false;
         }
         var undoneRegistry = undo.previous == null ? ports.registry().remove(undo.item.id(), now.revision()).registry()
                 : ports.registry().update(undo.previous, now.revision());
@@ -310,6 +318,18 @@ final class KitIntakeRecorder {
             ports.secrets().delete(undo.account);
         }
         return true;
+    }
+
+    /**
+     * Whether a registry write that threw has replaced the document all the same. A conflict of the revision and a
+     * refusal are raised before anything is written; any other failure may follow the replacement, which then shows as
+     * this confirmation's entry at the next revision.
+     */
+    private static boolean writtenAndFailed(Undo undo, Exception failure, KitRegistry now) {
+        return switch (failure) {
+            case SettingsConflict _, KitStoreRefusal _ -> false;
+            default -> now.revision() == undo.seen + 1 && undo.item.equals(now.registered().get(undo.item.id()));
+        };
     }
 
     /** Gives a shipped item the state it had before this confirmation replaced it. */
@@ -398,20 +418,28 @@ final class KitIntakeRecorder {
     /** What a confirmation wrote and what was there before, for the take-back. */
     private static final class Undo {
 
+        /** No registry write of this confirmation has returned. */
+        private static final long NOT_WRITTEN = -1;
+
         private final KitItemRecord item;
         private final @Nullable KitItemRecord previous;
         private final @Nullable String replaces;
         private final @Nullable ShippedOverride overrideBefore;
-        private boolean committed;
+        private final long seen;
+        private long written = NOT_WRITTEN;
         private @Nullable CredentialAccount account;
         private @Nullable String secretBefore;
 
+        /**
+         * @param seen the revision of the registry the operator saw, which the commit is written against
+         */
         Undo(KitItemRecord item, @Nullable KitItemRecord previous, @Nullable String replaces,
-                @Nullable ShippedOverride overrideBefore) {
+                @Nullable ShippedOverride overrideBefore, long seen) {
             this.item = item;
             this.previous = previous;
             this.replaces = replaces;
             this.overrideBefore = overrideBefore;
+            this.seen = seen;
         }
     }
 

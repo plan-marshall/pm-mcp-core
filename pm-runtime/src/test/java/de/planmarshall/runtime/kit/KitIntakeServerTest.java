@@ -180,14 +180,14 @@ class KitIntakeServerTest {
     }
 
     @Test
-    @DisplayName("a take-back leaves an entry alone that another writer changed after the commit")
+    @DisplayName("a take-back leaves an entry alone that another writer wrote after the commit, also an equal one")
     void anotherWritersEntryStays() {
         offers(tool(id("t")));
         fixture.secrets.put(account(), secret);
         expectLastCall().andAnswer(() -> {
             var registry = fixture.registry.read();
-            fixture.registry.update(registry.registered().get(serverId).toBuilder().reference(true).build(),
-                    registry.revision());
+            // The other writer's entry is equal to this confirmation's: only the revision tells them apart.
+            fixture.registry.update(registry.registered().get(serverId), registry.revision());
             throw new SecretStoreException(SecretStoreException.Reason.LOCKED, word());
         });
         var intake = fixture.start();
@@ -198,9 +198,31 @@ class KitIntakeServerTest {
         assertAll(
                 () -> assertEquals(Optional.of(KitIntakeRecorder.TAKE_BACK_FAILED), step.refusalValue()
                         .map(KitIntakeStep.ConfirmationRefusal::reason), "nothing was taken back"),
-                () -> assertTrue(fixture.registry.read().registered().get(serverId).reference(),
+                () -> assertTrue(fixture.registry.read().registered().containsKey(serverId),
                         "the other writer's entry is untouched"),
                 () -> assertTrue(fixture.deletedCredentials.isEmpty(), "the credential is left alone as well"));
+    }
+
+    @Test
+    @DisplayName("a second, equal confirmation at a stale revision is refused and leaves the first one's entry")
+    void equalConfirmationAtAStaleRevision() {
+        var recorded = recordedAt(location, tool(id("k")));
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(tool(id("n")))));
+        var intake = fixture.start();
+        var waiting = proposed(intake.add(request().toBuilder().credential(null).build()));
+        var confirmation = fixture.confirmation(recorded.labels(), recorded.provides());
+
+        var first = assertInstanceOf(KitIntakeStep.Recorded.class, intake.confirm(waiting, confirmation),
+                "the first confirmation is recorded");
+        var second = proposed(intake.confirm(waiting, confirmation));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.REVISION_CONFLICT), second.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the stale revision is refused"),
+                () -> assertEquals(first.item(), fixture.registry.read().registered().get(serverId),
+                        "the first confirmation's entry stays"));
     }
 
     @Test
