@@ -32,7 +32,9 @@ public final class ReviewDraftGenerator implements TypedGenerator<ReviewDraft> {
         var rationale = Generators.letterStrings(5, 40).next();
         var item = new ReviewDraft.Item("EI-" + suffix,
                 new ReviewDraft.Proposal(ReviewDraft.Proposal.Kind.KEEP, rationale),
-                ReviewDraft.Disposition.keep());
+                ReviewDraft.Disposition.keep(),
+                Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next()),
+                new ChatOriginGenerator().next());
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)
                 .register(Register.FINDINGS)
