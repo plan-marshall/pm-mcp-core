@@ -96,7 +96,7 @@ class ChangeMapRendererTest {
 
     @Test
     @DisplayName("renders the fixture map as the golden diagram, the same bytes on every run")
-    void rendersTheGoldenDiagram() throws Exception {
+    void rendersTheGoldenDiagram() {
         var map = fixtureMap();
 
         var first = ChangeMapRenderer.render(map);
@@ -303,8 +303,10 @@ class ChangeMapRendererTest {
 
         assertAll(
                 () -> assertTrue(rendering.contains("| fresh [added] |"), "The added module should have a box"),
-                () -> assertTrue(rendering.contains("Descriptors not parsed\n  base_ref core/pom.xml: "
-                        + "premature end of file\n"), "The failed descriptor should be named"),
+                () -> assertTrue(rendering.contains("""
+                        Descriptors not parsed
+                          base_ref core/pom.xml: premature end of file
+                        """), "The failed descriptor should be named"),
                 () -> assertTrue(rendering.endsWith("Reach: not computed (the map is partial)\n"),
                         "The reach should be named not computed"),
                 () -> assertTrue(second.contains("No module, module edge or third-party dependency is added"),

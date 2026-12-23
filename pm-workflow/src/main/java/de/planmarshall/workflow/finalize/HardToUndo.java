@@ -150,9 +150,10 @@ public final class HardToUndo {
             if (!line.decisionId().equals(decisionId)) {
                 continue;
             }
-            if (line.event() == DecisionRecord.Event.DECIDED && standing == null) {
-                standing = line;
-            } else if (line.event() == DecisionRecord.Event.CORRECTED && standing != null && line.choice() != null) {
+            var decides = line.event() == DecisionRecord.Event.DECIDED && standing == null;
+            var corrects = line.event() == DecisionRecord.Event.CORRECTED && standing != null
+                    && line.choice() != null;
+            if (decides || corrects) {
                 standing = line;
             }
         }
@@ -161,8 +162,9 @@ public final class HardToUndo {
 
     /** The choice of the record that stands, else the option keys of the answer. */
     private static String option(QuestionRecord answered, @Nullable DecisionRecord standing) {
-        if (standing != null && standing.choice() != null) {
-            return standing.choice();
+        var choice = standing == null ? null : standing.choice();
+        if (choice != null) {
+            return choice;
         }
         var answer = answered.answer();
         if (answer == null || answer.branchKeys().isEmpty()) {
