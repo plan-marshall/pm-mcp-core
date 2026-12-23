@@ -1696,6 +1696,15 @@ link:../pm-workflow/doc/adr/workflow-finalize/019-an-operator-path-names-a-direc
 link:../pm-workflow/doc/adr/workflow-finalize/020-the-merge-path-states-its-writes-and-its-lease.adoc[ADR workflow-finalize/020],
 link:../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/016-the-branch-sync-state-probe-reads-the-git-contract.adoc[ADR provider-git-primitive/016]
 
+Implementation (the `PLAN-CL-49` share of PM-WF-13: the change map as a callable step of the finalize pipeline that
+reads its inputs anew on every call, so that the call after a `finalize.settle-commit` sees the build and the
+worktree at the current `HEAD`, and that blocks nothing; the two triggers are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest] (the recomputation with a changed listing; no class outside `ChangeMap*` names the map)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021]
+
 [#PM-WF-14]
 === PM-WF-14: Task Envelopes, Model Slots & Usage per Task
 
@@ -2884,6 +2893,16 @@ from the sleep span inside a wait, the archived plan, the unended, absent, fault
 Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc[Operator Reports and the Completion Report Developer
 Guide], link:../pm-workflow/doc/adr/workflow-report/001-the-report-views-live-in-workflow.adoc[ADR workflow-report/001]
 
+Implementation (the `PLAN-CL-49` share of PM-WF-21: the fixed-width text of the change map with its reach and its
+hard-to-undo decisions, the form the completion report is to show; the section of the completion report is not
+implemented here): link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapRenderer.java[ChangeMapRenderer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/HardToUndo.java[HardToUndo]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapRendererTest.java[ChangeMapRendererTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTest.java[HardToUndoTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024]
+
 [#PM-WF-22]
 === PM-WF-22: Designing a Process
 
@@ -3511,6 +3530,30 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_landing_record
 link:../pm-core/doc/developer/core-store.adoc#_the_landing_store[§ The Landing Store],
 link:../pm-core/doc/developer/core-store.adoc#_the_kept_landing_envelope_and_the_delivery_rules[§ The Kept Landing Envelope and the Delivery Rules],
 link:../pm-core/doc/adr/core-store/104-the-landing-store-is-a-plan-keyed-append-only-log.adoc[ADR core-store/104]
+
+Implementation (the `PLAN-CL-49` share, the change map: the crawl of the tree at `base_ref`, read from git objects through
+the worktree-read port into a scratch directory, and of the worktree; the delta of modules, edges and third-party
+coordinates with the replaced pairs; the reach; the hard-to-undo decisions; the fixed-width rendering; and the result
+`change_map` with its state and cause. Built as a callable step over fixture trees and record values: the triggers at
+Phase 6 entry and after `finalize.settle-commit`, the adapters of the tree read, the edge port and the offline
+listing, the read of the records from their stores, the sections that show the map, the self-review facts, the
+resource `pm://plan/{plan_id}/change-map` and the positioned layout are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMap.java[ChangeMap],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapDelta.java[ChangeMapDelta],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ChangeMapRenderer.java[ChangeMapRenderer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/HardToUndo.java[HardToUndo],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdgeSource.java[ModuleEdgeSource],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdge.java[ModuleEdge],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/WorktreeGitRead.java[WorktreeGitRead] (`treeAt`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapTest.java[ChangeMapTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapDeltaTest.java[ChangeMapDeltaTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/ChangeMapRendererTest.java[ChangeMapRendererTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/HardToUndoTest.java[HardToUndoTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline Developer Guide § The Change Map], link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-workflow/doc/adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021], link:../pm-workflow/doc/adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR workflow-finalize/022], link:../pm-workflow/doc/adr/workflow-finalize/023-the-change-map-is-drawn-as-fixed-width-text-of-boxes-in-id-order.adoc[ADR workflow-finalize/023], link:../pm-workflow/doc/adr/workflow-finalize/024-a-hard-to-undo-decision-is-listed-with-the-choice-that-stands.adoc[ADR workflow-finalize/024], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
 
 [#PM-WF-31]
 === PM-WF-31: Lessons
@@ -6433,7 +6476,7 @@ the advance-width table of the diagram font compiled into the generator, with th
 cut with an ellipsis and the ellipsis at its real advance; the form `{width, height, direction, nodes[], edges[]}`
 written with the streaming `JsonGenerator` of `jackson-core` in the specification's field order; and the bound of 200
 nodes, above which the answer is `too_large` with the node count; the unit adapter of a verified unit, `UnitLayoutGraph`,
-is implemented, and the change map's adapter is staged: PLAN-CL-49):
+is implemented, and the adapter of the change map is not: `PLAN-CL-49` built the map and its text form, not its layout):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/LayoutGraph.java[LayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/UnitLayoutGraph.java[UnitLayoutGraph],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/PositionedLayout.java[PositionedLayout],
@@ -7244,6 +7287,18 @@ link:../pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a
 
 Implementation watch (PM-EXT-3, the module-set guard of PM-WATCH-EXT-49): link:implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-49[Implementation Watch § PM-WATCH-EXT-49],
 covered by `ModuleDiscoveryReactorOnlyTest`.
+
+Implementation (the `PLAN-CL-49` share of PM-EXT-3: the in-process crawl run over two trees, the tree at a base
+revision materialised from git objects into a scratch directory and the worktree, with the edge port, the
+`edges_partial` modules and the failed descriptors of each side; enrolled discovery jobs are not run for it, and the
+adapter of the tree read and the feed of the edge port are not implemented here):
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleCrawl.java[ModuleCrawl],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdgeSource.java[ModuleEdgeSource],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleEdge.java[ModuleEdge]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleCrawlTest.java[ModuleCrawlTest]
+
+Documentation: link:../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery Developer Guide § The Crawl Over Two Trees], link:../pm-core/doc/adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR core-discovery/012]
 
 [#PM-EXT-4]
 === PM-EXT-4: Recipes as Workflows
