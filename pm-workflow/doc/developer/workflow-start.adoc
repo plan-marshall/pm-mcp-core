@@ -51,8 +51,10 @@ record of a reconciliation whose store is no journaled store.
 . *The capture ref* of a plan from local changes, `refs/pm-mcp/captures/<plan_id>` at the recorded
   `captured_changes.snapshot_sha`, through `CaptureRefPort`. The sequence takes the SHA as a value and makes no
   snapshot commit.
-. *The epic queue row* of a plan of an epic: `running`, `started_at`, under the epic lock.
-. *The lesson claim* of a plan from a lesson, through `LessonStore.claim` with its refusals as they are. A refusal is
+. *The epic queue row* of a plan of an epic: `running`, `started_at`, under the plan lock and the epic lock, and
+  only while the plan still runs: a plan that ended since its scope was committed keeps the row its end left.
+. *The lesson claim* of a plan from a lesson, under the plan lock and the lesson store's lock and only while the plan
+  still runs, through `LessonStore.claim` with its refusals as they are. A refusal is
   recorded in `Created.lessonRefusal` and logged (`PM_WORKFLOW-104`); it is never overridden.
 . *The deletion of the entry*: its stores in a transaction of the workspace, then its directory.
 

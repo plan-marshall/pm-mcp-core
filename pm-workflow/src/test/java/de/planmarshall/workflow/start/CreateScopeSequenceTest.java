@@ -65,6 +65,7 @@ import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
@@ -422,6 +423,40 @@ class CreateScopeSequenceTest {
                             "The capture ref should not be written again"),
                     () -> assertEquals(Optional.of(new LessonFrontMatter.Claim(start.planId, start.createdAt)),
                             fixture.claimOf(start.lessonId), "The lesson should stay claimed by the plan"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a plan that ended after its scope was committed")
+    class PlanEndedAfterItsScope {
+
+        @Test
+        @DisplayName("keeps the epic row unstarted and the lesson unclaimed, as its end left them")
+        void rowAndLessonLeft() throws Exception {
+            var start = new FullStart(fixture);
+            var plan = JournalScope.plan(fixture.base, fixture.projectId, start.planId);
+            // Step 0 is the new scope: the plan is live from there and may end before the row is written.
+            var sequence = new CreateScopeSequence(fixture.stores(CreateScopeFixture.refsIn(new HashMap<>()),
+                    references, reports), step -> {
+                if (step == 0) {
+                    try (var lock = fixture.locks.openTransaction()) {
+                        lock.acquire(plan.lockKey());
+                        var write = ScopeTransaction.open(lock, plan, fixture.audit, fixture.clock);
+                        new WorkflowStatusStore(plan).update(write, _ -> fixture.status(start.planId,
+                                start.createdAt, CreateScopeFixture.COMPLETED_PHASE, start.epicId));
+                        write.commit();
+                    }
+                }
+            });
+
+            var outcome = sequence.run(start.request);
+
+            assertAll(
+                    () -> assertInstanceOf(Created.class, outcome, "The plan should still be created"),
+                    () -> assertEquals(Optional.of(start.unstarted), fixture.queue(start.epicId).read(start.planId),
+                            "The row of the ended plan should stay unstarted"),
+                    () -> assertEquals(Optional.empty(), fixture.claimOf(start.lessonId),
+                            "The lesson of the ended plan stays unclaimed"));
         }
     }
 

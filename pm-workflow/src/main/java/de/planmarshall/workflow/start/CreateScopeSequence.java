@@ -70,8 +70,8 @@ import de.planmarshall.workflow.primitive.StartSources;
  * targets of one transaction of the plan scope: there is no step and no crash window between them.</li>
  * <li>For a plan from local changes, the capture ref at the recorded {@code captured_changes.snapshot_sha}, which
  * the sequence takes as a value; the snapshot commit is not made here.</li>
- * <li>For a plan of an epic, the epic queue row set {@code running} with {@code started_at}, under the epic
- * lock.</li>
+ * <li>For a plan of an epic, the epic queue row set {@code running} with {@code started_at}, under the plan lock and
+ * the epic lock, and only while the plan still runs.</li>
  * <li>For a plan from a lesson, the lesson claim through {@link LessonStore#claim} with its refusals as they are: a
  * refusal is recorded in the outcome and the log, never overridden.</li>
  * <li>The deletion of the entry: its stores in a transaction of the workspace, then its directory.</li>
@@ -274,15 +274,26 @@ public final class CreateScopeSequence {
         if (captured != null) {
             steps.add(new WriteStep(plan.lockKey(), _ -> writeCaptureRef(request.planId(), captured.snapshotSha())));
         }
+        // The row and the claim are written under the plan lock, taken before the lock of their store (the order of
+        // the lock levels), and only while the plan still runs: a plan that ended since its scope was committed
+        // keeps the row and the lesson as its end left them, as the reconcilers leave them
         if (epicId != null) {
-            steps.add(new WriteStep(LockKey.epic(stores.base(), stores.projectId(), epicId),
-                    _ -> startRow(epicId, request)));
+            steps.add(new WriteStep(plan.lockKey(), transaction -> {
+                transaction.acquire(LockKey.epic(stores.base(), stores.projectId(), epicId));
+                if (CreateScopeFacts.running(plan)) {
+                    startRow(epicId, request);
+                }
+            }));
         }
         var lessonId = request.lessonId();
         if (lessonId != null) {
             var lessons = JournalScope.lessons(stores.base(), stores.projectId());
-            steps.add(new WriteStep(lessons.lockKey(),
-                    transaction -> lessonRefusal.set(claim(transaction, lessons, lessonId, request).orElse(null))));
+            steps.add(new WriteStep(plan.lockKey(), transaction -> {
+                transaction.acquire(lessons.lockKey());
+                if (CreateScopeFacts.running(plan)) {
+                    lessonRefusal.set(claim(transaction, lessons, lessonId, request).orElse(null));
+                }
+            }));
         }
         steps.add(new WriteStep(workspace.lockKey(),
                 transaction -> entryKept.set(!deleteEntry(transaction, workspace, request, taken.get()))));
