@@ -96,6 +96,7 @@ class UnitInForceTest {
 
             assertEquals(new Verdict(false, reason), verdict, "the unit has not reached the base branch");
         }
+
         @ParameterizedTest
         @CsvSource({"landing.pull-request,LANDING", "landing.main,LANDING", "landing.files,COMMIT"})
         @DisplayName("is not due for a file its worktree holds while the base branch does not")
