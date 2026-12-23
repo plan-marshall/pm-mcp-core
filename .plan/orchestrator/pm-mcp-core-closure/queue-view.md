@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-23: PLAN-CL-77, -48, -49 and -66 are running (operator); all four slots are taken. Next: analyze each landing. Open: handle-open questions 3 to 6 (calling step in the plan history, recurrence match key, first list of injection patterns, owner of the knowledge search), one per turn; 1 and 2 are answered. After these four: PLAN-CL-83 with a set that shares no code with it (-60, -69, -12).
+**Resume anchor**: 2026-12-23: PLAN-CL-77, -48, -49 and -66 are running (operator); all four slots are taken. Next: analyze each landing. Handle-open questions 1 to 3 are answered; the calling step in the plan history waits for the next leftover plan (epic.md, Open Defects). Open: questions 4 to 6 (recurrence match key, first list of injection patterns, owner of the knowledge search), one per turn. After these four: PLAN-CL-83 with a set that shares no code with it (-60, -69, -12).
 **Phase**: orchestrating
 **Archived**: 86 rows in queue/archive/, 86 files in plans/archive/ and 7 charters in workstreams/archive/
 **Running**:

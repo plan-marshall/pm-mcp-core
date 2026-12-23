@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: the plan's history records the calling step** (handle-open question 3 of 6; `landings/PLAN-CL-23.md` L3-3). Each line of `history.jsonl` also names the call-site state id of every open frame, beside the sub-workflow ids of `call_path`. The next leftover plan carries it as its first deliverable (Open Defects).
 - 2026-12-23 — **Operator: this repository writes the plan's gap records** (handle-open question 2 of 6): typed in `pm-core`, written in the transaction of the status, PLAN-CL-88 D8. The fallbacks of the assembly call the same operation.
 - 2026-12-23 — **Operator: the tamper check of every store read inside an act is not built** (handle-open question 1 of 6; closes the rest of PLAN-CL-17). It is recorded as a later improvement; PLAN-CL-102 D6 (e) corrects the register row and the specification sentence.
 - 2026-12-23 — **Handle-open (threshold 70): 14 decided by the orchestrator, 6 for the operator.** One read-only leaf checked every open defect, watch and question at `341eb5d7a`; the orchestrator re-read the code and the specification behind each decision that changes a plan.
@@ -138,7 +139,9 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
 - **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98 and the sweep's cache wording (PLAN-CL-102 D6); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
-- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the call path of the history line, PLAN-CL-23 (history.md:944-945); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
+- **Decided, for the next leftover plan** (none is staged; every similar plan is full or running): the calling step in the plan's history, PLAN-CL-23 (history.md:944-945). Surface: `history-line.schema.json`, `PlanHistoryLine`, `PlanHistoryCodec` and `PlanHistory` in `pm-core`; the writer `WorkflowEngine`; the readers `PlanProcessTree`, `ProcessEvents`, `PlanTimeline`, `PlanProcessLayout` and `PlanProcessStates`; Store Schemas 02 § The Plan's History; ADR `workflow-plan/036`, which states the limit. Shown by a plan in which `finalize.remediate-ci` and `finalize.remediate-barrier-ci` both call `remediation.ci-failure`: the events of the second call stand under the second step in the tree, the events and the timeline. Verify first the other readers (`HoldActs`, `StalledScopeDetector`, `PlanEndActs`, `PlanCompletionReport`).
+  [keep: open_item — staged with the next leftover plan]
+- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
   [keep: open_item — put to the operator one per turn since 2026-12-23]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
