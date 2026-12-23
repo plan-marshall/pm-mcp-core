@@ -194,7 +194,8 @@ operator's start. A call for a proposal that is no longer the chat's open one ch
 |closes the window after a check failed at the accept and releases a chosen pause; keyed by the proposal likewise
 
 |`retryRelease()`
-|tries again to release a pause whose release failed in `PausePort.start`; the release stays owed until it succeeds
+|tries again to release a pause whose release failed in `PausePort.start`; the release stays owed until it succeeds,
+and every closing call (`reject`, `refusedAfterAccept`, `chatEnded`) tries it again as well
 
 |`reject`, `chatEnded`
 |the read-back's reject and end; the window closes when the chat has no open proposal left, and a chosen pause is

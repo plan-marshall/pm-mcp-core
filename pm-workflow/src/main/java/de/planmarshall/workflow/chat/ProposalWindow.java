@@ -176,7 +176,8 @@ public final class ProposalWindow {
     /**
      * Records that the accepted revision of a chat was refused by a check of its apply path at the accept, or that
      * the apply path failed: the chat's window closes without an accepted apply and a pause chosen with the
-     * proposal is released. A call for a proposal that is no longer the chat's open one changes nothing.
+     * proposal is released. A call for a proposal that is no longer the chat's open one closes nothing; like every
+     * closing call it tries again a release of the pause that is still owed.
      *
      * @param chatId     the chat
      * @param proposalId the accepted proposal
@@ -187,6 +188,8 @@ public final class ProposalWindow {
         var window = open.get(Objects.requireNonNull(chatId, CHAT_ID));
         if (window != null && window.proposalId().equals(proposalId)) {
             close(chatId);
+        } else {
+            release();
         }
     }
 
@@ -207,6 +210,8 @@ public final class ProposalWindow {
         var window = open.get(chatId);
         if (answer instanceof Answer.Rejected && window != null && window.proposalId().equals(proposalId)) {
             close(chatId);
+        } else {
+            release();
         }
         return answer;
     }

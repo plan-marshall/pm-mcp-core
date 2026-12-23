@@ -437,6 +437,26 @@ class ProposalWindowTest {
         }
 
         @Test
+        @DisplayName("an owed release is retried by a repeated closing call, without retryRelease")
+        void repeatedClosingCallRetriesTheRelease() {
+            expect(pause.pause(planId, origin)).andReturn(true);
+            pause.start(planId, origin);
+            expectLastCall().andThrow(new IllegalStateException("the plan's start failed"));
+            pause.start(planId, origin);
+            replay(pause);
+            var proposal = window.propose(firstChat, first, TurnId.of(1), change(), origin);
+            var proposalId = proposal.proposalId();
+            window.accept(firstChat, first, proposalId);
+            assertThrows(IllegalStateException.class, () -> window.refusedAfterAccept(firstChat, proposalId),
+                    "the failed start is shown to the caller");
+
+            window.refusedAfterAccept(firstChat, proposalId);
+
+            verify(pause);
+            assertFalse(window.isOpen(firstChat), "the window is closed and the pause released");
+        }
+
+        @Test
         @DisplayName("the callback of an accepted proposal leaves the window of the chat's later proposal as it is")
         void callbackOfAnEarlierProposalKeepsTheLaterWindow() {
             expect(pause.pause(planId, origin)).andReturn(true);
