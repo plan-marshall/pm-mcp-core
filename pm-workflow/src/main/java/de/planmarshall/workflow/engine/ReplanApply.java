@@ -378,7 +378,7 @@ public class ReplanApply {
         if (!(checked instanceof Passed passed)) {
             return Refused.of((Rejected) checked);
         }
-        var unanswerable = replacedOutsideTheTrigger(submit, status);
+        var unanswerable = replacedOutsideTheTrigger(guards, status);
         if (unanswerable.isPresent()) {
             return unanswerable.get();
         }
@@ -456,11 +456,13 @@ public class ReplanApply {
     /**
      * A new task replaces an infeasible task only in the re-planning of the trigger that names the task: that
      * re-planning's record is what answers the task. A replacement in another re-planning, or in a chat's revision,
-     * would leave the task unanswered and raise its trigger again.
+     * would leave the task unanswered and raise its trigger again. A chat's revision is refused also while that
+     * trigger is pending: its record carries no trigger.
      */
-    private static Optional<Refused> replacedOutsideTheTrigger(Submit submit, WorkflowStatus status) {
+    private static Optional<Refused> replacedOutsideTheTrigger(RevisionGuards.Input guards, WorkflowStatus status) {
+        var submit = guards.submit();
         var pending = status.replanPending();
-        var named = pending != null && pending.kind() == ReplanTrigger.Kind.INFEASIBLE
+        var named = !guards.operatorRevision() && pending != null && pending.kind() == ReplanTrigger.Kind.INFEASIBLE
                 ? Set.copyOf(List.of(pending.evidenceKey().split(","))) : Set.<String>of();
         return submit.revised().stream().flatMap(revision -> revision.newTasks().stream())
                 .filter(task -> task.replaces() != null && !named.contains(task.replaces())).findFirst()

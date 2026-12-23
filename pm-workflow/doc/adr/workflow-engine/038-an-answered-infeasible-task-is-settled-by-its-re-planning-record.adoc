@@ -25,7 +25,8 @@ The answer to an infeasible task is read from the re-planning records, and no ta
   `replaced_task_invalid` refuses a task that is not `infeasible` and an infeasible task replaced twice in one submit.
   `ReplanApply.precheck` refuses with the same check a replacement outside the re-planning whose pending trigger is
   `infeasible` and names the task: only that re-planning's record answers the task, so a replacement by another
-  re-planning, or by a chat's revision, which has no trigger, would leave it unanswered and raise its trigger again.
+  re-planning, or by a chat's revision, would leave it unanswered and raise its trigger again. A chat's revision is
+  refused whatever is pending, also while that very trigger is: its record carries no trigger.
   `RevisionGuards.Passed.repointed` holds the pending plan tasks that depended on the replaced task (`depends_on` and
   `depends_on_complete`), depending on the new task instead; the apply writes them with the new tasks. A new task of
   the same submit that depends on the replaced task is pointed at the replacement as well.

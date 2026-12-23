@@ -42,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.LockManager;
@@ -252,10 +254,14 @@ class PlanChatApplyTest {
                     "the boundary of the running task comes first");
         }
 
-        @Test
+        @ParameterizedTest(name = "pending trigger names the task: {0}")
+        @ValueSource(booleans = {false, true})
         @DisplayName("refuses a new task that replaces an infeasible task: its re-planning answers it, not a chat")
-        void replacementIsTheRePlannings() {
+        void replacementIsTheRePlannings(boolean pendingTrigger) {
             plan.infeasible("TASK-001");
+            if (pendingTrigger) {
+                plan.pendingInfeasible("TASK-001");
+            }
             var replacing = new Reintegrate(ReplanFixtures.judgment(),
                     new Revision(allKeptBut(ReplanFixtures.changed(outline, 1, Change.AMENDED)),
                             List.of(ReplanFixtures.newTask("again", 1).toBuilder().replaces("TASK-001").build()),
