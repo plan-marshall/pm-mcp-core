@@ -42,14 +42,21 @@ Close the open defects of PLAN-KIT-03 before the intake driver calls the fetcher
 ## Claim Labels
 
 - OBSERVED: the userinfo-bearing origin is refused with a message that includes the origin — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/SourceCredential.java:57-61`.
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: at the parent of 0d00ff09c the refusal message appended the whole origin; SourceCredential.java:69-70 now names scheme and host only (leaf, re-read)
 - OBSERVED: a failing store reads as empty — `SourceCredential.java:99-109` (catch of `SecretStoreException`).
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: at the parent of 0d00ff09c a store failure returned empty; Lookup.StoreFailed and WARN 171 replace it (leaf)
 - OBSERVED: the digest is checked only for blank — `ArchiveFetcher.java:155-157`; the archive name is the last segment of the final redirect and is placed with `REPLACE_EXISTING` — `ArchiveFetcher.java:362-363,372,498-505`, all at `341eb5d7a`.
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: at the parent of 0d00ff09c the digest was blank-checked only and the name came from the final URL with REPLACE_EXISTING; ArchiveFetcher.java:398,412 (leaf, re-read)
 - HYPOTHESIS: a huge `Duration` throws `ArithmeticException` — `Duration.toMillis()` and `toNanos()` at `ArchiveFetcher.java:411,442`; the first call stands inside the `try` of `attempt`, whose `catch` does not name `ArithmeticException` (verify before you build on it). `ReleaseLookup.java:246,284` has the same two calls; that file is PLAN-KIT-11's.
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: a huge Duration reached toMillis with no ArithmeticException catch at the parent of 0d00ff09c; the run saw the overflow; ArchiveFetcher.java:270 now refuses before any conversion (leaf, re-read)
 - OBSERVED: neither fetcher binds the proxy, and the `HttpHandler` builder of `cui-http` 3.2 has no proxy method — `pm-runtime/doc/developer/runtime-kit.adoc:230-232`; the rule is `doc/specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc:43` ("the operator's `proxy` setting ... and no other proxy source").
 - HYPOTHESIS: the client `cui-http` builds sets no proxy, so the JDK uses `ProxySelector.getDefault()` for it (verify before you build on it).
+  - verdict: unverifiable | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: the cui-http 3.2 bytecode is not readable from this repository; the run reports a CONNECT recorded at its proxy fixture (OperatorProxySelectorTest.java:129), not shown by reading
 - HYPOTHESIS: the scan is worst-case quadratic in two places — the pattern at `AbsoluteAddressScan.java:47` on a scheme-character run without `://`, and `trimUnbalanced` with `count` at `:127-143` on a run of closers (verify before you build on it).
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: the pattern and the closer trim were quadratic at the parent of 0d00ff09c by reading; AbsoluteAddressScan.java:107-130 is one pass (leaf)
 - OBSERVED: `exemptionMapDidNotGrow` asserts the size and the names of `EXEMPTIONS`, the map the rule itself uses — `OutboundCallsArchTest.java:135,247,456-461`; it fails when the map grows, so the former premise "checks its own constant" is refuted.
 - OBSERVED: in `noKitActMakesNoRequest` no started part knows the fixture server's address, so the two zero counts hold whatever the code does — `KitFetchIT.java:177-235`.
+  - verdict: corroborated | checked_at: 0d00ff09c | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: no part of the section receives the fixture address, KitFetchIT.java:228-250 (leaf, re-read); still true of the zero counts after the change
 - Verify-first clause: confirm each HYPOTHESIS by a failing test before changing code; a refuted one is dropped and recorded.
 
 ## Expected Surface

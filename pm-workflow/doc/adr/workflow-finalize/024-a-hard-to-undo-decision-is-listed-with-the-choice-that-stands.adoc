@@ -1,0 +1,47 @@
+= ADR 024: A Hard-to-Undo Decision Is Listed With the Choice That Stands
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification lists every decision of the plan whose reversibility is `costly` or `irreversible`, `irreversible`
+first, with its title, the option taken, who took it (a decider kind) and its `pm://` URI, and the map never states
+that a change is safe to undo. A decision is carried by the first question of its set and may have several parts;
+the answer of each part is joined to a decision-log record by `decision_id`, and a later `corrected` record of the
+same id may name another choice and another decider.
+
+== Decision
+
+`HardToUndo.of` lists a decision once a part of it is answered: the title of its latest revision; per part the
+choice that stands — that of the latest `corrected` record that names one, else that of the `decided` record, else
+the branch keys of the answer, else `not recorded` — joined by `"; "`; the decider kind of the record whose choice
+stands for the first answered part, so a choice the operator corrected is the operator's; and the URI
+`pm://plan/{plan_id}/questions#{question_id}` of the first question. An unanswered decision is not listed: no
+option was taken. The list says what was decided and by whom, and nothing about undoing it.
+
+== Alternatives Considered
+
+1. **List an open hard-to-undo decision.** *Rejected*: the specification lists the option taken.
+2. **Keep the decider of the `decided` record after a correction.** *Rejected*: the list would name a server rule
+   for a choice the operator made.
+3. **Read the choice from the answer's branch keys alone.** *Rejected*: a decision-log correction would not reach
+   the list.
+
+== Consequences
+
+* `HardToUndoTest` covers the order, the corrected choice with its decider, the parts of one decision, the open
+  decision and the missing decision record; `ChangeMapRendererTest` covers the absent section of a plan without such
+  a decision.
+* The read of the question and decision-log records from their stores is the caller's.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], item 4
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverable 3
