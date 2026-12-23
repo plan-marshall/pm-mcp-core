@@ -38,7 +38,8 @@ class EpicRegisterItemBuilderContractTest {
         var built = EpicRegisterItem.builder().formatVersion(canonical.formatVersion()).itemId(canonical.itemId())
                 .register(canonical.register()).statement(canonical.statement()).rules(canonical.rules())
                 .origin(canonical.origin()).state(canonical.state()).dropReason(canonical.dropReason())
-                .trigger(canonical.trigger()).promotedTo(canonical.promotedTo()).openedAt(canonical.openedAt())
+                .trigger(canonical.trigger()).promotedTo(canonical.promotedTo())
+                .dispositionOrigin(canonical.dispositionOrigin()).openedAt(canonical.openedAt())
                 .updatedAt(canonical.updatedAt()).build();
 
         assertAll(
@@ -46,7 +47,7 @@ class EpicRegisterItemBuilderContractTest {
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
                             () -> new EpicRegisterItem(1, null, Register.FINDINGS, canonical.statement(),
-                                    canonical.rules(), canonical.origin(), State.OPEN, null, null, null,
+                                    canonical.rules(), canonical.origin(), State.OPEN, null, null, null, null,
                                     canonical.openedAt(), canonical.updatedAt()),
                             "the constructor refuses a null item id");
                     var incomplete = EpicRegisterItem.builder().formatVersion(1).register(Register.FINDINGS)

@@ -68,6 +68,7 @@ public class EpicRegisterItemCodec {
     private static final String FIELD_DROP_REASON = "drop_reason";
     private static final String FIELD_TRIGGER = "trigger";
     private static final String FIELD_PROMOTED_TO = "promoted_to";
+    private static final String FIELD_DISPOSITION_ORIGIN = "disposition_origin";
     private static final String FIELD_OPENED_AT = "opened_at";
     private static final String FIELD_UPDATED_AT = "updated_at";
     private static final String FIELD_KIND = "kind";
@@ -81,9 +82,15 @@ public class EpicRegisterItemCodec {
     /** The members of a register item, in the order of the schema. */
     public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_ITEM_ID, FIELD_REGISTER,
             FIELD_STATEMENT, FIELD_RULES, FIELD_ORIGIN, FIELD_STATE, FIELD_DROP_REASON, FIELD_TRIGGER,
-            FIELD_PROMOTED_TO, FIELD_OPENED_AT, FIELD_UPDATED_AT);
+            FIELD_PROMOTED_TO, FIELD_DISPOSITION_ORIGIN, FIELD_OPENED_AT, FIELD_UPDATED_AT);
 
-    /** The members a register item requires: every member but the optional {@code drop_reason}. */
+    /** The members of {@code disposition_origin}; all are required. */
+    public static final List<String> DISPOSITION_ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
+
+    /**
+     * The members a register item requires: every member but the optional {@code drop_reason} and
+     * {@code disposition_origin}.
+     */
     public static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, FIELD_ITEM_ID, FIELD_REGISTER,
             FIELD_STATEMENT, FIELD_RULES, FIELD_ORIGIN, FIELD_STATE, FIELD_TRIGGER, FIELD_PROMOTED_TO, FIELD_OPENED_AT,
             FIELD_UPDATED_AT);
@@ -116,6 +123,9 @@ public class EpicRegisterItemCodec {
             }
             writeTrigger(generator, item.trigger());
             writeNullable(generator, FIELD_PROMOTED_TO, item.promotedTo());
+            if (item.dispositionOrigin() != null) {
+                ChatOriginJson.write(generator, FIELD_DISPOSITION_ORIGIN, item.dispositionOrigin());
+            }
             writeInstant(generator, FIELD_OPENED_AT, item.openedAt());
             writeInstant(generator, FIELD_UPDATED_AT, item.updatedAt());
             generator.writeEndObject();
@@ -196,6 +206,7 @@ public class EpicRegisterItemCodec {
                 case FIELD_DROP_REASON -> item.dropReason(string(parser, field));
                 case FIELD_TRIGGER -> item.trigger(isNull(parser) ? null : readTrigger(parser, field));
                 case FIELD_PROMOTED_TO -> item.promotedTo(nullableString(parser, field).orElse(null));
+                case FIELD_DISPOSITION_ORIGIN -> item.dispositionOrigin(ChatOriginJson.read(parser, field));
                 case FIELD_OPENED_AT -> item.openedAt(StrictJson.instant(parser, field));
                 case FIELD_UPDATED_AT -> item.updatedAt(StrictJson.instant(parser, field));
                 default -> throw undeclared(field);
