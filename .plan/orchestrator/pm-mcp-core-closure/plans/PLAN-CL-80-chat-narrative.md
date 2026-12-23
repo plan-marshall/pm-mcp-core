@@ -63,6 +63,7 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 ## Standing Constraints
 
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit (`820d9a5c`, `5e1cef34e` or a landing's merge), the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Out of scope:** the turns, the reply and its stream, and the within-chat replacement with the refused accept of a replaced proposal (PLAN-CL-78), the worker, the core and the origin (PLAN-CL-79), the proposal window, the queued-revision `conflict` at accept, the apply and the full `queued_revision` member with its plan-chat and decision-chat sets (PLAN-CL-77), the routes, the events and the clients' views.
 - **Owed outside (recipients):** the history routes and the events that carry a notice turn, a proposal's state and `plan.revision_queued`, and the placing of `since_last_turn` in a chat turn's offer with the generation's previous-turn point (`plan-marshall-mcp`); the client contract, the folded lines, the status cards and the marks of a queued revision (`pm-mcp-clients`); the message texts of the `chat.line.*` keys in the clients' catalogue.
 - **Operator decisions still owed (R07):** none.
@@ -82,15 +83,22 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 
 ## Claim Labels
 
-- OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`.
+- OBSERVED: no `chat.line.*` key, notice turn, `since_last_turn` or `lapsed` state exists in `pm-*/src/main` (path query at `820d9a5c`); the specification of the catalogue is `state-catalogue.adoc:148` and the proposal states `:140`. Re-grounded 2026-12-23 at `341eb5d7a` (cleanup): contradicted — the proposal state `LAPSED` exists (`ChatReadBack.java:221`, PLAN-CL-75); the `chat.line.*` keys, the notice turn and `since_last_turn` are still missing.
+  - verdict: contradicted | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: yes | evidence: LAPSED exists, wf/chat/ChatReadBack:221 (85140a233); no chat.line key, notice turn or since_last_turn
 - OBSERVED: `CompositionEvent` carries `REPLAN("replan", Trigger.SERVER)` (`CompositionEvent.java:62`); the plan history and the epic ledger events are the sources the lines derive from.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: wf/plan/CompositionEvent:62
 - HYPOTHESIS: PLAN-CL-77 has written the full `queued_revision` member in `WorkflowStatus`, `WorkflowStatusCodec` and `status.schema.json` (its deliverable 2, grilling pass 3, B-13), so deliverable 3 adds behaviour only and no member; a member PLAN-CL-77 left out is reported through the inbox, not added here silently (verify-first, D3(a)).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: future: PLAN-CL-77 unbuilt, no queued_revision yet
 - HYPOTHESIS: the instance version a plan's proposal is made against exists on the plan's instance header (`InstanceHeaderReader`) and moves on every accepted change (verify-first, D4(a)).
+  - verdict: unverifiable | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: instance_version exists but moves only when a version is composed (status.schema.json:79; WorkflowEngine ~:1846), not on each accepted act
 - HYPOTHESIS: the catalogue's `chat.line.*` keys are specified in `state-catalogue.adoc` §148 onward in a table, so the code's enum follows that table row by row (verify-first, D1(a)).
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: state-catalogue.adoc :149-153 table
 - Verify-first clause: the outline reads the classes named in each (a) at the head before it scopes; a refutation loops back to re-scope.
+  - verdict: corroborated | checked_at: 341eb5d7ae9ef8affc540c1be2ff2a56daaf6500 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: verify-first
 
 ## Expected Surface
 
+- `pm-core/src/test/java/de/planmarshall/core/store/ChatTranscriptStoreTest.java` [deliverable 6(d); added by the cleanup of 2026-12-23]
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLine.java` (new)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLines.java` (new; the derivation from events)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NoticeTurn.java` (new)
@@ -102,7 +110,7 @@ While the operator chats, the subject keeps moving: tasks finish, a decision is 
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ChatTurn.java` (created by PLAN-CL-78; changed here: the notice kind, `lines[]`, the proposal states, B-30)
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/ChatTurnCodec.java` (created by PLAN-CL-78; changed here, B-30)
 - HYPOTHESIS: `pm-core/src/main/resources/de/planmarshall/core/store/chat-turn.schema.json` (created by PLAN-CL-78; changed here, B-30)
-- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnCodecTest.java` and `ChatTurnSchemaParityTest.java` (created by PLAN-CL-78; extended here, B-30)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnCodecTest.java` and `pm-core/src/test/java/de/planmarshall/core/store/ChatTurnSchemaParityTest.java` (created by PLAN-CL-78; extended here, B-30)
 - HYPOTHESIS: `doc/specification/store-schemas/19-chat-records.adoc` (the turn-record section, PLAN-CL-78's, extended by the notice kind and `lines[]`; number as landed)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/NarrativeLinesTest.java` (new)
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/chat/NoticeTurnTest.java` (new)
