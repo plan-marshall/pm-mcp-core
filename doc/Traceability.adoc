@@ -2616,6 +2616,26 @@ link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-s
 link:../pm-workflow/doc/adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR workflow-engine/039],
 link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR core-store/153]
 
+Implementation (PLAN-CL-104: a re-planning settles an infeasible task only by doing something about it — the guard
+`infeasible_task_unanswered` of a revision under the trigger `infeasible`, the answer read from the action and the exit
+of the re-planning record, a landed wait for a prerequisite judged once more, and a re-entry at the outline settled by
+the successor the loop-back derivation writes):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionGuards.java[RevisionGuards],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanApply.java[ReplanApply],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanTriggers.java[ReplanTriggers],
+link:../pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java[WorkflowStatus],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation]
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasibleAnswerTest.java[ReplanInfeasibleAnswerTest]
+(the refusals naming the task left out, each answering revision with the plan ending `all_complete`, the landed wait
+judged again and charged, the re-authored plan ending),
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusReplanAnswerTest.java[WorkflowStatusReplanAnswerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest] (the
+successor of an infeasible task and its repointed dependent)
+
+Documentation (PLAN-CL-104): link:../pm-workflow/doc/developer/workflow-engine.adoc#_re_planning_infeasible[Workflow Engine Developer Guide § An Infeasible Task and Its Replacement],
+link:../pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR workflow-engine/038] (the amendment of 2026-12-23)
+
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
 

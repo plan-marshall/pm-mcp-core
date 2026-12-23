@@ -397,8 +397,11 @@ public class TaskDerivation {
      * nonterminal task (including a new task after completed history), retires only superseded derivation-owned edges
      * recorded in {@code derivationDependsOn} while preserving task-owned dependencies, and sets the non-completed tasks
      * of a deliverable the outline dropped to {@code removed} with {@code disposition.by: outline_gate}; a completed or
-     * infeasible task keeps its status and evidence. Everything is staged in the caller's transaction; a refused graph
-     * stages nothing.
+     * infeasible task keeps its status and evidence. An infeasible task of a retained deliverable is history like a
+     * removed one: it is no member of the deliverable's chain, so the profile it held is derived anew as its successor
+     * and the nonterminal tasks that waited for it through a derivation-owned edge wait for the successor instead
+     * (PM-WF-17: the re-authored tasks settle the infeasible one). Everything is staged in the caller's transaction; a
+     * refused graph stages nothing.
      *
      * @param transaction  the open transaction of the plan scope
      * @param existing     the plan's existing tasks
@@ -485,7 +488,8 @@ public class TaskDerivation {
         for (var task : existing) {
             if (outlineNumbers.contains(parseDeliverable(task.deliverableId()))) {
                 kept.add(task);
-                if (task.status() != PlanTaskRecord.Status.REMOVED) {
+                if (task.status() != PlanTaskRecord.Status.REMOVED
+                        && task.status() != PlanTaskRecord.Status.INFEASIBLE) {
                     byDeliverable.computeIfAbsent(task.deliverableId(), _ -> new ArrayList<>()).add(task);
                 }
             } else {

@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 
 import lombok.Builder;
@@ -63,6 +64,9 @@ import de.planmarshall.workflow.plan.PlanQGateVerdict;
  * <li>{@value #REPLACED_TASK_INVALID}: a new task replaces an infeasible task of the plan, and each such task has
  * at most one replacement; the dependents of the replaced task that have not ended are pointed at the new task here,
  * before the graph is checked, so the apply writes what was checked;</li>
+ * <li>{@value #INFEASIBLE_TASK_UNANSWERED}: a revision under the trigger {@code infeasible} does something about
+ * every infeasible task the trigger names ({@link #unanswered}); the caller that knows the pending trigger asks
+ * it;</li>
  * <li>{@value #DERIVATION_DRY_RUN_UNWIRED}: a validator without the ports of the derivation dry-run is refused, never
  * taken as a dry-run that passed;</li>
  * <li>{@value #ACTION_SHAPE}: what the action itself fixes (the outline re-entry carries no new task, a split moves
@@ -116,6 +120,9 @@ public class RevisionGuards {
      * submit replaces already.
      */
     public static final String REPLACED_TASK_INVALID = "replaced_task_invalid";
+
+    /** A revision under the trigger {@code infeasible} leaves an infeasible task of the trigger untouched. */
+    public static final String INFEASIBLE_TASK_UNANSWERED = "infeasible_task_unanswered";
 
     /** The outline validator was handed in without the ports of the derivation dry-run. */
     public static final String DERIVATION_DRY_RUN_UNWIRED = "derivation_dry_run_unwired";
@@ -223,6 +230,39 @@ public class RevisionGuards {
         return submit.judgment().corrects().stream().filter(decisionId -> !knownDecisions.contains(decisionId))
                 .findFirst().map(decisionId -> Rejected.of(CORRECTS_UNKNOWN,
                 "the plan holds no decision '%s' to correct".formatted(decisionId)));
+    }
+
+    /**
+     * Holds a revision under the trigger {@code infeasible} to its task: it is taken only when it does something
+     * about every infeasible task the trigger names. A new task replaces the task, or the task's deliverable is
+     * {@code amended}, {@code deferred} or {@code removed}. A revision that leaves a named task untouched would end
+     * the re-planning with the task unanswered and nothing done about it.
+     *
+     * @param input  what the guards read
+     * @param passed what the guards gave for the revision
+     * @param named  the ids of the infeasible plan tasks the pending trigger names
+     * @return the rejection naming every task left out, empty when the revision answers each
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static Optional<Rejected> unanswered(Input input, Passed passed, Set<String> named) {
+        Objects.requireNonNull(input, "input");
+        Objects.requireNonNull(passed, "passed");
+        Objects.requireNonNull(named, "named");
+        var replaced = input.submit().revised().stream().flatMap(revision -> revision.newTasks().stream())
+                .map(NewTask::replaces).filter(Objects::nonNull).collect(Collectors.toSet());
+        var leftOut = input.tasks().stream()
+                .filter(task -> named.contains(task.taskId()) && task.status() == Status.INFEASIBLE)
+                .filter(task -> !replaced.contains(task.taskId()))
+                .filter(task -> !changed(passed.changes().get(Integer.parseInt(task.deliverableId().substring(1)))))
+                .map(PlanTaskRecord::taskId).sorted().toList();
+        return leftOut.isEmpty() ? Optional.empty()
+                : Optional.of(Rejected.of(INFEASIBLE_TASK_UNANSWERED,
+                "the revision does nothing about the infeasible tasks %s: replace each by a new task, or amend, "
+                        .formatted(leftOut) + "defer or remove its deliverable"));
+    }
+
+    private static boolean changed(@Nullable Change change) {
+        return change == Change.AMENDED || change == Change.DEFERRED || change == Change.REMOVED;
     }
 
     /**
@@ -447,7 +487,8 @@ public class RevisionGuards {
         created.replaceAll(task -> repointed(task, replacements).orElse(task));
         var combined = new ArrayList<>(existing);
         combined.addAll(created);
-        if (TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {
+        if (!outlineReentry(input.submit())
+                && TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {
             return Rejected.of(refused.detail(), refused.message());
         }
         var blocking = PlanQGateVerdict.evaluate(created, List.of()).mechanicalFindings().stream()
@@ -458,6 +499,15 @@ public class RevisionGuards {
                     blocking.get().detail()));
         }
         return new Passed(stored, active, moved, changes, removed, created, repointed, intent);
+    }
+
+    /**
+     * Whether the submit takes the loop-back to the outline. Such a revision writes no plan task: the plan phase
+     * derives the graph anew from the re-authored outline, where a pending task that waited for an infeasible one is
+     * pointed at its successor. The graph as it stands is therefore not held against it.
+     */
+    private static boolean outlineReentry(Submit submit) {
+        return submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE;
     }
 
     /**
