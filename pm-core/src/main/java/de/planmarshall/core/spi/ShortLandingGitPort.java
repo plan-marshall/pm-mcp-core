@@ -48,6 +48,12 @@ public interface ShortLandingGitPort {
     /** The commit of the change failed. */
     String COMMIT_FAILED = "commit_failed";
 
+    /**
+     * The unit's file no longer is what the request expects it to be where the change takes effect: another version
+     * was written or landed after the decision, and nothing is written over it.
+     */
+    String UNIT_CHANGED = "unit_changed";
+
     /** The push was refused after the commit: the cause {@code refused_push} of the hold {@code landing_failed}. */
     String REFUSED_PUSH = LandingFailureCause.REFUSED_PUSH.wireName();
 
@@ -91,6 +97,32 @@ public interface ShortLandingGitPort {
     }
 
     /**
+     * What the unit's file is expected to be where the change takes effect — the primary checkout under
+     * {@code landing.files}, the fetched head of the base branch otherwise — so that a decision taken for one version
+     * of the unit never writes over or removes another.
+     *
+     * @param sha256 the SHA-256, lower-case hex, of the bytes the file is expected to hold; {@code null} when the
+     *               file is expected to be absent
+     * @since 0.1
+     */
+    record UnitExpectation(@Nullable String sha256) {
+
+        /** @return the expectation that the unit's file is absent */
+        public static UnitExpectation absent() {
+            return new UnitExpectation(null);
+        }
+
+        /**
+         * @param sha256 the SHA-256 of the expected bytes
+         * @return the expectation that the unit's file holds these bytes
+         * @throws NullPointerException if the digest is {@code null}
+         */
+        public static UnitExpectation holding(String sha256) {
+            return new UnitExpectation(Objects.requireNonNull(sha256, "sha256"));
+        }
+    }
+
+    /**
      * The request of one short landing's git half.
      *
      * @param kind            the kind
@@ -104,12 +136,14 @@ public interface ShortLandingGitPort {
      * @param unitChange      for kind {@code unit}: what happens to the unit's file; {@code null} for the other kinds
      * @param removalDigests  for kind {@code removal}: the SHA-256 of the stored content of each path; empty for the
      *                        other kinds, and a builder without it reads none
+     * @param unitExpectation for kind {@code unit}: what the unit's file is expected to be where the change takes
+     *                        effect, checked before anything is written; {@code null} checks nothing
      * @since 0.1
      */
     @Builder
     record PrepareRequest(ShortLandingKind kind, String landing, Path primaryCheckout, String baseBranch,
     @Nullable String branch, String message, List<String> paths, @Nullable UnitChange unitChange,
-    Map<String, String> removalDigests) {
+    Map<String, String> removalDigests, @Nullable UnitExpectation unitExpectation) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}

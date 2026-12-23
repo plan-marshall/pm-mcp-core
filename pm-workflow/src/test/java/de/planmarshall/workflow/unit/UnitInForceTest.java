@@ -13,7 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Optional;
 
 
@@ -22,11 +24,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.workflow.unit.UnitInForce.Awaits;
 import de.planmarshall.workflow.unit.UnitInForce.Facts;
 import de.planmarshall.workflow.unit.UnitInForce.Verdict;
+import de.planmarshall.workflow.verify.AxisVariants;
 
 /**
  * When a placed unit is in force (PM-WF-22, PM-WF-16): a new plan takes a project unit only once the base branch
@@ -36,6 +39,18 @@ import de.planmarshall.workflow.unit.UnitInForce.Verdict;
  */
 @DisplayName("UnitInForce")
 class UnitInForceTest {
+
+    /** The landing variants of the registry, so a variant added there is exercised here. */
+    static List<String> landings() {
+        return AxisVariants.LANDING_VARIANTS;
+    }
+
+    @Test
+    @DisplayName("the verdict knows landing.files by the registry's name")
+    void theFilesVariantIsARegisteredVariant() {
+        assertTrue(AxisVariants.LANDING_VARIANTS.contains(UnitInForce.LANDING_FILES),
+                "landing.files is a registered variant");
+    }
 
     private static Facts project(String landing, boolean baseHoldsUnit, boolean worktreeHoldsUnit) {
         return Facts.builder().level(UnitResolver.Level.PROJECT).landing(landing).baseHoldsUnit(baseHoldsUnit)
@@ -76,7 +91,7 @@ class UnitInForceTest {
     class RunningPlan {
 
         @ParameterizedTest
-        @ValueSource(strings = {"landing.pull-request", "landing.main", "landing.files"})
+        @MethodSource("de.planmarshall.workflow.unit.UnitInForceTest#landings")
         @DisplayName("is due to adopt a project unit only after its sync with the base branch")
         void dueOnlyAfterTheSync(String landing) {
             var landedNotSynced = UnitInForce.forRunningPlan(project(landing, true, false));
@@ -112,7 +127,7 @@ class UnitInForceTest {
     class OtherLevels {
 
         @ParameterizedTest
-        @ValueSource(strings = {"landing.pull-request", "landing.main", "landing.files"})
+        @MethodSource("de.planmarshall.workflow.unit.UnitInForceTest#landings")
         @DisplayName("a machine unit is in force from its placing, for a new and for a running plan")
         void machineUnitFromItsPlacing(String landing) {
             var facts = Facts.builder().level(UnitResolver.Level.MACHINE).landing(landing).build();

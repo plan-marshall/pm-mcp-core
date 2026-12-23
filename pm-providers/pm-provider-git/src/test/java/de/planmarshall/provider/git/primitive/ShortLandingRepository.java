@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.domain.EmailGenerator;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -63,8 +64,8 @@ final class ShortLandingRepository {
             config.setString("remote", REMOTE_NAME, "fetch", "+refs/heads/*:refs/remotes/origin/*");
             config.save();
         }
-        author = new Identity(Generators.letterStrings(3, 12).next(), "author@example.com");
-        committer = new Identity(Generators.letterStrings(3, 12).next(), "committer@example.com");
+        author = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
+        committer = new Identity(Generators.letterStrings(3, 12).next(), new EmailGenerator().next());
         baseHead = commitAndPush("README.md", Generators.letterStrings(4, 20).next() + "\n");
     }
 

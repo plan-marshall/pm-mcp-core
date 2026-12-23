@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -47,6 +48,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.provider.git.GitOperations;
@@ -91,7 +93,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
         return "# " + Generators.letterStrings(4, 20).next() + "\n";
     }
 
-    private PrepareRequest unit(String landing, String path, UnitChange change, String branch) {
+    private PrepareRequest unit(String landing, String path, UnitChange change, @Nullable String branch) {
         return PrepareRequest.builder()
                 .kind(ShortLandingKind.UNIT)
                 .landing(landing)
@@ -104,7 +106,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
                 .build();
     }
 
-    private PrepareRequest removal(String landing, Map<String, String> stored, String branch) {
+    private PrepareRequest removal(String landing, Map<String, String> stored, @Nullable String branch) {
         return PrepareRequest.builder()
                 .kind(ShortLandingKind.REMOVAL)
                 .landing(landing)
@@ -115,6 +117,13 @@ class ShortLandingGitPrimitiveRecoveryTest {
                 .paths(stored.keySet().stream().sorted().toList())
                 .removalDigests(stored)
                 .build();
+    }
+
+    private static PrepareRequest expecting(PrepareRequest request, UnitExpectation expectation) {
+        return PrepareRequest.builder().kind(request.kind()).landing(request.landing())
+                .primaryCheckout(request.primaryCheckout()).baseBranch(request.baseBranch())
+                .branch(request.branch()).message(request.message()).paths(request.paths())
+                .unitChange(request.unitChange()).unitExpectation(expectation).build();
     }
 
     /** The digests of documents the intake stored as the primary checkout holds them now. */
@@ -202,6 +211,82 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(new String(readme, StandardCharsets.UTF_8),
                             Files.readString(fixture.repo.resolve("README.md"), StandardCharsets.UTF_8),
                             "the tracked files keep their bytes"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the short-lived worktree is gone"));
+        }
+
+        @Test
+        @DisplayName("landing.files writes over the expected version only: another one is unit_changed and stays")
+        void filesChecksTheExpectedVersion() throws Exception {
+            var path = unitPath();
+            var shown = text();
+            ShortLandingRepository.write(fixture.repo, path, shown);
+            var expected = UnitExpectation.holding(StoreDigest.of(shown.getBytes(StandardCharsets.UTF_8)).sha256());
+            var newer = shown + text();
+            ShortLandingRepository.write(fixture.repo, path, newer);
+            var content = text();
+
+            var overNewer = primitive.prepare(expecting(unit(FILES, path, new UnitChange.Write(content), null),
+                    expected));
+            var removalOfNewer = primitive.prepare(expecting(unit(FILES, path, new UnitChange.Remove(), null),
+                    expected));
+            var afterBoth = Files.readString(fixture.repo.resolve(path), StandardCharsets.UTF_8);
+            ShortLandingRepository.write(fixture.repo, path, shown);
+            var overShown = primitive.prepare(expecting(unit(FILES, path, new UnitChange.Write(content), null),
+                    expected));
+
+            assertAll("the unit write under landing.files with an expectation",
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, overNewer.refusal(),
+                            "a write over another version is refused"),
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, removalOfNewer.refusal(),
+                            "a removal of another version is refused"),
+                    () -> assertEquals(newer, afterBoth, "the other version keeps its bytes"),
+                    () -> assertEquals(Outcome.LEFT, overShown.outcome(), "the expected version is replaced"),
+                    () -> assertEquals(content, Files.readString(fixture.repo.resolve(path), StandardCharsets.UTF_8),
+                            "the requested text is in place"));
+        }
+
+        @Test
+        @DisplayName("an expected absence refuses a unit that is there, and writes one that is not")
+        void expectedAbsenceIsChecked() throws Exception {
+            var taken = unitPath();
+            var free = unitPath();
+            var existing = text();
+            ShortLandingRepository.write(fixture.repo, taken, existing);
+
+            var overExisting = primitive.prepare(expecting(unit(FILES, taken, new UnitChange.Write(text()), null),
+                    UnitExpectation.absent()));
+            var created = primitive.prepare(expecting(unit(FILES, free, new UnitChange.Write(text()), null),
+                    UnitExpectation.absent()));
+
+            assertAll("the unit write that expects no file",
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, overExisting.refusal(),
+                            "a file that is there is not written over"),
+                    () -> assertEquals(existing, Files.readString(fixture.repo.resolve(taken),
+                            StandardCharsets.UTF_8), "the existing unit keeps its bytes"),
+                    () -> assertEquals(Outcome.LEFT, created.outcome(), "an absent unit is created"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {MAIN, PULL_REQUEST})
+        @DisplayName("outside landing.files the expectation is checked against the fetched base, not the checkout")
+        void theBaseIsCheckedForTheExpectedVersion(String landing) throws Exception {
+            var path = unitPath();
+            var shown = text();
+            fixture.commitAndPush(path, shown);
+            var expected = UnitExpectation.holding(StoreDigest.of(shown.getBytes(StandardCharsets.UTF_8)).sha256());
+            var colleague = fixture.remoteMoves(fixture.defaultBranch, path, shown + text());
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+
+            var result = primitive.prepare(expecting(unit(landing, path, new UnitChange.Write(text()), branch),
+                    expected));
+
+            assertAll("the unit write over a version a colleague landed, under " + landing,
+                    () -> assertEquals(ShortLandingGitPort.UNIT_CHANGED, result.refusal(),
+                            "the newer commit of the base is not written over"),
+                    () -> assertEquals(Optional.of(colleague), fixture.originHead(fixture.defaultBranch),
+                            "the base branch is where the colleague left it"),
+                    () -> assertTrue(branch == null || fixture.originHead(branch).isEmpty(),
+                            "no branch reaches the remote"),
                     () -> assertTrue(fixture.onlyPrimaryWorktree(), "the short-lived worktree is gone"));
         }
 
@@ -394,7 +479,8 @@ class ShortLandingGitPrimitiveRecoveryTest {
             assertAll("the unknown base",
                     () -> assertEquals(ShortLandingGitPort.BASE_UNREACHABLE, result.refusal(),
                             "the cause is base_unreachable"),
-                    () -> assertEquals(unknown, result.detail(), "the detail names the base branch"));
+                    () -> assertTrue(result.detail() != null && result.detail().startsWith(unknown),
+                            "the detail names the base branch"));
         }
     }
 
@@ -452,7 +538,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
                             .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
                     "the crashed run left its worktree");
-            ShortLandingRepository.write(leftover, path, text());
+            ShortLandingRepository.write(leftover, path, content);
 
             var result = primitive.prepare(request);
 
@@ -482,6 +568,33 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
                             "the cause is worktree_failed"),
                     () -> assertTrue(Files.exists(leftover.resolve(foreign)), "the foreign file is not deleted"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "nothing is pushed to the remote"));
+        }
+
+        @Test
+        @DisplayName("a leftover whose unit file holds another text than the landing's is somebody's edit and stays")
+        void foreignEditAtTheLandingsPathIsKept() throws Exception {
+            var path = unitPath();
+            var request = unit(MAIN, path, new UnitChange.Write(text()), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                            .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                    "a worktree stands at the landing's path");
+            var edit = text() + text();
+            ShortLandingRepository.write(leftover, path, edit);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the leftover with an edit at the landing's own path",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertTrue(result.detail() != null
+                            && result.detail().startsWith(ShortLandingGitPrimitive.LEFTOVER_FOREIGN),
+                            "the detail names the foreign content"),
+                    () -> assertEquals(edit, Files.readString(leftover.resolve(path), StandardCharsets.UTF_8),
+                            "the edit is neither reset nor deleted"),
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
         }
@@ -694,6 +807,40 @@ class ShortLandingGitPrimitiveRecoveryTest {
                             "the base branch keeps the newer content"),
                     () -> assertEquals(Optional.empty(), fixture.originFile(landed, untouched),
                             "the untouched document is removed from git"));
+        }
+
+        @Test
+        @DisplayName("a document replaced by a directory is kept and named, not deleted")
+        void aDirectoryInPlaceOfTheDocumentIsKept() throws Exception {
+            Files.delete(fixture.repo.resolve(edited));
+            Files.createDirectory(fixture.repo.resolve(edited));
+
+            var result = primitive.prepare(removal(FILES, atIntake, null));
+
+            assertAll("the removal of a path that became a directory",
+                    () -> assertEquals(List.of(edited), result.kept(), "the directory's path is named as kept"),
+                    () -> assertTrue(Files.isDirectory(fixture.repo.resolve(edited)), "the directory stays where it is"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(untouched)),
+                            "the untouched document is removed"));
+        }
+
+        @Test
+        @DisplayName("a branch that removes a document this prepare keeps is not adopted: its head is not reported")
+        void aBranchRemovingAKeptDocumentIsNotAdopted() throws Exception {
+            var branch = branch();
+            var first = primitive.prepare(removal(PULL_REQUEST, atIntake, branch));
+            ShortLandingRepository.write(fixture.repo, edited, text());
+
+            var retry = primitive.prepare(removal(PULL_REQUEST, atIntake, branch));
+
+            assertAll("the retry after one original was edited",
+                    () -> assertEquals(Outcome.BRANCH_PUSHED, first.outcome(), "the first attempt pushed both"),
+                    () -> assertEquals(List.of(edited), retry.kept(), "the retry keeps the edited document"),
+                    () -> assertEquals(ShortLandingGitPort.REFUSED_PUSH, retry.refusal(),
+                            "the old branch is not built on or adopted"),
+                    () -> assertNotEquals(first.head(), retry.head(), "the old head is not reported again"),
+                    () -> assertEquals(Optional.of(first.head()), fixture.originHead(branch),
+                            "the remote branch is where it was"));
         }
 
         @Test

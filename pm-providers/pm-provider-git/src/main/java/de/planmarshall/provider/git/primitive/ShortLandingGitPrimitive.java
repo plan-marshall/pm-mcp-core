@@ -10,6 +10,7 @@
 package de.planmarshall.provider.git.primitive;
 
 import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -111,6 +112,9 @@ public final class ShortLandingGitPrimitive
 
     /** The detail prefix of a result whose worktree could not be removed. */
     public static final String WORKTREE_NOT_REMOVED = "worktree_not_removed";
+
+    /** The detail of a leftover worktree that holds content this landing did not write: it is never reset. */
+    public static final String LEFTOVER_FOREIGN = "leftover_holds_foreign_content";
 
     private static final String REMOTE = "origin";
 
@@ -216,6 +220,9 @@ public final class ShortLandingGitPrimitive
             }
             applyRemoval(primary, removable);
         } else if (request.kind() == ShortLandingKind.UNIT) {
+            if (unitChanged(primary, request)) {
+                return refused(UNIT_CHANGED, request.paths().getFirst());
+            }
             applyUnit(primary, request);
         }
         return Result.builder().outcome(Outcome.LEFT).kept(kept).build();
@@ -227,16 +234,20 @@ public final class ShortLandingGitPrimitive
         if (pullRequest && (request.branch() == null || request.branch().isBlank())) {
             throw new IllegalArgumentException("A pull-request short landing names the branch to push");
         }
-        var fetched = git.fetch(RemoteInput.builder().root(primary).remote(REMOTE).refSpecs(List.of()).build());
+        var fetched = fetchBranch(primary, request.baseBranch());
+        if (fetched.isOk() && pullRequest) {
+            // The pull request's branch may not exist yet: its fetch may fail, and then no branch carries the change.
+            fetchBranch(primary, Objects.requireNonNull(request.branch()));
+        }
         if (!fetched.isOk()) {
-            return refused(BASE_UNREACHABLE, fetched.outcome().name());
+            return refused(BASE_UNREACHABLE, request.baseBranch() + ": " + fetched.outcome().name());
         }
         var baseHead = logHead(primary, REMOTES + request.baseBranch());
         if (baseHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
         var worktree = worktreePath(request);
-        var leftover = clearLeftover(primary, worktree, request.paths());
+        var leftover = clearLeftover(primary, worktree, request);
         if (leftover.isPresent()) {
             return refused(WORKTREE_FAILED, leftover.get());
         }
@@ -303,13 +314,83 @@ public final class ShortLandingGitPrimitive
      *
      * @return the reason the leftover could not be cleared, or empty when the path is free
      */
-    private Optional<String> clearLeftover(Path primary, Path worktree, List<String> paths) {
+    private Optional<String> clearLeftover(Path primary, Path worktree, PrepareRequest request) {
         var listed = git.worktreeList(primary);
         if (!listed.isOk()) {
             return Optional.of(listed.outcome().name());
         }
         var registered = listed.value().stream().anyMatch(entry -> WorktreeRoots.samePath(entry.path(), worktree));
-        return registered ? discard(primary, worktree, paths) : Optional.empty();
+        if (!registered) {
+            return Optional.empty();
+        }
+        var removed = git.worktreeRemove(primary, worktree);
+        if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
+            return Optional.empty();
+        }
+        if (!Files.isDirectory(worktree)) {
+            return Optional.of(removed.outcome().name());
+        }
+        var foreign = foreignContent(worktree, request);
+        return foreign.isPresent() ? foreign : discard(primary, worktree, request.paths());
+    }
+
+    /**
+     * What a leftover worktree holds at the set's paths that this landing did not write: content that is neither the
+     * worktree's head nor the change this request prepares. Such content is somebody's edit and is never reset.
+     *
+     * @return the first such path with its reason, or empty when every path is the head's or the landing's own
+     */
+    private Optional<String> foreignContent(Path worktree, PrepareRequest request) {
+        var opened = git.open(worktree);
+        if (!opened.isOk() || opened.value().head() == null) {
+            return Optional.of(opened.outcome().name());
+        }
+        var head = Objects.requireNonNull(opened.value().head());
+        try {
+            for (var path : request.paths()) {
+                var target = confined(worktree, path);
+                var present = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+                if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+                    return Optional.of(LEFTOVER_FOREIGN + ": " + path);
+                }
+                var current = present ? Files.readAllBytes(target) : null;
+                var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
+                if (!atHead.isOk() && atHead.outcome() != GitOutcome.PATH_NOT_FOUND) {
+                    return Optional.of(atHead.outcome().name());
+                }
+                var ownHead = atHead.isOk() ? atHead.value() : null;
+                if (!sameBytes(current, ownHead) && !sameBytes(current, prepared(request, path))) {
+                    return Optional.of(LEFTOVER_FOREIGN + ": " + path);
+                }
+            }
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    /** The bytes this request writes at a path; {@code null} where it leaves no file. */
+    private static byte @Nullable [] prepared(PrepareRequest request, String path) throws IOException {
+        return switch (request.kind()) {
+            case REMOVAL -> null;
+            case UNIT -> request.unitChange() instanceof UnitChange.Write(var text)
+                    ? text.getBytes(StandardCharsets.UTF_8)
+                    : null;
+            case SETUP -> {
+                var source = confined(request.primaryCheckout(), path);
+                yield Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS) ? Files.readAllBytes(source) : null;
+            }
+        };
+    }
+
+    private static boolean sameBytes(byte @Nullable [] left, byte @Nullable [] right) {
+        return left == null ? right == null : right != null && Arrays.equals(left, right);
+    }
+
+    /** Fetches one branch of the remote by name, whatever fetch specification the remote is configured with. */
+    private GitResult<?> fetchBranch(Path primary, String branch) {
+        return git.fetch(RemoteInput.builder().root(primary).remote(REMOTE)
+                .refSpecs(List.of("+" + HEADS + branch + ":" + REMOTES + branch)).build());
     }
 
     /**
@@ -324,10 +405,13 @@ public final class ShortLandingGitPrimitive
         if (paths.isEmpty()) {
             return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
         }
+        if (request.kind() == ShortLandingKind.UNIT && unitChanged(worktree, request)) {
+            return refused(UNIT_CHANGED, request.paths().getFirst());
+        }
         apply(worktree, request, paths);
         if (pullRequest) {
             var carried = carryingBranch(primary, worktree, Objects.requireNonNull(request.branch()), baseHead,
-                    paths);
+                    paths, kept);
             if (carried.isPresent()) {
                 return publish(worktree, request, true, carried.get(), kept);
             }
@@ -352,10 +436,11 @@ public final class ShortLandingGitPrimitive
     /**
      * The head of the remote branch of the pull request when it already carries the change: its content at every
      * path of the set is the change prepared in the worktree, and it differs from the fetched base there. A branch
-     * that only stayed behind, with no change against the base at those paths, carries nothing.
+     * that only stayed behind, with no change against the base at those paths, carries nothing, and neither does one
+     * that changes a document this prepare keeps: its head would remove what the result reports as kept.
      */
     private Optional<String> carryingBranch(Path primary, Path worktree, String branch, String baseHead,
-            List<String> paths) {
+            List<String> paths, List<String> kept) {
         var head = logHead(primary, REMOTES + branch);
         var opened = git.open(primary);
         if (head.isEmpty() || !opened.isOk()) {
@@ -367,6 +452,13 @@ public final class ShortLandingGitPrimitive
             var onBranch = git.readFile(new ReadFileInput(gitDirectory, head.get(), path));
             if (!sameContent(prepared, onBranch.isOk() ? onBranch.value() : null,
                     onBranch.outcome() == GitOutcome.PATH_NOT_FOUND)) {
+                return Optional.empty();
+            }
+        }
+        if (!kept.isEmpty()) {
+            var keptChanged = git.diff(DiffInput.builder().root(primary).oldRevision(baseHead)
+                    .newRevision(head.get()).paths(kept).build());
+            if (!keptChanged.isOk() || !keptChanged.value().isEmpty()) {
                 return Optional.empty();
             }
         }
@@ -568,15 +660,36 @@ public final class ShortLandingGitPrimitive
         return List.copyOf(kept);
     }
 
+    /** Whether the path holds anything but the stored document: other bytes, or no regular file where one is. */
     private static boolean differs(Path file, String sha256) {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return false;
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
         }
         try {
             return !sha256.equals(StoreDigest.of(Files.readAllBytes(file)).sha256());
         } catch (IOException e) {
             throw new UncheckedIOException("The tracked document cannot be read: " + file, e);
         }
+    }
+
+    /**
+     * Whether the unit's file below the root is another version than the request expects: other bytes, a file where
+     * none is expected, or none where one is. A request without an expectation checks nothing.
+     */
+    private static boolean unitChanged(Path root, PrepareRequest request) {
+        var expectation = request.unitExpectation();
+        if (expectation == null) {
+            return false;
+        }
+        var target = confined(root, request.paths().getFirst());
+        var expected = expectation.sha256();
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return expected != null;
+        }
+        return expected == null || differs(target, expected);
     }
 
     private static List<String> without(List<String> paths, List<String> kept) {

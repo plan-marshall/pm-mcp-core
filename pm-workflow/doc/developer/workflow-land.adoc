@@ -37,7 +37,9 @@ The request carries the change as a value. A `unit` request names its path and i
 `UnitChange.Remove()`; a path with no change is refused at construction, so an absent text never means a removal. A
 `removal` request carries the `RemovalRequest`: each path with the SHA-256 of the content that was stored for it. The
 git half keeps a document that no longer holds that content and names it in `kept`, which every outcome carries; a
-request whose every document was kept is `nothing_to_land`.
+request whose every document was kept is `nothing_to_land`. `Landed` and `PullRequestOpened` also carry `leftover`:
+why the short-lived worktree is still there after the push, when it could not be removed; the landing stays a
+success.
 
 A `Refused` names its cause, and with a refused push also the head that was not accepted:
 
@@ -53,6 +55,10 @@ A `Refused` names its cause, and with a refused push also the head that was not 
 
 |`base_unreachable`
 |The fetch of the base branch failed or the remote has no such branch.
+
+|`unit_changed`
+|The unit's file is not the version the request's `UnitExpectation` names where the change takes effect; nothing is
+written.
 
 |`worktree_failed`
 |The short-lived worktree could not be added, or a leftover of the same landing could not be cleared.
@@ -76,8 +82,8 @@ a refused push, then a refused merge, fail the landing; after them a wait whose 
 The wait reads no clock and no configuration: the three values are inputs.
 
 A `Failed` is the hold `landing_failed` with its cause and its acts: `retry` for every kind, `give_up` for `removal`
-and `setup` only (`giveUp` of a `unit` is `GiveUpRefused`). The causes are the enum `LandingFailureCause` of `pm-core`
-(`ejected`, `closed`, `timed_out`, `cancelled`, `refused_merge`, `refused_push`), from which the hold record
+and `setup` only (`giveUp` of a `unit` is `GiveUpRefused`). The causes are the constants of the enum
+`LandingFailureCause` of `pm-core`, from which the hold record
 `Hold.Cause` of `pm-runtime` takes the wire names of its `landing_failed` constants, so the two cannot drift.
 `holdOf(kind, refused)` answers the same hold for a refusal of `ShortLanding` whose cause is `refused_push` and empty
 for every other refusal. `retry(failedHead, currentHead, operatorAct)` blocks the failed head without the operator's
@@ -89,7 +95,9 @@ release read. Each landing has its own `landingId`, so two landings of one kind 
 `started` lists a landing from its prepare, `pullRequest` changes a landing in flight only and never brings one back,
 and `ended(landingId, exit)` takes it out for each of the four ends `landed`, `left`, `failed` and `given-up`. A failed
 landing is therefore no running work: it waits for the operator as the hold, and the release of a project never waits
-for it; a retry lists it again. Every change is one atomic step on the landing's entry.
+for it; a retry lists it again. Every change is one atomic step on the landing's entry. A landing that ended
+`timed_out` is not thereby finished at the provider: a merge the provider accepted may still complete, so the caller
+that releases a project on an empty view first confirms the pull request's state (owed, below).
 
 This repository holds these decisions and one caller of `ShortLanding.land`, the glue `ProjectUnitLanding`, which itself has none here. The view is kept in memory and survives no restart. The
 workspace-scope instances that feed it, the callers, the wait loop, the rendering of the hold, the push credential and

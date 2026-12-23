@@ -24,6 +24,12 @@ or the removal. It writes no file; the landing's prepare does, in the primary ch
 short-lived worktree otherwise. A refused decision, a machine-level decision and a file outside `.marshall/config/`
 and `.marshall/recipes/` start no landing and say why. One decision is one landing, never a batch.
 
+The request carries the `UnitExpectation` of the version the decision was taken for, the SHA-256 of the unit file's
+bytes or its absence. The git half checks it where the change takes effect — the primary checkout under
+`landing.files`, the fetched base otherwise — and refuses `unit_changed`: the digest check of the decision is made
+against the loaded level at decision time, and without this second check an acceptance for one version could replace
+or remove another that was written or landed in between.
+
 == Alternatives Considered
 
 * *Writing the file in `UnitPlacement.apply` as at machine level.* Rejected: the machine file has one place and no

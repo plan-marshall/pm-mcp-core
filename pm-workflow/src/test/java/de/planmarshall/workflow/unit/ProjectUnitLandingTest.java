@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -44,6 +45,7 @@ import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.land.ShortLanding;
@@ -75,6 +77,7 @@ class ProjectUnitLandingTest {
     private EpicLandingPort epicLanding;
     private String text;
     private String unitPath;
+    private UnitExpectation expectation;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -82,13 +85,16 @@ class ProjectUnitLandingTest {
         epicLanding = createMock(EpicLandingPort.class);
         text = "# " + Generators.letterStrings(8, 40).next() + "\n";
         unitPath = CONFIG + Generators.letterStrings(4, 12).next() + ".pmwf";
+        expectation = UnitExpectation.holding(StoreDigest.of(
+                Generators.letterStrings(8, 40).next().getBytes(StandardCharsets.UTF_8)).sha256());
         Files.writeString(projectRoot.resolve("README.md"), Generators.letterStrings(8, 40).next());
     }
 
     private Request request(UnitPlacement.Decision decision, UnitResolver.Level level, String landing) {
         return Request.builder().decision(decision).level(level).projectRoot(projectRoot).landing(landing)
                 .baseBranch("main").branch("landing.pull-request".equals(landing) ? "pm-mcp/land-unit" : null)
-                .message("chore(config): " + Generators.letterStrings(4, 20).next()).build();
+                .message("chore(config): " + Generators.letterStrings(4, 20).next()).expectation(expectation)
+                .build();
     }
 
     private Accepted placing(String path) {
@@ -135,6 +141,8 @@ class ProjectUnitLandingTest {
                 () -> assertEquals(new UnitChange.Write(text), prepared.getValue().unitChange(),
                         "the change carries the unit's text"),
                 () -> assertEquals(landing, prepared.getValue().landing(), "the landing in force is passed"),
+                () -> assertEquals(expectation, prepared.getValue().unitExpectation(),
+                        "the expected version reaches the git half"),
                 () -> assertEquals(projectRoot, prepared.getValue().primaryCheckout(),
                         "the primary checkout is the project root"),
                 () -> assertEquals(unitPath, started.landing().unitPath(), "the request names the unit's path"),
@@ -236,6 +244,26 @@ class ProjectUnitLandingTest {
         assertEquals(ProjectUnitLanding.PATH_OUTSIDE_SET,
                 assertInstanceOf(NotStarted.class, outcome, "no landing is started").reason(),
                 "the reason is path_outside_set");
+    }
+
+    @Test
+    @DisplayName("a project root reached through a symbolic link still lands the unit confined below its real path")
+    void rootThroughALinkIsTheSameRoot(@TempDir Path elsewhere) throws Exception {
+        var alias = Files.createSymbolicLink(elsewhere.resolve("alias"), projectRoot);
+        var prepared = expectOnePrepare(ShortLandingGitPort.Outcome.LANDED);
+        var confinedBelowTheRealRoot = new Accepted(new Change(projectRoot.toRealPath().resolve(unitPath),
+                Operation.PLACE, text));
+
+        var outcome = ProjectUnitLanding.land(Request.builder().decision(confinedBelowTheRealRoot)
+                .level(UnitResolver.Level.PROJECT).projectRoot(alias).landing("landing.main").baseBranch("main")
+                .message("chore(config): " + Generators.letterStrings(4, 20).next()).expectation(expectation)
+                .build(), git, epicLanding);
+        verify(git, epicLanding);
+
+        assertAll("the landing from a linked root",
+                () -> assertInstanceOf(Started.class, outcome, "the landing is started"),
+                () -> assertEquals(List.of(unitPath), prepared.getValue().paths(),
+                        "the change set is the unit's relative path"));
     }
 
     @Test

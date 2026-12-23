@@ -305,14 +305,26 @@ public class UnitValidation {
      */
     public static Result validate(Request request) {
         Objects.requireNonNull(request, "request");
-        var findings = new ArrayList<Finding>();
         var bytes = request.text().getBytes(StandardCharsets.UTF_8).length;
         if (bytes > ProjectUnitLoader.MAX_UNIT_FILE_BYTES) {
-            findings.add(new Finding(UnitFinding.UNIT_TOO_LARGE, 1, 1,
+            var findings = List.of(new Finding(UnitFinding.UNIT_TOO_LARGE, 1, 1,
                     "'%s' holds %d bytes, a unit file holds at most %d".formatted(request.name(), bytes,
                             ProjectUnitLoader.MAX_UNIT_FILE_BYTES), null));
             return new Result(findings, notEnrolledDryRun(request.target()), null);
         }
+        return validateWithinTheCap(request);
+    }
+
+    /**
+     * Validates a text without the size check: the text of a candidate that passed it, or the printed text of a unit
+     * a level already holds, as a removal validates the unit of the next level. The cap bounds a unit's file, which
+     * that level's loader checked, and a printed text is no file.
+     *
+     * @param request the validation request
+     * @return the findings and the dry run(s)
+     */
+    static Result validateWithinTheCap(Request request) {
+        var findings = new ArrayList<Finding>();
         if (request.origin() != UnitOrigin.DEFAULT) {
             checkAuthor(request.name(), request.text(), findings);
         }

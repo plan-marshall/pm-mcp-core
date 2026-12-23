@@ -21,7 +21,10 @@ earlier ones deleted, and it admitted a path below `.git/`.
 `RemovalRequest` carries each path with the SHA-256 of the content that was stored for it, and the documents intake
 fills it from the stored copy. The prepare compares the digest with the file in the primary checkout and, under
 `landing.pull-request` and `landing.main`, with the file in the worktree at the fetched base. A file that differs in
-either place, or is no regular file any more, is kept and named in the outcome (`kept`); the others are removed. A
+either place, or is no regular file any more — a directory or a link stands where the document was —, is kept and
+named in the outcome (`kept`); a path that holds nothing is not kept, its removal is already true. The others are
+removed. A branch of the pull request that an earlier attempt pushed and that removes a document this prepare keeps is
+not adopted. A
 request whose every document was kept is `nothing_to_land` and opens no landing. Every path of the request is confined
 and checked before the first is deleted, and a path with a `.git` segment is `path_outside_set` for every kind.
 

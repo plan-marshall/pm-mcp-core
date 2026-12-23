@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.unit;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.spi.EpicLandingPort;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.workflow.land.ShortLanding;
 
@@ -63,12 +66,15 @@ public class ProjectUnitLanding {
      * @param message     the commit message the call site resolved
      * @param title       the title of the pull request; {@code null} for the branch's name
      * @param body        the body of the pull request; {@code null} for none
+     * @param expectation what the unit's file was when the decision was taken: its bytes' digest, or absent. The
+     *                    landing checks it where the change takes effect and refuses {@code unit_changed} for
+     *                    another version, so a decision for one version never replaces or removes another
      * @since 0.1
      */
     @Builder
     public record Request(UnitPlacement.Decision decision, UnitResolver.Level level, Path projectRoot,
     String landing, String baseBranch, @Nullable String branch, String message, @Nullable String title,
-    @Nullable String body) {
+    @Nullable String body, UnitExpectation expectation) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Request {
@@ -78,6 +84,7 @@ public class ProjectUnitLanding {
             Objects.requireNonNull(landing, "landing");
             Objects.requireNonNull(baseBranch, "baseBranch");
             Objects.requireNonNull(message, "message");
+            Objects.requireNonNull(expectation, "expectation");
         }
     }
 
@@ -157,6 +164,7 @@ public class ProjectUnitLanding {
                 .unitChange(unitChange(change))
                 .title(request.title())
                 .body(request.body())
+                .unitExpectation(request.expectation())
                 .build();
         return new Started(landing, ShortLanding.land(landing, git, epicLanding));
     }
@@ -169,8 +177,8 @@ public class ProjectUnitLanding {
 
     /** The file as a path of the kind's change set, relative to the project root; empty when it lies outside. */
     private static Optional<String> unitPath(Path projectRoot, Path file) {
-        var root = projectRoot.toAbsolutePath().normalize();
-        var absolute = file.toAbsolutePath().normalize();
+        var root = canonical(projectRoot);
+        var absolute = canonical(file);
         if (!absolute.startsWith(root) || absolute.equals(root)) {
             return Optional.empty();
         }
@@ -183,5 +191,25 @@ public class ProjectUnitLanding {
         }
         var relative = segments.toString();
         return ShortLandingKind.UNIT.admits(relative) ? Optional.of(relative) : Optional.empty();
+    }
+
+    /**
+     * The path as the file system names it: the real path of its deepest existing ancestor with the rest appended,
+     * so a root reached through a link and a file that does not exist yet compare by the same names.
+     */
+    private static Path canonical(Path path) {
+        var absolute = path.toAbsolutePath().normalize();
+        var existing = absolute;
+        while (existing != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        if (existing == null) {
+            return absolute;
+        }
+        try {
+            return existing.toRealPath().resolve(existing.relativize(absolute)).normalize();
+        } catch (IOException _) {
+            return absolute;
+        }
     }
 }

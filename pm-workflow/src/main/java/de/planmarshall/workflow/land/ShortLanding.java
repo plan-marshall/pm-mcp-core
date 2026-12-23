@@ -26,6 +26,7 @@ import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 import de.planmarshall.core.spi.ShortLandingKind;
 
 /**
@@ -67,6 +68,9 @@ public class ShortLanding {
     /** The short-lived worktree could not be added or cleared. */
     public static final String WORKTREE_FAILED = ShortLandingGitPort.WORKTREE_FAILED;
 
+    /** The unit's file is another version than the one the decision was taken for. */
+    public static final String UNIT_CHANGED = ShortLandingGitPort.UNIT_CHANGED;
+
     /** The commit of the change failed. */
     public static final String COMMIT_FAILED = ShortLandingGitPort.COMMIT_FAILED;
 
@@ -93,14 +97,17 @@ public class ShortLanding {
      * @param unitChange      for kind {@code unit}: the text to write or the removal of the file, {@code null}
      *                        otherwise
      * @param setupPaths      the changed {@code WORKSPACE} paths for kind {@code setup}
-     * @param title           the pull request title
+     * @param title           the pull request title; {@code null} for the branch's name
      * @param body            the pull request body
+     * @param unitExpectation for kind {@code unit}: what the unit's file is expected to be where the change takes
+     *                        effect; {@code null} checks nothing
      * @since 0.1
      */
     @Builder
     public record Request(ShortLandingKind kind, String landing, Path primaryCheckout, String baseBranch,
     @Nullable String branch, String message, @Nullable RemovalRequest removal, @Nullable String unitPath,
-    @Nullable UnitChange unitChange, List<String> setupPaths, @Nullable String title, @Nullable String body) {
+    @Nullable UnitChange unitChange, List<String> setupPaths, @Nullable String title, @Nullable String body,
+    @Nullable UnitExpectation unitExpectation) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
@@ -141,14 +148,16 @@ public class ShortLanding {
     /**
      * The change is committed and pushed onto the base branch.
      *
-     * @param head the landed head
-     * @param kept the documents of a removal that were kept because their file changed after the intake; empty
-     *             where none
+     * @param head     the landed head
+     * @param kept     the documents of a removal that were kept because their file changed after the intake; empty
+     *                 where none
+     * @param leftover why the short-lived worktree is still there after the push, as the git half reports it;
+     *                 {@code null} when it was removed
      * @since 0.1
      */
-    public record Landed(String head, List<String> kept) implements Outcome {
+    public record Landed(String head, List<String> kept, @Nullable String leftover) implements Outcome {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if the head or the kept list is {@code null} */
         public Landed {
             Objects.requireNonNull(head, "head");
             kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
@@ -161,11 +170,14 @@ public class ShortLanding {
      * @param pullRequest the open pull request
      * @param kept        the documents of a removal that were kept because their file changed after the intake;
      *                    empty where none
+     * @param leftover    why the short-lived worktree is still there after the push, as the git half reports it;
+     *                    {@code null} when it was removed
      * @since 0.1
      */
-    public record PullRequestOpened(OpenPullRequest pullRequest, List<String> kept) implements Outcome {
+    public record PullRequestOpened(OpenPullRequest pullRequest, List<String> kept, @Nullable String leftover)
+            implements Outcome {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if the pull request or the kept list is {@code null} */
         public PullRequestOpened {
             Objects.requireNonNull(pullRequest, "pullRequest");
             kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
@@ -239,12 +251,13 @@ public class ShortLanding {
                 .unitChange(request.kind() == ShortLandingKind.UNIT ? request.unitChange() : null)
                 .removalDigests(request.kind() == ShortLandingKind.REMOVAL && removal != null ? removal.digests()
                         : Map.of())
+                .unitExpectation(request.kind() == ShortLandingKind.UNIT ? request.unitExpectation() : null)
                 .build());
         return switch (result.outcome()) {
             case REFUSED -> Refused.builder().cause(Objects.requireNonNull(result.refusal(), "refusal"))
                     .path(result.detail()).head(result.head()).kept(result.kept()).build();
             case LEFT -> new Left(result.kept());
-            case LANDED -> new Landed(Objects.requireNonNull(result.head(), "head"), result.kept());
+            case LANDED -> new Landed(Objects.requireNonNull(result.head(), "head"), result.kept(), result.detail());
             case BRANCH_PUSHED -> ensurePullRequest(request, result, epicLanding);
         };
     }
@@ -263,7 +276,7 @@ public class ShortLanding {
         if (existing.isPresent()) {
             var open = existing.get();
             return open.head().equals(head)
-                    ? new PullRequestOpened(open, result.kept())
+                    ? new PullRequestOpened(open, result.kept(), result.detail())
                     : Refused.builder().cause(PULL_REQUEST_HEAD_MISMATCH).path(open.head()).head(open.head())
                     .kept(result.kept()).build();
         }
@@ -273,7 +286,7 @@ public class ShortLanding {
                 .head(head)
                 .title(request.title() != null ? request.title() : branch)
                 .body(request.body() != null ? request.body() : "")
-                .build()), result.kept());
+                .build()), result.kept(), result.detail());
     }
 
     private static boolean isKnownLanding(String landing) {

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import org.easymock.EasyMock;
 import org.eclipse.jgit.api.Git;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -96,12 +97,13 @@ class ShortLandingGitPrimitiveTest {
         primitive = new ShortLandingGitPrimitive(git, author, committer);
     }
 
-    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent) {
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths,
+            @Nullable String unitContent) {
         return request(kind, landing, paths, unitContent, "pm-mcp/land-" + Generators.letterStrings(4, 8).next());
     }
 
-    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths, String unitContent,
-            String branch) {
+    private PrepareRequest request(ShortLandingKind kind, String landing, List<String> paths,
+            @Nullable String unitContent, @Nullable String branch) {
         return PrepareRequest.builder()
                 .kind(kind)
                 .landing(landing)
@@ -110,10 +112,17 @@ class ShortLandingGitPrimitiveTest {
                 .branch(branch)
                 .message("chore(config): " + Generators.letterStrings(4, 20).next())
                 .paths(paths)
-                .unitChange(kind != ShortLandingKind.UNIT ? null
-                        : unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent))
+                .unitChange(unitChange(kind, unitContent))
                 .removalDigests(kind == ShortLandingKind.REMOVAL ? storedDigests(paths) : Map.of())
                 .build();
+    }
+
+    /** The change of a unit request: the text to write, or the removal where the test names no text. */
+    private static @Nullable UnitChange unitChange(ShortLandingKind kind, @Nullable String unitContent) {
+        if (kind != ShortLandingKind.UNIT) {
+            return null;
+        }
+        return unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent);
     }
 
     /** The digests of a removal whose documents are stored as the primary checkout holds them now. */

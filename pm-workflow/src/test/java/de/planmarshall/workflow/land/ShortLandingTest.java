@@ -205,6 +205,33 @@ class ShortLandingTest {
     }
 
     @Test
+    @DisplayName("a worktree left after the push is named in the successful outcome, which stays a success")
+    void leftoverWorktreeIsNamedInTheSuccess() {
+        var leftover = "worktree_not_removed: WORKTREE_DIRTY";
+        ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+        EpicLandingPort epic = createMock(EpicLandingPort.class);
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.LANDED).head("abc123")
+                        .detail(leftover).build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.BRANCH_PUSHED).head("abc123")
+                        .branch("pm-mcp/land-removal").detail(leftover).build());
+        expect(epic.openPullRequest("pm-mcp/land-removal"))
+                .andReturn(Optional.of(new OpenPullRequest(4, "abc123", "pm-mcp/land-removal")));
+        replay(git, epic);
+
+        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
+        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic);
+        verify(git, epic);
+
+        assertAll("the cleanup status beside the publication",
+                () -> assertEquals(new Landed("abc123", List.of(), leftover), landed,
+                        "the main landing is landed and names it"),
+                () -> assertEquals(leftover, assertInstanceOf(PullRequestOpened.class, opened,
+                        "the pull request is opened").leftover(), "the pull-request landing names it"));
+    }
+
+    @Test
     @DisplayName("the documents a removal kept are named in the outcome of every landing variant")
     void keptDocumentsAreNamed() {
         var kept = List.of(".marshall/old.md");
@@ -233,7 +260,7 @@ class ShortLandingTest {
 
         assertAll("the kept documents",
                 () -> assertEquals(new Left(kept), left, "the files landing names them"),
-                () -> assertEquals(new Landed("abc123", kept), landed, "the main landing names them"),
+                () -> assertEquals(new Landed("abc123", kept, null), landed, "the main landing names them"),
                 () -> assertEquals(kept, assertInstanceOf(PullRequestOpened.class, opened,
                         "the pull request is opened").kept(), "the pull-request landing names them"),
                 () -> assertEquals(kept, assertInstanceOf(Refused.class, refused,

@@ -32,7 +32,14 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   anything else is not removed and the prepare is refused `worktree_failed`. A landing that differs in one of these, as the removal of a unit differs from its placing, has another path; two equal requests are one landing, and running it twice at once is the caller's to prevent.
 * A remote branch carries the change only when its content at the set's paths equals the prepared change and differs
   from the base there. Then its head is pushed and reported again, with no second commit. Any other branch of that name
-  is not built on: the commit starts from the base and the remote refuses the push, which is `refused_push`.
+  is not built on: the commit starts from the fetched base and is pushed without force. A branch that is no ancestor
+  of the base refuses that push, which is `refused_push`; a branch that is an ancestor of the base is moved forward.
+  A branch that changes a document the prepare keeps does not carry the change either.
+* A leftover is reset only where it is the landing's own: each path of the set holds the worktree's head or the change
+  the request prepares. Other content there is somebody's edit; it stays and the prepare is refused `worktree_failed`
+  (`leftover_holds_foreign_content`).
+* The base, and the branch of a pull-request landing, are fetched by name with an explicit refspec, so a remote
+  configured with a narrower fetch specification still yields the base's head.
 * A failed worktree add and a failed commit have the causes `worktree_failed` and `commit_failed`. A worktree that
   cannot be removed after the push is named in the result's detail (`worktree_not_removed`) and changes no outcome.
 * The worktree's path is confined on the file system by `WorktreeRoots.below`, which `EpicWorktree` shares: a symbolic

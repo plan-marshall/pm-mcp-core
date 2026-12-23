@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.Result;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitExpectation;
 
 /**
  * The shared values of a short landing (PM-WF-16): the one closed set of failure causes, the removal request with
@@ -148,10 +149,22 @@ class ShortLandingValuesTest {
 
             var built = PrepareRequest.builder().kind(ShortLandingKind.UNIT).landing("landing.main")
                     .primaryCheckout(checkout).baseBranch("main").branch("b").message("m").paths(List.of(path))
-                    .unitChange(change).removalDigests(Map.of(path, DIGEST)).build();
+                    .unitChange(change).removalDigests(Map.of(path, DIGEST))
+                    .unitExpectation(UnitExpectation.holding(DIGEST)).build();
 
             assertEquals(new PrepareRequest(ShortLandingKind.UNIT, "landing.main", checkout, "main", "b", "m",
-                    List.of(path), change, Map.of(path, DIGEST)), built, "builder and constructor agree");
+                    List.of(path), change, Map.of(path, DIGEST), new UnitExpectation(DIGEST)), built,
+                    "builder and constructor agree");
+        }
+
+        @Test
+        @DisplayName("an expectation is the digest of the expected bytes, or the absence of the file")
+        void expectationIsADigestOrAbsence() {
+            assertAll("the unit expectation",
+                    () -> assertEquals(new UnitExpectation(null), UnitExpectation.absent(),
+                            "absence carries no digest"),
+                    () -> assertEquals(DIGEST, UnitExpectation.holding(DIGEST).sha256(),
+                            "a held version carries its digest"));
         }
 
         @Test

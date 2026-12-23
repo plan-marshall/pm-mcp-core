@@ -361,7 +361,7 @@ public class UnitPlacement {
 
     private static List<Finding> validateNext(Environment environment, WorkflowDefinition next, UnitOrigin origin,
             Request request) {
-        var result = UnitValidation.validate(UnitValidation.Request.builder().kind(request.kind())
+        var result = UnitValidation.validateWithinTheCap(UnitValidation.Request.builder().kind(request.kind())
                 .name(request.name()).text(WorkflowPrinter.print(next)).origin(origin)
                 .target(new ProjectTarget(environment)).context(request.context())
                 .defaultRoster(request.defaultRoster()).verificationSteps(request.verificationSteps())

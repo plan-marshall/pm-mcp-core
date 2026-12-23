@@ -2159,8 +2159,7 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
 Implementation (the short landings of State Catalogue § Short Landings: the `ShortLandingGitPort` primitive, which
 takes a unit's change as a value, fetches the base, works detached in one worktree per landing and removes a document
 only while it holds its stored digest, and the pure `ShortLanding` sequence per kind and landing in force with the
-refusal causes `nothing_to_land`, `path_outside_set`, `base_unreachable`, `worktree_failed`, `commit_failed`,
-`pull_request_head_mismatch` and `refused_push`; the `ShortLandingWait` settlement from the observation first, the one
+refusal causes its constants name, the check of a unit's expected version where the change takes effect among them; the `ShortLandingWait` settlement from the observation first, the one
 cause set `LandingFailureCause` it shares with the hold record, the stall bound, the retry with the operator's act and
 the `landing_failed` hold; the `ShortLandingStates` in-flight port keyed per landing; the `RemovalRequest` value with
 the digest of each stored document, filled by the documents intake; the `CaptureRefPort` and `ReferencesCreatePort`

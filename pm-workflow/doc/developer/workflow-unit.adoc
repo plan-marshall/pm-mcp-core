@@ -345,7 +345,12 @@ link:../../../doc/specification/state-catalogue/18-plan-unit-axes-short-landings
 link:workflow-land.adoc#_short_landings[the landing guide § Short Landings];
 link:../adr/workflow-unit/021-a-project-level-decision-starts-one-unit-landing-and-writes-no-file.adoc[ADR 021]). The request carries the
 decision, its level, the project root, the project's landing in force, the base branch, the branch of a pull-request
-landing, and the commit message, title and body the call site resolved.
+landing, the commit message, title and body the call site resolved, and the `UnitExpectation`: what the unit's file
+was when the decision was taken, its bytes' SHA-256 or its absence. The decision checked the unit's digest against the
+loaded level; the landing checks the expectation again where the change takes effect and refuses `unit_changed` for
+another version, so an acceptance for one version never writes over an uncommitted edit under `landing.files` or a
+colleague's newer commit on the base. The project root may be reached through a symbolic link: the root and the file
+are compared by their real paths.
 
 The landing's change set is the decision's one confined file, as a path relative to the project root, and its change is
 a value: `UnitChange.Write(text)` for a placing, `UnitChange.Remove()` for a removal. `ProjectUnitLanding` writes no
@@ -602,7 +607,8 @@ validation, the confined machine write and the unchanged audit file. Both cover 
 project and the machine level, exactly the cap as the matched control, a multi-byte text below the cap in characters
 and above it in bytes, and the refused placing with the directories equal before and after.
 `ProjectUnitLandingTest` covers one landing per placing and per removal with the unit's file and change, under each
-landing variant with the project directory equal before and after, and no landing for a refused decision, a
+landing variant with the project directory equal before and after, the expectation handed on, a root reached through
+a link, and no landing for a refused decision, a
 machine-level decision and a file outside the confined directories. `UnitInForceTest` covers the verdict per landing
 variant before and after the landing and the sync, the `landing.files` unit without a commit, and the machine unit.
 The plan unit and the seven phase sub-workflows are eight of the sixteen units of the fixture corpus, each verified on
