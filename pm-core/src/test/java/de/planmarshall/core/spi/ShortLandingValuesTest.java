@@ -153,7 +153,7 @@ class ShortLandingValuesTest {
                     .unitExpectation(UnitExpectation.holding(DIGEST)).build();
 
             assertEquals(new PrepareRequest(ShortLandingKind.UNIT, "landing.main", checkout, "main", "b", "m",
-                    List.of(path), change, Map.of(path, DIGEST), new UnitExpectation(DIGEST)), built,
+                            List.of(path), change, Map.of(path, DIGEST), new UnitExpectation(DIGEST)), built,
                     "builder and constructor agree");
         }
 
