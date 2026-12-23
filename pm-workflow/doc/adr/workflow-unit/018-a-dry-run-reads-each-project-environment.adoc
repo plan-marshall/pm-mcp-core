@@ -85,6 +85,6 @@ the machine write alone is confined here.
 
 == Source
 
-link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverables 2 and 3,
+Work package `process-designer` (done; link:../../../../doc/plans/README.adoc[the index]), PLAN-CL-64 deliverables 2 and 3,
 link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
 Process], `UnitValidation`, `UnitPlacement`.

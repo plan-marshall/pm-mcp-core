@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -380,6 +381,94 @@ class UnitValidationTest {
             } catch (NoSuchAlgorithmException exception) {
                 throw new IllegalStateException(exception);
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("The size cap of the level's loader")
+    class SizeCap {
+
+        /** Pads the text with comment lines to exactly the wanted number of UTF-8 bytes. */
+        private static String padded(String text, int bytes) {
+            var missing = bytes - text.getBytes(StandardCharsets.UTF_8).length;
+            var builder = new StringBuilder(text);
+            while (missing > 0) {
+                var line = Math.min(missing, 100);
+                builder.append("#").append("a".repeat(line - 2)).append('\n');
+                missing -= line;
+                if (missing == 1) {
+                    builder.setLength(builder.length() - 1);
+                    builder.append("a\n\n");
+                    missing = 0;
+                }
+            }
+            return builder.toString();
+        }
+
+        private static UnitValidation.Result validateMachine(String text) {
+            return UnitValidation.validate(DesignerFixtures.validationRequest("replan", text, UnitOrigin.MACHINE,
+                    new MachineTarget(DesignerFixtures.resolver(),
+                            List.of(DesignerFixtures.project("project-a", DesignerFixtures.resolver())))));
+        }
+
+        @Test
+        @DisplayName("one byte above the cap is unit_too_large at project and machine level, unparsed and not run")
+        void oneByteAboveTheCapIsRefused() {
+            var oversized = padded("this text is no unit and would fail the parser\n",
+                    ProjectUnitLoader.MAX_UNIT_FILE_BYTES + 1);
+
+            var project = validateProject("replan", oversized, UnitOrigin.PROJECT);
+            var machine = validateMachine(oversized);
+
+            // unit_too_large is the loaders' finding code, the contract of Workflow DSL, Workflow Definition Units
+            assertAll(
+                    () -> assertEquals(ProjectUnitLoader.MAX_UNIT_FILE_BYTES + 1,
+                            oversized.getBytes(StandardCharsets.UTF_8).length, "the fixture is one byte above"),
+                    () -> assertEquals(List.of("unit_too_large"),
+                            project.findings().stream().map(Finding::rule).toList(),
+                            "the project level reports the cap alone, no parse rule"),
+                    () -> assertEquals(List.of(UnitFinding.UNIT_TOO_LARGE),
+                            machine.findings().stream().map(Finding::rule).toList(),
+                            "the machine level reports the loader's constant"),
+                    () -> assertNull(project.unit(), "the oversized text is not parsed"),
+                    () -> assertNull(machine.unit(), "nor at machine level"),
+                    () -> assertEquals(List.of(), project.dryRuns(), "no dry run runs for the project"),
+                    () -> assertEquals(List.of(), machine.dryRuns(), "no dry run runs for the machine"));
+        }
+
+        @Test
+        @DisplayName("a text of exactly the cap passes the size check and validates as before")
+        void exactlyTheCapPasses() {
+            var atTheCap = padded(replanText(), ProjectUnitLoader.MAX_UNIT_FILE_BYTES);
+
+            var project = validateProject("replan", atTheCap, UnitOrigin.PROJECT);
+            var machine = validateMachine(atTheCap);
+
+            assertAll(
+                    () -> assertEquals(ProjectUnitLoader.MAX_UNIT_FILE_BYTES,
+                            atTheCap.getBytes(StandardCharsets.UTF_8).length, "the fixture is exactly the cap"),
+                    () -> assertTrue(project.valid(), "the project level accepts the text at the cap"),
+                    () -> assertTrue(machine.valid(), "the machine level accepts the text at the cap"),
+                    () -> assertEquals(DryRunStatus.COMPOSED, project.dryRuns().getFirst().status(),
+                            "the dry run composes as for any valid unit"));
+        }
+
+        @Test
+        @DisplayName("the cap counts UTF-8 bytes: fewer characters than the cap can still be too large")
+        void theCapIsBytesNotCharacters() {
+            var characters = ProjectUnitLoader.MAX_UNIT_FILE_BYTES / 2 + 1;
+            var multiByte = "# " + "\u00e4".repeat(characters);
+
+            var result = validateProject("replan", multiByte, UnitOrigin.PROJECT);
+
+            assertAll(
+                    () -> assertTrue(multiByte.length() < ProjectUnitLoader.MAX_UNIT_FILE_BYTES,
+                            "the character count is below the cap"),
+                    () -> assertTrue(multiByte.getBytes(StandardCharsets.UTF_8).length
+                            > ProjectUnitLoader.MAX_UNIT_FILE_BYTES, "the UTF-8 size is above the cap"),
+                    () -> assertEquals(List.of(UnitFinding.UNIT_TOO_LARGE),
+                            result.findings().stream().map(Finding::rule).toList(),
+                            "the multi-byte text is refused by its bytes"));
         }
     }
 

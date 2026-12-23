@@ -1,0 +1,46 @@
+= ADR workflow-unit/021: A Project-Level Decision Starts One Unit Landing and Writes No File
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+`UnitPlacement` writes an accepted machine-level change itself and returns a project-level change to its caller
+(ADR 015). At project level the file belongs to the repository, and how it gets there is the project's landing in
+force: left in the checkout, pushed onto the base branch, or opened as a pull request. The short landing
+`git.land-unit` does exactly that for one change set. A caller that wrote the file first and then started the landing
+would write the primary checkout under `landing.pull-request` and `landing.main`, where nothing may be written.
+
+== Decision
+
+`ProjectUnitLanding` maps one accepted project-level decision to one `ShortLanding.Request` of the kind `unit`: the
+decision's confined file as the one path, relative to the project root, and its change as a value, the text to write
+or the removal. It writes no file; the landing's prepare does, in the primary checkout under `landing.files` and in its
+short-lived worktree otherwise. A refused decision, a machine-level decision and a file outside `.marshall/config/`
+and `.marshall/recipes/` start no landing and say why. One decision is one landing, never a batch.
+
+== Alternatives Considered
+
+* *Writing the file in `UnitPlacement.apply` as at machine level.* Rejected: the machine file has one place and no
+  landing; the project file's place depends on the landing in force.
+* *A batch of units in one landing.* Rejected: a decision validates one unit against the levels as they are; a batch
+  would land a set nobody validated together, and a failed landing would hold units that had nothing to do with it.
+* *Deriving the commit message and the branch here.* Rejected: both are the call site's, as for every commit of the
+  product; the glue passes them through.
+
+== Consequences
+
+`ProjectUnitLandingTest` proves one landing per placing and per removal with the unit's file as the change set,
+under each landing variant with the project directory equal before and after, and no landing for a refused decision
+and for a file outside the confined directories. `ShortLandingGitPrimitiveRecoveryTest` proves on a repository where
+the prepare writes. The caller in the designer's routes is owed to the assembly.
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 2
+* Workflow DSL § Designing a Process; State Catalogue § Short Landings; requirements PM-WF-22 and PM-WF-16

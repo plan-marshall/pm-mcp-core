@@ -1,0 +1,43 @@
+= ADR workflow-unit/019: Validation Refuses a Text Above the Loaders' Size Cap
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+Validation promises to judge a unit exactly as its level loads it (ADR 018). The project and the machine loader
+refuse a unit file above `ProjectUnitLoader.MAX_UNIT_FILE_BYTES` with the finding `unit_too_large` before they read it
+whole. `UnitValidation.validate` had no such check, so a text above the cap validated, a placing of it was accepted
+and written, and the next load refused the file the designer had just placed.
+
+== Decision
+
+`UnitValidation.validate` counts the bytes of the text's UTF-8 encoding first. Above
+`ProjectUnitLoader.MAX_UNIT_FILE_BYTES`, for the project and the machine target alike, it returns the one finding
+`UnitFinding.UNIT_TOO_LARGE`, the constant the loaders use, with no parse, no unit and no dry run. `UnitPlacement`
+decides through the validation, so the decision is the refusal `unit_invalid` with that finding and `apply` writes
+nothing.
+
+== Alternatives Considered
+
+* *A check in `UnitPlacement` beside the validation.* Rejected: the validate answer and the placing must agree,
+  and one check in the function both use cannot disagree with itself.
+* *Counting characters.* Rejected: the loaders bound the file's bytes; a text of fewer characters than the cap can
+  be above it once encoded.
+* *A second limit for the designer.* Rejected: one value, read once from the unit limits, is what "as the level
+  loads it" means.
+
+== Consequences
+
+`UnitValidationTest` proves one byte above the cap at both levels, exactly the cap as the matched control and a
+multi-byte text; `UnitPlacementTest` proves the refused decision and the untouched directories.
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 3
+* Workflow DSL § Designing a Process; requirement PM-WF-22

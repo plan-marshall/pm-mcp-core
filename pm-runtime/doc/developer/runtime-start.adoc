@@ -384,8 +384,10 @@ scope's records and shown by both clients with the acts that resolve it (link:{s
 `landing_failed` — and `Hold.Cause` is the closed list of causes per kind: `no_progress` for `stalled`; `no_change`
 and `long_running` for `overdue`, whose derivation is PLAN-CL-19's and adds no kind; the condition kinds for
 `condition`; `store_tampered`, `enrolment_tampered` and `git_metadata_changed` for `integrity_hold`, whose hold lists
-every cause its condition carries; the held item's reasons for `held`; and the union of PLAN-CL-84's and PLAN-CL-82's
-causes (`ejected`, `closed`, `timed_out`, `cancelled`, `refused_merge`, `refused_push`) for `landing_failed`. A cause
+every cause its condition carries; the held item's reasons for `held`; and for `landing_failed` the closed set
+`core.spi.LandingFailureCause` (`ejected`, `closed`, `timed_out`, `cancelled`, `refused_merge`, `refused_push`), which
+the wait of an epic landing and of a short landing produce: the constants take their wire names from that enum, and
+`HoldTest` fails when the two sets differ. A cause
 of another kind is refused at construction. The record carries the scope's position (`state`, `call_path`,
 `instance_version`), what was tried, `awaited` where the scope awaits something and the correlation ids that apply; a
 paused plan is no hold. No hold carries an `operator_command` or any relay text.

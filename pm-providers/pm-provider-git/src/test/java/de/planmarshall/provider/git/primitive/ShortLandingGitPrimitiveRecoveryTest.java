@@ -39,6 +39,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
@@ -174,6 +176,32 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Outcome.LEFT, removed.outcome(), "the removal is left uncommitted"),
                     () -> assertFalse(Files.exists(fixture.repo.resolve(path)),
                             "the file is gone only after the explicit removal"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {MAIN, PULL_REQUEST})
+        @DisplayName("a write under landing.main and landing.pull-request never writes the primary checkout")
+        void writeOutsideFilesLeavesThePrimaryCheckout(String landing) throws Exception {
+            var path = unitPath();
+            var content = text();
+            var branch = PULL_REQUEST.equals(landing) ? branch() : null;
+            var readme = Files.readAllBytes(fixture.repo.resolve("README.md"));
+
+            var result = primitive.prepare(unit(landing, path, new UnitChange.Write(content), branch));
+            var pushed = fixture.originHead(branch == null ? fixture.defaultBranch : branch).orElseThrow();
+
+            assertAll("the unit write under " + landing,
+                    () -> assertEquals(result.head(), pushed, "the commit reached the remote"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(pushed, path),
+                            "the pushed commit carries the unit's text"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(path)),
+                            "the unit is not written into the primary checkout"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(".marshall/config")),
+                            "not even its directory is created there"),
+                    () -> assertEquals(new String(readme, StandardCharsets.UTF_8),
+                            Files.readString(fixture.repo.resolve("README.md"), StandardCharsets.UTF_8),
+                            "the tracked files keep their bytes"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the short-lived worktree is gone"));
         }
 
         @Test

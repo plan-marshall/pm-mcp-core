@@ -1,0 +1,63 @@
+= ADR provider-git-primitive/018: A Short Landing Works Detached in One Worktree per Landing
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The first git half of a short landing (ADR 017) created a local branch in a worktree named by the clock. Four
+defects followed (landing `PLAN-CL-82`, S1 to S4): a branch a `nothing_to_land` run left behind was pushed as an empty
+pull request once the base had moved, because any head other than the base head counted as the committed change; the
+base was never fetched, so `landing.main` against a moved remote was refused on every retry, and a missing remote ref
+fell back to the local base branch, whose unpushed commits a landing would publish; a worktree a crash left kept its
+branch checked out, so the next prepare failed and read `base_unreachable`; and a unit's absent text meant "remove",
+so a caller that wrote the unit and passed no text lost it under `landing.files`.
+
+== Decision
+
+* The unit's change is a value, `UnitChange.Write(text)` or `UnitChange.Remove()`; a `unit` request with a path and
+  no change is refused at construction. The prepare writes or removes the file under every landing in force.
+* The base is fetched first and the landing starts from `refs/remotes/origin/<base>`. A failed fetch or a missing
+  remote ref is `base_unreachable`; the local base branch is never the start point.
+* The landing creates no local branch. Its worktree is detached at the fetched base head, the commit is pushed by its
+  id to `refs/heads/<branch>` (or to the base branch), and nothing but the worktree is left to clean.
+* The worktree's path is a function of the landing: `_short-landing-<kind>-<16 hex of SHA-256 over the landing, the
+  branch and the paths>` below `.marshall/local/worktrees/`. The next prepare of the same landing finds a leftover at
+  that path, restores the set's paths to the worktree's head and removes it without force; a leftover that holds
+  anything else is not removed and the prepare is refused `worktree_failed`. Another landing has another path.
+* A remote branch carries the change only when its content at the set's paths equals the prepared change and differs
+  from the base there. Then its head is pushed and reported again, with no second commit. Any other branch of that name
+  is not built on: the commit starts from the base and the remote refuses the push, which is `refused_push`.
+* A failed worktree add and a failed commit have the causes `worktree_failed` and `commit_failed`. A worktree that
+  cannot be removed after the push is named in the result's detail (`worktree_not_removed`) and changes no outcome.
+* The worktree's path is confined on the file system by `WorktreeRoots.below`, which `EpicWorktree` shares: a symbolic
+  link at `.marshall`, `.marshall/local`, `.marshall/local/worktrees` or the worktree's own name is refused.
+
+== Alternatives Considered
+
+* *Keeping the local branch and deleting it on every exit.* Rejected: a crash between the commit and the delete is
+  the case to survive, and a branch that outlives it needs the content comparison anyway, on a ref no remote sees.
+* *A random worktree name and a sweep of old ones.* Rejected: a sweep cannot tell its own leftover from a worktree of
+  a landing that runs now; a name derived from the landing can.
+* *Removing a leftover worktree by force.* Rejected: it may hold a file nobody else has; restoring the set's own
+  paths and removing without force deletes only what the prepare itself wrote.
+* *A force push over a branch that does not carry the change.* Rejected: the branch may be another landing's or the
+  operator's; a refused push is the hold `landing_failed`, which the operator decides.
+
+== Consequences
+
+`ShortLandingGitPrimitiveRecoveryTest` proves each rule on a repository with a bare remote; the first form of its
+tests failed at `f8fabe0de` for seven of the nine behaviours and held for two (a rejected push was never `landed`, a
+removal landed under `landing.main`). The push and the fetch run without a credential of the primitive's own; binding
+the project's credential is owed to the assembly (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 4
+* landing `PLAN-CL-82`, findings S1 to S4
+* State Catalogue § Short Landings; requirement PM-WF-16

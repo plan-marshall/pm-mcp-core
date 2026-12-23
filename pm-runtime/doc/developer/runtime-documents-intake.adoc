@@ -98,8 +98,8 @@ The machine key `sources.documents_mode` (`runtime.config.DocumentsMode`) is `co
 * The trust is `third_party` for a pick marked `by_others`, never screened, and `trusted` otherwise.
 * A copy leaves the originals. A move deletes them *after the commit*: a file git does not track is deleted where it
   was; a file git tracks, as `core.spi.TrackedPathPort` answers, is never deleted here and is named in the
-  `core.spi.RemovalRequest` of the outcome, which the assembly hands to the short landing `git.land-removal`. A stop
-  before the deletion leaves a copy. An original is deleted only while it still holds the content that was stored: one
+  `core.spi.RemovalRequest` of the outcome, with the SHA-256 of the content that was stored for it, which the assembly
+  hands to the short landing `git.land-removal`. A stop before the deletion leaves a copy. An original is deleted only while it still holds the content that was stored: one
   that changed between the read and the commit, became a link, or cannot be reached any more is kept. A kept original and a deletion that fails
   are logged with `PM_RUNTIME-170`, and the stored source stands.
 * A move and a pick of the home directory are refused `loopback_only` for a network device, also when a route let the
@@ -140,10 +140,16 @@ here opens a connection.
 * The deletion of a moved original is a comparison followed by a delete, two calls: an original that is changed between
   the two is deleted with its change. No file API here makes the two one, a directory handle does not either; the
   comparison narrows the window from the whole time between the read and the commit to that between two calls.
-* No tracked file is deleted by the intake, under any landing. The `RemovalRequest` names paths and no content: the
-  short landing deletes what is at the path when it runs, so an edit made to a tracked original after the intake and
-  not committed is lost with it. Carrying the stored digest in the request and comparing it in the landing's prepare is
-  owed with the wiring of the request to `ShortLanding`.
+* No tracked file is deleted by the intake, under any landing. The `RemovalRequest` names each tracked path with the
+  SHA-256 of the content the intake stored for it (`RemovalRequest.Document`), and the short landing's prepare deletes
+  a file only while it still holds that content: a tracked original edited after the intake is kept and named in the
+  landing's outcome (`kept`), and the others of the same request are removed
+  (link:../../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/019-a-removal-deletes-a-document-only-while-it-holds-the-stored-digest.adoc[ADR provider-git-primitive/019]).
+* The removal request is not persisted. It is a value of the outcome `Stored` and lives nowhere else: a daemon that
+  stops after the commit of the intake and before the caller has started the landing leaves the tracked originals in
+  git, so that move of a tracked file ends as a copy. The caller that takes the request from the outcome and starts
+  `git.land-removal` is the assembly's, and so is the choice to persist the request with the entry
+  (link:../../../doc/plans/owed-outside.adoc[the owed-outside register]).
 * The listing never leaves its root: a directory is listed where its real path lies inside it, and an entry whose real
   path leaves the root is not listed.
 * `store` throws for the mode `ask` and for an entry that does not exist; every refusal of the operator's input is an

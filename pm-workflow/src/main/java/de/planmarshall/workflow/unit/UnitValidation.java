@@ -294,7 +294,10 @@ public class UnitValidation {
     }
 
     /**
-     * Validates one unit at its target level exactly as its loader does and runs the dry-run composition.
+     * Validates one unit at its target level exactly as its loader does and runs the dry-run composition. A text
+     * whose UTF-8 encoding holds more bytes than {@link ProjectUnitLoader#MAX_UNIT_FILE_BYTES}, the cap of the project
+     * and of the machine loader, is refused first with the loaders' own finding {@link UnitFinding#UNIT_TOO_LARGE}:
+     * it is not parsed and no dry run runs for it.
      *
      * @param request the validation request
      * @return the findings and the dry run(s)
@@ -303,6 +306,13 @@ public class UnitValidation {
     public static Result validate(Request request) {
         Objects.requireNonNull(request, "request");
         var findings = new ArrayList<Finding>();
+        var bytes = request.text().getBytes(StandardCharsets.UTF_8).length;
+        if (bytes > ProjectUnitLoader.MAX_UNIT_FILE_BYTES) {
+            findings.add(new Finding(UnitFinding.UNIT_TOO_LARGE, 1, 1,
+                    "'%s' holds %d bytes, a unit file holds at most %d".formatted(request.name(), bytes,
+                            ProjectUnitLoader.MAX_UNIT_FILE_BYTES), null));
+            return new Result(findings, notEnrolledDryRun(request.target()), null);
+        }
         if (request.origin() != UnitOrigin.DEFAULT) {
             checkAuthor(request.name(), request.text(), findings);
         }
