@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-23: PLAN-CL-48 (#1199), PLAN-CL-66 (#1195) and PLAN-CL-69 (#1208) are analyzed; their leftovers are PLAN-CL-105 and PLAN-CL-50 D1 (d). PLAN-CL-104 (#1207) is running. Next: land the ledger, then emit PLAN-CL-105, PLAN-CL-50 and PLAN-CL-79 (no code file shared with each other or with PLAN-CL-104). After PLAN-CL-104: PLAN-CL-83, which opens PLAN-CL-88 and -85. Free as well: PLAN-CL-12, -13, -60, -76, -102, -103; PLAN-CL-60 follows PLAN-CL-105 (documents intake), PLAN-CL-80 follows PLAN-CL-79. No operator question is open. Two answers are owed to ui-improvements-2 (epic.md, Watches).
+**Resume anchor**: 2026-12-23: PLAN-CL-105, PLAN-CL-50 and PLAN-CL-79 are emitted; the operator has not yet said that they run. PLAN-CL-104 (#1207) is running. The ledger landed as #1209 (49148e3ec). Next: set the three rows to running on the operator's word; analyze PLAN-CL-104 when it lands, then PLAN-CL-83 is free, which opens PLAN-CL-88 and -85. PLAN-CL-60 follows PLAN-CL-105 (documents intake), PLAN-CL-80 follows PLAN-CL-79. Free as well: PLAN-CL-12, -13, -76, -102, -103. No operator question is open. Two answers are owed to ui-improvements-2 (epic.md, Watches); the one on the secret parameter is due when PLAN-CL-104 has landed.
 **Phase**: orchestrating
 **Archived**: 91 rows in queue/archive/, 91 files in plans/archive/ and 7 charters in workstreams/archive/
 **Running**:
