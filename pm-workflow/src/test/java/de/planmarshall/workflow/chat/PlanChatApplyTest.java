@@ -35,6 +35,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+
+import org.easymock.Capture;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.spi.EpicToldPort;
@@ -77,12 +85,6 @@ import de.planmarshall.workflow.engine.RevisionGuards;
 import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
 import de.planmarshall.workflow.testing.LockDoubles;
-import org.easymock.Capture;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The apply path of a chat's revision of a plan (PM-WF-24, PM-WF-17): the accept with its guards and the queued
@@ -308,7 +310,7 @@ class PlanChatApplyTest {
 
         @Test
         @DisplayName("applies the queued revision: the operator's record, the report, the amendment, the epic told")
-        void appliesWithEveryWrite() throws IOException {
+        void appliesWithEveryWrite() throws Exception {
             var submit = amending();
             var queued = queue(submit);
             var ports = ReplanFixtures.strictPorts();
@@ -351,7 +353,7 @@ class PlanChatApplyTest {
 
         @Test
         @DisplayName("matched control: a plan no live epic started appends nothing to an epic")
-        void detachedPlanAppendsNothing() throws IOException {
+        void detachedPlanAppendsNothing() throws Exception {
             var submit = amending();
             var queued = queue(submit);
             EpicToldPort epic = createStrictMock(EpicToldPort.class);
@@ -498,7 +500,7 @@ class PlanChatApplyTest {
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
-                    .waiting(new AskedDecision("D-0007", "TASK-003", true)).build(), ReplanFixtures.nicePorts(),
+                            .waiting(new AskedDecision("D-0007", "TASK-003", true)).build(), ReplanFixtures.nicePorts(),
                     new BoundaryPorts(anyFollow(), decisions)), "the revision is applied at the wait");
 
             verify(decisions);
@@ -520,7 +522,7 @@ class PlanChatApplyTest {
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
-                    .waiting(new AskedDecision("D-0007", "TASK-003", false)).build(), ReplanFixtures.nicePorts(),
+                            .waiting(new AskedDecision("D-0007", "TASK-003", false)).build(), ReplanFixtures.nicePorts(),
                     new BoundaryPorts(anyFollow(), decisions)), "the revision is applied at the wait");
 
             verify(decisions);
@@ -536,7 +538,7 @@ class PlanChatApplyTest {
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
-                    .waiting(new AskedDecision("D-0007", null, false)).build(), ReplanFixtures.nicePorts(),
+                            .waiting(new AskedDecision("D-0007", null, false)).build(), ReplanFixtures.nicePorts(),
                     new BoundaryPorts(anyFollow(), decisions)), "the revision is applied");
 
             verify(decisions);

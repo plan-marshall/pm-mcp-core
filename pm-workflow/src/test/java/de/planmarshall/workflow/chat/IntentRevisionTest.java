@@ -12,9 +12,12 @@ package de.planmarshall.workflow.chat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -24,8 +27,6 @@ import de.planmarshall.workflow.chat.IntentRevision.FollowUp;
 import de.planmarshall.workflow.chat.IntentRevision.Revised;
 import de.planmarshall.workflow.engine.ReplanActions.Reintegrate;
 import de.planmarshall.workflow.engine.ReplanFixtures;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 /**
  * The proposal of a changed intent (PM-WF-24, PM-WF-17): a revision carrying {@code revised_intent} where the
@@ -100,6 +101,6 @@ class IntentRevisionTest {
 
         var proposed = IntentRevision.propose(drafted);
 
-        assertTrue(proposed instanceof Revised, "the change is a revision of the plan");
+        assertInstanceOf(Revised.class, proposed, "the change is a revision of the plan");
     }
 }

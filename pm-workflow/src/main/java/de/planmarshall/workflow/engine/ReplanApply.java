@@ -281,7 +281,7 @@ public class ReplanApply {
             var guards = Objects.requireNonNull(input.guards(), "guards");
             return precheck(scope, status, Revising.builder().guards(guards).taskId(input.queueTaskId())
                     .intentContext(input.intentContext()).build(), ports) instanceof Refused refused
-                            ? Optional.of(refused) : Optional.empty();
+                    ? Optional.of(refused) : Optional.empty();
         }
         var unknown = RevisionGuards.corrects(submit, input.knownDecisions());
         if (unknown.isPresent()) {

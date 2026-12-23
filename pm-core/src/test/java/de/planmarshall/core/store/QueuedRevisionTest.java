@@ -16,24 +16,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-
-import de.cuioss.test.generator.Generators;
-import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.store.QueuedRevision.Applies;
-import de.planmarshall.core.store.QueuedRevision.Subject;
-import de.planmarshall.core.store.QueuedRevision.SubjectKind;
-import de.planmarshall.core.testing.generators.CoreGenerators;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import de.planmarshall.core.store.QueuedRevision.Applies;
+import de.planmarshall.core.store.QueuedRevision.Subject;
+import de.planmarshall.core.store.QueuedRevision.SubjectKind;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The queued revision of a plan and the two status members of the chat on a plan (PM-WF-24, PM-WF-17): the record's

@@ -11,7 +11,6 @@ package de.planmarshall.core.store;
 
 import java.util.Objects;
 import java.util.regex.Pattern;
-
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 

@@ -105,8 +105,8 @@ import de.planmarshall.workflow.engine.ReplanApply.Refused;
 import de.planmarshall.workflow.engine.ReplanApply.Revised;
 import de.planmarshall.workflow.engine.ReplanApply.SubmitInput;
 import de.planmarshall.workflow.engine.ReplanPorts.Gap;
-import de.planmarshall.workflow.envelope.EnvelopeReturn.EnvelopeEnd;
 import de.planmarshall.workflow.envelope.EnvelopeReturn;
+import de.planmarshall.workflow.envelope.EnvelopeReturn.EnvelopeEnd;
 
 /**
  * Taking an action of a re-planning and applying its revision (PM-WF-17, PM-WF-7): the submit with its guards and the

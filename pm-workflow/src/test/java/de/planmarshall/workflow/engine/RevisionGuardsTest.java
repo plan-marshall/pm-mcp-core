@@ -493,7 +493,7 @@ class RevisionGuardsTest {
 
         private Submit deferringCriterion() {
             return new Defer(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)), List.of(),
-                    intentWithout("AC-3")),
+                            intentWithout("AC-3")),
                     List.of(new FollowUpPlan("The third deliverable", "What the plan defers")));
         }
 

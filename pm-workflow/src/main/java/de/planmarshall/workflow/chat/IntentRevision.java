@@ -13,16 +13,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.TreeSet;
 
+
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
+import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.workflow.engine.ReplanActions.FollowUpPlan;
 import de.planmarshall.workflow.engine.ReplanActions.Judgment;
 import de.planmarshall.workflow.engine.ReplanActions.NewTask;
-import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.workflow.engine.ReplanActions.Reintegrate;
 import de.planmarshall.workflow.engine.ReplanActions.RevisedDeliverable;
 import de.planmarshall.workflow.engine.ReplanActions.Revision;
