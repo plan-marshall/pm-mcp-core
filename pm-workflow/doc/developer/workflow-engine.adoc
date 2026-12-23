@@ -921,10 +921,12 @@ revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasib
 * A re-planning settles an infeasible task only by doing something about it. `RevisionGuards.unanswered` refuses a
   revision under the trigger `infeasible` (`infeasible_task_unanswered`, naming the tasks left out) unless a new task
   replaces each task the trigger names or the task's deliverable is `amended`, `deferred` or `removed`. An amendment
-  that repeats the deliverable as it stands (`RevisionGuards.differs`: the same title and fields) answers nothing.
+  that repeats the fields of the deliverable as it stands (`RevisionGuards.otherFields`) answers nothing, whatever
+  title stands beside them: the outline keeps the fields.
 * A re-entry at the outline skips the graph check, because the plan phase derives the graph anew, with one exception:
-  `RevisionGuards.unrepairedAtTheOutline` refuses it `task_dependency_unresolved` when a task still to run depends on
-  an infeasible or removed task by an edge of its own, which the derivation does not point to a successor.
+  `RevisionGuards.unrepairedAtTheOutline` reads the stored tasks, because the re-entry writes none, and refuses it
+  `task_dependency_unresolved` when a task that stays depends by an edge of its own on a task that is infeasible,
+  removed or of a deliverable the revision drops; the derivation does not point such an edge to a successor.
 * A re-planning of the trigger `infeasible` with a revision (`reintegrate_in_plan`, `split_change`,
   `defer_to_follow_up_plan`) that ended with the exit `done`, `reentered` or `reauthor` answers every task its
   evidence key names. `WorkflowStatus.answeredInfeasibleTasks()` reads these ids from the action and the exit of the

@@ -230,6 +230,17 @@ class ReplanInfeasibleAnswerTest {
         }
 
         @Test
+        @DisplayName("that amends only the title beside the fields, which no store keeps, is refused, naming the task")
+        void titleOnlyAmendmentRefused() {
+            var known = outline.deliverable(3).orElseThrow();
+            var titleOnly = new RevisedDeliverable(3, Change.AMENDED, Generators.letterStrings(5, 20).next(), known);
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(titleOnly), List.of(), null),
+                    Reentry.EXECUTE);
+
+            assertNamesTheTask(refused(submit));
+        }
+
+        @Test
         @DisplayName("that only adds a task to an unrelated deliverable is refused, naming the infeasible task")
         void unrelatedTaskRefused() {
             var submit = new Reintegrate(judgment(),
@@ -382,6 +393,26 @@ class ReplanInfeasibleAnswerTest {
                             "the check names the unresolved dependency"),
                     () -> assertTrue(refused.detail().contains("TASK-002"), "the refusal names the dependent task"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written for it"));
+        }
+
+        @Test
+        @DisplayName("is refused when it drops the deliverable and a kept task waits for its task by an edge of its own")
+        void refusedWithATaskOwnedEdgeToADroppedDeliverable() {
+            plan.infeasible(ALONE);
+            // TASK-002 is a task of a deliverable the revision keeps; the id is the contract of the fixture plan
+            plan.ownsADependencyOn("TASK-002", ALONE);
+            plan.pendingInfeasible(ALONE);
+            var dropping = new Reintegrate(judgment(),
+                    new Revision(allKeptBut(changed(outline, 3, Change.REMOVED)), List.of(), intentWithout("AC-3")),
+                    Reentry.OUTLINE);
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(dropping).build()),
+                    "the re-entry is refused before the budget");
+
+            assertAll(
+                    () -> assertEquals(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED, refused.check(),
+                            "the check names the unresolved dependency"),
+                    () -> assertTrue(refused.detail().contains("TASK-002"), "the refusal names the dependent task"));
         }
 
         @Test

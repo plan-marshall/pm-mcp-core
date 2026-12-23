@@ -263,7 +263,8 @@ public class RevisionGuards {
 
     /**
      * Whether the revision does something about the deliverable: it defers or removes it, or it amends it to something
-     * else than it is. An amendment that repeats the deliverable as it stands leaves its infeasible task untouched.
+     * else than it is. An amendment that repeats the fields of the deliverable as it stands leaves its infeasible task
+     * untouched, whatever title stands beside them: the fields are what the outline keeps.
      */
     private static boolean answered(Input input, Passed passed, int number) {
         var change = passed.changes().get(number);
@@ -276,11 +277,11 @@ public class RevisionGuards {
         var known = input.outline().current().outlineRecord().deliverable(number);
         return input.submit().revised().stream().flatMap(revision -> revision.outline().stream())
                 .filter(revised -> revised.number() == number)
-                .anyMatch(revised -> known.isEmpty() || differs(revised, known.get()));
+                .anyMatch(revised -> known.isEmpty() || otherFields(revised, known.get()));
     }
 
-    private static boolean differs(ReplanActions.RevisedDeliverable revised, Deliverable known) {
-        return !revised.title().equals(known.title()) || revised.fields() != null && !revised.fields().equals(known);
+    private static boolean otherFields(ReplanActions.RevisedDeliverable revised, Deliverable known) {
+        return revised.fields() != null && !revised.fields().equals(known);
     }
 
     /**
@@ -352,7 +353,8 @@ public class RevisionGuards {
                     "the deliverable %d is no active deliverable of the plan named once"
                             .formatted(revised.number())));
         }
-        if (revised.change() == Change.KEPT && differs(revised, known.get())) {
+        var differs = !revised.title().equals(known.get().title()) || otherFields(revised, known.get());
+        if (revised.change() == Change.KEPT && differs) {
             return Optional.of(Rejected.of(KEPT_DELIVERABLE_CHANGED,
                     "the kept deliverable %d differs from the deliverable as it stands"
                             .formatted(revised.number())));
@@ -504,7 +506,7 @@ public class RevisionGuards {
         var combined = new ArrayList<>(existing);
         combined.addAll(created);
         if (outlineReentry(input.submit())) {
-            var unrepaired = unrepairedAtTheOutline(combined);
+            var unrepaired = unrepairedAtTheOutline(input.tasks(), moved.keySet());
             if (unrepaired.isPresent()) {
                 return unrepaired.get();
             }
@@ -522,17 +524,20 @@ public class RevisionGuards {
     }
 
     /**
-     * Holds a re-entry at the outline to what the derivation after it repairs. The derivation points an edge of its
-     * own from an infeasible or removed task to the successor, and keeps an edge the task owns as it is. A task that
-     * is still to run and depends on such a task by an edge of its own would be refused by the graph check after the
-     * loop-back, when the budget is spent, so it is refused here.
+     * Holds a re-entry at the outline to what the derivation after it repairs. The re-entry writes no task, so the
+     * tasks read are the stored ones. The derivation removes the tasks of a dropped deliverable and no task that
+     * waits for them, points an edge of its own from a task that is gone to the successor, and keeps an edge the task
+     * owns as it is. A task that stays and depends by an edge of its own on a task that is infeasible, removed or
+     * about to be dropped would be refused by the graph check after the loop-back, when the budget is spent, so it is
+     * refused here.
      */
-    private static Optional<Rejected> unrepairedAtTheOutline(List<PlanTaskRecord> tasks) {
+    private static Optional<Rejected> unrepairedAtTheOutline(List<PlanTaskRecord> tasks, Set<Integer> dropped) {
         var gone = tasks.stream()
-                .filter(task -> task.status() == Status.INFEASIBLE || task.status() == Status.REMOVED)
+                .filter(task -> task.status() == Status.INFEASIBLE || task.status() == Status.REMOVED
+                        || dropped.contains(deliverableOf(task)))
                 .map(PlanTaskRecord::taskId).collect(Collectors.toSet());
         for (var task : tasks) {
-            if (task.status().terminal()) {
+            if (task.status().terminal() || dropped.contains(deliverableOf(task))) {
                 continue;
             }
             var owned = task.dependsOn().stream().filter(dependency -> gone.contains(dependency)
@@ -544,6 +549,10 @@ public class RevisionGuards {
             }
         }
         return Optional.empty();
+    }
+
+    private static int deliverableOf(PlanTaskRecord task) {
+        return Integer.parseInt(task.deliverableId().substring(1));
     }
 
     /**

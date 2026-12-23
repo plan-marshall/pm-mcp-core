@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class WorkflowStatusReplanAnswerTest {
 
     private static final String SECOND = "TASK-004";
 
-    private static ReplanRecord judged(String evidenceKey, Action action, Outcome outcome) {
+    private static ReplanRecord judged(String evidenceKey, Action action, @Nullable Outcome outcome) {
         var trigger = CoreGenerators.replanTriggers().next(ReplanTrigger.Kind.INFEASIBLE).toBuilder()
                 .evidenceKey(evidenceKey).build();
         return CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.TASK).toBuilder().trigger(trigger)

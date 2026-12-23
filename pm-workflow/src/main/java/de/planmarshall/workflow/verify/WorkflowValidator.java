@@ -1078,13 +1078,14 @@ public final class WorkflowValidator {
 
     private static void compareType(StateNode state, LinkSpec link, Primitive<?, ?> primitive, ParamSpec param,
             FreeParam freeParam, List<Violation> violations) {
-        var bounds = TextBounds.of(param.type());
-        if (bounds == null) {
+        var stated = TextBounds.of(param.type());
+        if (stated.isEmpty()) {
             violations.add(parameterViolation(state, param.location(), link, primitive,
                     "declares the free parameter '%s' as %s, but the parameter record declares a %s"
                             .formatted(param.name(), param.type(), typeName(freeParam.secret()))));
             return;
         }
+        var bounds = stated.get();
         if (bounds.secret() != freeParam.secret()) {
             violations.add(parameterViolation(state, param.location(), link, primitive,
                     "declares the free parameter '%s' as a %s, but the parameter record declares a %s"
@@ -1107,12 +1108,13 @@ public final class WorkflowValidator {
     /** The length bounds of a text or a secret as the parameter record states them, and which of the two it is. */
     private record TextBounds(int min, int max, boolean secret) {
 
-        /** @return the bounds of a {@code text} or a {@code secret} type; {@code null} for every other type */
-        static @Nullable TextBounds of(ParamType type) {
+        /** @return the bounds of a {@code text} or a {@code secret} type; empty for every other type */
+        static Optional<TextBounds> of(ParamType type) {
             return switch (type) {
-                case ParamType.Text(var minLength, var maxLength) -> of(minLength, maxLength, false);
-                case ParamType.Secret(var minLength, var maxLength) -> of(minLength, maxLength, true);
-                case ParamType.Int _, ParamType.EnumOf _, ParamType.SchemaRef _, ParamType.ListOf _ -> null;
+                case ParamType.Text(var minLength, var maxLength) -> Optional.of(of(minLength, maxLength, false));
+                case ParamType.Secret(var minLength, var maxLength) -> Optional.of(of(minLength, maxLength, true));
+                case ParamType.Int _, ParamType.EnumOf _, ParamType.SchemaRef _, ParamType.ListOf _ ->
+                    Optional.empty();
             };
         }
 

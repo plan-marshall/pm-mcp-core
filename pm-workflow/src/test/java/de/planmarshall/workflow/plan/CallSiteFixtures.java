@@ -16,6 +16,8 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
@@ -34,7 +36,8 @@ import de.planmarshall.workflow.verify.InvariantFixtures;
  * {@code deliver}.
  */
 // Every datum in this class is a contract: the state ids, the unit id and the DSL text are the fixed inputs the tests assert against.
-final class CallSiteFixtures {
+@UtilityClass
+class CallSiteFixtures {
 
     /** The first state that calls the unit. */
     static final String FIRST_SITE = "finalize.remediate-ci";
@@ -86,9 +89,6 @@ final class CallSiteFixtures {
                     returned -> finalize.hand-back
                     stepped_out -> finalize.hand-back
             """;
-
-    private CallSiteFixtures() {
-    }
 
     /**
      * @return version 2 of the plan whose two call states call the same unit
@@ -142,8 +142,8 @@ final class CallSiteFixtures {
         return namesCallers ? List.of(site) : List.of();
     }
 
-    private static PlanHistoryLine line(long seq, Event event, String node, List<String> callerPath,
-            String outcome) {
+    private static PlanHistoryLine line(long seq, Event event, String node,
+            @Nullable List<String> callerPath, @Nullable String outcome) {
         return PlanHistoryLine.builder()
                 .formatVersion(PlanHistoryLine.FORMAT_VERSION)
                 .seq(seq)
@@ -173,7 +173,7 @@ final class CallSiteFixtures {
         return List.copyOf(units);
     }
 
-    private static PlanInstance compose(String text, CompositionEvent event, PlanInstance previous,
+    private static PlanInstance compose(String text, CompositionEvent event, @Nullable PlanInstance previous,
             String position) {
         var defaults = new ArrayList<WorkflowDefinition>();
         defaults.add(PlanFixtures.parse(PlanFixtures.PER_LANE_FILE, text, UnitOrigin.DEFAULT));

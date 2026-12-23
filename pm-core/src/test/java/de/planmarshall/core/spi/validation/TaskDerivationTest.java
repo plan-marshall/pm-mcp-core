@@ -578,14 +578,14 @@ class TaskDerivationTest {
         @Test
         @DisplayName("points a pending task that waited for an infeasible one at the successor")
         void pendingDependentWaitsForTheSuccessor() {
-            var one = deliverable(1, "The gloss of the infeasible prerequisite", List.of(),
+            var one = deliverable(1, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of());
-            var two = deliverable(2, "The gloss of the waiting deliverable", List.of(1),
+            var two = deliverable(2, CoreGenerators.lowerCaseWords(10, 40).next(), List.of(1),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/B.java"), List.of());
             var initial = derive(one, two);
             var infeasible = task(initial, "TASK-001").start().infeasible(PlanTaskRecord.Disposition.builder()
-                    .by(PlanTaskRecord.DispositionBy.WORKER).reason("the build map is missing")
-                    .evidence("the failing log").recordedAt(clock.instant()).build());
+                    .by(PlanTaskRecord.DispositionBy.WORKER).reason(CoreGenerators.lowerCaseWords(5, 40).next())
+                    .evidence(CoreGenerators.lowerCaseWords(5, 40).next()).recordedAt(clock.instant()).build());
             var existing = List.of(infeasible, task(initial, "TASK-002"));
             List<PlanTaskRecord> applied;
             try (var transaction = locks.openTransaction()) {

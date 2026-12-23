@@ -232,10 +232,28 @@ public final class ReplanFixtures {
         });
     }
 
-    /** An amendment that gives the deliverable another title, so it differs from the deliverable as it stands. */
+    /** Adds a dependency the stored plan task owns: one the derivation did not write and does not repair. */
+    public void ownsADependencyOn(String taskId, String dependency) {
+        var stored = storedTask(taskId);
+        var dependsOn = new ArrayList<>(stored.dependsOn());
+        dependsOn.add(dependency);
+        var task = stored.toBuilder().dependsOn(dependsOn).build();
+        committed(transaction -> {
+            transaction.replace(PlanTaskWriter.storePath(taskId), PlanTaskCodec.write(task));
+            return null;
+        });
+    }
+
+    /** An amendment whose fields differ from the deliverable as it stands: it carries another intent gloss. */
     public static RevisedDeliverable amended(OutlineRecord outline, int number) {
-        var deliverable = outline.deliverable(number).orElseThrow();
-        return new RevisedDeliverable(number, ReplanRecord.Change.AMENDED, text(5, 20), deliverable);
+        var known = outline.deliverable(number).orElseThrow();
+        var fields = Deliverable.builder().number(known.number()).title(known.title()).intentGloss(text(5, 60))
+                .changeType(known.changeType()).executionMode(known.executionMode()).domain(known.domain())
+                .module(known.module()).depends(known.depends()).designNotes(known.designNotes())
+                .profiles(known.profiles()).affectedFiles(known.affectedFiles())
+                .changePerFile(known.changePerFile()).verification(known.verification())
+                .satisfies(known.satisfies()).build();
+        return new RevisedDeliverable(number, ReplanRecord.Change.AMENDED, known.title(), fields);
     }
 
     /** Sets a stored plan task infeasible by its worker, as an ended envelope leaves it. */
