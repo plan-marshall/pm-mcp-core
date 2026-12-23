@@ -29,7 +29,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +42,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -528,6 +532,25 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("a remote branch that changes more than the set's paths is nobody's retry and is not adopted")
+        void aBranchWithOtherChangesIsNotAdopted() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var branch = branch();
+            fixture.remoteMoves(branch, Generators.letterStrings(6, 10).next() + ".md", text());
+            var foreign = fixture.remoteMoves(branch, path, content);
+
+            var result = primitive.prepare(unit(PULL_REQUEST, path, new UnitChange.Write(content), branch));
+
+            assertAll("the landing beside a branch with other changes",
+                    () -> assertEquals(ShortLandingGitPort.REFUSED_PUSH, result.refusal(),
+                            "the branch is not built on or adopted"),
+                    () -> assertNotEquals(foreign, result.head(), "the foreign head is not reported"),
+                    () -> assertEquals(Optional.of(foreign), fixture.originHead(branch),
+                            "the remote branch is where it was"));
+        }
+
+        @Test
         @DisplayName("the content a setup landing carries is part of its worktree's identity")
         void theSetupContentIsPartOfTheWorktreesIdentity() throws Exception {
             var path = ".marshall/config/" + Generators.letterStrings(4, 8).next() + ".json";
@@ -566,6 +589,65 @@ class ShortLandingGitPrimitiveRecoveryTest {
                         () -> assertEquals(content, Files.readString(target), "the unit holds the new text"),
                         () -> assertEquals(List.of(), staged, "no staged file stays in the directory"));
             }
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("a replaced unit keeps the permissions its file had")
+        void theReplacedUnitKeepsItsPermissions() throws Exception {
+            var path = unitPath();
+            ShortLandingRepository.write(fixture.repo, path, text());
+            var target = fixture.repo.resolve(path);
+            var before = PosixFilePermissions.fromString("rw-rw-r--");
+            Files.setPosixFilePermissions(target, before);
+
+            primitive.prepare(unit(FILES, path, new UnitChange.Write(text()), null));
+
+            assertEquals(before, Files.getPosixFilePermissions(target), "the permissions are the earlier ones");
+        }
+
+        @Test
+        @DisplayName("the staged file a stopped write left in the worktree is the landing's own and is cleared")
+        void aStagedFileInALeftoverIsCleared() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                            .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                    "the crashed run left its worktree");
+            var unit = Path.of(path);
+            var staged = unit.resolveSibling(ShortLandingGitPrimitive.STAGED_PREFIX + unit.getFileName() + ".tmp");
+            ShortLandingRepository.write(leftover, staged.toString(), content);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare after a write that stopped before its move",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
+                            "the landed commit carries the requested text"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), staged.toString()),
+                            "the staged file is not committed"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover and the new worktree are gone"));
+        }
+
+        @Test
+        @DisplayName("a write that fails in the created worktree leaves no worktree behind")
+        void aFailingApplyRemovesItsWorktree() throws Exception {
+            var blocking = ".marshall/config/" + Generators.letterStrings(4, 8).next();
+            fixture.commitAndPush(blocking, text());
+            var path = blocking + "/" + Generators.letterStrings(4, 8).next() + ".json";
+            var request = unit(MAIN, path, new UnitChange.Write(text()), null);
+
+            var failure = assertThrows(UncheckedIOException.class, () -> primitive.prepare(request),
+                    "a file stands where the unit's directory is needed");
+
+            assertAll("the failed write in the worktree",
+                    () -> assertTrue(failure.getMessage().contains(path), "the failure names the unit's path"),
+                    () -> assertTrue(Files.isDirectory(ShortLandingGitPrimitive.worktreePath(request).getParent()),
+                            "the worktree's directory was reached"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed after the failure"));
         }
 
         @Test
@@ -782,6 +864,33 @@ class ShortLandingGitPrimitiveRecoveryTest {
             assertAll("the refused removal",
                     () -> assertTrue(Files.exists(fixture.repo.resolve(good)), "the good path is not deleted"),
                     () -> assertTrue(Files.exists(outside), "the file outside is untouched"));
+        }
+
+        @Test
+        @DisplayName("a tracked link the removal keeps does not block the recovery of the landing's leftover")
+        void aKeptTrackedLinkDoesNotBlockRecovery() throws Exception {
+            var good = "a-" + Generators.letterStrings(4, 8).next() + ".md";
+            var link = "z-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(good, text());
+            var withLink = fixture.commitAndPushLink(link, good);
+            var digests = stored(good);
+            digests.put(link, digests.get(good));
+            var request = removal(MAIN, digests, null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                            .createBranch(false).startPoint(withLink).build()).isOk(),
+                    "the crashed run left its worktree");
+            Files.delete(leftover.resolve(good));
+
+            var result = primitive.prepare(request);
+
+            assertAll("the removal over a leftover that holds a tracked link",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(List.of(link), result.kept(), "the linked document is named as kept"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(result.head(), good),
+                            "the stored document is removed on the base"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover and the new worktree are gone"));
         }
 
         @Test

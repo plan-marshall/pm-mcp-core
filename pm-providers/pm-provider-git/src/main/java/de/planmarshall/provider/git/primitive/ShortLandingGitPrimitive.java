@@ -18,6 +18,8 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -38,9 +40,11 @@ import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.provider.git.GitOperations;
+import de.planmarshall.provider.git.GitOperations.ChangedFile;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
+import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.PushInput;
 import de.planmarshall.provider.git.GitOperations.ReadFileInput;
 import de.planmarshall.provider.git.GitOperations.RemoteInput;
@@ -126,6 +130,8 @@ public final class ShortLandingGitPrimitive
 
     /** The name prefix of the file a unit's text is written to before it is moved over the unit. */
     static final String STAGED_PREFIX = ".unit-";
+
+    private static final String STAGED_SUFFIX = ".tmp";
 
     private static final String LINK_NEVER_FOLLOWED = "A symbolic link is never followed: ";
 
@@ -350,7 +356,32 @@ public final class ShortLandingGitPrimitive
             return Optional.of(removed.outcome().name());
         }
         var foreign = foreignContent(worktree, request);
-        return foreign.isPresent() ? foreign : discard(primary, worktree, request.paths());
+        if (foreign.isPresent()) {
+            return foreign;
+        }
+        var staged = removeStaged(worktree, request);
+        return staged.isPresent() ? staged : discard(primary, worktree, request.paths());
+    }
+
+    /**
+     * Deletes the file a unit write staged beside the unit in a leftover worktree and never moved, which a process
+     * that stopped between the two leaves; it is the landing's own, by its name and place.
+     */
+    private static Optional<String> removeStaged(Path worktree, PrepareRequest request) {
+        if (request.kind() != ShortLandingKind.UNIT) {
+            return Optional.empty();
+        }
+        try {
+            Files.deleteIfExists(staged(confined(worktree, request.paths().getFirst())));
+            return Optional.empty();
+        } catch (IOException | IllegalArgumentException e) {
+            return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /** The file a unit's text is written to before it is moved over the unit: one name per unit, beside it. */
+    private static Path staged(Path target) {
+        return target.resolveSibling(STAGED_PREFIX + target.getFileName() + STAGED_SUFFIX);
     }
 
     /**
@@ -381,7 +412,10 @@ public final class ShortLandingGitPrimitive
     /** Why the content at one path of a leftover is not the landing's own, or empty when it is. */
     private Optional<String> foreignAt(Path worktree, Path gitDirectory, String head, PrepareRequest request,
             String path) throws IOException {
-        var target = confined(worktree, path);
+        var target = confinedEntry(worktree, path);
+        if (Files.isSymbolicLink(target)) {
+            return Optional.empty();
+        }
         var present = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
         if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
             return Optional.of(LEFTOVER_FOREIGN + ": " + path);
@@ -492,7 +526,8 @@ public final class ShortLandingGitPrimitive
         var onBranch = head.get();
         var carries = holdsThePreparedChange(primary, worktree, opened.value().commonDir(), onBranch, paths)
                 && changedBetween(primary, baseHead, onBranch, paths)
-                && (kept.isEmpty() || sameBetween(primary, baseHead, onBranch, kept));
+                && (kept.isEmpty() || sameBetween(primary, baseHead, onBranch, kept))
+                && changesOnlyThePaths(primary, baseHead, onBranch, paths);
         return carries ? head : Optional.empty();
     }
 
@@ -509,6 +544,21 @@ public final class ShortLandingGitPrimitive
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a branch changes nothing but the set's paths since it left the base: every file that differs between
+     * its merge base with the fetched base and its head is one of the paths. A branch that carries anything else is
+     * somebody's branch and is never presented as this landing's change.
+     */
+    private boolean changesOnlyThePaths(Path primary, String baseHead, String branchHead, List<String> paths) {
+        var forked = git.mergeBase(new MergeBaseInput(primary, baseHead, branchHead));
+        if (!forked.isOk()) {
+            return false;
+        }
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(forked.value())
+                .newRevision(branchHead).build());
+        return changed.isOk() && changed.value().stream().map(ChangedFile::path).allMatch(paths::contains);
     }
 
     /** Whether two commits differ at the paths; a diff that cannot be made is no difference. */
@@ -586,7 +636,9 @@ public final class ShortLandingGitPrimitive
     /**
      * Puts the set's paths of a worktree back to the content of its head: a file the head holds is written again, one
      * it does not hold is deleted. Every path is confined inside the worktree before the first is touched, so a
-     * symbolic link at a path or above it stops the restore and the worktree stays.
+     * symbolic link above a path stops the restore and the worktree stays. A link at a path itself is left as it is:
+     * no landing writes one, so a tracked link a removal kept is unchanged, and any other one keeps the worktree from
+     * its non-forced removal.
      */
     private Optional<String> restore(Path worktree, List<String> paths) {
         var opened = git.open(worktree);
@@ -597,11 +649,14 @@ public final class ShortLandingGitPrimitive
         try {
             var targets = new ArrayList<Path>();
             for (var path : paths) {
-                targets.add(confined(worktree, path));
+                targets.add(confinedEntry(worktree, path));
             }
             for (var index = 0; index < paths.size(); index++) {
                 var path = paths.get(index);
                 var target = targets.get(index);
+                if (Files.isSymbolicLink(target)) {
+                    continue;
+                }
                 var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
                 if (atHead.isOk()) {
                     if (target.getParent() != null) {
@@ -695,14 +750,25 @@ public final class ShortLandingGitPrimitive
      * interrupted write leaves the earlier version or the new one and never a part of either.
      */
     private static void replace(Path target, String text) throws IOException {
-        var directory = Objects.requireNonNull(target.getParent(), "parent");
-        Files.createDirectories(directory);
-        var staged = Files.createTempFile(directory, STAGED_PREFIX, null);
+        Files.createDirectories(Objects.requireNonNull(target.getParent(), "parent"));
+        var staged = staged(target);
+        Files.deleteIfExists(staged);
         try {
-            Files.writeString(staged, text, StandardCharsets.UTF_8);
+            Files.writeString(staged, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE);
+            keepPermissions(target, staged);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(staged);
+        }
+    }
+
+    /** Gives the staged file the permissions of the unit it replaces; a new unit keeps those of its creation. */
+    private static void keepPermissions(Path target, Path staged) throws IOException {
+        var permissions = Files.getFileAttributeView(target, PosixFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (permissions != null && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            Files.setPosixFilePermissions(staged, permissions.readAttributes().permissions());
         }
     }
 

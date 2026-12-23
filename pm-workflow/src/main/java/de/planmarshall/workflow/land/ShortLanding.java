@@ -193,8 +193,8 @@ public class ShortLanding {
      *              where the refusal has none
      * @param kept  the documents of a removal that were kept because their file changed after the intake; empty
      *              where none
-     * @param pushed   the commit this landing pushed to its branch before the refusal, which the remote branch now
-     *                 holds; {@code null} where the refusal comes before a push
+     * @param pushed   the commit this landing pushed to its branch before the refusal, which another push may have
+     *                 moved on from since; {@code null} where the refusal comes before a push
      * @param leftover why the short-lived worktree is still there after the push, as the git half reports it;
      *                 {@code null} where it was removed or the refusal comes before a push
      * @since 0.1

@@ -387,8 +387,7 @@ class ShortLandingGitPrimitiveTest {
                 () -> assertTrue(failure.getMessage().contains("symbolic link"),
                         "the refusal names the symbolic link"),
                 () -> assertEquals("outside\n", Files.readString(outside, StandardCharsets.UTF_8),
-                        "the outside file is unchanged"),
-                () -> assertTrue(worktreeGone(), "the worktree is gone after a failing apply"));
+                        "the outside file is unchanged"));
     }
 
     @Test

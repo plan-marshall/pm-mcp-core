@@ -40,7 +40,8 @@ git half keeps a document that no longer holds that content and names it in `kep
 request whose every document was kept is `nothing_to_land`. `Landed` and `PullRequestOpened` also carry `leftover`:
 why the short-lived worktree is still there after the push, when it could not be removed; the landing stays a
 success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
-the commit the landing's branch now holds, beside `head`, the other head the pull request reports.
+the commit this landing pushed to its branch, beside `head`, the other head the pull request reports; where the
+remote branch is now is the caller's to read.
 
 A `Refused` names its cause, and with a refused push also the head that was not accepted:
 

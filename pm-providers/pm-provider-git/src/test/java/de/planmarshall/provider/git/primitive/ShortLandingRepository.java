@@ -76,6 +76,16 @@ final class ShortLandingRepository {
     /** Writes a file in the primary checkout, commits it on the base branch and pushes it. */
     String commitAndPush(String path, String content) throws IOException {
         write(repo, path, content);
+        return commitAndPush(path);
+    }
+
+    /** Puts a symbolic link into the primary checkout, commits it on the base branch and pushes it. */
+    String commitAndPushLink(String link, String target) throws IOException {
+        Files.createSymbolicLink(repo.resolve(link), Path.of(target));
+        return commitAndPush(link);
+    }
+
+    private String commitAndPush(String path) {
         var committed = git.commit(CommitInput.builder().root(repo).message(message()).author(author)
                 .committer(committer).paths(List.of(path)).build());
         assertTrue(committed.isOk(), "the fixture commit is recorded");

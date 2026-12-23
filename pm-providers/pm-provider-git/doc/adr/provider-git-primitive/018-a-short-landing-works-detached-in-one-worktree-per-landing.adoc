@@ -30,8 +30,8 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   base branch, the branch of a pull-request landing, the paths and the change (a unit's text or removal, a removal's digests, a setup's file digests)>` below `.marshall/local/worktrees/`. The next prepare of the same landing finds a leftover at
   that path, restores the set's paths to the worktree's head and removes it without force; a leftover that holds
   anything else is not removed and the prepare is refused `worktree_failed`; a file git ignores is no such content and goes with the worktree. A landing that differs in one of these, as the removal of a unit differs from its placing, has another path; two equal requests are one landing, and running it twice at once is the caller's to prevent.
-* A remote branch carries the change only when its content at the set's paths equals the prepared change and differs
-  from the base there. Then its head is pushed and reported again, with no second commit. Any other branch of that name
+* A remote branch carries the change only when its content at the set's paths equals the prepared change, differs
+  from the base there, and the branch changes nothing but those paths since its merge base with the fetched base. Then its head is pushed and reported again, with no second commit. Any other branch of that name
   is not built on: the commit starts from the fetched base and is pushed without force. A branch that is no ancestor
   of the base refuses that push, which is `refused_push`; a branch that is an ancestor of the base is moved forward.
   A branch that changes a document the prepare keeps does not carry the change either.

@@ -348,8 +348,10 @@ decision, its level, the project root, the project's landing in force, the base 
 landing, the commit message, title and body the call site resolved, and the `UnitExpectation`: what the unit's file
 was when the decision was taken, its bytes' SHA-256 or its absence. The decision checked the unit's digest against the
 loaded level; the landing checks the expectation again where the change takes effect and refuses `unit_changed` for
-another version, so an acceptance for one version never writes over an uncommitted edit under `landing.files` or a
-colleague's newer commit on the base. The project root may be reached through a symbolic link: the root and the file
+another version, so an acceptance for one version does not write over an uncommitted edit it finds under
+`landing.files` or a colleague's newer commit on the base. Under `landing.files` that check and the write are two
+steps in a checkout nothing locks: an editor's save between them is overwritten, and keeping editors out of the
+unit while a decision lands is the caller's. The project root may be reached through a symbolic link: the root and the file
 are compared by their real paths.
 
 The landing's change set is the decision's one confined file, as a path relative to the project root, and its change is
