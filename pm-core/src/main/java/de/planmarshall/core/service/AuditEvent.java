@@ -1162,14 +1162,14 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
      * operating-system principal.
      *
      * @param scope    the scope the grant is recorded in
-     * @param operator who gave the grant
+     * @param givenBy  who gave the grant
      * @param granted  what was granted, with the id of this one record
      * @return the record of the mirror
      * @throws NullPointerException if an argument is {@code null}
      */
-    public static AuditEvent accessGranted(GrantScope scope, GrantOperator operator, GrantedAccess granted) {
+    public static AuditEvent accessGranted(GrantScope scope, GrantOperator givenBy, GrantedAccess granted) {
         Objects.requireNonNull(scope, "scope");
-        Objects.requireNonNull(operator, "operator");
+        Objects.requireNonNull(givenBy, "givenBy");
         Objects.requireNonNull(granted, "granted");
         var details = new LinkedHashMap<String, Object>();
         putIfPresent(details, DETAIL_PLAN_ID, scope.planId());
@@ -1178,9 +1178,9 @@ public record AuditEvent(String event, String category, String outcome, Map<Stri
         details.put(DETAIL_TARGET, granted.target());
         details.put(DETAIL_ACCESS, granted.access());
         details.put(DETAIL_REASON, granted.reason());
-        details.put(DETAIL_CHANNEL, operator.channel());
-        putIfPresent(details, DETAIL_DEVICE_ID, operator.deviceId());
-        details.put(DETAIL_OS_PRINCIPAL, operator.osPrincipal());
+        details.put(DETAIL_CHANNEL, givenBy.channel());
+        putIfPresent(details, DETAIL_DEVICE_ID, givenBy.deviceId());
+        details.put(DETAIL_OS_PRINCIPAL, givenBy.osPrincipal());
         details.put(DETAIL_TRANSACTION_ID, granted.transactionId());
         return new AuditEvent(ACCESS_GRANTED, CATEGORY_OPERATOR, OUTCOME_SUCCEEDED, details);
     }
