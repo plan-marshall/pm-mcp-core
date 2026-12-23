@@ -28,6 +28,10 @@ short-landing instances, is owed outside to `plan-marshall-mcp`, so the framewor
 assembly binds until then. This plan declares no pull-request or merge port
 of its own.
 
+The wait's cause names, the order of its decision, the retry and the key of the in-flight view were corrected by
+link:003-the-observation-decides-a-short-landing-and-one-set-names-its-causes.adoc[ADR 003]: the retry of a failed head
+takes the operator's act, and a landing is listed until it ends, a failed end included.
+
 == Alternatives Considered
 
 * *A new pull-request and merge port.* Rejected: `EpicLandingPort` serves both callers and the assembly wires one

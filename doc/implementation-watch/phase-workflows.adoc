@@ -1938,3 +1938,28 @@ text holding U+202E is refused before the commit. Matched controls: a link to th
 provider is sent unchanged, and an emoji sequence joined by U+200D is refused with `hidden_characters` (the operator's
 decision of 2026-12-14, recorded in link:model-work.adoc#PM-WATCH-DISP-73[PM-WATCH-DISP-73]).
 Source:: Article analysis `secure-architecture-for-ai-agents-owasp-llm` of plan-marshall-documentation.
+
+[#PM-WATCH-PHASE-136]
+=== PM-WATCH-PHASE-136: A short landing is true end to end only once the assembly drives it
+
+Anchor:: link:../specification/state-catalogue/18-plan-unit-axes-short-landings.adoc#state-catalogue-short-landings[State Catalogue § Short Landings],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-16[PM-WF-16]
+Hazard:: This repository holds the decisions of a short landing and no caller but the glue `ProjectUnitLanding`, which nothing calls: the git half, the wait's verdict, the
+cause set of the hold and the in-flight view are values and functions the tests drive. An assembly that wires them
+partly shows a landing that is not there, or hides one that is: the view is kept in memory and is empty after a
+restart while a pull request is still open; a caller that does not report the end leaves a landing listed, and the
+release of the project waits for it; a wait loop that passes no last progress never times out; a refused push that is
+not passed through `ShortLandingWait.holdOf` ends as a refusal nobody sees; a push without the project's credential
+is `refused_push` on every retry; and a removal request that is lost with the daemon leaves a move as a copy without
+telling the operator.
+Guard:: Here: `ShortLandingGitPrimitiveRecoveryTest` (real repository: the explicit change, the fetched base, the
+leftover worktree, the rejected push, the kept document), `ShortLandingWaitTest` (the observation before a command,
+the one cause set, the stall bound, the retry with the operator's act), `ShortLandingStatesTest` (one identity per
+landing, the four ends, no late pull request) and `HoldTest` (the cause set of the hold record). The assembly
+`plan-marshall-mcp` owes the end-to-end guard, one scenario per duty of
+link:../plans/owed-outside.adoc[`owed-outside`]: a landing in flight is listed after a restart; each of the four ends
+takes it out of the view; a stalled queue ends `timed_out` and shows the hold with `retry`; a refused push shows the
+hold; a push with the bound credential lands; a move whose landing never started is shown as a copy. The watch stays
+until those land.
+Source:: Plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 5 (h); landing
+`PLAN-CL-82`, findings S8 to S11.

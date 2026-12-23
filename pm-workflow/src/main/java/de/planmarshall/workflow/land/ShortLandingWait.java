@@ -9,8 +9,11 @@
  */
 package de.planmarshall.workflow.land;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
@@ -18,15 +21,24 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.EpicLandingPort;
+import de.planmarshall.core.spi.LandingFailureCause;
 import de.planmarshall.core.spi.ShortLandingKind;
 
 /**
- * The wait for the merge, the outcomes and the hold of a short landing (State Catalogue § Short Landings,
+ * The wait for the merge, the outcomes and the hold of a short landing (PM-WF-16; State Catalogue § Short Landings,
  * {@code git-land-<kind>.await-merge} and {@code .failed}): carries the landing from the opened pull request to its
- * end, stamps the end through {@link LandingOutcome} from the observed pull-request state only, and exposes a failed
- * landing as the hold {@value #LANDING_FAILED_HOLD} with its cause and acts. A {@code unit} landing offers
- * {@code retry} only; a {@code removal} and a {@code setup} landing also offer {@code give_up}. A retry of a head
- * that failed lands nothing until the head changes.
+ * end, stamps the end through {@link LandingOutcome} from the observed pull-request state, and exposes a failed
+ * landing as the hold {@value #LANDING_FAILED_HOLD} with its cause and acts.
+ * <p>
+ * The observation outranks a command: a pull request observed {@code merged} with its commit is {@code landed}
+ * whatever the merge or the push command answered, and an observed {@code ejected}, {@code closed},
+ * {@code cancelled} or {@code timed_out} names the failure. Only while the pull request is still open does a refused
+ * push or merge fail the landing, and a wait whose last progress lies further back than the stall bound of
+ * {@code finalize.merge-queue-wait} ends as {@code timed_out}.
+ * <p>
+ * The causes are the one closed set {@link LandingFailureCause}, which the hold record takes its names from. A
+ * {@code unit} landing offers {@code retry} only; a {@code removal} and a {@code setup} landing also offer
+ * {@code give_up}. A retry of the head that failed is not started again on its own; the operator's act starts it.
  *
  * @since 0.1
  */
@@ -36,35 +48,20 @@ public class ShortLandingWait {
     /** The hold of a failed landing. */
     public static final String LANDING_FAILED_HOLD = "landing_failed";
 
-    /** The landing was ejected by the merge queue. */
-    public static final String CAUSE_EJECTED = "ejected";
-
-    /** The pull request was closed without a merge. */
-    public static final String CAUSE_CLOSED = "closed";
-
-    /** The stall-bounded queue wait returned no verdict. */
-    public static final String CAUSE_TIMED_OUT = "timed_out";
-
-    /** The merge dispatch was refused. */
-    public static final String CAUSE_MERGE_REFUSED = "merge_refused";
-
-    /** The push of the landing was refused. */
-    public static final String CAUSE_PUSH_REFUSED = "push_refused";
-
     /** {@code give_up} is offered only for the removal and setup kinds. */
     public static final String GIVE_UP_REFUSED = "give_up_refused";
 
-    /** The act of retrying a failed landing on a new head. */
+    /** The act of retrying a failed landing. */
     public static final String ACT_RETRY = "retry";
 
     /** The act of giving up a failed landing. */
     public static final String ACT_GIVE_UP = "give_up";
 
-    /** The closed exits of a short landing. */
+    /** The closed exits of a short landing: each one takes the landing out of the in-flight view. */
     public enum Exit {
         /** The landing landed: a merge commit was observed on the base branch. */
         LANDED,
-        /** The landing failed and is shown as the hold. */
+        /** The landing failed and waits for the operator as the hold. */
         FAILED,
         /** The change is left uncommitted in the primary checkout. */
         LEFT,
@@ -75,27 +72,36 @@ public class ShortLandingWait {
     /**
      * The inputs of the landing's wait and settlement.
      *
-     * @param kind                the kind
-     * @param head                the head the landing is for
-     * @param failedHead          the head whose landing failed before, or {@code null}
-     * @param observation         the provider's observation of the pull request
+     * @param kind                  the kind
+     * @param head                  the head the landing is for
+     * @param observation           the provider's observation of the pull request
      * @param mergeCommandSucceeded what the merge command reported; recorded, never used to stamp
-     * @param mergeRefused        whether the merge dispatch was refused
-     * @param pushRefused         whether the push was refused
+     * @param mergeRefused          whether the merge dispatch was refused
+     * @param pushRefused           whether the push was refused
+     * @param lastProgress          when the queue last showed progress for the head
+     * @param now                   the moment of the decision
+     * @param stallBound            the stall bound of {@code finalize.merge-queue-wait}
      * @since 0.1
      */
     @Builder
-    public record WaitInput(ShortLandingKind kind, String head, @Nullable String failedHead,
-    LandingOutcome.Observation observation, boolean mergeCommandSucceeded, boolean mergeRefused,
-    boolean pushRefused) {
+    public record WaitInput(ShortLandingKind kind, String head, LandingOutcome.Observation observation,
+    boolean mergeCommandSucceeded, boolean mergeRefused, boolean pushRefused, Instant lastProgress, Instant now,
+    Duration stallBound) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the stall bound is negative
          */
         public WaitInput {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(head, "head");
             Objects.requireNonNull(observation, "observation");
+            Objects.requireNonNull(lastProgress, "lastProgress");
+            Objects.requireNonNull(now, "now");
+            Objects.requireNonNull(stallBound, "stallBound");
+            if (stallBound.isNegative()) {
+                throw new IllegalArgumentException("The stall bound of the queue wait is never negative");
+            }
         }
     }
 
@@ -137,17 +143,25 @@ public class ShortLandingWait {
     public record Left() implements Result {
     }
 
-    /** The landing failed and waits as the hold with its cause and acts. */
+    /**
+     * The landing failed and waits as the hold with its cause and acts.
+     *
+     * @param hold  the hold, {@value ShortLandingWait#LANDING_FAILED_HOLD}
+     * @param cause the cause, one of the closed set of the hold
+     * @param head  the head the landing failed on; {@code null} for a refused push that named no commit
+     * @param acts  the acts the hold offers, in order
+     * @since 0.1
+     */
     @Builder
-    public record Failed(String hold, String cause, String head, List<String> acts) implements Result {
+    public record Failed(String hold, LandingFailureCause cause, @Nullable String head, List<String> acts)
+            implements Result {
 
         /**
-         * @throws NullPointerException if a component is {@code null}
+         * @throws NullPointerException if the hold, the cause or the acts are {@code null}
          */
         public Failed {
             Objects.requireNonNull(hold, "hold");
             Objects.requireNonNull(cause, "cause");
-            Objects.requireNonNull(head, "head");
             acts = List.copyOf(Objects.requireNonNull(acts, "acts"));
         }
     }
@@ -169,11 +183,11 @@ public class ShortLandingWait {
     public sealed interface RetryDecision permits RetryAllowed, RetryBlocked {
     }
 
-    /** The retry may prepare a new worktree. */
+    /** The retry may prepare again. */
     public record RetryAllowed() implements RetryDecision {
     }
 
-    /** The same head failed: nothing lands until the head changes. */
+    /** The same head failed and the operator gave no act: nothing is started again on its own. */
     public record RetryBlocked(String reason) implements RetryDecision {
 
         /** @throws NullPointerException if the reason is {@code null} */
@@ -183,27 +197,72 @@ public class ShortLandingWait {
     }
 
     /**
-     * Settles the landing from the observation taken on the head.
+     * Settles the landing from the observation taken on the head. The observation decides first: {@code merged} is
+     * {@code landed} whatever a command answered, and an observed failure names its cause. While the pull request is
+     * open, a refused push or merge fails the landing, and a wait without progress past the stall bound ends as
+     * {@code timed_out}.
      *
      * @param input the wait inputs
      * @return the result
      */
     public static Result settle(WaitInput input) {
         Objects.requireNonNull(input, "input");
-        if (input.pushRefused()) {
-            return failed(input, CAUSE_PUSH_REFUSED);
-        }
-        if (input.mergeRefused()) {
-            return failed(input, CAUSE_MERGE_REFUSED);
-        }
         var stamped = LandingOutcome.stamp(input.mergeCommandSucceeded(), input.observation());
         return switch (input.observation().observed()) {
             case MERGED -> new Landed(Objects.requireNonNull(stamped.mergeCommitSha(), "mergeCommitSha"));
-            case EJECTED -> failed(input, CAUSE_EJECTED);
-            case CLOSED, CANCELLED -> failed(input, CAUSE_CLOSED);
-            case TIMED_OUT -> failed(input, CAUSE_TIMED_OUT);
-            case OPEN -> new Pending();
+            case EJECTED -> failed(input, LandingFailureCause.EJECTED);
+            case CLOSED -> failed(input, LandingFailureCause.CLOSED);
+            case CANCELLED -> failed(input, LandingFailureCause.CANCELLED);
+            case TIMED_OUT -> failed(input, LandingFailureCause.TIMED_OUT);
+            case OPEN -> settleOpen(input);
         };
+    }
+
+    private static Result settleOpen(WaitInput input) {
+        if (input.pushRefused()) {
+            return failed(input, LandingFailureCause.REFUSED_PUSH);
+        }
+        if (input.mergeRefused()) {
+            return failed(input, LandingFailureCause.REFUSED_MERGE);
+        }
+        if (stalled(input.lastProgress(), input.now(), input.stallBound())) {
+            return failed(input, LandingFailureCause.TIMED_OUT);
+        }
+        return new Pending();
+    }
+
+    /**
+     * Whether a queue wait stalled: its last progress lies further back than the bound.
+     *
+     * @param lastProgress when the queue last showed progress
+     * @param now          the moment of the decision
+     * @param stallBound   the stall bound of {@code finalize.merge-queue-wait}
+     * @return whether more than the bound passed without progress
+     */
+    public static boolean stalled(Instant lastProgress, Instant now, Duration stallBound) {
+        Objects.requireNonNull(lastProgress, "lastProgress");
+        Objects.requireNonNull(now, "now");
+        Objects.requireNonNull(stallBound, "stallBound");
+        return Duration.between(lastProgress, now).compareTo(stallBound) > 0;
+    }
+
+    /**
+     * The hold of a refusal of {@link ShortLanding}: a refused push is the hold {@value #LANDING_FAILED_HOLD} with
+     * the cause {@code refused_push} and the acts of the kind. Every other refusal is a refusal of the prepare and
+     * no hold.
+     *
+     * @param kind    the kind
+     * @param refused the refusal of the prepare and commit
+     * @return the hold of a refused push, or empty for any other refusal
+     */
+    public static Optional<Failed> holdOf(ShortLandingKind kind, ShortLanding.Refused refused) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(refused, "refused");
+        if (!LandingFailureCause.REFUSED_PUSH.wireName().equals(refused.cause())) {
+            return Optional.empty();
+        }
+        return Optional.of(new Failed(LANDING_FAILED_HOLD, LandingFailureCause.REFUSED_PUSH, refused.head(),
+                acts(kind)));
     }
 
     /**
@@ -219,16 +278,18 @@ public class ShortLandingWait {
     }
 
     /**
-     * Decides whether a retry of the current head may prepare again: a retry of the head that failed lands nothing
-     * until the head changes.
+     * Decides whether a retry of the current head may prepare again. Without the operator's act the head that failed
+     * is not started again, so nothing retries a failed head on its own; the operator's {@code retry} allows it, also
+     * on the same head, as a landing that only timed out needs.
      *
      * @param failedHead  the head whose landing failed, or {@code null}
      * @param currentHead the head a retry is requested on
+     * @param operatorAct whether the operator gave the act {@code retry}
      * @return allowed, or blocked naming the failed head
      */
-    public static RetryDecision retry(@Nullable String failedHead, String currentHead) {
+    public static RetryDecision retry(@Nullable String failedHead, String currentHead, boolean operatorAct) {
         Objects.requireNonNull(currentHead, "currentHead");
-        if (failedHead != null && failedHead.equals(currentHead)) {
+        if (!operatorAct && failedHead != null && failedHead.equals(currentHead)) {
             return new RetryBlocked(failedHead);
         }
         return new RetryAllowed();
@@ -248,7 +309,7 @@ public class ShortLandingWait {
         return new GivenUp();
     }
 
-    private static Failed failed(WaitInput input, String cause) {
+    private static Failed failed(WaitInput input, LandingFailureCause cause) {
         return new Failed(LANDING_FAILED_HOLD, cause, input.head(), acts(input.kind()));
     }
 }

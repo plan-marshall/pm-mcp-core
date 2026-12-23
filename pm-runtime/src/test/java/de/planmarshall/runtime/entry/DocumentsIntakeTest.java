@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,8 +68,10 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifestCodec;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.config.DocumentsMode;
 import de.planmarshall.runtime.config.MachineConfigurationStore;
@@ -482,7 +485,7 @@ class DocumentsIntakeTest {
                     () -> assertEquals(List.of("documents/1/" + topPath, "documents/1/" + deepPath),
                             source.files().stream().map(SourceManifest.SourceFile::path).toList(),
                             "the files are recorded below documents/1"),
-                    () -> assertEquals(new RemovalRequest(List.of()), outcome.removal(),
+                    () -> assertEquals(RemovalRequest.none(), outcome.removal(),
                             "a copy asks for no removal"));
             verify(tracked);
         }
@@ -724,6 +727,12 @@ class DocumentsIntakeTest {
                     () -> assertFalse(Files.exists(untrackedFile), "the untracked original beside it is deleted"),
                     () -> assertEquals(List.of(trackedPath), stored.removal().paths(),
                             "the removal names the tracked checkout path"),
+                    () -> assertEquals(Map.of(trackedPath, StoreDigest.of(Files.readAllBytes(trackedFile)).sha256()),
+                            stored.removal().digests(), "the digest is the one of the tracked file's content"),
+                    () -> assertEquals(stored.source().files().stream()
+                                    .filter(file -> file.path().endsWith("/" + trackedPath)).map(SourceFile::sha256)
+                                    .toList(), List.copyOf(stored.removal().digests().values()),
+                            "the request's digest equals the stored copy's"),
                     () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
             verify(tracked);
         }

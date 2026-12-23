@@ -15,13 +15,20 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.OutcomeClass;
@@ -31,25 +38,48 @@ import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.provider.git.GitOperations;
+import de.planmarshall.provider.git.GitOperations.ChangedFile;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
+import de.planmarshall.provider.git.GitOperations.DiffInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
+import de.planmarshall.provider.git.GitOperations.MergeBaseInput;
 import de.planmarshall.provider.git.GitOperations.PushInput;
+import de.planmarshall.provider.git.GitOperations.ReadFileInput;
+import de.planmarshall.provider.git.GitOperations.RemoteInput;
 import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
 
 /**
- * The git half of a short landing ({@code git.land-short}, State Catalogue § Short Landings): prepares the kind's
- * change set in a short-lived worktree of the base branch for {@code landing.pull-request} and {@code landing.main},
- * stages exactly the set's paths, commits with the message the call site resolved, pushes (a branch for
- * {@code landing.pull-request}, onto the base branch for {@code landing.main}) and removes the worktree on every exit.
- * For {@code landing.files} it prepares in the primary checkout and commits nothing; only the removal kind deletes
- * the moved tracked documents there.
+ * The git half of a short landing ({@code git.land-short}, PM-WF-16; State Catalogue § Short Landings): for
+ * {@code landing.pull-request} and {@code landing.main} it fetches the base branch, prepares the kind's change set in a
+ * short-lived, detached worktree of the fetched base, stages exactly the set's paths, commits with the message the
+ * call site resolved, pushes the commit (to the pull request's branch, or onto the base branch) and removes the
+ * worktree on every exit. For {@code landing.files} it prepares in the primary checkout and commits nothing. The
+ * prepare is the one writer of the change under every landing in force: the caller writes no file itself.
  * <p>
  * The change set is handed in as paths, never read from git status: {@code setup} copies the {@code WORKSPACE} scope
- * paths from the primary checkout, {@code unit} writes or deletes the unit at its confined path below
- * {@code .marshall/config/} or {@code .marshall/recipes/}, and {@code removal} deletes the removal request's paths.
- * A path outside the kind's set is refused as {@code path_outside_set} before any git call; an empty set is
- * {@code nothing_to_land}.
+ * paths from the primary checkout, {@code unit} writes the text or removes the file its {@link UnitChange} names at the
+ * confined path below {@code .marshall/config/} or {@code .marshall/recipes/}, and {@code removal} deletes the
+ * removal request's documents that still hold the stored content and keeps the others, naming them in its result. A
+ * path outside the kind's set is refused as {@code path_outside_set} before any git call and before any deletion; an
+ * empty set is {@code nothing_to_land}.
+ * <p>
+ * Nothing is lost, repeated or stranded:
+ * <ul>
+ * <li>The start point is always the fetched {@code origin/<base>}: a failed fetch is {@code base_unreachable}, and a
+ * local base branch, whose unpushed commits a push would publish, is never a start point.</li>
+ * <li>The landing creates no local branch. A pull request's branch exists on the remote alone, and the one already
+ * there counts as carrying the change only when its content at the set's paths is the requested change and differs
+ * from the fetched base there; its head is then reported again instead of a second commit. Any other branch of that
+ * name is never built on: the change is committed on the base and its push is the remote's to refuse.</li>
+ * <li>The worktree of a landing has one path, derived from the kind, the landing variant, the base branch, the branch,
+ * the paths and the change itself, so the next prepare of the same landing finds a worktree a crash left and clears
+ * it; a landing that differs in one of them has another path, and its worktree is never touched. Two requests equal
+ * in all of them are one landing; running them at the same time is the caller's to prevent.</li>
+ * <li>A worktree that cannot be removed never hides the result: a pushed landing stays {@code landed} or
+ * {@code branch_pushed} and names the leftover in its detail.</li>
+ * </ul>
  *
  * @since 0.1
  */
@@ -72,6 +102,9 @@ public final class ShortLandingGitPrimitive
     /** The fact of {@code branch_pushed}: the pushed branch. */
     public static final String BRANCH_FACT = "branch";
 
+    /** The fact of a removal: the paths kept because their file no longer holds the stored content. */
+    public static final String KEPT_FACT = "kept";
+
     /** The landing variant that opens one pull request. */
     public static final String LANDING_PULL_REQUEST = "landing.pull-request";
 
@@ -81,14 +114,28 @@ public final class ShortLandingGitPrimitive
     /** The landing variant that leaves the change uncommitted in the primary checkout. */
     public static final String LANDING_FILES = "landing.files";
 
-    /** The base branch push was refused after the commit. */
-    public static final String PUSH_REFUSED = "push_refused";
+    /** The detail prefix of a result whose worktree could not be removed. */
+    public static final String WORKTREE_NOT_REMOVED = "worktree_not_removed";
+
+    /** The detail of a leftover worktree that holds content this landing did not write: it is never reset. */
+    public static final String LEFTOVER_FOREIGN = "leftover_holds_foreign_content";
 
     private static final String REMOTE = "origin";
 
     private static final String HEADS = "refs/heads/";
 
-    private static final String WORKTREES = ".marshall/local/worktrees";
+    private static final String REMOTES = "refs/remotes/origin/";
+
+    private static final String WORKTREE_PREFIX = "_short-landing-";
+
+    /** The name prefix of the file a unit's text is written to before it is moved over the unit. */
+    static final String STAGED_PREFIX = ".unit-";
+
+    private static final String STAGED_SUFFIX = ".tmp";
+
+    private static final String LINK_NEVER_FOLLOWED = "A symbolic link is never followed: ";
+
+    private static final int IDENTITY_LENGTH = 16;
 
     private final GitOperations git;
     private final Identity author;
@@ -143,6 +190,9 @@ public final class ShortLandingGitPrimitive
         if (result.branch() != null) {
             facts.put(BRANCH_FACT, result.branch());
         }
+        if (!result.kept().isEmpty()) {
+            facts.put(KEPT_FACT, result.kept());
+        }
         return new PrimitiveResult<>(PrimitiveResultOutcome.valueOf(result.outcome().name()), facts, null);
     }
 
@@ -170,20 +220,23 @@ public final class ShortLandingGitPrimitive
         throw new IllegalArgumentException("Unknown landing variant: " + landing);
     }
 
-    private Result prepareFiles(PrepareRequest request) {
+    private static Result prepareFiles(PrepareRequest request) {
+        var primary = request.primaryCheckout();
+        var kept = List.<String>of();
         if (request.kind() == ShortLandingKind.REMOVAL) {
-            for (var path : request.paths()) {
-                var file = confined(request.primaryCheckout(), path);
-                try {
-                    Files.deleteIfExists(file);
-                } catch (IOException e) {
-                    throw new UncheckedIOException("The tracked document cannot be deleted: " + path, e);
-                }
+            kept = changedDocuments(request, List.of(primary));
+            var removable = without(request.paths(), kept);
+            if (removable.isEmpty() && !kept.isEmpty()) {
+                return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
             }
+            applyRemoval(primary, removable);
         } else if (request.kind() == ShortLandingKind.UNIT) {
-            applyPrimary(request.primaryCheckout(), request);
+            if (unitChanged(primary, request)) {
+                return refused(UNIT_CHANGED, request.paths().getFirst());
+            }
+            applyUnit(primary, request);
         }
-        return new Result(Outcome.LEFT, null, null, null, null);
+        return Result.builder().outcome(Outcome.LEFT).kept(kept).build();
     }
 
     private Result prepareWorktree(PrepareRequest request) {
@@ -192,107 +245,363 @@ public final class ShortLandingGitPrimitive
         if (pullRequest && (request.branch() == null || request.branch().isBlank())) {
             throw new IllegalArgumentException("A pull-request short landing names the branch to push");
         }
-        var existingBranchHead = pullRequest ? branchHead(primary, request.branch()) : Optional.<String>empty();
-        var startPoint = baseStartPoint(primary, request.baseBranch());
-        if (startPoint.isEmpty() && existingBranchHead.isEmpty()) {
+        var fetched = fetchBranch(primary, request.baseBranch());
+        if (fetched.isOk() && pullRequest) {
+            // The pull request's branch may not exist yet: its fetch may fail, and then no branch carries the change.
+            fetchBranch(primary, Objects.requireNonNull(request.branch()));
+        }
+        if (!fetched.isOk()) {
+            return refused(BASE_UNREACHABLE, request.baseBranch() + ": " + fetched.outcome().name());
+        }
+        var baseHead = logHead(primary, REMOTES + request.baseBranch());
+        if (baseHead.isEmpty()) {
             return refused(BASE_UNREACHABLE, request.baseBranch());
         }
-        var baseHead = startPoint.flatMap(start -> logHead(primary, start));
-        var worktree = createWorktreePath(primary, request.kind());
-        var added = addWorktree(primary, worktree, request, pullRequest, existingBranchHead, startPoint);
-        if (!added.isOk()) {
-            return refused(BASE_UNREACHABLE, added.outcome().name());
-        }
-        var originals = new LinkedHashMap<String, Optional<byte[]>>();
-        try {
-            var positioned = position(worktree, request, existingBranchHead, baseHead, originals);
-            if (positioned instanceof Positioned.Refused(var refusal, var detail)) {
-                return refused(refusal, detail);
-            }
-            return publish(worktree, request, pullRequest, ((Positioned.Committed) positioned).head());
-        } finally {
-            removeWorktree(primary, worktree, originals);
-        }
-    }
-
-    private static Path createWorktreePath(Path primary, ShortLandingKind kind) {
-        var worktree = primary.resolve(WORKTREES)
-                .resolve("_short-landing-" + kind.name().toLowerCase(Locale.ROOT) + "-" + System.nanoTime())
-                .normalize();
-        if (!worktree.startsWith(primary)) {
-            throw new IllegalArgumentException("The worktree path leaves the primary checkout: " + worktree);
+        var worktree = worktreePath(request);
+        var leftover = clearLeftover(primary, worktree, request);
+        if (leftover.isPresent()) {
+            return refused(WORKTREE_FAILED, leftover.get());
         }
         try {
             Files.createDirectories(worktree.getParent());
         } catch (IOException e) {
-            throw new UncheckedIOException("The worktree root cannot be prepared under " + WORKTREES, e);
+            return refused(WORKTREE_FAILED, e.getClass().getSimpleName() + ": " + e.getMessage());
         }
-        return worktree;
-    }
-
-    private GitResult<GitOperations.Worktree> addWorktree(Path primary, Path worktree,
-            PrepareRequest request, boolean pullRequest, Optional<String> existingBranchHead,
-            Optional<String> startPoint) {
-        return git.worktreeAdd(WorktreeAddInput.builder()
+        var added = git.worktreeAdd(WorktreeAddInput.builder()
                 .root(primary)
                 .path(worktree)
-                .branch(pullRequest ? request.branch() : null)
-                .createBranch(pullRequest && existingBranchHead.isEmpty())
-                .startPoint(existingBranchHead.orElseGet(startPoint::orElseThrow))
+                .createBranch(false)
+                .startPoint(baseHead.get())
                 .build());
+        if (!added.isOk()) {
+            return refused(WORKTREE_FAILED, added.outcome().name());
+        }
+        Result result;
+        Optional<String> stranded;
+        try {
+            result = land(worktree, request, pullRequest, baseHead.get());
+        } finally {
+            stranded = discard(primary, worktree, request.paths());
+        }
+        return stranded.isEmpty() ? result : withLeftover(result, stranded.get());
     }
 
-    private Result publish(Path worktree, PrepareRequest request, boolean pullRequest, String head) {
-        var remoteRef = HEADS + (pullRequest ? request.branch() : request.baseBranch());
-        var localRef = pullRequest ? HEADS + request.branch() : head;
-        var pushed = git.push(PushInput.builder()
-                .root(worktree)
-                .remote(REMOTE)
-                .localRef(localRef)
-                .remoteRef(remoteRef)
-                .build());
-        if (!pushed.isOk()) {
-            return refused(PUSH_REFUSED, pushed.outcome().name());
-        }
-        return pullRequest
-                ? new Result(Outcome.BRANCH_PUSHED, null, null, head, request.branch())
-                : new Result(Outcome.LANDED, null, null, head, request.baseBranch());
+    /**
+     * The one worktree of a landing, below {@code .marshall/local/worktrees/}: its name is derived from the kind, the
+     * landing variant, the base branch, the branch of a pull-request landing, the paths and the change (a unit's text or removal, a removal's
+     * digests), so a retry of the same landing meets the worktree a crash left, and a landing that differs in one of
+     * them, as the removal of a unit differs from its placing, never does.
+     *
+     * @param request the request
+     * @return the absolute path of the landing's short-lived worktree
+     * @throws IllegalStateException if a symbolic link stands at {@code .marshall/local} or below
+     */
+    static Path worktreePath(PrepareRequest request) {
+        var identity = String.join("\n", request.landing(), request.baseBranch(),
+                LANDING_PULL_REQUEST.equals(request.landing()) && request.branch() != null ? request.branch() : "",
+                String.join("\n", request.paths()),
+                changeIdentity(request));
+        var digest = StoreDigest.of(identity.getBytes(StandardCharsets.UTF_8)).sha256();
+        return WorktreeRoots.below(request.primaryCheckout(), WORKTREE_PREFIX
+                + request.kind().name().toLowerCase(Locale.ROOT) + "-" + digest.substring(0, IDENTITY_LENGTH));
     }
 
-    private sealed interface Positioned permits Positioned.Committed, Positioned.Refused {
-        record Committed(String head) implements Positioned {
-        }
+    /** What the request changes, as far as the paths do not say it: a unit's change and a removal's digests. */
+    private static String changeIdentity(PrepareRequest request) {
+        return switch (request.kind()) {
+            case SETUP -> request.paths().stream().map(path -> setupIdentity(request.primaryCheckout(), path))
+                    .collect(Collectors.joining("\n"));
+            case REMOVAL -> request.paths().stream().map(request.removalDigests()::get)
+                    .collect(Collectors.joining("\n"));
+            case UNIT -> switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+                case UnitChange.Remove _ -> "remove";
+                case UnitChange.Write(var text) -> "write:"
+                        + StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
+            };
+        };
+    }
 
-        record Refused(String refusal, String detail) implements Positioned {
+    /** What a setup landing carries at one path: the digest of the primary checkout's file, or its absence. */
+    private static String setupIdentity(Path primary, String path) {
+        var source = confined(primary, path);
+        if (!Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
+            return "absent";
+        }
+        try {
+            return StoreDigest.of(Files.readAllBytes(source)).sha256();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The setup change cannot be read: " + path, e);
         }
     }
 
-    private Positioned position(Path worktree, PrepareRequest request, Optional<String> existingBranchHead,
-            Optional<String> baseHead, Map<String, Optional<byte[]>> originals) {
-        apply(worktree, request, originals);
+    /**
+     * Clears the worktree an earlier prepare of the same landing left behind.
+     *
+     * @return the reason the leftover could not be cleared, or empty when the path is free
+     */
+    private Optional<String> clearLeftover(Path primary, Path worktree, PrepareRequest request) {
+        var listed = git.worktreeList(primary);
+        if (!listed.isOk()) {
+            return Optional.of(listed.outcome().name());
+        }
+        var registered = listed.value().stream().anyMatch(entry -> WorktreeRoots.samePath(entry.path(), worktree));
+        if (!registered) {
+            return Optional.empty();
+        }
+        var removed = git.worktreeRemove(primary, worktree);
+        if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
+            return Optional.empty();
+        }
+        if (!Files.isDirectory(worktree)) {
+            return Optional.of(removed.outcome().name());
+        }
+        var foreign = foreignContent(worktree, request);
+        if (foreign.isPresent()) {
+            return foreign;
+        }
+        var staged = removeStaged(worktree, request);
+        return staged.isPresent() ? staged : discard(primary, worktree, request.paths());
+    }
+
+    /**
+     * Deletes the file a unit write staged beside the unit in a leftover worktree and never moved, which a process
+     * that stopped between the two leaves; it is the landing's own, by its name and place.
+     */
+    private static Optional<String> removeStaged(Path worktree, PrepareRequest request) {
+        if (request.kind() != ShortLandingKind.UNIT) {
+            return Optional.empty();
+        }
+        try {
+            Files.deleteIfExists(staged(confined(worktree, request.paths().getFirst())));
+            return Optional.empty();
+        } catch (IOException | IllegalArgumentException e) {
+            return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /** The file a unit's text is written to before it is moved over the unit: one name per unit, beside it. */
+    private static Path staged(Path target) {
+        return target.resolveSibling(STAGED_PREFIX + target.getFileName() + STAGED_SUFFIX);
+    }
+
+    /**
+     * What a leftover worktree holds at the set's paths that this landing did not write: content that is neither the
+     * worktree's head nor the change this request prepares. Such content is somebody's edit and is never reset.
+     *
+     * @return the first such path with its reason, or empty when every path is the head's or the landing's own
+     */
+    private Optional<String> foreignContent(Path worktree, PrepareRequest request) {
+        var opened = git.open(worktree);
+        if (!opened.isOk() || opened.value().head() == null) {
+            return Optional.of(opened.outcome().name());
+        }
+        var head = Objects.requireNonNull(opened.value().head());
+        try {
+            for (var path : request.paths()) {
+                var foreign = foreignAt(worktree, opened.value().commonDir(), head, request, path);
+                if (foreign.isPresent()) {
+                    return foreign;
+                }
+            }
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        return Optional.empty();
+    }
+
+    /** Why the content at one path of a leftover is not the landing's own, or empty when it is. */
+    private Optional<String> foreignAt(Path worktree, Path gitDirectory, String head, PrepareRequest request,
+            String path) throws IOException {
+        var target = confinedEntry(worktree, path);
+        if (Files.isSymbolicLink(target)) {
+            return Optional.empty();
+        }
+        var present = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+        if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(LEFTOVER_FOREIGN + ": " + path);
+        }
+        var atHead = git.readFile(new ReadFileInput(gitDirectory, head, path));
+        if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
+            return Optional.of(atHead.outcome().name());
+        }
+        var current = present ? Files.readAllBytes(target) : null;
+        var ownHead = atHead.isOk() ? atHead.value() : null;
+        return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path).orElse(null))
+                ? Optional.empty()
+                : Optional.of(LEFTOVER_FOREIGN + ": " + path);
+    }
+
+    /**
+     * Whether a read answered that the commit holds no file at the path. The git contract names that
+     * {@code NOT_FOUND}, as it names a commit the repository does not hold, and the library also answers
+     * {@code PATH_NOT_FOUND}; so a {@code NOT_FOUND} counts as an absent path only for a commit the repository
+     * resolves, and nothing is deleted or adopted on the word of a missing commit.
+     */
+    private boolean absentAt(Path root, String commit, GitResult<byte[]> read) {
+        if (read.outcome() == GitOutcome.PATH_NOT_FOUND) {
+            return true;
+        }
+        return read.outcome() == GitOutcome.NOT_FOUND && logHead(root, commit).isPresent();
+    }
+
+    /** The bytes this request writes at a path; empty where it leaves no file. */
+    private static Optional<byte[]> prepared(PrepareRequest request, String path) throws IOException {
+        return switch (request.kind()) {
+            case REMOVAL -> Optional.empty();
+            case UNIT -> request.unitChange() instanceof UnitChange.Write(var text)
+                    ? Optional.of(text.getBytes(StandardCharsets.UTF_8))
+                    : Optional.empty();
+            case SETUP -> {
+                var source = confined(request.primaryCheckout(), path);
+                yield Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)
+                        ? Optional.of(Files.readAllBytes(source))
+                        : Optional.empty();
+            }
+        };
+    }
+
+    private static boolean sameBytes(byte @Nullable [] left, byte @Nullable [] right) {
+        return left == null ? right == null : right != null && Arrays.equals(left, right);
+    }
+
+    /** Fetches one branch of the remote by name, whatever fetch specification the remote is configured with. */
+    private GitResult<?> fetchBranch(Path primary, String branch) {
+        return git.fetch(RemoteInput.builder().root(primary).remote(REMOTE)
+                .refSpecs(List.of("+" + HEADS + branch + ":" + REMOTES + branch)).build());
+    }
+
+    /**
+     * Commits and pushes the change in the prepared worktree.
+     */
+    private Result land(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
+        var primary = request.primaryCheckout();
+        var kept = request.kind() == ShortLandingKind.REMOVAL
+                ? changedDocuments(request, List.of(primary, worktree))
+                : List.<String>of();
+        var paths = without(request.paths(), kept);
+        if (paths.isEmpty()) {
+            return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
+        }
+        if (request.kind() == ShortLandingKind.UNIT && unitChanged(worktree, request)) {
+            return refused(UNIT_CHANGED, request.paths().getFirst());
+        }
+        apply(worktree, request, paths);
+        if (pullRequest) {
+            var carried = carryingBranch(primary, worktree, Objects.requireNonNull(request.branch()), baseHead,
+                    paths, kept);
+            if (carried.isPresent()) {
+                return publish(worktree, request, true, carried.get(), kept);
+            }
+        }
         var committed = git.commit(CommitInput.builder()
                 .root(worktree)
                 .message(request.message())
                 .author(author)
                 .committer(committer)
-                .paths(request.paths())
+                .paths(paths)
                 .build());
         if (committed.outcome() == GitOutcome.NOTHING_TO_COMMIT) {
-            if (existingBranchHead.isPresent() && baseHead.isPresent()
-                    && !existingBranchHead.equals(baseHead)) {
-                return new Positioned.Committed(existingBranchHead.get());
-            }
-            return new Positioned.Refused(NOTHING_TO_LAND, null);
+            return Result.builder().outcome(Outcome.REFUSED).refusal(NOTHING_TO_LAND).kept(kept).build();
         }
         if (!committed.isOk()) {
-            return new Positioned.Refused(PUSH_REFUSED, committed.outcome().name());
+            return Result.builder().outcome(Outcome.REFUSED).refusal(COMMIT_FAILED)
+                    .detail(committed.outcome().name()).kept(kept).build();
         }
-        originals.clear();
-        return new Positioned.Committed(committed.value().id());
+        return publish(worktree, request, pullRequest, committed.value().id(), kept);
     }
 
-    private Optional<String> branchHead(Path primary, String branch) {
-        return logHead(primary, HEADS + branch);
+    /**
+     * The head of the remote branch of the pull request when it already carries the change: its content at every
+     * path of the set is the change prepared in the worktree, and it differs from the fetched base there. A branch
+     * that only stayed behind, with no change against the base at those paths, carries nothing, and neither does one
+     * that changes a document this prepare keeps: its head would remove what the result reports as kept.
+     */
+    private Optional<String> carryingBranch(Path primary, Path worktree, String branch, String baseHead,
+            List<String> paths, List<String> kept) {
+        var head = logHead(primary, REMOTES + branch);
+        var opened = git.open(primary);
+        if (head.isEmpty() || !opened.isOk()) {
+            return Optional.empty();
+        }
+        var onBranch = head.get();
+        var carries = holdsThePreparedChange(primary, worktree, opened.value().commonDir(), onBranch, paths)
+                && changedBetween(primary, baseHead, onBranch, paths)
+                && (kept.isEmpty() || sameBetween(primary, baseHead, onBranch, kept))
+                && changesOnlyThePaths(primary, baseHead, onBranch, paths);
+        return carries ? head : Optional.empty();
+    }
+
+    /** Whether a commit's content at every path is the change prepared in the worktree. */
+    private boolean holdsThePreparedChange(Path primary, Path worktree, Path gitDirectory, String commit,
+            List<String> paths) {
+        for (var path : paths) {
+            var read = git.readFile(new ReadFileInput(gitDirectory, commit, path));
+            if (!read.isOk() && !absentAt(primary, commit, read)) {
+                return false;
+            }
+            if (!sameContent(confined(worktree, path), read.isOk() ? read.value() : null, !read.isOk())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether a branch changes nothing but the set's paths since it left the base: every file that differs between
+     * its merge base with the fetched base and its head is one of the paths. A branch that carries anything else is
+     * somebody's branch and is never presented as this landing's change.
+     */
+    private boolean changesOnlyThePaths(Path primary, String baseHead, String branchHead, List<String> paths) {
+        var forked = git.mergeBase(new MergeBaseInput(primary, baseHead, branchHead));
+        if (!forked.isOk()) {
+            return false;
+        }
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(forked.value())
+                .newRevision(branchHead).build());
+        return changed.isOk() && changed.value().stream().map(ChangedFile::path).allMatch(paths::contains);
+    }
+
+    /** Whether two commits differ at the paths; a diff that cannot be made is no difference. */
+    private boolean changedBetween(Path primary, String older, String newer, List<String> paths) {
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(older).newRevision(newer)
+                .paths(paths).build());
+        return changed.isOk() && !changed.value().isEmpty();
+    }
+
+    /** Whether two commits are the same at the paths; a diff that cannot be made is not the same. */
+    private boolean sameBetween(Path primary, String older, String newer, List<String> paths) {
+        var changed = git.diff(DiffInput.builder().root(primary).oldRevision(older).newRevision(newer)
+                .paths(paths).build());
+        return changed.isOk() && changed.value().isEmpty();
+    }
+
+    private static boolean sameContent(Path prepared, byte @Nullable [] onBranch,
+            boolean absentOnBranch) {
+        if (!Files.isRegularFile(prepared, LinkOption.NOFOLLOW_LINKS)) {
+            return absentOnBranch;
+        }
+        try {
+            return onBranch != null && Arrays.equals(onBranch, Files.readAllBytes(prepared));
+        } catch (IOException e) {
+            throw new UncheckedIOException("The prepared change cannot be read: " + prepared, e);
+        }
+    }
+
+    private Result publish(Path worktree, PrepareRequest request, boolean pullRequest, String head,
+            List<String> kept) {
+        var target = pullRequest ? Objects.requireNonNull(request.branch()) : request.baseBranch();
+        var pushed = git.push(PushInput.builder()
+                .root(worktree)
+                .remote(REMOTE)
+                .localRef(head)
+                .remoteRef(HEADS + target)
+                .build());
+        if (!pushed.isOk()) {
+            return Result.builder().outcome(Outcome.REFUSED).refusal(REFUSED_PUSH).detail(pushed.outcome().name())
+                    .head(head).kept(kept).build();
+        }
+        return Result.builder().outcome(pullRequest ? Outcome.BRANCH_PUSHED : Outcome.LANDED).head(head)
+                .branch(target).kept(kept).build();
     }
 
     private Optional<String> logHead(Path root, String revision) {
@@ -302,66 +611,97 @@ public final class ShortLandingGitPrimitive
                 : Optional.empty();
     }
 
-    private void removeWorktree(Path primary, Path worktree, Map<String, Optional<byte[]>> originals) {
-        if (!Files.exists(worktree)) {
-            return;
-        }
+    /**
+     * Removes the landing's worktree. A worktree the change left dirty is never forced away: the set's paths are put
+     * back to the content of the worktree's own head first, then the removal is asked again.
+     *
+     * @return the reason the worktree is still there, or empty when it is gone
+     */
+    private Optional<String> discard(Path primary, Path worktree, List<String> paths) {
         var removed = git.worktreeRemove(primary, worktree);
-        if (removed.isOk()) {
-            return;
+        if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
+            return Optional.empty();
         }
-        for (var entry : originals.entrySet()) {
-            var target = worktree.resolve(entry.getKey());
-            try {
-                if (entry.getValue().isPresent()) {
+        if (!Files.isDirectory(worktree)) {
+            return Optional.of(removed.outcome().name());
+        }
+        var restored = restore(worktree, paths);
+        if (restored.isPresent()) {
+            return restored;
+        }
+        var retried = git.worktreeRemove(primary, worktree);
+        return retried.isOk() ? Optional.empty() : Optional.of(retried.outcome().name());
+    }
+
+    /**
+     * Puts the set's paths of a worktree back to the content of its head: a file the head holds is written again, one
+     * it does not hold is deleted. Every path is confined inside the worktree before the first is touched, so a
+     * symbolic link above a path stops the restore and the worktree stays. A link at a path itself is left as it is:
+     * no landing writes one, so a tracked link a removal kept is unchanged, and any other one keeps the worktree from
+     * its non-forced removal.
+     */
+    private Optional<String> restore(Path worktree, List<String> paths) {
+        var opened = git.open(worktree);
+        if (!opened.isOk() || opened.value().head() == null) {
+            return Optional.of(opened.outcome().name());
+        }
+        var head = Objects.requireNonNull(opened.value().head());
+        try {
+            var targets = new ArrayList<Path>();
+            for (var path : paths) {
+                targets.add(confinedEntry(worktree, path));
+            }
+            for (var index = 0; index < paths.size(); index++) {
+                var path = paths.get(index);
+                var target = targets.get(index);
+                if (Files.isSymbolicLink(target)) {
+                    continue;
+                }
+                var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
+                if (atHead.isOk()) {
                     if (target.getParent() != null) {
                         Files.createDirectories(target.getParent());
                     }
-                    Files.write(target, entry.getValue().get());
-                } else {
+                    Files.write(target, atHead.value());
+                } else if (absentAt(worktree, head, atHead)) {
                     Files.deleteIfExists(target);
+                } else {
+                    return Optional.of(atHead.outcome().name());
                 }
-            } catch (IOException e) {
-                throw new UncheckedIOException("The preparation could not be cleaned before removing the worktree: "
-                        + entry.getKey(), e);
             }
-        }
-        var retried = git.worktreeRemove(primary, worktree);
-        if (!retried.isOk()) {
-            throw new IllegalStateException(
-                    "The short-lived worktree could not be removed after restoring its owned paths ("
-                            + retried.outcome() + "): " + worktree);
-        }
-    }
-
-    private Optional<String> baseStartPoint(Path primary, String baseBranch) {
-        var remote = "origin/" + baseBranch;
-        if (git.log(primary, remote, 1).isOk()) {
-            return Optional.of(remote);
-        }
-        if (git.log(primary, baseBranch, 1).isOk()) {
-            return Optional.of(baseBranch);
+        } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
+            return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return Optional.empty();
     }
 
-    private static void applyPrimary(Path primary, PrepareRequest request) {
-        applyUnit(primary, request, new LinkedHashMap<>());
+    private static Result withLeftover(Result result, String reason) {
+        var leftover = WORKTREE_NOT_REMOVED + ": " + reason;
+        return Result.builder().outcome(result.outcome()).refusal(result.refusal())
+                .detail(result.detail() == null ? leftover : result.detail() + "; " + leftover)
+                .head(result.head()).branch(result.branch()).kept(result.kept()).build();
     }
 
-    private static void apply(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+    private static void apply(Path worktree, PrepareRequest request, List<String> paths) {
         switch (request.kind()) {
-            case SETUP -> applySetup(worktree, request, originals);
-            case UNIT -> applyUnit(worktree, request, originals);
-            case REMOVAL -> applyRemoval(worktree, request, originals);
+            case SETUP -> applySetup(worktree, request);
+            case UNIT -> applyUnit(worktree, request);
+            case REMOVAL -> applyRemoval(worktree, paths);
         }
     }
 
-    private static void applySetup(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+    /** Copies the set's paths; every path is confined at both ends before the first one is copied. */
+    private static void applySetup(Path worktree, PrepareRequest request) {
+        var sources = new ArrayList<Path>();
+        var targets = new ArrayList<Path>();
         for (var path : request.paths()) {
-            var source = confined(request.primaryCheckout(), path);
-            var target = confined(worktree, path);
-            remember(worktree, path, originals);
+            sources.add(confined(request.primaryCheckout(), path));
+            targets.add(confined(worktree, path));
+        }
+        for (var index = 0; index < sources.size(); index++) {
+            var path = request.paths().get(index);
+            var source = sources.get(index);
+            var target = targets.get(index);
             try {
                 if (Files.exists(source)) {
                     if (target.getParent() != null) {
@@ -377,47 +717,118 @@ public final class ShortLandingGitPrimitive
         }
     }
 
-    private static void applyRemoval(Path worktree, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
-        for (var path : request.paths()) {
-            var target = confined(worktree, path);
-            remember(worktree, path, originals);
+    /** Deletes the paths below a root; every path is confined before the first one is deleted. */
+    private static void applyRemoval(Path root, List<String> paths) {
+        var targets = new ArrayList<Path>();
+        for (var path : paths) {
+            targets.add(confined(root, path));
+        }
+        for (var target : targets) {
             try {
                 Files.deleteIfExists(target);
             } catch (IOException e) {
-                throw new UncheckedIOException("The tracked document cannot be removed: " + path, e);
+                throw new UncheckedIOException("The tracked document cannot be removed: " + target, e);
             }
         }
     }
 
-    private static void applyUnit(Path root, PrepareRequest request, Map<String, Optional<byte[]>> originals) {
+    private static void applyUnit(Path root, PrepareRequest request) {
         var path = request.paths().getFirst();
         var target = confined(root, path);
-        remember(root, path, originals);
         try {
-            if (request.unitContent() == null) {
-                Files.deleteIfExists(target);
-            } else {
-                if (target.getParent() != null) {
-                    Files.createDirectories(target.getParent());
-                }
-                Files.writeString(target, request.unitContent(), StandardCharsets.UTF_8);
+            switch (Objects.requireNonNull(request.unitChange(), "unitChange")) {
+                case UnitChange.Remove _ -> Files.deleteIfExists(target);
+                case UnitChange.Write(var text) -> replace(target, text);
             }
         } catch (IOException e) {
             throw new UncheckedIOException("The unit cannot be written: " + path, e);
         }
     }
 
-    private static void remember(Path root, String path, Map<String, Optional<byte[]>> originals) {
-        if (originals.containsKey(path)) {
-            return;
-        }
-        var target = confined(root, path);
+    /**
+     * Puts the text at the target in one step: it is written to a file beside the target and moved over it, so an
+     * interrupted write leaves the earlier version or the new one and never a part of either.
+     */
+    private static void replace(Path target, String text) throws IOException {
+        Files.createDirectories(Objects.requireNonNull(target.getParent(), "parent"));
+        var staged = staged(target);
+        Files.deleteIfExists(staged);
         try {
-            originals.put(path, Files.isRegularFile(target) ? Optional.of(Files.readAllBytes(target))
-                    : Optional.empty());
-        } catch (IOException e) {
-            throw new UncheckedIOException("The target of the change cannot be read: " + path, e);
+            Files.writeString(staged, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW,
+                    StandardOpenOption.WRITE);
+            keepPermissions(target, staged);
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(staged);
         }
+    }
+
+    /** Gives the staged file the permissions of the unit it replaces; a new unit keeps those of its creation. */
+    private static void keepPermissions(Path target, Path staged) throws IOException {
+        var permissions = Files.getFileAttributeView(target, PosixFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (permissions != null && Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            Files.setPosixFilePermissions(staged, permissions.readAttributes().permissions());
+        }
+    }
+
+    /**
+     * The documents of a removal that are kept: a file below one of the roots that no longer holds the content the
+     * intake stored. Every path is confined below every root before one is read, so a bad path stops the removal
+     * before anything is deleted.
+     *
+     * @return the kept paths in the order of the request
+     */
+    private static List<String> changedDocuments(PrepareRequest request, List<Path> roots) {
+        for (var root : roots) {
+            for (var path : request.paths()) {
+                confinedEntry(root, path);
+            }
+        }
+        var kept = new ArrayList<String>();
+        for (var path : request.paths()) {
+            var stored = Objects.requireNonNull(request.removalDigests().get(path), "digest");
+            if (roots.stream().anyMatch(root -> differs(confinedEntry(root, path), stored))) {
+                kept.add(path);
+            }
+        }
+        return List.copyOf(kept);
+    }
+
+    /** Whether the path holds anything but the stored document: other bytes, or no regular file where one is. */
+    private static boolean differs(Path file, String sha256) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return true;
+        }
+        try {
+            return !sha256.equals(StoreDigest.of(Files.readAllBytes(file)).sha256());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The tracked document cannot be read: " + file, e);
+        }
+    }
+
+    /**
+     * Whether the unit's file below the root is another version than the request expects: other bytes, a file where
+     * none is expected, or none where one is. A request without an expectation checks nothing.
+     */
+    private static boolean unitChanged(Path root, PrepareRequest request) {
+        var expectation = request.unitExpectation();
+        if (expectation == null) {
+            return false;
+        }
+        var target = confined(root, request.paths().getFirst());
+        var expected = expectation.sha256();
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return expected != null;
+        }
+        return expected == null || differs(target, expected);
+    }
+
+    private static List<String> without(List<String> paths, List<String> kept) {
+        return paths.stream().filter(path -> !kept.contains(path)).toList();
     }
 
     /**
@@ -430,6 +841,18 @@ public final class ShortLandingGitPrimitive
     }
 
     private static Path confined(Path root, String path) {
+        var resolved = confinedEntry(root, path);
+        if (Files.isSymbolicLink(resolved)) {
+            throw new IllegalArgumentException(LINK_NEVER_FOLLOWED + path);
+        }
+        return resolved;
+    }
+
+    /**
+     * The path below the root as an entry to look at and never through: a symbolic link above it is refused, one
+     * that stands at the path itself is returned as the entry it is, for the caller to classify without following.
+     */
+    private static Path confinedEntry(Path root, String path) {
         var base = root.toAbsolutePath().normalize();
         var resolved = base.resolve(path).normalize();
         if (!resolved.startsWith(base)) {
@@ -437,11 +860,9 @@ public final class ShortLandingGitPrimitive
         }
         try {
             var realBase = base.toRealPath();
-            var current = base;
-            for (var segment : Path.of(path).normalize()) {
-                current = current.resolve(segment);
-                if (Files.isSymbolicLink(current)) {
-                    throw new IllegalArgumentException("A symbolic link is never followed: " + path);
+            for (var above = resolved.getParent(); above != null && !above.equals(base); above = above.getParent()) {
+                if (Files.isSymbolicLink(above)) {
+                    throw new IllegalArgumentException(LINK_NEVER_FOLLOWED + path);
                 }
             }
             requireInside(realBase, resolved, path);
@@ -452,7 +873,8 @@ public final class ShortLandingGitPrimitive
     }
 
     private static void requireInside(Path realBase, Path resolved, String path) throws IOException {
-        if (Files.exists(resolved) && !resolved.toRealPath().startsWith(realBase)) {
+        if (!Files.isSymbolicLink(resolved) && Files.exists(resolved)
+                && !resolved.toRealPath().startsWith(realBase)) {
             throw new IllegalArgumentException("The path resolves outside the checkout: " + path);
         }
         var parent = resolved.getParent();
@@ -461,8 +883,8 @@ public final class ShortLandingGitPrimitive
         }
     }
 
-    private static Result refused(String refusal, String detail) {
-        return new Result(Outcome.REFUSED, refusal, detail, null, null);
+    private static Result refused(String refusal, @Nullable String detail) {
+        return Result.builder().outcome(Outcome.REFUSED).refusal(refusal).detail(detail).build();
     }
 
     /** The primitive's parameters. */
