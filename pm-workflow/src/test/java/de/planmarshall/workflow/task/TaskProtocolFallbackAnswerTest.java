@@ -52,7 +52,7 @@ import de.planmarshall.workflow.question.ResumeGate;
 /**
  * The answer of a fallen-back task on its way to the next task (Model Work § Continuing after a Question, fallback;
  * ADR {@code workflow-task/010}): the delivered-answer record stays with the closed task until the transaction that
- * records the successor's offer deletes it, so a restart between the fallback and the successor's start still
+ * acknowledges the successor's offer deletes it, so a restart between the fallback and the successor's start still
  * delivers the answer, and an unreadable record refuses the close instead of being thrown after the queue commit.
  */
 @EnableGeneratorController
@@ -212,8 +212,8 @@ class TaskProtocolFallbackAnswerTest {
     }
 
     @Test
-    @DisplayName("the answer record is deleted only by the transaction that records the successor's offer")
-    void answerIsDeletedOnlyByTheSuccessorsOffer(@TempDir Path base) {
+    @DisplayName("the answer record is kept through the successor's offer and deleted by its acknowledgement")
+    void answerIsDeletedOnlyByTheSuccessorsAcknowledgement(@TempDir Path base) {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
         queue.create(expiredSuspension());
@@ -228,7 +228,10 @@ class TaskProtocolFallbackAnswerTest {
         var keptWithoutSuccessor = queue.readDeliveredAnswer(TASK).isPresent();
         queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
 
-        restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(8));
+        var offered = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(8));
+        var boundByTheOffer = queue.readDeliveredAnswer(TASK).map(kept -> kept.boundTo());
+        restarted.acknowledge(TaskFixtures.call(TaskFixtures.task(offered), TaskFixtures.SUCCESSOR),
+                AT.plusSeconds(9));
 
         assertAll("The life of the fallback answer record",
                 () -> assertTrue(keptAfterFallback, "The fallback keeps the answer record"),
@@ -236,10 +239,12 @@ class TaskProtocolFallbackAnswerTest {
                 () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), emptyWait,
                         "No successor is queued yet"),
                 () -> assertTrue(keptWithoutSuccessor, "A wait without a successor keeps the record"),
-                () -> assertEquals(Status.OFFERED, queue.read(OTHER).orElseThrow().status(),
-                        "The successor's offer is recorded"),
+                () -> assertEquals(Optional.of(OTHER), boundByTheOffer,
+                        "The successor's offer binds the record to it"),
+                () -> assertEquals(Status.EXECUTING, queue.read(OTHER).orElseThrow().status(),
+                        "The successor acknowledged its offer"),
                 () -> assertFalse(queue.readDeliveredAnswer(TASK).isPresent(),
-                        "The successor's offer deletes the record"));
+                        "The acknowledgement deletes the record"));
     }
 
     @ParameterizedTest(name = "closed by {0}")

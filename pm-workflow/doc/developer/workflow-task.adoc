@@ -209,10 +209,15 @@ transitions.
   the entry is keyed by the scope, the role, the task kind and the plan task (the answer's plan task id, else the
   task's entity; not scope and role alone), so a consultation task selected first never takes another task's answer,
   and a successor selected in the same wait carries it too. The transaction that records the successor's offer
-  deletes the record after the offered task is written, and nothing else does: a `wait()` without a matching task
-  and a `restartSweep` keep it, so a restart between the fallback and the successor's offer still delivers the answer
-  in `facts.answers`. No process-local map holds an answer on its way to a successor; `carriedAnswers` only repeats
-  the answer of an offer that is not yet acknowledged. `endScope` deletes the answer records of the ended scope after
+  keeps the record and binds it to that task (`bound_to`), after the offered task is written; the transaction that
+  acknowledges the offer deletes it, after the acknowledged task is written. In between the answer is that task's
+  alone: every offer of it carries the answer in `facts.answers`, the repeated answer to the generation that holds
+  the offer as well as the offer to another generation after a released lease, before and after a restart, and no
+  second task is offered it. A record bound to a task that ended without acknowledging waits again for the next task
+  of the slot; one bound to an open task whose last attempt is acknowledged was received and is deleted by the next
+  `wait()` or `restartSweep`. A write of the offer that fails binds nothing, so the answer is still waiting. A
+  `wait()` without a matching task and a `restartSweep` keep a waiting record. No process-local map holds an answer:
+  what was handed to whom is read from the records inside the queue transaction. `endScope` deletes the answer records of the ended scope after
   its task records are written, without decoding them, so a malformed sidecar cannot fail a scope end, and an ended
   scope carries no answer forward.
 * An unreadable delivered-answer record refuses the close that would hand its answer on, before the queue is written;
