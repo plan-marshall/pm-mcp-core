@@ -89,7 +89,7 @@ class BaselineRedRowTest {
         var clock = Clock.fixed(instant(), ZoneOffset.UTC);
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(scope.lockKey());
-            var scopeTransaction = ScopeTransaction.open(transaction, scope, event -> {
+            var scopeTransaction = ScopeTransaction.open(transaction, scope, _ -> {
             }, clock);
             ledger.append(scopeTransaction, row);
             scopeTransaction.commit();
@@ -106,7 +106,7 @@ class BaselineRedRowTest {
                 .registeredNotations(Set.of("verify")).requiredNotations(Set.of("verify")).requiredModules(Map.of())
                 .buildNotNecessary(false).liveWorktreeSha(liveSha)
                 .routePrecedence(new RoutePrecedence(new BuildMap(Map.of())))
-                .diffPathsSinceHead(head -> List.of()).dirtyPathsNow(List.of()).build();
+                .diffPathsSinceHead(_ -> List.of()).dirtyPathsNow(List.of()).build();
         return FreshnessGate.evaluate(input);
     }
 

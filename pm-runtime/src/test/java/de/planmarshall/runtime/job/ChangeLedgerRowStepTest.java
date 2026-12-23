@@ -139,7 +139,7 @@ class ChangeLedgerRowStepTest {
         ledgerScope = JournalScope.plan(base, project, planId);
         Files.createDirectories(ledgerScope.journalFile().getParent());
         ledger = new ChangeLedger(ledgerScope);
-        auditSink = event -> {
+        auditSink = _ -> {
         };
         clock = Clock.fixed(createdAt.plusSeconds(120), ZoneOffset.UTC);
     }
@@ -263,7 +263,7 @@ class ChangeLedgerRowStepTest {
 
     private ChangeLedgerRowStep step(ChangeLedgerRowStep.GateInput input) {
         return new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
     }
 
     @Test
@@ -527,7 +527,7 @@ class ChangeLedgerRowStepTest {
         var failure = new IllegalStateException("gate inputs fault");
         seedRunningJob();
         var step = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> {
+                _ -> {
                     throw failure;
                 });
 
@@ -721,9 +721,9 @@ class ChangeLedgerRowStepTest {
         }).times(2);
         replay(coordinated);
         var first = new ChangeLedgerRowStep(records, coordinated, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
         var second = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
         var firstOutcome = new AtomicReference<Outcome>();
         var secondOutcome = new AtomicReference<Outcome>();
         var firstThread = new Thread(
@@ -787,7 +787,7 @@ class ChangeLedgerRowStepTest {
     @DisplayName("an adapter NullPointerException returns a failed outcome instead of escaping")
     void adapterFaultIsReported() {
         var failing = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> {
+                _ -> {
                     throw new NullPointerException("adapter fault");
                 });
 
@@ -815,7 +815,7 @@ class ChangeLedgerRowStepTest {
         }).times(2);
         replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
 
         var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
 
@@ -842,7 +842,7 @@ class ChangeLedgerRowStepTest {
         }).times(3);
         replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
 
         var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
 
@@ -1025,7 +1025,7 @@ class ChangeLedgerRowStepTest {
         }).times(2);
         replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
 
         var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
 
@@ -1059,7 +1059,7 @@ class ChangeLedgerRowStepTest {
         }).times(2);
         replay(flaky);
         var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(input));
+                _ -> Optional.of(input));
 
         var outcome = step.run(new SettlementStep.Settled(settled(Fate.TIMED_OUT), null));
 
@@ -1390,7 +1390,7 @@ class ChangeLedgerRowStepTest {
         var mappedOutcome = settle(step(mapped), Fate.SUCCEEDED);
         var mappedRows = rows();
         var unmappedOutcome = new ChangeLedgerRowStep(records, lockManager, ledger, ledgerScope, auditSink, clock,
-                jobRecord -> Optional.of(unmapped)).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
+                _ -> Optional.of(unmapped)).run(new SettlementStep.Settled(settled(Fate.SUCCEEDED), null));
 
         assertAll("mapped footprint label",
                 () -> assertInstanceOf(SettlementStep.Outcome.Done.class, mappedOutcome, "mapped gate completes done"),

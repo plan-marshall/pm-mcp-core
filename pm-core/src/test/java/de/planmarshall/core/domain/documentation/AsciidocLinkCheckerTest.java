@@ -102,7 +102,7 @@ class AsciidocLinkCheckerTest {
 
     private static AsciidocLinkChecker.TargetAccess deniedTargetAt(Path refusedAt, boolean insideRoots) {
         var ancestor = refusedAt.getParent() == null ? refusedAt : refusedAt.getParent();
-        return (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+        return (_, _) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
                 refusedAt, null, new PathConfinement.Classification(ancestor, insideRoots));
     }
 
@@ -419,7 +419,7 @@ class AsciidocLinkCheckerTest {
                     See link:mailto:someone@example.org[mail].
                     """, UTF_8);
 
-            var findings = findings(root, "source.adoc", (roots, rawPath) -> {
+            var findings = findings(root, "source.adoc", (_, rawPath) -> {
                 throw new AssertionError("external target accessed: " + rawPath);
             });
 
@@ -1067,7 +1067,7 @@ class AsciidocLinkCheckerTest {
                     "See link:unlocated.txt[x].\nSee xref:doc.adoc#a[y].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
+                    (_, _) -> new PathConfinement.Detailed(new Rejected(Reason.PROBE_DENIED),
                             null, null, null));
 
             assertAll("The unlocated denied probe",
@@ -1090,7 +1090,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), "See link:unlocated.txt[x].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(
+                    (_, _) -> new PathConfinement.Detailed(
                             new Rejected(Reason.CANONICALIZATION_FAILED), null,
                             PathConfinement.CanonicalizationFailure.OTHER, null));
 
@@ -1139,7 +1139,7 @@ class AsciidocLinkCheckerTest {
             Files.writeString(root.resolve("source.adoc"), "See link:unknown.txt[x].\n", UTF_8);
 
             var findings = findings(root, "source.adoc",
-                    (roots, rawPath) -> new PathConfinement.Detailed(
+                    (_, _) -> new PathConfinement.Detailed(
                             new Rejected(Reason.CANONICALIZATION_FAILED), root.resolve("unknown.txt"),
                             PathConfinement.CanonicalizationFailure.OTHER,
                             new PathConfinement.Classification(root, true)));
