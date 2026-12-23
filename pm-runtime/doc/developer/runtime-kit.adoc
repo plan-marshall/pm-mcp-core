@@ -39,12 +39,12 @@ references either class and that the intake's own caller inside the package is a
 |`ArchiveFetcher` |The archive download: a `GET` over HTTPS through `cui-http`'s `HttpHandler` with TLS 1.2+, HTTPS-only
 redirects and the `de.cuioss.http.security` URL validation pipelines. It takes a remote archive URL with its expected
 SHA-256 and its size and time bounds, or a local directory or checkout path read in place. It hashes while it reads into
-a temporary file in the intake directory, moves the file into place only after the digest check, and returns the placed
-location; the request carries only the transfer, a `GET` with the compiled `User-Agent` (`plan-marshall-mcp-kit`) and,
+a temporary file in the intake directory, places the file under its digest only after the digest check, never over an
+existing file, and returns the placed location; the request carries only the transfer, a `GET` with the compiled `User-Agent` (`plan-marshall-mcp-kit`) and,
 when the source's origin has a credential entry, its `Authorization`, and no body.
 
 |`ArchiveFetchRefusal` |The typed refusals of the download: `digest_mismatch`, `too_large`, `timed_out`,
-`redirect_refused` and `unreachable`. Each leaves nothing behind in the destination directory.
+`redirect_refused`, `unreachable` and `time_bound_invalid`. Each leaves nothing behind in the destination directory.
 
 |`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing. It serves the release of an archive or
 release-asset source only; the lookup of a commit of a git source is a bounded operation of kind `git` and belongs to
@@ -54,7 +54,11 @@ the providers epic. It reports a newer release or none, with the age of the reco
 |`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
 the recorded store on every call and never cached, logged, put in an exception message or carried in a refusal type;
-the plan adds no new store.
+the plan adds no new store. A store that fails is the outcome `Lookup.StoreFailed`, never "no entry".
+
+|`OperatorProxySelector` |The operator's `proxy` setting as a `java.net.ProxySelector`, which the composition installs
+as the JVM's default: an `https` address goes through `https_proxy` unless its host is one of `no_proxy`. It opens no
+connection.
 
 |`KitItemRecord` |One item of the registry with its `KitSource`, `KitOrigin`, `KitLicence`, `KitVerdicts`, `KitStatus` and,
 for a server, `KitServer`. It refuses members that contradict each other with a `KitRefusal`.
@@ -166,8 +170,9 @@ The name of an entry is the text of a foreign document. Whether it can be an ite
 
 `ArchiveFetcher.fetch(Source, Path)` accepts a `Source.Remote(URI url, String expectedSha256, Limits limits)` with
 `Limits(long maxBytes, Duration timeBound)`, or a `Source.Local(Path path)` read in place without a request (a local
-directory or a checkout path). A refusal is a `Result.Refused(ArchiveFetchRefusal, String detail)`; the detail never
-names a credential.
+directory or a checkout path). The expected SHA-256 is 64 lowercase hexadecimal digits; another shape is refused when
+the source is made. A refusal is a `Result.Refused(ArchiveFetchRefusal, String detail)`; the detail never names a
+credential.
 
 [cols="1,3",options="header"]
 |===
@@ -177,12 +182,20 @@ names a credential.
 |`too_large` |The body is larger than `maxBytes`.
 |`timed_out` |The transfer did not finish inside `timeBound`.
 |`redirect_refused` |A redirect pointed to a non-HTTPS URL or exceeded the hop bound.
-|`unreachable` |The source could not be reached, answered with an unsuccessful status, or gave no valid HTTPS URL.
+|`unreachable` |The source could not be reached, answered with an unsuccessful status, or gave no valid HTTPS URL; the
+credential store failed for the source's origin; or the archive's name in the destination directory is taken.
+|`time_bound_invalid` |The time bound is above `Limits.MAX_TIME_BOUND`, 24 hours; nothing is sent
+(link:../adr/runtime-kit/008-a-download-accepts-a-time-bound-of-at-most-one-day.adoc[ADR runtime-kit/008]).
 |===
 
 The download goes to a temporary file `.kit-fetch-*.part` in the destination directory and is hashed while it is read.
-Only a matching digest moves it into place, named from the URL's last path segment (or `archive`); every refusal deletes
-the temporary file, and if that removal fails the refusal detail names the cleanup failure. Same-origin redirects are
+Only a matching digest places it, as `<sha256>.archive`: the name comes from the pin, so no URL and no redirect chooses
+it. The file is placed by a hard link, which the filesystem creates only for a name that is free, so a file that is
+already there is never replaced
+(link:../adr/runtime-kit/007-the-archive-is-stored-under-its-digest-and-never-replaces-a-file.adoc[ADR runtime-kit/007]).
+Every refusal deletes the temporary file, and if that removal fails the refusal detail names the cleanup failure. A
+second fetch of the same pin into the same directory is refused as `unreachable` with the detail that the name is
+taken, after its download: the file that is there is not read, so it is not vouched for either. Same-origin redirects are
 followed by `cui-http` (at most one hop per request; the handler drains an intermediate same-origin redirect body with no
 bounded subscriber hook in `cui-http` 3.2); a cross-origin redirect is followed only when its target is a valid HTTPS URL,
 by a fresh request that carries no credential, so the `Authorization` header is dropped at the hop. The whole transfer's
@@ -202,9 +215,16 @@ rather than a heap or wait risk. The age of the recorded pin is measured against
 `SourceCredential` takes the machine's recorded `SecretStore` and the operator's credential entries, each an `Entry(URI
 origin, CredentialAccount account)`. `credentialFor(URI target)` normalizes the origin to `scheme://host[:port]`
 (lower-case scheme and host, default port omitted), matches it exactly and reads the account's secret from the store on
-every call; a different scheme, host or port resolves to no credential. A store failure fails closed with no credential.
-The credential is sent as `Authorization: Bearer <secret>` only to the request for the source's own origin; a redirect to
-another host sends none.
+every call. The answer is a `Lookup`: `Found(secret)`, `None` for a different scheme, host or port and for an entry
+without a secret, and `StoreFailed(reason)` when the store fails. A store failure is logged as `PM_RUNTIME-171` with the
+origin and the store's reason code, and the fetcher that asked sends nothing: the download is refused and the lookup
+fails, each as `unreachable`
+(link:../adr/runtime-kit/006-a-failing-credential-store-is-its-own-outcome.adoc[ADR runtime-kit/006]). The credential is
+sent as `Authorization: Bearer <secret>` only to the request for the source's own origin; a redirect to another host
+sends none.
+
+An `Entry` whose origin is no HTTPS origin is refused with a message that names the origin's scheme and host only: an
+origin refused for its user information carries a password.
 
 == The Absolute-Address Scan
 
@@ -214,6 +234,12 @@ inside inline code, a fenced block of any language or a supporting file. It is a
 `IngestionValidator`'s `commonmark` tree: that parser is built without the autolink extension, so a bare address stays
 plain text and only a `Link` node is checked, and the scan must report offsets in the cleaned file for every occurrence.
 A link to such an address is level 1's concern and is not refused by this scan.
+
+The scan walks from one `://` to the next and reads each character a bounded number of times: a long run of scheme
+characters without an address and a long run of closers behind one cost time in proportion to their length. An offset
+and a length count UTF-16 code units, the unit of a Java `String` index, so `text.substring(offset, offset + length)`
+is the matched address; a character outside the Basic Multilingual Plane before an address counts two
+(link:../adr/runtime-kit/010-a-span-counts-utf-16-code-units.adoc[ADR runtime-kit/010]).
 
 `IntakeVerdict` computes the flag from the cleaned text on every call and never from a cached verdict: it returns
 `suspicious` for a screener verdict of `clean` with at least one span and for a verdict that is already `suspicious`, and
@@ -227,9 +253,30 @@ with item 18.
 `ArchiveFetcher` and `ReleaseLookup` are destination classes of the closed list, joined to
 `OutboundCallsArchTest.DESTINATION_CLASSES` by name with their specification sentences; they are no exemption of rule A
 (link:../adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001]). The exemption map
-did not grow. `SourceCredential` uses no HTTP client and is not a destination class. `cui-http` 3.2's `HttpHandler`
-builder exposes no proxy configuration, so the operator's `proxy` setting is not bound here; the existing destination
-classes share that gap.
+did not grow. `SourceCredential` uses no HTTP client and is not a destination class.
+
+== The Operator's Proxy
+
+`cui-http` 3.2's `HttpHandler` builder has no proxy option, and the JDK client it builds sets none, so that client
+takes the JVM's default `ProxySelector` at the moment it is built and keeps it. The kit's fetchers build a handler per
+request; a class that builds its handler once keeps the selector that was the default then. `OperatorProxySelector.of(URI httpsProxy, Collection<String>
+noProxy)` makes that selector from the operator's `proxy` setting of `machine-config.json`:
+
+* a request to an `https` address goes through `https_proxy`, unless its host is one of `no_proxy`; a host is matched
+  as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
+  brackets, and in no other spelling (a name with a trailing dot and the same name without one do not match each
+  other);
+* every other address is reached directly, and so is every address when `https_proxy` is `null`;
+* the proxy address is `http://host[:port]`, with or without a closing `/`, port 80 without one; another scheme, user
+  information, a path other than `/`, a query, a fragment or a port outside 1 to 65535 is refused with a message that names scheme and host only, and the address is not resolved when the
+  selector is made.
+
+The selector reads no system property and no environment variable, so the composition installs it with
+`ProxySelector.setDefault` at the daemon's start, before any `HttpHandler` is built, also when the operator set no
+proxy. That installation is owed to
+`plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); until it is made, no destination class takes the operator's route.
+The selector opens no connection and is no destination class
+(link:../adr/runtime-kit/009-the-operators-proxy-is-the-default-proxy-selector-of-the-jvm.adoc[ADR runtime-kit/009]).
 
 == Specification Tracing
 

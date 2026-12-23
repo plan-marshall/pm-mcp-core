@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-07",
+  "slug": "kit-fetch-hardening",
+  "workstream": "WS-05",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-07-kit-fetch-hardening",
+  "pr": "1192",
+  "landing": "landings/PLAN-KIT-07.md",
+  "seq": 7
+}

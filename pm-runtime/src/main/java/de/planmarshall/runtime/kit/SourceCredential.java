@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.kit;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,12 +22,15 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.runtime.credentials.CredentialAccount;
 import de.planmarshall.runtime.credentials.SecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The origin rule over {@code runtime.credentials} for the kit's fetches (Credentials &amp; Enrolment § The Kit's Fetches,
  * {@code PM-CRED-5}): a target URL carries the credential of the entry whose origin equals the target's origin, and no
  * credential at all when the host has no entry. The secret is read from the existing {@link SecretStore} on every call
- * and never cached; a credential is never logged, put in an exception message or carried in a refusal type.
+ * and never cached; a credential is never logged, put in an exception message or carried in a refusal type. A store
+ * that fails is its own outcome, {@link Lookup.StoreFailed}, and never reads as a host without an entry: a caller
+ * that took it for one would send a request to a private source without the credential the operator gave it.
  * <p>
  * The plan adds no new store: the entry's origin and its account are passed by the operator-act path (the future
  * credential-entry reader of the assembly), and the secret lives where it already lives, in the recorded store.
@@ -34,6 +38,8 @@ import de.planmarshall.runtime.credentials.SecretStoreException;
  * @since 0.1
  */
 public final class SourceCredential {
+
+    private static final CuiLogger LOGGER = new CuiLogger(SourceCredential.class);
 
     private static final String HTTPS = "https";
 
@@ -48,7 +54,9 @@ public final class SourceCredential {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the origin is not an HTTPS origin
+         * @throws IllegalArgumentException if the origin is not an HTTPS origin; the message names the origin's
+         *                                  scheme and host only, because an address that is refused for its user
+         *                                  information carries a password
          */
         public Entry {
             Objects.requireNonNull(origin, "origin");
@@ -58,7 +66,59 @@ public final class SourceCredential {
                     || origin.getRawUserInfo() != null
                     || path != null && !path.isEmpty() && !"/".equals(path)
                     || origin.getRawQuery() != null || origin.getRawFragment() != null) {
-                throw new IllegalArgumentException("Not an HTTPS credential origin: " + origin);
+                throw new IllegalArgumentException("Not an HTTPS credential origin: scheme " + origin.getScheme()
+                        + ", host " + origin.getHost());
+            }
+        }
+    }
+
+    /**
+     * What the origin rule answers for one target.
+     *
+     * @since 0.1
+     */
+    public sealed interface Lookup permits Lookup.Found, Lookup.None, Lookup.StoreFailed {
+
+        /**
+         * The target's origin has an entry and the store holds its secret.
+         *
+         * @param secret the credential to send to the target's origin and to no other
+         * @since 0.1
+         */
+        record Found(String secret) implements Lookup {
+
+            /** @throws NullPointerException if {@code secret} is {@code null} */
+            public Found {
+                Objects.requireNonNull(secret, "secret");
+            }
+
+            /** @return a text that names the outcome and never the secret */
+            @Override
+            public String toString() {
+                return "Found[secret=<redacted>]";
+            }
+        }
+
+        /**
+         * The target's origin has no entry, or its entry has no secret in the store: the request carries no credential.
+         *
+         * @since 0.1
+         */
+        record None() implements Lookup {
+        }
+
+        /**
+         * The target's origin has an entry and the store failed to answer for it: whether a credential belongs on the
+         * request is unknown, so the caller sends nothing.
+         *
+         * @param reason why the store failed
+         * @since 0.1
+         */
+        record StoreFailed(SecretStoreException.Reason reason) implements Lookup {
+
+            /** @throws NullPointerException if {@code reason} is {@code null} */
+            public StoreFailed {
+                Objects.requireNonNull(reason, "reason");
             }
         }
     }
@@ -91,23 +151,27 @@ public final class SourceCredential {
     }
 
     /**
-     * Resolves the credential of the entry whose origin is the target's origin.
+     * Resolves the credential of the entry whose origin is the target's origin. A failing store is logged with the
+     * origin and the store's reason, never with a secret.
      *
      * @param target the URL a request is about to be sent to
-     * @return the secret of the entry of the target's origin, or empty when there is none or the store fails
+     * @return the secret of the entry of the target's origin, none when there is no entry or no secret, or the store's
+     *         failure
      */
-    public Optional<String> credentialFor(URI target) {
+    public Lookup credentialFor(URI target) {
         if (target.getScheme() == null || target.getHost() == null) {
-            return Optional.empty();
+            return new Lookup.None();
         }
-        var account = accountsByOrigin.get(originKey(target));
+        var origin = originKey(target);
+        var account = accountsByOrigin.get(origin);
         if (account == null) {
-            return Optional.empty();
+            return new Lookup.None();
         }
         try {
-            return store.get(account);
-        } catch (SecretStoreException _) {
-            return Optional.empty();
+            return store.get(account).<Lookup>map(Lookup.Found::new).orElseGet(Lookup.None::new);
+        } catch (SecretStoreException failure) {
+            LOGGER.warn(WARN.KIT_CREDENTIAL_STORE_FAILED, origin, failure.reason().code());
+            return new Lookup.StoreFailed(failure.reason());
         }
     }
 

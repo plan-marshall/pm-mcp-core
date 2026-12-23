@@ -208,8 +208,13 @@ public final class ReleaseLookup {
             var builder = handler.requestBuilder().uri(url)
                     .timeout(bound.get())
                     .header(USER_AGENT_HEADER, USER_AGENT);
-            credential.credentialFor(url)
-                    .ifPresent(secret -> builder.header(AUTHORIZATION, "Bearer " + secret));
+            var credentialOfOrigin = credential.credentialFor(url);
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.StoreFailed(var reason)) {
+                return new Result.Failed(UNREACHABLE, "the credential store failed: " + reason.code());
+            }
+            if (credentialOfOrigin instanceof SourceCredential.Lookup.Found(var secret)) {
+                builder.header(AUTHORIZATION, "Bearer " + secret);
+            }
             builder.GET();
             var answer = handler.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
             try (var body = answer.body()) {

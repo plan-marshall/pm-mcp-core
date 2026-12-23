@@ -34,6 +34,10 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: the knowledge search is planned in this epic** (handle-open question 6 of 6, the last one). Staged as PLAN-CL-103 (WS-10, five deliverables, no dependency): ADRs, lessons and decision logs, searched without a model and without a library, the record in force ahead of the one it replaced. The served resource `pm://project/knowledge` stays owed to plan-marshall-mcp.
+- 2026-12-23 — **Operator: the first list of injection patterns** (handle-open question 5 of 6): the seven rule patterns of PLAN-CL-82 are adopted into the specification, the two footer patterns go in favour of the review-bot catalogue. PLAN-CL-60 D6 (e) carries it; the bound of a long URL segment and the tunnel-host table are reported as owed.
+- 2026-12-23 — **Operator: a repeated `arch-constraint` finding matches by component and rule** (handle-open question 4 of 6; `landings/PLAN-CL-68.md` L3-5). The same rule broken in another component gets its own lesson. The next leftover plan carries it (Open Defects).
+- 2026-12-23 — **Operator: the plan's history records the calling step** (handle-open question 3 of 6; `landings/PLAN-CL-23.md` L3-3). Each line of `history.jsonl` also names the call-site state id of every open frame, beside the sub-workflow ids of `call_path`. The next leftover plan carries it as its first deliverable (Open Defects).
 - 2026-12-23 — **Operator: this repository writes the plan's gap records** (handle-open question 2 of 6): typed in `pm-core`, written in the transaction of the status, PLAN-CL-88 D8. The fallbacks of the assembly call the same operation.
 - 2026-12-23 — **Operator: the tamper check of every store read inside an act is not built** (handle-open question 1 of 6; closes the rest of PLAN-CL-17). It is recorded as a later improvement; PLAN-CL-102 D6 (e) corrects the register row and the specification sentence.
 - 2026-12-23 — **Handle-open (threshold 70): 14 decided by the orchestrator, 6 for the operator.** One read-only leaf checked every open defect, watch and question at `341eb5d7a`; the orchestrator re-read the code and the specification behind each decision that changes a plan.
@@ -138,8 +142,10 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
 - **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98 and the sweep's cache wording (PLAN-CL-102 D6); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
-- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the call path of the history line, PLAN-CL-23 (history.md:944-945); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
-  [keep: open_item — put to the operator one per turn since 2026-12-23]
+- **Decided, for the next leftover plan** (none is staged; every similar plan is full or running): the calling step in the plan's history, PLAN-CL-23 (history.md:944-945). Surface: `history-line.schema.json`, `PlanHistoryLine`, `PlanHistoryCodec` and `PlanHistory` in `pm-core`; the writer `WorkflowEngine`; the readers `PlanProcessTree`, `ProcessEvents`, `PlanTimeline`, `PlanProcessLayout` and `PlanProcessStates`; Store Schemas 02 § The Plan's History; ADR `workflow-plan/036`, which states the limit. Shown by a plan in which `finalize.remediate-ci` and `finalize.remediate-barrier-ci` both call `remediation.ci-failure`: the events of the second call stand under the second step in the tree, the events and the timeline. Verify first the other readers (`HoldActs`, `StalledScopeDetector`, `PlanEndActs`, `PlanCompletionReport`).
+  [keep: open_item — staged with the next leftover plan]
+- **Decided, for the next leftover plan:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965). `ArchConstraintRecurrence` (`matches`, `reinforceMatching`) and its test compare the component and the normalised rule, as the duplicate check does; Store Schemas 10 § arch-constraint Recurrence and the ADRs `core-store/134` and `/136` say so. Shown by an add of the same rule for a second component: it creates a second lesson and leaves the count of the first alone, for an `active` and for an `upstream_pending` one.
+  [keep: open_item — staged with the next leftover plan]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
 
@@ -148,16 +154,16 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
 - **Acceptance of unenforced egress** waits on pm-mcp-clients `exec-hardening`, still open there; then it becomes a deliverable. (history.md:997-997)
 - **`DecoyPlacement` recovery manifest in `java.io.tmpdir`** and the two decoys of `PM-WATCH-CLIENT-16`: the operator's deferral of 2026-12-10 stands. (history.md:998-999)
   [keep: open_item — until the operator reopens it]
-- **Operator decisions owed:** the five under Open Defects and the owner of the knowledge search below; of these only the pattern list stands in a spec (PLAN-CL-60, asked before its merge). (history.md:1000-1001)
-  [keep: open_item — handle-open of 2026-12-23]
+- **Operator decisions owed:** none; the six questions of the handle-open of 2026-12-23 are answered (## Decisions). (history.md:1000-1001)
+  [keep: open_item — the next question a landing raises goes here]
 - **Carried from the predecessor:** ADR 011 ignores `java:S4449` (re-check when a plan touches the Sonar exclusions); `/tmp` inode exhaustion and the symlink lead have no new evidence. The compiled defaults shipped with PLAN-CL-86; unknown `total_tokens` is no defect (operator, 2026-12-21). (history.md:1002-1003)
   [keep: open_item — owned here from 2026-12-11]
 - **From the first closure wave:** the scope rule of `title` (ADR `core-store/100`) and the four gaps of PLAN-CL-45 are re-checked before the epic closes; the crash tests still skip as root; PLAN-CL-83 reads the merged fixtures of `WorkflowStatus` first. (history.md:1004-1005)
   [keep: open_item — re-checked before the close]
 - **JGit 8 override:** the root `pom.xml` pins `version.jgit` over the parent; it goes when the parent releases JGit 8 or issue #36 is taken. (history.md:1008-1009)
   [keep: open_item — owned by the parent release and the native build of plan-marshall-mcp; no plan here]
-- **Knowledge search without a plan** (`PM-TOOL-3`, Milestone 12): the operator names the owner; recommended is the Milestone 12 planning. (history.md:1010-1011)
-  [keep: open_item — the operator names the owner of the knowledge search]
+- **Knowledge search** (`PM-TOOL-3`): carried by PLAN-CL-103 since 2026-12-23. (history.md:1010-1011)
+  [keep: open_item — closes when PLAN-CL-103 lands]
 - PLAN-V2-52 operator questions: closed (history.md:1006-1007).
   > ↪ Archived to history.md § "Watches" — answered in the grilling pass
 
