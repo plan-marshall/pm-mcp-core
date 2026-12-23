@@ -174,7 +174,11 @@ public class ChangeLedgerCodec {
         return StrictJson.read(file, document, ChangeLedgerRecord.FORMAT_VERSION, ChangeLedgerCodec::readRecord);
     }
 
-    private static void writeWorktreeShaFailure(JsonGenerator generator, @Nullable WorktreeShaFailure failure)
+    /**
+     * Writes the member {@code worktree_sha_failure}, {@code null} when the digest was read. The task record's codec
+     * writes the same member of a held submit through it.
+     */
+    static void writeWorktreeShaFailure(JsonGenerator generator, @Nullable WorktreeShaFailure failure)
             throws IOException {
         if (failure == null) {
             generator.writeNullField(FIELD_WORKTREE_SHA_FAILURE);
@@ -305,7 +309,11 @@ public class ChangeLedgerCodec {
         }
     }
 
-    private static Optional<WorktreeShaFailure> nullableWorktreeShaFailure(JsonParser parser, String field)
+    /**
+     * Reads the member {@code worktree_sha_failure}; the task record's codec reads the same member of a held submit
+     * through it.
+     */
+    static Optional<WorktreeShaFailure> nullableWorktreeShaFailure(JsonParser parser, String field)
             throws IOException {
         if (parser.currentToken() == JsonToken.VALUE_NULL) {
             return Optional.empty();

@@ -1,0 +1,48 @@
+= ADR 011: The Own Calls Are Checked at the Submit, against Its End Snapshot
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification checked the `site` of a shortcut against the task's Task Diff Record. That record is appended only
+by the accepting transaction, when the re-run's job has ended (ADR 008), and at that moment no link caller is left to
+refuse. ADR 008 named the order between the check and the transaction as an open point of this plan.
+
+== Decision
+
+* `OwnCallChecks.check` runs inside `TaskSubmitVerification.submit`, after the boundary check and before the hold is
+  staged, so before any job is started. A violation answers `OwnCallsRefused`: `invalid_link_args`, the detail naming
+  the item, nothing staged.
+* The `site` is checked against the task's changed paths as `TaskChangeSet` measures them from the end snapshot the
+  submit took: the same paths the Task Diff Record will list. Where a snapshot before the task is unavailable and the
+  changed paths are unknown, the site is checked against every path of the task's own snapshot.
+* "A call may not choose against a decision of the operator or of a quorum" is checked mechanically: an own call
+  whose `touches` names a `DC-<n>` whose decider is `operator` or `quorum` is refused; a decision a role took may be
+  touched.
+* The three checks run per item in the order of the items, and the first violation is the answer.
+
+== Alternatives Considered
+
+* Checking at the acceptance, against the stored record: rejected, the refusal has no caller then, and a refused own
+  call would waste the re-run.
+* Reading the meaning of a call to decide whether it works against a decision: rejected, that is the self-review's
+  judgement (`conflicts[]`); the server checks what it can check without a model.
+
+== Consequences
+
+* A writer who must touch an operator's decision asks a task question (`ask:TASK-NNN`).
+* The checks are proved over a fixture intent record and outline (`OwnCallsTest`,
+  `TaskSubmitVerificationTest.aFailingOwnCallRefusesTheSubmit`); reading the plan's current records from their stores
+  at the submit is the assembly's.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#own-calls[Own Calls of a Writer], Server checks
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md` Deliverable 2

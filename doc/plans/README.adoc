@@ -272,10 +272,10 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 9
 
-|link:own-calls.adoc[`own-calls`]
-|Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions
-|`blocked`
-|`decision-engine` (the decision-log records); `task-diff-record`
+|`own-calls`
+|Own calls of a writer: the choices a task settled that the plan left open, submitted with the task, checked by the server, and recorded as decisions; with them the held submit of a task and its ends
+|`done`
+|nothing
 |Milestone 9
 
 |link:change-map.adoc[`change-map`]

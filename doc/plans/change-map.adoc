@@ -15,7 +15,7 @@ The specification sections named are the single statement of what each task buil
 . *The sections `## Own Calls` and `## Change Map`* of the pull-request body, the landing record and the completion report, and the shortcut facts of the `simplify` review: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#own-calls[Phase Workflows § Own Calls of a Writer], _Reading_.
 . *The self-review facts*, the map as review context: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Phase Workflows § Change Map], item 6.
 
-Left out: the module discovery (link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]); the phase `sanity-check` and the finalize pipeline (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the recording of own calls (link:own-calls.adoc[`own-calls`]); the guidance and the rendering in the clients.
+Left out: the module discovery (link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]); the phase `sanity-check` and the finalize pipeline (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the recording of own calls (`own-calls`); the guidance and the rendering in the clients.
 
 == Trace
 

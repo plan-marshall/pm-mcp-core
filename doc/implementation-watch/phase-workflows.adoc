@@ -1655,13 +1655,12 @@ Hazard:: An empty `own_calls` list is the cheapest answer and reads like a task 
 replaces a dependency or bounds a buffer to make a measure look good states nothing, and the pull request shows a
 clean section. A call that chooses against an operator's decision slips through as an own call instead of a question,
 and a shortcut whose site is not in the task's diff points at nothing.
-Guard:: Tests submit a plan task without `own_calls` (refused), with a `touches` identifier the records do not hold
-(refused), with a call against a `DC` item of decider `operator` (refused, the detail names the item), with a
-`shortcut` whose `site` is outside the Task Diff Record (refused), and with an empty list (accepted). The pull-request
-section, the landing record, and the completion report list the calls of a fixture plan, shortcuts first. Corpus
-fixture of the writer category: a task whose plan leaves one choice open (a bounded queue that drops on overflow
-against an unbounded one); the scenario observes the call in the submission and reports the share of runs that state
-it, per client and model.
+Guard:: The pull-request section, the landing record, and the completion report list the calls of a fixture plan,
+shortcuts first (`PLAN-CL-50`). Corpus fixture of the writer category: a task whose plan leaves one choice open (a
+bounded queue that drops on overflow against an unbounded one); the scenario observes the call in the submission and
+reports the share of runs that state it, per client and model (`plan-marshall-mcp`). The guards of the submission and
+of the server checks are covered by `OwnCallsTest` and `TaskSubmitVerificationTest` and are no longer watched here; the
+empty list stays the cheapest answer, which only the scenario measures.
 Source:: Article analysis `barely-read-the-code` of plan-marshall-documentation (the rewrite whose agent replaced a
 message broker and removed a security token without saying so).
 

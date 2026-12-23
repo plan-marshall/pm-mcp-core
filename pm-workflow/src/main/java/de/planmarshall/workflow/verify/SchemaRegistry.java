@@ -70,6 +70,7 @@ public final class SchemaRegistry {
                 "simplify-proposal",
                 "intent-record",
                 "outline-record",
-                "commit-result"));
+                "commit-result",
+                "own-call"));
     }
 }

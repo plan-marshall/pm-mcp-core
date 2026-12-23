@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted.
+Accepted. Amended by ADR 009: the start follows a durable intent, and the job is bound to the task record.
 
 == Date
 
