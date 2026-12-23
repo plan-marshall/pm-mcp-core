@@ -11,6 +11,7 @@ package de.planmarshall.workflow.unit;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Optional;
@@ -54,7 +55,7 @@ class UnitInForceTest {
             var after = UnitInForce.forNewPlan(project(landing, true, false));
 
             assertAll("the unit under " + landing,
-                    () -> assertEquals(false, before.inForce(), "before the landing the next level answers"),
+                    () -> assertFalse(before.inForce(), "before the landing the next level answers"),
                     () -> assertEquals(Optional.of(reason), before.waitsFor().map(Awaits::wireName),
                             "the verdict names what the unit waits for"),
                     () -> assertEquals(new Verdict(true, null), after, "once landed the unit is in force"));

@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -133,7 +134,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
      * The real git contract behind an EasyMock double, so one test replaces the answer of one operation; the calls
      * the primitive makes are delegated to the real repository.
      */
-    private GitOperations delegating(java.util.function.Consumer<GitOperations> override) {
+    private GitOperations delegating(Consumer<GitOperations> override) {
         GitOperations git = createMock(GitOperations.class);
         override.accept(git);
         expect(git.fetch(anyObject())).andDelegateTo(fixture.git).anyTimes();
@@ -351,8 +352,8 @@ class ShortLandingGitPrimitiveRecoveryTest {
             var local = "local-" + Generators.letterStrings(4, 8).next() + ".md";
             ShortLandingRepository.write(fixture.repo, local, text());
             assertTrue(fixture.git.commit(GitOperations.CommitInput.builder().root(fixture.repo)
-                    .message(ShortLandingRepository.message()).author(fixture.author)
-                    .committer(fixture.committer).paths(List.of(local)).build()).isOk(),
+                            .message(ShortLandingRepository.message()).author(fixture.author)
+                            .committer(fixture.committer).paths(List.of(local)).build()).isOk(),
                     "the local commit is recorded and not pushed");
 
             var result = primitive.prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
@@ -432,7 +433,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             var leftover = ShortLandingGitPrimitive.worktreePath(request);
             Files.createDirectories(leftover.getParent());
             assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
-                    .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                            .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
                     "the crashed run left its worktree");
             ShortLandingRepository.write(leftover, path, text());
 
@@ -452,7 +453,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             var leftover = ShortLandingGitPrimitive.worktreePath(request);
             Files.createDirectories(leftover.getParent());
             assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
-                    .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                            .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
                     "a worktree stands at the landing's path");
             var foreign = "foreign-" + Generators.letterStrings(4, 8).next() + ".md";
             ShortLandingRepository.write(leftover, foreign, text());

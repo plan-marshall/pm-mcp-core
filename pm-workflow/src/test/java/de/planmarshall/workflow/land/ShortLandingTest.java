@@ -38,8 +38,8 @@ import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.Result;
-import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.workflow.land.ShortLanding.Landed;
 import de.planmarshall.workflow.land.ShortLanding.Left;
 import de.planmarshall.workflow.land.ShortLanding.Outcome;
@@ -237,7 +237,7 @@ class ShortLandingTest {
                 () -> assertEquals(kept, assertInstanceOf(PullRequestOpened.class, opened,
                         "the pull request is opened").kept(), "the pull-request landing names them"),
                 () -> assertEquals(kept, assertInstanceOf(Refused.class, refused,
-                        "a removal with every file changed lands nothing").kept(),
+                                "a removal with every file changed lands nothing").kept(),
                         "the refusal names them"));
     }
 

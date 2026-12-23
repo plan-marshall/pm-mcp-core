@@ -265,7 +265,7 @@ public class ShortLanding {
             return open.head().equals(head)
                     ? new PullRequestOpened(open, result.kept())
                     : Refused.builder().cause(PULL_REQUEST_HEAD_MISMATCH).path(open.head()).head(open.head())
-                            .kept(result.kept()).build();
+                    .kept(result.kept()).build();
         }
         return new PullRequestOpened(epicLanding.openPullRequest(OpenRequest.builder()
                 .branch(branch)

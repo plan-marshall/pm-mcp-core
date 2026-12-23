@@ -117,14 +117,14 @@ class ProjectUnitLandingTest {
     @ParameterizedTest
     @ValueSource(strings = {"landing.files", "landing.main"})
     @DisplayName("a placing starts exactly one unit landing whose change set is the unit's file with its text")
-    void placingStartsOneLanding(String landing) throws IOException {
+    void placingStartsOneLanding(String landing) throws Exception {
         var before = snapshot();
         var outcome = "landing.files".equals(landing) ? ShortLandingGitPort.Outcome.LEFT
                 : ShortLandingGitPort.Outcome.LANDED;
         var prepared = expectOnePrepare(outcome);
 
         var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
-                request(placing(unitPath), UnitResolver.Level.PROJECT, landing), git, epicLanding),
+                        request(placing(unitPath), UnitResolver.Level.PROJECT, landing), git, epicLanding),
                 "the accepted placing starts a landing");
         verify(git, epicLanding);
 
@@ -143,7 +143,7 @@ class ProjectUnitLandingTest {
 
     @Test
     @DisplayName("under landing.pull-request the pushed branch opens one pull request and the checkout is untouched")
-    void pullRequestLandingLeavesTheCheckout() throws IOException {
+    void pullRequestLandingLeavesTheCheckout() throws Exception {
         var before = snapshot();
         var head = "b".repeat(40);
         var number = Generators.integers(1, 9999).next();
@@ -157,7 +157,7 @@ class ProjectUnitLandingTest {
         replay(git, epicLanding);
 
         var started = assertInstanceOf(Started.class, ProjectUnitLanding.land(
-                request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request"), git, epicLanding),
+                        request(placing(unitPath), UnitResolver.Level.PROJECT, "landing.pull-request"), git, epicLanding),
                 "the accepted placing starts a landing");
         verify(git, epicLanding);
 
@@ -172,7 +172,7 @@ class ProjectUnitLandingTest {
 
     @Test
     @DisplayName("a removal starts exactly one unit landing with the explicit removal of the unit's file")
-    void removalStartsOneLanding() throws IOException {
+    void removalStartsOneLanding() throws Exception {
         var file = projectRoot.resolve(unitPath);
         Files.createDirectories(file.getParent());
         Files.writeString(file, text);
@@ -207,7 +207,7 @@ class ProjectUnitLandingTest {
 
     @Test
     @DisplayName("a refused decision starts no landing and names the decision's code")
-    void refusedDecisionStartsNone() throws IOException {
+    void refusedDecisionStartsNone() throws Exception {
         var before = snapshot();
         replay(git, epicLanding);
         var refused = new UnitPlacement.Refused(UnitPlacement.UNIT_INVALID, "the unit fails validation", List.of());

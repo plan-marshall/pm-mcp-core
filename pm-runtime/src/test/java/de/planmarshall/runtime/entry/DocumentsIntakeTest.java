@@ -58,8 +58,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.RemovalRequest;
-import de.planmarshall.core.store.SourceManifest.SourceFile;
-import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.spi.TrackedPathPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
@@ -70,8 +68,10 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
+import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifestCodec;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.config.DocumentsMode;
 import de.planmarshall.runtime.config.MachineConfigurationStore;
@@ -730,8 +730,8 @@ class DocumentsIntakeTest {
                     () -> assertEquals(Map.of(trackedPath, StoreDigest.of(Files.readAllBytes(trackedFile)).sha256()),
                             stored.removal().digests(), "the digest is the one of the tracked file's content"),
                     () -> assertEquals(stored.source().files().stream()
-                            .filter(file -> file.path().endsWith("/" + trackedPath)).map(SourceFile::sha256)
-                            .toList(), List.copyOf(stored.removal().digests().values()),
+                                    .filter(file -> file.path().endsWith("/" + trackedPath)).map(SourceFile::sha256)
+                                    .toList(), List.copyOf(stored.removal().digests().values()),
                             "the request's digest equals the stored copy's"),
                     () -> assertEquals(2, stored.source().files().size(), "both documents are stored"));
             verify(tracked);
