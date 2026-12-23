@@ -420,6 +420,15 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         public Snapshots(@Nullable TaskSnapshot start, @Nullable TaskSnapshot end) {
             this(start, end, null);
         }
+
+        /** @return the order of the end; 0 when no ending transaction wrote one */
+        public int order() {
+            Integer order = endOrder;
+            if (order == null) {
+                return 0;
+            }
+            return order;
+        }
     }
 
     /**
@@ -439,32 +448,15 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         Objects.requireNonNull(skills, "skills");
         Objects.requireNonNull(targetFiles, "targetFiles");
         Objects.requireNonNull(steps, "steps");
-        if (!TASK_ID.matcher(taskId).matches()) {
-            throw new IllegalArgumentException("The task id is no task id: " + taskId);
-        }
-        if (!DELIVERABLE_ID.matcher(deliverableId).matches()) {
-            throw new IllegalArgumentException("The deliverable id is no deliverable id: " + deliverableId);
-        }
-        if (title.isEmpty()) {
-            throw new IllegalArgumentException("The title must not be empty");
-        }
+        requireIdentity(taskId, deliverableId, title);
         dependsOn = dependencies(dependsOn);
         derivationDependsOn = dependencies(derivationDependsOn);
         if (!dependsOn.containsAll(derivationDependsOn)) {
             throw new IllegalArgumentException(
                     "Every derivation dependency must be one of the task's dependencies");
         }
-        boolean terminalWithDisposition = status == Status.INFEASIBLE || status == Status.REMOVED;
-        if (terminalWithDisposition != (disposition != null)) {
-            throw new IllegalArgumentException(
-                    "A task in status " + status.wireName() + " must carry a disposition exactly when terminal");
-        }
-        if (envelopeId != null && !ENVELOPE_ID.matcher(envelopeId).matches()) {
-            throw new IllegalArgumentException("The envelope id is no envelope id: " + envelopeId);
-        }
-        if (predictedCostTokens != null && predictedCostTokens < 0) {
-            throw new IllegalArgumentException("The predicted cost must not be negative: " + predictedCostTokens);
-        }
+        requireDispositionOfStatus(status, disposition);
+        requireEnvelopeAndCost(envelopeId, predictedCostTokens);
         skills = List.copyOf(skills);
         targetFiles = List.copyOf(targetFiles);
         steps = List.copyOf(steps);
@@ -481,6 +473,35 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
         }
         if (ownCalls != null) {
             ownCalls = acceptedOwnCalls(accepted, ownCalls);
+        }
+    }
+
+    private static void requireIdentity(String taskId, String deliverableId, String title) {
+        if (!TASK_ID.matcher(taskId).matches()) {
+            throw new IllegalArgumentException("The task id is no task id: " + taskId);
+        }
+        if (!DELIVERABLE_ID.matcher(deliverableId).matches()) {
+            throw new IllegalArgumentException("The deliverable id is no deliverable id: " + deliverableId);
+        }
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("The title must not be empty");
+        }
+    }
+
+    private static void requireDispositionOfStatus(Status status, @Nullable Disposition disposition) {
+        boolean terminalWithDisposition = status == Status.INFEASIBLE || status == Status.REMOVED;
+        if (terminalWithDisposition != (disposition != null)) {
+            throw new IllegalArgumentException(
+                    "A task in status " + status.wireName() + " must carry a disposition exactly when terminal");
+        }
+    }
+
+    private static void requireEnvelopeAndCost(@Nullable String envelopeId, @Nullable Long predictedCostTokens) {
+        if (envelopeId != null && !ENVELOPE_ID.matcher(envelopeId).matches()) {
+            throw new IllegalArgumentException("The envelope id is no envelope id: " + envelopeId);
+        }
+        if (predictedCostTokens != null && predictedCostTokens < 0) {
+            throw new IllegalArgumentException("The predicted cost must not be negative: " + predictedCostTokens);
         }
     }
 
@@ -709,7 +730,10 @@ List<Step> steps, @Nullable Snapshots snapshot, @Nullable TaskSubmit submit,
 
     /** @return the place of the task's end among the plan's ended tasks; 0 when no ending transaction wrote one */
     public int endOrder() {
-        return Optional.ofNullable(snapshot).map(Snapshots::endOrder).orElse(0);
+        if (snapshot == null) {
+            return 0;
+        }
+        return snapshot.order();
     }
 
     /** @return the held submit of the task; empty when no submit is held */
