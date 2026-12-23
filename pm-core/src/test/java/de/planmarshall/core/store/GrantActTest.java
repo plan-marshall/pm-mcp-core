@@ -128,7 +128,7 @@ class GrantActTest {
         Files.writeString(enrolments.file(project), "{}");
     }
 
-    private void writeStatus(String phase) throws IOException {
+    private void writeStatus(String phase) {
         var status = PlanArchiveFixtures.statusOf(planId, phase, "completed".equals(phase) ? "merged" : null)
                 .toBuilder().createdAt(createdAt).phaseEnteredAt(createdAt).updatedAt(createdAt).build();
         try (var transaction = locks.openTransaction()) {
