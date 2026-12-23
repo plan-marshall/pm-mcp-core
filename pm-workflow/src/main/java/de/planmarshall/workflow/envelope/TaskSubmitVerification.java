@@ -100,6 +100,12 @@ import de.planmarshall.core.store.WorkflowStatus;
 @UtilityClass
 public class TaskSubmitVerification {
 
+    private static final String ARG_TRANSACTION = "transaction";
+
+    private static final String ARG_JOB_ID = "jobId";
+
+    private static final String ARG_REASON = "reason";
+
     /** The canonical name of the re-run's job primitive, which the assembly's mapping resolves to a build job. */
     public static final String PRIMITIVE_ID = "build.verify-task";
 
@@ -123,6 +129,12 @@ public class TaskSubmitVerification {
 
     /** The reason of a settlement refused because the decision log refused the records of the own calls. */
     public static final String DECISION_LOG_REFUSED = "decision_log_refused";
+
+    /**
+     * The reason of a settlement over a held submit that names no job yet: the intent is recorded and its binding is
+     * not, so the caller settles again once the binding is committed.
+     */
+    public static final String SUBMIT_UNBOUND = "submit_unbound";
 
     /**
      * The stores of the plan the accepting transaction writes.
@@ -284,7 +296,7 @@ public class TaskSubmitVerification {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public Unjudged {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, ARG_REASON);
         }
 
         /** @return the decision an unjudged submit stands for: indeterminate, never a pass */
@@ -351,7 +363,7 @@ public class TaskSubmitVerification {
          * @throws NullPointerException if the reason is {@code null}
          */
         public NotStarted {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, ARG_REASON);
         }
 
         /** @return the decision a start without a job stands for: indeterminate, never a pass */
@@ -381,7 +393,7 @@ public class TaskSubmitVerification {
 
         /** @throws NullPointerException if the job is {@code null} */
         public Accept {
-            Objects.requireNonNull(jobId, "jobId");
+            Objects.requireNonNull(jobId, ARG_JOB_ID);
         }
 
         @Override
@@ -403,7 +415,7 @@ public class TaskSubmitVerification {
          * @throws NullPointerException if a component is {@code null}
          */
         public Rejected {
-            Objects.requireNonNull(jobId, "jobId");
+            Objects.requireNonNull(jobId, ARG_JOB_ID);
             Objects.requireNonNull(outcome, "outcome");
         }
 
@@ -426,7 +438,7 @@ public class TaskSubmitVerification {
          * @throws NullPointerException if the reason is {@code null}
          */
         public Indeterminate {
-            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(reason, ARG_REASON);
         }
 
         @Override
@@ -479,7 +491,7 @@ public class TaskSubmitVerification {
      * @throws IllegalArgumentException if the transaction belongs to another scope
      */
     public static Submitted submit(ScopeTransaction transaction, Stores stores, Submission submission) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         Objects.requireNonNull(stores, "stores");
         Objects.requireNonNull(submission, "submission");
         var task = submission.task();
@@ -552,11 +564,13 @@ public class TaskSubmitVerification {
      * @param intended    the intent the job was started for
      * @param held        the started job
      * @return the task record bound to the job; empty when the durable record is no longer the intent, so the job is
-     *         bound to nothing and its end will be refused as another job's
+     *         bound to nothing and its end will be refused as another job's. A job that ends before this binding is
+     *         committed is not settled: {@link #settle} answers {@link #SUBMIT_UNBOUND} and the caller settles again
+     *         after the commit
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Optional<PlanTaskRecord> bind(ScopeTransaction transaction, Intended intended, Held held) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         Objects.requireNonNull(intended, "intended");
         Objects.requireNonNull(held, "held");
         var task = intended.task();
@@ -575,7 +589,7 @@ public class TaskSubmitVerification {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Optional<PlanTaskRecord> release(ScopeTransaction transaction, PlanTaskRecord task) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         Objects.requireNonNull(task, "task");
         return PlanTaskWriter.hold(transaction, task, task.withSubmit(null));
     }
@@ -590,7 +604,7 @@ public class TaskSubmitVerification {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Decision judge(String jobId, Outcome end) {
-        Objects.requireNonNull(jobId, "jobId");
+        Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(end, "end");
         return switch (end) {
             case SUCCEEDED -> new Accept(jobId);
@@ -740,11 +754,14 @@ public class TaskSubmitVerification {
     public static Settlement settle(Decision decision, ScopeTransaction transaction, Stores stores,
             Acceptance acceptance) {
         Objects.requireNonNull(decision, "decision");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         Objects.requireNonNull(stores, "stores");
         Objects.requireNonNull(acceptance, "acceptance");
         var task = acceptance.task();
         var held = task.heldSubmit();
+        if (held.isPresent() && held.get().job().isEmpty()) {
+            return new NotAccepted(new Indeterminate(decision.job().orElse(null), SUBMIT_UNBOUND));
+        }
         if (held.isEmpty() || !held.get().job().equals(decision.job())) {
             return new NotAccepted(new Indeterminate(decision.job().orElse(null), ANOTHER_JOB));
         }
@@ -765,7 +782,8 @@ public class TaskSubmitVerification {
         var staged = OwnCallRecords.stage(transaction, stores.decisions(), task.taskId(), facts.ownCalls(),
                 acceptance.ownCallContext(), acceptance.at());
         if (!(staged instanceof OwnCallRecords.Recorded recorded)) {
-            return new NotAccepted(new Indeterminate(jobId, DECISION_LOG_REFUSED));
+            var released = task.heldSubmit().isPresent() && release(transaction, task).isPresent();
+            return new NotAccepted(new Indeterminate(jobId, DECISION_LOG_REFUSED), released);
         }
         var completed = PlanTaskWriter.end(transaction, task,
                 task.complete(facts.end(), state, recorded.ownCalls()), acceptance.planTasks())

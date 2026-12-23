@@ -54,7 +54,9 @@ import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.question.ResumeGate;
+import de.cuioss.tools.logging.CuiLogger;
 
 /**
  * The task protocol (Model Work § Task Protocol): the offers, the acknowledgement, the lease, the fence, the task
@@ -94,6 +96,8 @@ public final class TaskProtocol {
     private final @Nullable JournalProvider journal;
     private final Function<QueueTaskRecord, Optional<ResumeGate.Current>> resumeCurrent;
     private final Function<QueueTaskRecord, Optional<String>> suspendedHarnessVersions;
+
+    private static final CuiLogger LOGGER = new CuiLogger(TaskProtocol.class);
 
     private static final String ARG_QUEUE_TASK_ID = "queueTaskId";
 
@@ -432,7 +436,8 @@ public final class TaskProtocol {
     private Optional<DeliveredAnswerRecord> readableAnswer(String queueTaskId) {
         try {
             return durableAnswer(queueTaskId);
-        } catch (StoreRefusal _) {
+        } catch (StoreRefusal refusal) {
+            LOGGER.warn(refusal, WorkflowLogMessages.WARN.ANSWER_RECORD_UNREADABLE, queueTaskId);
             return Optional.empty();
         }
     }
@@ -440,13 +445,15 @@ public final class TaskProtocol {
     /**
      * @param queueTaskId the task
      * @return whether the task has a delivered-answer record the store refuses as unreadable; a close that would hand
-     *         the answer on is refused for such a task before the queue is written, never thrown after the commit
+     *         the answer on is refused for such a task before the queue is written, never thrown after the commit,
+     *         and the refusal is logged with the task, because a close that answers no result type cannot name it
      */
     private boolean answerUnreadable(String queueTaskId) {
         try {
             durableAnswer(queueTaskId);
             return false;
-        } catch (StoreRefusal _) {
+        } catch (StoreRefusal refusal) {
+            LOGGER.warn(refusal, WorkflowLogMessages.WARN.ANSWER_RECORD_UNREADABLE, queueTaskId);
             return true;
         }
     }

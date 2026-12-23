@@ -253,7 +253,7 @@ class TaskSubmitVerificationTest {
         }
 
         @Test
-        @DisplayName("without a bound job binds none: a repeated submit replaces it, and the orphan's end is refused")
+        @DisplayName("without a bound job binds none: a repeated submit replaces it, and no job's end settles it")
         void anIntentWithoutAJobIsReplaced() {
             var intended = assertInstanceOf(Intended.class, submit(submission(first, snapshot(declared)).build()),
                     "The first submit stages its intent");
@@ -265,15 +265,38 @@ class TaskSubmitVerificationTest {
             assertAll("The intent without a job",
                     () -> assertEquals(intended.task(), unbound, "The intent is durable before the start"),
                     () -> assertTrue(unbound.heldSubmit().orElseThrow().job().isEmpty(), "The intent names no job"),
-                    // The reason is the contract of a settlement that names another job.
-                    () -> assertEquals(new NotAccepted(new Indeterminate(OTHER_JOB, "another_job")), orphan,
-                            "The end of an unbound job is refused"),
+                    // The reason is the contract of a settlement over an intent that names no job yet.
+                    () -> assertEquals(new NotAccepted(new Indeterminate(OTHER_JOB, "submit_unbound")), orphan,
+                            "No job settles an unbound intent"),
                     () -> assertEquals(snapshot(declared, unplanned),
                             assertInstanceOf(Intended.class, repeated, "The repeated submit is a new intent")
                                     .task().heldSubmit().orElseThrow().end(),
                             "The repeated submit takes its own facts"),
                     () -> assertEquals(Status.IN_PROGRESS, plan.stored(FIRST).status(),
                             "The task is still in progress"));
+        }
+
+        @Test
+        @DisplayName("whose job ends before its binding is committed is settled by the try after the binding")
+        void aJobThatEndsBeforeItsBindingIsSettledAfterwards() {
+            var intended = assertInstanceOf(Intended.class, submit(submission(first, snapshot(declared)).build()),
+                    "The submit stages its intent");
+            var starter = starting(JOB_ID);
+            var started = assertInstanceOf(Held.class, TaskSubmitVerification.start(starter, intended),
+                    "The started job holds the task");
+
+            var early = settle(new Accept(JOB_ID), plan.stored(FIRST), at);
+            plan.committed(transaction -> TaskSubmitVerification.bind(transaction, intended, started));
+            var afterBinding = settle(new Accept(JOB_ID), plan.stored(FIRST), at);
+
+            verify(starter);
+            assertAll("The job that ended before its binding",
+                    // The reason is the contract of a settlement over an intent that names no job yet.
+                    () -> assertEquals(new NotAccepted(new Indeterminate(JOB_ID, "submit_unbound")), early,
+                            "The early end settles nothing yet"),
+                    () -> assertFalse(early.staged(), "The early try stages nothing"),
+                    () -> assertInstanceOf(Completed.class, afterBinding, "The try after the binding accepts"),
+                    () -> assertEquals(Status.COMPLETED, plan.stored(FIRST).status(), "The task has its end"));
         }
 
         @Test
@@ -371,6 +394,7 @@ class TaskSubmitVerificationTest {
             var empty = submit(submission(first, snapshot()).build());
             var breached = submit(breaching);
 
+            var within = new Within();
             assertAll("The refused submits",
                     () -> assertEquals(new BoundaryRefused(new EmptyDiff()), empty,
                             "An empty diff of a writing task is refused"),
@@ -380,7 +404,7 @@ class TaskSubmitVerificationTest {
                                     "The verdict is the footprint violation").breachingPaths(),
                             "The breaching path is named"),
                     () -> assertEquals(first, plan.stored(FIRST), "The task is unchanged, without a hold"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new BoundaryRefused(new Within()),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new BoundaryRefused(within),
                             "A submit within its boundary is not refused"));
         }
 
@@ -446,7 +470,6 @@ class TaskSubmitVerificationTest {
             var documenting = SubmitFixture.task(SECOND, "D2", Status.IN_PROGRESS).profile(Profile.DOCUMENTATION)
                     .build();
             var implementing = SubmitFixture.task(FIRST, "D1", Status.IN_PROGRESS).build();
-            // A line break is no printable ASCII, which the argument grammar of the port refuses.
             plan.seed(implementing, documenting);
 
             var refused = submit(submission(implementing, snapshot(declared)).build());
@@ -479,6 +502,7 @@ class TaskSubmitVerificationTest {
             var pending = SubmitFixture.task(SECOND, "D2", Status.PENDING).build();
             var builder = submission(second, snapshot(declared));
 
+            var ofPending = submission(second, snapshot(declared)).task(pending);
             assertAll("The unjudged submits",
                     // The reasons are the contract of the indeterminate submit.
                     () -> assertEquals(new Unjudged("verification_command_invalid"),
@@ -487,7 +511,7 @@ class TaskSubmitVerificationTest {
                     () -> assertEquals(new Unjudged(RECORD_CHANGED),
                             submit(submission(stale, snapshot(declared)).build()),
                             "A stale record is not submitted"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> builder.task(pending).build(),
+                    () -> assertThrows(IllegalArgumentException.class, ofPending::build,
                             "Only a task in progress is submitted"),
                     () -> assertEquals(illegal, plan.stored(FIRST), "The task keeps no hold"));
         }
@@ -598,8 +622,8 @@ class TaskSubmitVerificationTest {
                             "The rationale is the call's reason"),
                     () -> assertEquals(longCall.substring(0, 63) + "…", records.getFirst().choice(),
                             "A long call is cut to the choice's bound"),
-                    () -> assertEquals(design.call().length() <= 64 ? design.call() : records.getLast().choice(),
-                            records.getLast().choice(), "A short call is the whole choice"));
+                    () -> assertEquals(OwnCallRecords.choice(design.call()), records.getLast().choice(),
+                            "The second record is the second call's"));
         }
 
         @Test
@@ -732,7 +756,7 @@ class TaskSubmitVerificationTest {
         }
 
         @Test
-        @DisplayName("of a decision log holding a refused line stages nothing: the task stays held")
+        @DisplayName("of a decision log holding a refused line completes nothing and releases the hold")
         void aRefusingDecisionLogStagesNothing() throws Exception {
             var held = hold(submission(first, snapshot(unplanned))
                     .ownCalls(List.of(CoreGenerators.ownCalls().next())).build(), JOB_ID);
@@ -742,10 +766,11 @@ class TaskSubmitVerificationTest {
 
             assertAll("The settlement over a refusing log",
                     // The reason is the contract of a settlement the decision log refused.
-                    () -> assertEquals(new NotAccepted(new Indeterminate(JOB_ID, "decision_log_refused")),
+                    () -> assertEquals(new NotAccepted(new Indeterminate(JOB_ID, "decision_log_refused"), true),
                             settlement, "The refusing log holds the settlement back"),
-                    () -> assertFalse(settlement.staged(), "Nothing is staged for the caller to commit"),
-                    () -> assertEquals(held, plan.stored(FIRST), "The task stays held by its job"),
+                    () -> assertEquals(held.withSubmit(null), plan.stored(FIRST),
+                            "The hold is released for the next submit"),
+                    () -> assertTrue(plan.stored(FIRST).verified().isEmpty(), "The task is not completed"),
                     () -> assertTrue(plan.taskDiffs().isEmpty(), "No row is appended for it"));
         }
 

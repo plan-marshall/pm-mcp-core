@@ -247,12 +247,13 @@ class OwnCallsTest {
         var violation = OwnCallChecks.check(List.of(OwnCallGenerator.shortcut(other).build()),
                 SubmitFixture.intent(), SubmitFixture.outline(), List.of(changed)).orElseThrow();
 
+        var detail = violation.detail();
         assertAll("The site off the changed paths",
                 () -> assertEquals(0, violation.index(), "The first item is at fault"),
                 () -> assertEquals("own_calls[0]: 'site' names '%s', which is no path the task changed"
                         .formatted(other), violation.detail(), "The refusal names the item and the site"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new OwnCallChecks.Violation(-1, violation.detail()),
+                        () -> new OwnCallChecks.Violation(-1, detail),
                         "An item has no negative index"));
     }
 

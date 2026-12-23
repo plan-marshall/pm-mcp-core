@@ -33,6 +33,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
@@ -41,6 +44,7 @@ import de.planmarshall.core.queue.QueueTaskRecord.Continuation;
 import de.planmarshall.core.queue.QueueTaskRecord.ContinuationForm;
 import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.question.ResumeGate;
@@ -52,6 +56,7 @@ import de.planmarshall.workflow.question.ResumeGate;
  * delivers the answer, and an unreadable record refuses the close instead of being thrown after the queue commit.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Task protocol fallback answer across a restart")
 class TaskProtocolFallbackAnswerTest {
 
@@ -239,7 +244,7 @@ class TaskProtocolFallbackAnswerTest {
 
     @ParameterizedTest(name = "closed by {0}")
     @EnumSource(value = GateClose.class, mode = EnumSource.Mode.EXCLUDE, names = "WAIT_GATE")
-    @DisplayName("a corrupt answer record refuses the server's close: no closed task and no exception")
+    @DisplayName("a corrupt answer record refuses the server's close: no closed task, no exception, one warning")
     void corruptAnswerRefusesTheServersClose(GateClose close, @TempDir Path base) throws Exception {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
@@ -255,6 +260,8 @@ class TaskProtocolFallbackAnswerTest {
                         "The damaged suspension stays suspended"),
                 () -> assertTrue(Files.exists(queue.deliveredAnswerPath(TASK)),
                         "The unreadable record is kept as evidence"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.ANSWER_RECORD_UNREADABLE.resolveIdentifierString());
     }
 
     @Test

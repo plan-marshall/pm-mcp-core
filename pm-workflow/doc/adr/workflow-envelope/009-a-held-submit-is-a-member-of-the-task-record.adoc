@@ -36,7 +36,9 @@ had no honest end (`landings/PLAN-CL-47.md`, M2 to M5).
   before anything is staged; the record keeps it as the constant `boundary`.
 * A submit of a task whose hold names a job is answered `AlreadyHeld` with that job and starts none. A hold without a
   job binds none: the job may or may not have been started, so a repeated submit replaces the hold with its own
-  facts, and the end of the unbound job is refused as another job's.
+  facts. No job settles a hold without a job: `settle` answers `submit_unbound`, which also covers a job that ends
+  before its binding is committed; the caller delivers the job's end again after the commit of `bind`, and it then
+  settles, or is refused as another job's when the hold was replaced and bound to another.
 * A decision that does not accept (`Rejected`, `Indeterminate`) and a start the runtime refused release the hold
   (`release`), so the next submit takes its own snapshot.
 * The ends that were missing: a task whose profile requires no command (`documentation`, `verification`) and that
@@ -74,6 +76,10 @@ had no honest end (`landings/PLAN-CL-47.md`, M2 to M5).
   `anIntentWithoutAJobIsReplaced` and `anAcceptanceOfAnotherJobIsRefused` show the three answers.
 * Between the intent and the binding a started job can be orphaned by a crash. It consumes a build slot until it ends
   and settles nothing.
+* An accepting transaction the decision log refuses releases the hold (`decision_log_refused`), like a decision that
+  does not accept: a task is never left held by a job that has ended, and the next submit runs the verification again.
+* The delivery of a job's end again after `submit_unbound` is the assembly's; a caller that drops that end leaves a
+  bound hold whose job has ended, and nothing here ends it.
 * The steps are sequenced by the assembly, which also owns the taking of the snapshots, the diff digests and the wiring
   of the job's end; no class of `src/main` calls `TaskSubmitVerification` yet.
 * ADR 008's order holds with one write before it: the decision-log records of the own calls (ADR 010).

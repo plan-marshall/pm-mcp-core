@@ -480,7 +480,7 @@ public record EnvelopeEntity(String envelopeId, State state, List<PlanTaskRecord
         if (current.status().terminal()) {
             return Result.refused(this, TaskRefusal.LINK_NOT_AVAILABLE, "infeasible:" + taskId);
         }
-        var infeasibleTask = current.infeasible(disposition, end);
+        var infeasibleTask = current.infeasible(disposition, end).withEndOrderAfter(planTasks);
         var updatedTasks = new ArrayList<>(planTasks);
         updatedTasks.set(currentIndex, infeasibleTask);
         var blocked = transitiveDependents(taskId);

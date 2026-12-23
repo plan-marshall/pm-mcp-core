@@ -143,8 +143,14 @@ carries the paths that changed between the end of the task before and this task'
 
 The crash windows: before the intent is committed nothing is durable; between the intent and the binding the record
 holds a submit without a job, which binds none, so a repeated submit replaces it and the end of the unbound job is
-refused as another job's; once the job is bound, a repeated submit is answered with it and the job's end settles from
-the stored facts.
+refused (`submit_unbound` while the record names no job, `another_job` once it names another); once the job is bound,
+a repeated submit is answered with it and the job's end settles from the stored facts. A job that ends before its
+binding is committed is answered `submit_unbound` as well, and the caller settles again after the commit of `bind`:
+the end of a job is delivered until a settlement answers something other than that reason. An accepting transaction
+the decision log refuses (`decision_log_refused`) releases the hold, so the task is never held by an ended job.
+
+`EnvelopeEntity.infeasible` gives the infeasible record its end order among the entity's tasks; the caller stages it
+with `PlanTaskWriter.end`, which assigns the order from the plan's durable tasks in the ending transaction.
 
 Pitfalls: the commands of the re-run come from the task's record alone; a refused start and a missing command of a
 profile that requires one are indeterminate and never a pass; `unverified` is never `passed`; one transaction settles

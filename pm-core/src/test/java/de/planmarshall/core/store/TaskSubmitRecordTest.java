@@ -248,11 +248,12 @@ class TaskSubmitRecordTest {
             var unavailableEnd = held(TaskSnapshot.unavailable(text(8), at));
             var jobId = "b-" + hex(16);
 
+            var intent = held(end).build();
             assertAll("The facts of a held submit",
                     () -> assertTrue(held(end).build().job().isEmpty(), "An intent names no job"),
                     () -> assertEquals(Optional.of(jobId), held(end).build().boundTo(jobId).job(),
                             "A bound submit names its job"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> held(end).build().boundTo("x-1"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> intent.boundTo("x-1"),
                             "Another form is no job id"),
                     () -> assertThrows(IllegalArgumentException.class, unavailableEnd::build,
                             "An unavailable snapshot is never held"),
@@ -314,6 +315,7 @@ class TaskSubmitRecordTest {
             var written = new String(boundDocument, StandardCharsets.UTF_8);
             var otherBoundary = written.replace("\"boundary\":\"within\"", "\"boundary\":\"empty_diff\"");
 
+            var otherBoundaryBytes = otherBoundary.getBytes(StandardCharsets.UTF_8);
             assertAll("The held submit in the record",
                     () -> assertEquals(intent, PlanTaskCodec.read(FILE, intentDocument),
                             "The intent without a job round-trips"),
@@ -329,7 +331,7 @@ class TaskSubmitRecordTest {
                     () -> assertFalse(SchemaValidation.validate(schema, otherBoundary).isEmpty(),
                             "The schema refuses another boundary verdict"),
                     () -> assertThrows(StoreRefusal.class,
-                            () -> PlanTaskCodec.read(FILE, otherBoundary.getBytes(StandardCharsets.UTF_8)),
+                            () -> PlanTaskCodec.read(FILE, otherBoundaryBytes),
                             "The codec refuses another boundary verdict"),
                     () -> assertTrue(bound.complete(end).heldSubmit().isEmpty(),
                             "Completing drops the held submit"),
@@ -355,6 +357,7 @@ class TaskSubmitRecordTest {
             var extraMember = written.replace("\"decision_id\":\"D-0001\"",
                     "\"decision_id\":\"D-0001\",\"note\":\"x\"");
 
+            var extraMemberBytes = extraMember.getBytes(StandardCharsets.UTF_8);
             assertAll("The acceptance in the record",
                     () -> assertEquals(completed, PlanTaskCodec.read(FILE, document),
                             "The completed record round-trips"),
@@ -372,7 +375,7 @@ class TaskSubmitRecordTest {
                     () -> assertFalse(SchemaValidation.validate(schema, extraMember).isEmpty(),
                             "The schema refuses an undeclared member"),
                     () -> assertThrows(StoreRefusal.class,
-                            () -> PlanTaskCodec.read(FILE, extraMember.getBytes(StandardCharsets.UTF_8)),
+                            () -> PlanTaskCodec.read(FILE, extraMemberBytes),
                             "The codec refuses an undeclared member"),
                     () -> assertTrue(task("TASK-002", Status.COMPLETED).build().verified().isEmpty(),
                             "A record without the state says nothing"));

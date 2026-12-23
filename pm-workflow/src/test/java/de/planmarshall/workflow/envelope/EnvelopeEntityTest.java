@@ -38,6 +38,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
@@ -529,6 +530,8 @@ class EnvelopeEntityTest {
             var restart = entity.offTrack(ACTIVITY, SignalAction.RESTART, PROJECT, PLAN, DETAIL_PATH);
             var show = entity.offTrack(ACTIVITY, SignalAction.SHOW, PROJECT, PLAN, DETAIL_PATH);
 
+            var forShow = OffTrackReport.builder().projectId(PROJECT).planId(PLAN).taskId("TASK-002")
+                    .activity(ACTIVITY).detailPath(DETAIL_PATH).action(SignalAction.SHOW);
             assertAll("The actions that end nothing",
                     () -> assertTrue(restart.accepted(), "The restart is accepted"),
                     () -> assertEquals(entity, restart.entity(), "The restart leaves the entity"),
@@ -537,8 +540,7 @@ class EnvelopeEntityTest {
                     () -> assertTrue(show.accepted(), "The show is accepted"),
                     () -> assertTrue(show.owed().isEmpty(), "A show owes no report"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> OffTrackReport.builder().projectId(PROJECT).planId(PLAN).taskId("TASK-002")
-                                    .activity(ACTIVITY).detailPath(DETAIL_PATH).action(SignalAction.SHOW).build(),
+                            forShow::build,
                             "No report exists for the action show"));
         }
 
@@ -587,7 +589,7 @@ class EnvelopeEntityTest {
                     .andReturn(null).once();
             replay(refusing, untouched, sink);
 
-            assertThrows(IllegalStateException.class, () -> {
+            Executable refusedCommit = () -> {
                 try (var lock = locks.openTransaction()) {
                     lock.acquire(scope.lockKey());
                     var transaction = ScopeTransaction.open(lock, scope, audit, clock, refusing);
@@ -595,7 +597,8 @@ class EnvelopeEntityTest {
                     transaction.commit();
                     result.owed().orElseThrow().handTo(untouched);
                 }
-            }, "The refused commit stops before the report");
+            };
+            assertThrows(IllegalStateException.class, refusedCommit, "The refused commit stops before the report");
             try (var lock = locks.openTransaction()) {
                 lock.acquire(scope.lockKey());
                 var transaction = ScopeTransaction.open(lock, scope, audit, clock);
@@ -635,6 +638,8 @@ class EnvelopeEntityTest {
                             "The current task becomes infeasible"),
                     () -> assertEquals(Optional.of(end), result.entity().currentTask().endSnapshot(),
                             "The infeasible task records its end snapshot"),
+                    () -> assertEquals(1, result.entity().currentTask().endOrder(),
+                            "The infeasible end takes its place in the order"),
                     () -> assertEquals(disposition.evidence(),
                             result.entity().currentTask().disposition().evidence(),
                             "The infeasible task keeps the worker's evidence"),

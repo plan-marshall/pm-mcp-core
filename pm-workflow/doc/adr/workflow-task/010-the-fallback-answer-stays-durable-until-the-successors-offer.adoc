@@ -67,7 +67,8 @@ out of its transaction.
   it, as for an open task.
 * Open: a restart between the successor's offer and its acknowledgement loses `carriedAnswers`, so a repeated offer of
   that task carries no answer. A task that cannot fall back because its record is unreadable stays in its status until
-  the record is repaired or the scope ends; no result names the unreadable record, and nothing logs it.
+  the record is repaired or the scope ends; no result of these closes names the unreadable record, because they answer no result type; the warning
+  `PM_WORKFLOW-107` (`ANSWER_RECORD_UNREADABLE`) names the task each time such a close is refused.
 
 == Source
 
