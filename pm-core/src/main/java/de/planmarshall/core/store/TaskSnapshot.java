@@ -33,11 +33,10 @@ import org.jspecify.annotations.Nullable;
  * empty set: an empty measured snapshot says that no path differs from the base, an unavailable one says nothing about
  * the tree. An entry whose digest is {@code null} is a path changed since the base that the worktree no longer holds.
  * <p>
- * The paths a task changed are the paths whose digest differs between the previous task's end snapshot and this task's
- * end snapshot ({@link #changedPathsSince(TaskSnapshot)}): a path only one of the two holds, or one both hold with
- * different digests. The first task's predecessor is the base, the empty measured set. Because every task is measured
- * against its predecessor's end, the changed paths of two tasks never share a range, and a commit between two tasks,
- * which changes no content, changes no snapshot.
+ * The paths that differ between two snapshots ({@link #changedPathsSince(TaskSnapshot)}) are a path only one of the
+ * two holds, or one both hold with different digests; the base is the empty measured set. Which two snapshots measure
+ * a task is decided by {@link TaskChangeSet}: its end against its own start, or, where it has no start, against the end
+ * of the task that ended before it. A commit between two tasks, which changes no content, changes no snapshot.
  *
  * @param state   whether the snapshot was taken
  * @param reason  why the snapshot could not be taken; non-null exactly when it is unavailable

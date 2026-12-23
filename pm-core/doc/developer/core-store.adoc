@@ -5051,15 +5051,46 @@ states; an unavailable snapshot carries its reason and no entry and is never an 
 `changedPathsSince(previousEnd)` answers the paths whose entry differs, present and possibly empty, and an empty
 `Optional` when either snapshot is unavailable; a `null` previous snapshot is the base.
 
-The member `snapshot` of `PlanTaskRecord` (`Snapshots(start, end)`) persists both halves. A pending task carries none;
-`withStartSnapshot` records the start half of a task in progress; `complete(end)` completes the task with its end half,
-and only a completed task carries one (a task removed after it completed keeps it, because its changes stay in the
-worktree). `previousEndSnapshot(tasks, taskId)` reads the latest end snapshot of another task from the persisted
-records, by `takenAt` and then by task id, so the second task's diff is right after a restart.
-`PlanTaskWriter.complete(transaction, task, end)` stages the completion only when the durable record equals the
-in-progress record the caller read; otherwise it stages nothing and answers empty, so a submit settled twice writes
-once. The content digests come from `WorktreeGitRead.contentDigests(paths)` of `core.spi`, one `PathDigest` per asked
-path; no class of this repository implements the port.
+The member `snapshot` of `PlanTaskRecord` (`Snapshots(start, end, endOrder)`) persists both halves
+(link:../adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc[ADR core-store/153]). A
+pending task carries none; `withStartSnapshot` records the start half of a task in progress; `complete(end)` and
+`infeasible(disposition, end)` end the task with its end half, so every ended task may carry one (a task removed after
+it ended keeps it, because its changes stay in the worktree). `endOrder` is the position of the task among the ended
+tasks of its plan, which `PlanTaskWriter.end` assigns in the ending transaction; `previousEndSnapshot(tasks, taskId)`
+reads the end snapshot of the task that ended last from the persisted records, by that order, so a clock set back
+between two ends does not choose another task (`takenAt` and the task id only break a tie between records written
+before the member existed).
+
+`TaskChangeSet.of(planTasks, task, end)` is the one measure of what a task answers for. A task with a start snapshot
+is measured from it, and the paths that differ between the end of the task before and that start are `unattributed()`:
+the commit of a chain tail, a sweep, a rewrite by a verification, no task's. A task without a start snapshot keeps the
+measure against the end of the task before, with nothing unattributed. Each half is an empty `Optional`, never an
+empty list, where a snapshot it needs is unavailable.
+
+`PlanTaskWriter.end(transaction, task, ended, planTasks)` stages a terminal record with its end snapshot and its end
+order, and `hold(transaction, task, changed)` a changed in-progress record; both stage only when the durable record
+equals the record the caller read, and answer empty otherwise, so a submit settled twice writes once.
+`durable(transaction, taskId)` reads the record inside the transaction. The content digests come from
+`WorktreeGitRead.contentDigests(paths)` of `core.spi`, one `PathDigest` per asked path; no class of this repository
+implements the port.
+
+[#_the_held_submit_and_the_own_calls]
+==== The Held Submit and the Own Calls
+
+Three members of the record belong to `submit:TASK-NNN` (Phase Workflows § Task Envelope Execution, item 2, and § Own
+Calls of a Writer). `submit` (`TaskSubmit`, a task in progress only) is the held submit: the re-run's `jobId` (`null`
+between the recorded intent and the recorded start, `boundTo(jobId)` binds it), the measured `end` snapshot of the
+submit, the `worktreeSha` with its failure, the `ownCalls` (at most ten) and `submittedAt`; the stored `boundary` is
+the constant `within`. `withSubmit` sets or drops it, and every transition out of `in_progress` drops it.
+`verificationState` (`passed`, or `unverified` for a task without a command whose profile requires none,
+`requiresVerificationCommand()`) and `ownCalls` (`OwnCall.Recorded`: the own call whole with the `decisionId` of its
+decision-log record) are written by `complete(end, state, recorded)` and only an ended, accepted task carries them.
+
+`OwnCall` is one item of the named parameter schema `own-call` and holds its bounds in its constructor, each refusal
+naming the member: `call` and `reason` 10 to 500 characters, one to four `options` of 1 to 200, `touches` (`AC-`,
+`CN-`, `NG-`, `DC-<n>` or `D<n>`, each once), `kind` `design` or `shortcut`, and for a shortcut `site`
+(`<path>:<line>`), `limit` and `endsWhen` of 1 to 500, which a design call does not carry. `TaskSubmitCodec` reads and
+writes the three members for `PlanTaskCodec`, strictly.
 
 `ChangeLedgerRecord.taskDiff(taskId, deliverableId, changedPaths, worktreeSha, worktreeShaFailure, recordedAt)` builds
 the Task Diff Record (`kind: "task_diff"`, `commit_sha: null`), and `ChangeLedger.taskDiffs(transaction)` reads the
@@ -5072,7 +5103,10 @@ its own key are absent, never zero, while a measured task that changed nothing c
 Pitfalls: a transaction appends to the ledger once, so one transaction settles one submit; a `ScopeTransaction`
 without a target cannot be committed, so a caller whose completion staged nothing does not commit.
 
-Tests: `TaskSnapshotTest` (the disjoint change sets of two tasks in turn, the content change, the deleted path and the
+Tests: `TaskSubmitRecordTest` (each bound of an own call at its edge, the held submit and the acceptance by status,
+their round trips against the schema in its order, the end snapshot of an infeasible task written in its ending
+transaction, the order of the ends under a clock set back, `hold` and `end` over the durable record, and the change
+sets with the path between two tasks), `TaskSnapshotTest` (the disjoint change sets of two tasks in turn, the content change, the deleted path and the
 return to the base, the present empty list, the unavailable snapshot, the refusals of the record, the codec and the
 schema, the round trip of the member in schema order, the previous end snapshot read back from the persisted records,
 and the completion written once) and `ChangeAttributionTest` (measured with counts, unavailable with absent keys, the

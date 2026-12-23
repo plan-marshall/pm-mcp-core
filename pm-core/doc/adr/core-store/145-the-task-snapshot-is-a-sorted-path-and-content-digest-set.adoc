@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted. Amends the task-record schema of ADR `core-store/135` in place under `format_version: 1`.
+Accepted. Amends the task-record schema of ADR `core-store/135` in place under `format_version: 1`. Amended by ADR
+`core-store/153`.
 
 == Date
 
@@ -60,17 +61,24 @@ situations in which a snapshot could not be taken.
   `TaskSubmitVerificationTest.twoTasksInTurnAreAttributedDisjointly` for tasks that change different paths. The path
   sets are not disjoint in general: a path two tasks change in turn to different content is in both change sets.
 * The snapshot's domain is the paths git names as changed since the base, not a comparison of content with the base.
-  A path a task restores to the base content stays in that task's snapshot while the restoration is uncommitted (its
-  status names it) and leaves the snapshots once a commit records the restoration; where that commit falls into a
-  later task's interval, the path is attributed to that task as well, although it changed no content. Dropping a path
+  A path whose change was committed and which a task then restores to the base content stays in that task's snapshot
+  while the restoration is uncommitted (its status names it) and leaves the snapshots once a commit records the
+  restoration; where that commit falls into a later task's interval, the path is attributed to that task as well,
+  although it changed no content. A path whose change was never committed leaves the snapshot with the restoration
+  itself: neither the committed diff nor the status names it any more (corrected by `PLAN-CL-48`; the sentence said
+  that every restored path stays). Dropping a path
   whose digest equals the base content's needs a read of the base revision, which the port does not have yet (the
   tree at a revision is `PLAN-CL-49`'s); the over-attribution is the known limit until then.
+* The measure of a change set and the choice of the predecessor are refined by ADR `core-store/153`: a task with a
+  start snapshot is measured from it, and the predecessor is the task that ended last, not the one with the latest
+  `taken_at`.
 * A task whose own or whose predecessor's end snapshot is unavailable has no measurable change set: its accepting
   transaction appends no `task_diff` row, and `ChangeAttribution` reads that as `unavailable`.
 * The record grows with the number of changed paths of the plan, once per snapshot.
 * No class of this repository implements `WorktreeGitRead`; the adapter of the content-digest read is owed to
   `plan-marshall-mcp`, and the read is proved here against an EasyMock double only.
-* The pin of `task-record.schema.json` in `ConfigFileKindPinTest` names this ADR.
+* The pin of `task-record.schema.json` in `ConfigFileKindPinTest` named this ADR until ADR `core-store/153` changed
+  the schema again.
 
 == Source
 

@@ -1,0 +1,59 @@
+= ADR 010: `own-call` Is a Named Schema Whose Bounds Are One Record
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`submit:TASK-NNN` requires the parameter `own_calls:list<schema[own-call]>`. A named parameter schema needs a home
+for its name, which the verifier checks a link declaration against, and one for its bounds, which the server checks a
+submitted value against. The decision-log record of an own call is closed: its `choice` holds at most 64 characters,
+and its evidence is a facts digest and `pm://` URIs, so it cannot hold `kind`, `touches`, `site`, `limit` and
+`ends_when`, and not a `call` of up to 500 characters.
+
+== Decision
+
+* The name `own-call` is registered in `SchemaRegistry.defaults()` (`workflow.verify`), beside the other named
+  schemas (the orchestrator's decision of 2026-12-11).
+* The bounds are the canonical constructor of `OwnCall` (`pm-core`, `core.store`), because the task record stores the
+  own calls and its codec must refuse what the submit refuses. `OwnCalls.read` (`workflow.envelope`) adds the shape of
+  the parameter (required, a list of at most ten objects, closed members, text and lists of text) and turns each
+  refusal into `invalid_link_args` with a detail that names the item, `own_calls[<index>]`, and its member.
+* What the specification left open is settled here and written into it: an identifier of `touches` that names a
+  deliverable has the form `D<n>`, the form of `deliverable_id`; `limit` and `ends_when` hold 1 to 500 characters.
+* `OwnCallRecords.stage` writes one decided record per own call in the accepting transaction: decision point
+  `execute.own-call`, state `envelope.task.active`, subject the plan task, decision kind `approach`, the decider the
+  submitting role. The `choice` is the `call`, or its first 63 characters and an ellipsis where the call is longer than
+  the 64 characters a choice holds.
+* The completed task record keeps each own call whole with the identifier of its record (`own_calls[]`,
+  `OwnCall.Recorded`). The reading side (`PLAN-CL-50`) reads the calls from there and resolves the identifier in the
+  decision log.
+
+== Alternatives Considered
+
+* Raising `choice` to 500 characters in `decision-record.schema.json`: rejected for this plan, the schema is shipped
+  and pinned, and every reader of the log would meet a choice of another size; the task record needs the whole call
+  anyway, for the members the log cannot hold.
+* A JSON Schema file for `own-call`: rejected, no other named parameter schema has one; the names are a registry and
+  the bounds are code.
+* Keeping only the identifiers in the task record: rejected, the pull-request body must list the limit and the ending
+  condition of a shortcut, which no other record holds.
+
+== Consequences
+
+* A reader of the decision log alone sees a cut choice for a long call; the whole call is one lookup away.
+* `OwnCallsTest` proves each bound at its edge through the reader, and `TaskSubmitRecordTest` through the record.
+* A retry of a settlement writes no second record: the accepting transaction stages nothing when the durable task
+  record is no longer the held one (`TaskSubmitVerificationTest.secondSettlementWritesNothing`).
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#own-calls[Own Calls of a Writer]
+* Model Work Specification, link:../../../../doc/specification/model-work/11-decision-records.adoc#decision-points[Decision Points]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md` Deliverables 1 and 3

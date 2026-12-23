@@ -4,7 +4,8 @@
 
 == Status
 
-Accepted.
+Accepted. Amended on 2026-12-23 (`PLAN-CL-48`, section _Amendment_): the entity calls no port, and a submit moves
+nothing.
 
 == Date
 
@@ -26,6 +27,23 @@ The entity unit of the envelope task (`envelope.task.active`, `envelope.task.awa
   as runtime data is owed outside to `plan-marshall-mcp`.
 * A link the state does not offer is refused `link_not_available`; a non-empty `own_calls` list on `submit` is
   refused `invalid_link_args` until `PLAN-CL-48` gives the parameter its use.
+
+== Amendment (2026-12-23, `PLAN-CL-48`)
+
+* The entity is pure in the strict sense: no transition calls a port. `offTrack` took a `ReportSink` and called it
+  before `endEarly`, so before the caller had staged and committed the transition, while `ReportSink` asks for a
+  report after the transaction of its cause committed and outside it. `offTrack` now returns the report it owes as a
+  value of the result (`Result.owedReport`, an `OffTrackReport` of kind `task.off_track` with the task, the activity,
+  the detail path and the action). The order is: the entity answers, the caller stages and commits the transition,
+  the caller hands the value to the sink once (`OffTrackReport.handTo`). A transition the commit refused owes nothing.
+* The report is owed exactly for an accepted end with the action `yield` or `restart`. A `restart` changes no state
+  and owes one report per accepted call; a call in a state other than `envelope.task.active` is refused
+  `link_not_available` and owes none, so a repeat after the entity left the active state reports nothing.
+* `submit` no longer advances. It admits the submit (the last bullet of the decision is replaced: the parameter
+  `own_calls` is required and read by `OwnCalls`, ADR 010), and the entity advances only from an accepted settlement
+  (`settled`, ADR 009).
+* `infeasible` takes the end snapshot of the task, which the transaction that ends the task records
+  (ADR `core-store/153`).
 
 == Alternatives Considered
 

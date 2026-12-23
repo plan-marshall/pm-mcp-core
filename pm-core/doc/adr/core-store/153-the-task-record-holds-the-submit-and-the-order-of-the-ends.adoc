@@ -1,0 +1,81 @@
+= ADR 153: The Task Record Holds the Submit and the Order of the Ends
+:nofooter:
+
+== Status
+
+Accepted. Amends the task-record schema of ADR `core-store/145` in place under `format_version: 1`.
+
+== Date
+
+2026-12-23
+
+== Context
+
+Three leftovers of `PLAN-CL-47` and the records of `PLAN-CL-48` meet in the plan-task record
+(`tasks/TASK-NNN.json`):
+
+* A task that ended `infeasible` could carry no end snapshot, so the paths it edited were measured as the next task's:
+  the next task passed the empty-diff check without a change of its own and was named as the origin of the unplanned
+  changes.
+* A task's change set was measured from the end snapshot of the task before it, so everything that changed between
+  two tasks (the commit of a chain tail, a sweep, a rewrite by a verification) was charged to the later task.
+* The task before was chosen by the latest `taken_at`, a wall-clock instant; a clock set back between two ends chose
+  the wrong one.
+* A submit must be held while its re-run runs, with the facts taken at the submit, and the record allowed no end
+  snapshot before `completed`. An accepted submit must leave how it was verified and the own calls it stated.
+
+== Decision
+
+* `snapshot.end` may be non-null on every ended task: `completed`, `infeasible` and `removed`.
+  `PlanTaskRecord.infeasible(disposition, end)` records the snapshot in the transaction that ends the task.
+* `snapshot.end_order` is the position of the task among the ended tasks of its plan: `PlanTaskWriter.end` assigns
+  the highest order of the tasks it is given plus one, in the ending transaction, under the scope lock.
+  `PlanTaskRecord.previousEndSnapshot` takes the task with the highest order; `taken_at` and the task id only break a
+  tie between records written before the member existed, which carry none.
+* `TaskChangeSet.of` is the one measure of what a task answers for. A task with a start snapshot is measured from it,
+  and the paths that differ between the end of the task before and that start are _unattributed_: no task's. A task
+  without a start snapshot keeps the measure against the end of the task before, and nothing is unattributed. Each
+  half is unknown, never empty, where a snapshot it needs is unavailable.
+* `submit` (a task `in_progress` only) is the held submit, `TaskSubmit`: `job_id` (null between the intent and the
+  binding), `end` (a measured snapshot), `boundary` (the constant `within`), `worktree_sha` with
+  `worktree_sha_failure`, `own_calls` and `submitted_at`. Every transition out of `in_progress` drops it.
+* `verification_state` (`passed` or `unverified`) and `own_calls` (each own call whole, with the `decision_id` of
+  its decision-log record) are written by the accepting transaction and only an ended, accepted task carries them
+  (`completed`, and `removed` for a completed task a revision removed).
+* `OwnCall` holds the bounds of the named parameter schema `own-call` in its constructor, so the codec refuses what
+  the submit refuses.
+* `PlanTaskWriter.complete` is replaced by `end` (any terminal record with its end snapshot, staged only over the
+  durable record the caller read) and `hold` (a changed in-progress record, the same guard); `durable` reads the
+  record inside the transaction.
+* The members are added in place under `format_version: 1` (standing rule R13); a record written before them is read
+  unchanged.
+
+== Alternatives Considered
+
+* Clamping `taken_at` to be monotonic: rejected, it falsifies the instant the snapshot was taken at and still orders
+  by a clock.
+* Ordering by the position of the `task_diff` rows in the ledger: rejected, an infeasible task and a task whose diff
+  could not be measured append no row.
+* A sidecar for the held submit: rejected in ADR
+  link:../../../../pm-workflow/doc/adr/workflow-envelope/009-a-held-submit-is-a-member-of-the-task-record.adoc[workflow-envelope/009].
+* Keeping only the decision ids of the own calls: rejected in ADR
+  link:../../../../pm-workflow/doc/adr/workflow-envelope/010-own-call-is-a-named-schema-whose-bounds-are-one-record.adoc[workflow-envelope/010].
+
+== Consequences
+
+* After a task that edited a path and ended `infeasible`, the next task that changes nothing is refused `empty_diff`
+  (`TaskSubmitVerificationTest.theEditsOfAnInfeasibleTaskAreNotTheNextTasks`); a path changed between two tasks is in
+  neither change set (`aPathChangedBetweenTwoTasksIsUnattributed`,
+  `TaskSubmitRecordTest.aChangeBetweenTwoTasksIsUnattributed`); a clock set back does not choose another predecessor
+  (`TaskSubmitRecordTest.aClockSetBackDoesNotChooseAnotherPredecessor`).
+* The start snapshot is taken by the assembly when it offers the task (`PlanTaskRecord.withStartSnapshot`); no class
+  of `src/main` here calls it, so until the assembly does, every task keeps the measure against the task before.
+* The unattributed paths are reported on the settlement (`Completed.unattributed()`); no store records them yet.
+* The record of a held task grows by one snapshot.
+* The pin of `task-record.schema.json` in `ConfigFileKindPinTest` names this ADR.
+
+== Source
+
+* Store Schemas Specification, link:../../../../doc/specification/store-schemas/06-task-and-references.adoc#_task_record_schema_taskstask_nnn_json[Task Record]
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#_task_envelope_execution_independent_server_verification[Task Envelope Execution], item 2
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-48-own-calls.md` Deliverables 6 and 7
