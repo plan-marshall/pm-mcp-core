@@ -27,6 +27,9 @@ public enum ShortLandingKind {
     /** The team configuration a project's setup changed. */
     SETUP("git.land-setup");
 
+    /** The name of git's own directory, which no change set reaches into. */
+    private static final String GIT_DIRECTORY = ".git";
+
     private final String unitId;
 
     ShortLandingKind(String unitId) {
@@ -55,10 +58,12 @@ public enum ShortLandingKind {
      * Whether a repository-relative path belongs to the kind's change set: {@code setup} admits
      * {@code .marshall/config/**}, {@code .marshall/project-architecture/**} and {@code .gitignore};
      * {@code unit} admits a path below {@code .marshall/config/**} or {@code .marshall/recipes/**};
-     * {@code removal} admits any normal relative path.
+     * {@code removal} admits any normal relative path. No kind admits a path with a segment {@code .git}, in any
+     * case: git's own directory, of the checkout or of a repository nested in it, is never part of a change set.
      *
      * @param path the repository-relative path
-     * @return whether the path is admitted; a parent segment, an absolute path or a backslash is never admitted
+     * @return whether the path is admitted; a parent segment, an absolute path, a backslash or a segment
+     *         {@code .git} is never admitted
      */
     public boolean admits(String path) {
         Objects.requireNonNull(path, "path");
@@ -66,7 +71,8 @@ public enum ShortLandingKind {
             return false;
         }
         for (var segment : path.split("/", -1)) {
-            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+            if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)
+                    || GIT_DIRECTORY.equalsIgnoreCase(segment)) {
                 return false;
             }
         }

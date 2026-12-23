@@ -80,6 +80,7 @@ de.planmarshall.core.spi.CommandSettlement=null
 de.planmarshall.core.spi.InFlightLandingStatePort$InFlightLanding=validated
 de.planmarshall.core.spi.JobStarter$StartRequest=validated
 de.planmarshall.core.spi.PrimitiveResult=null
+de.planmarshall.core.spi.ShortLandingGitPort$PrepareRequest=validated
 de.planmarshall.core.spi.ScopeEnd$PlanCancel=validated
 de.planmarshall.core.spi.ScopeEnd$PlanEnd=validated
 de.planmarshall.core.spi.ScopeStepNow$StepNow=validated

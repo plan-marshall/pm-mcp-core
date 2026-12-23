@@ -236,6 +236,71 @@ class EpicWorktreeTest {
     }
 
     @Nested
+    @DisplayName("ensure behind its guards")
+    class EnsureGuards {
+
+        @Test
+        @DisplayName("ensure with a stranded change throws the refusal and creates no worktree")
+        void strandedChangeCreatesNoWorktree() {
+            var stranded = EPICS + names.next() + "/epic.json";
+            EpicWorktreeUncommittedPort uncommitted = createMock(EpicWorktreeUncommittedPort.class);
+            expect(uncommitted.uncommittedPaths(repo)).andReturn(paths(stranded));
+            replay(uncommitted);
+            var epic = worktree(uncommitted, untouchedUnpushed());
+
+            var refusal = assertThrows(IllegalStateException.class, epic::ensure,
+                    "the stranded change blocks the worktree");
+
+            assertAll("the refused ensure",
+                    () -> assertEquals(EpicWorktree.STRANDED_REFUSAL + ": " + paths(stranded), refusal.getMessage(),
+                            "the refusal names the code and the path"),
+                    () -> assertFalse(Files.exists(epic.worktreePath()), "no worktree directory is created"),
+                    () -> assertEquals(1, git.worktreeList(repo).value().size(), "git lists the primary alone"),
+                    () -> assertFalse(git.log(repo, "refs/heads/" + EPIC_BRANCH, 1).isOk(),
+                            "the epic branch is not created"));
+        }
+
+        @Test
+        @DisplayName("a symbolic link at .marshall/local is refused and nothing is written through it")
+        void symbolicLinkOnTheWayIsRefused(@TempDir Path elsewhere) throws Exception {
+            Files.createDirectories(repo.resolve(".marshall"));
+            Files.createSymbolicLink(repo.resolve(".marshall/local"), elsewhere);
+            var epic = worktree(untouchedUncommitted(), untouchedUnpushed());
+
+            assertThrows(IllegalStateException.class, epic::ensure, "a symbolic link is never followed");
+
+            try (var entries = Files.list(elsewhere)) {
+                assertEquals(0L, entries.count(), "nothing is written outside the project");
+            }
+        }
+
+        @Test
+        @DisplayName("a symbolic link at the worktree's own name is refused as well")
+        void symbolicLinkAtTheWorktreeIsRefused(@TempDir Path elsewhere) throws Exception {
+            var worktrees = Files.createDirectories(repo.resolve(WorktreeRoots.WORKTREES));
+            var key = names.next();
+            Files.createSymbolicLink(worktrees.resolve(key), elsewhere);
+
+            assertThrows(IllegalStateException.class, () -> WorktreeRoots.below(repo, key),
+                    "a link at the worktree is refused");
+        }
+
+        @Test
+        @DisplayName("a key that leaves the worktree directory is refused, and a plain one resolves below it")
+        void keyStaysBelowTheWorktreeDirectory() {
+            var key = names.next();
+
+            assertAll("the worktree key",
+                    () -> assertThrows(IllegalStateException.class, () -> WorktreeRoots.below(repo, "../" + key),
+                            "a parent segment leaves the directory"),
+                    () -> assertThrows(IllegalStateException.class, () -> WorktreeRoots.below(repo, "."),
+                            "the directory itself is no worktree"),
+                    () -> assertEquals(repo.toAbsolutePath().normalize().resolve(WorktreeRoots.WORKTREES)
+                            .resolve(key), WorktreeRoots.below(repo, key), "a plain key resolves below it"));
+        }
+    }
+
+    @Nested
     @DisplayName("stranded-change guard")
     class StrandedChangeGuard {
 

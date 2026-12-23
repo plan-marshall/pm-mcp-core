@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.spi.LandingFailureCause;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -239,5 +241,17 @@ class HoldTest {
                 "the kind wire names are the closed list");
         assertEquals(Map.of(), base(HoldKind.OVERDUE, Hold.Cause.NO_CHANGE).build().facts(),
                 "an overdue hold builds before PLAN-CL-19 derives it");
+    }
+
+    @Test
+    @DisplayName("the causes of landing_failed are the closed set of pm-core, name for name")
+    void landingFailedCausesAreTheOneSet() {
+        var ofTheHold = Arrays.stream(Hold.Cause.values())
+                .filter(cause -> cause.kind() == HoldKind.LANDING_FAILED)
+                .collect(Collectors.toMap(Hold.Cause::name, Hold.Cause::wireName));
+        var ofTheSet = Arrays.stream(LandingFailureCause.values())
+                .collect(Collectors.toMap(LandingFailureCause::name, LandingFailureCause::wireName));
+
+        assertEquals(ofTheSet, ofTheHold, "neither side names a cause the other lacks");
     }
 }

@@ -760,10 +760,52 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`process-designer`
 
 |The project-level placing unit
-|staged `PLAN-CL-66` (process-designer-project-placing)
-|The unit text of the compiled sub-workflow `git-land-unit`, its routes and wiring, the registration of any primitive it needs, and the raise of `config_drift` at the phase handshake from that plan's verdict.
+|PLAN-CL-66 (process-designer-project-placing), deliverables 1 and 2
+|The unit text of the compiled sub-workflow `git-land-unit`, its routes and wiring and the registration of any primitive it needs; the call of `ProjectUnitLanding.land` from the designer's placing and removal routes with the project's landing in force, base branch and commit message; and the raise of `config_drift` at the phase handshake from the verdict of `UnitInForce`, which reads no git: the assembly supplies the facts (whether the base branch's commit and a running plan's worktree hold the unit).
 |`plan-marshall-mcp`
 |`process-designer`
+
+|The short-landing instances behind the in-flight view
+|PLAN-CL-66 deliverable 5
+|The short-landing instances hosted by the project's workspace scope, which feed `InFlightLandingStatePort` with each landing's identity, state and open pull request and make the view survive a restart. `ShortLandingStates` of `pm-workflow` is an in-memory view that survives none and has no production writer here.
+|`plan-marshall-mcp`
+|`start-from-clients`
+
+|The callers of a short landing
+|PLAN-CL-66 deliverable 5
+|The callers that start `ShortLanding.land` for each kind (`setup.land-changes`, the designer's placing, the documents intake's move), record its start, its pull request and its end in the in-flight view (`started`, `pullRequest`, `ended`), and turn a refused push into the hold through `ShortLandingWait.holdOf`. A caller that restarts confirms an earlier `landing.main` push from the base branch itself, never from a repeated prepare's `nothing_to_land`, runs no landing twice at the same time, and before it releases a project whose landing ended `timed_out` confirms the pull request's state at the provider, because a merge the provider accepted may still complete. The designer's route passes the `UnitExpectation` of the version it showed (the SHA-256 of the unit file's bytes, or its absence) into `ProjectUnitLanding.Request`. The one caller in this repository is the glue `ProjectUnitLanding`, which has no caller itself.
+|`plan-marshall-mcp`
+|`start-from-clients`
+
+|The wait loop of a short landing
+|PLAN-CL-66 deliverable 5
+|The loop of `git-land-<kind>.await-merge`: it dispatches the merge (`ShortLandingWait.dispatch`), observes the pull request, keeps the time of the queue's last progress and reads the stall bound of `finalize.merge-queue-wait`, and passes them to `ShortLandingWait.settle`, which only decides. It also passes the operator's `retry` to `ShortLandingWait.retry`.
+|`plan-marshall-mcp`
+|`start-from-clients`
+
+|The rendering of the hold `landing_failed` of a short landing
+|PLAN-CL-66 deliverable 5
+|The hold record of a failed short landing (kind `landing_failed`, the cause from `LandingFailureCause`, the fact `landing_kind`) written from `ShortLandingWait.Failed`, the routing of its acts `retry` and `give_up` (`HoldActs` answers `seam_owed` for the kind today), and its rendering in the clients.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`start-from-clients`
+
+|The push credential of the short-landing git primitive
+|PLAN-CL-66 deliverable 5
+|The credential the push and the fetch of `git.land-short` run with: `ShortLandingGitPrimitive` pushes and fetches through `GitOperations` with no credential of its own, so against a remote that asks for one every landing ends `refused_push` or `base_unreachable` until the assembly binds the project's git credential to the operations.
+|`plan-marshall-mcp`
+|`start-from-clients`
+
+|The `openPullRequest` adapter of `EpicLandingPort`
+|PLAN-CL-66 deliverable 5
+|The adapter of `EpicLandingPort` over the CI provider (`openPullRequest`, the open-pull-request lookup, `dispatch`, the observation), which `ShortLanding` and the epic landing share. This repository holds the port and tests over an EasyMock double; no adapter exists.
+|`plan-marshall-mcp`
+|`start-from-clients`; `epic-ledger-records`
+
+|The removal request's caller and its persistence
+|PLAN-CL-66 deliverable 6
+|The caller that takes the `RemovalRequest` from the outcome `DocumentsIntake.Stored` of a move and starts the short landing `git.land-removal` with it. The request, each tracked path with the SHA-256 of its stored content, is a value nobody persists: a daemon that stops after the commit of the intake and before the landing started leaves the tracked originals in git, so that move ends as a copy. The caller either persists the request with the entry or accepts that outcome and says so to the operator; a document the landing kept (`kept` in its outcome) is shown to the operator as well.
+|`plan-marshall-mcp`
+|`start-source-intake`
 
 |The lesson lifecycle's units and verbs
 |staged `PLAN-CL-67` and `PLAN-CL-68` (lesson-lifecycle-submit-and-audience, lesson-lifecycle-maintenance-and-acts)

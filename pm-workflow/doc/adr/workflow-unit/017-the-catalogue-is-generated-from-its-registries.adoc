@@ -69,6 +69,6 @@ after an upgrade or a placing and reloads the catalogue.
 
 == Source
 
-link:../../../../doc/plans/process-designer.adoc[Work package `process-designer`], PLAN-CL-64 deliverable 1,
+Work package `process-designer` (done; link:../../../../doc/plans/README.adoc[the index]), PLAN-CL-64 deliverable 1,
 link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#process-designer[Workflow DSL § Designing a
 Process], `BuildingBlockCatalogue`.
