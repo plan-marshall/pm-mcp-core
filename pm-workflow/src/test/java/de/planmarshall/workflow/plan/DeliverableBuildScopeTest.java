@@ -128,7 +128,7 @@ class DeliverableBuildScopeTest {
 
         var scope = DeliverableBuildScope.of("D1", List.of(row(Kind.CHANGE, "D1", List.of(renamedTo))),
                 List.of(renamedFrom), routing(Map.of(renamedTo, new BuildMapRouting.Module("pm-core"),
-                        renamedFrom, new BuildMapRouting.Module("pm-runtime"))));
+                renamedFrom, new BuildMapRouting.Module("pm-runtime"))));
 
         assertAll("The relocation",
                 () -> assertEquals(VerificationScope.Kind.WHOLE_TREE, scope.decision().kind(),

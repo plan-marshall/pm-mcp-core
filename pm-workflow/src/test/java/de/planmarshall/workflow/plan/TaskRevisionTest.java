@@ -405,11 +405,11 @@ class TaskRevisionTest {
             var findings = List.of(finding(true, Resolution.PENDING));
 
             var derived = assertInstanceOf(TaskRevision.Done.class, TaskRevision.revise(List.of(bare),
-                    revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS, derivation()),
+                            revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS, derivation()),
                     "The revision with a derived command is accepted");
             var underived = assertInstanceOf(TaskRevision.Done.class, TaskRevision.revise(List.of(bare),
-                    revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS,
-                    derivation(List.of(), List.of("pm-core/src/main/java/B.java"))),
+                            revision("TASK-001"), findings, SizeTokenTable.COMPILED_DEFAULTS,
+                            derivation(List.of(), List.of("pm-core/src/main/java/B.java"))),
                     "The revision without a derived command is accepted");
 
             assertAll("The task without a verification",
