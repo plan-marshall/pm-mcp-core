@@ -243,7 +243,7 @@ public class LightGate {
         var neighbours = new TreeSet<String>();
         var unresolved = new LinkedHashMap<String, String>();
         for (var path : affected) {
-            switch (Objects.requireNonNull(source.neighbours(path), "neighbours")) {
+            switch (Objects.requireNonNull(source.neighbours(path), DETAIL_NEIGHBOURS)) {
                 case FileNeighbourSource.Resolved(var paths) -> neighbours.addAll(paths);
                 case FileNeighbourSource.Indeterminate(var reason) -> unresolved.put(path, reason);
             }
