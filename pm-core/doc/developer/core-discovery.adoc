@@ -415,6 +415,38 @@ without path claims.
   references, packaging) differ. An uncertifiable comparison is `Indeterminate`, never `changed`, and a
   byte-identical baseline reports neither.
 
+[#_the_crawl_over_two_trees]
+== The Crawl Over Two Trees
+
+`ModuleCrawl.crawl(Request)` runs the live crawl twice for the change map of a plan
+(link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_change_map[Finalize Pipeline § The Change Map]):
+over the tree at a base revision and over the worktree. The base tree is read from git objects through
+`WorktreeGitRead.treeAt(revision)` of `core.spi` and never checked out: the crawl writes it into the scratch
+directory of the request and runs `ModuleDiscovery.discover` there, so both sides are crawled by the same code
+(link:../adr/core-discovery/012-the-base-tree-is-crawled-from-git-objects-through-a-scratch-materialisation.adoc[ADR
+012]). Only the files the crawl reads receive their content; the others are created empty, for the file-tree scans.
+
+The scratch directory must exist, be empty and lie outside the enrolled root, every live worktree and the project
+root, and the caller creates and removes it. The crawl takes no more of a blob than `ModuleCrawl.CONTENT_LIMIT`, one
+byte more than the size above which the live crawl refuses a descriptor, so an oversized file of the base is refused
+with the same diagnostic and never held whole. A manifest below `.claude-plugin` that fails to parse is among the
+failed descriptors of its side;
+another one is refused with an `IllegalArgumentException` before the port is called. The answer is a sealed `Outcome`:
+
+`TwoTrees`:: The `CrawledTree` of the base and of the head: the snapshot, the edges between its modules, the ids of
+the modules whose edges are not all known (`edgesPartial`), the descriptors that failed to parse
+(`failedDescriptors`) and the failure of the edge source, when it failed.
+`Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree or the
+project path of the request is no plain relative path, or a blob could not be read.
+
+The edges come through the port `ModuleEdgeSource`, called once per tree with its snapshot. An edge that names an
+unknown module or a module itself is dropped. A Maven or a Gradle module is always `edgesPartial`, because its edges
+are known only to an enrolled discovery job, which is not run for the map; when the source fails, every module of
+the tree is. The adapter of `treeAt` and the feed of the edge port (from `NpmEdgeResolver` and
+`PyprojectEdgeResolver` of `core.domain`) are owed to `plan-marshall-mcp`; `ModuleCrawlTest` serves fixture
+directories through EasyMock doubles of both ports and holds the base crawl equal to a crawl of the same tree on
+disk.
+
 == Invariants and Failure Modes
 
 * A malformed descriptor is a diagnostic for its module and never aborts the remaining modules; a malformed reactor

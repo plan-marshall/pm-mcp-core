@@ -12,12 +12,8 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification sections named are the single statement of what each task builds.
 
-. *The two trees*: the crawl at `base_ref` from git objects and at `HEAD`, `edges_partial`: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Phase Workflows § Change Map], item 1.
-. *The delta*, with `replaced[]` and the `partial` map: § Change Map, item 2, its third-party dependencies taken from the `dependencies` step of the phase `sanity-check` (link:../specification/phase-workflows/09-sanity-check.adoc#sanity-check-steps[Phase Workflows § Sanity Check, Steps]).
-. *The rendering* and the resource `pm://plan/{plan_id}/change-map`: § Change Map, items 3 to 5.
 . *The sections `## Own Calls` and `## Change Map`* of the pull-request body, the landing record and the completion report, and the shortcut facts of the `simplify` review: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#own-calls[Phase Workflows § Own Calls of a Writer], _Reading_.
-. *The self-review facts*, the map as review context: § Change Map, item 6.
-. *The result* `change_map` in the finalize facts: § Change Map, item 7.
+. *The self-review facts*, the map as review context: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Phase Workflows § Change Map], item 6.
 
 Left out: the module discovery (link:domain-extensions-and-architecture.adoc[`domain-extensions-and-architecture`]); the phase `sanity-check` and the finalize pipeline (link:finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the recording of own calls (link:own-calls.adoc[`own-calls`]); the guidance and the rendering in the clients.
 
@@ -32,4 +28,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-114[PM-WATCH-PHASE-114].
-* Tests: fixture repositories with an added module, a removed edge and a replaced coordinate, the map equal to the crawl of each tree checked out in a scratch directory; a descriptor unparsable at `base_ref`; the worktree status unchanged after the map; a map above the box limit; the pull-request sections, landing record and completion report of a fixture plan.
+* Tests: the pull-request sections, landing record and completion report of a fixture plan; the map in the facts of the self-review; the removed side of a replaced coordinate as an item of the `dependencies` step.

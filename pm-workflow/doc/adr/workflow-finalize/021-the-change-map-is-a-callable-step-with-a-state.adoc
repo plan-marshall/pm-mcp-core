@@ -1,0 +1,62 @@
+= ADR 021: The Change Map Is a Callable Step With a State
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification computes the change map at Phase 6 entry and after every `finalize.settle-commit`, carries it as
+`change_map` in the finalize facts and lets it block nothing. The engine of this repository has no hook at either
+point: `finalize.settle-commit` is a name of the assembly, and no type holds "the finalize facts". The realized
+footprint is resolved by `FootprintResolver`, the third-party coordinates are those of the sanity check's
+`dependencies` step (`SanityRun.DependencyListing`, `SanityTeamFiles.Dependencies`), and the decisions of a plan are
+question records joined to decision-log records.
+
+== Decision
+
+`ChangeMap.compute(Input)` is the step. Its `Input` carries the crawl request, the footprint resolution, the listing
+port, the dependencies baseline, the plan id and the question and decision-log records; every call crawls both trees
+and calls the listing again, so a dependency a finalize commit removes is in the next map. It answers a `ChangeMap`
+with a `State` and never an error for a state: `indeterminate` when the footprint is not `measured` or a tree is
+`Unreadable`, `partial` when a descriptor failed on either side, the edge source failed or the listing could not be
+read, `complete` otherwise. Exactly a map that is not complete carries a `cause`, and only a complete map carries a
+computed `Reach`; the record refuses the other combinations.
+
+The reach is computed from the head crawl: the touched modules through `OwningModule` over the module roots (both
+paths of a rename count), their direct dependents are the sources of the head edges
+that end at one of them. Where a module of the head is
+`edges_partial`, the dependents are named as not computed with the graph's own reason: a dependent is the source of
+an edge, and the edges of such a module are not all known. An edge source that answers no edge for modules that are
+not partial is the measured answer that none depends on another. Each list names at most 20 modules beside its count.
+
+`ChangeMap.asFacts()` is the one member `change_map` as the facts carry it. No class outside `ChangeMap*` reads the
+map: `ChangeMapTest.isReadByNoGate` scans the main sources of the module.
+
+== Alternatives Considered
+
+1. **Build the triggers here.** *Rejected*: there is no seam at the head; an invented hook would be a second engine.
+2. **Throw for an unreadable tree or an unmeasured footprint.** *Rejected*: the specification makes both a state of
+   the result.
+3. **Compute a reach for a partial map from the modules that did parse.** *Rejected*: the specification names the
+   reach of a partial map as not computed, never as empty or as a part.
+4. **Take the third-party delta from a previous `SanityRun` result.** *Rejected*: the map after a settle commit must
+   see the build at the current `HEAD`.
+
+== Consequences
+
+* The two triggers, the listing job behind the port and the read of the question and decision records from their
+  stores are owed to `plan-marshall-mcp` (link:../../../../doc/plans/owed-outside.adoc[owed outside]).
+* `ChangeMapTest` covers each state with its cause, the recomputation with a changed listing, the reach and its cap,
+  and the guard that nothing reads the map.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], items 2, 3 and 7
+* link:017-the-realized-footprint-capture-reads-through-a-pm-core-git-port.adoc[ADR 017] (the port and the resolver)
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverables 2 and 4
