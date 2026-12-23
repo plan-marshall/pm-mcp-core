@@ -35,7 +35,9 @@ import org.jspecify.annotations.Nullable;
  * @param acceptedReason   why the operator accepted a suspicious item as untrusted, or {@code null}
  * @param proposal         the labeller's proposal, or {@code null} where it failed or was invalid
  * @param proposalProblems why the labeller's proposal was dropped; none for a valid or a missing one
- * @param update           the diff against the recorded item, for an update; {@code null} for a new item
+ * @param recorded         the item as it is recorded, for an update, a server added again and an item installed
+ *                         again at its recorded pin; {@code null} for a new item
+ * @param update           the diff against the recorded item where the pin is a new one; {@code null} otherwise
  * @param droppedTools     the tools of the recorded server that it no longer offers
  * @param droppedFrom      the projects and epics that have the server switched on, and so lose the dropped tools
  * @since 0.1
@@ -44,7 +46,7 @@ import org.jspecify.annotations.Nullable;
 public record KitIntakeCase(String intakeId, KitIntakeRequest request, KitSource source, Map<String, String> digests,
 List<KitTool> tools, Map<String, String> parts, String description, List<String> authorLabels, KitScreening screening,
 @Nullable String acceptedReason, @Nullable KitLabelProposal proposal, List<String> proposalProblems,
-@Nullable KitUpdate update, List<String> droppedTools, List<KitItemUser> droppedFrom) {
+@Nullable KitItemRecord recorded, @Nullable KitUpdate update, List<String> droppedTools, List<KitItemUser> droppedFrom) {
 
     /**
      * @throws NullPointerException     if a member that is never absent is {@code null}
@@ -70,7 +72,12 @@ List<KitTool> tools, Map<String, String> parts, String description, List<String>
         return Optional.ofNullable(proposal);
     }
 
-    /** @return the diff against the recorded item; empty for a new item */
+    /** @return the item as it is recorded; empty for a new item */
+    public Optional<KitItemRecord> recordedValue() {
+        return Optional.ofNullable(recorded);
+    }
+
+    /** @return the diff against the recorded item; empty for a new item and for one at its recorded pin */
     public Optional<KitUpdate> updateValue() {
         return Optional.ofNullable(update);
     }

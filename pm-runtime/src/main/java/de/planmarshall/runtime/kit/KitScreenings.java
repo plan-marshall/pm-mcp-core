@@ -53,7 +53,8 @@ class KitScreenings {
         }
         var lostReason = priorReason;
         if (!unknown.isEmpty()) {
-            var answer = ports.screener().screen(new Subject(item.itemId(), item.description(), unknown));
+            var answer = complete(ports.screener().screen(new Subject(item.itemId(), item.description(), unknown)),
+                    unknown.keySet());
             if (answer instanceof Screener.Answer.Lost(var reason)) {
                 lostReason = reason;
             }
@@ -66,6 +67,15 @@ class KitScreenings {
         parts.values().forEach(part -> screenerSpans.addAll(part.spans()));
         var outcome = IntakeVerdict.evaluate(screenerVerdict, screenerSpans, skill ? files(item.parts()) : Map.of());
         return new KitScreening(outcome.verdict(), parts, outcome.flagSpans(), lostReason);
+    }
+
+    /**
+     * An answer is used only if it judges exactly the parts that were asked: with a part missing or one too many, no
+     * verdict of it counts, and none is cached.
+     */
+    private static Screener.Answer complete(Screener.Answer answer, Set<String> asked) {
+        return answer instanceof Screener.Answer.Verdicts(var verdicts) && !verdicts.keySet().equals(asked)
+                ? new Screener.Answer.Verdicts(Map.of()) : answer;
     }
 
     private static KitScreening.Part judged(KitVerdictCache cache, String text, Screener.Answer answer, String name) {

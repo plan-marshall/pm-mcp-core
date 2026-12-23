@@ -23,12 +23,26 @@ the vocabulary and the machine's ecosystems, the name, the `provides` conflict a
 stages a skill's files beside the skill directory and checks each against the digest that was screened
 (`content_changed`). Its first write is an accepted technology, which stays if the item is then refused: it is the
 operator's own decision and harms nothing. Then it writes the registry, which is the commit; after it, the staged
-directory is moved into place, the shipped item is replaced, and the credential is stored. A step that fails after the
-commit takes the registry entry back (the new item is removed, an updated one gets its recorded state again) and puts
-back exactly the files it moved: the recorder tracks whether the recorded files were set aside and whether the new ones
-were moved in. A take-back that fails itself, because the registry changed again or the item is already in use, leaves
-the item recorded with its new files and is reported as `take_back_failed`. Deleting the intake area and the set-aside
-files after a successful confirmation is best effort.
+directory is moved into place, the shipped item is replaced, and the credential is stored.
+
+The registry's revision orders the registry writes of two confirmations, but not the moves of the files after them. The
+recorder therefore confirms one intake at a time, under a lock of its own, and the composition holds one driver per base.
+
+A step that fails with the registry write or after it takes back what this confirmation wrote, and nothing else. The
+registry write itself is part of it: a store may have replaced the document and failed afterwards. The recorder reads
+the registry again and undoes the entry (the new item is removed, an updated one gets its recorded state again) only
+while the entry is still the one it wrote; the undo names the revision of that reading, so the store refuses it if the
+entry changes in between. After a commit, an entry that is another writer's by now, as a status change or a removal by
+the operator, is left as it is. With the entry, the shipped item it replaced gets the override it had before (none,
+switched off, or another replacement), because removing the replacement alone would make a switched-off item active;
+the credential store gets the value it held before the confirmation, or none; and exactly the files that were moved are
+put back: the recorder tracks whether the recorded files were set aside and whether the new ones were moved in. A
+take-back that fails itself, or finds another writer's entry, is reported as `take_back_failed`. Deleting the intake area
+and the set-aside files after a successful confirmation is best effort.
+
+A credential belongs to the destination it was stated for. A server added again at the same destination without a new
+credential is fetched with the stored one, as the proxy will call it, and stays authenticated; at another destination it
+is recorded as not authenticated and the stored credential is deleted with the confirmation.
 
 == Alternatives Considered
 
@@ -42,8 +56,12 @@ Write the files first:: Rejected. A served directory would hold files of an item
 Between the commit and the move, for the time of two renames, the registry names the new pin while the directory holds
 the old files; the staged copy is complete before the commit, so only a failing rename opens that window further, and it
 is taken back where the registry allows. A crash inside the window leaves a `.intake-<id>` or `.replaced-<id>` directory
-beside the skill directory, which nothing serves. `take_back_failed` leaves a server recorded without its credential; the
-operator removes the item or adds it again.
+beside the skill directory, which nothing serves, and may leave the entry without its files: an update at the recorded
+pin finds that the installed files are not the recorded ones and installs them again, so `pin_unchanged` is not the
+answer there. `take_back_failed` leaves the entry recorded; the operator removes the item or adds it again. The lock is
+the recorder's own, so it orders confirmations of one process only; the runtime is one daemon per base. To put back a
+server's credential the recorder reads the stored one before it writes the new one, and holds it for the time of the
+confirmation.
 
 == Source
 

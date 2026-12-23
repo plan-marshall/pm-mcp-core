@@ -13,11 +13,14 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.OpenOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -25,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import lombok.Builder;
@@ -138,10 +142,9 @@ final class KitLevelOne {
                     structure.add(bounds(name, "no_subdirectory_or_link"));
                 } else if (files.size() == MAX_FILES) {
                     structure.add(bounds(name, "file_count"));
-                } else if (Files.size(entry) > MAX_FILE_BYTES) {
-                    structure.add(bounds(name, FILE_SIZE));
                 } else {
-                    files.put(name, Files.readAllBytes(entry));
+                    bounded(entry).ifPresentOrElse(bytes -> files.put(name, bytes),
+                            () -> structure.add(bounds(name, FILE_SIZE)));
                 }
             }
         }
@@ -156,9 +159,23 @@ final class KitLevelOne {
      * @throws IOException if the file cannot be read
      */
     static SkillFiles single(Path file) throws IOException {
-        return Files.size(file) > MAX_FILE_BYTES
-                ? new SkillFiles(Map.of(), List.of(bounds(KitDigests.SKILL_FILE, FILE_SIZE)))
-                : new SkillFiles(Map.of(KitDigests.SKILL_FILE, Files.readAllBytes(file)), List.of());
+        return bounded(file).map(bytes -> new SkillFiles(Map.of(KitDigests.SKILL_FILE, bytes), List.of()))
+                .orElseGet(() -> new SkillFiles(Map.of(), List.of(bounds(KitDigests.SKILL_FILE, FILE_SIZE))));
+    }
+
+    /**
+     * Reads a file through one handle that follows no link, and never more than the bound and one byte: a file that
+     * grows or is exchanged for a link after it was listed is not read beyond the bound, nor through the link.
+     *
+     * @return the bytes, or empty for a file above the size bound
+     * @throws IOException if the file cannot be opened or read, as a link cannot
+     */
+    private static Optional<byte[]> bounded(Path file) throws IOException {
+        try (var channel = Files.newByteChannel(file, Set.<OpenOption>of(StandardOpenOption.READ,
+                LinkOption.NOFOLLOW_LINKS)); var in = Channels.newInputStream(channel)) {
+            var bytes = in.readNBytes(MAX_FILE_BYTES + 1);
+            return bytes.length > MAX_FILE_BYTES ? Optional.empty() : Optional.of(bytes);
+        }
     }
 
     /**
@@ -284,7 +301,7 @@ final class KitLevelOne {
         parser.parse(validation.cleaned()).accept(new AbstractVisitor() {
             @Override
             public void visit(Link link) {
-                var target = withoutFragment(link.getDestination());
+                var target = withinSkill(withoutFragment(link.getDestination()));
                 if (!target.isEmpty() && !texts.containsKey(target)) {
                     findings.add(finding(file, KitLevelOneReport.CONTENT_REFUSED, "link_outside_skill",
                             link.getDestination()));
@@ -293,6 +310,15 @@ final class KitLevelOne {
             }
         });
         return validation.cleaned();
+    }
+
+    /** A link names a file of the skill also where it says so with a leading {@code ./}. */
+    private static String withinSkill(String target) {
+        var name = target;
+        while (name.startsWith("./")) {
+            name = name.substring(2);
+        }
+        return name;
     }
 
     private static String withoutFragment(String destination) {

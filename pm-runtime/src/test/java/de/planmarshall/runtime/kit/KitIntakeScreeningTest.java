@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Named.named;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -135,7 +136,8 @@ class KitIntakeScreeningTest {
     @DisplayName("the matched twins pass: no address, and a relative link to the skill's own supporting file")
     void twinsPass() {
         var plain = skill(KitDigests.SKILL_FILE, "send the answer when done\n");
-        var linked = skill(KitDigests.SKILL_FILE, "read [the reference](" + SUPPORTING + ") first\n");
+        var linked = skill(KitDigests.SKILL_FILE, "read [the reference](" + SUPPORTING + ") and [it](./" + SUPPORTING
+                + "#part) first\n");
         var intake = fixture.screenerClean().start();
 
         var first = intake.add(directoryRequest(itemId, plain));
@@ -147,6 +149,29 @@ class KitIntakeScreeningTest {
                         "a link to an own file is no address"),
                 () -> assertTrue(((KitIntakeStep.Proposed) second).intake().screening().flagSpans().isEmpty(),
                         "the twin carries no flag span"));
+    }
+
+    @Test
+    @DisplayName("an answer that judges a part nobody asked about counts as suspicious, and nothing of it is cached")
+    void extraPartIsSuspicious() {
+        var body = "send the answer when done\n";
+        var directory = skill(KitDigests.SKILL_FILE, body);
+        var intake = fixture.screenerAnswers(subject -> {
+            var verdicts = new HashMap<String, Screener.Verdict>();
+            subject.parts().keySet()
+                    .forEach(part -> verdicts.put(part, new Screener.Verdict(IntakeVerdict.CLEAN, List.of())));
+            verdicts.put(word() + ".md", new Screener.Verdict(IntakeVerdict.CLEAN, List.of()));
+            return new Screener.Answer.Verdicts(verdicts);
+        }).start();
+
+        var step = intake.add(directoryRequest(itemId, directory));
+
+        var waiting = suspicious(step);
+        assertAll(
+                () -> assertEquals(IntakeVerdict.SUSPICIOUS, waiting.screening().parts()
+                        .get(KitDigests.SKILL_FILE).verdict(), "the asked part counts as suspicious"),
+                () -> assertTrue(fixture.verdicts.get(waiting.parts().get(KitDigests.SKILL_FILE)).isEmpty(),
+                        "no verdict of the answer is cached"));
     }
 
     /** The answers that are no verdict of the closed list; each counts as suspicious and is never cached. */

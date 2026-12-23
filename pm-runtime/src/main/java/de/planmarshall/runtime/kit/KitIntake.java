@@ -26,6 +26,8 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.ProjectKit;
+import de.planmarshall.runtime.credentials.CredentialAccount;
+import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
 import de.planmarshall.runtime.kit.KitIntakePorts.Subject;
 
@@ -246,7 +248,7 @@ public final class KitIntake {
                     "the source's kind is none of the item's kind"));
         }
         try {
-            source(request, pinnedByContent(request) ? PLACEHOLDER_PIN : request.pin());
+            source(request, pinnedByContent(request) && request.pin() == null ? PLACEHOLDER_PIN : request.pin());
             return Optional.empty();
         } catch (KitRefusal refusal) {
             return Optional.of(refused(refusal.reason().wire(), refusal.getMessage()));
@@ -255,7 +257,7 @@ public final class KitIntake {
 
     private KitIntakeStep digest(KitIntakeRequest request, @Nullable KitItemRecord recorded, String intakeId,
             Path area) throws IOException {
-        var content = fetch(request, area);
+        var content = fetch(request, recorded, area);
         if (content instanceof Content.Failed(var detail)) {
             return refused(SOURCE_UNREACHABLE, detail);
         }
@@ -271,7 +273,8 @@ public final class KitIntake {
             return refused(KitRefusal.Reason.PIN_INVALID.wire(), "the content is not the one the pin names");
         }
         var source = source(request, pin);
-        if (recorded != null && recorded.source().pin().equals(source.pin())) {
+        if (recorded != null && recorded.source().pin().equals(source.pin()) && recorded.digests().equals(digests)
+                && installed(recorded)) {
             return refused(PIN_UNCHANGED, "the source is at the recorded pin");
         }
         if (!storedUnscreened(area, content)) {
@@ -282,7 +285,8 @@ public final class KitIntake {
         var intake = KitIntakeCase.builder().intakeId(intakeId).request(request).source(source).digests(digests)
                 .tools(tools(content)).parts(checked.cleaned()).description(checked.description())
                 .authorLabels(checked.authorLabels()).proposalProblems(List.of()).screening(screening)
-                .update(recorded == null ? null : KitUpdate.of(recorded, source, digests)).droppedTools(dropped)
+                .recorded(recorded).update(recorded == null || recorded.source().pin().equals(source.pin()) ? null
+                        : KitUpdate.of(recorded, source, digests)).droppedTools(dropped)
                 .droppedFrom(dropped.isEmpty() ? List.of() : ports.users().usersOf(request.itemId())).build();
         return screening.suspicious() ? new KitIntakeStep.Suspicious(intake) : label(intake);
     }
@@ -308,18 +312,57 @@ public final class KitIntake {
                 .proposal(problems.isEmpty() ? proposal.orElse(null) : null).proposalProblems(problems).build(), null);
     }
 
-    private Content fetch(KitIntakeRequest request, Path area) throws IOException {
+    /**
+     * Whether the files of a recorded skill are the recorded ones. Where a confirmation was interrupted they are not, and
+     * an update at the recorded pin installs them again.
+     */
+    private boolean installed(KitItemRecord recorded) {
+        if (recorded.kind() != KitItemKind.SKILL) {
+            return true;
+        }
+        try {
+            return KitLevelOne.read(KitIntakeRecorder.skillDirectory(ports.base(), recorded.id())).digests()
+                    .equals(recorded.digests());
+        } catch (IOException | UncheckedIOException _) {
+            return false;
+        }
+    }
+
+    private Content fetch(KitIntakeRequest request, @Nullable KitItemRecord recorded, Path area)
+            throws IOException {
         return switch (request.sourceKind()) {
             case DIRECTORY -> skill(Path.of(request.location()), null);
             case CHECKOUT -> skill(Path.of(request.location()), request.subpath());
             case GIT -> git(request, area);
             case ARCHIVE, RELEASE_ASSET -> archive(request, area);
-            case REMOTE, TEMPLATE -> switch (ports.connector().tools(request.sourceKind(), request.location(),
-                    request.credential())) {
-                case Fetch.Done<List<KitTool>>(var tools) -> new Content.Server(List.copyOf(tools));
-                case Fetch.Failed<List<KitTool>>(var detail) -> new Content.Failed(detail);
-            };
+            case REMOTE, TEMPLATE -> server(request, recorded);
         };
+    }
+
+    /**
+     * The tools are fetched as the proxy will call them: with the credential the request states, or with the stored one
+     * of a recorded server at the same destination.
+     */
+    private Content server(KitIntakeRequest request, @Nullable KitItemRecord recorded) {
+        @Nullable String secret;
+        try {
+            secret = request.credential() != null ? request.credential()
+                    : storedCredential(request, recorded).orElse(null);
+        } catch (SecretStoreException e) {
+            return new Content.Failed("the credential store failed: " + e.reason().code());
+        }
+        return switch (ports.connector().tools(request.sourceKind(), request.location(), secret)) {
+            case Fetch.Done<List<KitTool>>(var tools) -> new Content.Server(List.copyOf(tools));
+            case Fetch.Failed<List<KitTool>>(var detail) -> new Content.Failed(detail);
+        };
+    }
+
+    private Optional<String> storedCredential(KitIntakeRequest request, @Nullable KitItemRecord recorded) {
+        if (recorded == null || recorded.server() == null || !recorded.server().authenticated()
+                || !KitIntakeRecorder.sameDestination(recorded, source(request, recorded.source().pin()))) {
+            return Optional.empty();
+        }
+        return recorded.ownedCredentialKey().flatMap(key -> ports.secrets().get(CredentialAccount.global(key)));
     }
 
     /** Reads a skill in place, from its directory inside a root it may not leave. */

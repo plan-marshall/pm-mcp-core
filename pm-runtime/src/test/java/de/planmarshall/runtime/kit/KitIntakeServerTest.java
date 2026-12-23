@@ -136,7 +136,133 @@ class KitIntakeServerTest {
                 () -> assertEquals(Optional.of("credential_store_locked"), step.refusalValue()
                         .map(KitIntakeStep.ConfirmationRefusal::reason), "the store's reason is passed on"),
                 () -> assertTrue(fixture.registry.read().registered().isEmpty(),
-                        "no entry stays without its credential"));
+                        "no entry stays without its credential"),
+                () -> assertEquals(List.of(account()), fixture.deletedCredentials,
+                        "no credential stays without its entry"));
+    }
+
+    private CredentialAccount account() {
+        return CredentialAccount.global("mcp-" + serverId);
+    }
+
+    private KitItemRecord recordedAt(String destination, KitTool... tools) {
+        var item = KitItemFixtures.server(serverId, KitSourceKind.REMOTE);
+        var recorded = item.toBuilder().source(new KitSource(KitSourceKind.REMOTE, destination, null,
+                item.source().pin(), null)).server(new KitServer(true, 7, 9, List.of(tools)))
+                .build();
+        fixture.registry.add(recorded, fixture.registry.read().revision());
+        return recorded;
+    }
+
+    @Test
+    @DisplayName("a failed credential of a server added again puts the stored one and the recorded entry back")
+    void credentialRestored() {
+        var recorded = recordedAt(location, tool(id("k")));
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        var old = word();
+        fixture.storedCredentials.put(account(), old);
+        offers(tool(id("n")));
+        fixture.secrets.put(account(), secret);
+        expectLastCall().andThrow(new SecretStoreException(SecretStoreException.Reason.FAILED, word()));
+        fixture.secrets.put(account(), old);
+        expectLastCall();
+        var intake = fixture.start();
+
+        var step = proposed(intake.confirm(proposed(intake.add(request())),
+                fixture.confirmation(recorded.labels(), recorded.provides())));
+
+        assertAll(
+                () -> assertEquals(Optional.of("credential_store_failed"), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the store's reason is passed on"),
+                () -> assertEquals(recorded, fixture.registry.read().registered().get(serverId),
+                        "the recorded entry is back in place"));
+        fixture.verifyPorts();
+    }
+
+    @Test
+    @DisplayName("a take-back leaves an entry alone that another writer changed after the commit")
+    void anotherWritersEntryStays() {
+        offers(tool(id("t")));
+        fixture.secrets.put(account(), secret);
+        expectLastCall().andAnswer(() -> {
+            var registry = fixture.registry.read();
+            fixture.registry.update(registry.registered().get(serverId).toBuilder().reference(true).build(),
+                    registry.revision());
+            throw new SecretStoreException(SecretStoreException.Reason.LOCKED, word());
+        });
+        var intake = fixture.start();
+
+        var step = proposed(intake.confirm(proposed(intake.add(request())),
+                fixture.confirmation(LABELS, provides)));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.TAKE_BACK_FAILED), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "nothing was taken back"),
+                () -> assertTrue(fixture.registry.read().registered().get(serverId).reference(),
+                        "the other writer's entry is untouched"),
+                () -> assertTrue(fixture.deletedCredentials.isEmpty(), "the credential is left alone as well"));
+    }
+
+    @Test
+    @DisplayName("a take-back gives a shipped item the state it had before it was replaced: switched off")
+    void shippedOverrideRestored() {
+        var shippedId = id("sh");
+        fixture.shipped.add(KitItemFixtures.shipped(shippedId, provides));
+        fixture.registry.switchOff(shippedId, fixture.registry.read().revision());
+        offers(tool(id("t")));
+        fixture.secrets.put(account(), secret);
+        expectLastCall().andThrow(new SecretStoreException(SecretStoreException.Reason.LOCKED, word()));
+        var intake = fixture.start();
+
+        var step = proposed(intake.confirm(proposed(intake.add(request())),
+                fixture.confirmation(LABELS, provides).toBuilder().replaces(shippedId).build()));
+
+        assertAll(
+                () -> assertTrue(step.refusalValue().isPresent(), "the confirmation is refused by the store"),
+                () -> assertTrue(fixture.registry.read().registered().isEmpty(), "the server is taken back"),
+                () -> assertEquals(new ShippedOverride(shippedId, null),
+                        fixture.registry.read().document().shipped().get(shippedId),
+                        "the shipped item is switched off again"));
+    }
+
+    @Test
+    @DisplayName("a server added again at another destination loses the credential of the old one")
+    void anotherDestinationDropsTheCredential() {
+        var kept = tool(id("k"));
+        var recorded = recordedAt("https://" + word() + ".example/mcp", kept);
+        fixture.storedCredentials.put(account(), word());
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(kept, tool(id("n")))));
+        var intake = fixture.start();
+
+        var step = intake.confirm(proposed(intake.add(request().toBuilder().credential(null).build())),
+                fixture.confirmation(recorded.labels(), recorded.provides()));
+
+        var item = assertInstanceOf(KitIntakeStep.Recorded.class, step, "the server is recorded again").item();
+        assertAll(
+                () -> assertFalse(item.server().authenticated(), "the new destination has no credential"),
+                () -> assertEquals(List.of(account()), fixture.deletedCredentials,
+                        "the old destination's credential is deleted"));
+        fixture.verifyPorts();
+    }
+
+    @Test
+    @DisplayName("a template server at its recorded pin that offers fewer tools is not 'pin_unchanged'")
+    void templateOffersFewerTools() {
+        var kept = tool(id("k"));
+        var gone = tool(id("g"));
+        var recorded = KitItemFixtures.server(serverId, KitSourceKind.TEMPLATE).toBuilder()
+                .server(new KitServer(false, null, null, List.of(kept, gone))).build();
+        fixture.registry.add(recorded, fixture.registry.read().revision());
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
+        expect(fixture.connector.tools(eq(KitSourceKind.TEMPLATE), eq(recorded.source().location()), isNull()))
+                .andReturn(new Fetch.Done<>(List.of(kept)));
+        var intake = fixture.start();
+
+        var waiting = proposed(intake.add(request().toBuilder().sourceKind(KitSourceKind.TEMPLATE)
+                .location(recorded.source().location()).pin(recorded.source().pin()).credential(null).build()));
+
+        assertEquals(List.of(gone.name()), waiting.intake().droppedTools(), "the dropped tool reaches the wait");
     }
 
     @Test
@@ -271,9 +397,12 @@ class KitIntakeServerTest {
         var recorded = KitItemFixtures.server(serverId, KitSourceKind.REMOTE).toBuilder()
                 .server(new KitServer(true, 7, 9, List.of(kept, gone))).build();
         fixture.registry.add(recorded, fixture.registry.read().revision());
+        var stored = word();
+        fixture.storedCredentials.put(account(), stored);
         var user = new KitItemUser(word(), null);
         expect(fixture.users.usersOf(serverId)).andReturn(List.of(user));
-        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(recorded.source().location()), isNull()))
+        // The tools are fetched with the stored credential, as the proxy will call them.
+        expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(recorded.source().location()), eq(stored)))
                 .andReturn(new Fetch.Done<>(List.of(kept, added)));
         var intake = fixture.start();
 

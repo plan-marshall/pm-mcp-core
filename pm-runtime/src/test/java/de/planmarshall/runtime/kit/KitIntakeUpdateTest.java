@@ -139,6 +139,23 @@ class KitIntakeUpdateTest {
     }
 
     @Test
+    @DisplayName("an update at the recorded pin installs files again that an interrupted confirmation left missing")
+    void repairsMissingFiles() throws Exception {
+        recordedItem();
+        var installed = fixture.skillDirectory(itemId).resolve(KitDigests.SKILL_FILE);
+        Files.delete(installed);
+
+        var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                intake.update(directoryRequest(itemId, directory)), "the update should wait for confirmation");
+        var step = intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides));
+
+        assertAll(
+                () -> assertInstanceOf(KitIntakeStep.Recorded.class, step, "the item is recorded again"),
+                () -> assertEquals(files.get(KitDigests.SKILL_FILE), Files.readString(installed),
+                        "the missing file is installed again"));
+    }
+
+    @Test
     @DisplayName("an update whose files cannot be moved into place takes the entry back and keeps the files")
     void failedMoveKeepsTheRecordedFiles() throws Exception {
         var recorded = recordedItem();

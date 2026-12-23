@@ -39,7 +39,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -51,7 +50,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.testing.routing.Routing;
 import de.planmarshall.runtime.credentials.CredentialAccount;
-import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.kit.KitIntakePorts.Fetch;
 import de.planmarshall.runtime.kit.KitIntakePorts.SkillRules;
 
@@ -174,7 +172,7 @@ class KitIntakeSourcesTest {
         var secret = word() + word();
         var account = CredentialAccount.global(word());
         var host = URI.create("https://" + repository.substring(0, repository.indexOf('/')) + "/");
-        expect(fixture.secrets.get(account)).andReturn(Optional.of(secret));
+        fixture.storedCredentials.put(account, secret);
         fixture.credentials = new SourceCredential(fixture.secrets,
                 List.of(new SourceCredential.Entry(host, account)));
         expect(fixture.git.fetch(eq(repository), eq(commit), eq(secret), anyObject())).andAnswer(() -> {
@@ -194,8 +192,7 @@ class KitIntakeSourcesTest {
         var repository = repository();
         var account = CredentialAccount.global(word());
         var host = URI.create("https://" + repository.substring(0, repository.indexOf('/')) + "/");
-        expect(fixture.secrets.get(account))
-                .andThrow(new SecretStoreException(SecretStoreException.Reason.LOCKED, word()));
+        fixture.credentialStoreLocked = true;
         fixture.credentials = new SourceCredential(fixture.secrets,
                 List.of(new SourceCredential.Entry(host, account)));
 
@@ -394,6 +391,15 @@ class KitIntakeSourcesTest {
                 () -> assertEquals(List.of(line), report.refusedLines(supporting).stream()
                         .filter(line::equals).toList(), "the refused command line is named"),
                 () -> violating.assertNothingWritten(itemId));
+    }
+
+    @Test
+    @DisplayName("a pin stated for a directory is held against its form before the directory is read (pin_invalid)")
+    void statedPinOfADirectory() {
+        var refusal = refused(fixture.start().add(directoryRequest(itemId, outside.resolve(id("no"))).toBuilder()
+                .pin(word()).build()));
+
+        assertEquals("pin_invalid", refusal.reason(), "the malformed pin is refused unread");
     }
 
     @Test

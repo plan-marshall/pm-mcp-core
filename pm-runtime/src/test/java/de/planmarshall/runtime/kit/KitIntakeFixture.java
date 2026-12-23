@@ -31,6 +31,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
+import de.planmarshall.runtime.credentials.CredentialAccount;
+import de.planmarshall.runtime.credentials.SecretStoreException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +64,12 @@ final class KitIntakeFixture {
     final List<ShippedItem> shipped = new ArrayList<>();
     /** The projects the registry store is told use an item; a removal is refused while it names one. */
     final List<KitItemUser> inUse = new ArrayList<>();
+    /** What the credential store holds before the intake. */
+    final Map<CredentialAccount, String> storedCredentials = new HashMap<>();
+    /** Whether reading the credential store fails as locked. */
+    boolean credentialStoreLocked;
+    /** The accounts whose credential the driver deleted. */
+    final List<CredentialAccount> deletedCredentials = new ArrayList<>();
     final KitRegistryStore registry;
     final KitVocabularyStore vocabulary;
     final KitItemUsers users = createMock(KitItemUsers.class);
@@ -90,6 +99,16 @@ final class KitIntakeFixture {
         expect(noUsers.usersOf(anyString())).andAnswer(() -> List.copyOf(inUse)).anyTimes();
         replay(noUsers);
         registry = new KitRegistryStore(KitRegistryStore.file(base), locks, () -> List.copyOf(shipped), noUsers);
+        expect(secrets.get(anyObject())).andAnswer(() -> {
+            if (credentialStoreLocked) {
+                throw new SecretStoreException(SecretStoreException.Reason.LOCKED, word());
+            }
+            return Optional.ofNullable(storedCredentials.get(getCurrentArgument(0)));
+        }).anyTimes();
+        expect(secrets.delete(anyObject())).andAnswer(() -> {
+            deletedCredentials.add(getCurrentArgument(0));
+            return storedCredentials.remove(getCurrentArgument(0)) != null;
+        }).anyTimes();
         vocabulary = new KitVocabularyStore(KitVocabularyStore.file(base), locks, KitVocabulary.seed(), registry);
     }
 
