@@ -111,7 +111,8 @@ worktree from one call to the next.
   default is 300 s), for a measured one the plan has made longer, as a new module does, and for any command while other
   builds load the machine, as a second session does: the bound comes from a measured duration, which a loaded machine
   exceeds. Run it once more with an explicit higher `--timeout`; the end of the log says whether a test had failed by
-  then. Never blindly retry a `killed` one.
+  then: a failed test is a failure to fix before the retry, never one a green retry passes over. Never blindly retry a
+  `killed` one.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
   is at the end of the log `log_file` names.
 
@@ -142,13 +143,13 @@ worktree from one call to the next.
 1. Build with `"verify -Ppre-commit"` (the canonical `quality-gate` of `resolve` omits the profile). A green run that
    rewrote nothing is the gate: the profile adds the license headers, OpenRewrite and a Javadoc check to `verify` and
    skips no test, so it compiled and tested the head. When it rewrote a file, review every diff it made and commit it,
-   then build with `"verify"` (`CLAUDE.md`, _Build Commands_): OpenRewrite runs after the compiler (phase
-   `process-test-classes`), so the rewritten sources were not compiled or tested. Add every build the spec or the
-   standing rules it names require (R01, for a plan that works a package: `verify -Pcoverage` and
-   `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build Commands_ scopes them
-   (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the head. Before every
-   run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one run of the builds
-   covers your change and the merge.
+   then build with `"verify"`, the full verify `CLAUDE.md`, _Build Commands_ asks for after a resulting diff:
+   OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
+   tested. Add every build the spec or the standing rules it names require (R01, for a plan that works a package:
+   `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build Commands_
+   scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the head.
+   Before every run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one run of
+   the builds covers your change and the merge.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. It reports and does not edit. Fix what holds.
 3. Open the pull request (`ci pr create`). The body lists each "Done when" with its evidence. Wait for the checks
