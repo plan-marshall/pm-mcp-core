@@ -1,0 +1,76 @@
+= ADR workflow-task 010: The Fallback Answer Stays Durable until the Successor's Offer
+
+:nofooter:
+
+== Status
+
+Accepted. Amends link:009-the-delivered-answer-is-durable-and-the-resume-gate-fails-closed.adoc[ADR workflow-task/009].
+
+== Date
+
+2026-12-23
+
+== Context
+
+ADR 009 made the delivered answer durable for the task that asked the question, but not for the way to the next task.
+When a continuation fell back, `TaskProtocol.rememberNextAnswer` merged the answer into the process-local map
+`nextAnswers` and deleted the `DeliveredAnswerRecord`, and the resume gate of `wait()` deleted the record in its
+transaction and kept the answer in `nextAnswers` and then in `carriedAnswers`. A restart between the fallback and the
+successor's offer lost the answer: the next task of the scope, role and kind started without it. The operator's decision
+D6(b) of `PLAN-CL-46` (a delivered answer is durable) was therefore not met on the fallback path.
+
+The same step read the record after the queue transaction had committed. An unreadable record made
+`fallback`, `checkResume`, `resumeUnacknowledged` and `restartSweep` throw a `StoreRefusal` after the task was already
+closed, so the caller lost the method's result (the restart sweep its released leases), and `acknowledgeAnswer` threw
+out of its transaction.
+
+== Decision
+
+* The `DeliveredAnswerRecord` of a task that fell back is not moved and not deleted by the fallback. It stays beside
+  the closed task and is the durable next-task entry. `TaskProtocol` holds no `nextAnswers` map any more.
+* Every `wait()` derives the waiting answers inside its queue transaction from the records of the closed `asked` tasks
+  that carry a `fallback_reason` and whose record names the continuation's question (`reconcileDeliveredAnswers`), keyed
+  as ADR 009 says (scope, role, task kind, plan task). With and without a restart the same code delivers the answer.
+* The record is deleted only by the transaction that records the successor's offer, after the offered task record is
+  written (`QueueStore.updateAllAfter`). A `wait()` that offers no matching task and a `restartSweep` keep it.
+  `endScope` still deletes every answer record of the ended scope.
+* `carriedAnswers` stays process-local: it only repeats the answer of an offer that is not yet acknowledged.
+* An unreadable record refuses the close before the queue is written and is never thrown after the commit:
+  `fallback(call, …)` and `acknowledgeAnswer` return `CallResult.Refused` with `link_not_available`;
+  `fallback(queueTaskId, …)`, `checkResume` and `resumeUnacknowledged` return empty; `restartSweep` leaves the
+  suspension as it is and returns its result. The task and the record stay as they are, as the resume gate of `wait()`
+  already left a damaged suspension ineligible (ADR 009).
+* The format version of the record and of the queue task record stays 1; no signature of a public method changes.
+
+== Alternatives Considered
+
+* A new record keyed by the next-task slot (scope, role, kind, plan task), written in the fallback's transaction:
+  not taken. It needs a new store document with its schema, codec and format version in `pm-core`, a second place to
+  sweep and a merge rule for two tasks that fall back into one slot, while the record that already exists carries the
+  same facts and the closed task supplies the key.
+* Keeping `nextAnswers` as a cache beside the kept record: not taken. Two sources for one answer have to be kept
+  equal across every close, offer and scope end, and the map is what a restart loses.
+* Keeping the record until the successor acknowledges its offer: not taken. The spec of `PLAN-CL-48` deliverable 4
+  names the offer's transaction as the one that deletes.
+* Closing the task and discarding or skipping an unreadable record: not taken. The successor would start without an
+  answer the operator gave, silently; the refusal keeps the task and the record as evidence.
+* A new `TaskRefusal` value or a new component of `RestartSweep` for the unreadable record: not taken here. Both change
+  the protocol's vocabulary or a public record the assembly reads, which the deliverable does not ask for.
+
+== Consequences
+
+* A restart between a fallback and the successor's offer delivers the answer in `facts.answers`.
+* `deliveredAnswers` and `answerDeliveredAt` answer for a closed, fallen-back task until its successor is offered.
+* A fallen-back answer whose slot gets no successor stays on disk until its scope ends; every `wait()` reads the
+  waiting records, as it already read every answer record of the queue.
+* A record whose question is not the continuation's is not carried forward; the next `wait()` or `restartSweep` deletes
+  it, as for an open task.
+* Open: a restart between the successor's offer and its acknowledgement loses `carriedAnswers`, so a repeated offer of
+  that task carries no answer. A task that cannot fall back because its record is unreadable stays in its status until
+  the record is repaired or the scope ends; no result names the unreadable record, and nothing logs it.
+
+== Source
+
+Plan `PLAN-CL-48` deliverable 4 (leftover of `PLAN-CL-46`); the operator's decision D6(b) of `PLAN-CL-46`
+(2026-12-19); Model Work § Continuing after a Question; Store Schemas § Task Queue;
+`TaskProtocolFallbackAnswerTest`.
