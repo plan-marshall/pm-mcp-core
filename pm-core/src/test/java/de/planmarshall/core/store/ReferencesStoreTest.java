@@ -191,6 +191,43 @@ class ReferencesStoreTest {
     }
 
     @Test
+    @DisplayName("refuses a declared-file change of a deep plan back at authoring after a revise of its review")
+    void refusesDeclaredChangeOfDeepPlanAfterReviewRevision() {
+        var declared = path();
+        seed(List.of(declared));
+        // The phase and states are the contract: the review and the authoring state of the deep lane. The deep lane
+        // charges no outline_review_revisions, so only the status member says that the gate has passed.
+        var reviewed = status("phase-3-outline", "outline.review", 0);
+        writeStatus(reviewed.toBuilder().state("outline.deep").build());
+
+        var refused = inTransaction(write -> store.write(write, references(List.of(declared, path()))));
+
+        assertAll("The refusal of the returned deep plan",
+                () -> assertEquals("declared_files_immutable",
+                        assertInstanceOf(ReferencesStore.Refused.class, refused,
+                                "The change after the review should be refused").detail(),
+                        "The refusal should name the immutable files"),
+                () -> assertEquals(List.of(declared), store.snapshot().orElseThrow().declaredFiles(),
+                        "The stored declared files should be unchanged"));
+    }
+
+    @Test
+    @DisplayName("accepts a declared-file change of a deep plan that has not reached the gate (matched control)")
+    void acceptsDeclaredChangeOfDeepPlanBeforeGate() {
+        seed(List.of(path()));
+        writeStatus(status("phase-3-outline", "outline.deep", 0));
+        var changed = List.of(path(), path());
+
+        var accepted = inTransaction(write -> store.write(write, references(changed)));
+
+        assertAll("The write of the deep plan before the gate",
+                () -> assertInstanceOf(ReferencesStore.Written.class, accepted,
+                        "A change before the gate should be accepted"),
+                () -> assertEquals(changed, store.snapshot().orElseThrow().declaredFiles(),
+                        "The changed declared files should be stored"));
+    }
+
+    @Test
     @DisplayName("refuses a declared-file change while the outline review is a calling state of the call stack")
     void refusesDeclaredChangeInsideReviewCall() {
         var declared = path();

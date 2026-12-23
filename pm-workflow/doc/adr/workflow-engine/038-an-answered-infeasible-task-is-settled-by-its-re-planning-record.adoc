@@ -1,0 +1,60 @@
+= ADR 038: An Answered Infeasible Task Is Settled by Its Re-Planning Record
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The status `infeasible` of a plan task is terminal: `PlanTaskRecord` allows no change out of it. A re-planning of the
+trigger `infeasible` that re-integrated the plan could therefore add a new task, but the infeasible task stayed what
+it was. `EnvelopeReturn.evaluate` kept answering `infeasible_pending` once the new task had run, an infeasible task
+also kept the plan from `all_complete`, and the pending tasks that depended on the infeasible one could never run,
+because nothing replaced what they waited for. The re-integration of an infeasible task could not end.
+
+== Decision
+
+The answer to an infeasible task is read from the re-planning records, and no task status is added or changed.
+
+* `ReplanActions.NewTask.replaces` names the infeasible plan task whose work a new task takes over. The guard
+  `replaced_task_invalid` refuses a task that is not `infeasible` and an infeasible task replaced twice in one submit.
+  `ReplanApply.precheck` refuses with the same check a replacement outside the re-planning whose pending trigger is
+  `infeasible` and names the task: only that re-planning's record answers the task, so a replacement by another
+  re-planning, or by a chat's revision, would leave it unanswered and raise its trigger again. A chat's revision is
+  refused whatever is pending, also while that very trigger is: its record carries no trigger.
+  `RevisionGuards.Passed.repointed` holds the pending plan tasks that depended on the replaced task (`depends_on` and
+  `depends_on_complete`), depending on the new task instead; the apply writes them with the new tasks. A new task of
+  the same submit that depends on the replaced task is pointed at the replacement as well.
+* `WorkflowStatus.answeredInfeasibleTasks()` gives the task ids of the evidence keys of the `infeasible` re-plannings
+  whose exit is `done` or `reentered`. A re-planning that handed back, waited or has no exit yet answers nothing.
+* `EnvelopeReturn.evaluate` is handed these ids. An answered infeasible task counts as settled: it does not raise
+  `infeasible_pending` and does not keep the plan from `all_complete`.
+* `ReplanTriggers` takes the task ids of an observed `infeasible` without the answered ones, and `ReplanUnit` lists as
+  the facts of a trigger only the infeasible tasks its evidence key names.
+
+== Alternatives Considered
+
+* *A new task status `replaced`.* Rejected: the task record's schema and its transition table are shared with the
+  clients, and the fact is already in the re-planning record.
+* *Set the infeasible task `removed`.* Rejected: `infeasible` is terminal by the record's own rule, and the task did
+  run; the disposition `removed` says it never will.
+* *Store the answered ids in a status member.* Rejected: a second copy of what the records say, which a recovery
+  would have to keep equal.
+
+== Consequences
+
+* The caller of `EnvelopeReturn.evaluate` hands in `status.answeredInfeasibleTasks()`; an empty set is the behaviour
+  before this decision.
+* The answer takes effect when the unit records its exit (`ReplanUnit.terminal`), not at the apply.
+* A dependent of an infeasible task that no new task replaces stays blocked; the revision has to remove or replace
+  it, and the task graph guard says so.
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 5; 08-dynamic-re-planning.adoc § Actions and Guards;
+03-q-gate-and-execute.adoc § Task Envelope Execution.

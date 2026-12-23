@@ -491,6 +491,30 @@ class RevisionGuardsTest {
                     () -> assertTrue(rejected.detail().contains("AC-2"), "the refusal names the criterion"));
         }
 
+        private Submit deferringCriterion() {
+            return new Defer(judgment(), new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)), List.of(),
+                            intentWithout("AC-3")),
+                    List.of(new FollowUpPlan("The third deliverable", "What the plan defers")));
+        }
+
+        @Test
+        @DisplayName("a task's revision that defers a deliverable with a reviewed criterion is refused, naming it")
+        void taskCannotDeferReviewedCriterion() {
+            var rejected = assertInstanceOf(Rejected.class,
+                    RevisionGuards.check(reviewed(deferringCriterion()).build()), "the revision is rejected");
+
+            assertAll(
+                    () -> assertEquals(RevisionGuards.REVIEWED_CRITERION_CHANGED, rejected.check(),
+                            "the refusal names the reviewed criteria"),
+                    () -> assertTrue(rejected.detail().contains("AC-3"), "the refusal names the criterion"));
+        }
+
+        @Test
+        @DisplayName("matched control: the same deferral passes where no outline review approved the criteria")
+        void deferralPassesWithoutReview() {
+            passed(deferringCriterion());
+        }
+
         @Test
         @DisplayName("the same revision passes where no outline review approved the criteria")
         void passesWithoutReview() {

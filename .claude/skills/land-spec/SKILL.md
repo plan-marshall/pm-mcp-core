@@ -42,7 +42,10 @@ Pause and ask the user only for a real problem:
 
 Every script call is `python3 .plan/execute-script.py <notation> …`, from the main checkout. A verb's flags: `--help`.
 Start every command with an explicit `cd`: the working directory of the shell moves between the main checkout and the
-worktree from one call to the next.
+worktree from one call to the next. A note of the harness that the working directory is now the worktree changes nothing
+of this: `resolve` and the cleanup of _After the merge_ run in the main checkout (`resolve`, run in the worktree, has
+answered `spec_outside_orchestrator`). The call that removes the worktree can end with an error about its directory
+although every step succeeded, and the command after it is then not run: read the output and issue that command again.
 
 - CI and pull requests: `plan-marshall:tools-integration-ci:ci`, not plain `gh` (same merge queue). Bodies:
   `ci pr prepare-body` (`--for create|edit`) / `prepare-comment` (`--for reply|thread-reply`) with
@@ -162,7 +165,9 @@ worktree from one call to the next.
    head. Before every run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one
    run of the builds covers your change and the merge.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
-   against the Sonar rules gate 5 lists as shown by no local build. It reports and does not edit. Fix what holds.
+   against the Sonar rules gate 5 lists as shown by no local build. When the change adds state that is kept from one
+   call to the next, ask it also for every place that state is dropped or rebuilt, and for what each leaves behind when
+   a call ends early. It reports and does not edit. Fix what holds.
 3. Open the pull request (`ci pr create`). The body lists each "Done when" with its evidence. Wait for the checks
    (`ci checks wait --timeout 540`; an answer of `deadline_exceeded` with `last_status: pending` is no failure, the
    checks take longer than one wait: call it again). A check that failed for a reason outside the change, as a download
@@ -232,12 +237,15 @@ worktree from one call to the next.
        - `java:S8491`, a Javadoc comment with no declaration below it, which a method inserted between a comment and
          its method leaves.
        - `java:S1192`, a string literal repeated in one file: give it a constant.
-6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports a conflict, merge it
-   into the branch and pass gates 1 and 3 to 5 again. A move confined to the orchestrator ledger needs no merge: it
-   brings no source, and the merge queue builds the merge. Then `ci pr merge-queue --pr-number <N>` and
-   `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. Confirm with `ci pr view`
-   that the state reads `merged` with a merge commit. If the queue drops it, find out why, fix it, pass the gates
-   again and enqueue again.
+       - `java:S4144`, two methods with the same body, also two parameterized tests that differ in their values only:
+         make them one test, or give each the shape its case needs.
+6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports
+   a conflict, merge it into the branch and pass gates 1 and 3 to 5 again. A move confined to the orchestrator ledger
+   needs no merge: it brings no source, and the merge queue builds the merge. Then `ci pr merge-queue --pr-number <N>`
+   and `ci pr wait-for-queue-settle --pr-number <N> --timeout 540`, until it settles `merged`. A `settle: timeout` with
+   the pull request still in the queue is no failure, another pull request may be ahead of it: call it again. Confirm
+   with `ci pr view` that the state reads `merged` with a merge commit. If the queue drops it, find out why, fix it,
+   pass the gates again and enqueue again.
 7. This repository is never released: its modules deploy as `SNAPSHOT` on every merge to `main`, to the
    organisation's registry only (`CLAUDE.md`, _Publishing Only to the Organisation's Registry_). Never add or change a
    deployment target or a release setting.
