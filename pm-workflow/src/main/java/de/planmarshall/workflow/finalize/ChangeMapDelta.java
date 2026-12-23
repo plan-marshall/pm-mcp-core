@@ -316,7 +316,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             var path = descriptor.path();
             var slash = path.lastIndexOf('/');
             var directory = slash < 0 ? ROOT : path.substring(0, slash);
-            var manifestDirectory = directory.equals(PLUGIN_DIRECTORY) || directory.endsWith("/" + PLUGIN_DIRECTORY);
+            var manifestDirectory = PLUGIN_DIRECTORY.equals(directory) || directory.endsWith("/" + PLUGIN_DIRECTORY);
             wholeCrawl |= ROOT.equals(path) || (manifestDirectory && path.endsWith("/" + MARKETPLACE_MANIFEST));
             if (manifestDirectory) {
                 var parent = directory.lastIndexOf('/');
