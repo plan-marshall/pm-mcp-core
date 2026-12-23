@@ -106,8 +106,13 @@ class ReleaseLookupTest {
         return new ReleaseLookup(SourceCredential.none(), sslContext, clock);
     }
 
-    private ReleaseLookup.Request request(String path, String recordedRelease, Instant recordedAt) {
-        return new ReleaseLookup.Request(root.resolve(path), recordedRelease, recordedAt);
+    private ReleaseLookup.Request request(String path, Instant recordedAt) {
+        return new ReleaseLookup.Request(root.resolve(path), recordedAt);
+    }
+
+    /** The release document: the member names are the contract, the release and its instant are generated. */
+    private static String document(String latest, Instant published) {
+        return "{\"latest_release\":\"" + latest + "\",\"published\":\"" + published + "\"}";
     }
 
     private static int freePort() throws IOException {
@@ -120,18 +125,17 @@ class ReleaseLookupTest {
     @DisplayName("the public constructor and request validation behave")
     void publicConstructorAndRequestValidation() {
         var url = root.resolve("/" + word());
-        var blank = " ";
         var lookup = new ReleaseLookup(SourceCredential.none());
 
-        var result = lookup.lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), word(), now));
+        var result = lookup.lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now));
 
         assertAll("the public constructor and request validate their inputs",
                 () -> assertEquals(ReleaseLookup.UNREACHABLE,
                         ((ReleaseLookup.Result.Failed) result).reasonCode(),
                         "the public constructor builds a working lookup"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> new ReleaseLookup.Request(url, blank, now),
-                        "A blank recorded release is refused"));
+                () -> assertThrows(NullPointerException.class,
+                        () -> new ReleaseLookup.Request(url, null),
+                        "A request without its pin's time is refused"));
     }
 
     @Test
@@ -139,7 +143,7 @@ class ReleaseLookupTest {
     void failingCredentialStoreFailsTheLookup() {
         var path = "/" + word();
         var latest = word();
-        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+        routing.on("GET", path, Routing.json(200, document(latest, now)));
         var account = CredentialAccount.global("kit-" + word());
         SecretStore store = createMock(SecretStore.class);
         expect(store.get(account)).andThrow(
@@ -149,7 +153,7 @@ class ReleaseLookupTest {
                 new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))),
                 sslContext, clock);
 
-        var result = failing.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+        var result = failing.lookup(request(path, now.minus(Duration.ofDays(2))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result,
                 "the lookup ends as a failure");
@@ -167,12 +171,11 @@ class ReleaseLookupTest {
     @DisplayName("a newer release is reported with the age of the recorded pin, in one request")
     void newerReleaseWithPinAge() throws Exception {
         var path = "/" + word();
-        var recorded = word();
         var latest = word();
         var age = Duration.ofDays(Generators.integers(1, 30).next());
-        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+        routing.on("GET", path, Routing.json(200, document(latest, now.minus(age).plusSeconds(1))));
 
-        var result = lookup().lookup(request(path, recorded, now.minus(age)));
+        var result = lookup().lookup(request(path, now.minus(age)));
 
         var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "a newer release is reported");
         var sent = server.takeRequest(2, TimeUnit.SECONDS);
@@ -195,17 +198,96 @@ class ReleaseLookupTest {
     }
 
     @Test
-    @DisplayName("a release equal to the recorded pin reports no newer release")
-    void equalReleaseIsNoNewerRelease() {
+    @DisplayName("an older or renamed latest release, published before the pin, reports no newer release")
+    void releasePublishedBeforeThePinIsNoNewerRelease() {
         var path = "/" + word();
-        var recorded = word();
         var age = Duration.ofDays(Generators.integers(1, 30).next());
-        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + recorded + "\"}"));
+        var before = Duration.ofSeconds(Generators.integers(1, 86_400).next());
+        routing.on("GET", path, Routing.json(200, document(word(), now.minus(age).minus(before))));
 
-        var result = lookup().lookup(request(path, recorded, now.minus(age)));
+        var result = lookup().lookup(request(path, now.minus(age)));
 
         var none = assertInstanceOf(ReleaseLookup.Result.None.class, result, "no newer release is reported");
         assertEquals(age, none.recordedPinAge(), "the age is measured from the recorded pin");
+    }
+
+    @Test
+    @DisplayName("a release published at the instant of the pin reports no newer release")
+    void releasePublishedAtThePinIsNoNewerRelease() {
+        var path = "/" + word();
+        var recordedAt = now.minus(Duration.ofDays(Generators.integers(1, 30).next()));
+        routing.on("GET", path, Routing.json(200, document(word(), recordedAt)));
+
+        var result = lookup().lookup(request(path, recordedAt));
+
+        assertInstanceOf(ReleaseLookup.Result.None.class, result, "only a later release is a newer one");
+    }
+
+    @Test
+    @DisplayName("a release document without the required member published is malformed_response")
+    void documentWithoutPublishedIsMalformed() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + word() + "\"}"));
+
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
+                "a document without published is malformed");
+    }
+
+    @Test
+    @DisplayName("a published member that is no ISO-8601 instant is malformed_response")
+    void unreadablePublishedIsMalformed() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.json(200,
+                "{\"latest_release\":\"" + word() + "\",\"published\":\"" + word() + "\"}"));
+
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
+
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
+        assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
+                "a published that is no instant is malformed");
+    }
+
+    @Test
+    @DisplayName("a time bound above 24 hours is refused as time_bound_invalid without a request")
+    void timeBoundAboveOneDayIsRefused() {
+        var path = "/" + word();
+        routing.on("GET", path, Routing.json(200, document(word(), now)));
+        var unbounded = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
+                Duration.ofSeconds(Long.MAX_VALUE));
+        var justAbove = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
+                ArchiveFetcher.Source.Limits.MAX_TIME_BOUND.plusNanos(1));
+
+        var overflowing = unbounded.lookup(request(path, now.minus(Duration.ofDays(1))));
+        var above = justAbove.lookup(request(path, now.minus(Duration.ofDays(1))));
+
+        assertAll("a bound that bounds nothing is refused before anything is sent",
+                () -> assertEquals(ReleaseLookup.TIME_BOUND_INVALID,
+                        assertInstanceOf(ReleaseLookup.Result.Failed.class, overflowing,
+                                "the overflowing bound ends failed").reasonCode(),
+                        "an overflowing bound is time_bound_invalid"),
+                () -> assertEquals(ReleaseLookup.TIME_BOUND_INVALID,
+                        assertInstanceOf(ReleaseLookup.Result.Failed.class, above,
+                                "the bound above a day ends failed").reasonCode(),
+                        "a bound above a day is time_bound_invalid"),
+                () -> assertEquals(0, server.getRequestCount(), "the fixture server saw no request"));
+    }
+
+    @Test
+    @DisplayName("a time bound of exactly 24 hours is accepted")
+    void timeBoundOfOneDayIsAccepted() {
+        var path = "/" + word();
+        var latest = word();
+        routing.on("GET", path, Routing.json(200, document(latest, now)));
+        var bounded = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
+                ArchiveFetcher.Source.Limits.MAX_TIME_BOUND);
+
+        var result = bounded.lookup(request(path, now.minus(Duration.ofDays(1))));
+
+        var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "the largest bound is accepted");
+        assertEquals(latest, newer.release(), "the lookup reports the latest release");
     }
 
     @Test
@@ -213,7 +295,7 @@ class ReleaseLookupTest {
     void credentialRuleAppliesUnchanged() throws Exception {
         var path = "/" + word();
         var latest = word();
-        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+        routing.on("GET", path, Routing.json(200, document(latest, now)));
         var secret = word();
         var account = CredentialAccount.global("kit-" + word());
         SecretStore store = createMock(SecretStore.class);
@@ -223,7 +305,7 @@ class ReleaseLookupTest {
                 new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))),
                 sslContext, clock);
 
-        withEntry.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+        withEntry.lookup(request(path, now.minus(Duration.ofDays(2))));
         var authenticated = server.takeRequest(2, TimeUnit.SECONDS);
 
         SecretStore otherStore = createMock(SecretStore.class);
@@ -231,7 +313,7 @@ class ReleaseLookupTest {
         var otherEntry = new SourceCredential(otherStore,
                 List.of(new SourceCredential.Entry(URI.create("https://other.example/"), account)));
         var withoutEntry = new ReleaseLookup(otherEntry, sslContext, clock);
-        withoutEntry.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+        withoutEntry.lookup(request(path, now.minus(Duration.ofDays(2))));
         var anonymous = server.takeRequest(2, TimeUnit.SECONDS);
 
         assertAll("the credential goes only to the origin of its entry",
@@ -259,7 +341,7 @@ class ReleaseLookupTest {
                 new SourceCredential(store, List.of(new SourceCredential.Entry(root, account))),
                 sslContext, clock);
 
-        var result = withEntry.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
+        var result = withEntry.lookup(request(path, now.minus(Duration.ofDays(2))));
 
         var sent = server.takeRequest(2, TimeUnit.SECONDS);
         assertAll("a cross-origin redirect is a failed lookup with no second request",
@@ -278,7 +360,7 @@ class ReleaseLookupTest {
         var path = "/" + word();
         routing.on("GET", path, Routing.response(503, "", Map.of()));
 
-        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertAll("an unreachable source is a failure",
@@ -293,7 +375,7 @@ class ReleaseLookupTest {
         var path = "/" + word();
         routing.on("GET", path, Routing.json(200, "{\"other\":\"" + word() + "\"}"));
 
-        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
@@ -306,7 +388,7 @@ class ReleaseLookupTest {
         var path = "/" + word();
         routing.on("GET", path, Routing.response(200, word(), Map.of()));
 
-        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
@@ -320,7 +402,7 @@ class ReleaseLookupTest {
         var oversized = "{\"latest_release\":\"" + Generators.letterStrings(1, 1).next().repeat(70_000) + "\"}";
         routing.on("GET", path, Routing.response(200, oversized, Map.of()));
 
-        var result = lookup().lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+        var result = lookup().lookup(request(path, now.minus(Duration.ofDays(1))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failed.reasonCode(),
@@ -330,7 +412,7 @@ class ReleaseLookupTest {
     @Test
     @DisplayName("an invalid source URL is a failed lookup without a request")
     void invalidSourceUrlIsFailed() {
-        var result = lookup().lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), word(), now));
+        var result = lookup().lookup(new ReleaseLookup.Request(URI.create("http://127.0.0.1/" + word()), now));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertAll("an invalid URL is a failure without any request",
@@ -346,7 +428,7 @@ class ReleaseLookupTest {
         var url = URI.create("https://127.0.0.1:" + port + "/" + word());
 
         var result = new ReleaseLookup(SourceCredential.none(), sslContext, clock,
-                Duration.ofSeconds(2)).lookup(new ReleaseLookup.Request(url, word(), now));
+                Duration.ofSeconds(2)).lookup(new ReleaseLookup.Request(url, now));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(), "a connection failure is unreachable");
@@ -356,11 +438,11 @@ class ReleaseLookupTest {
     @DisplayName("a stalled body times out and ends unreachable")
     void stalledBodyTimesOut() {
         var path = "/" + word();
-        routing.on("GET", path, new MockResponse.Builder().code(200).body("{\"latest_release\":\"x\"}")
+        routing.on("GET", path, new MockResponse.Builder().code(200).body(document(word(), now))
                 .bodyDelay(2, TimeUnit.SECONDS).build());
         var shortBound = new ReleaseLookup(SourceCredential.none(), sslContext, clock, Duration.ofMillis(300));
 
-        var result = shortBound.lookup(request(path, word(), now.minus(Duration.ofDays(1))));
+        var result = shortBound.lookup(request(path, now.minus(Duration.ofDays(1))));
 
         var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup ends failed");
         assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(), "a stalled body is unreachable");
@@ -371,9 +453,9 @@ class ReleaseLookupTest {
     void futureRecordedPinAgeIsZero() {
         var path = "/" + word();
         var latest = word();
-        routing.on("GET", path, Routing.json(200, "{\"latest_release\":\"" + latest + "\"}"));
+        routing.on("GET", path, Routing.json(200, document(latest, now.plus(Duration.ofDays(2)))));
 
-        var result = lookup().lookup(request(path, word(), now.plus(Duration.ofDays(1))));
+        var result = lookup().lookup(request(path, now.plus(Duration.ofDays(1))));
 
         var newer = assertInstanceOf(ReleaseLookup.Result.Newer.class, result, "a newer release is reported");
         assertEquals(Duration.ZERO, newer.recordedPinAge(), "a future pin reports a zero age");

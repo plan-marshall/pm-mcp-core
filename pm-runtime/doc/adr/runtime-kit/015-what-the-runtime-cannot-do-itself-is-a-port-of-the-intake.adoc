@@ -1,0 +1,47 @@
+= ADR runtime-kit/015: What the runtime cannot do itself is a port of the intake
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+The intake needs seven things `pm-runtime` does not have: the two model calls (the workflow engine owns the model
+caller), the git fetch of a pin (the providers own git), the connection to a server and its `tools/list` (the upstream
+proxy is wired in the assembly), the skill rule checker (specified as one compiled checker, not present in this
+repository), a reader of an archive (no archive format is specified, and no dependency may be added without the
+operator's word), and the numeric bounds of a tool's description and schema (specified as "the bounds of a tool" with no
+number).
+
+== Decision
+
+`KitIntakePorts` carries each as a port or a value the composition gives: `Screener`, `Labeller`, `GitFetch`,
+`ServerConnector`, `SkillRules`, `ArchiveUnpacker` and `ToolBounds`. A port that can fail answers a `Fetch.Failed` with a
+detail and never throws for an unreachable source; the driver turns it into `source_unreachable`. `SkillRules` also reads
+the skill's declared purpose and the labels of its frontmatter, because it is the one reader of the frontmatter.
+The driver reads the credential of a git source's host itself, by the origin rule of `SourceCredential`, and hands it to
+`GitFetch`; a failing credential store ends the intake without a call of the port.
+
+== Alternatives Considered
+
+Unpack ZIP archives with `java.util.zip` here:: Rejected for this plan. Which formats an archive may have, and the
+bounds of its unpacking, are a specification decision that has not been taken.
+
+A frontmatter parser in the driver:: Rejected. The closed frontmatter is the rule checker's subject; two readers would
+disagree.
+
+== Consequences
+
+The driver is complete and tested against EasyMock ports, and it does nothing useful until the assembly gives every
+port; each owed adapter is a line of `doc/plans/owed-outside.adoc`. The size and count bounds of a skill, the UTF-8
+check, the contained names, the ingestion validator in refusing mode and the rule that a link stays inside the skill are
+the driver's own (`KitLevelOne`).
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverables 2 to 5); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake].

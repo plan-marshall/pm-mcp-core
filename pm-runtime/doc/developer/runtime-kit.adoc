@@ -14,7 +14,8 @@
 _Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6], link:{docs}/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:{req}/07-credentials.adoc#PM-CRED-5[PM-CRED-5]
 
 Package `de.planmarshall.runtime.kit` of `pm-runtime` holds the machine's kit: its two stores with what is computed from
-them (<<_the_registry>>, <<_the_vocabulary>>, <<_check_and_update>>, <<_the_import>>), and the kit's fetches.
+them (<<_the_registry>>, <<_the_vocabulary>>, <<_check_and_update>>, <<_the_import>>), the kit's fetches, and the
+intake that brings an item from outside the release into the registry (<<_the_intake>>).
 
 The fetches are on the closed outbound list
 (link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's
@@ -26,9 +27,10 @@ link:../../../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-
 
 The fetchers are plain classes with no entry point that runs by itself: only the kit's operator-act path calls them,
 never start-up, a plan run or a schedule. `KitCallersArchTest` proves that no main class outside the kit package
-references either class and that the intake's own caller inside the package is allowed. The intake driver, the `kit add`,
-`kit update` and `kit check` acts and their screens are owed to the assembly and the clients
-(`doc/plans/owed-outside.adoc`); the git fetch of a pin and its destination class belong to the providers epic.
+references either class and that the intake's own caller inside the package is allowed. That caller is the intake
+driver `KitIntake`. The `kit add`, `kit update` and `kit check` acts, the adapters of the driver's ports and their
+screens are owed to the assembly and the clients (`doc/plans/owed-outside.adoc`); the git fetch of a pin and its
+destination class belong to the providers epic.
 
 == Main Types
 
@@ -48,8 +50,9 @@ when the source's origin has a credential entry, its `Authorization`, and no bod
 
 |`ReleaseLookup` |The lookup on `kit check`: read-only, one request to the source's host with a same-origin redirect followed at most once and no request to another host (a cross-origin redirect is refused), sending only the transfer and writing nothing. It serves the release of an archive or
 release-asset source only; the lookup of a commit of a git source is a bounded operation of kind `git` and belongs to
-the providers epic. It reports a newer release or none, with the age of the recorded pin; a failed lookup is
-`unreachable` or `malformed_response`, never "no newer release" (ADR-019).
+the providers epic. It reports a newer release, one published after the recorded pin, or none, with the age of the
+recorded pin; a failed lookup is `unreachable`, `malformed_response` or `time_bound_invalid`, never "no newer release"
+(ADR-019).
 
 |`SourceCredential` |The origin rule over the existing `runtime.credentials` `SecretStore`: a target URL carries the
 credential of the entry whose origin equals the target's origin, and no credential otherwise. The secret is read from
@@ -74,6 +77,22 @@ operator's `OperatorTechnology` entries and aliases merged after it.
 |`KitCheckReport`, `KitUpdate`, `KitUpdateDiff` |What `kit check` and `kit update` show. They are values and change nothing.
 
 |`KitImport` |A `skills-lock.json` or an agent-skills index, read as a list of intake requests.
+
+|`KitIntake` |The intake driver: one method per act of the operator, each running to the next wait or to an outcome.
+
+|`KitIntakePorts` |The stores, the fetchers and the ports of the driver: `GitFetch`, `ArchiveUnpacker`, `SkillRules`,
+`ServerConnector`, `Screener`, `Labeller`, and the value `ToolBounds`.
+
+|`KitIntakeRequest`, `KitIntakeCase`, `KitIntakeStep` |What the operator's act states, the intake while it waits, and
+where it stands: `Recorded`, `Refused`, `Rejected`, or the waits `Suspicious` and `Proposed`.
+
+|`KitLevelOneReport`, `KitScreening` |The findings of level 1 per file with rule and refused line, and the verdicts and
+spans of level 2.
+
+|`KitLabelSchema`, `KitLabelProposal`, `KitConfirmation` |The labels the labeller may use, what it proposes, and what the
+operator confirms with the revisions the operator saw.
+
+|`KitVerdictCache` |The screener's verdicts by the digest of the cleaned text, in memory.
 |===
 
 == The Registry
@@ -203,12 +222,147 @@ time bound covers the redirect chain and an active deadline closes a stalled bod
 
 == The Release Lookup
 
-`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, String recordedRelease, Instant recordedAt)` and answers
+`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, Instant recordedAt)` and answers
 a `Result`: `Newer(release, recordedPinAge)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
-document is a JSON object whose string member `latest_release` names the source's latest release; a body that is no such
-document is `malformed_response`, and an unreachable source or an unsuccessful status is `unreachable`. The answer body is
+document is a JSON object with two required string members: `latest_release` names the source's latest release, and
+`published` is the instant of its publication in ISO 8601. The release is `Newer` only if `published` is after
+`recordedAt`; one published before the pin or at its instant is `None`, whatever its name, and no two names are compared
+(link:../adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011]). A body that
+is no such document is `malformed_response`, an unreachable source or an unsuccessful status is `unreachable`, and a
+read time bound above one day is `time_bound_invalid` before any request
+(link:../adr/runtime-kit/012-the-release-lookup-takes-the-time-bound-of-a-download.adoc[ADR runtime-kit/012]).
+The URL is the one the registry records for the item (`KitSource.releaseUrl`); `KitIntake.check()` looks up only items
+that record one, and nothing derives an address from an item's location. The answer body is
 read bounded to `JsonDocument.MAX_BYTES` with an active read deadline, so an oversized or stalled answer is a failure
 rather than a heap or wait risk. The age of the recorded pin is measured against the lookup's clock.
+
+== The Intake
+
+`KitIntake` is the one way an item from outside the release enters the machine
+(link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]). It has one method per act of the operator, holds no state
+between two acts and returns a `KitIntakeStep`
+(link:../adr/runtime-kit/013-the-intake-runs-from-one-operator-act-to-the-next-wait.adoc[ADR runtime-kit/013]):
+
+[cols="1,3",options="header"]
+|===
+|Method |What it runs
+
+|`add(KitIntakeRequest)` |Fetch, digests, level 1, the unscreened storage, level 2 and, for a clean item, the labeller.
+Ends `Refused`, or waits as `Suspicious` or `Proposed`. A registered server that is added again is updated.
+
+|`update(KitIntakeRequest)` |The same for a registered item at a new pin, screening the changed parts only; the case
+carries `KitUpdate` with the diff. `item_unknown` for an unregistered item, `pin_unchanged` where nothing differs from
+what is recorded and installed.
+
+|`accept(Suspicious, reason)` |Takes the item on as untrusted and runs the labeller. A blank reason is a `KitRefusal`.
+
+|`reject(KitIntakeCase)` |Deletes the intake area and ends `Rejected`.
+
+|`confirm(Proposed, KitConfirmation)` |Writes the item and ends `Recorded`, or returns `Proposed` with a
+`ConfirmationRefusal`, so the operator corrects and confirms again.
+
+|`check(Path)` |Level 1 on a directory that is not registered, with the report an intake gives. Writes nothing.
+
+|`check()` |The release lookup of every registered item that records a release URL, as a `KitCheckReport`.
+|===
+
+=== Fetch and Digests
+
+A request is refused before any fetch when its id is outside the grammar (`item_invalid`), its source's kind serves
+another kind of item (`source_invalid`), its pin is missing or malformed (a `directory` and a `remote` server may state none, because theirs is computed from
+the content; one they state is held against its form here and against the content after the fetch), or an archive or release asset states neither a
+release URL nor `none` (`release_url_missing`): the driver builds the `KitSource` first. Then:
+
+* `directory` and `checkout` are read in place; a subpath must stay inside its root. A directory is pinned by the tree
+  digest of its files, and a pin the operator states for it must be that digest (`pin_invalid`).
+* `git` goes through the port `GitFetch` with the commit and the credential of the repository's host, read by the origin
+  rule; a failing credential store ends the intake without a call of the port.
+* `archive` is downloaded by `ArchiveFetcher` into the intake area and unpacked through the port `ArchiveUnpacker`;
+  `release-asset` is downloaded the same way and is the `SKILL.md` of a skill with no other file.
+* `remote` and `template` ask the port `ServerConnector` for the server's tools, with the credential the request
+  states. The digest of the tool list is the tree digest over the digest of each tool's text.
+
+A failed fetch, connection or unpacking ends `Refused` with `source_unreachable`. The ports that can fail answer
+`Fetch.Failed` and do not throw
+(link:../adr/runtime-kit/015-what-the-runtime-cannot-do-itself-is-a-port-of-the-intake.adoc[ADR runtime-kit/015]).
+
+=== Level 1
+
+`KitLevelOne` reads a skill's directory bounded: at most 16 files of at most 64 KiB each and 256 KiB together, regular
+files only, a `SKILL.md` among them, each valid UTF-8. Every file passes `IngestionValidator` in refusing mode; a file a
+stage would change is refused, so the cleaned text of an accepted file is the text that was read and a span of level 2
+points at what the operator sees. A file is read through one handle that follows no link, and never beyond the size
+bound and one byte, so a file that grows or is exchanged for a link after it was listed is neither read past the bound nor
+through the link. A Markdown link must name a file of the skill, also with a leading `./`, or an anchor
+(`link_outside_skill`). The
+port `SkillRules` adds the rule checker's findings with their refused lines, and reads the skill's declared purpose and
+the labels of its frontmatter. For a server, each tool's name is held against the tool name pattern and the upstream name
+`pm_up_<server_id>_<tool>` against its 64 characters, the description against `ToolBounds` and the validator, and the
+schema against `ToolBounds`; two tools that map to one upstream name are `tool_name_collision`.
+
+The `KitLevelOneReport` names each finding with its file or tool, its reason (`bounds_exceeded`, `file_unreadable`,
+`content_refused`, `rule_violation`, `tool_name_collision`), its rule and, where there is one, the refused line. Any
+finding ends the intake `Refused` with `level_one_refused`; nothing is stripped and nothing is stored.
+
+=== The Intake Area
+
+A download and an unpacked tree lie in `kit/intake/<intake_id>/` below the runtime's base while level 1 reads them. When
+level 1 has passed, the area is emptied and the skill's files are written to its directory `unscreened/`; a failure there
+is `intake_area_unwritable`. The area is deleted when the intake ends `Refused`, `Rejected` or `Recorded`. The id comes
+from the composition (`KitIntakePorts.intakeIds`) and is one path segment of letters, digits, `_` and `-`.
+
+=== Level 2
+
+`KitScreenings` takes the verdict of each part, a file or a tool, from `KitVerdictCache` by the digest of its cleaned
+text, and asks the port `Screener` once for the parts the cache does not have. A verdict of the closed list is cached. An
+answer `Lost`, with `role_unqualified` or another reason, makes every asked part `suspicious` and shows the reason; a
+verdict outside the closed list is `suspicious` too, and an answer that does not judge exactly the parts it was asked
+about, with one missing or one too many, counts for none of them; none of these is cached
+(link:../adr/runtime-kit/014-the-verdict-cache-keeps-only-a-verdict-the-screener-gave.adoc[ADR runtime-kit/014]).
+For a skill, `IntakeVerdict` then computes the server's flag over the cleaned text of all files, on every call: one span
+of reason `absolute_url` makes the item `suspicious` whatever the verdicts say. `KitScreening` carries the verdict per
+part, the screener's spans, and the flag's spans per flagged file beside them. An update of an item the operator
+accepted as untrusted is `suspicious` with the reason `recorded_untrusted`.
+
+=== Labels
+
+The labeller gets the item and a `KitLabelSchema`: the vocabulary's ecosystems that the machine has, `general`, their
+technologies, and every concern and activity. `KitLabelling` holds its `KitLabelProposal` against that schema, the
+grammar of `provides`, the available items a `refines` or an overlap names, and a proposed technology against the
+vocabulary. A proposal with a defect is not shown: the case carries no proposal and the list of its problems, and the
+operator labels the item alone. The labels of the author's frontmatter stand beside the proposal in `authorLabels`.
+
+=== The Confirmation
+
+`KitIntakeRecorder` is the only writer outside the intake area, and it confirms one intake at a time: the composition
+holds one driver per base. A case that is suspicious and carries no reason of an acceptance is `screening_unresolved`.
+It reads the vocabulary and the registry again and
+refuses with `label_unknown`, `ecosystem_not_on_machine`, `name_taken`, `replacement_invalid` or `provides_conflict`; a
+`KitConfirmation` that names the shipped item it replaces may hold that item's `provides`. It then stages a skill's files
+beside `skills/<id>/`, where a file of the area that is no longer the screened one is `content_changed`. Only then it
+writes: an accepted technology, which stays if the item is refused after it; the registry with the status `active`
+(another revision is `revision_conflict`); the files, moved into place; the replacement of the shipped item; and a
+server's credential under `mcp-<server_id>`.
+
+A failure with the registry write or after it takes back what this confirmation wrote and nothing else. The entry is
+removed, or given its recorded state again, only while the registry is at the revision this confirmation wrote last; the shipped item it
+replaced gets the state it had before (active, switched off or replaced by another item); the credential store gets the
+value it held before, or none; and exactly the files that were moved are put back. A registry another writer wrote after
+the commit is left as it is, and a take-back that fails itself leaves the item recorded: both are `take_back_failed`. A registry write that fails
+is never undone: with the registry still at the revision the operator saw, nothing was written and it is
+`registry_unwritable`; at any other revision the outcome is not known, nothing is undone and it is `take_back_failed`
+(link:../adr/runtime-kit/016-the-registry-is-the-commit-of-a-confirmation.adoc[ADR runtime-kit/016]).
+
+A server that is added again is recorded with the tools it offers now and keeps its timeouts; the case names the dropped
+tools and the projects and epics `KitItemUsers` answers for it. A credential belongs to the destination it was stated
+for: where the request states none, the tools of a recorded server at the same destination are fetched with the stored
+credential and the server stays authenticated, and a server at another destination is recorded as not authenticated and
+the stored credential is deleted with the confirmation. An update keeps the kind of the recorded source (`source_invalid`
+otherwise). `pin_unchanged` is the answer only where nothing differs: the pin, the digests, and for a skill the files in
+`skills/<id>/`. A template server at its recorded pin that offers other tools reaches the confirmation, and so does a
+skill whose installed files are not the recorded ones, which an update at the recorded pin installs again; that is the
+way out of a confirmation that was interrupted between the registry and the files. In both, the case carries the
+recorded item (`recorded`) and no `KitUpdate`.
 
 == The Credential of the Source's Origin
 

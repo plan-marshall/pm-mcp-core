@@ -1,0 +1,37 @@
+= ADR runtime-kit/012: The release lookup accepts a read time bound of at most one day
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`ArchiveFetcher` refuses a time bound above one day (ADR runtime-kit/008), because the HTTP client turns a duration into
+a deadline and a very large one overflows. `ReleaseLookup` took its read timeout unbounded and had the same defect.
+
+== Decision
+
+`ReleaseLookup.lookup` answers `Failed("time_bound_invalid", …)` before any request when its read timeout is above
+`ArchiveFetcher.Source.Limits.MAX_TIME_BOUND`. A bound of exactly one day is accepted.
+
+== Alternatives Considered
+
+Clamp the bound to one day:: Rejected. The caller would wait another time than it stated, and the download refuses the
+same input.
+
+Throw from the constructor:: Rejected. Every other failure of a lookup is a `Result.Failed` with a closed reason, and the
+download reports its bound as a typed refusal too.
+
+== Consequences
+
+Both fetchers of the kit refuse the same bound with the same reason code. A composition that passes a longer timeout sees
+a failed lookup, not an exception.
+
+== Source
+
+Plan PLAN-KIT-11 (Deliverable 1); ADR runtime-kit/008.
