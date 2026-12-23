@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,16 +44,16 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import de.planmarshall.core.spi.validation.TaskDerivation;
 import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.validation.TaskDerivation;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Change;
 import de.planmarshall.core.store.ReplanRecord.DecidedBy;
-import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.core.store.ReplanRecord.Prerequisite.WaitOutcome;
+import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.ReplanActions.Defer;
@@ -138,7 +139,7 @@ class ReplanInfeasibleAnswerTest {
         var input = ApplyInput.builder().projectId(PROJECT).planId(PLAN).phase(EXECUTE).guards(plan.guards(submit))
                 .replanId(replan.replanId()).taskId(infeasible).intentContext(plan.context()).build();
         var revised = assertInstanceOf(Revised.class, plan.committed(
-                transaction -> ReplanApply.apply(plan.scope(), transaction, input, ReplanFixtures.nicePorts())),
+                        transaction -> ReplanApply.apply(plan.scope(), transaction, input, ReplanFixtures.nicePorts())),
                 "the revision is applied");
         plan.committed(transaction -> ReplanUnit.terminal(plan.scope(), transaction, replan.replanId(),
                 revised.exit()));
@@ -149,7 +150,7 @@ class ReplanInfeasibleAnswerTest {
     private EnvelopeReturn.Outcome atTheEnd() {
         var tasks = new ArrayList<>(plan.storedTasks());
         for (var runnable = PlanTaskRecord.runnableTasks(tasks); !runnable.isEmpty();
-                runnable = PlanTaskRecord.runnableTasks(tasks)) {
+             runnable = PlanTaskRecord.runnableTasks(tasks)) {
             var next = runnable.getFirst();
             tasks.replaceAll(task -> task.taskId().equals(next.taskId()) ? task.start().complete() : task);
         }

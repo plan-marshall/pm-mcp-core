@@ -203,11 +203,11 @@ class PlanHistoryEngineTest {
                         .filter(line -> line.event() == PlanHistoryLine.Event.RETURNED).findFirst().orElseThrow()
                         .callPath(), "the returned line names the stack without the popped frame"),
                 () -> assertEquals(List.of(List.of("execute.commit")), lines.stream()
-                        .filter(line -> line.callPath().equals(List.of("sub.commit")))
-                        .map(PlanHistoryLine::callerPath).distinct().toList(),
+                                .filter(line -> line.callPath().equals(List.of("sub.commit")))
+                                .map(PlanHistoryLine::callerPath).distinct().toList(),
                         "every line inside the call names the calling state"),
                 () -> assertTrue(lines.stream().filter(line -> line.callPath().isEmpty())
-                        .allMatch(line -> line.callerPath().isEmpty()),
+                                .allMatch(line -> line.callerPath().isEmpty()),
                         "a line outside the call names no calling state"));
     }
 

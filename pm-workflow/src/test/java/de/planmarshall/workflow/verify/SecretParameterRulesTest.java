@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,7 +146,7 @@ class SecretParameterRulesTest {
                 .map(Violation::message).toList();
 
         assertEquals(List.of("the link 'enter' declares the secret parameter 'token', but a model follows the links "
-                + "of the unit 'worker-task'; a secret is entered by the operator only"), messages,
+                        + "of the unit 'worker-task'; a secret is entered by the operator only"), messages,
                 "the secret on a model's link is refused");
     }
 
