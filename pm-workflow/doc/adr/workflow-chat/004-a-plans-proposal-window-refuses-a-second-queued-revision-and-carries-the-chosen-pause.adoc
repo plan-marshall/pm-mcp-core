@@ -29,9 +29,10 @@ no proposal of its own.
   answers `Refused` with the reason `conflict` and the finding `a revision is already queued`, for another chat and
   for the same chat, and leaves the proposal open, so that it can still be rejected.
 * The pause is the operator's choice, handed in with `propose` as the chat's origin. `PausePort.pause` asks for the
-  pause form `after_task` and says whether it set the pause; `PausePort.start` releases it. The window releases only a
-  pause it set, once, when the window closes without an accepted apply. A queued revision keeps the pause: the
-  revision applies on the operator's start.
+  pause form `after_task` and says whether it set the pause; `PausePort.start` releases it. The pause is the plan's,
+  not a chat's: it is asked for once while any chat holds, and the window releases only a pause it set, once, when
+  the last holding chat closes without an accepted apply. A queued revision keeps the pause and makes it the
+  operator's: the revision applies on the operator's start, and no chat that closes later releases it.
 * The window never asks for a pause on its own.
 
 == Alternatives Considered

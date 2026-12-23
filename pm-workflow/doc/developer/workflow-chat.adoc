@@ -202,7 +202,10 @@ released
 |===
 
 `PausePort.pause(planId, origin)` asks for the pause form `after_task` and returns whether it set the pause; the
-window calls `PausePort.start` only for a pause it set. Without the operator's choice the pause port is never called.
+window calls `PausePort.start` only for a pause it set. The pause is the plan's: it is asked for once while any chat
+holds, released when the last holding chat closes without an accepted apply, and kept for good once a revision is
+queued. Without the operator's choice the pause port is never called. A caller whose apply path ends with an exception
+after `accept` calls `refusedAfterAccept`, or the window stays open until the chat ends.
 
 === Accept, Queue and Boundary
 

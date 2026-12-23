@@ -59,6 +59,10 @@ public final class ProposalWindow {
     /** The finding of that refusal, the text of the specification. */
     public static final String ALREADY_QUEUED = "a revision is already queued";
 
+    private static final String CHAT_ID = "chatId";
+
+    private static final String READ_BACK = "readBack";
+
     private final String planId;
 
     private final QueuedPort queued;
@@ -66,6 +70,9 @@ public final class ProposalWindow {
     private final PausePort pause;
 
     private final Map<ChatId, Open> open = new LinkedHashMap<>();
+
+    /** Whether the plan's pause is one this window set and has not yet released or handed to a queued revision. */
+    private boolean pauseSet;
 
     private boolean planEnded;
 
@@ -97,28 +104,30 @@ public final class ProposalWindow {
      */
     public synchronized Proposal propose(ChatId chatId, ChatReadBack readBack, TurnId turnId, String change,
             ReplanRecord.@Nullable Chat holding) {
-        Objects.requireNonNull(chatId, "chatId");
-        Objects.requireNonNull(readBack, "readBack");
+        Objects.requireNonNull(chatId, CHAT_ID);
+        Objects.requireNonNull(readBack, READ_BACK);
         if (planEnded) {
             throw new IllegalStateException("the plan %s has ended and takes no proposal".formatted(planId));
         }
         var proposal = readBack.propose(turnId, change);
         var before = open.get(chatId);
-        var pausedHere = before != null && before.pausedHere();
         var origin = before == null ? null : before.holding();
-        if (holding != null && !pausedHere) {
-            pausedHere = pause.pause(planId, holding);
+        if (holding != null && origin == null) {
+            if (!pauseSet && open.values().stream().noneMatch(window -> window.holding() != null)) {
+                pauseSet = pause.pause(planId, holding);
+            }
             origin = holding;
         }
-        open.put(chatId, new Open(proposal.proposalId(), pausedHere, origin));
+        open.put(chatId, new Open(proposal.proposalId(), origin));
         return proposal;
     }
 
     /**
      * Takes the operator's accept of a proposal. While a revision of the plan is queued the accept is refused
-     * {@value #CONFLICT} and the proposal stays open; otherwise the chat's read-back answers. An accepted proposal
-     * closes the chat's window; what the apply path makes of it is told by {@link #queuedAfterAccept(ChatId)} or
-     * {@link #refusedAfterAccept(ChatId)}.
+     * {@value #CONFLICT} and the proposal stays open; otherwise the chat's read-back answers. The window of an
+     * accepted proposal closes when the caller tells what the apply path made of it, with
+     * {@link #queuedAfterAccept(ChatId)} or {@link #refusedAfterAccept(ChatId)}; a caller whose apply path failed
+     * with an exception calls {@link #refusedAfterAccept(ChatId)} as well.
      *
      * @param chatId     the chat
      * @param readBack   the chat's read-back
@@ -127,8 +136,8 @@ public final class ProposalWindow {
      * @throws NullPointerException if an argument is {@code null}
      */
     public synchronized Answer accept(ChatId chatId, ChatReadBack readBack, String proposalId) {
-        Objects.requireNonNull(chatId, "chatId");
-        Objects.requireNonNull(readBack, "readBack");
+        Objects.requireNonNull(chatId, CHAT_ID);
+        Objects.requireNonNull(readBack, READ_BACK);
         Objects.requireNonNull(proposalId, "proposalId");
         if (queued.queued(planId).isPresent()) {
             return new Answer.Refused(CONFLICT, ALREADY_QUEUED);
@@ -138,14 +147,15 @@ public final class ProposalWindow {
 
     /**
      * Records that the accepted revision of a chat passed its guards and is queued: the chat's window closes with an
-     * accepted apply, and a pause chosen with the proposal stays, since the plan applies the revision when the
-     * operator starts it.
+     * accepted apply, and a pause chosen with a proposal stays, since the plan applies the revision when the
+     * operator starts it. The pause is the operator's from then on: no window that closes later releases it.
      *
      * @param chatId the chat
      * @throws NullPointerException if the chat is {@code null}
      */
     public synchronized void queuedAfterAccept(ChatId chatId) {
-        open.remove(Objects.requireNonNull(chatId, "chatId"));
+        open.remove(Objects.requireNonNull(chatId, CHAT_ID));
+        pauseSet = false;
     }
 
     /**
@@ -156,7 +166,7 @@ public final class ProposalWindow {
      * @throws NullPointerException if the chat is {@code null}
      */
     public synchronized void refusedAfterAccept(ChatId chatId) {
-        close(Objects.requireNonNull(chatId, "chatId"));
+        close(Objects.requireNonNull(chatId, CHAT_ID));
     }
 
     /**
@@ -170,8 +180,8 @@ public final class ProposalWindow {
      * @throws NullPointerException if an argument is {@code null}
      */
     public synchronized Answer reject(ChatId chatId, ChatReadBack readBack, String proposalId) {
-        Objects.requireNonNull(chatId, "chatId");
-        Objects.requireNonNull(readBack, "readBack");
+        Objects.requireNonNull(chatId, CHAT_ID);
+        Objects.requireNonNull(readBack, READ_BACK);
         var answer = readBack.reject(proposalId);
         var window = open.get(chatId);
         if (answer instanceof Answer.Rejected && window != null && window.proposalId().equals(proposalId)) {
@@ -190,8 +200,8 @@ public final class ProposalWindow {
      * @throws NullPointerException if an argument is {@code null}
      */
     public synchronized Optional<Proposal> chatEnded(ChatId chatId, ChatReadBack readBack) {
-        Objects.requireNonNull(chatId, "chatId");
-        var dropped = Objects.requireNonNull(readBack, "readBack").end();
+        Objects.requireNonNull(chatId, CHAT_ID);
+        var dropped = Objects.requireNonNull(readBack, READ_BACK).end();
         close(chatId);
         return dropped;
     }
@@ -205,6 +215,7 @@ public final class ProposalWindow {
     public synchronized List<ChatId> planEnded() {
         var chats = List.copyOf(open.keySet());
         open.clear();
+        pauseSet = false;
         planEnded = true;
         return chats;
     }
@@ -215,7 +226,7 @@ public final class ProposalWindow {
      * @throws NullPointerException if the chat is {@code null}
      */
     public synchronized boolean isOpen(ChatId chatId) {
-        return open.containsKey(Objects.requireNonNull(chatId, "chatId"));
+        return open.containsKey(Objects.requireNonNull(chatId, CHAT_ID));
     }
 
     /** @return the chats whose windows are open, in the order they opened */
@@ -225,13 +236,16 @@ public final class ProposalWindow {
 
     private void close(ChatId chatId) {
         var window = open.remove(chatId);
-        if (window != null && window.pausedHere() && window.holding() != null) {
-            pause.start(planId, window.holding());
+        if (window == null || window.holding() == null || !pauseSet
+                || open.values().stream().anyMatch(other -> other.holding() != null)) {
+            return;
         }
+        pauseSet = false;
+        pause.start(planId, window.holding());
     }
 
-    /** One open window: the proposal, and the pause this window set with the origin of the operator's choice. */
-    private record Open(String proposalId, boolean pausedHere, ReplanRecord.@Nullable Chat holding) {
+    /** One open window: the proposal, and the origin of the operator's choice to hold the plan with it. */
+    private record Open(String proposalId, ReplanRecord.@Nullable Chat holding) {
     }
 
     /**

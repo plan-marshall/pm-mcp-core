@@ -344,7 +344,17 @@
                 "task_id": { "type": "string", "pattern": "^TASK-\\d{3,}$", "description": "chat.applies.after_task only: the plan task after which the revision applies." }
               }
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "key": { "const": "chat.applies.after_task" } }, "required": ["key"] },
+              "then": { "properties": { "args": { "required": ["task_id"] } } }
+            },
+            {
+              "if": { "properties": { "key": { "const": "chat.applies.on_start" } }, "required": ["key"] },
+              "then": { "properties": { "args": { "maxProperties": 0 } } }
+            }
+          ]
         }
       }
     },

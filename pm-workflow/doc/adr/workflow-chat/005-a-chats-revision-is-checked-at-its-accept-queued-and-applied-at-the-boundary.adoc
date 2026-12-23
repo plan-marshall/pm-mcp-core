@@ -54,6 +54,12 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * The assembly calls `accept` in `chat.apply`'s transaction, `boundary` at the end of a task, at the start of a paused
   plan and at a decision wait, and wires `DecisionWaitPort`, the ports of re-planning and the event
   `plan.revision_queued`. These are rows of `owed-outside.adoc`.
+* `PlanFollow.onRevision` takes no transaction. The epic's record is inside the apply's transaction only when the
+  assembly's `EpicToldPort` appends through that transaction; an adapter that appends on its own tells the epic of a
+  revision whose commit can still fail.
+* `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
+  the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
+  re-planning record holds no digest of a submit either (ADR workflow-engine/036).
 * A revision that can remove the asking state of a decision has no form: a revision removes deliverables and with them
   plan tasks, never a state. A decision a state asked is therefore never withdrawn by a revision.
 * The specification has no `applies` value for a boundary without a plan task (a plan in finalize that is not

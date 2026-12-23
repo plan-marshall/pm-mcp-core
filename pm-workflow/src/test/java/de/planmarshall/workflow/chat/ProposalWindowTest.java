@@ -9,9 +9,11 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.reset;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +46,7 @@ import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.ChatReadBack.Answer;
 import de.planmarshall.workflow.chat.ProposalWindow.PausePort;
+import de.planmarshall.workflow.chat.ProposalWindow.QueuedPort;
 
 /**
  * The proposal window of a plan (PM-WF-24): the queued-revision conflict from a second chat and from the same chat,
@@ -89,7 +92,10 @@ class ProposalWindowTest {
         second = readBack(secondChat);
         PausePort port = createStrictMock(PausePort.class);
         pause = port;
-        window = new ProposalWindow(planId, _ -> Optional.ofNullable(queued.get()), pause);
+        QueuedPort queuedPort = createMock(QueuedPort.class);
+        expect(queuedPort.queued(planId)).andAnswer(() -> Optional.ofNullable(queued.get())).anyTimes();
+        replay(queuedPort);
+        window = new ProposalWindow(planId, queuedPort, pause);
         origin = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.OPERATOR).chat();
     }
 
@@ -152,6 +158,30 @@ class ProposalWindowTest {
                             "the finding names the queued revision"),
                     () -> assertInstanceOf(Answer.Rejected.class,
                             window.reject(firstChat, first, later.proposalId()), "its reject is still taken"));
+            verify(pause);
+        }
+
+        @Test
+        @DisplayName("the revision of a decision's chat goes through the same window and meets the same conflict")
+        void decisionChatGoesThroughTheWindow() {
+            replay(pause);
+            var decisionChat = CoreGenerators.chatIds().next();
+            // The decision id has the grammar of the identifier registry.
+            var decision = new ChatReadBack(store, decisionChat,
+                    new ChatRecord.Subject(ChatRecord.SubjectKind.DECISION, "D-0007"),
+                    new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId));
+            var proposal = window.propose(decisionChat, decision, TurnId.of(1), change(), null);
+            var openWithThePlansChat = window.isOpen(decisionChat);
+            queue(firstChat);
+
+            var refused = assertInstanceOf(Answer.Refused.class,
+                    window.accept(decisionChat, decision, proposal.proposalId()), "the accept is refused");
+
+            assertAll(
+                    () -> assertTrue(openWithThePlansChat, "the decision's chat opened a window"),
+                    () -> assertEquals(ProposalWindow.CONFLICT, refused.reason(), "the refusal is a conflict"),
+                    () -> assertEquals(ChatReadBack.State.OPEN, decision.openProposal().orElseThrow().state(),
+                            "the proposal stays open to be rejected"));
             verify(pause);
         }
 
@@ -348,6 +378,41 @@ class ProposalWindowTest {
 
             verify(pause);
             assertFalse(window.isOpen(firstChat), "the window is closed after the one release");
+        }
+
+        @Test
+        @DisplayName("chosen in two chats holds the plan until the last of them closes, and is released once")
+        void heldUntilTheLastHoldingChatCloses() {
+            expect(pause.pause(planId, origin)).andReturn(true);
+            replay(pause);
+            var one = window.propose(firstChat, first, TurnId.of(1), change(), origin);
+            var other = window.propose(secondChat, second, TurnId.of(1), change(), origin);
+            window.reject(firstChat, first, one.proposalId());
+            verify(pause);
+            reset(pause);
+            pause.start(planId, origin);
+            replay(pause);
+
+            window.reject(secondChat, second, other.proposalId());
+
+            verify(pause);
+            assertTrue(window.openChats().isEmpty(), "both windows are closed after the release");
+        }
+
+        @Test
+        @DisplayName("stays with a queued revision also when another holding chat closes afterwards")
+        void keptForTheQueuedRevisionOfAnotherChat() {
+            expect(pause.pause(planId, origin)).andReturn(true);
+            replay(pause);
+            var one = window.propose(firstChat, first, TurnId.of(1), change(), origin);
+            var other = window.propose(secondChat, second, TurnId.of(1), change(), origin);
+            window.accept(firstChat, first, one.proposalId());
+            window.queuedAfterAccept(firstChat);
+
+            window.reject(secondChat, second, other.proposalId());
+
+            verify(pause);
+            assertTrue(window.openChats().isEmpty(), "both windows are closed, the pause is kept");
         }
 
         @Test

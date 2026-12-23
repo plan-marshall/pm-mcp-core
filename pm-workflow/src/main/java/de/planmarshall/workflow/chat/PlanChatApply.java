@@ -62,6 +62,8 @@ public class PlanChatApply {
     /** The check that accept names. */
     public static final String REVISION_QUEUED = "revision_queued";
 
+    private static final String SUBJECT = "subject";
+
     /** The reason a decision is closed {@code withdrawn} for: the revision removed the task that asked it. */
     public static final String ASKING_TASK_REMOVED = "asking_task_removed";
 
@@ -74,7 +76,7 @@ public class PlanChatApply {
      * @throws IllegalArgumentException if the subject is neither a plan nor a decision of a plan
      */
     public static QueuedRevision.Subject subject(ChatSubject subject) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         if (subject instanceof ChatSubject.Plan(var planId)) {
             return new QueuedRevision.Subject(QueuedRevision.SubjectKind.PLAN, planId);
         }
@@ -95,7 +97,7 @@ public class PlanChatApply {
      * @throws IllegalArgumentException if the subject is neither a plan nor a decision of a plan
      */
     public static String planId(ChatSubject subject) {
-        Objects.requireNonNull(subject, "subject");
+        Objects.requireNonNull(subject, SUBJECT);
         if (subject instanceof ChatSubject.Plan(var planId)) {
             return planId;
         }
@@ -132,7 +134,7 @@ public class PlanChatApply {
         public AcceptInput {
             Objects.requireNonNull(chatId, "chatId");
             Objects.requireNonNull(turnId, "turnId");
-            Objects.requireNonNull(subject, "subject");
+            Objects.requireNonNull(subject, SUBJECT);
             Objects.requireNonNull(guards, "guards");
             Objects.requireNonNull(taskId, "taskId");
             if (!guards.operatorRevision()) {
@@ -206,14 +208,14 @@ public class PlanChatApply {
         if (status.queued().isPresent()) {
             return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED);
         }
+        var paused = status.pauseRecord().isPresent();
+        if (!paused && input.boundaryTaskId() == null) {
+            throw new IllegalArgumentException("a plan that is not paused names the task its boundary follows");
+        }
         var prechecked = ReplanApply.precheck(scope, status, ReplanApply.Revising.builder().guards(input.guards())
                 .taskId(input.taskId()).intentContext(input.intentContext()).build(), ports);
         if (prechecked instanceof ReplanApply.Refused refused) {
             return Refused.of(refused);
-        }
-        var paused = status.pauseRecord().isPresent();
-        if (!paused && input.boundaryTaskId() == null) {
-            throw new IllegalArgumentException("a plan that is not paused names the task its boundary follows");
         }
         var queued = QueuedRevision.builder().chatId(input.chatId()).turnId(input.turnId()).subject(subject)
                 .applies(paused ? QueuedRevision.Applies.onStart()

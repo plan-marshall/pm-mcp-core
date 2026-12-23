@@ -55,7 +55,6 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.OutlineRecord;
 import de.planmarshall.core.store.PlanPauseRecord;
-import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanRecord.Change;
@@ -368,29 +367,36 @@ class PlanChatApplyTest {
         }
 
         @Test
-        @DisplayName("refuses a revision whose guard fails against the plan as it is then, and clears the queue")
+        @DisplayName("checks the same revision again against the plan as it is then: refused, the queue cleared")
         void refusedAtTheBoundaryClearsTheQueue() {
             var submit = amending();
             var queued = queue(submit);
-            plan.committed(transaction -> PlanTaskWriter.writeBatch(transaction, plan.storedTasks(),
-                    List.of(ReplanFixtures.task("TASK-004", "D1", List.of()))));
-            var stale = new Reintegrate(submit.judgment(),
-                    new Revision(allKeptBut(ReplanFixtures.changed(outline, 3, Change.AMENDED)),
-                            List.of(ReplanFixtures.newTask("fix", 3, "TASK-099")), null),
-                    ReplanRecord.Reentry.EXECUTE);
+            plan.infeasible("TASK-003");
             var boundary = untouched();
 
             var refused = assertInstanceOf(Refused.class,
-                    boundary(boundaryInput(stale, queued).build(), ReplanFixtures.nicePorts(), boundary),
+                    boundary(boundaryInput(submit, queued).build(), ReplanFixtures.nicePorts(), boundary),
                     "the revision is refused at its boundary");
 
             assertAll(
-                    // The check is the contract of the task graph guard.
-                    () -> assertEquals("task_dependency_unresolved", refused.check(), "the finding names the guard"),
+                    () -> assertTrue(refused.detail().contains("TASK-003"),
+                            "the finding names the task that changed"),
                     () -> assertTrue(plan.status().queued().isEmpty(), "the refusal clears queued_revision"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written"),
                     () -> assertEquals(1, plan.outlineStore().current().revision(), "the outline is unchanged"));
             verify(boundary.follow(), boundary.decisions());
+        }
+
+        @Test
+        @DisplayName("matched control: the same revision against the unchanged plan is applied")
+        void appliedWhereThePlanDidNotChange() {
+            var submit = amending();
+            var queued = queue(submit);
+
+            var applied = boundary(boundaryInput(submit, queued).build(), ReplanFixtures.nicePorts(),
+                    told(anyFollow()));
+
+            assertInstanceOf(Applied.class, applied, "the unchanged plan takes the revision");
         }
 
         @Test

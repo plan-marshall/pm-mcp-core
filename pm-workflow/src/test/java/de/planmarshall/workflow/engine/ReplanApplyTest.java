@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -982,7 +983,7 @@ class ReplanApplyTest {
                     () -> assertEquals(ReplanApply.REVISED_INTENT_REFUSED, refused.check(),
                             "the refusal is the intent record's"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written or charged"),
-                    () -> assertTrue(plan.status().replanPending() != null, "the trigger stays pending"));
+                    () -> assertNotNull(plan.status().replanPending(), "the trigger stays pending"));
             verify(mocks(ports));
         }
 

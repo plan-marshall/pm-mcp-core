@@ -365,7 +365,7 @@ public class ReplanUnit {
 
     private static Facts facts(ReplanTrigger trigger, GatherInput input, long replansLeft) {
         var offered = offered(trigger);
-        var evidence = Set.of(trigger.evidenceKey().split(","));
+        var evidence = Set.copyOf(List.of(trigger.evidenceKey().split(",")));
         var infeasible = trigger.kind() == Kind.INFEASIBLE
                 ? input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
                 .filter(task -> evidence.contains(task.taskId()))

@@ -316,7 +316,7 @@ class ConfigFileKindPinTest {
                 p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
                 a("pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc",
-                        "a561c6491ead3eaaf0afda394f4961ef88135794c4aea86701d95378cf693440"));
+                        "f448ddeb810e30484a666af651ec8b122e078e1ecf49237ff435ba6d7ca13a67"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 a("pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc",
                         "229246acaea2fbd727c48d187f68fd63b0c28f457582c82251c8373c88d487ce"));

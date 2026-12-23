@@ -130,6 +130,12 @@ public class ReplanApply {
     /** The role that decides a re-planning. */
     public static final String ROLE = "replan";
 
+    private static final String SCOPE_ARGUMENT = "scope";
+
+    private static final String PORTS_ARGUMENT = "ports";
+
+    private static final String GUARDS_ARGUMENT = "guards";
+
     /**
      * What the accepting transaction of a submit reads.
      *
@@ -210,10 +216,10 @@ public class ReplanApply {
      * @throws IllegalStateException if the scope has no status or no pending trigger
      */
     public static Taken submit(JournalScope scope, ScopeTransaction transaction, SubmitInput input, ReplanPorts ports) {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, SCOPE_ARGUMENT);
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
-        Objects.requireNonNull(ports, "ports");
+        Objects.requireNonNull(ports, PORTS_ARGUMENT);
         var submit = input.submit();
         var status = ReplanUnit.status(scope, transaction);
         var trigger = status.pendingReplan().orElseThrow(
@@ -278,7 +284,7 @@ public class ReplanApply {
                     "rebase_and_reverify_only is not offered for the trigger 'infeasible'"));
         }
         if (submit.revised().isPresent()) {
-            var guards = Objects.requireNonNull(input.guards(), "guards");
+            var guards = Objects.requireNonNull(input.guards(), GUARDS_ARGUMENT);
             return precheck(scope, status, Revising.builder().guards(guards).taskId(input.queueTaskId())
                     .intentContext(input.intentContext()).build(), ports) instanceof Refused refused
                     ? Optional.of(refused) : Optional.empty();
@@ -314,7 +320,7 @@ public class ReplanApply {
          * @throws NullPointerException if the guards or the task id is {@code null}
          */
         public Revising {
-            Objects.requireNonNull(guards, "guards");
+            Objects.requireNonNull(guards, GUARDS_ARGUMENT);
             Objects.requireNonNull(taskId, "taskId");
         }
     }
@@ -358,10 +364,10 @@ public class ReplanApply {
      */
     public static Prechecked precheck(JournalScope scope, WorkflowStatus status, Revising revising,
             ReplanPorts ports) {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, SCOPE_ARGUMENT);
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(revising, "revising");
-        Objects.requireNonNull(ports, "ports");
+        Objects.requireNonNull(ports, PORTS_ARGUMENT);
         var guards = revising.guards();
         var submit = guards.submit();
         var checked = RevisionGuards.check(guards);
@@ -514,7 +520,7 @@ public class ReplanApply {
             Objects.requireNonNull(projectId, "projectId");
             Objects.requireNonNull(planId, "planId");
             Objects.requireNonNull(phase, "phase");
-            Objects.requireNonNull(guards, "guards");
+            Objects.requireNonNull(guards, GUARDS_ARGUMENT);
             Objects.requireNonNull(taskId, "taskId");
             if ((replanId == null) == (chat == null)) {
                 throw new IllegalArgumentException(
@@ -569,10 +575,10 @@ public class ReplanApply {
      * @throws IllegalStateException if the scope has no status or the status holds no such record
      */
     public static Applied apply(JournalScope scope, ScopeTransaction transaction, ApplyInput input, ReplanPorts ports) {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, SCOPE_ARGUMENT);
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
-        Objects.requireNonNull(ports, "ports");
+        Objects.requireNonNull(ports, PORTS_ARGUMENT);
         var guards = input.guards();
         var submit = guards.submit();
         var status = ReplanUnit.status(scope, transaction);

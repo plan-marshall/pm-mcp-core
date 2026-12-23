@@ -13,6 +13,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.store.QueuedRevision.Applies;
 import de.planmarshall.core.store.QueuedRevision.Subject;
 import de.planmarshall.core.store.QueuedRevision.SubjectKind;
@@ -175,6 +178,28 @@ class QueuedRevisionTest {
                             "chat_open is derived and never stored"));
         }
 
+        @Test
+        @DisplayName("status.schema.json accepts what the codec writes and binds the arguments to the key")
+        void schemaBindsTheArgumentsToTheKey() {
+            var schema = SchemaValidation.compile(SchemaResource.text("de/planmarshall/core/store/status.schema.json"));
+            var afterTask = written(read(queuedDocument(AFTER_TASK)));
+            var onStart = written(read(queuedDocument(ON_START)));
+            var taskMissing = afterTask.replace("{\"task_id\":\"TASK-002\"}", "{}");
+            var taskSurplus = onStart.replace("\"args\":{}", "\"args\":{\"task_id\":\"TASK-002\"}");
+
+            assertAll(
+                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, afterTask),
+                            "the after_task form matches the schema"),
+                    () -> assertEquals(List.of(), SchemaValidation.validate(schema, onStart),
+                            "the on_start form matches the schema"),
+                    () -> assertNotEquals(afterTask, taskMissing, "the fixture without a task differs"),
+                    () -> assertFalse(SchemaValidation.validate(schema, taskMissing).isEmpty(),
+                            "after_task without its task is refused"),
+                    () -> assertNotEquals(onStart, taskSurplus, "the fixture with a task differs"),
+                    () -> assertFalse(SchemaValidation.validate(schema, taskSurplus).isEmpty(),
+                            "on_start with a task is refused"));
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.core.store.QueuedRevisionTest#refusals")
         @DisplayName("a queued revision outside the schema is refused")
@@ -189,10 +214,12 @@ class QueuedRevisionTest {
         void planScopeOnly() {
             var workspace = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder();
             var queued = read(queuedDocument(ON_START)).queuedRevision();
+            var queueing = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                    .queuedRevision(queued);
 
             assertAll(
-                    () -> assertThrows(IllegalArgumentException.class,
-                            () -> workspace.queuedRevision(queued).build(), "a workspace queues no revision"),
+                    () -> assertThrows(IllegalArgumentException.class, queueing::build,
+                            "a workspace queues no revision"),
                     () -> assertFalse(workspace.queuedRevision(null).outlineGatePassed(true).build()
                             .outlineGatePassed(), "a workspace has no outline gate to pass"));
         }
