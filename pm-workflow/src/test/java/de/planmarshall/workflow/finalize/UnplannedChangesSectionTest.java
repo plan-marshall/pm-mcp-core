@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -102,7 +103,7 @@ class UnplannedChangesSectionTest {
                 "The recorded changes are still listed");
 
         assertTrue(section.text().endsWith("\n\nThe realized footprint is not measured (" + reason
-                + "): the list holds what was recorded and may not be all."),
+                        + "): the list holds what was recorded and may not be all."),
                 "The section names the unmeasured footprint");
     }
 
@@ -131,8 +132,8 @@ class UnplannedChangesSectionTest {
         var facts = UnplannedChangesSection.asFacts(changes, DELIVERABLES);
 
         assertEquals(List.of(
-                Map.of("path", first, "provenance", "task", "task_id", "TASK-002", "deliverable_id", "D3"),
-                Map.of("path", second, "provenance", "loop_back", "loop_back_iteration", 2)), facts,
+                        Map.of("path", first, "provenance", "task", "task_id", "TASK-002", "deliverable_id", "D3"),
+                        Map.of("path", second, "provenance", "loop_back", "loop_back_iteration", 2)), facts,
                 "The data name path and provenance");
     }
 }

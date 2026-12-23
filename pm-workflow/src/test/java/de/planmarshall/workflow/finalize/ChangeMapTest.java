@@ -467,7 +467,7 @@ class ChangeMapTest {
 
             assertAll(
                     () -> assertEquals(List.of(Map.of("module", "app", "scope", "compile", "coordinate",
-                            "org.k:kept:1.0")), changeMap(map).get("third_party_removed"),
+                                    "org.k:kept:1.0")), changeMap(map).get("third_party_removed"),
                             "The facts name the removed library"),
                     () -> assertEquals(List.of(), changeMap(map).get("third_party_added"),
                             "The facts name no added library"));

@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.regex.Pattern;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -144,7 +146,7 @@ class OwnCallsSectionTest {
                 () -> assertEquals(List.of("D-0002", "D-0001"), facts.stream().map(fact -> fact.get("id")).toList(),
                         "The shortcut is the first item"),
                 () -> assertEquals(List.of("id", "task_id", "kind", "call", "options", "reason", "touches", "site",
-                        "limit", "ends_when"), List.copyOf(facts.getFirst().keySet()),
+                                "limit", "ends_when"), List.copyOf(facts.getFirst().keySet()),
                         "A shortcut carries its three members"),
                 () -> assertEquals(shortcutCall.call().endsWhen(), facts.getFirst().get("ends_when"),
                         "The ending condition is the recorded one"),
@@ -161,6 +163,6 @@ class OwnCallsSectionTest {
     }
 
     private static int count(String text, String part) {
-        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

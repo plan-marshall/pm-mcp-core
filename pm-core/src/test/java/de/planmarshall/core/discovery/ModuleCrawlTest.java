@@ -414,8 +414,8 @@ class ModuleCrawlTest {
 
             assertAll(
                     () -> assertTrue(trees.head().snapshot().diagnostics().stream()
-                            .anyMatch(diagnostic -> "core/package.json".equals(diagnostic.path())
-                                    && diagnostic.kind() == DiscoveryDiagnostic.Kind.NO_MODULE),
+                                    .anyMatch(diagnostic -> "core/package.json".equals(diagnostic.path())
+                                            && diagnostic.kind() == DiscoveryDiagnostic.Kind.NO_MODULE),
                             "The excluded descriptor is noted as no module"),
                     () -> assertTrue(trees.head().failedDescriptors().isEmpty(),
                             "A note of no module is no failed descriptor"),

@@ -184,7 +184,7 @@ class ChangeMapDeltaTest {
             var base = tree(List.of(npm("app"), module("core", "b/core", "npm")),
                     List.of(new ModuleEdge("app", "core")));
             var head = tree(List.of(npm("app"), module("core", "a/core", "npm"),
-                    module("core-1f2e3d", "b/core", "npm")),
+                            module("core-1f2e3d", "b/core", "npm")),
                     List.of(new ModuleEdge("app", "core-1f2e3d")));
 
             var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
@@ -200,7 +200,7 @@ class ChangeMapDeltaTest {
         @DisplayName("shows a removed module and its edge with the id of the base and the rest with the head's")
         void showsARemovedModuleWithTheBaseId() {
             var base = tree(List.of(module("app-old", "app", "npm"), module("legacy", "a/legacy", "npm"),
-                    module("core-9a8b7c", "b/core", "npm")),
+                            module("core-9a8b7c", "b/core", "npm")),
                     List.of(new ModuleEdge("app-old", "legacy"), new ModuleEdge("app-old", "core-9a8b7c")));
             var head = tree(List.of(module("app", "app", "npm"), module("core", "b/core", "npm")),
                     List.of(new ModuleEdge("app", "core")));
@@ -221,7 +221,7 @@ class ChangeMapDeltaTest {
         void reportsAModuleBelowAnUnreadEntry() {
             var base = treeNotReading(List.of(npm("app")), List.of(), List.of("vendor", "link"));
             var head = tree(List.of(npm("app"), module("inner", "vendor/inner", "npm"),
-                    module("linked", "link", "npm"), module("vendored", "vendored", "npm")),
+                            module("linked", "link", "npm"), module("vendored", "vendored", "npm")),
                     List.of(new ModuleEdge("app", "inner"), new ModuleEdge("app", "vendored")));
 
             var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
