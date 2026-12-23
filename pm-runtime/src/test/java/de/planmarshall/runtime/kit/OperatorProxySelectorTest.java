@@ -265,6 +265,8 @@ class OperatorProxySelectorTest {
                 Arguments.of("a path", "http://proxy.example:3128/%s/%s"),
                 Arguments.of("a query", "http://proxy.example:3128?%s=%s"),
                 Arguments.of("a fragment", "http://proxy.example:3128#%s%s"),
+                Arguments.of("the port 0", "http://proxy.example:0"),
+                Arguments.of("a port above the largest one", "http://proxy.example:65536"),
                 Arguments.of("another scheme", "socks://proxy.example:1080/#%s%s"));
     }
 
@@ -285,6 +287,22 @@ class OperatorProxySelectorTest {
                 () -> assertFalse(refusal.getMessage().contains(second), "the message omits the second part"),
                 () -> assertTrue(refusal.getMessage().contains(address.getScheme()),
                         "the message names the address's scheme"));
+    }
+
+    @Test
+    @DisplayName("an IPv6 proxy address is taken without its brackets, and a null address is refused")
+    void ipv6ProxyAndNullAddress() {
+        // The loopback literal and the largest port are the fixture: no request is sent to them.
+        var selector = OperatorProxySelector.of(URI.create("http://[::1]:65535"), List.of());
+
+        var selected = selector.select(URI.create("https://source.example/kit"));
+
+        assertAll("the selector normalises its proxy and keeps the contract of its type",
+                () -> assertEquals(
+                        List.of(new Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("::1", 65_535))),
+                        selected, "the IPv6 proxy host carries no brackets"),
+                () -> assertThrows(IllegalArgumentException.class, () -> selector.select(null),
+                        "A null address is refused as the contract asks"));
     }
 
     @Test

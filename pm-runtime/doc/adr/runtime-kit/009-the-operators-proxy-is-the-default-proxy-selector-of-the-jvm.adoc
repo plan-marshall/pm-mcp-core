@@ -25,7 +25,7 @@ brackets, and in no other spelling: a name with a trailing dot and the same name
 address is direct. It reads no system property and no environment variable.
 
 The proxy address is `http://host[:port]`, with or without a closing `/`, port 80 when none is given. Another scheme,
-user information, a path other than `/`, a query or a fragment is refused with a message that names scheme and host only. The address is not resolved when the
+user information, a path other than `/`, a query, a fragment or a port outside 1 to 65535 is refused with a message that names scheme and host only. The address is not resolved when the
 selector is made.
 
 The composition installs the selector with `ProxySelector.setDefault` at the daemon's start, before any `HttpHandler`
