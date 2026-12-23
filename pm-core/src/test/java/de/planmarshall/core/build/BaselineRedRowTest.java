@@ -25,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -77,6 +78,17 @@ class BaselineRedRowTest {
     /** Contract fixture path: the diagnostic's source file is a fixed literal, not test data. */
     private static Diagnostic diagnostic(String file, String message) {
         return new Diagnostic(file, null, null, message, Category.COMPILATION_ERROR, Severity.ERROR, null);
+    }
+
+    /** Contract fixture: a warning the build prints at a fixed source position, not test data. */
+    private static Diagnostic warning() {
+        return new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
+                Severity.WARNING, null);
+    }
+
+    /** The fingerprint a {@code baseline_red} row records for one coverage-debt finding. */
+    private static String debtFingerprint(BaselineVerdict.BaselineDebt debt) {
+        return FailureFingerprint.of(FailureFingerprint.BUILD_CLASS, "coverage", debt.module(), debt.message());
     }
 
     private static ChangeLedgerRecord append(Path base, ChangeLedgerRecord row) throws Exception {
@@ -244,18 +256,108 @@ class BaselineRedRowTest {
     }
 
     @Test
-    @DisplayName("a baseline warning beside coverage debt explains no red")
-    void baselineWarningBesideDebtExplainsNoRed() {
-        var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,
-                Severity.WARNING, null);
+    @DisplayName("a baseline warning beside coverage debt does not withhold the debt-only row")
+    void baselineWarningBesideDebtExplainsTheRed() {
+        var warning = warning();
         var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
                 .planDiagnostics(List.of(warning)).baseDiagnostics(List.of(warning))
                 .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
+        var debtFingerprint = debtFingerprint(verdict.baselineDebt().getFirst());
+
+        var row = BaselineRedRow.fromVerdict(spec, verdict, true);
 
         assertAll("warning beside debt",
-                () -> assertEquals(1, verdict.baseline().size(), "the warning is on the baseline"),
+                () -> assertEquals(List.of(warning), verdict.baseline(), "the warning is on the baseline"),
+                () -> assertTrue(BaselineRedRow.explainsRed(verdict, true),
+                        "debt beside a base warning explains the red"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, false),
+                        "the base warning does not replace the fact"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, false).isEmpty(),
+                        "no row rests on debt without the fact"),
+                () -> assertTrue(row.isPresent(), "the debt-only row is written beside a warning"),
+                () -> assertEquals(ProofSource.BASELINE_DEBT_ONLY, row.orElseThrow().baseline().proofSource(),
+                        "the row rests on the coverage debt alone"),
+                () -> assertEquals(List.of(debtFingerprint), row.orElseThrow().baseline().fingerprints(),
+                        "the row accepts the debt, never the warning"),
+                () -> assertEquals(BaselineRedRow.diagnosticsDigest(List.of(debtFingerprint)),
+                        row.orElseThrow().baseline().diagnosticsDigest(), "the digest covers the debt alone"));
+    }
+
+    @Test
+    @DisplayName("an error-severity test-count summary on the baseline beside debt still withholds the row")
+    void errorSummaryOnBaselineBesideDebtWithholdsRow() {
+        // Contract: the summary line Maven prints for a failed test run.
+        var summary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(summary)).baseDiagnostics(List.of(summary))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
+
+        assertAll("error summary beside debt",
+                () -> assertEquals(1, verdict.baselineDebt().size(), "the verdict holds the coverage debt"),
                 () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
-                        "a baseline warning never explains the red"));
+                        "a failed test count contradicts the fact"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isEmpty(),
+                        "no row beside an error-severity summary"));
+    }
+
+    @Test
+    @DisplayName("a plan-caused warning beside coverage debt explains no red")
+    void planCausedWarningBesideDebtExplainsNoRed() {
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(warning())).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
+
+        assertAll("plan-caused warning beside debt",
+                () -> assertEquals(1, verdict.planCaused().size(), "the warning the base lacks is plan-caused"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
+                        "a plan-caused warning withholds the debt"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isEmpty(),
+                        "no row beside a plan-caused diagnostic"));
+    }
+
+    @Test
+    @DisplayName("a plan-caused coverage failure beside coverage debt explains no red")
+    void planCausedCoverageFailureBesideDebtExplainsNoRed() {
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of()).baseDiagnostics(List.of())
+                .coverageFailures(List.of(new CoverageFailure("untouched", false),
+                        new CoverageFailure("touched", true))).build());
+
+        assertAll("plan-caused coverage failure beside debt",
+                () -> assertEquals(1, verdict.baselineDebt().size(), "the unchanged module is baseline debt"),
+                () -> assertEquals(1, verdict.planCausedCoverageFailures().size(),
+                        "the changed module's failure is plan-caused"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
+                        "a plan-caused coverage failure withholds debt"));
+    }
+
+    @Test
+    @DisplayName("a red a baseline error explains keeps its proof source and every baseline fingerprint")
+    void errorBaselineBesideWarningKeepsProofAndFingerprints() {
+        var error = diagnostic("src/App.java", "cannot find symbol");
+        var warning = warning();
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(error, warning)).baseDiagnostics(List.of(error, warning))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant());
+        var expected = Stream.of(FailureFingerprint.of(error), FailureFingerprint.of(warning),
+                debtFingerprint(verdict.baselineDebt().getFirst())).sorted().toList();
+
+        var row = BaselineRedRow.fromVerdict(spec, verdict, true);
+
+        assertAll("error baseline beside a warning and debt",
+                () -> assertTrue(row.isPresent(), "the proof-backed row is written"),
+                () -> assertEquals(ProofSource.CI_BASE_RESULT, row.orElseThrow().baseline().proofSource(),
+                        "the proof-backed row keeps its proof source"),
+                () -> assertEquals(expected, row.orElseThrow().baseline().fingerprints(),
+                        "the row keeps error, warning and debt"));
     }
 
     @Test

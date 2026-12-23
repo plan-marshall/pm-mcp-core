@@ -959,20 +959,28 @@ plan-caused red) with the gate's `worktree_sha`, merge base, base commit, proof 
 diagnostics; `FreshnessGate` accepts that row as fresh for the same `worktree_sha` and hash version only, with the
 degraded assurance verdict. A `baseline_red` row needs a baseline explanation for the red: `BaselineRedRow.explainsRed`
 requires an error-severity, non-summary baseline diagnostic, or an unchanged-module coverage debt beside the supplied
-fact that coverage is the gate's only failure (`coverageOnlyFailure`). The verdict cannot establish that fact: an error
+fact that coverage is the gate's only failure (`coverageOnlyFailure`). Beside the fact, the debt explains the red when
+the verdict holds no plan-caused diagnostic, no plan-caused coverage failure and no error-severity baseline diagnostic:
+a warning that is also on the base does not matter, because a warning is no failure of the gate, while an
+error-severity test-count summary on the baseline still withholds the row, because a failed test count contradicts the
+fact. The verdict cannot establish that fact: an error
 the parser did not file leaves its baseline and plan-caused lists as empty as a build whose only failure is the coverage
 threshold, and parsed diagnostics or measured test counts say that the build ran, not why it failed. Only the caller
 knows which failure of the gate is the coverage one, so `ChangeLedgerRowStep.GateInput` carries the fact from its
 adapter, which establishes it positively (the failing goal or check is the coverage one), never from the absence of
 other parsed failures; where it is false no `baseline_red` row rests on debt alone, and the step records a failed
-`build` row and reports that coverage is not shown to be the gate's only failure. A red that an error-severity baseline diagnostic
-explains does not need the fact. The step and
-`BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline leaves the red a plan-caused failed
-`build` row and reports that no error-severity baseline diagnostic explains it. A coverage failure in a module whose main
+`build` row and reports that coverage is not shown to be the gate's only failure, also where a baseline warning
+stands beside the debt. A red that an error-severity baseline diagnostic explains does not need the fact, and its row
+keeps the supplied proof source and the fingerprints of every baseline diagnostic and every debt finding. The step and
+`BaselineRedRow.fromVerdict` share that one predicate; a warnings-only baseline without debt leaves the red a failed
+`build` row and reports that no error-severity baseline diagnostic explains it, and a warning the base does not show
+is plan-caused like every other diagnostic the base does not show. A coverage failure in a module whose main
 sources the plan did not change is baseline debt only with base evidence. A debt-only red with base evidence and the
 supplied only-failure fact stamps its
 `baseline_red` row naming the merge base and base commit and the `baseline_debt_only` proof source, because the
-unchanged-module attribution is the proof it rests on, never `ci_base_result` or `local_merge_base_build`. A proof-backed row certifies
+unchanged-module attribution is the proof it rests on, never `ci_base_result` or `local_merge_base_build`; its
+fingerprints and its digest are those of the debt alone, never those of the baseline warnings (ADR `core-build/024`,
+amended 2026-12-23). A proof-backed row certifies
 that every located baseline diagnostic in the row matches base evidence. A `baseline_debt_only` row certifies only that
 the gate's sole failure, as the row's caller stated it, is coverage debt of modules the plan did not change, never a
 base diagnostic. `DiagnosticPaths.relativize` rewrites an absolute diagnostic

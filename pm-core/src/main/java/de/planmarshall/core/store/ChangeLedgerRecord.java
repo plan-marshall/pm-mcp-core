@@ -328,10 +328,11 @@ Instant recordedAt) {
             /** A build of the merge base in the baseline scratch worktree. */
             LOCAL_MERGE_BASE_BUILD("local_merge_base_build"),
             /**
-             * A usable base result showed no baseline diagnostic, and the row rests solely on the coverage comparison:
-             * the gate's only failure, a fact the row's writer was handed, is the coverage debt of modules the plan
-             * did not change. A fail-closed verdict (no base result or build was obtained) reports no debt and never
-             * writes this row.
+             * A usable base result showed no error-severity baseline diagnostic, and the row rests solely on the
+             * coverage comparison: the gate's only failure, a fact the row's writer was handed, is the coverage debt
+             * of modules the plan did not change. A warning that is also on the base does not stand against this
+             * source, and the row accepts no fingerprint of one. A fail-closed verdict (no base result or build was
+             * obtained) reports no debt and never writes this row.
              */
             BASELINE_DEBT_ONLY("baseline_debt_only");
 

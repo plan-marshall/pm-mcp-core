@@ -13,6 +13,11 @@ Alternatives and the Consequences below state the amended rule, and the section 
 changed and why; only the file name keeps the earlier wording ("the red needs a measured cause"), so that the links to
 this record stay valid.
 
+Amended in place on 2026-12-23 (PLAN-AR-29 deliverable 1): a warning that is also on the base no longer withholds the
+`baseline_red` row of a debt-only red, and that row accepts the fingerprints of the debt alone. The Decision, the
+Alternatives and the Consequences below state the amended rule, and the section _Amendment of 2026-12-23_ says what
+changed and why.
+
 == Date
 
 2026-12-21
@@ -35,27 +40,42 @@ is usable.
 
 `BaselineRedRow.explainsRed(verdict, coverageOnlyFailure)` explains a red only through an error-severity, non-summary
 baseline diagnostic, or through an unchanged-module coverage debt beside the fact that coverage is the gate's only
-failure. That fact is supplied by the caller: `ChangeLedgerRowStep.GateInput` carries it as the component
-`coverageOnlyFailure`, which the assembly's `GateInputs` adapter fills, and `explainsRed` and
-`BaselineRedRow.fromVerdict` take it. Where it is false, no `baseline_red` row rests on debt alone: the step records a
-failed `build` row and reports that coverage is not shown to be the gate's only failure. The caller establishes the
-fact positively (the failing goal or check of the gate is the coverage one), never from the absence of other parsed
-failures or from measured test counts, and the step does not second-guess it: with the fact, a debt-only red is
-stamped also where the parser measured no test count. A red that an error-severity baseline diagnostic explains does
-not need the fact. `ChangeLedgerRowStep` reports a warnings-only baseline as
-`no error-severity baseline diagnostic explains the red` instead of a zero plan-caused count.
+failure. Beside the fact, the debt explains the red when the verdict holds no plan-caused diagnostic, no plan-caused
+coverage failure and no error-severity baseline diagnostic. A warning that is also on the base does not matter, because
+a warning is no failure of the gate; an error-severity test-count summary on the baseline still withholds the row,
+because a failed test count contradicts the fact. That fact is supplied by the caller: `ChangeLedgerRowStep.GateInput`
+carries it as the component `coverageOnlyFailure`, which the assembly's `GateInputs` adapter fills, and `explainsRed`
+and `BaselineRedRow.fromVerdict` take it. Where it is false, no `baseline_red` row rests on debt alone: the step
+records a failed `build` row and reports that coverage is not shown to be the gate's only failure, also where a
+baseline warning stands beside the debt. The caller establishes the fact positively (the failing goal or check of the
+gate is the coverage one), never from the absence of other parsed failures or from measured test counts, and the step
+does not second-guess it: with the fact, a debt-only red is stamped also where the parser measured no test count. A red
+that an error-severity baseline diagnostic explains does not need the fact, and its row keeps the supplied proof source
+and the fingerprints of every baseline diagnostic and every debt finding. `ChangeLedgerRowStep` reports a warnings-only
+baseline without debt as `no error-severity baseline diagnostic explains the red` instead of a zero plan-caused count.
+A warning the base does not show is plan-caused like every other diagnostic the base does not show, so beside debt it
+still gives a failed `build` row.
 
-The `baseline_debt_only` proof source names the coverage proof of a debt-only red with base evidence: a red whose
-baseline diagnostics are empty and whose baseline debt is non-empty carries `BASELINE_DEBT_ONLY` whatever the supplied
-proof source. `base_commit` is the base commit the proof rests on (for a debt-only row the commit the coverage
-comparison was taken against), and the schema states that.
+The `baseline_debt_only` proof source names the coverage proof of a debt-only red with base evidence: a red that no
+error-severity baseline diagnostic explains and that rests on the baseline debt carries `BASELINE_DEBT_ONLY` whatever
+the supplied proof source, and `BaselineRedRow.fromVerdict` gives it the fingerprints and the digest of the debt alone,
+never those of the baseline warnings. `base_commit` is the base commit the proof rests on (for a debt-only row the
+commit the coverage comparison was taken against), and the schema states that.
 
 == Alternatives Considered
 
 * *Keep unchanged-module coverage debt in the fail-closed state.* Not taken: a base that supplied no evidence cannot
   prove a coverage failure is the base's, and the documented contract said so.
-* *Keep `explainsRed` true for any non-empty debt.* Not taken: an unparsed real error beside coverage debt or a
-  baseline warning would stamp a `baseline_red` row that hides the real failure.
+* *Keep `explainsRed` true for any non-empty debt.* Not taken: an unparsed real error beside coverage debt would stamp
+  a `baseline_red` row that hides the real failure.
+* *Let any baseline diagnostic, a warning included, withhold the debt-only row* (the rule of this ADR until
+  2026-12-23). Not taken any more: the parsers file every printed warning as a diagnostic, so one warning that is also
+  on the base turned a red whose only failure is coverage debt the plan did not cause into a failed `build` row that
+  blames the change. The strictness was right while nothing showed that coverage was the only failure; the supplied
+  fact shows it, and a warning is no failure of the gate.
+* *Accept the fingerprints of the baseline warnings in the debt-only row.* Not taken: the row's fingerprints are the
+  failures it accepts and its proof source says that it rests on the coverage comparison, so a warning, which failed
+  nothing, is not among them.
 * *Name `ci_base_result` or `local_merge_base_build` on a debt-only row.* Not taken: no base failure proved the red;
   the coverage comparison did, and the row names the proof it rests on.
 * *Infer "coverage is the only failure" from parsed diagnostics or measured test counts* (the rule of this ADR until
@@ -70,9 +90,15 @@ comparison was taken against), and the schema states that.
 
 A fail-closed red writes a failed `build` row, never a `baseline_red` row. A debt-only red needs a readable base and
 the supplied fact that coverage is the gate's only failure; a `GateInput` built without the fact leaves it `false`,
-which fails closed. The production `GateInputs` adapter is owed to the assembly (`doc/plans/owed-outside.adoc`), so
+which fails closed. A warning on the base neither explains a red nor withholds a debt-only one, and the row of a
+debt-only red names the debt alone; an error-severity baseline diagnostic, a test-count summary included, still
+withholds it. The production `GateInputs` adapter is owed to the assembly (`doc/plans/owed-outside.adoc`), so
 until it supplies the fact every debt-only red is a failed `build` row. The schema's `base_commit` and `proof_source`
-descriptions state what each row rests on, and the Javadoc of `ChangeLedgerRecord.Baseline` states the same rule.
+descriptions state what each row rests on, and the Javadoc of `ChangeLedgerRecord.Baseline` states the same rule. Since
+the amendment of 2026-12-23 the Javadoc says "no error-severity baseline diagnostic"; the `proof_source` description of
+the schema still words the base of a debt-only row as "a readable base with no baseline diagnostic", because that
+amendment left the schema file untouched. It is read as no error-severity baseline diagnostic, and its rewording is
+owed.
 
 == Amendment of 2026-12-22
 
@@ -84,9 +110,21 @@ unparsed error could be the real cause (the landing analysis of PLAN-AR-23, find
 instead of superseded, because the rest of its decision stands. No format version changes: the row and its
 `proof_source` values are unchanged.
 
+== Amendment of 2026-12-23
+
+`explainsRed` accepted coverage debt only where the verdict's baseline was empty, and `fromVerdict` derived the
+debt-only proof source from the same emptiness. The parsers file every printed warning as a diagnostic, so a red whose
+only failure was coverage debt of unchanged modules was recorded as a failed `build` row as soon as the base also
+showed one warning, although the caller had supplied the fact that coverage is the gate's only failure (the landing
+analysis of PLAN-AR-23, finding L3-2, graded major once PLAN-AR-28 had made that fact the caller's to supply). The
+result failed closed and blamed a good change. The rule now asks for no error-severity baseline diagnostic instead of
+an empty baseline, and the row of such a red accepts the debt alone. This ADR is amended in place again, because the
+rest of its decision stands. No format version changes: the row and its `proof_source` values are unchanged.
+
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, item 4]
 * Work package: `doc/plans/README.adoc` (package `build-parsers-and-gate-honesty`)
 * Tests: `BaselineVerdictEngineTest`, `BaselineVerdictMatchTest`, `BaselineRedRowTest`, `ChangeLedgerRowStepTest`
-* Amendment: PLAN-AR-28 deliverable 6 (the landing analysis of PLAN-AR-23, findings L3-1 and L2-1)
+* Amendment of 2026-12-22: PLAN-AR-28 deliverable 6 (the landing analysis of PLAN-AR-23, findings L3-1 and L2-1)
+* Amendment of 2026-12-23: PLAN-AR-29 deliverable 1 (the landing analysis of PLAN-AR-23, finding L3-2)
