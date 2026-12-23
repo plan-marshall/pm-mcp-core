@@ -121,8 +121,8 @@ final class KitLevelOne {
     }
 
     /**
-     * Reads the files of a skill directory in place, bounded: a file above the size bound is not read, and the reading
-     * stops after the most files a skill may have.
+     * Reads the files of a skill directory in place, bounded: a file above the size bound is not read, and no file is
+     * read beyond the most files a skill may have; each such entry is a finding.
      *
      * @param directory the directory of the skill
      * @return the files with the findings of the reading
@@ -138,7 +138,6 @@ final class KitLevelOne {
                     structure.add(bounds(name, "no_subdirectory_or_link"));
                 } else if (files.size() == MAX_FILES) {
                     structure.add(bounds(name, "file_count"));
-                    break;
                 } else if (Files.size(entry) > MAX_FILE_BYTES) {
                     structure.add(bounds(name, FILE_SIZE));
                 } else {
@@ -170,7 +169,8 @@ final class KitLevelOne {
     Checked check(String name, SkillFiles skill) {
         var findings = new ArrayList<>(skill.structure());
         var files = skill.files();
-        if (!files.containsKey(KitDigests.SKILL_FILE)) {
+        if (!files.containsKey(KitDigests.SKILL_FILE)
+                && findings.stream().noneMatch(found -> KitDigests.SKILL_FILE.equals(found.file()))) {
             findings.add(bounds(KitDigests.SKILL_FILE, "skill_file_missing"));
         }
         if (files.values().stream().mapToLong(bytes -> bytes.length).sum() > MAX_SKILL_BYTES) {
