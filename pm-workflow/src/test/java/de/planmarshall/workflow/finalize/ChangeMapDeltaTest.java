@@ -37,6 +37,7 @@ import de.planmarshall.core.discovery.ModuleCrawl;
 import de.planmarshall.core.discovery.ModuleCrawl.TwoTrees;
 import de.planmarshall.core.discovery.ModuleEdge;
 import de.planmarshall.core.store.SanityTeamFiles;
+import de.planmarshall.core.store.SanityTeamFiles.DependenciesReading;
 import de.planmarshall.workflow.finalize.ChangeMapDelta.Coordinate;
 import de.planmarshall.workflow.finalize.ChangeMapDelta.FailedDescriptor;
 import de.planmarshall.workflow.finalize.ChangeMapDelta.Replaced;
@@ -54,7 +55,9 @@ import de.planmarshall.workflow.sanity.SanityRun;
 @DisplayName("Delta of the change map")
 class ChangeMapDeltaTest {
 
-    private static final ThirdParty NO_THIRD_PARTY = new ThirdParty(List.of(), List.of(), null);
+    private static final DependenciesReading EMPTY_BASELINE = new DependenciesReading.Present(
+            SanityTeamFiles.Dependencies.empty());
+    private static final ThirdParty NO_THIRD_PARTY = new ThirdParty(List.of(), List.of(), null, null);
 
     private static SanityRun.DependencyListing listing(SanityRun.Listing answer) {
         SanityRun.DependencyListing port = createMock(SanityRun.DependencyListing.class);
@@ -77,7 +80,7 @@ class ChangeMapDeltaTest {
             List<SanityTeamFiles.Coordinate> baseline) {
         return ThirdParty.read(listing(new SanityRun.Listing(
                 List.of(new SanityRun.ModuleListing("app", resolved)), null)),
-                new SanityTeamFiles.Dependencies(Map.of("app", baseline)));
+                new DependenciesReading.Present(new SanityTeamFiles.Dependencies(Map.of("app", baseline))));
     }
 
     @Nested
@@ -362,9 +365,8 @@ class ChangeMapDeltaTest {
         @DisplayName("names a failed listing and a missing listing port, never as no change")
         void namesAFailedListing() {
             var reason = Generators.letterStrings(5, 30).next();
-            var failed = ThirdParty.read(listing(SanityRun.Listing.failed(reason)),
-                    SanityTeamFiles.Dependencies.empty());
-            var missing = ThirdParty.read(null, SanityTeamFiles.Dependencies.empty());
+            var failed = ThirdParty.read(listing(SanityRun.Listing.failed(reason)), EMPTY_BASELINE);
+            var missing = ThirdParty.read(null, EMPTY_BASELINE);
 
             assertAll(
                     () -> assertEquals(reason, failed.failure(), "The listing failure should be named"),

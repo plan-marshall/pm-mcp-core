@@ -500,4 +500,29 @@ class SanityTeamFilesTest {
                 () -> assertFalse(Files.exists(outside.resolve("sanity")),
                         "nothing is created outside the root"));
     }
+
+    @Test
+    @DisplayName("bytes read elsewhere parse by the same schema and size bound (the rule codes are the contract)")
+    void parsesBytesReadElsewhere() {
+        var baseline = new SanityTeamFiles.Dependencies(Map.of("pm-core", List.of(SanityTeamFiles.Coordinate
+                .builder().group("org.example").artifact("lib").version("1.0").scope("compile").build())));
+        var bytes = SanityTeamFiles.serializeDependencies(baseline).getBytes(StandardCharsets.UTF_8);
+
+        var present = SanityTeamFiles.parseDependencies(bytes);
+        var malformed = SanityTeamFiles.parseDependencies("{ broken".getBytes(StandardCharsets.UTF_8));
+        var oversized = SanityTeamFiles.parseDependencies(new byte[(int) SanityTeamFiles.MAX_BYTES + 1]);
+
+        assertAll("The bytes parse like the file",
+                () -> assertEquals(new SanityTeamFiles.DependenciesReading.Present(baseline), present,
+                        "a valid document is present"),
+                () -> assertEquals(SanityTeamFiles.MALFORMED_DOCUMENT,
+                        ((SanityTeamFiles.DependenciesReading.Refused) malformed).refusal().rule(),
+                        "a malformed document is refused"),
+                () -> assertEquals(SanityTeamFiles.OVERSIZED_DOCUMENT,
+                        ((SanityTeamFiles.DependenciesReading.Refused) oversized).refusal().rule(),
+                        "an oversized document is refused"),
+                () -> assertEquals(".marshall/sanity/dependencies.json",
+                        ((SanityTeamFiles.DependenciesReading.Refused) oversized).refusal().file(),
+                        "the refusal names the baseline file"));
+    }
 }

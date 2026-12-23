@@ -81,7 +81,9 @@ public final class ChangeMapRenderer {
         if (boxes.size() > MAX_BOXES || map.reach().touchedTotal() > map.reach().touched().size()) {
             lists(map, lines);
         } else if (boxes.isEmpty()) {
-            if (map.state() == ChangeMap.State.COMPLETE && map.delta().thirdPartyAdded().isEmpty()) {
+            if (map.state() == ChangeMap.State.COMPLETE && map.delta().thirdPartyAdded().isEmpty()
+                    && map.delta().modulesNotComparable().isEmpty()
+                    && map.delta().thirdPartyNotCompared() == null) {
                 lines.add(map.delta().edgesPartial().isEmpty() ? NO_CHANGE : NO_CHANGE_EDGES_UNKNOWN);
                 lines.add("");
             }
@@ -96,8 +98,13 @@ public final class ChangeMapRenderer {
         }
         failedDescriptors(map.delta(), lines);
         notComparable(map.delta(), lines);
+        thirdPartyNotCompared(map.delta(), lines);
         reach(map.reach(), lines);
         hardToUndo(map.hardToUndo(), lines);
+        if (map.hardToUndoNotComputed() != null) {
+            lines.add("");
+            lines.add("Hard to undo: not computed (" + oneLine(map.hardToUndoNotComputed()) + ")");
+        }
         return lines.stream().map(ChangeMapRenderer::oneLineKeepingIndent).collect(Collectors.joining("\n")) + "\n";
     }
 
@@ -211,6 +218,13 @@ public final class ChangeMapRenderer {
                 .map(descriptor -> descriptor.side() + " " + descriptor.path() + ": " + oneLine(descriptor.message()))
                 .toList(), lines);
         lines.add("");
+    }
+
+    private static void thirdPartyNotCompared(ChangeMapDelta delta, List<String> lines) {
+        if (delta.thirdPartyNotCompared() != null) {
+            lines.add("Third-party dependencies: not compared (" + oneLine(delta.thirdPartyNotCompared()) + ")");
+            lines.add("");
+        }
     }
 
     private static void notComparable(ChangeMapDelta delta, List<String> lines) {

@@ -29,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.discovery.ModuleCrawl;
 import de.planmarshall.core.discovery.ModuleCrawl.CrawledTree;
 import de.planmarshall.core.discovery.ModuleEdge;
+import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.store.SanityTeamFiles;
 import de.planmarshall.workflow.sanity.SanityRun;
 
@@ -48,8 +49,12 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * removed. Each of these makes the map {@code partial} ({@link #partialCause()}).
  * <p>
  * The third-party coordinates are those of the sanity check's {@code dependencies} step for the build at the current
- * {@code HEAD}: {@link ThirdParty#read} runs the step's offline listing again and compares it with the baseline by
- * the step's own rule (group, artifact, version and scope per module). A removed and an added coordinate of the same
+ * {@code HEAD}: {@link ThirdParty#read} runs the step's offline listing again and compares it by the step's own rule
+ * (group, artifact, version and scope per module) with the baseline as it stands at the base revision
+ * ({@link ThirdParty#baselineAt}), never with the baseline of the worktree: an item the operator accepts is written
+ * into the worktree's baseline in the plan's own commit, so the worktree's baseline hides exactly the libraries the
+ * plan brings. A base that holds no baseline has nothing to compare with: the third-party part is then not compared
+ * ({@link #thirdPartyNotCompared()}), never every library as added. A removed and an added coordinate of the same
  * module and scope form a {@link Replaced} pair and leave the added and the removed list: first the one removed and
  * the one added coordinate of the same group and artifact (a changed version), then the one removed and the one
  * added coordinate that remain; where more than one stands on a side, none is paired, because the records do not say
@@ -70,6 +75,8 @@ import de.planmarshall.workflow.sanity.SanityRun;
  * @param edgesPartial      the ids of the modules of either side whose edges are not all known
  * @param edgeFailure       why the module edges were not derived on a side; {@code null} when they were
  * @param thirdPartyFailure why the third-party coordinates were not read; {@code null} when they were
+ * @param thirdPartyNotCompared why the third-party coordinates were read and not compared, because the base holds
+ *                          no baseline; {@code null} when they were compared or not read
  * @since 0.1
  */
 @Builder(toBuilder = true)
@@ -77,7 +84,8 @@ public record ChangeMapDelta(List<String> modulesAdded, List<String> modulesRemo
 List<String> modulesNotComparable, List<ModuleEdge> edgesAdded,
 List<ModuleEdge> edgesRemoved, List<Coordinate> thirdPartyAdded, List<Coordinate> thirdPartyRemoved,
 List<Replaced> replaced, List<FailedDescriptor> failedDescriptors, List<ModuleEdge> headEdges,
-Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPartyFailure) {
+Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPartyFailure,
+@Nullable String thirdPartyNotCompared) {
 
     private static final String ROOT = ".";
     private static final String PLUGIN_DIRECTORY = ".claude-plugin";
@@ -182,46 +190,116 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
     }
 
     /**
-     * The third-party coordinates the build at the current {@code HEAD} adds to and removes from the baseline.
+     * The third-party coordinates the build at the current {@code HEAD} adds to and removes from the baseline of the
+     * base revision.
      *
-     * @param added   the coordinates the baseline does not hold, ordered
-     * @param removed the coordinates the build no longer resolves, ordered
-     * @param failure why the offline listing could not be read; {@code null} when it was
+     * @param added       the coordinates the baseline does not hold, ordered
+     * @param removed     the coordinates the build no longer resolves, ordered
+     * @param failure     why the offline listing or the baseline could not be read; {@code null} when both were
+     * @param notCompared why the listing was not compared, because the base holds no baseline; {@code null} when
+     *                    it was compared or a read failed
      * @since 0.1
      */
-    public record ThirdParty(List<Coordinate> added, List<Coordinate> removed, @Nullable String failure) {
+    @Builder
+    public record ThirdParty(List<Coordinate> added, List<Coordinate> removed, @Nullable String failure,
+    @Nullable String notCompared) {
 
         /** The failure of a read without a listing port. */
         public static final String NO_LISTING_PORT = "no offline dependency listing port is configured";
 
+        /** Why a base without a baseline is not compared. */
+        public static final String NO_BASELINE_AT_BASE = "the tree at base_ref holds no dependencies baseline";
+
+        /** The rule of a baseline blob the tree at the base revision holds and git could not read. */
+        public static final String UNREADABLE_AT_BASE = "unreadable_at_base_ref";
+
         /**
-         * @throws NullPointerException if a list is {@code null}
+         * @throws NullPointerException     if a list is {@code null}
+         * @throws IllegalArgumentException if a read that failed or was not compared carries coordinates, or carries
+         *                                  both reasons
          */
         public ThirdParty {
             added = List.copyOf(Objects.requireNonNull(added, "added"));
             removed = List.copyOf(Objects.requireNonNull(removed, "removed"));
+            if ((failure != null || notCompared != null) && !(added.isEmpty() && removed.isEmpty())) {
+                throw new IllegalArgumentException("A read that was not compared carries no coordinates");
+            }
+            if (failure != null && notCompared != null) {
+                throw new IllegalArgumentException("A read either failed or was not compared");
+            }
+        }
+
+        /** @return the read of a build whose coordinates are those of the baseline */
+        public static ThirdParty unchanged() {
+            return new ThirdParty(List.of(), List.of(), null, null);
         }
 
         /**
-         * Runs the offline listing of the {@code dependencies} step and compares it with the baseline. The listing
-         * is read on every call, so a dependency a finalize commit removes is in the next map.
+         * Reads the dependencies baseline as it stands in the tree at the base revision, from the git objects.
+         *
+         * @param git         the worktree-read port; only its tree read is called
+         * @param baseRef     the base revision, usually the merge base
+         * @param projectPath the repository-relative path of the project root; {@code null} or empty for the
+         *                    repository root
+         * @return present with the baseline of the base, absent when the tree holds none, or refused when the tree
+         *         or the blob could not be read or the document breaks its schema
+         * @throws NullPointerException if the port or the revision is {@code null}
+         */
+        public static SanityTeamFiles.DependenciesReading baselineAt(WorktreeGitRead git, String baseRef,
+                @Nullable String projectPath) {
+            Objects.requireNonNull(git, "git");
+            Objects.requireNonNull(baseRef, "baseRef");
+            var prefix = projectPath == null || projectPath.isEmpty() ? "" : projectPath + "/";
+            var path = prefix + SanityTeamFiles.RELATIVE_DIRECTORY + "/" + SanityTeamFiles.DEPENDENCIES_FILE;
+            var tree = git.treeAt(baseRef);
+            if (tree.failed()) {
+                return unreadable(path, tree.failure());
+            }
+            if (!tree.value().paths().contains(path)) {
+                return new SanityTeamFiles.DependenciesReading.Absent();
+            }
+            var content = tree.value().content(path, (int) SanityTeamFiles.MAX_BYTES + 1);
+            return content.failed() ? unreadable(path, content.failure())
+                    : SanityTeamFiles.parseDependencies(content.value());
+        }
+
+        private static SanityTeamFiles.DependenciesReading unreadable(String path, String failure) {
+            return new SanityTeamFiles.DependenciesReading.Refused(
+                    new SanityTeamFiles.Refusal(path, UNREADABLE_AT_BASE, failure));
+        }
+
+        /**
+         * Runs the offline listing of the {@code dependencies} step and compares it with the baseline of the base
+         * revision. The listing is read on every call, so a dependency a finalize commit removes is in the next map.
          *
          * @param listing  the port of the offline listing; {@code null} when none is configured
-         * @param baseline the dependencies baseline of the project
-         * @return the added and the removed coordinates, or the failure of a listing that could not be read, which
-         *         is never read as no change
+         * @param baseline the reading of the dependencies baseline as it stands at the base revision
+         *                 ({@link #baselineAt}), never the baseline of the worktree
+         * @return the added and the removed coordinates; the failure of a listing or a baseline that could not be
+         *         read, which is never read as no change; or the read as not compared when the base holds no baseline
          * @throws NullPointerException if the baseline is {@code null}
          */
         public static ThirdParty read(SanityRun.@Nullable DependencyListing listing,
-                SanityTeamFiles.Dependencies baseline) {
+                SanityTeamFiles.DependenciesReading baseline) {
             Objects.requireNonNull(baseline, "baseline");
             if (listing == null) {
-                return new ThirdParty(List.of(), List.of(), NO_LISTING_PORT);
+                return new ThirdParty(List.of(), List.of(), NO_LISTING_PORT, null);
             }
             var listed = listing.list();
             if (!listed.readable()) {
-                return new ThirdParty(List.of(), List.of(), listed.failure());
+                return new ThirdParty(List.of(), List.of(), listed.failure(), null);
             }
+            return switch (baseline) {
+                case SanityTeamFiles.DependenciesReading.Absent _ ->
+                    new ThirdParty(List.of(), List.of(), null, NO_BASELINE_AT_BASE);
+                case SanityTeamFiles.DependenciesReading.Refused(var refusal) -> new ThirdParty(List.of(), List.of(),
+                        "the dependencies baseline at base_ref is refused: %s: %s: %s".formatted(refusal.file(),
+                                refusal.rule(), refusal.detail()), null);
+                case SanityTeamFiles.DependenciesReading.Present(var accepted) -> compared(listed, accepted);
+            };
+        }
+
+        private static ThirdParty compared(SanityRun.Listing listed, SanityTeamFiles.Dependencies baseline) {
             var resolved = new TreeSet<>(COORDINATE_ORDER);
             for (var module : listed.modules()) {
                 for (var coordinate : module.coordinates()) {
@@ -239,7 +317,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             var removed = new TreeSet<>(COORDINATE_ORDER);
             removed.addAll(accepted);
             removed.removeAll(resolved);
-            return new ThirdParty(List.copyOf(added), List.copyOf(removed), null);
+            return new ThirdParty(List.copyOf(added), List.copyOf(removed), null, null);
         }
     }
 
@@ -385,7 +463,20 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 .thirdPartyAdded(added).thirdPartyRemoved(removed).replaced(replaced)
                 .failedDescriptors(List.of()).headEdges(List.of()).edgesPartial(Set.of())
                 .thirdPartyFailure(thirdParty.failure())
+                .thirdPartyNotCompared(thirdParty.notCompared())
                 .build();
+    }
+
+    /**
+     * @return whether the delta states nothing: no module, edge or third-party coordinate added, removed or
+     *         replaced, none that could not be compared, and no descriptor, edge source or third-party read that
+     *         failed or was left out
+     */
+    public boolean statesNothing() {
+        return modulesAdded.isEmpty() && modulesRemoved.isEmpty() && modulesNotComparable.isEmpty()
+                && edgesAdded.isEmpty() && edgesRemoved.isEmpty() && thirdPartyAdded.isEmpty()
+                && thirdPartyRemoved.isEmpty() && replaced.isEmpty() && failedDescriptors.isEmpty()
+                && edgeFailure == null && thirdPartyFailure == null && thirdPartyNotCompared == null;
     }
 
     /**

@@ -432,6 +432,25 @@ public class SanityTeamFiles {
     }
 
     /**
+     * Parses the bytes of a dependencies baseline that was not read from the project root, for example the blob of
+     * {@code .marshall/sanity/dependencies.json} in the tree at a revision.
+     *
+     * @param bytes the bytes of the document
+     * @return present with the baseline, or refused by the same closed schema and size bound as
+     *         {@link #readDependencies(Path)}; never absent
+     * @throws NullPointerException if the bytes are {@code null}
+     */
+    public static DependenciesReading parseDependencies(byte[] bytes) {
+        Objects.requireNonNull(bytes, "bytes");
+        var relative = RELATIVE_DIRECTORY + "/" + DEPENDENCIES_FILE;
+        if (bytes.length > MAX_BYTES) {
+            return new DependenciesReading.Refused(new Refusal(relative, OVERSIZED_DOCUMENT,
+                    "the document exceeds " + MAX_BYTES + " bytes"));
+        }
+        return parseDependencies(relative, bytes);
+    }
+
+    /**
      * Reads the accepted markers {@code .marshall/sanity/markers.json} of a project.
      *
      * @param projectRoot the project root
