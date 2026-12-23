@@ -349,7 +349,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return recordRowAfterFailure(job, input, message, failure);
     }
 
-    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the recovery append fault is reported with its cause, never thrown
+    @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the recovery append fault is kept as a suppressed exception of the first failure, never thrown
     private Outcome recordRowAfterFailure(JobRecord job, GateInput input, String message, RuntimeException failure) {
         if (job.fate() == Fate.SUCCEEDED) {
             return new Outcome.Failed(message, failure);
@@ -367,6 +367,9 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return new Outcome.Failed(report.toString(), failure);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException rowFailure) {
+            if (rowFailure != failure) {
+                failure.addSuppressed(rowFailure);
+            }
             return new Outcome.Failed(message + BUILD_ROW + "could not be recorded: " + rowFailure.getMessage(),
                     failure);
         }

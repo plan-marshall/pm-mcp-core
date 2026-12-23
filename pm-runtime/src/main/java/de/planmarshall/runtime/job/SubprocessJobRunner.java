@@ -2510,11 +2510,27 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (recorded) {
             LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         }
-        report.steps().stream().filter(step -> step.outcome() instanceof Outcome.Failed)
-                .forEach(step -> LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step.name(),
-                        ((Outcome.Failed) step.outcome()).reason()));
+        for (var step : steps) {
+            if (step.outcome() instanceof Outcome.Failed failed) {
+                logFailedStep(settled, step.name(), failed);
+            }
+        }
         report.skippedSteps().forEach(name -> LOGGER.warn(WARN.JOB_SETTLEMENT_STEP_SKIPPED, settled.jobId(), name));
         return recorded;
+    }
+
+    /**
+     * Logs one failed settlement step. A failure that carries the runtime fault it came from is logged with that
+     * fault as the exception, so its stack trace and its suppressed faults reach the log; a failure reported as a
+     * value has none and is logged with its reason alone.
+     */
+    private static void logFailedStep(JobRecord settled, SettlementStep.Name step, Outcome.Failed failed) {
+        var cause = failed.cause();
+        if (cause == null) {
+            LOGGER.error(ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step, failed.reason());
+        } else {
+            LOGGER.error(cause, ERROR.JOB_SETTLEMENT_STEP_FAILED, settled.jobId(), step, failed.reason());
+        }
     }
 
     /**

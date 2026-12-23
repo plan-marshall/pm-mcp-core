@@ -585,6 +585,67 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("a fault of the recovery append is kept as a suppressed exception of the first failure")
+    void recoveryAppendFaultIsSuppressedOnTheFirstFailure() {
+        var stampFault = new IllegalStateException(Generators.letterStrings(8, 16).next());
+        var recoveryFault = new IllegalStateException(Generators.letterStrings(17, 24).next());
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        LockManager flaky = faultingAfterGateFacts(stampFault, recoveryFault);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                _ -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
+        assertAll("recovery append fault",
+                () -> assertSame(stampFault, failed.cause(), "the first failure stays the cause"),
+                () -> assertEquals(List.of(recoveryFault), List.of(stampFault.getSuppressed()),
+                        "the recovery fault is suppressed on the cause"),
+                () -> assertTrue(failed.reason().contains("could not be recorded: " + recoveryFault.getMessage()),
+                        "the report carries the recovery fault text"),
+                () -> assertTrue(rows().isEmpty(), "no row is recorded when both appends fail"),
+                () -> verify(flaky));
+    }
+
+    @Test
+    @DisplayName("the same exception thrown by the stamp and by the recovery append is not suppressed on itself")
+    void sameFaultTwiceIsNotSuppressedOnItself() {
+        var fault = new IllegalStateException(Generators.letterStrings(8, 16).next());
+        var input = inputBuilder(failingBuild(List.of(diagnostic()))).baseDiagnostics(null).build();
+        seedRunningJob();
+        LockManager flaky = faultingAfterGateFacts(fault, fault);
+        var step = new ChangeLedgerRowStep(records, flaky, ledger, ledgerScope, auditSink, clock,
+                _ -> Optional.of(input));
+
+        var outcome = step.run(new SettlementStep.Settled(settled(Fate.FAILED), null));
+
+        var failed = assertInstanceOf(SettlementStep.Outcome.Failed.class, outcome, "the step reports a failed outcome");
+        assertAll("same fault twice",
+                () -> assertSame(fault, failed.cause(), "the fault stays the cause"),
+                () -> assertEquals(0, fault.getSuppressed().length, "the fault is not suppressed on itself"),
+                () -> assertTrue(failed.reason().contains("could not be recorded: " + fault.getMessage()),
+                        "the report carries the recovery fault text"),
+                () -> verify(flaky));
+    }
+
+    /**
+     * A lock manager whose first transaction (the gate facts) is the real one, whose second (the stamp) throws the
+     * first fault and whose third (the recovery append) throws the second.
+     */
+    private LockManager faultingAfterGateFacts(RuntimeException stampFault, RuntimeException recoveryFault) {
+        var calls = new AtomicInteger();
+        LockManager flaky = createMock(LockManager.class);
+        expect(flaky.openTransaction()).andAnswer(() -> switch (calls.getAndIncrement()) {
+            case 0 -> lockManager.openTransaction();
+            case 1 -> throw stampFault;
+            default -> throw recoveryFault;
+        }).times(3);
+        replay(flaky);
+        return flaky;
+    }
+
+    @Test
     @DisplayName("a second settlement for the same module-scoped red does not stamp its failed row twice")
     void moduleScopedRedAlreadyStampedIsSuppressed() {
         var planOnly = new Diagnostic("src/Other.java", 5, null, "new failure", Category.COMPILATION_ERROR,
