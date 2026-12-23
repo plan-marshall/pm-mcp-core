@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-19",
+  "slug": "kit-item-corpus-items",
+  "workstream": "WS-06",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-kit-19-kit-item-corpus-items",
+  "pr": "1171",
+  "landing": "landings/PLAN-KIT-19.md",
+  "seq": 19
+}
