@@ -31,6 +31,8 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class DomainTieRule {
 
+    private static final String DOMAINS_ARGUMENT = "domains";
+
     /** The decision point of the record that marks the narrowing pass as done. */
     public static final String NARROWING_DECISION_POINT = "outline.domain-narrowing";
 
@@ -50,7 +52,7 @@ public class DomainTieRule {
          * @throws NullPointerException if the list or a domain is {@code null}
          */
         public Classification {
-            domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
+            domains = List.copyOf(Objects.requireNonNull(domains, DOMAINS_ARGUMENT));
         }
     }
 
@@ -72,7 +74,7 @@ public class DomainTieRule {
          * @throws NullPointerException if a list or a domain is {@code null}
          */
         public Narrowed {
-            domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
+            domains = List.copyOf(Objects.requireNonNull(domains, DOMAINS_ARGUMENT));
             removed = List.copyOf(Objects.requireNonNull(removed, "removed"));
         }
     }
@@ -91,7 +93,7 @@ public class DomainTieRule {
          */
         public Refused {
             Objects.requireNonNull(reason, "reason");
-            domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
+            domains = List.copyOf(Objects.requireNonNull(domains, DOMAINS_ARGUMENT));
         }
     }
 
@@ -125,7 +127,7 @@ public class DomainTieRule {
     public static Narrowing narrowOnce(DomainDetectionPort port, List<String> domains, List<String> declaredFiles,
             boolean narrowingRecorded) {
         Objects.requireNonNull(port, "port");
-        Objects.requireNonNull(domains, "domains");
+        Objects.requireNonNull(domains, DOMAINS_ARGUMENT);
         Objects.requireNonNull(declaredFiles, "declaredFiles");
         var current = List.copyOf(domains);
         if (narrowingRecorded) {

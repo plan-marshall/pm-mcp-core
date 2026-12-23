@@ -178,10 +178,10 @@ public class LightGate {
          */
         public Result {
             affectedFiles = List.copyOf(Objects.requireNonNull(affectedFiles, "affectedFiles"));
-            neighbours = List.copyOf(Objects.requireNonNull(neighbours, "neighbours"));
-            Objects.requireNonNull(outcome, "outcome");
+            neighbours = List.copyOf(Objects.requireNonNull(neighbours, DETAIL_NEIGHBOURS));
+            Objects.requireNonNull(outcome, DETAIL_OUTCOME);
             unresolved = Collections.unmodifiableMap(
-                    new LinkedHashMap<>(Objects.requireNonNull(unresolved, "unresolved")));
+                    new LinkedHashMap<>(Objects.requireNonNull(unresolved, DETAIL_UNRESOLVED)));
         }
 
         /** @return whether the plan stays light and continues to {@code outline.gate} */

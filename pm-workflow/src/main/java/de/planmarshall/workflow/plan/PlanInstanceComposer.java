@@ -128,6 +128,10 @@ public final class PlanInstanceComposer {
     private static final Set<String> BOUND_SUB_UNITS = Set.of("git.commit_and_push", "replan",
             DeclarationBounds.ADJUDICATION_UNIT);
 
+    private static final String REQUEST_ARGUMENT = "request";
+
+    private static final String RESOLVER_ARGUMENT = "resolver";
+
     /** The landing variant that lands into the main checkout's files and owns its own step at order 70. */
     private static final String LANDING_FILES = "landing.files";
 
@@ -220,9 +224,9 @@ public final class PlanInstanceComposer {
      */
     public CompositionResult composeRealized(CompositionRequest request, FootprintResolver.Resolution footprint,
             LandingVariantValidation.@Nullable Project project, UnitResolver resolver) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         Objects.requireNonNull(footprint, "footprint");
-        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
         if (request.event() != CompositionEvent.REALIZED) {
             throw new IllegalArgumentException(
                     "the realized composition composes the event realized, not " + request.event().wireName());
@@ -258,7 +262,7 @@ public final class PlanInstanceComposer {
      * @throws NullPointerException if an argument is {@code null}
      */
     public CompositionResult compose(CompositionRequest request, UnitResolver resolver) {
-        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
         return compose(resolvedRequest(request, resolver), (LandingVariantValidation.Project) null);
     }
 
@@ -274,12 +278,12 @@ public final class PlanInstanceComposer {
      */
     public CompositionResult compose(CompositionRequest request, LandingVariantValidation.@Nullable Project project,
             UnitResolver resolver) {
-        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(resolver, RESOLVER_ARGUMENT);
         return compose(resolvedRequest(request, resolver), project);
     }
 
     private static CompositionRequest resolvedRequest(CompositionRequest request, UnitResolver resolver) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var resolvedTemplate = resolver.resolve(request.template().id());
         var template = resolvedTemplate.map(UnitResolver.Resolved::unit).orElse(request.template());
         var templates = request.templates().stream().map(reference -> {
@@ -320,7 +324,7 @@ public final class PlanInstanceComposer {
      */
     public CompositionResult compose(CompositionRequest request,
             LandingVariantValidation.@Nullable Project project) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST_ARGUMENT);
         var read = factsRead(request);
         var facts = withVariantDeclarations(landingImmuneFacts(request, read), request.subUnits());
         var effects = withLandingStepPrune(CompositionRuleEvaluator.evaluate(rules, facts), facts, request);

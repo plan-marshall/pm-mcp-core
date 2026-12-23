@@ -161,7 +161,7 @@ public final class PlanQGateVerdict {
             Objects.requireNonNull(verdict, "verdict");
             mechanicalFindings = List.copyOf(Objects.requireNonNull(mechanicalFindings, "mechanicalFindings"));
             Objects.requireNonNull(filing, "filing");
-            filed = List.copyOf(Objects.requireNonNull(filed, "filed"));
+            filed = List.copyOf(Objects.requireNonNull(filed, FILED));
         }
     }
 

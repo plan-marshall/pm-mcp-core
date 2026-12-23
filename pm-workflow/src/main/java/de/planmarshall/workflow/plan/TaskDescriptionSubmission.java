@@ -568,8 +568,8 @@ public final class TaskDescriptionSubmission {
         }
         var budget = EnvelopeBudget.resolve(packing.envelopeBudgetTokens(), packing.roleContextBudgetTokens(),
                 packing.harnessFallbackTokens(), packing.longContextThresholdTokens());
-        var ordered = TaskGraphValidator.validate(rederivedTasks) instanceof TaskGraphValidator.Accepted accepted
-                ? accepted.order() : rederivedTasks;
+        var ordered = TaskGraphValidator.validate(rederivedTasks) instanceof TaskGraphValidator.Accepted(var order)
+                ? order : rederivedTasks;
         var envelopes = EnvelopePacker.packEnvelopes(
                 ordered.stream().map(task -> summary(task, packing)).toList(), budget.tokens());
         var envelopeByTask = new LinkedHashMap<String, String>();
