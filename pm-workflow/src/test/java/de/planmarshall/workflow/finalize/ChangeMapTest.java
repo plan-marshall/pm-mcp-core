@@ -823,7 +823,7 @@ class ChangeMapTest {
     class Blocking {
 
         @Test
-        @DisplayName("is read by no class outside its own: no gate and no step names ChangeMap or change_map")
+        @DisplayName("is read by its section and the self-review facts alone: no gate and no step names it")
         void isReadByNoGate() throws Exception {
             var sources = Path.of("src/main/java");
             List<String> readers;
@@ -835,7 +835,8 @@ class ChangeMapTest {
                         .map(file -> sources.relativize(file).toString().replace('\\', '/')).sorted().toList();
             }
 
-            assertEquals(List.of(), readers, "No class of the engine reads the change map");
+            assertEquals(List.of("de/planmarshall/workflow/finalize/SelfReviewFacts.java"), readers,
+                    "Only the self-review facts read the map");
         }
     }
 

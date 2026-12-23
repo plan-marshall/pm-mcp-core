@@ -99,6 +99,7 @@ public final class ChangeMapSection {
                 .toList());
         addAll(values, "failed_descriptors", delta.failedDescriptors().stream()
                 .map(descriptor -> descriptor.path() + " " + descriptor.message()).toList());
+        add(values, "third_party_not_computed", delta.thirdPartyFailure());
         add(values, "third_party_not_computed", delta.thirdPartyNotCompared());
         add(values, "reach.not_computed", map.reach().notComputed());
         add(values, "reach.dependents_not_computed", map.reach().dependentsNotComputed());
