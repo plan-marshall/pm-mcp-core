@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +41,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -129,9 +132,9 @@ class AccessGrantCheckTest {
         Files.createDirectories(enrolments.directory());
         Files.writeString(enrolments.file(projectId), "{}");
         Files.writeString(enrolments.file(otherProject), "{}");
+        locks = new FileLockManager(audit);
         writePlan(planId);
         writePlan(otherPlan);
-        locks = new FileLockManager(audit);
         createEntry(entryId);
         createEntry(otherEntry);
         act = new GrantAct(base, projectId, enrolments, clock);
@@ -146,7 +149,17 @@ class AccessGrantCheckTest {
                 .retained(Map.of()).build();
         var scope = JournalScope.plan(base, projectId, plan);
         Files.createDirectories(scope.journalFile().getParent());
-        Files.write(new WorkflowStatusStore(scope).store(), WorkflowStatusCodec.write(status));
+        writeStatus(scope, status);
+    }
+
+    /** Writes the status as the engine does, through a transaction, so that the digest sidecar covers it. */
+    private void writeStatus(JournalScope scope, WorkflowStatus status) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            var write = ScopeTransaction.open(transaction, scope, audit, clock);
+            new WorkflowStatusStore(scope).write(write, status);
+            write.commit();
+        }
     }
 
     private void createEntry(EntryId entry) {
@@ -202,35 +215,40 @@ class AccessGrantCheckTest {
     }
 
     /** The five access paths of the specification, each with the target its grant names. */
-    Stream<Arguments> accessPaths() {
-        return Stream.of(
-                Arguments.of("another project", new ProjectTarget(otherProject)),
-                Arguments.of("an archived plan of another project", new ProjectTarget(otherProject)),
-                Arguments.of("a source issue of another repository", GrantRecordGenerator.repo()),
-                Arguments.of("an organisation search (--org)", GrantRecordGenerator.org()),
-                Arguments.of("a repository search (--repo)", GrantRecordGenerator.repoOnAnotherForge()));
+    enum AccessPath {
+        ANOTHER_PROJECT("another project", ProjectTarget::new),
+        ARCHIVED_PLAN("an archived plan of another project", ProjectTarget::new),
+        SOURCE_ISSUE("a source issue of another repository", _ -> GrantRecordGenerator.repo()),
+        ORG_SEARCH("an organisation search (--org)", _ -> GrantRecordGenerator.org()),
+        REPO_SEARCH("a repository search (--repo)", _ -> GrantRecordGenerator.repoOnAnotherForge());
+
+        private final String label;
+        private final Function<String, Target> target;
+
+        AccessPath(String label, Function<String, Target> target) {
+            this.label = label;
+            this.target = target;
+        }
+
+        Target target(String otherProject) {
+            return target.apply(otherProject);
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
     }
 
     @Nested
     @DisplayName("an access of a plan")
     class OfAPlan {
 
-        static Stream<Arguments> paths() {
-            return Stream.of("another project", "an archived plan of another project",
-                    "a source issue of another repository", "an organisation search (--org)",
-                    "a repository search (--repo)").map(Arguments::of);
-        }
-
-        private Target targetOf(String path) {
-            return accessPaths().filter(arguments -> path.equals(arguments.get()[0]))
-                    .map(arguments -> (Target) arguments.get()[1]).findFirst().orElseThrow();
-        }
-
         @ParameterizedTest(name = "to {0}")
-        @MethodSource("paths")
+        @EnumSource(AccessPath.class)
         @DisplayName("is held with precondition_unmet / grant_missing without a grant (condition contract)")
-        void isHeldWithoutAGrant(String path) {
-            var target = targetOf(path);
+        void isHeldWithoutAGrant(AccessPath path) {
+            var target = path.target(otherProject);
 
             var decision = check.check(ofPlan(target, Access.READ));
 
@@ -245,10 +263,10 @@ class AccessGrantCheckTest {
         }
 
         @ParameterizedTest(name = "to {0}")
-        @MethodSource("paths")
+        @EnumSource(AccessPath.class)
         @DisplayName("proceeds with the grant, and the retry after the grant clears the hold")
-        void proceedsWithTheGrant(String path) {
-            var target = targetOf(path);
+        void proceedsWithTheGrant(AccessPath path) {
+            var target = path.target(otherProject);
             var before = check.check(ofPlan(target, Access.READ));
 
             grantToPlan(planId, target, Access.READ);
@@ -471,6 +489,52 @@ class AccessGrantCheckTest {
     @Nested
     @DisplayName("a store that cannot be trusted")
     class Untrusted {
+
+        private WorkflowStatus statusOfThePlan() {
+            var store = new WorkflowStatusStore(JournalScope.plan(base, projectId, planId));
+            return store.read().orElseThrow();
+        }
+
+        @Test
+        @DisplayName("holds a moved line although the status was edited to a creation before it, past the sidecar")
+        void anEditedCreationInstantAdmitsNoMovedLine() throws Exception {
+            var target = GrantRecordGenerator.repo();
+            var plan = JournalScope.plan(base, projectId, planId);
+            grantToPlan(planId, target, Access.READ);
+            var control = check.check(ofPlan(target, Access.READ));
+            var edited = statusOfThePlan().toBuilder().createdAt(createdAt.plusSeconds(200_000)).build();
+            writeStatus(plan, edited);
+            var afterTheWrittenChange = check.check(ofPlan(target, Access.READ));
+
+            Files.write(new WorkflowStatusStore(plan).store(), WorkflowStatusCodec.write(
+                    edited.toBuilder().createdAt(createdAt).build()));
+            var afterTheEdit = check.check(ofPlan(target, Access.READ));
+
+            assertAll(
+                    () -> assertInstanceOf(Granted.class, control, "control: the grant admits the access"),
+                    () -> assertInstanceOf(Held.class, afterTheWrittenChange,
+                            "a line before the creation grants nothing"),
+                    () -> assertInstanceOf(Held.class, afterTheEdit, "an edited status decides nothing"));
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.GRANT_STORE_NOT_DECIDABLE.resolveIdentifierString());
+        }
+
+        @ParameterizedTest(name = "in the phase {0}")
+        @ValueSource(strings = {"completed", "aborted"})
+        @DisplayName("ends with the plan: a grant of a plan that has ended admits nothing (terminal phases)")
+        void aGrantEndsWithItsPlan(String phase) {
+            var target = new ProjectTarget(otherProject);
+            grantToPlan(planId, target, Access.READ);
+            var control = check.check(ofPlan(target, Access.READ));
+
+            writeStatus(JournalScope.plan(base, projectId, planId), statusOfThePlan().toBuilder().phase(phase)
+                    .build());
+
+            assertAll(
+                    () -> assertInstanceOf(Granted.class, control, "control: the live plan is granted"),
+                    () -> assertInstanceOf(Held.class, check.check(ofPlan(target, Access.READ)),
+                            "the ended plan is granted nothing"));
+        }
 
         @Test
         @DisplayName("grants nothing and is logged: a line written past the digest sidecar does not admit the access")

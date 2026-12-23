@@ -34,6 +34,9 @@ import de.planmarshall.core.store.GrantRecord.RepoTarget;
 import de.planmarshall.core.store.GrantRecord.Target;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StoreIntegrity;
+import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 
 /**
@@ -218,13 +221,32 @@ public final class AccessGrantCheck implements GrantCheckPort {
                         verified(GrantLog.ofWorkspace(workspace), question).records().stream()).toList();
             }
             var plan = JournalScope.plan(base, projectId, Objects.requireNonNull(question.planId(), "planId"));
-            var status = new WorkflowStatusStore(plan).read().orElse(null);
-            return status == null ? List.of()
+            var status = verifiedStatus(plan, question).orElse(null);
+            return status == null || WorkflowStatus.TERMINAL_PHASES.contains(status.phase()) ? List.of()
                     : verified(GrantLog.ofPlan(plan), question).grantedSince(status.createdAt());
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             LOGGER.warn(e, WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * The status of the plan as its digest sidecar verifies it: the creation instant tells a moved line from a grant
+     * of the plan, so a status no transaction wrote decides nothing. A plan without a status has none; a status that
+     * does not match the sidecar is logged and gives none.
+     */
+    private static Optional<WorkflowStatus> verifiedStatus(JournalScope plan, Question question) {
+        var store = new WorkflowStatusStore(plan);
+        var snapshot = store.snapshot();
+        var content = snapshot.content().orElse(null);
+        if (content == null && snapshot.integrity() == StoreIntegrity.UNCHECKED) {
+            return Optional.empty();
+        }
+        if (content == null || snapshot.integrity() != StoreIntegrity.VERIFIED) {
+            LOGGER.warn(WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), NOT_VERIFIED);
+            return Optional.empty();
+        }
+        return Optional.of(WorkflowStatusCodec.read(store.store(), content));
     }
 
     /** The lines of a store that matches its digest sidecar; a store that does not is logged and gives none. */

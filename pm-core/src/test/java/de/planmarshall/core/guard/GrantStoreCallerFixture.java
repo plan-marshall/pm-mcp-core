@@ -9,19 +9,19 @@
  */
 package de.planmarshall.core.guard;
 
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.store.GrantLog;
 
 /**
  * The control of {@link PrimitiveGrantIndependenceArchTest}: a class that reaches the grant store, which the rule must
  * report. It is no primitive and is used by no test but the control.
  */
-final class GrantStoreCallerFixture {
-
-    private GrantStoreCallerFixture() {
-    }
+@UtilityClass
+class GrantStoreCallerFixture {
 
     /** @return the type of the grant store, so that the class depends on it; a constant of it would be inlined */
-    static Class<?> storeType() {
+    Class<?> storeType() {
         return GrantLog.class;
     }
 }

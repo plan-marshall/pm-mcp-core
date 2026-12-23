@@ -37,7 +37,8 @@ plan's store at `start.create-scope` "as the record of the start, granting the p
 * The rule needs every line of the start to be older than the plan. `PendingEntryCreation.move` of a plan takes the
   creation instant and refuses, staging nothing, when a line of the entry is given at or after it; `CreateScopeSequence`
   passes the instant its status carries. A start granted in the instant of its creation, or under a clock that stepped
-  back, fails its creation and is repeated.
+  back, fails its creation; repeating it with a later instant is the caller's, the start act of the assembly. The move
+  without a creation instant refuses a plan whose start holds a grant, so no path carries a line unchecked.
 * `GrantLog.readVerified` answers the lines only where the sidecar records the store and the store matches it. A store
   no transaction wrote, or one edited afterwards, grants nothing.
 

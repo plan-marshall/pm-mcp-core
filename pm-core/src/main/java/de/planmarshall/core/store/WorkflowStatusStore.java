@@ -57,6 +57,18 @@ public final class WorkflowStatusStore {
     }
 
     /**
+     * Reads the bytes of the status with their integrity, without a lock, for a decision that may only rest on a
+     * status the digest sidecar of the scope verifies.
+     *
+     * @return the snapshot of the status document, as {@link ScopeIntegrity#snapshot(JournalScope, String)} reports it
+     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException if the status or the sidecar exists and cannot be read
+     */
+    public StoreSnapshot snapshot() {
+        return ScopeIntegrity.snapshot(scope, storePath);
+    }
+
+    /**
      * Reads the status without a lock.
      *
      * @return the status of the scope; empty if the store does not exist

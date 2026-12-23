@@ -401,7 +401,7 @@ class PendingEntryCreationTest {
         inWorkspace(transaction -> ofEntry.append(transaction, second));
         var entryStore = Files.readAllBytes(ofEntry.store());
 
-        var moved = move();
+        var moved = moveCreatedAt(at);
         var afterTheMove = Files.exists(ofEntry.store());
         creation.finish(entryId);
 
@@ -419,6 +419,23 @@ class PendingEntryCreationTest {
                 () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the directory should be gone last"),
                 () -> assertEquals(List.of(), ofPlan.read().grantedSince(at),
                         "the moved lines should grant the plan nothing"));
+    }
+
+    @Test
+    @DisplayName("the move without a creation instant refuses a plan whose start holds grants, and moves nothing")
+    void theUntimedMoveRefusesAStartWithGrants() throws Exception {
+        prepareEntry();
+        var ofEntry = GrantLog.ofEntry(workspace, entryId);
+        inWorkspace(transaction -> ofEntry.append(transaction,
+                CoreGenerators.grantRecords().next().toBuilder().at(at.minusSeconds(1)).build()));
+        var entryStore = Files.readAllBytes(ofEntry.store());
+
+        assertThrows(IllegalStateException.class, this::move, "the untimed move of grants is refused");
+
+        assertAll(
+                () -> assertFalse(Files.exists(GrantLog.ofPlan(plan).store()), "the plan should get no grant store"),
+                () -> assertArrayEquals(entryStore, Files.readAllBytes(ofEntry.store()),
+                        "the entry's store should stay as it was"));
     }
 
     /** Runs the move of a plan created at the given instant, in one lock session of the two keys. */

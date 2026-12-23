@@ -96,8 +96,9 @@ class GrantLogTest {
         audit = AuditSinkDoubles.capturing(auditEvents);
     }
 
-    private Stream<GrantLog> stores() {
-        return Stream.of(ofPlan, ofEntry, ofWorkspace);
+    /** An entry id that is not the one of the fixture. */
+    private EntryId anotherEntry() {
+        return new EntryId("ent-%016x".formatted(Long.parseUnsignedLong(entryId.value().substring(4), 16) ^ 1L));
     }
 
     private static GrantRecord grant() {
@@ -174,7 +175,7 @@ class GrantLogTest {
                     () -> assertEquals(List.of(entryGrant, workspaceGrant), GrantLog.forStart(workspace, entryId),
                             "a start reads the entry's and the workspace's"),
                     () -> assertEquals(List.of(workspaceGrant),
-                            GrantLog.forStart(workspace, new EntryId("ent-%016x".formatted(1L))),
+                            GrantLog.forStart(workspace, anotherEntry()),
                             "another start reads the workspace's alone"));
         }
 
@@ -283,6 +284,19 @@ class GrantLogTest {
                     () -> assertEquals(1, ofPlan.read().records().size(), "the plain read shows the forged line"),
                     () -> assertEquals(List.of(), ofPlan.readVerified().records(),
                             "an untracked store grants nothing"));
+        }
+
+        @Test
+        @DisplayName("and an absent store is not decided on while the journal of its scope is open")
+        void anAbsentStoreBesideAnOpenJournalIsNotDecidable() throws Exception {
+            var control = ofPlan.readIfVerified();
+
+            Files.write(plan.journalFile(), new byte[0]);
+
+            assertAll(
+                    () -> assertTrue(control.isPresent(), "control: the absent store is verified empty"),
+                    () -> assertTrue(ofPlan.readIfVerified().isEmpty(),
+                            "an open journal leaves the store undecided"));
         }
 
         @Test

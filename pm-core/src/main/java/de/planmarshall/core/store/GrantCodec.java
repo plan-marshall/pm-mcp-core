@@ -103,6 +103,13 @@ public class GrantCodec {
         return StrictJson.read(file, document, GrantRecord.FORMAT_VERSION, GrantCodec::readObject);
     }
 
+    private static void writeIfPresent(JsonGenerator generator, String field, @Nullable String value)
+            throws IOException {
+        if (value != null) {
+            generator.writeStringField(field, value);
+        }
+    }
+
     private static void write(JsonGenerator generator, GrantRecord grant) throws IOException {
         generator.writeStartObject();
         generator.writeNumberField(FIELD_FORMAT_VERSION, GrantRecord.FORMAT_VERSION);
@@ -111,19 +118,14 @@ public class GrantCodec {
             case OrgTarget(var org) -> generator.writeStringField(FIELD_ORG, org);
             case RepoTarget(var repo, var host) -> {
                 generator.writeStringField(FIELD_REPO, repo);
-                if (host != null) {
-                    generator.writeStringField(FIELD_HOST, host);
-                }
+                writeIfPresent(generator, FIELD_HOST, host);
             }
         }
         generator.writeStringField(FIELD_ACCESS, grant.access().wireName());
         generator.writeStringField(FIELD_REASON, grant.reason());
         generator.writeObjectFieldStart(OPERATOR);
         generator.writeStringField(FIELD_CHANNEL, grant.operator().channel().wireName());
-        var deviceId = grant.operator().deviceId();
-        if (deviceId != null) {
-            generator.writeStringField(FIELD_DEVICE_ID, deviceId);
-        }
+        writeIfPresent(generator, FIELD_DEVICE_ID, grant.operator().deviceId());
         generator.writeStringField(FIELD_OS_PRINCIPAL, grant.operator().osPrincipal());
         generator.writeEndObject();
         writeInstant(generator, FIELD_AT, grant.at());

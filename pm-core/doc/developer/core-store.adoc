@@ -4595,19 +4595,25 @@ try (var transaction = locks.openTransaction()) {
 * *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended` and
   `access_not_read` are decided before a transaction is opened.
 * *The line and its audit record are one transaction.* The `operator` record `access_granted` is owed in the journal of
-  the transaction that appends the line
+  the transaction that appends the line; it names the scope, the target, the access, the reason and the operator act
+  (`channel`, `device_id` on the `web` channel, `os_principal`)
   (link:../adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR 156]).
 * *The act is idempotent.* A second act with the same target, access, reason and operator appends nothing.
+* *The act builds on a verified store only.* It reads the store through `readIfVerified` and throws
+  `IllegalStateException`, writing nothing, when the store does not match the digest sidecar: a line written past
+  the sidecar is neither answered as an earlier act nor carried under the digest of a new one.
 * *A moved line grants nothing.* `PendingEntryCreation.move` carries the entry's lines into the new scope's store
   through `GrantLog.moveEntryGrants`; a plan is granted only by `Lines.grantedSince(createdAt)`, the lines given after
   it was created. The move of a plan takes the creation instant and refuses with `IllegalStateException`, staging
   nothing, when a line of the start is not older than it (a grant in the instant of the creation, or a clock that
-  stepped back); the creation is repeated with a later instant
+  stepped back); the creation fails, and repeating it with a later instant is the caller's, the start act of the
+  assembly. The move without a creation instant serves an epic, and a plan whose start holds no grant; it refuses a
+  plan whose start holds one
   (link:../adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 155]).
 * *Only a verified store grants.* A line written past the sidecar, and every other line of that store, is not
   answered by `readVerified`; `readIfVerified` says that the store could not be decided on. A store is not verified
-  while a journal of its scope is open either, so a line whose audit record is still owed grants nothing until the
-  recovery hands the record over.
+  while a journal of its scope is open either, an absent one included, so a line whose audit record is still owed
+  grants nothing until the recovery hands the record over.
 * *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
 
 === Failure Modes

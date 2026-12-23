@@ -27,6 +27,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+import lombok.experimental.UtilityClass;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,9 +57,10 @@ class PrimitiveGrantIndependenceTest {
             internalName(GrantAct.class));
 
     /** The control of the detection: a class that names the grant store. */
-    private static final class GrantStoreCaller {
+    @UtilityClass
+    private static class GrantStoreCaller {
 
-        static Class<?> storeType() {
+        Class<?> storeType() {
             return GrantLog.class;
         }
     }

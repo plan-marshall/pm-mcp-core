@@ -13,9 +13,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.networknt.schema.Schema;
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -152,8 +156,23 @@ class GrantSchemaParityTest {
                 () -> assertEquals(GrantRecord.MAX_REASON_LENGTH,
                         SchemaParity.bound(SchemaParity.member(schema, "reason"), "maxLength"),
                         "the reason bound is the schema's maxLength"),
-                () -> assertEquals(Set.of("channel", "os_principal"),
-                        Set.copyOf(SchemaParity.required(operator)), "the operator requires what the codec does"));
+                () -> assertEquals(operatorMembersTheCodecRequires(SchemaParity.object(operator.get("properties"))
+                        .keySet()), Set.copyOf(SchemaParity.required(operator)),
+                        "the operator requires what the codec does"));
+    }
+
+    /** The members of the operator without which the codec refuses a line that names a device: its required ones. */
+    private static Set<String> operatorMembersTheCodecRequires(Set<?> names) {
+        var members = names.stream().map(String::valueOf).collect(Collectors.toSet());
+        var operator = new Operator(Channel.WEB, "dev-%012x".formatted(Generators.longs(0, 0xFFFF_FFFF_FFFFL)
+                .next()), CoreGenerators.lowerCaseWords(3, 12).next());
+        var line = new String(GrantCodec.write(GrantRecordGenerator.grant(GrantRecordGenerator.org(), Access.READ)
+                .toBuilder().operator(operator).build()), UTF_8);
+        return members.stream().filter(member -> {
+            var without = line.replaceFirst("\"" + member + "\":\"[^\"]*\",?", "").replace(",}", "}");
+            assertNotEquals(line, without, "the line should name the member");
+            return refused(without);
+        }).collect(Collectors.toSet());
     }
 
     @Test
@@ -227,29 +246,28 @@ class GrantSchemaParityTest {
         }
     }
 
-    @Test
+    /** The shapes that tell the four forms apart; {@code w} stands for a generated word. */
+    @ParameterizedTest(name = "the candidate ''{0}''")
+    @ValueSource(strings = {"w", "w-w", "-w", "w/w", "W", "w.w:8443", "/w", "w/", "a", "ab", ""})
     @DisplayName("the patterns of the targets are the forms the record enforces")
-    void patternsEqualForms() {
+    void patternsEqualForms(String shape) {
         var word = CoreGenerators.lowerCaseWords(3, 12).next();
+        var candidate = shape.replace("w", word).replace("W", word.toUpperCase(Locale.ROOT));
         var project = Pattern.compile(String.valueOf(SchemaParity.member(schema, "project_id").get("pattern")));
         var org = Pattern.compile(String.valueOf(SchemaParity.member(schema, "org").get("pattern")));
         var repo = Pattern.compile(String.valueOf(SchemaParity.member(schema, "repo").get("pattern")));
         var host = Pattern.compile(String.valueOf(SchemaParity.member(schema, "host").get("pattern")));
-        var candidates = List.of(word, word + "-" + word, "-" + word, word + "/" + word, word.toUpperCase(
-                Locale.ROOT), word + "." + word + ":8443", "/" + word, word + "/", "a", "ab", "");
 
-        for (var candidate : candidates) {
-            assertAll("candidate '" + candidate + "'",
-                    () -> assertEquals(project.matcher(candidate).matches(), builds(() -> new ProjectTarget(candidate)),
-                            "the project id form is the pattern"),
-                    () -> assertEquals(org.matcher(candidate).matches(), builds(() -> new OrgTarget(candidate)),
-                            "the organisation form is the pattern"),
-                    () -> assertEquals(repo.matcher(candidate).matches(),
-                            builds(() -> new RepoTarget(candidate, null)), "the repository form is the pattern"),
-                    () -> assertEquals(host.matcher(candidate).matches(),
-                            builds(() -> new RepoTarget(word + "/" + word, candidate)),
-                            "the host form is the pattern"));
-        }
+        assertAll("candidate '" + candidate + "'",
+                () -> assertEquals(project.matcher(candidate).matches(), builds(() -> new ProjectTarget(candidate)),
+                        "the project id form is the pattern"),
+                () -> assertEquals(org.matcher(candidate).matches(), builds(() -> new OrgTarget(candidate)),
+                        "the organisation form is the pattern"),
+                () -> assertEquals(repo.matcher(candidate).matches(),
+                        builds(() -> new RepoTarget(candidate, null)), "the repository form is the pattern"),
+                () -> assertEquals(host.matcher(candidate).matches(),
+                        builds(() -> new RepoTarget(word + "/" + word, candidate)),
+                        "the host form is the pattern"));
     }
 
     private static boolean builds(Runnable construction) {

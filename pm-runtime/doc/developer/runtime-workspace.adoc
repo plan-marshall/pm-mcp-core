@@ -111,8 +111,10 @@ switch (check.check(question)) {
 * *What a grant opens.* The same kind and value of target: a project its id, an organisation its name, a repository its
   name and forge (no `host` is the project's provider). An organisation grant opens no repository, and a `read` grant
   no write.
+* *A grant ends with its plan.* A plan in a terminal phase (`completed`, `aborted`) is answered `Held`, whatever its
+  store holds.
 * *Only a verified store grants.* A store that does not match its digest sidecar, one read while a journal of its
-  scope is open, and a plan status that cannot be read grant nothing; the check logs `PM_RUNTIME-173`
+  scope is open, and a plan status that cannot be read or does not match the sidecar grant nothing; the check logs `PM_RUNTIME-173`
   (`GRANT_STORE_NOT_DECIDABLE`) and holds the access. Repeating the grant does not clear a breached store: the
   breach is settled first. Every hold is
   logged at WARN as `PM_RUNTIME-172` (`ACCESS_WITHOUT_GRANT_HELD`) with the access, the target name and the asker; a

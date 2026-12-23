@@ -151,7 +151,7 @@ public final class PendingEntryCreation {
             throw new IllegalStateException(
                     "A grant of the start %s is not older than the creation of its plan".formatted(entryId));
         }
-        return move(workspaceTransaction, target, entryId);
+        return moveInto(workspaceTransaction, target, entryId);
     }
 
     /**
@@ -175,8 +175,10 @@ public final class PendingEntryCreation {
      *                                  an epic, the target is an epic and this creation knows no ledger resolver or a
      *                                  source is an epic's queue row, the entry does not exist, or a store is a target
      *                                  of its transaction already
-     * @throws IllegalStateException    if a transaction was committed, or a facts snapshot referenced by the entry's
-     *                                  decision log is absent
+     * @throws IllegalStateException    if a transaction was committed, a facts snapshot referenced by the entry's
+     *                                  decision log is absent, or the target is a plan and the entry holds grants:
+     *                                  their move takes the creation instant of the plan
+     *                                  ({@link #move(ScopeTransaction, ScopeTransaction, EntryId, Instant)})
      * @throws StoreRefusal             if the manifest is unreadable, a stored file differs from its manifest entry, a
      *                                  stored file the manifest names is a symbolic link, leaves the source directory,
      *                                  or is no regular file (a FIFO or another special file is refused instead of
@@ -187,6 +189,18 @@ public final class PendingEntryCreation {
      * @throws UncheckedIOException     if the entry's files cannot be read or the ledger cannot be written
      */
     public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(entryId, "entryId");
+        if (target.scope().type() == JournalScopeType.PLAN
+                && GrantLog.latestOfEntry(workspace, entryId).isPresent()) {
+            throw new IllegalStateException(
+                    "The start %s holds grants: its move into a plan takes the plan's creation instant"
+                            .formatted(entryId));
+        }
+        return moveInto(workspaceTransaction, target, entryId);
+    }
+
+    private Moved moveInto(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId) {
         Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(entryId, "entryId");

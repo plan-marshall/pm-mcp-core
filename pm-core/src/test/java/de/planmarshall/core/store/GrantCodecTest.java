@@ -189,7 +189,7 @@ class GrantCodecTest {
         @DisplayName("naming the file, whatever breaks the one shape (wire contract)")
         void refuses(String defect, byte[] document) {
             var refusal = assertThrows(StoreRefusal.class, () -> GrantCodec.read(FILE, document),
-                    "the line should be refused: " + defect);
+                    "the malformed line must be refused");
 
             assertTrue(refusal.getMessage().contains(GrantLog.FILE_NAME), "the refusal should name the file");
         }

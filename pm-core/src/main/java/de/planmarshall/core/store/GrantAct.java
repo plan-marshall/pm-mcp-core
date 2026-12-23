@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import lombok.Builder;
 
 import de.planmarshall.core.log.CoreLogMessages.INFO;
@@ -188,6 +189,7 @@ public final class GrantAct {
      * @param request     what is granted
      * @return the grant, or the refusal
      * @throws IllegalArgumentException if the plan does not exist, or the reason breaks its length
+     * @throws IllegalStateException    if the grant store does not match the digest sidecar of its scope
      * @throws InternalFaultException   if the transaction does not hold the key of the plan's scope
      * @throws StoreRefusal             if the plan's status is unreadable
      * @throws UncheckedIOException     if a store cannot be read or written
@@ -209,7 +211,7 @@ public final class GrantAct {
         var now = clock.instant();
         var log = GrantLog.ofPlan(scope);
         return append(new Writing(transaction, auditSink, log), new GrantScope(projectId, planId, null), request,
-                now.isAfter(createdAt) ? now : createdAt.plusMillis(1), log.read().grantedSince(createdAt));
+                now.isAfter(createdAt) ? now : createdAt.plusMillis(1), lines -> lines.grantedSince(createdAt));
     }
 
     /**
@@ -222,6 +224,7 @@ public final class GrantAct {
      * @param request     what is granted
      * @return the grant, or the refusal
      * @throws IllegalArgumentException if the entry does not exist, or the reason breaks its length
+     * @throws IllegalStateException    if the grant store does not match the digest sidecar of its scope
      * @throws InternalFaultException   if the transaction does not hold the key of the workspace scope
      * @throws UncheckedIOException     if a store cannot be read or written
      */
@@ -245,6 +248,7 @@ public final class GrantAct {
      * @param request     what is granted
      * @return the grant, or the refusal
      * @throws IllegalArgumentException if the reason breaks its length
+     * @throws IllegalStateException    if the grant store does not match the digest sidecar of its scope
      * @throws InternalFaultException   if the transaction does not hold the key of the workspace scope
      * @throws UncheckedIOException     if a store cannot be read or written
      */
@@ -262,7 +266,7 @@ public final class GrantAct {
             return refused(request, refusal);
         }
         return append(new Writing(transaction, auditSink, log), scope, request, clock.instant(),
-                log.read().records());
+                GrantLog.Lines::records);
     }
 
     /** The refusals every store shares, decided before anything is written. */
@@ -295,18 +299,31 @@ public final class GrantAct {
         }
     }
 
-    private Outcome append(Writing writing, GrantScope scope, Request request, Instant at, List<GrantRecord> held) {
+    /**
+     * Appends the line unless the store holds the same act already. The store is read as the digest sidecar of its
+     * scope verifies it: a line no transaction wrote is neither taken for an earlier act nor carried under a new
+     * digest by this append.
+     */
+    private Outcome append(Writing writing, GrantScope scope, Request request, Instant at,
+            Function<GrantLog.Lines, List<GrantRecord>> held) {
+        var log = writing.log();
+        var lines = log.readIfVerified().orElseThrow(() -> new IllegalStateException(
+                "The grant store %s cannot be decided on: it does not match the digest sidecar of its scope"
+                        .formatted(log.storePath())));
         var grant = GrantRecord.builder().target(request.target()).access(request.access()).reason(request.reason())
                 .operator(request.operator()).at(at).build();
-        var earlier = held.stream().filter(line -> sameAct(line, grant)).findFirst().orElse(null);
+        var earlier = held.apply(lines).stream().filter(line -> sameAct(line, grant)).findFirst().orElse(null);
         if (earlier != null) {
             return new Granted(earlier, false);
         }
-        var log = writing.log();
         var write = ScopeTransaction.open(writing.transaction(), log.scope(), writing.auditSink(), clock, hook);
         log.append(write, grant);
-        write.owe(AuditEvent.accessGranted(scope, grant.target().name(), grant.access().wireName(),
-                grant.reason(), write.recordId().value()));
+        var operator = grant.operator();
+        write.owe(AuditEvent.accessGranted(scope,
+                new AuditEvent.GrantOperator(operator.channel().wireName(), operator.deviceId(),
+                        operator.osPrincipal()),
+                AuditEvent.GrantedAccess.builder().target(grant.target().name()).access(grant.access().wireName())
+                        .reason(grant.reason()).transactionId(write.recordId().value()).build()));
         write.commit();
         LOGGER.info(INFO.ACCESS_GRANTED, grant.access().wireName(), grant.target().name(), log.store());
         return new Granted(grant, true);

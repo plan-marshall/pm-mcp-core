@@ -63,6 +63,8 @@ public final class GrantLog {
 
     private static final String WORKSPACE_DIRECTORY = "workspace";
 
+    private static final String WORKSPACE_PARAMETER = "workspace transaction";
+
     private final JournalScope scope;
     private final String storePath;
 
@@ -208,15 +210,13 @@ public final class GrantLog {
     public Optional<Lines> readIfVerified() {
         var snapshot = ScopeIntegrity.snapshot(scope, storePath);
         var file = store();
-        var recorded = DigestSidecar.load(scope.sidecarFile()).digest(storePath).isPresent();
         var content = snapshot.content().orElse(null);
-        if (!recorded && content == null) {
-            return Optional.of(new Lines(file, List.of(), null));
-        }
-        if (!recorded || content == null || snapshot.integrity() != StoreIntegrity.VERIFIED) {
-            return Optional.empty();
-        }
-        return Optional.of(lines(file, new JsonlStoreFile(file, scope.lockKey()).parse(content)));
+        return switch (snapshot.integrity()) {
+            case DIGEST_UNVERIFIED -> Optional.empty();
+            case UNCHECKED -> content == null ? Optional.of(new Lines(file, List.of(), null)) : Optional.empty();
+            case VERIFIED -> content == null ? Optional.empty()
+                    : Optional.of(lines(file, new JsonlStoreFile(file, scope.lockKey()).parse(content)));
+        };
     }
 
     /**
@@ -288,7 +288,7 @@ public final class GrantLog {
      * @throws UncheckedIOException     if the entry's store exists and cannot be read
      */
     public static int moveEntryGrants(ScopeTransaction workspace, EntryId entryId, ScopeTransaction target) {
-        Objects.requireNonNull(workspace, "workspace");
+        Objects.requireNonNull(workspace, WORKSPACE_PARAMETER);
         Objects.requireNonNull(target, "target");
         var entry = ofEntry(workspace.scope(), entryId);
         var type = target.scope().type();

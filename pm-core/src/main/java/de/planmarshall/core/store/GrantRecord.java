@@ -48,7 +48,7 @@ public record GrantRecord(Target target, Access access, String reason, Operator 
     private static final Pattern PROJECT_ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
     private static final Pattern ORG = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,254}");
     private static final Pattern REPO = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,253}/[A-Za-z0-9._-]{1,100}");
-    private static final Pattern HOST = Pattern.compile("[a-z0-9.-]{1,253}(:[0-9]{1,5})?");
+    private static final Pattern HOST = Pattern.compile("[a-z0-9.-]{1,253}(:\\d{1,5})?");
 
     /**
      * The access a grant gives, and the access a read or a write needs.

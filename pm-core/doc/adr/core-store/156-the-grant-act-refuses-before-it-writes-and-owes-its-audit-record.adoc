@@ -27,10 +27,14 @@ The verb and the web act are the clients' and the assembly's; this repository bu
   error, not a refusal of the grant.
 * An accepted act opens one `ScopeTransaction`, appends the line and owes the audit record with
   `ScopeTransaction.owe` (`AuditEvent.accessGranted` with `details{plan_id | entry_id, project_id, target, access,
-  reason, transaction_id}`), then commits. The record is in the journal before the store is touched: a write that
+  reason, channel, device_id, os_principal, transaction_id}`; `device_id` on the `web` channel alone), then commits. The record is in the journal before the store is touched: a write that
   fails before the journal is durable leaves no line, and one that stops after it is completed by the recovery with
   both the line and the record. A record the sink refuses stays owed and is handed over by the recovery; while it is
   owed the journal of the scope is open, the store is not verified, and the line grants nothing.
+* The act reads the store as the digest sidecar verifies it (`GrantLog.readIfVerified`). A store that does not match
+  is no ground for an act: it throws `IllegalStateException` and writes nothing. Otherwise a line written past the
+  sidecar would be answered as an earlier act without an audit record, or be carried under the digest of the next
+  genuine grant and so become trusted.
 * The act is idempotent: a line that differs from the requested one in its `at` alone is answered as `Granted` with
   `appended` false, and nothing is written. For a plan only the lines given since its creation are compared (ADR 155),
   so a moved line of the start never suppresses the plan's own grant.

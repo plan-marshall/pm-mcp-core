@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,6 +27,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -212,7 +214,11 @@ class GrantActTest {
                     () -> assertEquals(otherProject, event.details().get("target"), "the record names the target"),
                     () -> assertEquals("read-write", event.details().get("access"), "the record names the access"),
                     () -> assertEquals(request.reason(), event.details().get("reason"),
-                            "the record carries the reason"));
+                            "the record carries the reason"),
+                    () -> assertEquals("cli", event.details().get("channel"), "the record names the channel"),
+                    () -> assertFalse(event.details().containsKey("device_id"), "a cli act names no device"),
+                    () -> assertEquals(request.operator().osPrincipal(), event.details().get("os_principal"),
+                            "the record names the principal"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                     CoreLogMessages.INFO.ACCESS_GRANTED.resolveIdentifierString());
         }
@@ -275,6 +281,44 @@ class GrantActTest {
                             "the second act answers the first line"),
                     () -> assertEquals(afterFirst, everything(), "no byte should change"),
                     () -> assertEquals(1, granted().size(), "no second audit record should be owed"));
+        }
+
+        @Test
+        @DisplayName("on the web channel names the paired device in its record (audit contract: device_id)")
+        void aWebActNamesItsDevice() {
+            // The form of a device id is the contract: dev- and 12 hex digits.
+            var device = "dev-%012x".formatted(Generators.longs(0, 0xFFFF_FFFF_FFFFL).next());
+            var request = request(new ProjectTarget(otherProject), Access.READ).toBuilder()
+                    .operator(new Operator(Channel.WEB, device, CoreGenerators.lowerCaseWords(3, 12).next())).build();
+
+            toPlan(request);
+
+            var details = granted().getFirst().details();
+            assertAll(
+                    () -> assertEquals("web", details.get("channel"), "the record names the web channel"),
+                    () -> assertEquals(device, details.get("device_id"), "the record names the device"));
+        }
+
+        @Test
+        @DisplayName("is refused on a store edited past the digest sidecar: no line is taken over or answered")
+        void anEditedStoreIsNotBuiltOn() throws Exception {
+            var first = request(new ProjectTarget(otherProject), Access.READ);
+            toPlan(first);
+            var forged = request(GrantRecordGenerator.org(), Access.READ);
+            var forgedLine = GrantRecord.builder().target(forged.target()).access(forged.access())
+                    .reason(forged.reason()).operator(forged.operator()).at(clock.instant().plusSeconds(1)).build();
+            Files.write(GrantLog.ofPlan(plan).store(), (new String(GrantCodec.write(forgedLine), UTF_8) + "\n")
+                    .getBytes(UTF_8), StandardOpenOption.APPEND);
+            var before = everything();
+            var another = request(GrantRecordGenerator.repo(), Access.READ);
+
+            assertAll(
+                    () -> assertThrows(IllegalStateException.class, () -> toPlan(forged),
+                            "the forged line is no earlier act"),
+                    () -> assertThrows(IllegalStateException.class, () -> toPlan(another),
+                            "no grant is appended to the edit"),
+                    () -> assertEquals(before, everything(), "the refused acts write nothing"),
+                    () -> assertEquals(1, granted().size(), "no audit record is owed for them"));
         }
 
         @Test
@@ -427,7 +471,8 @@ class GrantActTest {
         void unknownScope() throws Exception {
             var before = everything();
             var unknownPlan = "plan-" + CoreGenerators.lowerCaseWords(13, 20).next();
-            var unknownEntry = new EntryId("ent-%016x".formatted(1L));
+            var unknownEntry = new EntryId("ent-%016x".formatted(
+                    Long.parseUnsignedLong(entryId.value().substring(4), 16) ^ 1L));
             var request = request(new ProjectTarget(otherProject), Access.READ);
 
             try (var transaction = locks.openTransaction()) {

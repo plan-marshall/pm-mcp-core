@@ -29,7 +29,10 @@ state-catalogue/01-conventions-generic-conditions.adoc § Holds and Their Acts).
 * A target matches a grant of the same kind and value: a project by its id, an organisation by its name, a repository
   by its name and forge, where a grant without `host` is the project's own provider. An organisation grant opens no
   repository. `read-write` covers `read`.
-* Only a store that matches its digest sidecar counts. A store or a status that cannot be read grants nothing and is
+* Only a store that matches its digest sidecar counts, and the plan's status is read the same way: its `created_at`
+  tells a moved line from a grant of the plan, so a status edited past the sidecar decides nothing. A plan in a
+  terminal phase (`completed`, `aborted`) is granted nothing: the grant ends with its plan. A store or a status that
+  cannot be read or verified grants nothing and is
   logged (`PM_RUNTIME-173`); the hold is logged as `PM_RUNTIME-172`. The check holds no state between two calls, so a
   retry after the grant reads the new line.
 * The class implements `GrantCheckPort`: a repository URL `https://<host>/<owner>/<name>` and the wire name of the
