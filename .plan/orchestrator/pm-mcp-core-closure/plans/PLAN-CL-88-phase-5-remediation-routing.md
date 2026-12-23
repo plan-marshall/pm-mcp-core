@@ -59,6 +59,9 @@ Six deliverables (four as staged, D5 and D6 leftover additions), one pull reques
 7. **The keys of the sanity items and the shape of the mutation finding hold what the specification says (rests of PLAN-CL-57 and PLAN-CL-96; handle-open of 2026-12-23; verify first, tests first R10).** (a) `AddedLinesStep` digests the raw added line in the keys of a hidden character and of a model instruction, and puts the line number into the key of a credential-shaped line. Phase Workflows 09 forbids a line number in a key, because a later commit shifts it, and a digest over a line that holds a weak secret can be guessed. All three keys digest the redacted line and carry no line number; two equal lines of one file are told apart by their occurrence, as today. (b) `pm-workflow` has no JSON Schema validator and gets none. A shared golden finding in `pm-core:tests`, validated there against `finding-record.schema.json`, is compared with what `MutationStep` builds and `FindingCodec` writes, so a member the schema refuses is noticed.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
+8. **The gap records of a plan have a type and a writer (Operator decision 2026-12-23, handle-open question 2; leftover of PLAN-CL-43 deliverables 3 to 5; verify first, tests first R10, R14).** Store Schemas 14 § Gap Record says that every fallback records why the plan did not end `merged`, and the hand-back comment, the landing record and the retrospective list these records. No Java class writes one: `gaps` is a retained member of `WorkflowStatusCodec`, and `ReplanPorts.GapPort` has no implementation. (a) Verify first: re-read `gap-record.schema.json`, `WorkflowStatus` with its codec and builder, `ReplanPorts`, and in `ReplanUnit` and `ReplanApply` the order of `gaps().write` and of the write of the status in one transaction. (b) `pm-core` types the member: a record `GapRecord` with the closed causes of the schema, `gaps` typed in `WorkflowStatus` and its codec for a plan scope alone, and one append operation over the open `ScopeTransaction`, append-only. The rules the schema states only in words are checked at construction: `budget` with `exhausted`, `step_out_cause` with `stepped_out`, `follow_up_id` with `deliverable_removed`. The schema file is not edited. (c) `pm-workflow` implements `GapPort` over that operation, so the four causes of a re-planning are recorded. A gap and the status change it explains commit together, and neither write replaces the other: the engine may hold a status it read before the gap was written. (d) The other fallbacks (hand-back, step-out, provider refusal, local end) are states of the assembly and call the same append operation; the register row names that and is no longer `unowned`. ADR `workflow-engine/034`, which rejects the writer because none exists, its guide and Traceability say what is built.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
 
 **Done when:**
 - Re-read first at the head of `main` (the drafting read `5e1cef34e`); drop what a merge since settled and name the commit; in particular what `PLAN-CL-83`, `PLAN-CL-41`, `PLAN-CL-46` and `PLAN-CL-87` landed.
@@ -72,6 +75,7 @@ Six deliverables (four as staged, D5 and D6 leftover additions), one pull reques
 - every kind a gathering emits is a kind of the envelope schema for its class and FailureEnvelope refuses an off-schema kind for every class (fails at 874ed1c03: timed_out, gate_failed, not_wired and refused_hard are emitted and only BUILD is validated); an empty check result does not route RESOLVED (fails at 874ed1c03: it resolves); rebase clean with a non-empty conflicts list refuses (fails at 874ed1c03: clean wins); a base verdict built from the schema's own example envelope matches the gathering's envelope for the same failure (fails at 874ed1c03: the kinds differ so the fingerprints differ); the ADR number is unique in its directory.
 - every public remediation entry point of PLAN-CL-41 and every calibration entry point of PLAN-CL-38 (`CalibrationCheck`, `QuorumCalibrationRun.calibrate`, the corpus and harness adapters, `DecisionLogs.project`) that has no src/main caller has an owed-outside row naming its owner (fails at 874ed1c03: choice validation, call sites and ceiling, the screening cache and the charge caller have none); a check-budgets unit with no action settles exhausted for every remediation unit and a matched control passes (fails at 874ed1c03: no such test exists and the watch was deleted); the line count of hand-written-doubles.txt for pm-workflow is not higher than before PLAN-CL-41 (fails at 874ed1c03: MergeDecisionOutcome#1 was added) or ADR 026 names it.
 - (deliverable 7) a commit that inserts lines above a credential-shaped line does not change its key (fails at `341eb5d7a`: it changes); two lines that differ only in the redacted part have the same digest in every key; two equal lines of one file still give two items; the finding of the mutation step written by the codec has the members of the golden finding that `pm-core` validates against the schema.
+- (deliverable 8) after a re-planning over a real scope store the stored status holds one gap per case (fallback over infeasible tasks, spent budget, decided hand-back, expired prerequisite, deliverable moved out), each valid against `gap-record.schema.json`, together with the status change of the same transaction (fails at `341eb5d7a`: nothing writes `gaps`); a stop before the commit leaves neither; a second gap is appended after the first; every cause of the schema round-trips, and a cause outside it, a `budget` beside another cause than `exhausted` and a gap in a scope that is no plan are refused; the row _A writer of the gap records behind `GapPort`_ names only the calls the assembly makes.
 
 ## Standing Constraints
 
@@ -134,7 +138,7 @@ Read at `5e1cef34e` (2026-12-11).
 - `doc/Traceability.adoc` [append]
 - Read only: `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java` and `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java` (`remediation_cause`, typed by `PLAN-CL-83` D1), `pm-workflow/src/main/java/de/planmarshall/workflow/execute/ExitBarrier.java` (`PLAN-CL-83`), `PLAN-CL-46`'s `PlanTaskRecord`, codec, writer and `EnvelopeAllocator`, `PLAN-CL-87`'s `TaskGraphValidator`, `doc/specification/store-schemas/02-workflow-state-store.adoc`, `doc/specification/workflow-dsl/06-reusable-sub-workflows.adoc`, `doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc`, `doc/specification/state-catalogue/01-conventions-generic-conditions.adoc`.
 
-Not surface (R19): the `pm-core` stores and `status.schema.json` (no member changes), the remediation units of `PLAN-CL-41`, the unit fixtures other than a fixture copy the tests need, `pm-runtime`, the provider modules, every `pom.xml`.
+Not surface (R19): the `pm-core` stores except what deliverable 8 names, and `status.schema.json` (no member changes), the remediation units of `PLAN-CL-41`, the unit fixtures other than a fixture copy the tests need, `pm-runtime`, the provider modules, every `pom.xml`.
 
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/screening/EvidenceGathering.java`
 - OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/store/failure-envelope.schema.json`
@@ -147,6 +151,19 @@ Not surface (R19): the `pm-core` stores and `status.schema.json` (no member chan
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/sanity/AddedLinesStepTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MutationStepTest.java`
 - OBSERVED: `pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/GapRecord.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/GapRecordTest.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusStore.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusSchemaParityTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusBuilderContractTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusStoreTest.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanPorts.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanUnitTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanApplyTest.java`
+- OBSERVED: `pm-workflow/doc/developer/workflow-engine.adoc`
+- OBSERVED: `pm-workflow/doc/adr/workflow-engine/034-re-planning-is-functions-over-the-callers-transaction-with-declared-ports.adoc`
+- OBSERVED: `pm-core/doc/developer/core-store.adoc`
 
 ## Dependencies and Sequencing
 

@@ -34,6 +34,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-23 — **Operator: this repository writes the plan's gap records** (handle-open question 2 of 6): typed in `pm-core`, written in the transaction of the status, PLAN-CL-88 D8. The fallbacks of the assembly call the same operation.
 - 2026-12-23 — **Operator: the tamper check of every store read inside an act is not built** (handle-open question 1 of 6; closes the rest of PLAN-CL-17). It is recorded as a later improvement; PLAN-CL-102 D6 (e) corrects the register row and the specification sentence.
 - 2026-12-23 — **Handle-open (threshold 70): 14 decided by the orchestrator, 6 for the operator.** One read-only leaf checked every open defect, watch and question at `341eb5d7a`; the orchestrator re-read the code and the specification behind each decision that changes a plan.
   - Written into plans: a task without a needed command ends `unverified`, and a submit without its snapshot is indeterminate (PLAN-CL-48 D6, with the two specification sentences they contradict); a replacement task for an infeasible one (PLAN-CL-77 D5); a move of documents deletes the originals only at the creation (PLAN-CL-60 D7 (e)); a public-domain recording (PLAN-CL-102 D2); the composition of the event `plan` exists and gets its test (PLAN-CL-83 D7 (e)); all eleven duplicate ADR numbers (PLAN-CL-13 D8); the missing register rows, the proxy test and the cache wording (PLAN-CL-102 D6); the sanity keys and the mutation finding (PLAN-CL-88 D7); the failing run at the merge base instead of `820d9a5c` (all 16 specs).
@@ -135,9 +136,9 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — closes when the three plans and PLAN-CL-77 land]
 - **Owed outside and registered:** the callers of the configuration digest and the integrations check (PLAN-CL-93 (history.md:890-891)), the plan-archive recovery step (PLAN-CL-15 (history.md:892-893)), the mutation step (PLAN-CL-52 (history.md:914-915)), the sanity wiring (PLAN-CL-57 (history.md:916-917)), the build egress and the listed reads (PLAN-CL-73 (history.md:924-925)), the speech engine's caller, the real program run and the launcher's network option (PLAN-CL-74 (history.md:908-909)).
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
-- **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98 and the sweep's cache wording (PLAN-CL-102 D6); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7).
+- **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98 and the sweep's cache wording (PLAN-CL-102 D6); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
-- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the call path of the history line, PLAN-CL-23 (history.md:944-945); the writer of the status's `gaps[]` (PLAN-CL-43); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
+- **For the operator:** the match key of the recurrence, PLAN-CL-68 (history.md:964-965); the call path of the history line, PLAN-CL-23 (history.md:944-945); the first list of injection patterns (PLAN-CL-82, in PLAN-CL-60).
   [keep: open_item — put to the operator one per turn since 2026-12-23]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
