@@ -542,9 +542,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`own-calls`
 
 |The change-map resource
-|staged `PLAN-CL-49` (change-map)
+|`PLAN-CL-49` (change-map)
 |The resource route `pm://plan/{plan_id}/change-map`; the positioned layout for the web app (`PLAN-CL-25` and the clients, in this epic); the crawl's descriptors per build system, which are the architecture epic's.
 |`plan-marshall-mcp`
+|`change-map`
+
+|The change map's adapters and triggers
+|`PLAN-CL-49` D1, D2 and D4
+|The read `treeAt` of the one git-job adapter behind `core.spi.WorktreeGitRead` (the tree at a revision from git objects, paths and blobs); the feed of `core.discovery.ModuleEdgeSource` from `NpmEdgeResolver` and `PyprojectEdgeResolver`; the creation and removal of the scratch directory of `ModuleCrawl`; the calls of `ChangeMap.compute` at Phase 6 entry and after every `finalize.settle-commit`, with the offline listing job behind `SanityRun.DependencyListing`, the dependencies baseline, the footprint resolution after its re-capture, and the plan's question and decision-log records read from their stores; the member `change_map` put into the finalize facts; the adapter of the map to `LayoutGraph`. The crawl, the delta, the reach, the rendering and the result are built in this repository over fixture trees and doubles of the ports.
+|`plan-marshall-mcp` (`pm-mcp-server`, finalize unit text)
 |`change-map`
 
 |The own-calls and change-map read

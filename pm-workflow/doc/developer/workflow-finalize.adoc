@@ -506,3 +506,50 @@ worktree, and after the rebase of `sync-baseline` or `branch-cleanup` has no eng
 `plan-marshall-mcp`; the callable capture, the resolver and the reconciliation are built and tested by
 `FootprintCaptureTest`, `FootprintResolverTest` and `FootprintReconciliationTest`. The one git-job adapter behind the
 port is owed to `plan-marshall-mcp` as well.
+
+[#_the_change_map]
+== The Change Map
+
+`ChangeMap.compute(Input)` computes the change map of a plan without a model
+(link:../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Phase Workflows
+§ Change Map]). It is a callable step: it is meant to run at Phase 6 entry and after every `finalize.settle-commit`,
+and the engine has no hook at either point, so the caller that owns the finalize unit makes the call
+(link:../adr/workflow-finalize/021-the-change-map-is-a-callable-step-with-a-state.adoc[ADR workflow-finalize/021]).
+
+The `Input` carries the request of the two-tree crawl (`core.discovery.ModuleCrawl`,
+link:../../../pm-core/doc/developer/core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery § The Crawl Over Two
+Trees]), the resolution of the realized footprint (`FootprintResolver`), the offline listing port and the baseline of
+the sanity check's `dependencies` step (`SanityRun.DependencyListing`, `SanityTeamFiles.Dependencies`), and the plan's
+question and decision-log records. Every call reads all of them anew.
+
+`ChangeMapDelta`:: The modules and edges only the head or only the base holds, and the third-party coordinates the
+listing adds to and removes from the baseline, compared by group, artifact, version and scope per module. A removed
+and an added coordinate of one module and scope form a `Replaced` pair where the records decide it
+(link:../adr/workflow-finalize/022-replaced-coordinates-are-paired-only-where-the-records-decide-it.adoc[ADR
+workflow-finalize/022]). A module in the directory of a descriptor that failed to parse is left out of the added and
+removed modules and edges and named in `failedDescriptors`; a failed edge source states no edge change; a listing
+that failed, or no listing port, is `thirdPartyFailure`. `partialCause()` joins them.
+`ChangeMap.State`:: `indeterminate` when the footprint is not `measured` or a tree could not be read, `partial` when
+`partialCause()` is present, `complete` otherwise. A map that is not complete carries its `cause`.
+`ChangeMap.Reach`:: For a complete map, the modules with a path of the footprint (`OwningModule` over the module
+roots of the head crawl; both paths of a rename) and the other modules that depend on them directly
+(`ModuleGraph.neighbours`), each as a count and at most 20 names. The dependents are named as not computed where a
+touched module is `edges_partial` or the graph holds no edge. A partial or indeterminate map names the whole reach
+as not computed.
+`HardToUndo`:: The answered decisions of reversibility `costly` or `irreversible`, `irreversible` first, each with
+its title, the option taken, the decider kind and the URI `pm://plan/{plan_id}/questions#{question_id}`.
+`ChangeMapRenderer`:: The fixed-width text: a box per module with its edges (`+-->` added, `--->` unchanged, `--x`
+removed) and its removed and replaced dependencies, the lists alone above 20 boxes, then the reach and, when there
+is one, the hard-to-undo decisions. The rendering of one map is byte-stable.
+
+`ChangeMap.asFacts()` answers the member `change_map` with `state`, `modules_added`, `modules_removed`, `edges_added`
+and `edges_removed` (`from`, `to`), `replaced` (`module`, `scope`, `removed`, `added`), `reach`, `hard_to_undo` and,
+for a map that is not complete, `cause`. The map is review context: it blocks nothing, and no class outside
+`ChangeMap*` names it, which `ChangeMapTest` checks over the sources of the module.
+
+The tests (`ChangeMapTest`, `ChangeMapDeltaTest`, `ChangeMapRendererTest`, `HardToUndoTest`) run over fixture
+directories and record values; the base tree, the edges and the listing are EasyMock doubles of their ports. Not
+built here and owed to `plan-marshall-mcp` (link:../../../doc/plans/owed-outside.adoc[owed outside]): the two
+triggers, the adapters of the tree read, the edge port and the listing, the read of the records from their stores,
+the resource `pm://plan/{plan_id}/change-map` and the positioned layout of the map. The sections that show the map
+and the self-review facts are the work package link:../../../doc/plans/change-map.adoc[`change-map`].

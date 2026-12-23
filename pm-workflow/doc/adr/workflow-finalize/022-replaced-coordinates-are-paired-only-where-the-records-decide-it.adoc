@@ -1,0 +1,59 @@
+= ADR 022: Replaced Coordinates Are Paired Only Where the Records Decide It, and the Map Is Drawn as Text
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+The specification names a `replaced[]` pair "where a removed and an added coordinate of the same module and scope
+form" one, and does not say which removed coordinate an added one replaces when a module and scope hold several of
+each. It asks for a fixed-width text diagram of at most 20 boxes, the lists alone above that, and for a hard-to-undo
+list with the option taken, the decider kind and a `pm://` URI of each decision; the map never states that a change
+is safe to undo. A decision is carried by the first question of its set; the answer of each part is joined to a
+decision-log record by `decision_id`.
+
+== Decision
+
+`ChangeMapDelta` pairs, per module and scope, first a removed and an added coordinate of the same group and artifact
+(a changed version), then the one removed and the one added coordinate that remain. Where more than one remains on a
+side, none is paired: they stay in the added and the removed list. A paired coordinate leaves both lists.
+
+`ChangeMapRenderer.render` draws one box per module, ordered by id, with the markers `[added]`, `[removed]` and
+`[edges_partial]`; under a box the edges that start at its module (`+-->` added, `--->` unchanged, `--x` removed) and
+its removed and replaced third-party dependencies. The boxes are the modules the delta names and those of the reach,
+each with its direct neighbours. Above 20 boxes, or when the reach names fewer modules than it counts, the lists
+alone are rendered. Every free text is put on one line; lines end with a line feed.
+
+`HardToUndo.of` lists a decision of reversibility `costly` or `irreversible` once it is answered: the title of its
+latest revision, the choice of the decision-log record of each part (a later `corrected` record's choice replaces
+it; without a record, the branch keys of the answer; without those, `not recorded`), the decider kind of the first
+part's record, and the URI `pm://plan/{plan_id}/questions#{question_id}`. An unanswered decision is not listed:
+no option was taken.
+
+== Alternatives Considered
+
+1. **Pair by order.** *Rejected*: the order of a listing says nothing about which dependency replaced which, and a
+   wrong pair is a statement the reviewer acts on.
+2. **Pair by artifact name alone across groups.** *Rejected*: two artifacts of one name in two groups are common and
+   unrelated.
+3. **A two-dimensional text layout with routed edges.** *Rejected*: the positioned layout of `workflow.diagram` is
+   the form for a client that draws; the text form has to stay byte-stable and readable in a pull-request body.
+4. **List an open hard-to-undo decision.** *Rejected*: the specification lists the option taken.
+
+== Consequences
+
+* `ChangeMapDeltaTest`, `ChangeMapRendererTest` with the golden file `finalize/change-map-diagram.golden.txt`, and
+  `HardToUndoTest` cover the pairing, the markers, the list form, the absent section and the option taken.
+* The sections of the pull-request body, the landing record and the completion report, the self-review facts, the
+  resource `pm://plan/{plan_id}/change-map` and the positioned layout of the map are not built here.
+
+== Source
+
+* Phase Workflows Specification, link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#change-map[Change Map], items 2, 4 and 5
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-49-change-map.md` Deliverables 2 and 3

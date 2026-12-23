@@ -504,6 +504,7 @@ class ChangeMapTest {
             try (var walk = Files.walk(sources)) {
                 readers = walk.filter(Files::isRegularFile)
                         .filter(file -> !file.getFileName().toString().startsWith("ChangeMap"))
+                        .filter(file -> !"package-info.java".equals(file.getFileName().toString()))
                         .filter(ChangeMapTest::namesTheMap)
                         .map(file -> sources.relativize(file).toString().replace('\\', '/')).sorted().toList();
             }

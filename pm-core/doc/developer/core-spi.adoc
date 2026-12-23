@@ -512,7 +512,9 @@ grilling pass 4, J4): `mergeBase(baseBranch)`, `commitsBehind(baseBranch)`, `dif
 content-digest read of the task snapshot: one `PathDigest` per asked path, with the SHA-256 digest of the path's
 content in the worktree or `null` for a path that does not exist there; an answer that does not hold exactly the asked
 paths is not a snapshot (link:core-store.adoc#_the_task_snapshot_and_the_change_attribution[Scope Stores Developer
-Guide § The Task Snapshot and the Change Attribution]). `PLAN-CL-49` adds the tree at a revision and `PLAN-CL-83`
+Guide § The Task Snapshot and the Change Attribution]). `treeAt(revision)` answers a `RevisionTree`, the paths of the
+tree at a revision and the content of one path, read from git objects without a checkout; the two-tree crawl consumes
+it (link:core-discovery.adoc#_the_crawl_over_two_trees[Core Discovery § The Crawl Over Two Trees]). `PLAN-CL-83`
 reuses the status read; the port's one adapter is owed to `plan-marshall-mcp`, and no class of this repository
 implements it. The capture in `pm-workflow` `finalize` consumes the port
 (link:../../../pm-workflow/doc/developer/workflow-finalize.adoc#_the_realized_footprint_capture_resolver_and_reconciliation[Finalize Pipeline § The Realized Footprint Capture, Resolver and Reconciliation]).
