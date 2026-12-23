@@ -229,7 +229,8 @@ public final class RunningWork {
                     .filter(landing -> landing.projectId().equals(facts.projectId()))
                     .sorted(Comparator.comparing(InFlightLanding::startedAt, Comparator.reverseOrder())
                             .thenComparing(InFlightLanding::kind)
-                            .thenComparing(InFlightLanding::state))
+                            .thenComparing(InFlightLanding::state)
+                            .thenComparing(InFlightLanding::landingId))
                     .toList();
             if (plans.isEmpty() && epics.isEmpty() && landings.isEmpty()) {
                 continue;

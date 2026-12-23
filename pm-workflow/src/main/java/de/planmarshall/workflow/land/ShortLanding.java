@@ -11,6 +11,7 @@ package de.planmarshall.workflow.land;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 
@@ -24,17 +25,27 @@ import de.planmarshall.core.spi.EpicLandingPort.OpenRequest;
 import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingKind;
 
 /**
- * The decisions and sequence of a short landing's prepare and commit (State Catalogue § Short Landings): a pure value
- * over the git port the {@code pm-provider-git} primitive serves and the {@code EpicLandingPort} of
- * {@code PLAN-CL-84}. For a kind ({@code removal}, {@code unit}, {@code setup}) and the project's landing in force:
- * {@code landing.files} prepares in the primary checkout and leaves the change uncommitted there ({@code left}, no
- * commit, no pull request); {@code landing.main} asks the port to prepare the worktree, commit and push onto the base
- * branch ({@code landed}); {@code landing.pull-request} asks it to prepare, write, stage, commit and push a branch and
- * then opens one pull request through {@link EpicLandingPort} (reusing an open pull request observed on that branch).
- * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set} or {@code base_unreachable}.
+ * The decisions and sequence of a short landing's prepare and commit (PM-WF-16; State Catalogue § Short Landings): a
+ * pure value over the git port the {@code pm-provider-git} primitive serves and the {@code EpicLandingPort}. For a
+ * kind ({@code removal}, {@code unit}, {@code setup}) and the project's landing in force: {@code landing.files}
+ * prepares in the primary checkout and leaves the change uncommitted there ({@code left}, no commit, no pull
+ * request); {@code landing.main} asks the port to prepare the worktree, commit and push onto the base branch
+ * ({@code landed}); {@code landing.pull-request} asks it to prepare, write, stage, commit and push a branch and then
+ * opens one pull request through {@link EpicLandingPort} (reusing an open pull request observed on that branch).
+ * <p>
+ * The prepare of the port is the one writer of the change: a {@code unit} landing hands its change in as a
+ * {@link UnitChange}, write this text or remove the file, and this class and its caller write no file. A
+ * {@code removal} hands in the digest of the stored content of each document; the port keeps a document whose file no
+ * longer holds it, and every successful outcome names the kept paths.
+ * <p>
+ * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code base_unreachable},
+ * {@code worktree_failed}, {@code commit_failed}, {@code refused_push} or {@code pull_request_head_mismatch}. A
+ * refused push is the one refusal that becomes the hold {@code landing_failed}
+ * ({@link ShortLandingWait#holdOf(ShortLandingKind, Refused)}).
  *
  * @since 0.1
  */
@@ -44,7 +55,7 @@ public class ShortLanding {
     /** An open pull request on the branch reports another head than the pushed one. */
     public static final String PULL_REQUEST_HEAD_MISMATCH = "pull_request_head_mismatch";
 
-    /** The change set is empty: there is nothing to land. */
+    /** The change set is empty, or the base branch already holds the change: there is nothing to land. */
     public static final String NOTHING_TO_LAND = ShortLandingGitPort.NOTHING_TO_LAND;
 
     /** A change set path lies outside the kind's set. */
@@ -52,6 +63,21 @@ public class ShortLanding {
 
     /** The base branch of the landing cannot be reached. */
     public static final String BASE_UNREACHABLE = ShortLandingGitPort.BASE_UNREACHABLE;
+
+    /** The short-lived worktree could not be added or cleared. */
+    public static final String WORKTREE_FAILED = ShortLandingGitPort.WORKTREE_FAILED;
+
+    /** The commit of the change failed. */
+    public static final String COMMIT_FAILED = ShortLandingGitPort.COMMIT_FAILED;
+
+    /** The push was refused after the commit. */
+    public static final String REFUSED_PUSH = ShortLandingGitPort.REFUSED_PUSH;
+
+    private static final String LANDING_FILES = "landing.files";
+
+    private static final String LANDING_PULL_REQUEST = "landing.pull-request";
+
+    private static final String LANDING_MAIN = "landing.main";
 
     /**
      * The inputs of one short landing's prepare and commit.
@@ -64,7 +90,8 @@ public class ShortLanding {
      * @param message         the resolved commit message
      * @param removal         the removal request for kind {@code removal}, {@code null} otherwise
      * @param unitPath        the unit's path for kind {@code unit}, {@code null} otherwise
-     * @param unitContent     the unit's text for kind {@code unit}, or {@code null} to delete it
+     * @param unitChange      for kind {@code unit}: the text to write or the removal of the file, {@code null}
+     *                        otherwise
      * @param setupPaths      the changed {@code WORKSPACE} paths for kind {@code setup}
      * @param title           the pull request title
      * @param body            the pull request body
@@ -73,10 +100,11 @@ public class ShortLanding {
     @Builder
     public record Request(ShortLandingKind kind, String landing, Path primaryCheckout, String baseBranch,
     @Nullable String branch, String message, @Nullable RemovalRequest removal, @Nullable String unitPath,
-    @Nullable String unitContent, List<String> setupPaths, @Nullable String title, @Nullable String body) {
+    @Nullable UnitChange unitChange, List<String> setupPaths, @Nullable String title, @Nullable String body) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if a {@code unit} request names a path and no change
          */
         public Request {
             Objects.requireNonNull(kind, "kind");
@@ -85,6 +113,9 @@ public class ShortLanding {
             Objects.requireNonNull(baseBranch, "baseBranch");
             Objects.requireNonNull(message, "message");
             setupPaths = setupPaths == null ? List.of() : List.copyOf(setupPaths);
+            if (kind == ShortLandingKind.UNIT && unitPath != null && !unitPath.isBlank() && unitChange == null) {
+                throw new IllegalArgumentException("A unit landing names its change: a text to write or a removal");
+            }
         }
     }
 
@@ -92,25 +123,52 @@ public class ShortLanding {
     public sealed interface Outcome permits Left, Landed, PullRequestOpened, Refused {
     }
 
-    /** The change is prepared in the primary checkout and left uncommitted there. */
-    public record Left() implements Outcome {
-    }
+    /**
+     * The change is prepared in the primary checkout and left uncommitted there.
+     *
+     * @param kept the documents of a removal that were kept because their file changed after the intake; empty
+     *             where none
+     * @since 0.1
+     */
+    public record Left(List<String> kept) implements Outcome {
 
-    /** The change is committed and pushed onto the base branch. */
-    public record Landed(String head) implements Outcome {
-
-        /** @throws NullPointerException if the head is {@code null} */
-        public Landed {
-            Objects.requireNonNull(head, "head");
+        /** @throws NullPointerException if the list is {@code null} */
+        public Left {
+            kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
         }
     }
 
-    /** The change is pushed to a branch and one pull request is open. */
-    public record PullRequestOpened(OpenPullRequest pullRequest) implements Outcome {
+    /**
+     * The change is committed and pushed onto the base branch.
+     *
+     * @param head the landed head
+     * @param kept the documents of a removal that were kept because their file changed after the intake; empty
+     *             where none
+     * @since 0.1
+     */
+    public record Landed(String head, List<String> kept) implements Outcome {
 
-        /** @throws NullPointerException if the pull request is {@code null} */
+        /** @throws NullPointerException if a component is {@code null} */
+        public Landed {
+            Objects.requireNonNull(head, "head");
+            kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
+        }
+    }
+
+    /**
+     * The change is pushed to a branch and one pull request is open.
+     *
+     * @param pullRequest the open pull request
+     * @param kept        the documents of a removal that were kept because their file changed after the intake;
+     *                    empty where none
+     * @since 0.1
+     */
+    public record PullRequestOpened(OpenPullRequest pullRequest, List<String> kept) implements Outcome {
+
+        /** @throws NullPointerException if a component is {@code null} */
         public PullRequestOpened {
             Objects.requireNonNull(pullRequest, "pullRequest");
+            kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
         }
     }
 
@@ -119,13 +177,28 @@ public class ShortLanding {
      *
      * @param cause the refusal cause
      * @param path  the offending path or detail, or {@code null}
+     * @param head  the commit whose push was refused, or the other head of a mismatched pull request; {@code null}
+     *              where the refusal has none
+     * @param kept  the documents of a removal that were kept because their file changed after the intake; empty
+     *              where none
      * @since 0.1
      */
-    public record Refused(String cause, @Nullable String path) implements Outcome {
+    @Builder
+    public record Refused(String cause, @Nullable String path, @Nullable String head, List<String> kept)
+            implements Outcome {
 
         /** @throws NullPointerException if the cause is {@code null} */
         public Refused {
             Objects.requireNonNull(cause, "cause");
+            kept = kept == null ? List.of() : List.copyOf(kept);
+        }
+
+        /**
+         * @param cause the refusal cause
+         * @param path  the offending path or detail, or {@code null}
+         */
+        public Refused(String cause, @Nullable String path) {
+            this(cause, path, null, List.of());
         }
     }
 
@@ -154,6 +227,7 @@ public class ShortLanding {
                 return new Refused(PATH_OUTSIDE_SET, path);
             }
         }
+        var removal = request.removal();
         var result = git.prepare(PrepareRequest.builder()
                 .kind(request.kind())
                 .landing(request.landing())
@@ -162,12 +236,15 @@ public class ShortLanding {
                 .branch(request.branch())
                 .message(request.message())
                 .paths(paths)
-                .unitContent(request.unitContent())
+                .unitChange(request.kind() == ShortLandingKind.UNIT ? request.unitChange() : null)
+                .removalDigests(request.kind() == ShortLandingKind.REMOVAL && removal != null ? removal.digests()
+                        : Map.of())
                 .build());
         return switch (result.outcome()) {
-            case REFUSED -> new Refused(Objects.requireNonNull(result.refusal(), "refusal"), result.detail());
-            case LEFT -> new Left();
-            case LANDED -> new Landed(Objects.requireNonNull(result.head(), "head"));
+            case REFUSED -> Refused.builder().cause(Objects.requireNonNull(result.refusal(), "refusal"))
+                    .path(result.detail()).head(result.head()).kept(result.kept()).build();
+            case LEFT -> new Left(result.kept());
+            case LANDED -> new Landed(Objects.requireNonNull(result.head(), "head"), result.kept());
             case BRANCH_PUSHED -> ensurePullRequest(request, result, epicLanding);
         };
     }
@@ -186,8 +263,9 @@ public class ShortLanding {
         if (existing.isPresent()) {
             var open = existing.get();
             return open.head().equals(head)
-                    ? new PullRequestOpened(open)
-                    : new Refused(PULL_REQUEST_HEAD_MISMATCH, open.head());
+                    ? new PullRequestOpened(open, result.kept())
+                    : Refused.builder().cause(PULL_REQUEST_HEAD_MISMATCH).path(open.head()).head(open.head())
+                            .kept(result.kept()).build();
         }
         return new PullRequestOpened(epicLanding.openPullRequest(OpenRequest.builder()
                 .branch(branch)
@@ -195,12 +273,12 @@ public class ShortLanding {
                 .head(head)
                 .title(request.title() != null ? request.title() : branch)
                 .body(request.body() != null ? request.body() : "")
-                .build()));
+                .build()), result.kept());
     }
 
     private static boolean isKnownLanding(String landing) {
-        return "landing.files".equals(landing) || "landing.pull-request".equals(landing)
-                || "landing.main".equals(landing);
+        return LANDING_FILES.equals(landing) || LANDING_PULL_REQUEST.equals(landing)
+                || LANDING_MAIN.equals(landing);
     }
 
     private static List<String> paths(Request request) {

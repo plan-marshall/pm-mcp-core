@@ -16,10 +16,12 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 
@@ -37,6 +39,7 @@ import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
 import de.planmarshall.core.spi.ShortLandingGitPort.Result;
 import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.workflow.land.ShortLanding.Landed;
 import de.planmarshall.workflow.land.ShortLanding.Left;
 import de.planmarshall.workflow.land.ShortLanding.Outcome;
@@ -53,6 +56,11 @@ class ShortLandingTest {
 
     private static final String MESSAGE = "chore(config): land the changed configuration";
     private static final Path CHECKOUT = Path.of("/tmp/project");
+    // the digest of a stored document is 64 hexadecimal digits, the form the removal request checks
+    private static final String STORED = "c".repeat(64);
+    private static final RemovalRequest REMOVAL =
+            new RemovalRequest(List.of(new RemovalRequest.Document(".marshall/old.md", STORED)));
+    private static final UnitChange UNIT_TEXT = new UnitChange.Write("# unit");
 
     private static ShortLanding.Request request(ShortLandingKind kind, String landing) {
         return ShortLanding.Request.builder()
@@ -62,9 +70,9 @@ class ShortLandingTest {
                 .baseBranch("main")
                 .branch("pm-mcp/land-" + kind.name().toLowerCase())
                 .message(MESSAGE)
-                .removal(kind == ShortLandingKind.REMOVAL ? new RemovalRequest(List.of(".marshall/old.md")) : null)
+                .removal(kind == ShortLandingKind.REMOVAL ? REMOVAL : null)
                 .unitPath(kind == ShortLandingKind.UNIT ? ".marshall/config/unit.pmwf" : null)
-                .unitContent(kind == ShortLandingKind.UNIT ? "# unit" : null)
+                .unitChange(kind == ShortLandingKind.UNIT ? UNIT_TEXT : null)
                 .setupPaths(kind == ShortLandingKind.SETUP ? List.of(".marshall/config/project.json") : List.of())
                 .title("Short landing")
                 .body("Body")
@@ -94,7 +102,9 @@ class ShortLandingTest {
                         case UNIT -> List.of(".marshall/config/unit.pmwf");
                         case SETUP -> List.of(".marshall/config/project.json");
                     })
-                    .unitContent(kind == ShortLandingKind.UNIT ? "# unit" : null)
+                    .unitChange(kind == ShortLandingKind.UNIT ? UNIT_TEXT : null)
+                    .removalDigests(kind == ShortLandingKind.REMOVAL ? Map.of(".marshall/old.md", STORED)
+                            : Map.of())
                     .build())).andReturn(gitResult(ShortLandingGitPort.Outcome.LEFT, null, null, null));
             replay(git, epic);
 
@@ -161,9 +171,98 @@ class ShortLandingTest {
         assertEquals(9, opened.pullRequest().number(), "no second pull request is opened");
     }
 
+    @Test
+    @DisplayName("a unit removal is handed to the port as an explicit removal, never as an absent text")
+    void unitRemovalIsExplicit() {
+        ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+        EpicLandingPort epic = createMock(EpicLandingPort.class);
+        var captured = EasyMock.<PrepareRequest>newCapture();
+        expect(git.prepare(EasyMock.capture(captured)))
+                .andReturn(gitResult(ShortLandingGitPort.Outcome.LEFT, null, null, null));
+        replay(git, epic);
+        var request = ShortLanding.Request.builder().kind(ShortLandingKind.UNIT).landing("landing.files")
+                .primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
+                .unitPath(".marshall/config/unit.pmwf").unitChange(new UnitChange.Remove()).build();
+
+        ShortLanding.land(request, git, epic);
+        verify(git, epic);
+
+        assertEquals(new UnitChange.Remove(), captured.getValue().unitChange(),
+                "the port receives the explicit removal");
+    }
+
+    @Test
+    @DisplayName("a unit request that names a path and no change is refused when it is built")
+    void unitWithoutChangeIsNoRequest() {
+        var builder = ShortLanding.Request.builder().kind(ShortLandingKind.UNIT).landing("landing.files")
+                .primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
+                .unitPath(".marshall/config/unit.pmwf");
+
+        var failure = assertThrows(IllegalArgumentException.class, builder::build,
+                "an absent change never means a removal");
+
+        assertTrue(failure.getMessage().contains("names its change"), "the refusal asks for the change");
+    }
+
+    @Test
+    @DisplayName("the documents a removal kept are named in the outcome of every landing variant")
+    void keptDocumentsAreNamed() {
+        var kept = List.of(".marshall/old.md");
+        ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+        EpicLandingPort epic = createMock(EpicLandingPort.class);
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.LEFT).kept(kept).build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.LANDED).head("abc123").kept(kept)
+                        .build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.BRANCH_PUSHED).head("abc123")
+                        .branch("pm-mcp/land-removal").kept(kept).build());
+        expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                .andReturn(Result.builder().outcome(ShortLandingGitPort.Outcome.REFUSED)
+                        .refusal(ShortLanding.NOTHING_TO_LAND).kept(kept).build());
+        expect(epic.openPullRequest("pm-mcp/land-removal"))
+                .andReturn(Optional.of(new OpenPullRequest(4, "abc123", "pm-mcp/land-removal")));
+        replay(git, epic);
+
+        var left = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.files"), git, epic);
+        var landed = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
+        var opened = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.pull-request"), git, epic);
+        var refused = ShortLanding.land(request(ShortLandingKind.REMOVAL, "landing.main"), git, epic);
+        verify(git, epic);
+
+        assertAll("the kept documents",
+                () -> assertEquals(new Left(kept), left, "the files landing names them"),
+                () -> assertEquals(new Landed("abc123", kept), landed, "the main landing names them"),
+                () -> assertEquals(kept, assertInstanceOf(PullRequestOpened.class, opened,
+                        "the pull request is opened").kept(), "the pull-request landing names them"),
+                () -> assertEquals(kept, assertInstanceOf(Refused.class, refused,
+                        "a removal with every file changed lands nothing").kept(),
+                        "the refusal names them"));
+    }
+
     @Nested
     @DisplayName("refusals")
     class Refusals {
+
+        @Test
+        @DisplayName("a refused push carries its cause and the commit that was not pushed")
+        void refusedPushCarriesTheHead() {
+            ShortLandingGitPort git = createMock(ShortLandingGitPort.class);
+            EpicLandingPort epic = createMock(EpicLandingPort.class);
+            expect(git.prepare(EasyMock.anyObject(PrepareRequest.class)))
+                    .andReturn(gitResult(ShortLandingGitPort.Outcome.REFUSED, ShortLanding.REFUSED_PUSH, "abc123",
+                            null));
+            replay(git, epic);
+
+            var outcome = ShortLanding.land(request(ShortLandingKind.UNIT, "landing.main"), git, epic);
+            verify(git, epic);
+
+            var refused = assertInstanceOf(Refused.class, outcome, "the refused push is a refusal");
+            assertAll("the refused push",
+                    () -> assertEquals("refused_push", refused.cause(), "the cause is the hold's refused_push"),
+                    () -> assertEquals("abc123", refused.head(), "the unpushed commit is named"));
+        }
 
         @Test
         @DisplayName("an open pull request reporting another head is refused instead of reused")
@@ -192,7 +291,7 @@ class ShortLandingTest {
             replay(git, epic);
             var request = ShortLanding.Request.builder().kind(ShortLandingKind.REMOVAL)
                     .landing("landing.files").primaryCheckout(CHECKOUT).baseBranch("main").message(MESSAGE)
-                    .removal(new RemovalRequest(List.of())).build();
+                    .removal(RemovalRequest.none()).build();
 
             var outcome = ShortLanding.land(request, git, epic);
             verify(git, epic);

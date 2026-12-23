@@ -1,0 +1,675 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.git.primitive;
+
+import static org.easymock.EasyMock.anyInt;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.git.document.core.GitOutcome;
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.spi.ShortLandingGitPort;
+import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
+import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
+import de.planmarshall.core.spi.ShortLandingKind;
+import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.provider.git.GitOperations;
+import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
+
+/**
+ * The git half of a short landing loses, repeats and strands nothing (PM-WF-16), on a real repository fixture: the
+ * unit's change is explicit, a leftover branch is never pushed, the base is fetched before it is read, a worktree a
+ * crash left is cleared, a rejected push is never a landing, and a removal checks every path before it deletes one and
+ * keeps a document that changed after the intake.
+ */
+@EnableGeneratorController
+@DisplayName("ShortLandingGitPrimitive: nothing lost, repeated or stranded")
+class ShortLandingGitPrimitiveRecoveryTest {
+
+    // the three landing variants are the contract values of the project's landing in force
+    private static final String FILES = "landing.files";
+    private static final String PULL_REQUEST = "landing.pull-request";
+    private static final String MAIN = "landing.main";
+
+    @TempDir
+    Path temp;
+
+    private ShortLandingRepository fixture;
+    private ShortLandingGitPrimitive primitive;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        fixture = new ShortLandingRepository(temp);
+        primitive = fixture.primitive();
+    }
+
+    private static String branch() {
+        return "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
+    }
+
+    private static String unitPath() {
+        return ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
+    }
+
+    private static String text() {
+        return "# " + Generators.letterStrings(4, 20).next() + "\n";
+    }
+
+    private PrepareRequest unit(String landing, String path, UnitChange change, String branch) {
+        return PrepareRequest.builder()
+                .kind(ShortLandingKind.UNIT)
+                .landing(landing)
+                .primaryCheckout(fixture.repo)
+                .baseBranch(fixture.defaultBranch)
+                .branch(branch)
+                .message(ShortLandingRepository.message())
+                .paths(List.of(path))
+                .unitChange(change)
+                .build();
+    }
+
+    private PrepareRequest removal(String landing, Map<String, String> stored, String branch) {
+        return PrepareRequest.builder()
+                .kind(ShortLandingKind.REMOVAL)
+                .landing(landing)
+                .primaryCheckout(fixture.repo)
+                .baseBranch(fixture.defaultBranch)
+                .branch(branch)
+                .message(ShortLandingRepository.message())
+                .paths(stored.keySet().stream().sorted().toList())
+                .removalDigests(stored)
+                .build();
+    }
+
+    /** The digests of documents the intake stored as the primary checkout holds them now. */
+    private Map<String, String> stored(String... paths) {
+        var digests = new HashMap<String, String>();
+        for (var path : paths) {
+            try {
+                digests.put(path, StoreDigest.of(Files.readAllBytes(fixture.repo.resolve(path))).sha256());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return digests;
+    }
+
+    /**
+     * The real git contract behind an EasyMock double, so one test replaces the answer of one operation; the calls
+     * the primitive makes are delegated to the real repository.
+     */
+    private GitOperations delegating(java.util.function.Consumer<GitOperations> override) {
+        GitOperations git = createMock(GitOperations.class);
+        override.accept(git);
+        expect(git.fetch(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.log(anyObject(), anyObject(), anyInt())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.worktreeList(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.worktreeAdd(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.worktreeRemove(anyObject(), anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.open(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.readFile(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.diff(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.commit(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        expect(git.push(anyObject())).andDelegateTo(fixture.git).anyTimes();
+        replay(git);
+        return git;
+    }
+
+    private ShortLandingGitPrimitive over(GitOperations git) {
+        return new ShortLandingGitPrimitive(git, fixture.author, fixture.committer);
+    }
+
+    @Nested
+    @DisplayName("the unit's change is explicit")
+    class ExplicitUnitChange {
+
+        @Test
+        @DisplayName("landing.files leaves the requested text in place and removes the file only on a removal")
+        void filesWritesTheTextAndRemovesOnlyOnRemoval() throws Exception {
+            var path = unitPath();
+            var content = text();
+
+            var written = primitive.prepare(unit(FILES, path, new UnitChange.Write(content), null));
+            var again = primitive.prepare(unit(FILES, path, new UnitChange.Write(content), null));
+            var afterWrites = Files.readString(fixture.repo.resolve(path), StandardCharsets.UTF_8);
+            var removed = primitive.prepare(unit(FILES, path, new UnitChange.Remove(), null));
+
+            assertAll("the unit under landing.files",
+                    () -> assertEquals(Outcome.LEFT, written.outcome(), "the write is left uncommitted"),
+                    () -> assertEquals(Outcome.LEFT, again.outcome(), "a repeated write is left as well"),
+                    () -> assertEquals(content, afterWrites, "the requested text stays in place"),
+                    () -> assertEquals(Outcome.LEFT, removed.outcome(), "the removal is left uncommitted"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(path)),
+                            "the file is gone only after the explicit removal"));
+        }
+
+        @Test
+        @DisplayName("a unit request without a change is no request: absence never means removal")
+        void absentChangeIsRefused() throws Exception {
+            var path = unitPath();
+            ShortLandingRepository.write(fixture.repo, path, text());
+            var builder = PrepareRequest.builder().kind(ShortLandingKind.UNIT).landing(FILES)
+                    .primaryCheckout(fixture.repo).baseBranch(fixture.defaultBranch)
+                    .message(ShortLandingRepository.message()).paths(List.of(path));
+
+            assertThrows(IllegalArgumentException.class, builder::build, "a unit request names its change");
+
+            assertTrue(Files.exists(fixture.repo.resolve(path)), "the unit the caller wrote is not lost");
+        }
+
+        @Test
+        @DisplayName("an explicit removal lands on the base branch and the primary checkout keeps its bytes")
+        void removalLandsOnTheBase() throws Exception {
+            var path = unitPath();
+            fixture.commitAndPush(path, text());
+            var before = Files.readAllBytes(fixture.repo.resolve(path));
+
+            var result = primitive.prepare(unit(MAIN, path, new UnitChange.Remove(), null));
+            var landed = fixture.originHead(fixture.defaultBranch).orElseThrow();
+
+            assertAll("the unit removal under landing.main",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the removal lands on the base"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(landed, path),
+                            "the base branch lost the unit"),
+                    () -> assertEquals(new String(before, StandardCharsets.UTF_8),
+                            Files.readString(fixture.repo.resolve(path), StandardCharsets.UTF_8),
+                            "the primary checkout is not written"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a leftover branch")
+    class LeftoverBranch {
+
+        @Test
+        @DisplayName("a branch left by a nothing_to_land run is not pushed after the base moved")
+        void nothingToLandBranchIsNotPushed() throws Exception {
+            var branch = branch();
+            var request = unit(PULL_REQUEST, unitPath(), new UnitChange.Remove(), branch);
+            var first = primitive.prepare(request);
+            fixture.commitAndPush("moved.md", text());
+
+            var second = primitive.prepare(request);
+
+            assertAll("the replay after the base moved",
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, first.refusal(),
+                            "the first run has nothing to land"),
+                    () -> assertEquals(Outcome.REFUSED, second.outcome(), "the replay lands nothing either"),
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, second.refusal(),
+                            "the replay refuses nothing_to_land"),
+                    () -> assertEquals(Optional.empty(), fixture.originHead(branch),
+                            "no branch without a change reached the remote"),
+                    () -> assertFalse(fixture.git.log(fixture.repo, "refs/heads/" + branch, 1).isOk(),
+                            "the run left no local branch behind"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed after both runs"));
+        }
+
+        @Test
+        @DisplayName("a remote branch that carries the change is reported again with its head, also after the base moved")
+        void carryingBranchIsResumed() throws Exception {
+            var path = unitPath();
+            var branch = branch();
+            var request = unit(PULL_REQUEST, path, new UnitChange.Write(text()), branch);
+            var first = primitive.prepare(request);
+            fixture.remoteMoves(fixture.defaultBranch, "remote.md", text());
+
+            var second = primitive.prepare(request);
+
+            assertAll("the resumed branch",
+                    () -> assertEquals(Outcome.BRANCH_PUSHED, second.outcome(), "the resume reports the branch"),
+                    () -> assertEquals(first.head(), second.head(), "no second commit is made"),
+                    () -> assertEquals(Optional.ofNullable(first.head()), fixture.originHead(branch),
+                            "the remote branch keeps the first head"));
+        }
+
+        @Test
+        @DisplayName("a remote branch with another content is never built on and its rejected push is no landing")
+        void rejectedPushIsNeverLanded() throws Exception {
+            var path = unitPath();
+            var branch = branch();
+            var foreign = fixture.remoteMoves(branch, "foreign.md", text());
+
+            var result = primitive.prepare(unit(PULL_REQUEST, path, new UnitChange.Write(text()), branch));
+
+            // refused_push is the cause of the hold landing_failed, the contract name of the hold record
+            assertAll("the rejected push",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "a rejected push is refused"),
+                    () -> assertEquals("refused_push", result.refusal(), "the cause is the refused push"),
+                    () -> assertNotEquals(foreign, result.head(), "the refused commit is not the foreign one"),
+                    () -> assertEquals(Optional.of(foreign), fixture.originHead(branch),
+                            "the remote branch keeps its own head"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is gone after a rejected push"));
+        }
+
+        @Test
+        @DisplayName("a push the remote refuses under landing.main is refused_push, never landed")
+        void refusedPushOntoTheBaseIsNeverLanded() {
+            var git = delegating(mock -> expect(mock.push(anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.REJECTED, "non-fast-forward")));
+
+            var result = over(git).prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
+
+            assertAll("the refused push onto the base",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "a refused push is never landed"),
+                    () -> assertEquals(ShortLandingGitPort.REFUSED_PUSH, result.refusal(),
+                            "the cause is the refused push"),
+                    () -> assertEquals(GitOutcome.REJECTED.name(), result.detail(), "the detail names the answer"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "the remote base is where it was"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is gone after the refusal"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the base branch")
+    class BaseBranch {
+
+        @Test
+        @DisplayName("landing.main lands after the remote base moved without a fetch by the caller")
+        void landsAfterTheRemoteBaseMoved() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var moved = fixture.remoteMoves(fixture.defaultBranch, "remote.md", text());
+
+            var result = primitive.prepare(unit(MAIN, path, new UnitChange.Write(content), null));
+            var landed = fixture.originHead(fixture.defaultBranch).orElseThrow();
+
+            assertAll("the landing on a moved base",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the landing lands on the base"),
+                    () -> assertEquals(result.head(), landed, "the base branch is at the landed head"),
+                    () -> assertEquals(moved, fixture.git.log(fixture.origin, landed, 2).value().getLast().id(),
+                            "the landed commit follows the remote's commit"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(landed, path),
+                            "the landed commit carries the unit"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed"));
+        }
+
+        @Test
+        @DisplayName("landing.main never starts from the local base branch: an unpushed commit stays unpublished")
+        void unpushedLocalCommitIsNotPublished() throws Exception {
+            var local = "local-" + Generators.letterStrings(4, 8).next() + ".md";
+            ShortLandingRepository.write(fixture.repo, local, text());
+            assertTrue(fixture.git.commit(GitOperations.CommitInput.builder().root(fixture.repo)
+                    .message(ShortLandingRepository.message()).author(fixture.author)
+                    .committer(fixture.committer).paths(List.of(local)).build()).isOk(),
+                    "the local commit is recorded and not pushed");
+
+            var result = primitive.prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
+            var landed = fixture.originHead(fixture.defaultBranch).orElseThrow();
+
+            assertAll("the landing beside an unpushed commit",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the landing lands on the base"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(landed, local),
+                            "the unpushed local commit is not published"));
+        }
+
+        @Test
+        @DisplayName("a failed fetch is base_unreachable and nothing is pushed")
+        void failedFetchIsBaseUnreachable() throws Exception {
+            fixture.remoteUnreachable(temp.resolve("nowhere-" + Generators.letterStrings(4, 8).next()));
+
+            var result = primitive.prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
+
+            assertAll("the unreachable base",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "the landing is refused"),
+                    () -> assertEquals(ShortLandingGitPort.BASE_UNREACHABLE, result.refusal(),
+                            "the cause is base_unreachable"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "the remote base is where it was"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "no worktree is left behind"));
+        }
+
+        @Test
+        @DisplayName("a base branch the remote does not have is base_unreachable")
+        void unknownBaseIsBaseUnreachable() {
+            var unknown = "absent-" + Generators.letterStrings(4, 8).next();
+            var request = PrepareRequest.builder().kind(ShortLandingKind.UNIT).landing(MAIN)
+                    .primaryCheckout(fixture.repo).baseBranch(unknown).message(ShortLandingRepository.message())
+                    .paths(List.of(unitPath())).unitChange(new UnitChange.Write(text())).build();
+
+            var result = primitive.prepare(request);
+
+            assertAll("the unknown base",
+                    () -> assertEquals(ShortLandingGitPort.BASE_UNREACHABLE, result.refusal(),
+                            "the cause is base_unreachable"),
+                    () -> assertEquals(unknown, result.detail(), "the detail names the base branch"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a crash")
+    class Crash {
+
+        @Test
+        @DisplayName("a worktree and branch left by a simulated crash do not block the next prepare")
+        void leftoverBranchWorktreeDoesNotBlock() {
+            var path = unitPath();
+            var content = text();
+            var branch = branch();
+            var stranded = fixture.repo.resolve(".marshall/local/worktrees/crashed-"
+                    + Generators.letterStrings(4, 8).next());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(stranded)
+                    .branch(branch).createBranch(true).startPoint("origin/" + fixture.defaultBranch).build())
+                    .isOk(), "the crashed run left a worktree on the branch");
+
+            var result = primitive.prepare(unit(PULL_REQUEST, path, new UnitChange.Write(content), branch));
+
+            assertAll("the prepare after the crash",
+                    () -> assertEquals(Outcome.BRANCH_PUSHED, result.outcome(), "the next prepare pushes"),
+                    () -> assertEquals(Optional.of(content),
+                            fixture.originFile(fixture.originHead(branch).orElseThrow(), path),
+                            "the pushed branch carries the unit"),
+                    () -> assertTrue(Files.isDirectory(stranded), "the worktree of another landing is not touched"));
+        }
+
+        @Test
+        @DisplayName("the worktree a crash left with the prepared change is cleared by the same landing's next prepare")
+        void ownLeftoverIsCleared() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                    .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                    "the crashed run left its worktree");
+            ShortLandingRepository.write(leftover, path, text());
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare after the own crash",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
+                            "the landed commit carries the requested text"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover and the new worktree are gone"));
+        }
+
+        @Test
+        @DisplayName("a leftover that holds a file outside the change set is never forced away: worktree_failed")
+        void foreignContentInLeftoverIsKept() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                    .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                    "a worktree stands at the landing's path");
+            var foreign = "foreign-" + Generators.letterStrings(4, 8).next() + ".md";
+            ShortLandingRepository.write(leftover, foreign, text());
+
+            var result = primitive.prepare(request);
+
+            assertAll("the leftover with foreign content",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "the prepare is refused"),
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertTrue(Files.exists(leftover.resolve(foreign)), "the foreign file is not deleted"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "nothing is pushed to the remote"));
+        }
+
+        @Test
+        @DisplayName("a worktree that cannot be removed after the push does not hide the push")
+        void removalFailureDoesNotHideThePush() {
+            var path = unitPath();
+            var content = text();
+            var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, "locked")).times(2));
+
+            var result = over(git).prepare(unit(MAIN, path, new UnitChange.Write(content), null));
+
+            assertAll("the landing with a stuck worktree",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the pushed landing stays landed"),
+                    () -> assertEquals(Optional.of(content),
+                            fixture.originFile(fixture.originHead(fixture.defaultBranch).orElseThrow(), path),
+                            "the base branch carries the unit"),
+                    () -> assertEquals(ShortLandingGitPrimitive.WORKTREE_NOT_REMOVED + ": "
+                            + GitOutcome.WORKTREE_LOCKED.name(), result.detail(), "the detail names the leftover"));
+        }
+
+        @Test
+        @DisplayName("a symbolic link at .marshall/local is refused before a worktree is written through it")
+        void symbolicLinkOnTheWayIsRefused() throws Exception {
+            var outside = Files.createDirectories(temp.resolve("outside-" + Generators.letterStrings(4, 8).next()));
+            Files.createDirectories(fixture.repo.resolve(".marshall"));
+            Files.createSymbolicLink(fixture.repo.resolve(".marshall/local"), outside);
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+
+            assertThrows(IllegalStateException.class, () -> primitive.prepare(request),
+                    "a symbolic link is never followed");
+
+            try (var entries = Files.list(outside)) {
+                assertEquals(0L, entries.count(), "nothing is written outside the project");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("a failure of the worktree or the commit")
+    class OwnCauses {
+
+        @Test
+        @DisplayName("a worktree that cannot be added is worktree_failed, not base_unreachable")
+        void failedWorktreeAddHasItsOwnCause() {
+            var git = delegating(mock -> expect(mock.worktreeAdd(anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.FAILED, "disk")));
+
+            var result = over(git).prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
+
+            assertAll("the failed worktree add",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.FAILED.name(), result.detail(), "the detail names the answer"));
+        }
+
+        @Test
+        @DisplayName("a commit that fails is commit_failed, nothing is pushed and the worktree is gone")
+        void failedCommitHasItsOwnCause() {
+            var git = delegating(mock -> expect(mock.commit(anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.FAILED, "index")));
+
+            var result = over(git).prepare(unit(MAIN, unitPath(), new UnitChange.Write(text()), null));
+
+            assertAll("the failed commit",
+                    () -> assertEquals(ShortLandingGitPort.COMMIT_FAILED, result.refusal(),
+                            "the cause is commit_failed"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "nothing is pushed to the remote"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is gone after the failure"));
+        }
+    }
+
+    @Nested
+    @DisplayName("a removal")
+    class Removal {
+
+        @Test
+        @DisplayName("a removal with one bad path deletes nothing")
+        void oneBadPathDeletesNothing() throws Exception {
+            var good = "a-" + Generators.letterStrings(4, 8).next() + ".md";
+            var bad = "z-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(good, text());
+            var outside = temp.resolve("outside-" + Generators.letterStrings(4, 8).next() + ".md");
+            Files.writeString(outside, text(), StandardCharsets.UTF_8);
+            Files.createSymbolicLink(fixture.repo.resolve(bad), outside);
+            var digests = stored(good);
+            digests.put(bad, digests.get(good));
+            var request = removal(FILES, digests, null);
+
+            assertThrows(IllegalArgumentException.class, () -> primitive.prepare(request),
+                    "the symbolic link is never followed");
+
+            assertAll("the refused removal",
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(good)), "the good path is not deleted"),
+                    () -> assertTrue(Files.exists(outside), "the file outside is untouched"));
+        }
+
+        @Test
+        @DisplayName("a path below .git/ is refused path_outside_set and stays")
+        void gitDirectoryIsOutsideTheSet() {
+            var request = removal(FILES, stored(".git/config"), null);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the path below .git/",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "the removal is refused"),
+                    () -> assertEquals(ShortLandingGitPort.PATH_OUTSIDE_SET, result.refusal(),
+                            "the cause is path_outside_set"),
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(".git/config")),
+                            "the git configuration is not deleted"));
+        }
+
+        @Test
+        @DisplayName("a removal is decided under landing.main: the base branch loses the document")
+        void removalLandsOnTheBaseBranch() throws Exception {
+            var document = "moved-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(document, text());
+
+            var result = primitive.prepare(removal(MAIN, stored(document), null));
+            var landed = fixture.originHead(fixture.defaultBranch).orElseThrow();
+
+            assertAll("the removal under landing.main",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the removal lands on the base"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(landed, document),
+                            "the base branch lost the document"),
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(document)),
+                            "the primary checkout keeps its file"),
+                    () -> assertNotEquals(fixture.baseHead, landed, "the base branch moved"));
+        }
+
+        @Test
+        @DisplayName("a removal without the digest of one of its paths is no request")
+        void missingDigestIsRefused() {
+            var builder = PrepareRequest.builder().kind(ShortLandingKind.REMOVAL).landing(FILES)
+                    .primaryCheckout(fixture.repo).baseBranch(fixture.defaultBranch)
+                    .message(ShortLandingRepository.message()).paths(List.of("README.md"));
+
+            assertThrows(IllegalArgumentException.class, builder::build, "a removal names every digest");
+        }
+    }
+
+    @Nested
+    @DisplayName("a document edited after the intake")
+    class EditedDocument {
+
+        private String edited;
+        private String untouched;
+        private Map<String, String> atIntake;
+
+        @BeforeEach
+        void intake() throws Exception {
+            edited = "edited-" + Generators.letterStrings(4, 8).next() + ".md";
+            untouched = "untouched-" + Generators.letterStrings(4, 8).next() + ".md";
+            fixture.commitAndPush(edited, text());
+            fixture.commitAndPush(untouched, text());
+            atIntake = stored(edited, untouched);
+        }
+
+        @Test
+        @DisplayName("landing.files keeps the edited document, names it, and removes the untouched one")
+        void filesKeepsTheEditedDocument() throws Exception {
+            var newer = text();
+            ShortLandingRepository.write(fixture.repo, edited, newer);
+
+            var result = primitive.prepare(removal(FILES, atIntake, null));
+
+            assertAll("the removal under landing.files",
+                    () -> assertEquals(Outcome.LEFT, result.outcome(), "the change is left uncommitted"),
+                    () -> assertEquals(List.of(edited), result.kept(), "the edited document is named"),
+                    () -> assertEquals(newer, Files.readString(fixture.repo.resolve(edited), StandardCharsets.UTF_8),
+                            "the newer content is kept"),
+                    () -> assertFalse(Files.exists(fixture.repo.resolve(untouched)),
+                            "the untouched document is removed"));
+        }
+
+        @Test
+        @DisplayName("landing.pull-request keeps a document edited in the primary checkout and removes the other")
+        void pullRequestKeepsTheLocallyEditedDocument() throws Exception {
+            ShortLandingRepository.write(fixture.repo, edited, text());
+            var branch = branch();
+
+            var result = primitive.prepare(removal(PULL_REQUEST, atIntake, branch));
+            var pushed = fixture.originHead(branch).orElseThrow();
+
+            assertAll("the removal under landing.pull-request",
+                    () -> assertEquals(Outcome.BRANCH_PUSHED, result.outcome(), "the branch is pushed"),
+                    () -> assertEquals(List.of(edited), result.kept(), "the edited document is named"),
+                    () -> assertTrue(fixture.originFile(pushed, edited).isPresent(),
+                            "the edited document stays tracked"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(pushed, untouched),
+                            "the untouched document is removed from git"));
+        }
+
+        @Test
+        @DisplayName("landing.main keeps a document whose edit already reached the base branch")
+        void mainKeepsTheDocumentEditedOnTheBase() throws Exception {
+            var newer = text();
+            fixture.remoteMoves(fixture.defaultBranch, edited, newer);
+
+            var result = primitive.prepare(removal(MAIN, atIntake, null));
+            var landed = fixture.originHead(fixture.defaultBranch).orElseThrow();
+
+            assertAll("the removal under landing.main",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the removal lands on the base"),
+                    () -> assertEquals(List.of(edited), result.kept(), "the edited document is named"),
+                    () -> assertEquals(Optional.of(newer), fixture.originFile(landed, edited),
+                            "the base branch keeps the newer content"),
+                    () -> assertEquals(Optional.empty(), fixture.originFile(landed, untouched),
+                            "the untouched document is removed from git"));
+        }
+
+        @Test
+        @DisplayName("a request whose every file changed opens no landing")
+        void everyFileChangedLandsNothing() throws Exception {
+            ShortLandingRepository.write(fixture.repo, edited, text());
+            ShortLandingRepository.write(fixture.repo, untouched, text());
+            var branch = branch();
+
+            var pullRequest = primitive.prepare(removal(PULL_REQUEST, atIntake, branch));
+            var files = primitive.prepare(removal(FILES, atIntake, null));
+
+            assertAll("the removal of changed documents only",
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, pullRequest.refusal(),
+                            "the pull-request landing has nothing to land"),
+                    () -> assertEquals(List.of(edited, untouched), pullRequest.kept(), "both documents are named"),
+                    () -> assertEquals(Optional.empty(), fixture.originHead(branch), "no branch reaches the remote"),
+                    () -> assertEquals(ShortLandingGitPort.NOTHING_TO_LAND, files.refusal(),
+                            "the files landing has nothing to land"),
+                    () -> assertTrue(Files.exists(fixture.repo.resolve(edited))
+                            && Files.exists(fixture.repo.resolve(untouched)), "both files stay in the checkout"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the worktree is removed"));
+        }
+    }
+}

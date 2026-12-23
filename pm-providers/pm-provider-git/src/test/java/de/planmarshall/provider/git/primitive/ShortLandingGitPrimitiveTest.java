@@ -21,10 +21,13 @@ import de.cuioss.git.document.core.RemotePolicy;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.easymock.EasyMock;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,8 +38,10 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.spi.ShortLandingGitPort;
 import de.planmarshall.core.spi.ShortLandingGitPort.Outcome;
 import de.planmarshall.core.spi.ShortLandingGitPort.PrepareRequest;
+import de.planmarshall.core.spi.ShortLandingGitPort.UnitChange;
 import de.planmarshall.core.spi.ShortLandingKind;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.provider.git.GitOperations.CommitInput;
 import de.planmarshall.provider.git.GitOperations.Identity;
 import de.planmarshall.provider.git.GitOperations.PushInput;
@@ -105,8 +110,23 @@ class ShortLandingGitPrimitiveTest {
                 .branch(branch)
                 .message("chore(config): " + Generators.letterStrings(4, 20).next())
                 .paths(paths)
-                .unitContent(unitContent)
+                .unitChange(kind != ShortLandingKind.UNIT ? null
+                        : unitContent == null ? new UnitChange.Remove() : new UnitChange.Write(unitContent))
+                .removalDigests(kind == ShortLandingKind.REMOVAL ? storedDigests(paths) : Map.of())
                 .build();
+    }
+
+    /** The digests of a removal whose documents are stored as the primary checkout holds them now. */
+    private Map<String, String> storedDigests(List<String> paths) {
+        var digests = new HashMap<String, String>();
+        for (var path : paths) {
+            try {
+                digests.put(path, StoreDigest.of(Files.readAllBytes(repo.resolve(path))).sha256());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return digests;
     }
 
     private boolean worktreeGone() {
@@ -232,7 +252,7 @@ class ShortLandingGitPrimitiveTest {
     }
 
     @Test
-    @DisplayName("an existing branch without the requested unit receives and commits the unit content")
+    @DisplayName("a nothing_to_land run leaves no branch behind and the next request commits on the base")
     void existingBranchReceivesRequestedUnit() {
         var path = ".marshall/config/unit-" + Generators.letterStrings(4, 8).next() + ".pmwf";
         var branch = "pm-mcp/land-" + Generators.letterStrings(4, 8).next();
@@ -357,7 +377,8 @@ class ShortLandingGitPrimitiveTest {
                 () -> assertTrue(failure.getMessage().contains("symbolic link"),
                         "the refusal names the symbolic link"),
                 () -> assertEquals("outside\n", Files.readString(outside, StandardCharsets.UTF_8),
-                        "the outside file is unchanged"));
+                        "the outside file is unchanged"),
+                () -> assertTrue(worktreeGone(), "the worktree is gone after a failing apply"));
     }
 
     @Test
