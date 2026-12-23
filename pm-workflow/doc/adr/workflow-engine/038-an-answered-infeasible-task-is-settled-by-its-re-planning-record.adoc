@@ -49,7 +49,9 @@ it: a re-planning settles an infeasible task only by doing something about it.
 * `RevisionGuards.unanswered`, asked by `ReplanApply.precheck` at the submit and at the apply, refuses a revision of
   the re-planning task under the trigger `infeasible` with the check `infeasible_task_unanswered` unless, for every
   task the trigger names, a new task `replaces` it or its deliverable is `amended`, `deferred` or `removed`. The
-  refusal names the tasks left out.
+  refusal names the tasks left out. An amendment that repeats the deliverable as it stands answers nothing, and a
+  re-entry at the outline is refused `task_dependency_unresolved` when a task still to run depends on an infeasible
+  or removed task by an edge of its own (review of pull request #1207).
 * `WorkflowStatus.answeredInfeasibleTasks()` reads the action too: only a record with a revision
   (`reintegrate_in_plan`, `split_change`, `defer_to_follow_up_plan`) answers, with the exit `done`, `reentered` or
   `reauthor`.

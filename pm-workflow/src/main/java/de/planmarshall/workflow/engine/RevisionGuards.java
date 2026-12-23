@@ -253,7 +253,7 @@ public class RevisionGuards {
         var leftOut = input.tasks().stream()
                 .filter(task -> named.contains(task.taskId()) && task.status() == Status.INFEASIBLE)
                 .filter(task -> !replaced.contains(task.taskId()))
-                .filter(task -> !changed(passed.changes().get(Integer.parseInt(task.deliverableId().substring(1)))))
+                .filter(task -> !answered(input, passed, Integer.parseInt(task.deliverableId().substring(1))))
                 .map(PlanTaskRecord::taskId).sorted().toList();
         return leftOut.isEmpty() ? Optional.empty()
                 : Optional.of(Rejected.of(INFEASIBLE_TASK_UNANSWERED,
@@ -261,8 +261,26 @@ public class RevisionGuards {
                         .formatted(leftOut) + "defer or remove its deliverable"));
     }
 
-    private static boolean changed(@Nullable Change change) {
-        return change == Change.AMENDED || change == Change.DEFERRED || change == Change.REMOVED;
+    /**
+     * Whether the revision does something about the deliverable: it defers or removes it, or it amends it to something
+     * else than it is. An amendment that repeats the deliverable as it stands leaves its infeasible task untouched.
+     */
+    private static boolean answered(Input input, Passed passed, int number) {
+        var change = passed.changes().get(number);
+        if (change == Change.DEFERRED || change == Change.REMOVED) {
+            return true;
+        }
+        if (change != Change.AMENDED) {
+            return false;
+        }
+        var known = input.outline().current().outlineRecord().deliverable(number);
+        return input.submit().revised().stream().flatMap(revision -> revision.outline().stream())
+                .filter(revised -> revised.number() == number)
+                .anyMatch(revised -> known.isEmpty() || differs(revised, known.get()));
+    }
+
+    private static boolean differs(ReplanActions.RevisedDeliverable revised, Deliverable known) {
+        return !revised.title().equals(known.title()) || revised.fields() != null && !revised.fields().equals(known);
     }
 
     /**
@@ -334,9 +352,7 @@ public class RevisionGuards {
                     "the deliverable %d is no active deliverable of the plan named once"
                             .formatted(revised.number())));
         }
-        var differs = !revised.title().equals(known.get().title())
-                || revised.fields() != null && !revised.fields().equals(known.get());
-        if (revised.change() == Change.KEPT && differs) {
+        if (revised.change() == Change.KEPT && differs(revised, known.get())) {
             return Optional.of(Rejected.of(KEPT_DELIVERABLE_CHANGED,
                     "the kept deliverable %d differs from the deliverable as it stands"
                             .formatted(revised.number())));
@@ -487,8 +503,12 @@ public class RevisionGuards {
         created.replaceAll(task -> repointed(task, replacements).orElse(task));
         var combined = new ArrayList<>(existing);
         combined.addAll(created);
-        if (!outlineReentry(input.submit())
-                && TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {
+        if (outlineReentry(input.submit())) {
+            var unrepaired = unrepairedAtTheOutline(combined);
+            if (unrepaired.isPresent()) {
+                return unrepaired.get();
+            }
+        } else if (TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {
             return Rejected.of(refused.detail(), refused.message());
         }
         var blocking = PlanQGateVerdict.evaluate(created, List.of()).mechanicalFindings().stream()
@@ -506,6 +526,31 @@ public class RevisionGuards {
      * derives the graph anew from the re-authored outline, where a pending task that waited for an infeasible one is
      * pointed at its successor. The graph as it stands is therefore not held against it.
      */
+    /**
+     * Holds a re-entry at the outline to what the derivation after it repairs. The derivation points an edge of its
+     * own from an infeasible or removed task to the successor, and keeps an edge the task owns as it is. A task that
+     * is still to run and depends on such a task by an edge of its own would be refused by the graph check after the
+     * loop-back, when the budget is spent, so it is refused here.
+     */
+    private static Optional<Rejected> unrepairedAtTheOutline(List<PlanTaskRecord> tasks) {
+        var gone = tasks.stream()
+                .filter(task -> task.status() == Status.INFEASIBLE || task.status() == Status.REMOVED)
+                .map(PlanTaskRecord::taskId).collect(Collectors.toSet());
+        for (var task : tasks) {
+            if (task.status().terminal()) {
+                continue;
+            }
+            var owned = task.dependsOn().stream().filter(dependency -> gone.contains(dependency)
+                    && !task.derivationDependsOn().contains(dependency)).findFirst();
+            if (owned.isPresent()) {
+                return Optional.of(Rejected.of(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED,
+                        "the task %s depends on %s by an edge of its own, which the derivation after the loop-back "
+                                .formatted(task.taskId(), owned.get()) + "does not point to a successor"));
+            }
+        }
+        return Optional.empty();
+    }
+
     private static boolean outlineReentry(Submit submit) {
         return submit instanceof ReplanActions.Reintegrate reintegrate && reintegrate.reentry() == Reentry.OUTLINE;
     }

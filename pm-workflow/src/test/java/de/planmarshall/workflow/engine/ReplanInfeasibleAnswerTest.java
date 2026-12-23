@@ -55,6 +55,7 @@ import de.planmarshall.core.store.ReplanRecord.DecidedBy;
 import de.planmarshall.core.store.ReplanRecord.Prerequisite.WaitOutcome;
 import de.planmarshall.core.store.ReplanRecord.Reentry;
 import de.planmarshall.core.store.ReplanTrigger;
+import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.ReplanActions.Defer;
 import de.planmarshall.workflow.engine.ReplanActions.FollowUpPlan;
@@ -178,7 +179,7 @@ class ReplanInfeasibleAnswerTest {
                             List.of(newTask("again", 3).toBuilder().replaces(ALONE).build()), null),
                     Reentry.EXECUTE);
             case AMENDED -> new Reintegrate(judgment(),
-                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)), List.of(), null), Reentry.EXECUTE);
+                    new Revision(allKeptBut(ReplanFixtures.amended(outline, 3)), List.of(), null), Reentry.EXECUTE);
             case DEFERRED -> new Defer(judgment(),
                     new Revision(allKeptBut(changed(outline, 3, Change.DEFERRED)), List.of(), intentWithout("AC-3")),
                     List.of(new FollowUpPlan(Generators.letterStrings(5, 20).next(),
@@ -215,6 +216,15 @@ class ReplanInfeasibleAnswerTest {
                     new Revision(allKeptBut(changed(outline, 2, Change.DEFERRED)), List.of(), intentWithout("AC-2")),
                     List.of(new FollowUpPlan(Generators.letterStrings(5, 20).next(),
                             Generators.letterStrings(5, 20).next())));
+
+            assertNamesTheTask(refused(submit));
+        }
+
+        @Test
+        @DisplayName("that amends the task's deliverable to what it is already is refused, naming the infeasible task")
+        void identicalAmendmentRefused() {
+            var submit = new Reintegrate(judgment(),
+                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)), List.of(), null), Reentry.EXECUTE);
 
             assertNamesTheTask(refused(submit));
         }
@@ -338,7 +348,7 @@ class ReplanInfeasibleAnswerTest {
 
         private Submit reentry(int amended) {
             return new Reintegrate(judgment(),
-                    new Revision(allKeptBut(changed(outline, amended, Change.AMENDED)), List.of(), null),
+                    new Revision(allKeptBut(ReplanFixtures.amended(outline, amended)), List.of(), null),
                     Reentry.OUTLINE);
         }
 
@@ -354,6 +364,24 @@ class ReplanInfeasibleAnswerTest {
             var derived = plan.committed(transaction -> TaskDerivation.deriveAfterLoopBack(transaction,
                     plan.storedTasks(), outline, TaskDerivation.MethodVariant.TESTS_AFTER, skills, verification, AT));
             assertInstanceOf(TaskDerivation.Applied.class, derived, "the re-authored tasks are written");
+        }
+
+        @Test
+        @DisplayName("is refused when a pending task waits for the infeasible one by an edge of its own")
+        void refusedWithATaskOwnedEdge() {
+            plan.infeasible(DEPENDED_ON);
+            // TASK-002 is the fixture's dependent of the infeasible task; the id is the contract of the fixture plan
+            plan.ownsItsDependencies("TASK-002");
+            plan.pendingInfeasible(DEPENDED_ON);
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(reentry(1)).build()),
+                    "the re-entry is refused before the budget");
+
+            assertAll(
+                    () -> assertEquals(TaskGraphValidator.TASK_DEPENDENCY_UNRESOLVED, refused.check(),
+                            "the check names the unresolved dependency"),
+                    () -> assertTrue(refused.detail().contains("TASK-002"), "the refusal names the dependent task"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is written for it"));
         }
 
         @Test

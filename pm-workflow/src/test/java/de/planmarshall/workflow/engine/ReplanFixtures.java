@@ -223,6 +223,21 @@ public final class ReplanFixtures {
         return trigger;
     }
 
+    /** Makes every dependency of a stored plan task an edge the task owns, as a task of a revision carries them. */
+    public void ownsItsDependencies(String taskId) {
+        var task = storedTask(taskId).toBuilder().derivationDependsOn(List.of()).build();
+        committed(transaction -> {
+            transaction.replace(PlanTaskWriter.storePath(taskId), PlanTaskCodec.write(task));
+            return null;
+        });
+    }
+
+    /** An amendment that gives the deliverable another title, so it differs from the deliverable as it stands. */
+    public static RevisedDeliverable amended(OutlineRecord outline, int number) {
+        var deliverable = outline.deliverable(number).orElseThrow();
+        return new RevisedDeliverable(number, ReplanRecord.Change.AMENDED, text(5, 20), deliverable);
+    }
+
     /** Sets a stored plan task infeasible by its worker, as an ended envelope leaves it. */
     public void infeasible(String taskId) {
         var task = storedTask(taskId).infeasible(PlanTaskRecord.Disposition.builder()

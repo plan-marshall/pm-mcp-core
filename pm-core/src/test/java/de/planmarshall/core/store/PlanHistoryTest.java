@@ -241,6 +241,23 @@ class PlanHistoryTest {
     }
 
     @Test
+    @DisplayName("a line whose caller path member is present and empty is refused: the schema asks for one state")
+    void emptyCallerPathIsRefused() {
+        var unit = CoreGenerators.lowerCaseWords(3, 12).next();
+        var caller = CoreGenerators.lowerCaseWords(3, 12).next();
+        var written = new String(PlanHistoryCodec.write(calledFrom(1, unit, caller)), StandardCharsets.UTF_8);
+        // The member name is the contract of the history line schema.
+        var empty = written.replace("\"caller_path\":[\"" + caller + "\"]", "\"caller_path\":[]")
+                .getBytes(StandardCharsets.UTF_8);
+        var file = history.store();
+
+        var refusal = assertThrows(StoreRefusal.class, () -> PlanHistoryCodec.read(file, empty),
+                "an empty caller path is no history line");
+
+        assertTrue(refusal.getMessage().contains("caller_path"), "the refusal names the member");
+    }
+
+    @Test
     @DisplayName("a line written before the member existed is read, with no calling state, for every call site")
     void lineWithoutCallerPathIsRead() {
         var unit = CoreGenerators.lowerCaseWords(3, 12).next();

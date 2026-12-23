@@ -118,6 +118,15 @@ public class PlanHistoryCodec {
         return StrictJson.read(file, document, PlanHistoryLine.FORMAT_VERSION, PlanHistoryCodec::readLine);
     }
 
+    /** Reads the calling states; the member is written only for a line inside a call, so an empty list is no line. */
+    private static List<String> callerPath(JsonParser parser) throws IOException {
+        var callers = stringList(parser, FIELD_CALLER_PATH);
+        if (callers.isEmpty()) {
+            throw unreadable("'%s' is present and names no calling state".formatted(FIELD_CALLER_PATH));
+        }
+        return callers;
+    }
+
     private static void writeNullableString(JsonGenerator generator, String field, @Nullable String value) throws IOException {
         if (value == null) {
             generator.writeNullField(field);
@@ -152,7 +161,7 @@ public class PlanHistoryCodec {
                 });
                 case FIELD_NODE -> node = string(parser, field);
                 case FIELD_CALL_PATH -> callPath = stringList(parser, field);
-                case FIELD_CALLER_PATH -> callerPath = stringList(parser, field);
+                case FIELD_CALLER_PATH -> callerPath = callerPath(parser);
                 case FIELD_PHASE -> phase = nullableString(parser, field).orElse(null);
                 case FIELD_OUTCOME -> outcome = nullableString(parser, field).orElse(null);
                 case FIELD_REASON -> reason = string(parser, field);
