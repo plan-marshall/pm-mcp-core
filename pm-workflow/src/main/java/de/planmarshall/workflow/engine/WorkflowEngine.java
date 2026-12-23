@@ -1382,11 +1382,12 @@ public final class WorkflowEngine {
         private void record(PlanHistoryLine.Event event, String node, @Nullable String outcome,
                 @Nullable String reason) {
             if (history != null) {
+                var frames = stack.toStore();
                 lines.add(Pending.builder()
                         .event(event)
                         .node(node)
-                        .callPath(stack.toStore().stream()
-                                .map(WorkflowStatus.CallFrame::subworkflowId).toList())
+                        .callPath(frames.stream().map(WorkflowStatus.CallFrame::subworkflowId).toList())
+                        .callerPath(frames.stream().map(WorkflowStatus.CallFrame::callerStateId).toList())
                         .phase(status.phase())
                         .outcome(outcome)
                         .reason(reason)
@@ -1563,7 +1564,8 @@ public final class WorkflowEngine {
          * under, so a line before a composition keeps the version it belongs to.
          */
         @Builder
-        private record Pending(PlanHistoryLine.Event event, String node, List<String> callPath, String phase,
+        private record Pending(PlanHistoryLine.Event event, String node, List<String> callPath,
+        List<String> callerPath, String phase,
         @Nullable String outcome, @Nullable String reason, int instanceVersion) {
 
             PlanHistoryLine line(long seq, Instant at) {
@@ -1573,6 +1575,7 @@ public final class WorkflowEngine {
                         .event(event)
                         .node(node)
                         .callPath(callPath)
+                        .callerPath(callerPath)
                         .phase(phase)
                         .outcome(outcome)
                         .reason(reason)

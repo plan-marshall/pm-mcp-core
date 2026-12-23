@@ -1522,7 +1522,7 @@ from the version, its `InstancePosition` read at the entering state, with the `i
 composition raises `precondition_unmet` and takes no version; an operator event takes force from the next transition,
 never mid-state, and a refused one is returned and logged; the version in force runs the stored sub-unit text although
 the project's copy changed; a composition resets no counter and rewrites no history line
-|`PlanHistoryEngineTest` |The history of an advance: entered, left, called, returned and the `instance` line, read whole
+|`PlanHistoryEngineTest` |The history of an advance: entered, left, called, returned and the `instance` line, read whole; every line written inside a call names the calling state of each frame (`caller_path`), a line outside a call none;
 |`CommandDispatchTest` |One settlement per primitive run in run order with its own command id, one correlation id and
 the binder's own input record; the provenance of every trigger; the triggers derived from the entry points and the
 permitted events; the settlement of a mapped and of an unmapped reason; equal settlements under equal seeds. Its units

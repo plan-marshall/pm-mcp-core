@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -209,6 +210,81 @@ class PlanHistoryTest {
                         "a reason without an outcome should be refused"));
     }
 
+    /** @return an {@code entered} line written in a unit that the calling state given called */
+    private PlanHistoryLine calledFrom(long seq, String unit, String caller) {
+        return PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(seq).event(Event.ENTERED)
+                .node(node).callPath(List.of(unit)).callerPath(List.of(caller)).phase(PHASE).instanceVersion(1)
+                .at(t0).build();
+    }
+
+    @Test
+    @DisplayName("a line inside a call names its calling state, round-trips, and a line outside one omits the member")
+    void callerPathRoundTrip() {
+        var unit = CoreGenerators.lowerCaseWords(3, 12).next();
+        var caller = CoreGenerators.lowerCaseWords(3, 12).next();
+        var inside = calledFrom(1, unit, caller);
+        var outside = left(2, node, outcome);
+        committed(transaction -> history.append(transaction, List.of(inside, outside)));
+
+        var lines = history.read().records();
+        var written = new String(PlanHistoryCodec.write(outside), StandardCharsets.UTF_8);
+        assertAll(
+                () -> assertEquals(List.of(inside, outside), lines, "both lines should round-trip unchanged"),
+                () -> assertEquals(List.of(caller), lines.getFirst().callerPath(),
+                        "the calling state of the line should be read"),
+                () -> assertTrue(lines.getFirst().writtenIn(List.of(unit), List.of(caller)),
+                        "the line belongs to the call of its caller"),
+                () -> assertFalse(lines.getFirst().writtenIn(List.of(unit), List.of(caller + "-other")),
+                        "the line belongs to no other call site"),
+                () -> assertFalse(written.contains("\"caller_path\""),
+                        "a line outside a call omits the member"));
+    }
+
+    @Test
+    @DisplayName("a line written before the member existed is read, with no calling state, for every call site")
+    void lineWithoutCallerPathIsRead() {
+        var unit = CoreGenerators.lowerCaseWords(3, 12).next();
+        var caller = CoreGenerators.lowerCaseWords(3, 12).next();
+        var written = new String(PlanHistoryCodec.write(calledFrom(1, unit, caller)), StandardCharsets.UTF_8);
+        // The member name is the contract of the history line schema.
+        var old = written.replace(",\"caller_path\":[\"" + caller + "\"]", "");
+
+        var line = PlanHistoryCodec.read(history.store(), old.getBytes(StandardCharsets.UTF_8));
+
+        assertAll(
+                () -> assertNotEquals(written, old, "the old line carries no caller path member"),
+                () -> assertEquals(List.of(), line.callerPath(), "an old line names no calling state"),
+                () -> assertEquals(List.of(unit), line.callPath(), "an old line keeps its call path"),
+                () -> assertTrue(line.writtenIn(List.of(unit), List.of(caller)),
+                        "an old line belongs to every call site"),
+                () -> assertFalse(line.writtenIn(List.of(), List.of()),
+                        "an old line belongs to no other call path"));
+    }
+
+    @Test
+    @DisplayName("a caller path that names another number of frames than the call path, or no id, is refused")
+    void callerPathFitsTheCallPath() {
+        var unit = CoreGenerators.lowerCaseWords(3, 12).next();
+        var caller = CoreGenerators.lowerCaseWords(3, 12).next();
+        var tooMany = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(1)
+                .event(Event.ENTERED).node(node).callPath(List.of(unit)).callerPath(List.of(caller, caller))
+                .instanceVersion(1).at(t0);
+        var outsideACall = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(1)
+                .event(Event.ENTERED).node(node).callPath(List.of()).callerPath(List.of(caller))
+                .instanceVersion(1).at(t0);
+        var noId = PlanHistoryLine.builder().formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(1)
+                .event(Event.ENTERED).node(node).callPath(List.of(unit)).callerPath(List.of(""))
+                .instanceVersion(1).at(t0);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, tooMany::build,
+                        "two callers for one frame should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, outsideACall::build,
+                        "a caller outside a call should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, noId::build,
+                        "a caller without an id should be refused"));
+    }
+
     @Test
     @DisplayName("a line with an unknown member is refused, naming the history file of the plan")
     void unknownMemberIsRefused() {
@@ -310,7 +386,7 @@ class PlanHistoryTest {
         var noFrames = List.<String>of();
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new PlanHistoryLine(2, 1, Event.ENTERED, node, noFrames, null, null, null, 1, t0),
+                        () -> new PlanHistoryLine(2, 1, Event.ENTERED, node, noFrames, null, null, null, null, 1, t0),
                         "another format version should be refused"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> PlanHistoryLine.of(0, Event.ENTERED, node, noFrames, null, null, 1, t0),

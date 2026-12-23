@@ -560,4 +560,36 @@ class PlanTimelineTest {
             return walk.map(path -> base.relativize(path).toString()).sorted().toList();
         }
     }
+
+
+    private static long entriesAt(List<PlanHistoryLine> history, String nodeId) {
+        return PlanTimeline.of(CallSiteFixtures.instance(), history, List.of(), List.of(), List.of(), null, null,
+                CallSiteFixtures.resolved()).entries().stream().filter(entry -> nodeId.equals(entry.nodeId())).count();
+    }
+
+    @Test
+    @DisplayName("the entries of a second call of one unit stand under the second calling step")
+    void secondCallUnderTheSecondStep() {
+        var history = CallSiteFixtures.history(true);
+
+        assertAll(
+                () -> assertEquals(2, entriesAt(history, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN)), "the first call entered and left begin"),
+                () -> assertEquals(2, entriesAt(history, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN)), "the second call entered and left begin"),
+                () -> assertEquals(1, entriesAt(history, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.DELIVER)), "the second call entered deliver"));
+    }
+
+    @Test
+    @DisplayName("a history without the member resolves both calls under the first calling step, as before")
+    void historyWithoutTheMemberUnderTheFirstStep() {
+        var history = CallSiteFixtures.history(false);
+
+        assertAll(
+                () -> assertEquals(4, entriesAt(history, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN)), "both calls resolve under the first step"),
+                () -> assertEquals(0, entriesAt(history, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN)), "no old line resolves under the second step"));
+    }
 }

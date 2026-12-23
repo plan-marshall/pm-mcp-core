@@ -313,4 +313,41 @@ class ProcessEventsTest {
                 () -> assertFalse(Name.ofWireName("state.entered").wireName().isBlank(),
                         "a known name is accepted"));
     }
+
+
+    private static long eventsAt(ProcessEvents.Batch batch, String nodeId) {
+        return batch.events().stream().filter(event -> nodeId.equals(event.nodeId())).count();
+    }
+
+    @Test
+    @DisplayName("the events of a second call of one unit stand under the second calling step")
+    void secondCallUnderTheSecondStep() {
+        var batch = ProcessEvents.derive(CallSiteFixtures.instance(), CallSiteFixtures.history(true),
+                ProcessEvents.Cursor.empty(), status(CallSiteFixtures.SECOND_SITE, null, Map.of()),
+                PlanTokens.empty(PLAN_ID), CallSiteFixtures.resolved(), T0);
+
+        assertAll(
+                () -> assertEquals(2, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN)), "the first call entered and left begin"),
+                () -> assertEquals(2, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN)), "the second call entered and left begin"),
+                () -> assertEquals(1, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.DELIVER)), "the second call entered deliver"),
+                () -> assertEquals(0, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.DELIVER)), "the first call has no deliver event"));
+    }
+
+    @Test
+    @DisplayName("a history without the member resolves both calls under the first calling step, as before")
+    void historyWithoutTheMemberUnderTheFirstStep() {
+        var batch = ProcessEvents.derive(CallSiteFixtures.instance(), CallSiteFixtures.history(false),
+                ProcessEvents.Cursor.empty(), status(CallSiteFixtures.SECOND_SITE, null, Map.of()),
+                PlanTokens.empty(PLAN_ID), CallSiteFixtures.resolved(), T0);
+
+        assertAll(
+                () -> assertEquals(4, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN)), "both calls resolve under the first step"),
+                () -> assertEquals(0, eventsAt(batch, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN)), "no old line resolves under the second step"));
+    }
 }

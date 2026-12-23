@@ -47,7 +47,9 @@ import de.planmarshall.core.store.PlanHistoryLine.Event;
  * required one of them, {@code null} where the line carries no value, so a line this codec wrote is read back to the
  * same record. The optional member {@code reason} of a {@code left} line is written only when the line carries one,
  * so a line without a reason is byte-identical to a line of the same format version written before the member
- * existed. The file format version is checked by the append-only store before the line is read.
+ * existed. The optional member {@code caller_path} is written the same way, only for a line inside a call, so a line
+ * outside a call is byte-identical too and a line written before that member existed is read with no calling states.
+ * The file format version is checked by the append-only store before the line is read.
  *
  * @since 0.1
  */
@@ -58,6 +60,7 @@ public class PlanHistoryCodec {
     private static final String FIELD_EVENT = "event";
     private static final String FIELD_NODE = "node";
     private static final String FIELD_CALL_PATH = "call_path";
+    private static final String FIELD_CALLER_PATH = "caller_path";
     private static final String FIELD_PHASE = "phase";
     private static final String FIELD_OUTCOME = "outcome";
     private static final String FIELD_REASON = "reason";
@@ -82,6 +85,13 @@ public class PlanHistoryCodec {
                 generator.writeString(frame);
             }
             generator.writeEndArray();
+            if (!line.callerPath().isEmpty()) {
+                generator.writeArrayFieldStart(FIELD_CALLER_PATH);
+                for (var caller : line.callerPath()) {
+                    generator.writeString(caller);
+                }
+                generator.writeEndArray();
+            }
             writeNullableString(generator, FIELD_PHASE, line.phase());
             writeNullableString(generator, FIELD_OUTCOME, line.outcome());
             if (line.reason() != null) {
@@ -121,6 +131,7 @@ public class PlanHistoryCodec {
         @Nullable Event event = null;
         @Nullable String node = null;
         List<String> callPath = List.of();
+        List<String> callerPath = List.of();
         @Nullable String phase = null;
         @Nullable String outcome = null;
         @Nullable String reason = null;
@@ -141,6 +152,7 @@ public class PlanHistoryCodec {
                 });
                 case FIELD_NODE -> node = string(parser, field);
                 case FIELD_CALL_PATH -> callPath = stringList(parser, field);
+                case FIELD_CALLER_PATH -> callerPath = stringList(parser, field);
                 case FIELD_PHASE -> phase = nullableString(parser, field).orElse(null);
                 case FIELD_OUTCOME -> outcome = nullableString(parser, field).orElse(null);
                 case FIELD_REASON -> reason = string(parser, field);
@@ -162,6 +174,7 @@ public class PlanHistoryCodec {
                     .event(event)
                     .node(node)
                     .callPath(callPath)
+                    .callerPath(callerPath)
                     .phase(phase)
                     .outcome(outcome)
                     .reason(reason)

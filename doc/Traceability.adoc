@@ -597,6 +597,33 @@ link:../pm-workflow/doc/adr/workflow-plan/041-the-workspace-setup-is-counted-onc
 link:../pm-runtime/doc/adr/runtime-web/002-the-scope-event-stream-checks-an-injected-catalogue-and-holds-1000-events.adoc[ADR runtime-web/002],
 link:../pm-runtime/doc/adr/runtime-web/003-a-reset-does-not-advance-the-published-sequence.adoc[ADR runtime-web/003]
 
+Implementation (PLAN-CL-104: a line of the plan's history names the calling step — the optional member `caller_path`
+of a line written inside a call, and the process structure, its events, the timeline and the run counts of a unit's
+edges placing a line under the step that made the call):
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistoryLine.java[PlanHistoryLine],
+link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistoryCodec.java[PlanHistoryCodec],
+link:../pm-core/src/main/resources/de/planmarshall/core/store/history-line.schema.json[history-line.schema.json],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java[PlanProcessTree],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java[ProcessEvents],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java[PlanTimeline],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessLayout.java[PlanProcessLayout]
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessTreeTest.java[PlanProcessTreeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ProcessEventsTest.java[ProcessEventsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimelineTest.java[PlanTimelineTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanProcessLayoutTest.java[PlanProcessLayoutTest]
+(two states that call `remediation.ci-failure`: the second call under the second step, a history without the member
+shown as before),
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanHistoryTest.java[PlanHistoryTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/PlanHistorySchemaParityTest.java[PlanHistorySchemaParityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/PlanHistoryEngineTest.java[PlanHistoryEngineTest]
+
+Documentation (PLAN-CL-104): link:specification/store-schemas/02-workflow-state-store.adoc#plan-history[Store Schemas § The Plan's History],
+link:../pm-workflow/doc/developer/workflow-plan.adoc[Workflow Plan Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc[Core Store Developer Guide],
+link:../pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR workflow-plan/036] (the amendment of 2026-12-23)
+
 [#PM-WF-1]
 === PM-WF-1: Hypermedia State Representation (HATEOAS)
 

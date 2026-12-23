@@ -466,6 +466,29 @@ member, a reason on another event or without an outcome is refused, an unknown m
 record alike, the record's reason pattern is the schema's and a reason outside it is refused); the
 engine's `PlanHistoryEngineTest` shows the routed reason on the line and none for a reasonless outcome.
 
+The line carries a second optional member, `caller_path` after `call_path`: the id of the calling state of every frame
+of the call stack at the line, so the lines of two states that call the same unit are told apart
+(link:{spec}/store-schemas/02-workflow-state-store.adoc#plan-history[Store Schemas § The Plan's History], The calling
+step of a line).
+
+* *Optional, omitted outside a call.* `PlanHistoryLine.callerPath` is a `@Nullable` component the constructor turns
+  into an unmodifiable list, empty for none; the codec writes the member only for a line that names a calling state
+  and reads a line without it with an empty list, so a line of the plan unit is byte for byte the line it was and a
+  line written before the member existed stays readable.
+* *One calling state per frame.* The constructor refuses a caller path that names another number of entries than the
+  call path, and an empty state id; the schema states the member as an array of one to five non-empty strings. That
+  the two paths have the same length is the record's rule alone: JSON Schema cannot compare two array lengths.
+* *One question for the readers.* `writtenIn(unitCallPath, callSitePath)` says whether a line belongs to the unit
+  called through these states: the call path must match, and the caller path too unless the line names none. The
+  readers of `pm-workflow` ask it and never compare the two paths themselves.
+* *Format version 1 unchanged*, and `PlanHistoryLine.of(...)` builds a line without the member.
+
+Tested by `PlanHistoryTest` (a line inside a call round-trips with its calling state and a line outside one writes no
+member, a line without the member is read and belongs to every call site, a caller path that does not fit the call
+path is refused) and `PlanHistorySchemaParityTest` (the member is in the schema, not required, and bounded like the
+call path); `PlanHistoryEngineTest.callAndReturn` shows the calling state on every line the engine writes inside a
+call and none outside it.
+
 [#_retry_counters]
 == Retry Counters
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7], link:{docs}/Requirements.adoc#PM-ARCH-4[PM-ARCH-4]_
@@ -3988,8 +4011,8 @@ code does not implement is `@Disabled`, its reason naming what it waits for.
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16]_
 
 `PlanHistory` is the plan's append-only history `mcp/history.jsonl` (Store Schemas § The Plan's History):
-`PlanHistoryLine` is one line (`format_version`, `seq`, `event`, `node`, `call_path`, `phase`, `outcome`,
-`instance_version`, `at`), `PlanHistoryCodec` reads and writes it strictly, and the store appends the lines of one
+`PlanHistoryLine` is one line (`format_version`, `seq`, `event`, `node`, `call_path`, the optional `caller_path`,
+`phase`, `outcome`, the optional `reason`, `instance_version`, `at`), `PlanHistoryCodec` reads and writes it strictly, and the store appends the lines of one
 transition as one append target of the plan's `ScopeTransaction`, so the digest sidecar covers the file and the state
 change and its history are one journaled write. It never rewrites or removes a line; `nextSeq()` reads the sequence the
 next line takes from the log itself, so a runtime that restarted continues the sequence.

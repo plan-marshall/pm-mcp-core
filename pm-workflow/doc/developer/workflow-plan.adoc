@@ -738,10 +738,16 @@ A node's `node_id` is the path of state ids from the plan unit, built by `PlanPr
 unit carries its bare id (`phases.plan`); a state in a called unit is prefixed by the call-site state ids joined by `/`
 (`phases.plan/phase-plan.begin`). The path makes the id unique even when two call states name the same unit or a state
 id repeats across units; the positioned layout's `UnitLayoutGraph` adapter takes the same path function, and
-`PlanProcessLayout` uses the same path and state order without calling a layout class. The persisted history's
-`callPath` names sub-workflow ids, so two call sites of one unit share that path's history lines; the tree still gives
-them distinct node ids, but `ProcessEvents` and `PlanTimeline` resolve those shared lines under the first call-site
-prefix, because the history carries no call-site state path. The header's `pruned[]` entry names a pruned nested state
+`PlanProcessLayout` uses the same path and state order without calling a layout class. A history line written inside
+a call names its calling states in `callerPath` beside the sub-workflow ids of `callPath`, so the lines of two call
+sites of one unit are told apart: the tree and the layout give a call site the lines
+`PlanHistoryLine.writtenIn(unitCallPath, callSitePath)` accepts, and `ProcessEvents` and `PlanTimeline` take a line's
+prefix from `PlanProcessTree.callSitePrefix`. A line written before the member existed names no calling state and is
+shown as before: under every call site of its call path in the tree and the layout, under the first call-site prefix
+in the events and the timeline (`CallSiteFixtures` with the cases of two states calling one unit in
+`PlanProcessTreeTest`, `ProcessEventsTest`, `PlanTimelineTest` and `PlanProcessLayoutTest`;
+link:../adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc[ADR 036], the amendment of 2026-12-23). The
+header's `pruned[]` entry names a pruned nested state
 by bare id without its owning unit, so a nested prune the tree cannot resolve to a kept unit is listed at the root
 with the plan unit as owner; `QueueTaskRecord` stores a bare state id, so a task link selects the leaf by state id
 when two units declare the same one. These are schema limits of the persisted records, not derivable from the stores
@@ -850,8 +856,8 @@ with the same id, and a pruned state is already absent from its unit's composed 
 
 Each edge carries its outcome as `kind` and `label`, is marked `back` by the depth-first search from the unit's
 ordered states as the positioned layout marks a loop, and carries `run_count` and `not_taken` from the plan's
-history: the number of `left` lines of the source state with that outcome whose following `entered` line in the same
-call path names the edge's target (falling back to the sole transition of that outcome when the history ends at the
+history: the number of `left` lines of the source state with that outcome whose following `entered` line of the same
+call site names the edge's target (falling back to the sole transition of that outcome when the history ends at the
 left line), zero marking a branch the plan did not take. The wire names are `node_id`, `unit`, `instance_version` and
 `edges`; each edge carries `from`, `to`, `kind`, `label`, `back`, `run_count` and `not_taken`.
 `PlanProcessLayoutTest` pins a plan that looped twice and skipped one branch, a phase sub-workflow laid out under its
