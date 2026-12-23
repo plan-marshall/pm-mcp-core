@@ -2421,11 +2421,14 @@ link:../pm-workflow/doc/developer/workflow-verify.adoc#_remediation_unit_contrac
 link:../pm-workflow/doc/adr/workflow-verify/052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR workflow-verify/052],
 link:../pm-workflow/doc/adr/workflow-screening/001-screening-verdicts-are-cached-fail-closed.adoc[ADR workflow-screening/001]
 
-Implementation (the execute parts the phases own: the realized composition in the transaction that enters
-`execute.verify-sweep`, composed again after a loop-back added tasks; the scope of the sweep over the realized
-footprint with the whole-tree widening of a realized relocation a module claims and the build-neutral `no_module`;
-and the build scope of `execute.deliverable-build` from the deliverable's change entries, which builds nothing and
-ends `succeeded` when it is empty. The event `realized` and its reading of the footprint were held by the composer):
+Implementation (the calculations of the execute parts the phases own, as pure functions: `composeRealized` returns
+the composition of the event `realized` over a resolved footprint; `VerificationScope` decides the scope of the sweep
+over the realized footprint, with the whole-tree widening of a realized relocation a module claims and the
+build-neutral `no_module`; `DeliverableBuildScope` decides the build scope of `execute.deliverable-build` from the
+deliverable's change entries and names the end `succeeded` for an empty one. The event `realized` and its reading of
+the footprint were held by the composer. Not implemented here: the transaction that enters `execute.verify-sweep` and
+calls these, the repeated call after a loop-back and the recording of the end state, which are the assembly's
+(`doc/plans/owed-outside.adoc`)):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java[PlanInstanceComposer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java[PlanFacts],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/VerificationScope.java[VerificationScope],

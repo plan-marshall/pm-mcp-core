@@ -592,13 +592,17 @@ List<Step> steps, @Nullable Snapshots snapshot) {
      * Whether the record lacks the criterion its profile requires (Store Schemas § Task Record: a task of profile
      * {@code implementation}, {@code module_testing} or {@code integration_testing} requires at least one criterion).
      * The record itself stays constructible without one, because a stored record is read back as it was written; the
-     * derivation, the amendment of a task and the Q-Gate of the plan ask this and refuse or flag the task.
+     * derivation, the amendment of a task and the Q-Gate of the plan ask this and refuse or flag the task. A task that
+     * ended {@code removed} or {@code infeasible} lacks nothing: it is never worked, and a stored task without a
+     * criterion must stay removable.
      *
-     * @return whether the task is an implementing or testing task that carries no criterion
+     * @return whether the task is an implementing or testing task still to be worked or completed that carries no
+     *         criterion
      */
     public boolean lacksRequiredCriterion() {
-        var requires = profile == Profile.IMPLEMENTATION || profile == Profile.MODULE_TESTING
-                || profile == Profile.INTEGRATION_TESTING;
+        var requires = status != Status.REMOVED && status != Status.INFEASIBLE
+                && (profile == Profile.IMPLEMENTATION || profile == Profile.MODULE_TESTING
+                        || profile == Profile.INTEGRATION_TESTING);
         return requires && (verification == null || verification.criteria().isEmpty());
     }
 

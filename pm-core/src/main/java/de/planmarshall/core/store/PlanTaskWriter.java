@@ -96,8 +96,7 @@ public class PlanTaskWriter {
         if (!combined.containsKey(amended.taskId())) {
             throw new IllegalArgumentException("The amended task is no task of the plan: " + amended.taskId());
         }
-        if (amended.lacksRequiredCriterion() && amended.status() != PlanTaskRecord.Status.REMOVED
-                && amended.status() != PlanTaskRecord.Status.INFEASIBLE) {
+        if (amended.lacksRequiredCriterion()) {
             return new TaskGraphValidator.Refused(PlanTaskRecord.VERIFICATION_CRITERION_MISSING,
                     List.of(amended.taskId()),
                     "the amended task '%s' of profile %s carries no criterion"

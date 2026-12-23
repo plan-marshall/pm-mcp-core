@@ -31,6 +31,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The build scope of a deliverable ({@link DeliverableBuildScope}): derived from the changed paths of its change
@@ -45,10 +46,10 @@ class DeliverableBuildScopeTest {
     }
 
     private static ChangeLedgerRecord row(Kind kind, String deliverable, List<String> paths) {
-        return ChangeLedgerRecord.builder().kind(kind).worktreeSha("0".repeat(64))
+        return ChangeLedgerRecord.builder().kind(kind).worktreeSha(Generators.strings("0123456789abcdef", 64, 64).next())
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION).changedPaths(paths)
-                .commitSha("c".repeat(40)).changeOrigin(ChangeOrigin.PLAN_CHANGE).deliverableId(deliverable)
-                .recordedAt(Instant.EPOCH).build();
+                .commitSha(WorkflowGenerators.commitShas().next()).changeOrigin(ChangeOrigin.PLAN_CHANGE).deliverableId(deliverable)
+                .recordedAt(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next())).build();
     }
 
     private static BuildMapRouting routing(Map<String, BuildMapRouting.Route> routes) {

@@ -238,6 +238,26 @@ class PlanQGateVerdictTest {
                 () -> assertTrue(result.mechanicalFindings().isEmpty(), "No mechanical finding is returned"));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Status.class, names = {"REMOVED", "INFEASIBLE"})
+    @DisplayName("reads no per-task check for a removed or infeasible task: no command, no criterion, no derivation")
+    void endedTaskIsNotChecked(Status status) {
+        var disposition = PlanTaskRecord.Disposition.builder()
+                .by(status == Status.REMOVED ? PlanTaskRecord.DispositionBy.OUTLINE_GATE
+                        : PlanTaskRecord.DispositionBy.WORKER)
+                .reason(Generators.letterStrings(5, 20).next())
+                .evidence(status == Status.INFEASIBLE ? Generators.letterStrings(5, 20).next() : null)
+                .recordedAt(Instant.EPOCH).build();
+        var ended = task("TASK-001", List.of(), null).toBuilder().status(status).disposition(disposition).build();
+
+        var result = PlanQGateVerdict.evaluate(List.of(ended), List.of(),
+                derivation(List.of(), List.of("pm-core/src/main/java/A.java")));
+
+        assertAll("The ended task",
+                () -> assertEquals(PlanQGateVerdict.CLEAN, result.verdict(), "An ended task blocks no gate"),
+                () -> assertTrue(result.mechanicalFindings().isEmpty(), "No check reads an ended task"));
+    }
+
     @Test
     @DisplayName("blocks when the second derivation verifies none of a task's target files")
     void blocksWhollyUnverifiedTask() {

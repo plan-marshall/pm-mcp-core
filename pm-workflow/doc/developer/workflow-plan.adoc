@@ -1036,8 +1036,15 @@ re-planning revision use it for the tasks they create, because they hold no buil
 `Finding` of source `qgate` with the phase, the HEAD and the instant of `Filing` and an id of the supplier
 `findingIds`, hands each to the `FindingFiler` and names the filing `filed`. The caller binds the filer to the append
 of the findings ledger and the supplier to the store's allocator in the transaction of the gate; a fault of the filer
-propagates. One evaluation files each of its findings once, and a filed finding blocks the next evaluation from the
-persisted list until the remediation of the round resolves it.
+propagates. One evaluation files each of its findings once, and a blocking filed finding blocks the next evaluation
+from the persisted list until the remediation of the round resolves it. A task that is `removed` or `infeasible` is
+read by no per-task check (command, criterion, second derivation); the graph check still reads it.
+
+The declared paths of a deliverable reach the second derivation once, at `describe`: the task record keeps the
+submitted `target_files` alone, so a revision and the Q-Gate derive over those. An unverified declared path the
+submission dropped is in `Described.unverified()` and is not flagged again later; the caller persists that list with
+the result. Keeping the declaration for later derivations needs a member of the task record, which this change does not
+add.
 
 Tests: `TaskDescriptionSubmissionTest`, `TaskRevisionTest` and `PlanQGateVerdictTest`.
 

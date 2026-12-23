@@ -116,6 +116,27 @@ class LightGateTest {
     }
 
     @Test
+    @DisplayName("records neighbours_indeterminate although the cap and the band hold too")
+    void indeterminatePrecedesBothBudgets() {
+        var affected = files("src", 9);
+        FileNeighbourSource source = createMock(FileNeighbourSource.class);
+        expect(source.neighbours(affected.getFirst()))
+                .andReturn(new FileNeighbourSource.Resolved(new HashSet<>(files("neighbour", 17))));
+        expect(source.neighbours(affected.get(1)))
+                .andReturn(new FileNeighbourSource.Indeterminate(Generators.letterStrings(5, 20).next()));
+        affected.subList(2, affected.size()).forEach(path -> expect(source.neighbours(path))
+                .andReturn(new FileNeighbourSource.Resolved(Set.of())));
+        replay(source);
+
+        var result = LightGate.check(affected, source);
+
+        assertAll("The competing triggers",
+                () -> assertEquals(LightGate.Trigger.NEIGHBOURS_INDETERMINATE, result.escalationTrigger(),
+                        "The unknown neighbours come first"),
+                () -> assertEquals(17, result.neighbourCount(), "The resolved neighbours are still counted"));
+    }
+
+    @Test
     @DisplayName("escalates with neighbours_indeterminate before any count, never counting the set as empty")
     void escalatesOnUnresolvedNeighbours() {
         var affected = files("src", 2);

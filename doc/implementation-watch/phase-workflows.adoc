@@ -482,8 +482,9 @@ Hazard:: A path with no owning module resolved to a null indistinguishable from 
 widened scoped gates to the whole tree.
 Guard:: A test edits only `.github/**`: the path resolves to the explicit no-module state, no whole-tree warning is
 raised and no scoped gate demands a whole-tree build. `VerificationScopeTest` proves the second half over the port
-`BuildMapRouting` (a `no_module` path neither widens nor blocks); that `.github/**` resolves to that state is proved
-with the adapter over the build map, which the assembly wires (`doc/plans/owed-outside.adoc`).
+`BuildMapRouting` (a `no_module` path neither widens nor blocks). The first half is not proved yet: that `.github/**`
+resolves to that state needs a test of the adapter over the build map, which is owed with the adapter
+(`doc/plans/owed-outside.adoc`).
 Fixture:: `.github/**` edits produced two whole-tree warnings and a `build_scope_narrow` refusal demanding a 2157 s
 verify.
 Source:: plan-marshall defect truthful-signals PLAN-TRUTH-150 item 3.

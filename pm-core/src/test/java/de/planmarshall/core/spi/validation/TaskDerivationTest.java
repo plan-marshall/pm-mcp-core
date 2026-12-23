@@ -341,7 +341,7 @@ class TaskDerivationTest {
         void acceptsCriterionAndReadOnlyControl() {
             var one = deliverable(1, "The gloss of the deliverable with a criterion", List.of(),
                     List.of(Profile.IMPLEMENTATION), List.of("pm-core/src/main/java/A.java"), List.of("mvn verify"));
-            var two = deliverable(2, "The gloss of the read-only deliverable", List.of(),
+            var two = deliverableWith(2, "The gloss of the read-only deliverable", List.of(),
                     List.of(Profile.VERIFICATION), List.of("pm-core/src/main/java/B.java"), List.of());
 
             var applied = assertInstanceOf(TaskDerivation.Applied.class,
@@ -352,7 +352,9 @@ class TaskDerivationTest {
                     () -> assertTrue(applied.unverified().isEmpty(), "A fully claimed outline carries no flag"),
                     () -> assertEquals(List.of("the checks are green"),
                             applied.tasks().getFirst().verification().criteria(),
-                            "The implementing task carries its criterion"));
+                            "The implementing task carries its criterion"),
+                    () -> assertTrue(applied.tasks().getLast().verification().criteria().isEmpty(),
+                            "The verification task needs no criterion"));
         }
 
         @Test

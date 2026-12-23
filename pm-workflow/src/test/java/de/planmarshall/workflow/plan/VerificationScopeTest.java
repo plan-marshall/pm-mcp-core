@@ -32,6 +32,7 @@ import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
 import de.planmarshall.core.spi.WorktreeGitRead.Result;
 import de.planmarshall.workflow.finalize.FootprintResolver;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The scope of the end-of-phase sweep ({@link VerificationScope}) over the realized footprint the real
@@ -43,9 +44,9 @@ import de.planmarshall.workflow.finalize.FootprintResolver;
 @DisplayName("Verification scope of the realized footprint")
 class VerificationScopeTest {
 
-    private static final String HEAD = "a".repeat(40);
-    private static final String BASE_REF = "b".repeat(40);
-    private static final Instant AT = Instant.parse("2026-12-22T10:15:30Z");
+    private static final String HEAD = WorkflowGenerators.commitShas().next();
+    private static final String BASE_REF = WorkflowGenerators.commitShas().next();
+    private static final Instant AT = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
 
     private static String name() {
         return Generators.letterStrings(4, 12).next();

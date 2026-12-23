@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 
 
@@ -87,12 +88,15 @@ class QgateBypassTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ChangeType.class, names = {"ANALYSIS", "FEATURE", "ENHANCEMENT"})
-    @DisplayName("runs the gate for a change type that does not bypass")
-    void runsForOtherChangeType(ChangeType changeType) {
+    @EnumSource(ChangeType.class)
+    @DisplayName("bypasses for bug_fix, tech_debt and verification alone (the three types are the contract)")
+    void bypassesForTheThreeTypesAlone(ChangeType changeType) {
+        var bypassing = Set.of(ChangeType.BUG_FIX, ChangeType.TECH_DEBT, ChangeType.VERIFICATION);
+
         var decision = QgateBypass.decide(outline(deliverable(1, paths(1))), changeType);
 
-        assertFalse(decision.bypassed(), "The change type alone keeps the gate");
+        assertEquals(bypassing.contains(changeType), decision.bypassed(),
+                "Only the three types bypass the gate");
     }
 
     @Test

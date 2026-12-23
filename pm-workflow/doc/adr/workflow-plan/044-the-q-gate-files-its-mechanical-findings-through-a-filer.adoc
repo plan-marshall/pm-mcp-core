@@ -48,7 +48,8 @@ Surgical Bypass]).
 == Consequences
 
 * One evaluation files each of its mechanical findings once. The caller files in the round that runs the gate; a
-  filed finding is `pending` in the next evaluation's list and blocks until the remediation of the round resolves it.
+  blocking filed finding is `pending` in the next evaluation's list and blocks until the remediation of the round
+  resolves it; a non-blocking one, as for a task verified in part, is filed and blocks nothing.
 * The assembly binds the filer and the id allocator in the transaction of the gate
   (`doc/plans/owed-outside.adoc`).
 * The guards of a re-planning revision keep their call of the bundle checks and now refuse a created task without a

@@ -499,7 +499,8 @@ and `Applied.unverified()` names the paths per deliverable. An `implementation`,
 `integration_testing` task whose deliverable declares no criterion fails the derivation with
 `verification_criterion_missing`; `PlanTaskRecord.lacksRequiredCriterion()` is the one statement of that rule, and
 `PlanTaskWriter.amend` refuses an amendment that leaves such a task without a criterion with the same code before the
-graph check; an amendment to `removed` or `infeasible` is exempt, so that a stored task without a criterion can end.
+graph check; a task that is `removed` or `infeasible` lacks nothing, so that a stored task without a criterion can end and the
+Q-Gate does not flag it.
 
 [#_the_worktree_read_port]
 == The Worktree-Read Port
