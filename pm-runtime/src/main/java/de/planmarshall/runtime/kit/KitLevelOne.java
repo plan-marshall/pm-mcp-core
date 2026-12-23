@@ -172,7 +172,7 @@ final class KitLevelOne {
      */
     private static Optional<byte[]> bounded(Path file) throws IOException {
         try (var channel = Files.newByteChannel(file, Set.<OpenOption>of(StandardOpenOption.READ,
-                LinkOption.NOFOLLOW_LINKS)); var in = Channels.newInputStream(channel)) {
+                     LinkOption.NOFOLLOW_LINKS)); var in = Channels.newInputStream(channel)) {
             var bytes = in.readNBytes(MAX_FILE_BYTES + 1);
             return bytes.length > MAX_FILE_BYTES ? Optional.empty() : Optional.of(bytes);
         }

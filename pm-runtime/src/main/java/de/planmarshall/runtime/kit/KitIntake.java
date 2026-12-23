@@ -286,7 +286,7 @@ public final class KitIntake {
                 .tools(tools(content)).parts(checked.cleaned()).description(checked.description())
                 .authorLabels(checked.authorLabels()).proposalProblems(List.of()).screening(screening)
                 .recorded(recorded).update(recorded == null || recorded.source().pin().equals(source.pin()) ? null
-                        : KitUpdate.of(recorded, source, digests)).droppedTools(dropped)
+                : KitUpdate.of(recorded, source, digests)).droppedTools(dropped)
                 .droppedFrom(dropped.isEmpty() ? List.of() : ports.users().usersOf(request.itemId())).build();
         return screening.suspicious() ? new KitIntakeStep.Suspicious(intake) : label(intake);
     }
