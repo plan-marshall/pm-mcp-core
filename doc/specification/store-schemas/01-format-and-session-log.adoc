@@ -100,8 +100,10 @@ Entry], ADR `core-store/082`):
 * The entry of a project onboarding, opened before the project has an id, is specified with the onboarding
   (link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#project-onboarding[Credentials & Enrolment
   Specification, Onboarding a Project as One Process]); it has no record of this schema.
-* The `grants.jsonl` member of the layout belongs to the package `access-grants`: it is the grants given once for the
-  start, and until that package lands an entry carries no grants store
+* The `grants.jsonl` member of the layout holds the grants given once for the start
+  (xref:15-screening-and-grants.adoc#grant-record[Access Grant Record]): the first grant creates it, so an entry
+  without a grant has none, a removal deletes it with the entry's other stores, and its lines move into the new
+  scope's store at `start.create-scope`
   (link:../filesystem-layout/03-project-store.adoc#machine-store[Filesystem Layout Specification, Per-Project Machine
   Store], ADR `core-store/082`).
 

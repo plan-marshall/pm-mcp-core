@@ -82,6 +82,18 @@ public final class CoreLogMessages {
                 .identifier(4)
                 .template("Operator released the stale claim of plan '%s' on lesson '%s'")
                 .build();
+
+        /**
+         * Logged when the operator's act appended an access grant to a grant store; names the access, the target (the
+         * project id, the organisation or the repository) and the store. The operator's reason is not logged.
+         * <p>
+         * The component is {@code GrantAct}.
+         */
+        public static final LogRecord ACCESS_GRANTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(5)
+                .template("Operator granted %s access to '%s', recorded in '%s'")
+                .build();
     }
 
     /** WARN level messages. */
@@ -131,6 +143,18 @@ public final class CoreLogMessages {
                 .prefix(PREFIX)
                 .identifier(103)
                 .template("After-commit action of transaction '%s' failed after the commit: %s")
+                .build();
+
+        /**
+         * Logged when the operator's access grant is refused and nothing is written; names the target (the project id,
+         * the organisation or the repository) and the refusal code.
+         * <p>
+         * The component is {@code GrantAct}.
+         */
+        public static final LogRecord ACCESS_GRANT_REFUSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(104)
+                .template("Access grant to '%s' refused, nothing written: %s")
                 .build();
     }
 

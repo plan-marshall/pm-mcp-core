@@ -82,7 +82,7 @@ import de.planmarshall.workflow.primitive.StartSources;
  * with the new scope: the move's workspace transaction is opened for it and left uncommitted, and the last step stages
  * the same deletions again ({@link PendingEntryStore#remove}) and commits them. A stop after the new scope therefore
  * leaves the entry whole. The workspace lock is not held between the two steps: the last step deletes the entry only
- * while its four stores and its transcript are the ones the first step read, and keeps an entry that was written in
+ * while its stores and its transcript are the ones the first step read, and keeps an entry that was written in
  * between, whole and logged ({@code PM_WORKFLOW-106}; {@link Created#entryKept()}). The three reconcilers of this
  * package complete the capture ref, the epic row and the lesson claim from the live plan; the entry's deletion has no reconciler here, a repeated creation of it is refused by the
  * create targets of the new scope, and its recovery is owed to the assembly (ADR core-store/086).
@@ -330,7 +330,8 @@ public final class CreateScopeSequence {
         var target = ScopeTransaction.open(transaction, plan, stores.auditSink(), stores.clock());
         var staged = ScopeTransaction.open(transaction, workspace, stores.auditSink(), stores.clock());
         request.scopeWrites().stage(target);
-        var moved = new PendingEntryCreation(workspace).move(staged, target, request.entryId());
+        var moved = new PendingEntryCreation(workspace).move(staged, target, request.entryId(),
+                request.createdAt());
         var baseBranch = request.pullRequestBaseBranch();
         if (baseBranch != null) {
             StartSources.writePullRequestBaseBranch(new PlanOverridesStore(plan), target, baseBranch,
@@ -377,7 +378,7 @@ public final class CreateScopeSequence {
 
     /**
      * The last write. The workspace lock was released after the new scope, so a writer of the entry may have come in
-     * between: the entry is deleted only while its four stores and its transcript are the ones the plan took. A
+     * between: the entry is deleted only while its stores and its transcript are the ones the plan took. A
      * changed entry is kept
      * whole and logged, never deleted with what it gained.
      *
@@ -397,7 +398,7 @@ public final class CreateScopeSequence {
     }
 
     /**
-     * The state of an entry, read under the workspace lock: the SHA-256 of each of its four stores, an empty text for
+     * The state of an entry, read under the workspace lock: the SHA-256 of each of its stores, an empty text for
      * a store that does not exist, then the name and the SHA-256 of each transcript file below {@code chat/}. The
      * manifest is one of the stores and names every source file with its digest, so a source added to the entry
      * changes the state, and so does a turn appended to its transcript.

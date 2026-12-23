@@ -4547,6 +4547,97 @@ request and its non-normalized directory, the epic target refused without a ledg
 refused link and link below a parent, the composed request below such a link, the refused FIFO under a deadline that
 fails if the read opens it, the refused transcript link and the refused repeated move).
 
+== The Access Grant
+
+_Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6], link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]_
+
+An access outside the project exists only through an operator grant
+(link:{spec}/store-schemas/15-screening-and-grants.adoc#grant-record[Store Schemas § Access Grant Record]). Four types of
+`core.store` carry it.
+
+`GrantRecord`:: One line of a `grants.jsonl`: the target, the access (`read` or `read-write`), the reason, the operator
+  and the instant. The target is sealed: `ProjectTarget(projectId)`, `OrgTarget(org)` or `RepoTarget(repo, host)`, a
+  repository without `host` being one of the project's own provider. A provider target with another access than `read`
+  cannot be built. `admits(target, access, providerHost)` says whether the line opens an access: the same kind and
+  value of target, and an access the grant covers.
+`GrantCodec`:: Reads and writes a line against `grant-record.schema.json` through `StrictJson`: two targets, no target,
+  a `host` without `repo`, an undeclared member, another format version and an operator channel outside `cli` and
+  `web` are refused as a `StoreRefusal`.
+`GrantLog`:: The three stores, one type: `ofPlan(scope)` (`grants.jsonl` of the plan), `ofEntry(workspace, entryId)`
+  (`pending/<entry_id>/grants.jsonl`) and `ofWorkspace(workspace)` (`workspace/grants.jsonl`). `append` adds a line to
+  the caller's `ScopeTransaction`. `read` answers every line with the torn tail's offset; `readVerified` answers lines
+  only where the store matches the digest sidecar of its scope. `forStart` is the read of the grants that apply to a
+  start: the entry's and the project's.
+`GrantAct`:: The operator's act: `grantToPlan`, `grantToStart` and `grantToProject`, each answering `Granted` or
+  `Refused`.
+
+.Giving a grant to a plan
+[source,java]
+----
+try (var transaction = locks.openTransaction()) {
+    transaction.acquire(JournalScope.plan(base, projectId, planId).lockKey());
+    var outcome = act.grantToPlan(transaction, auditSink, planId, request);
+    switch (outcome) {
+        case GrantAct.Granted granted -> report(granted.grant(), granted.appended());
+        case GrantAct.Refused refused -> refuse(refused.refusal().code());
+    }
+}
+----
+
+=== Invariants
+
+* *One writer.* `GrantAct` is the only caller of `GrantLog.append` in production code. In `pm-core` the only other
+  class that depends on the store is `PendingEntryCreation`, for the move, and no class assignable to `Primitive`
+  depends on the store or the act (`PrimitiveGrantIndependenceArchTest`). No main class of `pm-workflow` or of the
+  git provider names either, so no primitive there reaches one, itself or through a helper
+  (`PrimitiveGrantIndependenceTest` of each module). The guards read direct references; the registered set is the
+  assembly's.
+* *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended` and
+  `access_not_read` are decided before a transaction is opened.
+* *The line and its audit record are one transaction.* The `operator` record `access_granted` is owed in the journal of
+  the transaction that appends the line; it names the scope, the target, the access, the reason and the operator act
+  (`channel`, `device_id` on the `web` channel, `os_principal`)
+  (link:../adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR 156]).
+* *The act is idempotent.* A second act with the same target, access, reason and operator appends nothing.
+* *The act says whether the line grants already.* `Granted.effective` is false while the audit record is owed; the
+  recovery of the scope hands it over, and neither another act nor a retry of the access does.
+* *The act builds on a verified status.* `grantToPlan` reads the phase and `created_at` through
+  `WorkflowStatusStore.readVerified` and throws `IllegalStateException` on a status edited past the sidecar.
+* *The act builds on a verified store only.* It reads the store through `readIfVerified` and throws
+  `IllegalStateException`, writing nothing, when the store does not match the digest sidecar: a line written past
+  the sidecar is neither answered as an earlier act nor carried under the digest of a new one.
+* *A moved line grants nothing.* `PendingEntryCreation.move` carries the entry's lines into the new scope's store
+  through `GrantLog.moveEntryGrants`; a plan is granted only by `Lines.grantedSince(createdAt)`, the lines given after
+  it was created. The move of a plan takes the creation instant and refuses with `IllegalStateException`, staging
+  nothing, when a line of the start is not older than it (a grant in the instant of the creation, or a clock that
+  stepped back); the creation fails, and repeating it with a later instant is the caller's, the start act of the
+  assembly. The move without a creation instant serves an epic, and a plan whose start holds no grant; it refuses a
+  plan whose start holds one
+  (link:../adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 155]).
+* *Only a verified store grants.* A line written past the sidecar, and every other line of that store, is not
+  answered by `readVerified`; `readIfVerified` says that the store could not be decided on. A store is not verified
+  while a journal of its scope is open either, an absent one included, so a line whose audit record is still owed
+  grants nothing until the recovery hands the record over.
+* *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
+
+=== Failure Modes
+
+* A malformed complete line is reported in `Lines.refused()` with its line number and stays in place; the readable
+  lines are still answered.
+* A torn tail is reported by `Lines.tornTailOffset()` and cut off by the next append, which records the repair in the
+  audit log.
+* An act for a plan or an entry that does not exist throws `IllegalArgumentException`; a caller that holds another
+  scope's lock gets the `InternalFaultException` of the transaction.
+* A record the audit sink refuses stays owed in the journal and is handed over by `JournalRecovery`.
+
+The entry's store is the fifth path of `PendingEntryStore.storePaths` and is created by the first grant, so an entry
+without a grant has none.
+
+Tests: `GrantCodecTest`, `GrantSchemaParityTest`, `GrantLogTest`, `GrantActTest`, `PendingEntryCreationTest` (the move
+of the grant lines) and `PrimitiveGrantIndependenceArchTest`. The check that reads the stores is
+link:../../../pm-runtime/doc/developer/runtime-workspace.adoc#_the_access_grant_check[`AccessGrantCheck` of
+`runtime.workspace`].
+
 == The Metrics Row's Served Models
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-14[PM-WF-14], link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#served-model[Harness Profiles § The Model That Answered]_
 
