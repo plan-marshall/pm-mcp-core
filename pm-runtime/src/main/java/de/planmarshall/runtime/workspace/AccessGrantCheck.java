@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -69,6 +70,8 @@ public final class AccessGrantCheck implements GrantCheckPort {
     private static final CuiLogger LOGGER = new CuiLogger(AccessGrantCheck.class);
 
     private static final String HTTPS = "https";
+
+    private static final String NOT_VERIFIED = "a store does not match the digest sidecar of its scope";
 
     private final Path base;
     private final String projectId;
@@ -210,16 +213,28 @@ public final class AccessGrantCheck implements GrantCheckPort {
         try {
             var entryId = question.entryId();
             if (entryId != null) {
-                return GrantLog.forStart(JournalScope.workspace(base, projectId), entryId);
+                var workspace = JournalScope.workspace(base, projectId);
+                return Stream.concat(verified(GrantLog.ofEntry(workspace, entryId), question).records().stream(),
+                        verified(GrantLog.ofWorkspace(workspace), question).records().stream()).toList();
             }
             var plan = JournalScope.plan(base, projectId, Objects.requireNonNull(question.planId(), "planId"));
-            return new WorkflowStatusStore(plan).read()
-                    .map(status -> GrantLog.ofPlan(plan).readVerified().grantedSince(status.createdAt()))
-                    .orElse(List.of());
+            var status = new WorkflowStatusStore(plan).read().orElse(null);
+            return status == null ? List.of()
+                    : verified(GrantLog.ofPlan(plan), question).grantedSince(status.createdAt());
         } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException e) {
             LOGGER.warn(e, WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), e.getMessage());
             return List.of();
         }
+    }
+
+    /** The lines of a store that matches its digest sidecar; a store that does not is logged and gives none. */
+    private static GrantLog.Lines verified(GrantLog log, Question question) {
+        var lines = log.readIfVerified().orElse(null);
+        if (lines == null) {
+            LOGGER.warn(WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), NOT_VERIFIED);
+            return new GrantLog.Lines(log.store(), List.of(), null);
+        }
+        return lines;
     }
 
     /** @return the repository of a URL {@code https://<host>/<owner>/<name>}; empty for anything else */

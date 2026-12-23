@@ -15,8 +15,10 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -191,14 +193,41 @@ public final class GrantLog {
      * @throws UncheckedIOException             if the store or the sidecar exists and cannot be read
      */
     public Lines readVerified() {
+        return readIfVerified().orElseGet(() -> new Lines(store(), List.of(), null));
+    }
+
+    /**
+     * Reads the store as {@link #readVerified()} does and says whether it could be decided on.
+     *
+     * @return the lines of the verified store, none for a store that is absent and unrecorded; empty if the store
+     *         differs from the sidecar, is unknown to it, or is read while a journal of the scope is open
+     * @throws JournalScope.SymbolicLinkRefusal if the store is reached through a symbolic link below the path base
+     * @throws StoreRefusal                     if the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException             if the store or the sidecar exists and cannot be read
+     */
+    public Optional<Lines> readIfVerified() {
         var snapshot = ScopeIntegrity.snapshot(scope, storePath);
         var file = store();
         var recorded = DigestSidecar.load(scope.sidecarFile()).digest(storePath).isPresent();
-        if (!recorded || snapshot.integrity() != StoreIntegrity.VERIFIED) {
-            return new Lines(file, List.of(), null);
+        var content = snapshot.content().orElse(null);
+        if (!recorded && content == null) {
+            return Optional.of(new Lines(file, List.of(), null));
         }
-        return snapshot.content().map(bytes -> lines(file, new JsonlStoreFile(file, scope.lockKey()).parse(bytes)))
-                .orElseGet(() -> new Lines(file, List.of(), null));
+        if (!recorded || content == null || snapshot.integrity() != StoreIntegrity.VERIFIED) {
+            return Optional.empty();
+        }
+        return Optional.of(lines(file, new JsonlStoreFile(file, scope.lockKey()).parse(content)));
+    }
+
+    /**
+     * @param workspace the workspace scope of the project
+     * @param entryId   the pending entry of a start
+     * @return the latest instant a grant of the entry was given at; empty if the entry has no readable grant line
+     * @throws UncheckedIOException if the entry's store exists and cannot be read
+     */
+    public static Optional<Instant> latestOfEntry(JournalScope workspace, EntryId entryId) {
+        return ofEntry(workspace, entryId).read().records().stream().map(GrantRecord::at)
+                .max(Comparator.naturalOrder());
     }
 
     private static Lines lines(Path file, JsonlStoreFile.Content content) {

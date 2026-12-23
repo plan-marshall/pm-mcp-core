@@ -33,6 +33,7 @@ import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.easymock.Capture;
@@ -448,7 +449,7 @@ class GrantActTest {
     class OneTransaction {
 
         private GrantAct stoppingAfter(Step stop) {
-            return new GrantAct(base, projectId, enrolments, clock, (step, target) -> {
+            return new GrantAct(base, projectId, enrolments, clock, (step, _) -> {
                 if (step == stop) {
                     throw new AuditSinkDoubles.ProcessStopped();
                 }
@@ -475,9 +476,10 @@ class GrantActTest {
         @DisplayName("a stop after the journal is completed by the recovery with both the line and the record")
         void aStopAfterTheJournalIsCompleted() {
             var request = request(new ProjectTarget(otherProject), Access.READ);
+            var stopping = stoppingAfter(Step.JOURNAL);
 
-            assertThrows(AuditSinkDoubles.ProcessStopped.class,
-                    () -> toPlan(stoppingAfter(Step.JOURNAL), audit, request), "the write should stop");
+            assertThrows(AuditSinkDoubles.ProcessStopped.class, () -> toPlan(stopping, audit, request),
+                    "the write should stop after the journal");
             var before = GrantLog.ofPlan(plan).read().records();
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(plan.lockKey());
@@ -494,7 +496,7 @@ class GrantActTest {
         }
 
         @Test
-        @DisplayName("a record the audit sink refuses stays owed in the journal until the recovery hands it over")
+        @DisplayName("a record the audit sink refuses stays owed, and its line grants nothing until it is handed over")
         void aRefusedRecordStaysOwed() {
             Capture<AuditEvent> later = newCapture(CaptureType.ALL);
             var refusing = AuditSinkDoubles.refusing(later);
@@ -502,6 +504,7 @@ class GrantActTest {
 
             toPlan(act, refusing, request);
             var owed = Files.exists(plan.journalFile());
+            var grantingWhileOwed = GrantLog.ofPlan(plan).readIfVerified();
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(plan.lockKey());
                 JournalRecovery.recover(transaction, plan, refusing);
@@ -509,6 +512,10 @@ class GrantActTest {
 
             assertAll(
                     () -> assertTrue(owed, "the journal should keep the refused record owed"),
+                    () -> assertEquals(Optional.empty(), grantingWhileOwed,
+                            "the line should grant nothing while its record is owed"),
+                    () -> assertEquals(1, GrantLog.ofPlan(plan).readVerified().records().size(),
+                            "the line should grant once the record is handed over"),
                     () -> assertEquals(1, GrantLog.ofPlan(plan).read().records().size(),
                             "the line is written once"),
                     () -> assertTrue(later.getValues().stream()

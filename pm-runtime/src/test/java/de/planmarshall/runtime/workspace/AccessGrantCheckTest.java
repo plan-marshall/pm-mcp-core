@@ -151,14 +151,14 @@ class AccessGrantCheckTest {
 
     private void createEntry(EntryId entry) {
         var at = createdAt.minusSeconds(60);
-        var record = PendingEntryRecord.builder().entryId(entry).kind(Kind.PLAN).createdAt(at).updatedAt(at)
+        var entryRecord = PendingEntryRecord.builder().entryId(entry).kind(Kind.PLAN).createdAt(at).updatedAt(at)
                 .bootstrap(Bootstrap.builder().state("start.ready").callStack(List.of()).facts("{}").options("{}")
                         .build())
                 .build();
         try (var transaction = locks.openTransaction()) {
             transaction.acquire(workspace.lockKey());
             var write = ScopeTransaction.open(transaction, workspace, audit, clock);
-            new PendingEntryStore(workspace).create(write, record);
+            new PendingEntryStore(workspace).create(write, entryRecord);
             write.commit();
         }
     }
@@ -279,28 +279,47 @@ class AccessGrantCheckTest {
         }
 
         @Test
-        @DisplayName("is not satisfied by the grant of another plan, of another project, or of the project's store")
-        void isNotSatisfiedByAnotherGrant() throws Exception {
+        @DisplayName("is not satisfied by the grant another plan holds for the same target (matched control)")
+        void isNotSatisfiedByAnotherPlansGrant() {
             var target = new ProjectTarget(otherProject);
-            var third = "third-" + CoreGenerators.lowerCaseWords(3, 12).next();
-            Files.writeString(new EnrolmentStore(base).file(third), "{}");
-            var repository = GrantRecordGenerator.repo();
-            grantToPlan(otherPlan, target, Access.READ_WRITE);
-            grantToPlan(planId, new ProjectTarget(third), Access.READ_WRITE);
-            grantToProject(repository);
 
-            var otherPlansGrant = check.check(ofPlan(target, Access.READ));
-            var otherProjectsGrant = check.check(ofPlan(target, Access.READ));
-            var projectsStore = check.check(ofPlan(repository, Access.READ));
-            var control = check.check(Question.builder().target(target).access(Access.READ).planId(otherPlan)
-                    .build());
+            grantToPlan(otherPlan, target, Access.READ_WRITE);
 
             assertAll(
-                    () -> assertInstanceOf(Held.class, otherPlansGrant, "another plan's grant admits nothing"),
-                    () -> assertInstanceOf(Held.class, otherProjectsGrant,
+                    () -> assertInstanceOf(Held.class, check.check(ofPlan(target, Access.READ)),
+                            "another plan's grant admits nothing"),
+                    () -> assertInstanceOf(Granted.class, check.check(Question.builder().target(target)
+                            .access(Access.READ).planId(otherPlan).build()), "the granted plan itself proceeds"));
+        }
+
+        @Test
+        @DisplayName("is not satisfied by the plan's own grant for another project (matched control)")
+        void isNotSatisfiedByAGrantForAnotherProject() throws Exception {
+            var target = new ProjectTarget(otherProject);
+            var third = new ProjectTarget("third-" + CoreGenerators.lowerCaseWords(3, 12).next());
+            Files.writeString(new EnrolmentStore(base).file(third.projectId()), "{}");
+
+            grantToPlan(planId, third, Access.READ_WRITE);
+
+            assertAll(
+                    () -> assertInstanceOf(Held.class, check.check(ofPlan(target, Access.READ)),
                             "a grant for another project admits nothing"),
-                    () -> assertInstanceOf(Held.class, projectsStore, "a plan reads its own store alone"),
-                    () -> assertInstanceOf(Granted.class, control, "the granted plan itself proceeds"));
+                    () -> assertInstanceOf(Granted.class, check.check(ofPlan(third, Access.READ)),
+                            "the granted project itself is admitted"));
+        }
+
+        @Test
+        @DisplayName("is not satisfied by a grant of the project's store, which starts read and plans do not")
+        void isNotSatisfiedByTheProjectsStore() {
+            var repository = GrantRecordGenerator.repo();
+
+            grantToProject(repository);
+
+            assertAll(
+                    () -> assertInstanceOf(Held.class, check.check(ofPlan(repository, Access.READ)),
+                            "a plan reads its own store alone"),
+                    () -> assertInstanceOf(Granted.class, check.check(ofStart(entryId, repository)),
+                            "a start of the project is admitted"));
         }
 
         @Test
@@ -390,14 +409,16 @@ class AccessGrantCheckTest {
     @DisplayName("the lines a start moved into the plan's store")
     class MovedLines {
 
-        private void moveEntryIntoPlan() {
+        private void moveEntryIntoPlan() throws IOException {
             var plan = JournalScope.plan(base, projectId, planId);
+            Files.createDirectories(plan.pathBase().resolve("sources"));
+            Files.createDirectories(plan.pathBase().resolve("chat"));
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
                 transaction.acquire(plan.lockKey());
                 var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
                 var target = ScopeTransaction.open(transaction, plan, audit, clock);
-                var moved = new PendingEntryCreation(workspace).move(workspaceWrite, target, entryId);
+                var moved = new PendingEntryCreation(workspace).move(workspaceWrite, target, entryId, createdAt);
                 target.commit();
                 workspaceWrite.commit();
                 assertEquals(1, moved.grantLines(), "the move should carry the one grant line");
@@ -408,8 +429,6 @@ class AccessGrantCheckTest {
         @DisplayName("grant the plan nothing, while the same grant given to the plan directly is found (control)")
         void grantThePlanNothing() throws Exception {
             var repository = GrantRecordGenerator.repo();
-            Files.createDirectories(JournalScope.plan(base, projectId, planId).pathBase().resolve("sources"));
-            Files.createDirectories(JournalScope.plan(base, projectId, planId).pathBase().resolve("chat"));
             var earlyAct = new GrantAct(base, projectId, new EnrolmentStore(base),
                     Clock.fixed(createdAt.minusSeconds(30), ZoneOffset.UTC));
             try (var transaction = locks.openTransaction()) {
@@ -431,6 +450,22 @@ class AccessGrantCheckTest {
                     () -> assertInstanceOf(Granted.class, afterTheDirectGrant,
                             "the plan's own grant is found"));
         }
+
+        @Test
+        @DisplayName("are not moved when one is not older than the plan: the creation is refused, nothing granted")
+        void aLineNotOlderThanThePlanIsNotMoved() {
+            var repository = GrantRecordGenerator.repo();
+            grantToStart(entryId, repository);
+
+            assertThrows(IllegalStateException.class, this::moveEntryIntoPlan,
+                    "a grant not older than the plan is refused");
+
+            assertAll(
+                    () -> assertInstanceOf(Held.class, check.check(ofPlan(repository, Access.READ)),
+                            "the plan is granted nothing"),
+                    () -> assertInstanceOf(Granted.class, check.check(ofStart(entryId, repository)),
+                            "the start keeps its grant"));
+        }
     }
 
     @Nested
@@ -438,7 +473,7 @@ class AccessGrantCheckTest {
     class Untrusted {
 
         @Test
-        @DisplayName("grants nothing: a line written past the digest sidecar does not admit the access")
+        @DisplayName("grants nothing and is logged: a line written past the digest sidecar does not admit the access")
         void aForgedLineGrantsNothing() throws Exception {
             var target = new ProjectTarget(otherProject);
             var other = GrantRecordGenerator.repo();
@@ -455,6 +490,8 @@ class AccessGrantCheckTest {
                             "the forged line admits nothing"),
                     () -> assertInstanceOf(Held.class, check.check(ofPlan(other, Access.READ)),
                             "a breached store grants nothing at all"));
+            LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                    RuntimeLogMessages.WARN.GRANT_STORE_NOT_DECIDABLE.resolveIdentifierString());
         }
 
         @Test

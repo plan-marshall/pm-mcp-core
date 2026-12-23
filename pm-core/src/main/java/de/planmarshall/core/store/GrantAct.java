@@ -64,6 +64,8 @@ public final class GrantAct {
 
     private static final CuiLogger LOGGER = new CuiLogger(GrantAct.class);
 
+    private static final String REQUEST = "request";
+
     private final Path base;
     private final String projectId;
     private final EnrolmentStore enrolments;
@@ -192,7 +194,7 @@ public final class GrantAct {
      */
     public Outcome grantToPlan(LockTransaction transaction, AuditSink auditSink, String planId, Request request) {
         Objects.requireNonNull(planId, "planId");
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST);
         var scope = JournalScope.plan(base, projectId, planId);
         var status = new WorkflowStatusStore(scope).read().orElseThrow(
                 () -> new IllegalArgumentException("The plan %s does not exist".formatted(planId)));
@@ -225,7 +227,7 @@ public final class GrantAct {
      */
     public Outcome grantToStart(LockTransaction transaction, AuditSink auditSink, EntryId entryId, Request request) {
         Objects.requireNonNull(entryId, "entryId");
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST);
         var workspace = JournalScope.workspace(base, projectId);
         if (!Files.exists(new PendingEntryStore(workspace).store(entryId), LinkOption.NOFOLLOW_LINKS)) {
             throw new IllegalArgumentException("The pending entry %s does not exist".formatted(entryId));
@@ -247,7 +249,7 @@ public final class GrantAct {
      * @throws UncheckedIOException     if a store cannot be read or written
      */
     public Outcome grantToProject(LockTransaction transaction, AuditSink auditSink, Request request) {
-        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(request, REQUEST);
         var workspace = JournalScope.workspace(base, projectId);
         return grantInWorkspace(transaction, auditSink, GrantLog.ofWorkspace(workspace),
                 new GrantScope(projectId, null, null), request);

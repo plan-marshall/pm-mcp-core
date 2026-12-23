@@ -19,9 +19,13 @@ import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,10 +36,13 @@ import de.planmarshall.core.store.GrantLog;
 
 /**
  * Guards that the access grant is the operator channel's alone (PM-SEC-2, PM-SEC-6; Store Schemas § Access Grant
- * Record, "no link or primitive writes it"): no implementation of {@link Primitive} of the git provider names the grant store
- * ({@link GrantLog}) or the operator's act ({@link GrantAct}) in its class file. The module has no ArchUnit, so the
- * test reads the constant pool of every compiled main class with the class-file API of the JDK. The population control
- * proves that implementations were found, and the detection control that a class naming the store is seen.
+ * Record, "no link or primitive writes it"): no compiled main class of the git provider names the grant store
+ * ({@link GrantLog}) or the operator's act ({@link GrantAct}) in its class file, so no implementation of
+ * {@link Primitive} reaches either, neither itself nor through a helper or a superclass of the module. The module
+ * has no ArchUnit, so the test reads the constant pool of every compiled main class with the class-file API of the
+ * JDK. The population control proves that the implementations of {@code Primitive} are among the classes read, the
+ * abstract base and the classes that extend it included, and the detection control that a class naming the store is
+ * seen.
  */
 @DisplayName("No primitive of the module depends on the access grant store or act")
 class PrimitiveGrantIndependenceTest {
@@ -75,8 +82,15 @@ class PrimitiveGrantIndependenceTest {
         }
     }
 
-    private static boolean implementsPrimitive(ClassModel model) {
-        return model.interfaces().stream().anyMatch(type -> PRIMITIVE.equals(type.asInternalName()));
+    /** Whether the class implements {@code Primitive} itself or extends a class of the module that does. */
+    private static boolean implementsPrimitive(ClassModel model, Map<String, ClassModel> byName) {
+        for (ClassModel current = model; current != null; current = current.superclass()
+                .map(parent -> byName.get(parent.asInternalName())).orElse(null)) {
+            if (current.interfaces().stream().anyMatch(type -> PRIMITIVE.equals(type.asInternalName()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether the class file names the grant store, the act, or a type nested in one of them. */
@@ -89,20 +103,24 @@ class PrimitiveGrantIndependenceTest {
     }
 
     @Test
-    @DisplayName("no implementation of Primitive names the grant store or the act in its class file")
-    void noPrimitiveNamesTheGrant() throws Exception {
-        var primitives = mainClasses().stream().filter(PrimitiveGrantIndependenceTest::implementsPrimitive).toList();
+    @DisplayName("no main class of the module, so no primitive and no helper of one, names the grant store or act")
+    void noMainClassNamesTheGrant() throws Exception {
+        var classes = mainClasses();
+        var byName = classes.stream().collect(Collectors.toMap(model -> model.thisClass().asInternalName(),
+                Function.identity()));
+        var primitives = classes.stream().filter(model -> implementsPrimitive(model, byName)).toList();
+        var concrete = primitives.stream().filter(model -> !model.flags().has(AccessFlag.ABSTRACT)).toList();
 
-        var reaching = primitives.stream().filter(PrimitiveGrantIndependenceTest::namesAGrantWriter)
+        var reaching = classes.stream().filter(PrimitiveGrantIndependenceTest::namesAGrantWriter)
                 .map(model -> model.thisClass().asInternalName()).toList();
 
         assertAll(
-                () -> assertFalse(primitives.isEmpty(), "the module should hold primitives to ask"),
-                () -> assertEquals(List.of(), reaching, "no primitive should name the grant store"));
+                () -> assertFalse(concrete.isEmpty(), "the classes read should hold concrete primitives"),
+                () -> assertEquals(List.of(), reaching, "no main class should name the grant store"));
     }
 
     @Test
-    @DisplayName("a class that names the grant store is seen, and one that does not is not (detection control)")
+    @DisplayName("a class that names the grant store is seen, and the control is no primitive (detection control)")
     void theDetectionSeesAGrantWriter() {
         var caller = model(Path.of("target", "test-classes",
                 internalName(GrantStoreCaller.class) + ".class"));
@@ -112,6 +130,6 @@ class PrimitiveGrantIndependenceTest {
         assertAll(
                 () -> assertTrue(namesAGrantWriter(caller), "a class naming the store should be seen"),
                 () -> assertTrue(namesAGrantWriter(guard), "the guard itself names both writers"),
-                () -> assertFalse(implementsPrimitive(caller), "the control is no primitive"));
+                () -> assertFalse(implementsPrimitive(caller, Map.of()), "the control is no primitive"));
     }
 }

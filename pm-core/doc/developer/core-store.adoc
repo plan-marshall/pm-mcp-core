@@ -4552,7 +4552,7 @@ fails if the read opens it, the refused transcript link and the refused repeated
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2], link:{docs}/Requirements.adoc#PM-SEC-6[PM-SEC-6], link:{docs}/Requirements.adoc#PM-WF-10[PM-WF-10]_
 
 An access outside the project exists only through an operator grant
-({spec}/store-schemas/15-screening-and-grants.adoc#grant-record[Store Schemas § Access Grant Record]). Four types of
+(link:{spec}/store-schemas/15-screening-and-grants.adoc#grant-record[Store Schemas § Access Grant Record]). Four types of
 `core.store` carry it.
 
 `GrantRecord`:: One line of a `grants.jsonl`: the target, the access (`read` or `read-write`), the reason, the operator
@@ -4586,9 +4586,12 @@ try (var transaction = locks.openTransaction()) {
 
 === Invariants
 
-* *One writer.* `GrantAct` is the only caller of `GrantLog.append` in production code, and no implementation of
-  `Primitive` depends on either (`PrimitiveGrantIndependenceArchTest`; `PrimitiveGrantIndependenceTest` of
-  `pm-workflow` and of the git provider).
+* *One writer.* `GrantAct` is the only caller of `GrantLog.append` in production code. In `pm-core` the only other
+  class that depends on the store is `PendingEntryCreation`, for the move, and no class assignable to `Primitive`
+  depends on the store or the act (`PrimitiveGrantIndependenceArchTest`). No main class of `pm-workflow` or of the
+  git provider names either, so no primitive there reaches one, itself or through a helper
+  (`PrimitiveGrantIndependenceTest` of each module). The guards read direct references; the registered set is the
+  assembly's.
 * *A refused act writes nothing.* The refusals `own_project`, `project_not_enrolled`, `plan_ended` and
   `access_not_read` are decided before a transaction is opened.
 * *The line and its audit record are one transaction.* The `operator` record `access_granted` is owed in the journal of
@@ -4597,10 +4600,14 @@ try (var transaction = locks.openTransaction()) {
 * *The act is idempotent.* A second act with the same target, access, reason and operator appends nothing.
 * *A moved line grants nothing.* `PendingEntryCreation.move` carries the entry's lines into the new scope's store
   through `GrantLog.moveEntryGrants`; a plan is granted only by `Lines.grantedSince(createdAt)`, the lines given after
-  it was created
+  it was created. The move of a plan takes the creation instant and refuses with `IllegalStateException`, staging
+  nothing, when a line of the start is not older than it (a grant in the instant of the creation, or a clock that
+  stepped back); the creation is repeated with a later instant
   (link:../adr/core-store/155-the-access-grant-has-three-stores-and-a-moved-line-grants-nothing.adoc[ADR 155]).
 * *Only a verified store grants.* A line written past the sidecar, and every other line of that store, is not
-  answered by `readVerified`.
+  answered by `readVerified`; `readIfVerified` says that the store could not be decided on. A store is not verified
+  while a journal of its scope is open either, so a line whose audit record is still owed grants nothing until the
+  recovery hands the record over.
 * *No revocation.* No record and no method takes a grant back; a plan's grant ends with the plan.
 
 === Failure Modes

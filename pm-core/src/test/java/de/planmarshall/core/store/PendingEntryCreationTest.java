@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,6 +43,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
@@ -416,6 +419,78 @@ class PendingEntryCreationTest {
                 () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the directory should be gone last"),
                 () -> assertEquals(List.of(), ofPlan.read().grantedSince(at),
                         "the moved lines should grant the plan nothing"));
+    }
+
+    /** Runs the move of a plan created at the given instant, in one lock session of the two keys. */
+    private PendingEntryCreation.Moved moveCreatedAt(Instant createdAt) {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(workspace.lockKey());
+            transaction.acquire(plan.lockKey());
+            var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+            var target = ScopeTransaction.open(transaction, plan, audit, clock);
+            var moved = creation.move(workspaceWrite, target, entryId, createdAt);
+            target.commit();
+            workspaceWrite.commit();
+            return moved;
+        }
+    }
+
+    @ParameterizedTest(name = "a grant given {0} ms after the creation instant")
+    @ValueSource(longs = {0, 1, 60_000})
+    @DisplayName("the move is refused when a grant of the start is not older than the plan, and nothing is moved")
+    void refusesAGrantThatIsNotOlderThanThePlan(long later) throws Exception {
+        prepareEntry();
+        var ofEntry = GrantLog.ofEntry(workspace, entryId);
+        var older = CoreGenerators.grantRecords().next().toBuilder().at(at.minusSeconds(1)).build();
+        var notOlder = CoreGenerators.grantRecords().next().toBuilder().at(at.plusMillis(later)).build();
+        inWorkspace(transaction -> ofEntry.append(transaction, older));
+        inWorkspace(transaction -> ofEntry.append(transaction, notOlder));
+        var entryStore = Files.readAllBytes(ofEntry.store());
+
+        assertThrows(IllegalStateException.class, () -> moveCreatedAt(at),
+                "a grant not older than the plan is refused");
+
+        assertAll(
+                () -> assertFalse(Files.exists(GrantLog.ofPlan(plan).store()), "the plan should get no grant store"),
+                () -> assertArrayEquals(entryStore, Files.readAllBytes(ofEntry.store()),
+                        "the entry's store should stay as it was"),
+                () -> assertTrue(store.read(entryId).isPresent(), "the entry should still exist"));
+    }
+
+    @Test
+    @DisplayName("the move with the creation instant carries the grants that are older than the plan (matched control)")
+    void movesGrantsOlderThanThePlan() throws Exception {
+        prepareEntry();
+        var older = CoreGenerators.grantRecords().next().toBuilder().at(at.minusMillis(1)).build();
+        inWorkspace(transaction -> GrantLog.ofEntry(workspace, entryId).append(transaction, older));
+
+        var moved = moveCreatedAt(at);
+
+        assertAll(
+                () -> assertEquals(1, moved.grantLines(), "the older grant line should be moved"),
+                () -> assertEquals(List.of(older), GrantLog.ofPlan(plan).readVerified().records(),
+                        "the plan's store should record the line"),
+                () -> assertEquals(List.of(), GrantLog.ofPlan(plan).read().grantedSince(at),
+                        "the moved line should grant the plan nothing"));
+    }
+
+    @Test
+    @DisplayName("a torn tail of the entry's grant store is not moved: the plan gets the complete lines alone")
+    void movesNoTornTail() throws Exception {
+        prepareEntry();
+        var complete = CoreGenerators.grantRecords().next().toBuilder().at(at.minusSeconds(1)).build();
+        var ofEntry = GrantLog.ofEntry(workspace, entryId);
+        inWorkspace(transaction -> ofEntry.append(transaction, complete));
+        var completeBytes = Files.readAllBytes(ofEntry.store());
+        // Wire contract: a line without its terminating line feed is a torn tail.
+        Files.writeString(ofEntry.store(), "{\"format_version\":1,\"org\":", StandardOpenOption.APPEND);
+
+        var moved = moveCreatedAt(at);
+
+        assertAll(
+                () -> assertEquals(1, moved.grantLines(), "only the complete line should be counted"),
+                () -> assertArrayEquals(completeBytes, Files.readAllBytes(GrantLog.ofPlan(plan).store()),
+                        "the plan's store should hold the complete line alone"));
     }
 
     @Test

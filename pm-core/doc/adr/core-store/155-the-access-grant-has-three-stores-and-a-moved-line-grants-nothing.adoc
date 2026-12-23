@@ -34,6 +34,10 @@ plan's store at `start.create-scope` "as the record of the start, granting the p
 * A line grants a plan only when its `at` lies after the plan's `created_at` (`Lines.grantedSince`). A line of the start
   was given before the plan existed, so it lies before; `GrantAct.grantToPlan` stamps a plan's grant after
   `created_at` even where the clock does not.
+* The rule needs every line of the start to be older than the plan. `PendingEntryCreation.move` of a plan takes the
+  creation instant and refuses, staging nothing, when a line of the entry is given at or after it; `CreateScopeSequence`
+  passes the instant its status carries. A start granted in the instant of its creation, or under a clock that stepped
+  back, fails its creation and is repeated.
 * `GrantLog.readVerified` answers the lines only where the sidecar records the store and the store matches it. A store
   no transaction wrote, or one edited afterwards, grants nothing.
 

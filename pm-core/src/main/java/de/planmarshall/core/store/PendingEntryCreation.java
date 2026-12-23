@@ -17,6 +17,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
@@ -123,6 +124,34 @@ public final class PendingEntryCreation {
         this.workspace = Objects.requireNonNull(workspace, "workspace");
         this.entries = new PendingEntryStore(workspace);
         this.ledgers = Objects.requireNonNull(ledgers, "ledgers");
+    }
+
+    /**
+     * Moves an entry into the plan it creates, as {@link #move(ScopeTransaction, ScopeTransaction, EntryId)} does, and
+     * refuses the move when a grant of the start is not older than the plan. A plan is granted by the lines of its
+     * store given after its creation ({@link GrantLog.Lines#grantedSince(Instant)}), so a line of the start that is
+     * not older than the creation instant would grant the plan; nothing is staged for such an entry, and the creation
+     * is repeated with a later instant.
+     *
+     * @param workspaceTransaction an open transaction of the workspace scope
+     * @param target               an open transaction of the plan scope the entry creates
+     * @param entryId              the pending entry
+     * @param createdAt            the creation instant the plan's status carries
+     * @return what the move carried
+     * @throws IllegalStateException if a grant of the start was given at or after {@code createdAt}; otherwise as
+     *                               the move without an instant
+     */
+    public Moved move(ScopeTransaction workspaceTransaction, ScopeTransaction target, EntryId entryId,
+            Instant createdAt) {
+        Objects.requireNonNull(workspaceTransaction, "workspaceTransaction");
+        Objects.requireNonNull(createdAt, "createdAt");
+        requireOwnWorkspace(workspaceTransaction);
+        var latest = GrantLog.latestOfEntry(workspace, entryId).orElse(null);
+        if (latest != null && !latest.isBefore(createdAt)) {
+            throw new IllegalStateException(
+                    "A grant of the start %s is not older than the creation of its plan".formatted(entryId));
+        }
+        return move(workspaceTransaction, target, entryId);
     }
 
     /**
