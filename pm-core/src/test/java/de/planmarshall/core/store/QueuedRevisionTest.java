@@ -31,8 +31,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.store.QueuedRevision.Applies;
 import de.planmarshall.core.store.QueuedRevision.Subject;
 import de.planmarshall.core.store.QueuedRevision.SubjectKind;
