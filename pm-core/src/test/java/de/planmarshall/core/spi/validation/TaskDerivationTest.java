@@ -606,8 +606,8 @@ class TaskDerivationTest {
                     () -> assertEquals(List.of("TASK-003"), task(applied, "TASK-002").derivationDependsOn(),
                             "The derivation edge names the successor"),
                     () -> assertEquals(List.of("TASK-002"), PlanTaskRecord.runnableTasks(applied.stream()
-                            .map(task -> "TASK-003".equals(task.taskId()) ? task.start().complete() : task)
-                            .toList()).stream().map(PlanTaskRecord::taskId).toList(),
+                                    .map(task -> "TASK-003".equals(task.taskId()) ? task.start().complete() : task)
+                                    .toList()).stream().map(PlanTaskRecord::taskId).toList(),
                             "The dependent runs once the successor is done"));
         }
 
