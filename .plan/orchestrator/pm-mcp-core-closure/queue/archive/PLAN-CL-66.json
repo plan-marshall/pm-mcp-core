@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-66",
+  "slug": "process-designer-project-placing",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-66-process-designer-project-placing",
+  "pr": "#1195",
+  "landing": "landings/PLAN-CL-66.md",
+  "seq": 66
+}
