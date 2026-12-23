@@ -30,6 +30,7 @@ import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.DeliveredAnswerRecord;
 import de.planmarshall.core.queue.DeliveredAnswerRecord.Item;
@@ -56,7 +57,6 @@ import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.question.ResumeGate;
-import de.cuioss.tools.logging.CuiLogger;
 
 /**
  * The task protocol (Model Work § Task Protocol): the offers, the acknowledgement, the lease, the fence, the task

@@ -44,9 +44,9 @@ import de.planmarshall.core.queue.QueueTaskRecord.Continuation;
 import de.planmarshall.core.queue.QueueTaskRecord.ContinuationForm;
 import de.planmarshall.core.queue.QueueTaskRecord.FallbackReason;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
-import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.hypermedia.AnswerFact;
 import de.planmarshall.workflow.hypermedia.Answers;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.question.ResumeGate;
 
 /**
