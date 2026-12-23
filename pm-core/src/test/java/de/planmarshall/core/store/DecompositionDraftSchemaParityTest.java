@@ -82,6 +82,7 @@ class DecompositionDraftSchemaParityTest {
                         .specSection("plan-" + suffix)
                         .doneWhen(Generators.letterStrings(10, 60).next())
                         .editedByOperator(true)
+                        .origin(CoreGenerators.chatOrigins().next())
                         .build()))
                 // The Claim Labels heading and bullet syntax is contract data.
                 .sections(Map.of("plan-" + suffix, "### Claim Labels\n\n- OBSERVED: " + claim))
@@ -105,6 +106,14 @@ class DecompositionDraftSchemaParityTest {
                         "the required members are the file's in order"),
                 () -> assertEquals(DecompositionDraftCodec.ROW_MEMBERS, SchemaParity.properties(itemSchema("rows")),
                         "the row members are the file's in order"),
+                () -> assertEquals(DecompositionDraftCodec.ROW_MEMBERS, SchemaParity.required(itemSchema("rows")),
+                        "every row member is required"),
+                () -> assertEquals(DecompositionDraftCodec.ORIGIN_MEMBERS,
+                        SchemaParity.properties(SchemaParity.member(itemSchema("rows"), "origin")),
+                        "the origin members are the file's in order"),
+                () -> assertEquals(DecompositionDraftCodec.ORIGIN_MEMBERS,
+                        SchemaParity.required(SchemaParity.member(itemSchema("rows"), "origin")),
+                        "every origin member is required"),
                 () -> assertEquals(DecompositionDraftCodec.WORKSTREAM_MEMBERS,
                         SchemaParity.properties(itemSchema("workstreams")),
                         "the workstream members are the file's in order"));
@@ -213,8 +222,44 @@ class DecompositionDraftSchemaParityTest {
 
         assertAll("the written documents",
                 () -> assertValid(validator, DecompositionDraftCodec.write(draft())),
+                () -> assertValid(validator, DecompositionDraftCodec.write(withoutOrigin(draft()))),
                 () -> assertValid(validator, DecompositionDraftCodec.write(copyOf(draft()).intent(null)
                         .instruction(null).run(Run.AGAIN).operatorDropped(List.of("plan-123456")).build())));
+    }
+
+    private static DecompositionDraft withoutOrigin(DecompositionDraft draft) {
+        var row = draft.rows().getFirst();
+        return copyOf(draft).rows(List.of(Row.builder().planId(row.planId()).replaces(row.replaces())
+                .workstreamId(row.workstreamId()).prerequisites(row.prerequisites())
+                .declaredSurface(row.declaredSurface()).specSection(row.specSection()).doneWhen(row.doneWhen())
+                .editedByOperator(row.editedByOperator()).origin(null).build())).build();
+    }
+
+    @Test
+    @DisplayName("the schema admits a row's origin only as the closed chat form or null")
+    void originIsTheClosedChatFormOrNull() {
+        var validator = validator();
+        // The members and id forms are the wire format of the schema file.
+        var origin = "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}";
+        var written = new String(DecompositionDraftCodec.write(withoutOrigin(draft())), UTF_8);
+
+        assertAll("the row's origin",
+                () -> assertTrue(written.contains("\"origin\":null"), "a row without a chat writes a null"),
+                () -> assertTrue(violations(validator, written.replace("\"origin\":null", "\"origin\":" + origin))
+                        .isEmpty(), "the closed chat form passes"),
+                () -> assertFalse(violations(validator, written.replace(",\"origin\":null", "")).isEmpty(),
+                        "a row without the member violates it"),
+                () -> assertFalse(violations(validator, written.replace("\"origin\":null", "\"origin\":true"))
+                        .isEmpty(), "a boolean origin violates the schema"),
+                () -> assertFalse(violations(validator, written.replace("\"origin\":null", "\"origin\":"
+                        + origin.replace("\"chat\"", "\"operator\""))).isEmpty(), "another origin kind violates it"),
+                () -> assertFalse(violations(validator, written.replace("\"origin\":null", "\"origin\":"
+                        + origin.replace(",\"turn_id\":\"t-0001\"", ""))).isEmpty(),
+                        "an origin without a turn violates it"));
+    }
+
+    private static List<String> violations(Schema validator, String document) {
+        return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
     }
 
     private static DecompositionDraft.DecompositionDraftBuilder copyOf(DecompositionDraft draft) {

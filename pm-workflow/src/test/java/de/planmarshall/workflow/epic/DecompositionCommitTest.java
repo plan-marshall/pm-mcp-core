@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,6 +47,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
@@ -64,6 +66,7 @@ import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
 import de.planmarshall.workflow.testing.LockDoubles;
@@ -266,6 +269,70 @@ class DecompositionCommitTest {
                 () -> assertTrue(sections.containsKey(planA) && sections.containsKey(planB),
                         "both sections are in spec.md"),
                 () -> assertTrue(drafts.read().isEmpty(), "the draft is gone after the ledger write"));
+    }
+
+    private Row row(String planId, @Nullable String replaces, String path, @Nullable ChatOrigin origin) {
+        return Row.builder().planId(planId).replaces(replaces).workstreamId("ws-one")
+                .prerequisites(List.of()).declaredSurface(new DeclaredSurface(List.of(path), List.of()))
+                .specSection(planId).doneWhen(ROW_DONE_WHEN).editedByOperator(false).origin(origin)
+                .build();
+    }
+
+    @Test
+    @DisplayName("a row accepted from a chat is committed with its origin, and another row with none")
+    void chatOriginReachesTheCommittedRow() {
+        var planA = planId("plan-a");
+        var planB = planId("plan-b");
+        var origin = CoreGenerators.chatOrigins().next();
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(planA, PARSED);
+        sections.put(planB, PARSED);
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A, origin), row(planB, null, FILE_B, null)),
+                sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        drafts.write(draft);
+
+        commit(null).commit(draft, view);
+
+        assertAll("the committed rows' origins",
+                () -> assertEquals(origin, queue.read(planA).orElseThrow().origin(),
+                        "the chat's row carries the chat origin"),
+                () -> assertNull(queue.read(planB).orElseThrow().origin(), "a row without a chat has no origin"));
+    }
+
+    @Test
+    @DisplayName("an amendment from a chat takes the draft row's origin, and one without keeps the row's own")
+    void amendmentTakesTheDraftRowsOrigin() {
+        var fromChat = planId("plan-chat");
+        var plain = planId("plan-plain");
+        var staged = CoreGenerators.chatOrigins().next();
+        var accepted = CoreGenerators.chatOrigins().next();
+        queue.create(position -> withOrigin(committedRow(fromChat, position, Status.STAGED, FILE_A), staged));
+        queue.create(position -> withOrigin(committedRow(plain, position, Status.STAGED, FILE_B), staged));
+        EpicSpec.write(ledgerDirectory.resolve("spec.md"), Map.of(fromChat, PARSED, plain, PARSED));
+        var header = headers.update(current -> current.withDecomposition(intent(), List.of(
+                new Workstream("ws-one", WORKSTREAM_TITLE, 1)), Lifecycle.ACTIVE));
+        var sections = new LinkedHashMap<String, String>();
+        sections.put(fromChat, PARSED);
+        sections.put(plain, PARSED);
+        var draft = draft(Run.AGAIN, null, List.of(row(fromChat, fromChat, FILE_C, accepted),
+                row(plain, plain, FILE_D, null)), sections, header.workstreams(), List.of());
+        drafts.write(draft);
+
+        commit(null).commit(draft, view);
+
+        assertAll("the amended rows' origins",
+                () -> assertEquals(accepted, queue.read(fromChat).orElseThrow().origin(),
+                        "the amendment names the chat it came from"),
+                () -> assertEquals(staged, queue.read(plain).orElseThrow().origin(),
+                        "an amendment without a chat keeps the origin"));
+    }
+
+    private static EpicQueueRow withOrigin(EpicQueueRow row, ChatOrigin origin) {
+        return EpicQueueRow.builder().formatVersion(row.formatVersion()).planId(row.planId()).ordinal(row.ordinal())
+                .position(row.position()).workstreamId(row.workstreamId()).status(row.status())
+                .prerequisites(row.prerequisites()).declaredSurface(row.declaredSurface())
+                .specSection(row.specSection()).doneWhen(row.doneWhen()).origin(origin).stagedAt(row.stagedAt())
+                .updatedAt(row.updatedAt()).build();
     }
 
     @Test

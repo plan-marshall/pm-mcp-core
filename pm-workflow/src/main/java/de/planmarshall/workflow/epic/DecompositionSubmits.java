@@ -652,7 +652,7 @@ public class DecompositionSubmits {
         return Row.builder().planId(row.planId()).replaces(row.replaces()).workstreamId(row.workstreamId())
                 .prerequisites(row.prerequisites()).declaredSurface(row.declaredSurface())
                 .specSection(row.specSection()).doneWhen(row.doneWhen())
-                .editedByOperator(row.editedByOperator());
+                .editedByOperator(row.editedByOperator()).origin(row.origin());
     }
 
     private static void removeIfPresent(List<Row> rows, String planId) {
@@ -734,6 +734,7 @@ public class DecompositionSubmits {
                 .declaredSurface(row.declaredSurface())
                 .specSection(row.specSection())
                 .doneWhen(row.doneWhen())
+                .origin(row.origin())
                 .stagedAt(at)
                 .updatedAt(at)
                 .build();

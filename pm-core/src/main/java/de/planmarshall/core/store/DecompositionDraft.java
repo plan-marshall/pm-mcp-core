@@ -213,12 +213,14 @@ List<String> dropped, List<String> operatorDropped, Instant updatedAt) {
      * @param specSection      the anchor of the row's section in {@code spec.md}
      * @param doneWhen         the row's observable completion criterion, 10 to 300 characters
      * @param editedByOperator whether the operator edited the row in the review
+     * @param origin           the chat and the turn of the proposal the operator accepted the row from (PM-WF-24);
+     *                         {@code null} for a row no chat led to
      * @since 0.1
      */
     @Builder
     public record Row(String planId, @Nullable String replaces, @Nullable String workstreamId,
     List<String> prerequisites, DeclaredSurface declaredSurface, String specSection, String doneWhen,
-    boolean editedByOperator) {
+    boolean editedByOperator, @Nullable ChatOrigin origin) {
 
         /**
          * @throws IllegalArgumentException if a member is out of its bound

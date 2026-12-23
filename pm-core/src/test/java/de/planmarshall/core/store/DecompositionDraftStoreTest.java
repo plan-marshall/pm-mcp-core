@@ -93,6 +93,7 @@ class DecompositionDraftStoreTest {
                         .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(path), List.of()))
                         .specSection("plan-" + suffix)
                         .doneWhen(Generators.letterStrings(10, 60).next())
+                        .origin(CoreGenerators.chatOrigins().next())
                         .build()))
                 // The Claim Labels heading and bullet syntax is contract data.
                 .sections(Map.of("plan-" + suffix, "### Claim Labels\n\n- OBSERVED: " + claim))
@@ -183,7 +184,7 @@ class DecompositionDraftStoreTest {
                 .declaredSurface(new EpicQueueRow.DeclaredSurface(
                         List.of("pm-core/a\u200Bb.java"), List.of()))
                 .specSection(row.specSection()).doneWhen(row.doneWhen())
-                .editedByOperator(row.editedByOperator()).build()))
+                .editedByOperator(row.editedByOperator()).origin(row.origin()).build()))
                 .sections(draft.sections()).workstreams(draft.workstreams()).dropped(draft.dropped())
                 .operatorDropped(draft.operatorDropped()).updatedAt(draft.updatedAt()).build();
 

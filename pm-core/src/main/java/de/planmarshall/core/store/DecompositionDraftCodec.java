@@ -49,7 +49,8 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
  * The reader checks the {@code format_version} first through {@link StrictJson#read}, then reads every member strictly:
  * each at most once, only the declared members, every required member, one JSON type per member, and the bounds of
  * {@link DecompositionDraft}. The writer writes every member in the order of the schema, a JSON {@code null} for
- * {@code instruction} and {@code intent} while absent, and the intent through {@link EpicIntentCodec}.
+ * {@code instruction} and {@code intent} while absent, the intent through {@link EpicIntentCodec}, and a row's
+ * {@code origin} as the closed chat form or a JSON {@code null} for a row no chat led to.
  *
  * @since 0.1
  */
@@ -75,6 +76,7 @@ public class DecompositionDraftCodec {
     private static final String FIELD_SPEC_SECTION = "spec_section";
     private static final String FIELD_DONE_WHEN = "done_when";
     private static final String FIELD_EDITED_BY_OPERATOR = "edited_by_operator";
+    private static final String FIELD_ORIGIN = "origin";
     private static final String FIELD_TITLE = "title";
     private static final String FIELD_ORDER = "order";
     private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
@@ -88,7 +90,11 @@ public class DecompositionDraftCodec {
 
     /** The members of one row, in the order of the schema. */
     public static final List<String> ROW_MEMBERS = List.of(FIELD_PLAN_ID, FIELD_REPLACES, FIELD_WORKSTREAM_ID,
-            FIELD_PREREQUISITES, FIELD_DECLARED_SURFACE, FIELD_SPEC_SECTION, FIELD_DONE_WHEN, FIELD_EDITED_BY_OPERATOR);
+            FIELD_PREREQUISITES, FIELD_DECLARED_SURFACE, FIELD_SPEC_SECTION, FIELD_DONE_WHEN, FIELD_EDITED_BY_OPERATOR,
+            FIELD_ORIGIN);
+
+    /** The members of a row's {@code origin}; all are required. */
+    public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
 
     /** The members of one workstream, in the order of the schema. */
     public static final List<String> WORKSTREAM_MEMBERS = List.of(FIELD_WORKSTREAM_ID, FIELD_TITLE, FIELD_ORDER);
@@ -184,6 +190,8 @@ public class DecompositionDraftCodec {
                 case FIELD_SPEC_SECTION -> row.specSection(string(parser, field));
                 case FIELD_DONE_WHEN -> row.doneWhen(string(parser, field));
                 case FIELD_EDITED_BY_OPERATOR -> row.editedByOperator(bool(parser, field));
+                case FIELD_ORIGIN -> row.origin(parser.currentToken() == JsonToken.VALUE_NULL ? null
+                        : ChatOriginJson.read(parser, field));
                 default -> throw undeclared(field);
             }
         }
@@ -251,6 +259,11 @@ public class DecompositionDraftCodec {
             generator.writeStringField(FIELD_SPEC_SECTION, row.specSection());
             generator.writeStringField(FIELD_DONE_WHEN, row.doneWhen());
             generator.writeBooleanField(FIELD_EDITED_BY_OPERATOR, row.editedByOperator());
+            if (row.origin() == null) {
+                generator.writeNullField(FIELD_ORIGIN);
+            } else {
+                ChatOriginJson.write(generator, FIELD_ORIGIN, row.origin());
+            }
             generator.writeEndObject();
         }
         generator.writeEndArray();
