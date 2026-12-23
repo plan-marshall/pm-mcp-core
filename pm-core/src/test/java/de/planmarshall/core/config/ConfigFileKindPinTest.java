@@ -110,8 +110,12 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code pm-core/doc/adr/core-store/145-the-task-snapshot-is-a-sorted-path-and-content-digest-set.adoc} and
  * PLAN-CL-47 deliverable 1; and adds the members {@code submit}, {@code verification_state}, {@code own_calls} and
  * {@code snapshot.end_order} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
- * {@code pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc} and
+ * {@code pm-core/doc/adr/core-store/154-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc} and
  * PLAN-CL-48 deliverables 3, 6 and 7, which the pin names since.</li>
+ * <li>{@code de/planmarshall/core/store/status.schema.json}: adds the optional members {@code outline_gate_passed} and
+ * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
+ * for PLAN-CL-77 deliverables 2 and 7(b).</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -314,9 +318,10 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 p("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                p("f2dc1434a3690db710b5188a866c48638597baeac06dbe8e93b59186c066b7bb"));
+                a("pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc",
+                        "f448ddeb810e30484a666af651ec8b122e078e1ecf49237ff435ba6d7ca13a67"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
-                a("pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc",
+                a("pm-core/doc/adr/core-store/154-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc",
                         "26ad6604d7f947ea6376350425802b1d520643ed5047d1ade954f713b105bdab"));
         pins.put("de/planmarshall/core/store/usage-aggregate.schema.json",
                 p("26316435549d186abbf9d840edd6b0382a049fba66263103745b2b17b4e94f3d"));

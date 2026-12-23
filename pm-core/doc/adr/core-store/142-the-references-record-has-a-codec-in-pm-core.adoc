@@ -42,10 +42,11 @@ Amended by PLAN-CL-43 (deliverable 8), three points:
   after `phase-3-outline` (only the gate, or the approval of its review, leads into Phase 4), when
   `outline_loop_backs` is above 0 (the plan left Phase 4, which it entered through the gate), or when the current state
   or a calling state of the call stack is `outline.review` or `outline.route-review`, which only a passed gate reaches.
-  A changed `declared_files` of a plan without a status document is refused with `plan_status_absent`. Not covered: a
-  `revise` of the outline review returns a deep plan to `outline.deep` in `phase-3-outline` and leaves no member of the
-  status that says the gate had passed, so a write is accepted again until the gate passes again. A light plan counts
-  `outline_review_revisions`, and a positive count is read as a passed gate. For the deep plan the `outline.gate` decision-log record would say it, and nothing writes that record yet.
+  A changed `declared_files` of a plan without a status document is refused with `plan_status_absent`. A light plan
+  counts `outline_review_revisions`, and a positive count is read as a passed gate. A deep plan that a `revise` of the
+  outline review returned to `outline.deep` is covered since PLAN-CL-77: the status member `outline_gate_passed`
+  latches the rule above, and the store reads that member
+  (link:153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR 153]).
 * *The re-derive entry writes two members.* `rederiveDeclaredFiles` writes the stored record with the
   `declared_files` and `derived_files` of the record it is given, and refuses with `rederive_changes_other_members`,
   naming them, a record that differs from the stored one in `captured_changes`, `unplanned_changes`, `realized_files`,

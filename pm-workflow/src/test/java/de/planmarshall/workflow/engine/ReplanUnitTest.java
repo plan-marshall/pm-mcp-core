@@ -284,7 +284,7 @@ class ReplanUnitTest {
         @Test
         @DisplayName("offers the task with the trigger, the infeasible tasks and their transitive dependents")
         void offersTaskWithFacts() {
-            var trigger = plan.pending(Kind.INFEASIBLE);
+            var trigger = plan.pendingInfeasible("TASK-001");
             var tasks = List.of(
                     ReplanFixtures.task("TASK-001", "D1", List.of()).infeasible(PlanTaskRecord.Disposition.builder()
                             .by(PlanTaskRecord.DispositionBy.WORKER).reason("no such interface")

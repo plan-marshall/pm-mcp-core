@@ -557,7 +557,9 @@ with the reason `prerequisite_cycle` naming the plans, where the running plans, 
 records whose `prerequisite.outcome` is `null`) and their recorded pull requests are read from the stores and not
 handed in by the test; two submits that would close a cycle between them, accepted one after the other, refuse the
 second; matched control: a chain without a cycle (A on B, B on C) is accepted and each plan resumes when its
-prerequisite lands.
+prerequisite lands. In this repository `PrerequisiteCycleTest` holds the walk, since PLAN-CL-77 also a cycle through
+the submitting plan's own recorded pull request with its matched control; the scenario over real stores stays the
+assembly's.
 Source:: design review (liveness guarantee).
 
 [#PM-WATCH-PHASE-134]
@@ -577,7 +579,9 @@ changes only the verification method of one reviewed criterion, a `split_change`
 criterion no remaining deliverable satisfies, and a second re-planning after a first that changed nothing reviewed,
 each answered `rejected` with `reviewed_criterion_changed` naming the criteria, nothing applied, and the task
 continuing. Matched control: a plan under `ask.questions-only` applies a rewording of a criterion and its pull-request
-body lists it.
+body lists it. In this repository `RevisionGuardsTest` holds the guard, since PLAN-CL-77 also for a reviewed
+criterion a task's revision defers, with the matched control of an outline nobody reviewed; the fixtures over a real
+approved outline stay the assembly's.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation.
 
 [#PM-WATCH-PHASE-135]

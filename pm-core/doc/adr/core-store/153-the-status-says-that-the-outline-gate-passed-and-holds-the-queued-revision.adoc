@@ -1,0 +1,59 @@
+= ADR 153: The Status Says That the Outline Gate Passed and Holds the Queued Revision
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-23
+
+== Context
+
+Two facts of a plan had no place in its status. First, ADR 142 states a hole: a `revise` of the outline review
+returns a deep plan to `outline.deep` in `phase-3-outline`, and no member says that the gate had passed, so
+`ReferencesStore.write` accepted a changed `declared_files` again. Second, a revision the operator accepted in a chat
+waits for the plan's next task boundary, and the wait has to survive a restart and be visible to every chat of the
+plan. Both are members of `status.schema.json`, whose format version stays 1.
+
+== Decision
+
+`status.schema.json` gains two optional members of the plan scope, in place.
+
+* `outline_gate_passed` (boolean). `WorkflowStatus.outlineGatePassed` is a latch: the compact constructor sets it when
+  the status is behind the gate by the rule of ADR 142 (the phase, `outline_loop_backs`, the review states), and once
+  set it stays set through every later status, so a deep plan back in `outline.deep` still says it.
+  `ReferencesStore.write` reads the member. The codec writes `true` only where the rest of the document does not say
+  it already, so a stored document of a plan that never returned keeps its bytes. Off the plan scope the value is
+  always false.
+* `queued_revision` (object): `chat_id`, `turn_id`, `subject` (`kind` `plan` or `decision`, `id`) and `applies` (`key`
+  `chat.applies.after_task` with `args.task_id`, or `chat.applies.on_start`). `QueuedRevision` is its record; the codec
+  reads it strictly and omits the member when none is queued. `chat_open` is derived and never stored.
+* The record, the codec, the schema and `WorkflowStatusSchemaParityTest` change together. The digest pin of the schema
+  in `ConfigFileKindPinTest` names this ADR, as an in-place change of a version 1 schema requires.
+* `WorkflowStatus.answeredInfeasibleTasks()` is derived from the re-planning records and adds no member
+  (ADR workflow-engine/038).
+
+== Alternatives Considered
+
+* *Write the `outline.gate` decision-log record and read it.* Rejected: the store would read the decision log on
+  every write of the references, and nothing writes that record yet.
+* *Count `outline_review_revisions` for the deep lane.* Rejected: the counter is the light lane's budget, and a
+  deep plan would be charged for a review it is not bound by.
+* *Keep the queue in the chat's memory.* Rejected: a restart would lose an accepted revision, and a second chat could
+  not see it.
+* *Format version 2.* Rejected: both members are optional, a document without them reads as before, and the product
+  is before its first release.
+
+== Consequences
+
+* The hole statement of ADR 142 is removed; a deep plan back in `outline.deep` after a `revise` is refused a changed
+  `declared_files`, and one before its gate may still change them.
+* A client that reads the status sees two members it may ignore; the status line of a queued revision is the
+  clients' (`owed-outside.adoc`).
+
+== Source
+
+Plan `PLAN-CL-77-chat-plan-revision` deliverables 2 and 7; store-schemas/02-workflow-state-store.adoc;
+state-catalogue.adoc § Apply paths (`chat.apply`); ADR 142.

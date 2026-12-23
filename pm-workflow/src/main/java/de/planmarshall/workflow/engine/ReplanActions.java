@@ -132,6 +132,9 @@ public class ReplanActions {
 
     /**
      * One new plan task of a revision. The server gives it a new task id; within the submit it is named by its key.
+     * A task that stands in for an infeasible one names it in {@code replaces}, which is how a revision brings a
+     * deliverable with an infeasible task back into the plan: no task that has not ended may depend on an infeasible
+     * one, and a revision changes no dependency of an existing task in another way.
      *
      * @param key          the name of the task within the submit, unique among its new tasks
      * @param title        the title
@@ -142,15 +145,18 @@ public class ReplanActions {
      * @param skills       the skills of the task
      * @param targetFiles  the files it touches
      * @param verification its verification
+     * @param replaces     the id of the infeasible plan task this one replaces: the server points the dependents of
+     *                     that task that have not ended at this one; {@code null} for a task that replaces none
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record NewTask(String key, String title, int deliverable, PlanTaskRecord.Profile profile,
     List<String> dependsOn, List<String> steps, List<String> skills, List<String> targetFiles,
-    PlanTaskRecord.@Nullable Verification verification) {
+    PlanTaskRecord.@Nullable Verification verification, @Nullable String replaces) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if the key is blank or the task has no step
+         * @throws IllegalArgumentException if the key is blank, the task has no step, or it names a blank task or
+         *                                  itself as the one it replaces
          */
         public NewTask {
             Objects.requireNonNull(key, "key");
@@ -165,6 +171,11 @@ public class ReplanActions {
             }
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("the new task '%s' carries at least one step".formatted(key));
+            }
+            if (replaces != null && (replaces.isBlank() || dependsOn.contains(replaces))) {
+                throw new IllegalArgumentException(
+                        "the new task '%s' names the infeasible task it replaces, and does not depend on it"
+                                .formatted(key));
             }
         }
     }

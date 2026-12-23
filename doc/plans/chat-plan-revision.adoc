@@ -18,6 +18,8 @@ The specification sections named are the single statement of what each task buil
 . *Inside a decision*: the decision closed `withdrawn`: § Revision from a Chat, _Record_; link:../specification/state-catalogue/16-decision.adoc[State Catalogue § Decision].
 . *A revision that changes intent* submits a new intent record revision: link:../specification/phase-workflows/01-planning-phases-1-2.adoc#intent-record[Phase Workflows § The Intent Record], _Revisions_; link:../specification/store-schemas/06-task-and-references.adoc#intent-record-store[Store Schemas § Intent Record].
 
+Built by PLAN-CL-77 in `pm-workflow` (`workflow.chat.ProposalWindow`, `PlanChatApply`, `IntentRevision`) and `pm-core` (`QueuedRevision`, the status members `queued_revision` and `outline_gate_passed`): tasks 1 to 5 as functions over the caller's transaction (link:../../pm-workflow/doc/developer/workflow-chat.adoc#_the_chat_on_a_plan[The Chat Engine Developer Guide § The Chat on a Plan]). Their callers, the ports' adapters, the routes and events and the unit text are rows of link:owed-outside.adoc[Owed outside this repository]. Remaining here: the conflict of an accept with an older instance version (PLAN-CL-80).
+
 Left out: the re-planning path itself (link:re-planning.adoc[`re-planning`]); the chat sub-workflow (link:chat.adoc[`chat`]); the chat in the clients.
 
 == Trace

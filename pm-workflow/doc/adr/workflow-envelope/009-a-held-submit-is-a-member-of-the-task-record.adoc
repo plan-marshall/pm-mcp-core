@@ -21,7 +21,7 @@ had no honest end (`landings/PLAN-CL-47.md`, M2 to M5).
 == Decision
 
 * The held submit is the member `submit` of the plan-task record (`TaskSubmit`, ADR
-  link:../../../../pm-core/doc/adr/core-store/153-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc[core-store/153]):
+  link:../../../../pm-core/doc/adr/core-store/154-the-task-record-holds-the-submit-and-the-order-of-the-ends.adoc[core-store/154]):
   the job's identifier, the end snapshot of the submit, the `worktree_sha` with its failure, the own calls and the
   instant. Only a task `in_progress` carries it. No sidecar and no second store: the record that says the task is in
   progress says by what it is held, and one transaction changes both.

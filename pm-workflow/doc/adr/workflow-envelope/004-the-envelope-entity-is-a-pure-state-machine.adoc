@@ -43,7 +43,7 @@ The entity unit of the envelope task (`envelope.task.active`, `envelope.task.awa
   `own_calls` is required and read by `OwnCalls`, ADR 010), and the entity advances only from an accepted settlement
   (`settled`, ADR 009).
 * `infeasible` takes the end snapshot of the task, which the transaction that ends the task records
-  (ADR `core-store/153`).
+  (ADR `core-store/154`).
 
 == Alternatives Considered
 
