@@ -59,6 +59,8 @@ final class KitIntakeFixture {
 
     final Path base;
     final List<ShippedItem> shipped = new ArrayList<>();
+    /** The projects the registry store is told use an item; a removal is refused while it names one. */
+    final List<KitItemUser> inUse = new ArrayList<>();
     final KitRegistryStore registry;
     final KitVocabularyStore vocabulary;
     final KitItemUsers users = createMock(KitItemUsers.class);
@@ -85,7 +87,7 @@ final class KitIntakeFixture {
         var locks = new FileLockManager(_ -> {
         });
         KitItemUsers noUsers = createMock(KitItemUsers.class);
-        expect(noUsers.usersOf(anyString())).andReturn(List.of()).anyTimes();
+        expect(noUsers.usersOf(anyString())).andAnswer(() -> List.copyOf(inUse)).anyTimes();
         replay(noUsers);
         registry = new KitRegistryStore(KitRegistryStore.file(base), locks, () -> List.copyOf(shipped), noUsers);
         vocabulary = new KitVocabularyStore(KitVocabularyStore.file(base), locks, KitVocabulary.seed(), registry);

@@ -140,6 +140,28 @@ class KitIntakeServerTest {
     }
 
     @Test
+    @DisplayName("an entry that cannot be taken back is reported as such and stays recorded (take_back_failed)")
+    void takeBackFails() {
+        offers(tool(id("t")));
+        fixture.secrets.put(CredentialAccount.global("mcp-" + serverId), secret);
+        expectLastCall().andAnswer(() -> {
+            // A project switches the server on between the commit and the failure, so its removal is refused.
+            fixture.inUse.add(new KitItemUser(word(), null));
+            throw new SecretStoreException(SecretStoreException.Reason.LOCKED, word());
+        });
+        var intake = fixture.start();
+
+        var step = proposed(intake.confirm(proposed(intake.add(request())),
+                fixture.confirmation(LABELS, provides)));
+
+        assertAll(
+                () -> assertEquals(Optional.of(KitIntakeRecorder.TAKE_BACK_FAILED), step.refusalValue()
+                        .map(KitIntakeStep.ConfirmationRefusal::reason), "the failed take-back is reported"),
+                () -> assertTrue(fixture.registry.read().registered().containsKey(serverId),
+                        "the entry stays, as the report says"));
+    }
+
+    @Test
     @DisplayName("a server that cannot be connected ends as source_unreachable")
     void unreachable() {
         var detail = word();
