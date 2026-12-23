@@ -156,6 +156,19 @@ public class LessonMaintenance {
             Objects.requireNonNull(normalised, "normalised");
         }
 
+        /**
+         * The key of an {@code arch-constraint} finding that is no lesson yet: the one a lesson of that component
+         * and rule has, so the recurrence of a finding and the duplicate check of a lesson compare the same value.
+         *
+         * @param component the component the finding names
+         * @param rule      the rule the finding states, not yet normalised
+         * @return the duplicate key of an {@code arch-constraint} lesson of that component and rule
+         * @throws NullPointerException if an argument is {@code null}
+         */
+        public static DuplicateKey ofRule(String component, String rule) {
+            return new DuplicateKey(component, true, UpstreamRelease.normalise(rule));
+        }
+
         @Override
         public int compareTo(DuplicateKey other) {
             return ORDER.compare(this, other);
@@ -420,7 +433,9 @@ public class LessonMaintenance {
     }
 
     /**
-     * The duplicate key of a lesson, keyed as the duplicate detection of the upstream release keys it.
+     * The duplicate key of a lesson: the one comparison of two lessons, or of a lesson and a finding, for being the
+     * same. The duplicate detection of the upstream release and the recurrence of an {@code arch-constraint} lesson
+     * both compare this key and nothing else.
      *
      * @param frontMatter the front matter of the lesson
      * @return its duplicate key

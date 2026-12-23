@@ -49,6 +49,23 @@ different defects, while a key too fine filed one defect four times under differ
 * The comparison reads the store's lock-free listing under the caller's transaction; a lesson whose digest is not
   verified is not compared.
 
+== Amendment of 2026-12-23: One Function Compares, for the Release and the Recurrence
+
+The key was computed in two places: `UpstreamRelease.duplicates` normalised the rule or title itself and compared the
+component in its population filter, and `ArchConstraintRecurrence.matches` normalised the rule and compared no
+component at all, so a finding of one rule for a second component raised the count of the first component's lesson.
+
+* The key of a lesson is `LessonMaintenance.duplicateKey(frontMatter)` and nothing else computes it. The release
+  compares the keys of two lessons; the recurrence compares the key of a lesson with
+  `DuplicateKey.ofRule(component, rule)`, the key of a finding that is no lesson yet.
+* The recurrence therefore reinforces only a lesson of the same component and the same normalised rule
+  (link:136-upstream-pending-recurrence-and-duplicate-release.adoc[ADR 136], amended the same day).
+* The compared population of the release is unchanged: its count and ids still name the live lessons of the same
+  component and key domain.
+
+Refused for the amendment: a second comparison function in `ArchConstraintRecurrence` that also reads the component.
+Two functions for one question are how the recurrence came to compare less than the release.
+
 == Source
 
 * link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store Schemas § Lesson
@@ -56,3 +73,4 @@ different defects, while a key too fine filed one defect four times under differ
 * link:../../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-15[PM-WATCH-STORE-15] (PM-WATCH-STORE-16
   was deleted when this decision's test covered its guard)
 * Work package `lesson-lifecycle` (done; its file was removed with the package)
+* The amendment: PLAN-CL-104 deliverable 3; `ArchConstraintRecurrenceTest.sameRuleForAnotherComponentCreatesLesson`

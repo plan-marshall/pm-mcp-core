@@ -1473,9 +1473,13 @@ retiring either lesson leaves the other releasable, so a duplicate pair is never
 `core-store/136`).
 
 **The `arch-constraint` recurrence and the quiet window.** `ArchConstraintRecurrence.add` validates the submission
-before it acts, and reinforces an `active` or `upstream_pending` `arch-constraint` lesson whose normalised rule matches
-the submission (increments `recurrence_count`, refreshes `last_seen`, allocates no id and changes no body, and keeps
-`derived_from_untrusted` true when the add carries an untrusted fact); a `retired` lesson is never reinforced and the
+before it acts, and reinforces an `active` or `upstream_pending` `arch-constraint` lesson whose component and
+normalised rule are both those of the submission — the same rule for a second component creates a second lesson. The
+comparison is the duplicate key, `LessonMaintenance.duplicateKey(frontMatter)` against
+`DuplicateKey.ofRule(component, rule)`, the one function the duplicate check of `UpstreamRelease` compares too (ADR
+`core-store/134`, the amendment of 2026-12-23). A reinforcement increments `recurrence_count`, refreshes `last_seen`,
+allocates no id, changes no body and keeps `derived_from_untrusted` true when the add carries an untrusted fact; a
+`retired` lesson is never reinforced and the
 add creates a new lesson (ADR `core-store/136`); it recovers a stopped journal and reads the
 transaction's staged targets before the committed listing, so two matching adds in one transaction reinforce the first
 staged lesson and a committed record whose path is a staged target is skipped — a lesson staged retired is not read
