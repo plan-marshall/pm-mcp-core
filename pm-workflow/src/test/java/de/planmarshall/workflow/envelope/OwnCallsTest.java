@@ -280,7 +280,7 @@ class OwnCallsTest {
         var atBound = text(64);
         var beyond = text(65);
         var operator = DecisionRecord.Decider.builder().kind(DeciderKind.OPERATOR)
-                .channel(DecisionRecord.Channel.CLI).answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(false)
+                .channel(DecisionRecord.Channel.CLI).answer(DecisionRecord.AnswerKind.CHOSEN)
                 .build();
         var context = OwnCallRecords.Context.builder().decider(operator);
 

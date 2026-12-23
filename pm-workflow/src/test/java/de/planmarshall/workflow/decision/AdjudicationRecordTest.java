@@ -654,7 +654,7 @@ class AdjudicationRecordTest {
                     .decisionKind(DecisionRecord.DecisionKind.APPROACH)
                     .decider(Decider.builder().kind(DeciderKind.OPERATOR)
                             .channel(DecisionRecord.Channel.CLI).answer(DecisionRecord.AnswerKind.CHOSEN)
-                            .afterChat(false).build())
+                            .build())
                     .evidence(new Evidence(null, List.of())).options(null).confidence(null)
                     .measurements(List.of()).choice(choice).reason(null).rationale(null).headSha(null).follows(null)
                     .at(QuorumFixtures.AT).build();

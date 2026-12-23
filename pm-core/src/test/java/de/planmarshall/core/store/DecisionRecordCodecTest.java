@@ -66,7 +66,9 @@ class DecisionRecordCodecTest {
                             Outcome.SUBMITTED, "keep", 80, "the simpler option"),
                     new DecisionVote("implement", true, null, null, null, null, "keep", 70, "bounded"))).build();
             case OPERATOR -> Decider.builder().kind(kind).channel(Channel.WEB).deviceId("dev-0123456789ab")
-                    .answer(DecisionRecord.AnswerKind.CHOSEN).afterChat(Boolean.TRUE).build();
+                    .answer(DecisionRecord.AnswerKind.CHOSEN)
+                    // The ids are the wire format of the schema file.
+                    .afterChat(new QuestionRecord.ChatReference("chat-0123456789abcdef", "t-0001")).build();
             case FACT -> throw new IllegalArgumentException("fact is not a decision-log kind");
         };
         return DecisionRecord.builder()

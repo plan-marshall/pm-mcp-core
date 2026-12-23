@@ -421,7 +421,8 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
      * @param channel     the answer channel; {@code null} unless {@code operator}
      * @param deviceId    the paired device; {@code null} unless a web operator answer
      * @param answer      how the operator answered; {@code null} unless {@code operator}
-     * @param afterChat   whether the answer followed a chat; {@code null} unless {@code operator}
+     * @param afterChat   the chat the answer followed and the turn whose proposal it took (PM-WF-24); {@code null}
+     *                    for an answer no chat led to and unless {@code operator}
      * @param waiverId    the waiver that overrode a gate; {@code null} unless an overridden correction
      * @since 0.1
      */
@@ -429,7 +430,7 @@ public record DecisionRecord(Event event, String decisionId, @Nullable String de
     public record Decider(DeciderKind kind, @Nullable String rule, @Nullable String role,
     @Nullable String harness, @Nullable String model, @Nullable String effort, @Nullable String queueTaskId,
     @Nullable List<DecisionVote> votes, @Nullable Channel channel, @Nullable String deviceId,
-    @Nullable AnswerKind answer, @Nullable Boolean afterChat, @Nullable String waiverId) {
+    @Nullable AnswerKind answer, QuestionRecord.@Nullable ChatReference afterChat, @Nullable String waiverId) {
 
         private static final Pattern QUEUE_TASK_ID = Pattern.compile("qt-[0-9a-f]{16}");
         private static final Pattern DEVICE_ID = Pattern.compile("dev-[0-9a-f]{12}");

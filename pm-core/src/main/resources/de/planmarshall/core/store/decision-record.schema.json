@@ -40,7 +40,16 @@
         "channel": { "type": ["string", "null"], "enum": ["web", "cli", null], "description": "operator answer only: the channel of the answer (store-schemas/14, Answers from the Terminal Client)." },
         "device_id": { "type": ["string", "null"], "pattern": "^dev-[0-9a-f]{12}$", "description": "operator answer only, channel web: the paired device." },
         "answer": { "type": ["string", "null"], "enum": ["chosen", "interpreted", "own_option", "delegated", "none_fits", null], "description": "operator answer only: how the operator answered (store-schemas/14, Question Record, answer.kind)." },
-        "after_chat": { "type": ["boolean", "null"], "description": "operator answer only: the answer followed a chat in the decision." },
+        "after_chat": {
+          "type": ["object", "null"],
+          "description": "operator answer only: the chat the answer followed and the turn whose proposal it took (State Catalogue, Origin); turn_id is null where the operator answered in words of their own. null for an answer no chat led to. The member is never a boolean.",
+          "required": ["chat_id", "turn_id"],
+          "additionalProperties": false,
+          "properties": {
+            "chat_id": { "type": "string", "pattern": "^chat-[0-9a-f]{16}$" },
+            "turn_id": { "type": ["string", "null"], "pattern": "^t-[0-9]{4,}(?![\\s\\S])", "maxLength": 32 }
+          }
+        },
         "waiver_id": { "type": ["string", "null"], "pattern": "^W-[0-9]+$", "description": "corrected line of cause overridden only." }
       }
     }

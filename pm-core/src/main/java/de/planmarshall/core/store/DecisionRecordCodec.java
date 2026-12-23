@@ -109,6 +109,11 @@ public class DecisionRecordCodec {
     private static final String FIELD_DEVICE_ID = "device_id";
     private static final String FIELD_ANSWER = "answer";
     private static final String FIELD_AFTER_CHAT = "after_chat";
+    private static final String FIELD_CHAT_ID = "chat_id";
+    private static final String FIELD_TURN_ID = "turn_id";
+
+    /** The members of a set {@code after_chat}, in the order of the schema; both are required. */
+    public static final List<String> AFTER_CHAT_MEMBERS = List.of(FIELD_CHAT_ID, FIELD_TURN_ID);
     private static final String FIELD_WAIVER_ID = "waiver_id";
     private static final String FIELD_ASKER = "asker";
     private static final String FIELD_TASK_OUTCOME = "task_outcome";
@@ -245,7 +250,7 @@ public class DecisionRecordCodec {
         writeNullableString(generator, FIELD_DEVICE_ID, decider.deviceId());
         writeNullableEnum(generator, FIELD_ANSWER,
                 decider.answer() == null ? null : decider.answer().wireName());
-        writeNullableBoolean(generator, FIELD_AFTER_CHAT, decider.afterChat());
+        writeAfterChat(generator, decider.afterChat());
         writeNullableString(generator, FIELD_WAIVER_ID, decider.waiverId());
         generator.writeEndObject();
     }
@@ -289,12 +294,43 @@ public class DecisionRecordCodec {
         }
     }
 
-    private static void writeNullableBoolean(JsonGenerator generator, String field, @Nullable Boolean value)
+    private static void writeAfterChat(JsonGenerator generator, QuestionRecord.@Nullable ChatReference chat)
             throws IOException {
-        if (value == null) {
-            generator.writeNullField(field);
-        } else {
-            generator.writeBooleanField(field, value);
+        if (chat == null) {
+            generator.writeNullField(FIELD_AFTER_CHAT);
+            return;
+        }
+        generator.writeObjectFieldStart(FIELD_AFTER_CHAT);
+        generator.writeStringField(FIELD_CHAT_ID, chat.chatId());
+        writeNullableString(generator, FIELD_TURN_ID, chat.turnId());
+        generator.writeEndObject();
+    }
+
+    /**
+     * Reads {@code after_chat}: {@code null}, or the closed object of the chat and the turn. The member's former
+     * boolean form is refused, as every other value is (PM-WF-24; the format version stays 1 and there is no shim).
+     */
+    private static QuestionRecord.@Nullable ChatReference readAfterChat(JsonParser parser) throws IOException {
+        if (isNull(parser)) {
+            return null;
+        }
+        requireObject(parser, FIELD_AFTER_CHAT);
+        String chatId = null;
+        String turnId = null;
+        var seen = new HashSet<String>();
+        while (parser.nextToken() == JsonToken.FIELD_NAME) {
+            var field = nextField(parser, seen);
+            switch (field) {
+                case FIELD_CHAT_ID -> chatId = string(parser, field);
+                case FIELD_TURN_ID -> turnId = nullableString(parser, field).orElse(null);
+                default -> throw undeclared(field);
+            }
+        }
+        requireFields(seen, FIELD_AFTER_CHAT, FIELD_CHAT_ID, FIELD_TURN_ID);
+        try {
+            return new QuestionRecord.ChatReference(Objects.requireNonNull(chatId, FIELD_CHAT_ID), turnId);
+        } catch (IllegalArgumentException e) {
+            throw unreadable("'after_chat' names no chat and turn: " + e.getMessage(), e);
         }
     }
 
@@ -454,7 +490,7 @@ public class DecisionRecordCodec {
         @Nullable Channel channel = null;
         @Nullable String deviceId = null;
         @Nullable AnswerKind answer = null;
-        @Nullable Boolean afterChat = null;
+        QuestionRecord.@Nullable ChatReference afterChat = null;
         @Nullable String waiverId = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -480,7 +516,7 @@ public class DecisionRecordCodec {
                 case FIELD_CHANNEL -> channel = nullableEnumValue(field, parser, Channel::fromWireName);
                 case FIELD_DEVICE_ID -> deviceId = nullableString(parser, field).orElse(null);
                 case FIELD_ANSWER -> answer = nullableEnumValue(field, parser, AnswerKind::fromWireName);
-                case FIELD_AFTER_CHAT -> afterChat = nullableBool(parser, field);
+                case FIELD_AFTER_CHAT -> afterChat = readAfterChat(parser);
                 case FIELD_WAIVER_ID -> waiverId = nullableString(parser, field).orElse(null);
                 default -> throw undeclared(field);
             }
@@ -544,10 +580,6 @@ public class DecisionRecordCodec {
 
     private static Optional<BigDecimal> nullableDecimal(JsonParser parser, String field) throws IOException {
         return isNull(parser) ? Optional.empty() : Optional.of(decimal(parser, field));
-    }
-
-    private static @Nullable Boolean nullableBool(JsonParser parser, String field) {
-        return isNull(parser) ? null : bool(parser, field);
     }
 
     private static boolean isNull(JsonParser parser) {
