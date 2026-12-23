@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,7 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,6 @@ import org.junit.jupiter.api.io.TempDir;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.queue.QueueStore;
-import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
 import de.planmarshall.core.queue.QueueTaskRecord.AttemptEnd;
 import de.planmarshall.core.queue.QueueTaskRecord.Continuation;
@@ -113,7 +111,7 @@ class TaskProtocolBoundAnswerTest {
         return assertInstanceOf(WaitAnswer.Offered.class, answer, "the wait is answered with an offer").answers();
     }
 
-    private @org.jspecify.annotations.Nullable String boundTo() {
+    private @Nullable String boundTo() {
         return queue.readDeliveredAnswer(ASKED).orElseThrow().boundTo();
     }
 
@@ -174,7 +172,7 @@ class TaskProtocolBoundAnswerTest {
 
     @Test
     @DisplayName("a record left bound to a task that acknowledged is dropped by the next wait, not delivered again")
-    void aRecordOfAnAcknowledgedTaskIsDropped() throws IOException {
+    void aRecordOfAnAcknowledgedTaskIsDropped() throws Exception {
         queueTask(NEXT);
         var protocol = protocol();
         var offered = waitAt(protocol, TaskFixtures.SUCCESSOR, 3);
@@ -195,7 +193,7 @@ class TaskProtocolBoundAnswerTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a write of the offer that fails changes nothing: the next wait and a restart still deliver it")
-    void aFailedWriteOfTheOfferChangesNothing() throws IOException {
+    void aFailedWriteOfTheOfferChangesNothing() throws Exception {
         queueTask(NEXT);
         var protocol = protocol();
         var writable = Files.getPosixFilePermissions(queue.directory());
