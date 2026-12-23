@@ -35,6 +35,11 @@ The verb and the web act are the clients' and the assembly's; this repository bu
   is no ground for an act: it throws `IllegalStateException` and writes nothing. Otherwise a line written past the
   sidecar would be answered as an earlier act without an audit record, or be carried under the digest of the next
   genuine grant and so become trusted.
+* `grantToPlan` reads the plan's status the same way (`WorkflowStatusStore.readVerified`): the phase decides the
+  refusal `plan_ended` and `created_at` the stamp of the line, so a status edited past the sidecar is no ground for
+  an act either.
+* `Granted` says with `effective` whether the line grants already. It is false while the audit record is owed: the
+  journal of the scope is open then, the store is not verified, and the recovery of the scope comes first.
 * The act is idempotent: a line that differs from the requested one in its `at` alone is answered as `Granted` with
   `appended` false, and nothing is written. For a plan only the lines given since its creation are compared (ADR 155),
   so a moved line of the start never suppresses the plan's own grant.

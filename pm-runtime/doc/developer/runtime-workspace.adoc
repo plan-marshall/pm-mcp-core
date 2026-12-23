@@ -124,7 +124,9 @@ switch (check.check(question)) {
   access become a question, and a question that cannot be read is not granted.
 
 The check is a library call: putting it in front of every access path and registering the act of the hold are the
-assembly's.
+assembly's. So is the admission of a start: the entry of a creation that was cut after the plan's commit and before
+the workspace's keeps its grant store until the entry is removed, and the check answers a question that names it; a
+caller asks for a start only while that start is still pending.
 
 == Adding a Consumer
 

@@ -33,10 +33,8 @@ import de.planmarshall.core.store.GrantRecord.Access;
 import de.planmarshall.core.store.GrantRecord.RepoTarget;
 import de.planmarshall.core.store.GrantRecord.Target;
 import de.planmarshall.core.store.JournalScope;
-import de.planmarshall.core.store.StoreIntegrity;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkflowStatus;
-import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 
 /**
@@ -236,17 +234,12 @@ public final class AccessGrantCheck implements GrantCheckPort {
      * does not match the sidecar is logged and gives none.
      */
     private static Optional<WorkflowStatus> verifiedStatus(JournalScope plan, Question question) {
-        var store = new WorkflowStatusStore(plan);
-        var snapshot = store.snapshot();
-        var content = snapshot.content().orElse(null);
-        if (content == null && snapshot.integrity() == StoreIntegrity.UNCHECKED) {
-            return Optional.empty();
-        }
-        if (content == null || snapshot.integrity() != StoreIntegrity.VERIFIED) {
+        try {
+            return new WorkflowStatusStore(plan).readVerified();
+        } catch (IllegalStateException _) {
             LOGGER.warn(WARN.GRANT_STORE_NOT_DECIDABLE, question.asker(), NOT_VERIFIED);
             return Optional.empty();
         }
-        return Optional.of(WorkflowStatusCodec.read(store.store(), content));
     }
 
     /** The lines of a store that matches its digest sidecar; a store that does not is logged and gives none. */

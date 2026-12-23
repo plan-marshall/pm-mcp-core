@@ -4599,6 +4599,10 @@ try (var transaction = locks.openTransaction()) {
   (`channel`, `device_id` on the `web` channel, `os_principal`)
   (link:../adr/core-store/156-the-grant-act-refuses-before-it-writes-and-owes-its-audit-record.adoc[ADR 156]).
 * *The act is idempotent.* A second act with the same target, access, reason and operator appends nothing.
+* *The act says whether the line grants already.* `Granted.effective` is false while the audit record is owed; the
+  recovery of the scope hands it over, and neither another act nor a retry of the access does.
+* *The act builds on a verified status.* `grantToPlan` reads the phase and `created_at` through
+  `WorkflowStatusStore.readVerified` and throws `IllegalStateException` on a status edited past the sidecar.
 * *The act builds on a verified store only.* It reads the store through `readIfVerified` and throws
   `IllegalStateException`, writing nothing, when the store does not match the digest sidecar: a line written past
   the sidecar is neither answered as an earlier act nor carried under the digest of a new one.

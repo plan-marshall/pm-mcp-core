@@ -112,14 +112,14 @@ class GrantActTest {
         enrolments = new EnrolmentStore(base);
         enrol(projectId);
         enrol(otherProject);
+        locks = new RecordingLockManager();
+        auditEvents = newCapture(CaptureType.ALL);
+        audit = AuditSinkDoubles.capturing(auditEvents);
         writeStatus("phase-5-execute");
         var entries = new PendingEntryStore(workspace);
         Files.createDirectories(entries.entryDirectory(entryId));
         Files.writeString(entries.store(entryId), "{}");
         act = new GrantAct(base, projectId, enrolments, clock);
-        locks = new RecordingLockManager();
-        auditEvents = newCapture(CaptureType.ALL);
-        audit = AuditSinkDoubles.capturing(auditEvents);
     }
 
     /** The enrolment listing reads the file names alone, so an enrolled project is a file of its id. */
@@ -131,8 +131,12 @@ class GrantActTest {
     private void writeStatus(String phase) throws IOException {
         var status = PlanArchiveFixtures.statusOf(planId, phase, "completed".equals(phase) ? "merged" : null)
                 .toBuilder().createdAt(createdAt).phaseEnteredAt(createdAt).updatedAt(createdAt).build();
-        var file = new WorkflowStatusStore(plan).store();
-        Files.write(file, WorkflowStatusCodec.write(status));
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            var write = ScopeTransaction.open(transaction, plan, audit, clock);
+            new WorkflowStatusStore(plan).write(write, status);
+            write.commit();
+        }
     }
 
     private static Request request(Target target, Access access) {
@@ -201,6 +205,7 @@ class GrantActTest {
             var event = granted().getFirst();
             assertAll(
                     () -> assertTrue(((Granted) outcome).appended(), "the act should append the line"),
+                    () -> assertTrue(((Granted) outcome).effective(), "the line should grant at once"),
                     () -> assertEquals(List.of(grant), GrantLog.ofPlan(plan).readVerified().records(),
                             "the plan's store should hold the one line"),
                     () -> assertEquals(clock.instant(), grant.at(), "the line is stamped by the clock"),
@@ -319,6 +324,23 @@ class GrantActTest {
                             "no grant is appended to the edit"),
                     () -> assertEquals(before, everything(), "the refused acts write nothing"),
                     () -> assertEquals(1, granted().size(), "no audit record is owed for them"));
+        }
+
+        @Test
+        @DisplayName("is refused on a status edited past the digest sidecar: neither phase nor cutoff is taken from it")
+        void anEditedStatusIsNotBuiltOn() throws Exception {
+            var control = toPlan(request(GrantRecordGenerator.org(), Access.READ));
+            var status = new WorkflowStatusStore(plan).read().orElseThrow();
+            Files.write(new WorkflowStatusStore(plan).store(), WorkflowStatusCodec.write(
+                    status.toBuilder().createdAt(createdAt.minusSeconds(2)).build()));
+            var before = everything();
+            var request = request(new ProjectTarget(otherProject), Access.READ);
+
+            assertAll(
+                    () -> assertInstanceOf(Granted.class, control, "control: the written status is built on"),
+                    () -> assertThrows(IllegalStateException.class, () -> toPlan(request),
+                            "an edited status decides no act"),
+                    () -> assertEquals(before, everything(), "the refused act writes nothing"));
         }
 
         @Test
@@ -547,7 +569,7 @@ class GrantActTest {
             var refusing = AuditSinkDoubles.refusing(later);
             var request = request(new ProjectTarget(otherProject), Access.READ);
 
-            toPlan(act, refusing, request);
+            var outcome = toPlan(act, refusing, request);
             var owed = Files.exists(plan.journalFile());
             var grantingWhileOwed = GrantLog.ofPlan(plan).readIfVerified();
             try (var transaction = locks.openTransaction()) {
@@ -557,6 +579,8 @@ class GrantActTest {
 
             assertAll(
                     () -> assertTrue(owed, "the journal should keep the refused record owed"),
+                    () -> assertFalse(assertInstanceOf(Granted.class, outcome, "the line should be appended")
+                            .effective(), "the act should say that the line grants nothing yet"),
                     () -> assertEquals(Optional.empty(), grantingWhileOwed,
                             "the line should grant nothing while its record is owed"),
                     () -> assertEquals(1, GrantLog.ofPlan(plan).readVerified().records().size(),

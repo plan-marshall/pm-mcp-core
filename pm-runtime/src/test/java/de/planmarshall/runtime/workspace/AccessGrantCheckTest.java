@@ -43,7 +43,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.GrantCheckPort;
@@ -490,6 +489,10 @@ class AccessGrantCheckTest {
     @DisplayName("a store that cannot be trusted")
     class Untrusted {
 
+        static Stream<String> terminalPhases() {
+            return WorkflowStatus.TERMINAL_PHASES.stream();
+        }
+
         private WorkflowStatus statusOfThePlan() {
             var store = new WorkflowStatusStore(JournalScope.plan(base, projectId, planId));
             return store.read().orElseThrow();
@@ -520,7 +523,7 @@ class AccessGrantCheckTest {
         }
 
         @ParameterizedTest(name = "in the phase {0}")
-        @ValueSource(strings = {"completed", "aborted"})
+        @MethodSource("terminalPhases")
         @DisplayName("ends with the plan: a grant of a plan that has ended admits nothing (terminal phases)")
         void aGrantEndsWithItsPlan(String phase) {
             var target = new ProjectTarget(otherProject);

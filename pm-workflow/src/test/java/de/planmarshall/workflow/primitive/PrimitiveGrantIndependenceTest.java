@@ -18,7 +18,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
-import java.lang.classfile.constantpool.ClassEntry;
+import java.lang.classfile.constantpool.Utf8Entry;
 import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,6 +30,7 @@ import java.util.stream.StreamSupport;
 
 
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -43,7 +44,7 @@ import de.planmarshall.core.store.GrantLog;
  * ({@link GrantLog}) or the operator's act ({@link GrantAct}) in its class file, so no implementation of
  * {@link Primitive} reaches either, neither itself nor through a helper or a superclass of the module. The module
  * has no ArchUnit, so the test reads the constant pool of every compiled main class with the class-file API of the
- * JDK. The population control proves that the implementations of {@code Primitive} are among the classes read, the
+ * JDK, descriptors and signatures included. The population control proves that the implementations of {@code Primitive} are among the classes read, the
  * abstract base and the classes that extend it included, and the detection control that a class naming the store is
  * seen.
  */
@@ -64,6 +65,15 @@ class PrimitiveGrantIndependenceTest {
 
         Class<?> storeType() {
             return GrantLog.class;
+        }
+    }
+
+    /** The control of a reference by type alone: a class that names the grant store in a descriptor only. */
+    @UtilityClass
+    private static class GrantStoreTaker {
+
+        boolean isNone(@Nullable GrantLog log) {
+            return log == null;
         }
     }
 
@@ -97,13 +107,20 @@ class PrimitiveGrantIndependenceTest {
         return false;
     }
 
-    /** Whether the class file names the grant store, the act, or a type nested in one of them. */
+    /**
+     * Whether the class file names the grant store, the act, or a type nested in one of them: as a class it uses, or
+     * in the descriptor or signature of a field or a method, which the constant pool holds as text alone.
+     */
     private static boolean namesAGrantWriter(ClassModel model) {
         return StreamSupport.stream(model.constantPool().spliterator(), false)
-                .filter(ClassEntry.class::isInstance).map(ClassEntry.class::cast)
-                .map(ClassEntry::asInternalName)
-                .anyMatch(name -> GRANT_WRITERS.stream()
-                        .anyMatch(writer -> name.equals(writer) || name.startsWith(writer + "$")));
+                .filter(Utf8Entry.class::isInstance).map(Utf8Entry.class::cast)
+                .map(Utf8Entry::stringValue)
+                .anyMatch(text -> GRANT_WRITERS.stream().anyMatch(writer -> names(text, writer)));
+    }
+
+    private static boolean names(String text, String writer) {
+        return text.equals(writer) || text.startsWith(writer + "$") || text.contains("L" + writer + ";")
+                || text.contains("L" + writer + "$");
     }
 
     @Test
@@ -128,11 +145,14 @@ class PrimitiveGrantIndependenceTest {
     void theDetectionSeesAGrantWriter() {
         var caller = model(Path.of("target", "test-classes",
                 internalName(GrantStoreCaller.class) + ".class"));
+        var taker = model(Path.of("target", "test-classes",
+                internalName(GrantStoreTaker.class) + ".class"));
         var guard = model(Path.of("target", "test-classes",
                 internalName(PrimitiveGrantIndependenceTest.class) + ".class"));
 
         assertAll(
                 () -> assertTrue(namesAGrantWriter(caller), "a class naming the store should be seen"),
+                () -> assertTrue(namesAGrantWriter(taker), "a parameter type alone should be seen"),
                 () -> assertTrue(namesAGrantWriter(guard), "the guard itself names both writers"),
                 () -> assertFalse(implementsPrimitive(caller, Map.of()), "the control is no primitive"));
     }

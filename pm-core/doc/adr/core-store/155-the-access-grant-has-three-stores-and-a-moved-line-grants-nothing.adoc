@@ -57,7 +57,8 @@ plan's store at `start.create-scope` "as the record of the start, granting the p
 
 * A plan whose `created_at` is later rewritten would change which lines grant it; nothing rewrites it.
 * A plan's own grant is never stamped at or before `created_at`, so its `at` may differ from the wall clock by the
-  skew between two machines' clocks; the audit record carries the time of the act.
+  skew between two machines' clocks. The time of the act is the instant in the `transaction_id` of its
+  `access_granted` record; the `timestamp` of that record is the time it was delivered to the audit log.
 * An epic that a start creates receives the lines in its machine scope the same way, and they grant it nothing.
 * `PendingEntryCreation.Moved` gains the component `grantLines`.
 

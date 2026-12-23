@@ -132,11 +132,14 @@ public final class GrantAct {
     /**
      * The grant holds.
      *
-     * @param grant    the line of the store: the appended one, or the one an earlier identical act appended
-     * @param appended whether this act appended the line; {@code false} for a repeated act, which wrote nothing
+     * @param grant     the line of the store: the appended one, or the one an earlier identical act appended
+     * @param appended  whether this act appended the line; {@code false} for a repeated act, which wrote nothing
+     * @param effective whether the line grants already; {@code false} while its audit record is still owed, when the
+     *                  journal of the scope stays open and the store is not verified: the recovery of the scope has
+     *                  to hand the record over first, and neither another act nor a retry of the access helps
      * @since 0.1
      */
-    public record Granted(GrantRecord grant, boolean appended) implements Outcome {
+    public record Granted(GrantRecord grant, boolean appended, boolean effective) implements Outcome {
 
         /** @throws NullPointerException if the grant is {@code null} */
         public Granted {
@@ -189,7 +192,9 @@ public final class GrantAct {
      * @param request     what is granted
      * @return the grant, or the refusal
      * @throws IllegalArgumentException if the plan does not exist, or the reason breaks its length
-     * @throws IllegalStateException    if the grant store does not match the digest sidecar of its scope
+     * @throws IllegalStateException    if the plan's status or the grant store does not match the digest sidecar of
+     *                                  its scope: the phase and the creation instant decide the act, so nothing is
+     *                                  written on a status no transaction wrote
      * @throws InternalFaultException   if the transaction does not hold the key of the plan's scope
      * @throws StoreRefusal             if the plan's status is unreadable
      * @throws UncheckedIOException     if a store cannot be read or written
@@ -198,7 +203,7 @@ public final class GrantAct {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(request, REQUEST);
         var scope = JournalScope.plan(base, projectId, planId);
-        var status = new WorkflowStatusStore(scope).read().orElseThrow(
+        var status = new WorkflowStatusStore(scope).readVerified().orElseThrow(
                 () -> new IllegalArgumentException("The plan %s does not exist".formatted(planId)));
         if (WorkflowStatus.TERMINAL_PHASES.contains(status.phase())) {
             return refused(request, Refusal.PLAN_ENDED);
@@ -314,7 +319,7 @@ public final class GrantAct {
                 .operator(request.operator()).at(at).build();
         var earlier = held.apply(lines).stream().filter(line -> sameAct(line, grant)).findFirst().orElse(null);
         if (earlier != null) {
-            return new Granted(earlier, false);
+            return new Granted(earlier, false, true);
         }
         var write = ScopeTransaction.open(writing.transaction(), log.scope(), writing.auditSink(), clock, hook);
         log.append(write, grant);
@@ -326,7 +331,7 @@ public final class GrantAct {
                         .reason(grant.reason()).transactionId(write.recordId().value()).build()));
         write.commit();
         LOGGER.info(INFO.ACCESS_GRANTED, grant.access().wireName(), grant.target().name(), log.store());
-        return new Granted(grant, true);
+        return new Granted(grant, true, log.readIfVerified().isPresent());
     }
 
     /** Two lines are the same act when they differ in their instant alone. */

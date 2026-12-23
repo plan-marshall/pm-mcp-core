@@ -57,15 +57,27 @@ public final class WorkflowStatusStore {
     }
 
     /**
-     * Reads the bytes of the status with their integrity, without a lock, for a decision that may only rest on a
-     * status the digest sidecar of the scope verifies.
+     * Reads the status as the digest sidecar of the scope verifies it, without a lock, for a decision that may only
+     * rest on a status a transaction wrote: the grant of an access reads the creation instant and the phase here.
      *
-     * @return the snapshot of the status document, as {@link ScopeIntegrity#snapshot(JournalScope, String)} reports it
-     * @throws StoreRefusal         if the sidecar is unreadable or of another format version
-     * @throws UncheckedIOException if the status or the sidecar exists and cannot be read
+     * @return the verified status; empty if the store does not exist and the sidecar records none
+     * @throws IllegalStateException if the status cannot be decided on: it differs from its sidecar entry, the sidecar
+     *                               has no entry for it, or a journal of the scope is open
+     * @throws StoreRefusal          if the status or the sidecar is unreadable or of another format version
+     * @throws UncheckedIOException  if the status or the sidecar exists and cannot be read
      */
-    public StoreSnapshot snapshot() {
-        return ScopeIntegrity.snapshot(scope, storePath);
+    public Optional<WorkflowStatus> readVerified() {
+        var snapshot = ScopeIntegrity.snapshot(scope, storePath);
+        var content = snapshot.content().orElse(null);
+        if (content == null && snapshot.integrity() == StoreIntegrity.UNCHECKED) {
+            return Optional.empty();
+        }
+        if (content == null || snapshot.integrity() != StoreIntegrity.VERIFIED) {
+            throw new IllegalStateException(
+                    "The status %s cannot be decided on: it does not match the digest sidecar of its scope"
+                            .formatted(storePath));
+        }
+        return Optional.of(WorkflowStatusCodec.read(store(), content));
     }
 
     /**
