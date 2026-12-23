@@ -151,7 +151,8 @@ class ReleaseLookupTest {
 
         var result = failing.lookup(request(path, word(), now.minus(Duration.ofDays(2))));
 
-        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup fails");
+        var failed = assertInstanceOf(ReleaseLookup.Result.Failed.class, result,
+                "the lookup ends as a failure");
         assertAll("a failing store is no host without an entry: nothing is sent",
                 () -> assertEquals(ReleaseLookup.UNREACHABLE, failed.reasonCode(),
                         "a failing store is reported unreachable"),
