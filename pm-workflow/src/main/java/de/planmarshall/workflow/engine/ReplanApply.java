@@ -294,13 +294,17 @@ public class ReplanApply {
             return unknown.map(Refused::of);
         }
         if (submit instanceof ReplanActions.Wait wait) {
+            var cycle = PrerequisiteCycle.find(new RunningPlan(input.planId(), input.pullRequest(), List.of()),
+                    wait.prerequisite(), input.runningPlans());
+            if (cycle.isPresent()) {
+                return cycle
+                        .map(found -> new Refused("rejected", PrerequisiteCycle.PREREQUISITE_CYCLE, found.detail()));
+            }
             if (!observable(input, wait)) {
                 return Optional.of(new Refused(RevisionGuards.INVALID_LINK_ARGS, PREREQUISITE_UNOBSERVABLE,
                         "the server cannot observe the prerequisite '%s'".formatted(wait.prerequisite())));
             }
-            return PrerequisiteCycle.find(new RunningPlan(input.planId(), input.pullRequest(), List.of()),
-                    wait.prerequisite(), input.runningPlans())
-                    .map(cycle -> new Refused("rejected", PrerequisiteCycle.PREREQUISITE_CYCLE, cycle.detail()));
+            return Optional.empty();
         }
         return Optional.empty();
     }
@@ -374,6 +378,10 @@ public class ReplanApply {
         if (!(checked instanceof Passed passed)) {
             return Refused.of((Rejected) checked);
         }
+        var unanswerable = replacedOutsideTheTrigger(submit, status);
+        if (unanswerable.isPresent()) {
+            return unanswerable.get();
+        }
         var spent = outlineReentrySpent(submit, status);
         if (spent.isPresent()) {
             return spent.get();
@@ -443,6 +451,22 @@ public class ReplanApply {
             }
             default -> input.epicPlan();
         };
+    }
+
+    /**
+     * A new task replaces an infeasible task only in the re-planning of the trigger that names the task: that
+     * re-planning's record is what answers the task. A replacement in another re-planning, or in a chat's revision,
+     * would leave the task unanswered and raise its trigger again.
+     */
+    private static Optional<Refused> replacedOutsideTheTrigger(Submit submit, WorkflowStatus status) {
+        var pending = status.replanPending();
+        var named = pending != null && pending.kind() == ReplanTrigger.Kind.INFEASIBLE
+                ? Set.copyOf(List.of(pending.evidenceKey().split(","))) : Set.<String>of();
+        return submit.revised().stream().flatMap(revision -> revision.newTasks().stream())
+                .filter(task -> task.replaces() != null && !named.contains(task.replaces())).findFirst()
+                .map(task -> new Refused(RevisionGuards.INVALID_LINK_ARGS, RevisionGuards.REPLACED_TASK_INVALID,
+                        "the new task '%s' replaces %s, which the pending trigger does not name as infeasible"
+                                .formatted(task.key(), task.replaces())));
     }
 
     /**
@@ -606,7 +630,8 @@ public class ReplanApply {
             var granted = (LoopBackBudget.Charge.Granted) LoopBackBudget.outlineLoopBack(status);
             new WorkflowStatusStore(scope).update(transaction,
                     current -> current.toBuilder().outlineLoopBacks(granted.status().outlineLoopBacks())
-                            .loopBackIteration(granted.status().loopBackIteration()).queuedRevision(null).build());
+                            .loopBackIteration(granted.status().loopBackIteration())
+                            .queuedRevision(input.queued() == null ? current.queuedRevision() : null).build());
             acceptIntent(transaction, intentFile, intentRevision, input);
             var replan = recorded(scope, transaction, input, passed, List.of(), null);
             corrections(scope, transaction, input, replan, ports);

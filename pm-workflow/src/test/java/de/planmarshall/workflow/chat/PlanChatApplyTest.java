@@ -240,6 +240,38 @@ class PlanChatApplyTest {
         }
 
         @Test
+        @DisplayName("of a plan that is pausing while a task runs applies after that task")
+        void pausingPlanAppliesAfterTheRunningTask() {
+            plan.update(status -> status.withPause(PlanPauseRecord.builder().point(PlanPauseRecord.AFTER_TASK)
+                    .requestedAt(ReplanFixtures.AT).channel(PlanPauseRecord.CLI).build()));
+
+            var queued = assertInstanceOf(Queued.class, accept(acceptInput(amending()).build(),
+                    ReplanFixtures.nicePorts()), "the accepted revision is queued").queued();
+
+            assertEquals(QueuedRevision.Applies.afterTask("TASK-001"), queued.applies(),
+                    "the boundary of the running task comes first");
+        }
+
+        @Test
+        @DisplayName("refuses a new task that replaces an infeasible task: its re-planning answers it, not a chat")
+        void replacementIsTheRePlannings() {
+            plan.infeasible("TASK-001");
+            var replacing = new Reintegrate(ReplanFixtures.judgment(),
+                    new Revision(allKeptBut(ReplanFixtures.changed(outline, 1, Change.AMENDED)),
+                            List.of(ReplanFixtures.newTask("again", 1).toBuilder().replaces("TASK-001").build()),
+                            null), ReplanRecord.Reentry.EXECUTE);
+
+            var refused = assertInstanceOf(Refused.class,
+                    accept(acceptInput(replacing).boundaryTaskId("TASK-003").build(), ReplanFixtures.nicePorts()),
+                    "the accept is refused");
+
+            // The check is the contract of the refusal.
+            assertAll(
+                    () -> assertEquals("replaced_task_invalid", refused.check(), "the replacement is refused"),
+                    () -> assertTrue(plan.status().queued().isEmpty(), "no revision is queued by it"));
+        }
+
+        @Test
         @DisplayName("refuses a revision that fails a guard with its finding, and queues nothing")
         void refusesAGuardFailure() {
             var uncovered = new Defer(ReplanFixtures.judgment(),

@@ -444,6 +444,7 @@ public class RevisionGuards {
             pointed.ifPresent(repointed::add);
             return pointed.orElse(task);
         });
+        created.replaceAll(task -> repointed(task, replacements).orElse(task));
         var combined = new ArrayList<>(existing);
         combined.addAll(created);
         if (TaskGraphValidator.validate(combined) instanceof TaskGraphValidator.Refused refused) {

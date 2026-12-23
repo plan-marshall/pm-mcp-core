@@ -454,6 +454,24 @@ class ReplanApplyTest {
                             "the wait names the follow-up it waits for"));
         }
 
+        @Test
+        @DisplayName("the plan's own pull request is a cycle also when no list names it as open or running")
+        void ownPullRequestIsACycleBeforeObservability() {
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+            // The prerequisite is the wire form pull_request:<number>.
+            var wait = new Wait(judgment(), "pull_request:42", List.of());
+
+            var refused = assertInstanceOf(Refused.class,
+                    submit(submitInput(wait).pullRequest(42).build(), ports), "the wait on itself is refused");
+
+            assertAll(
+                    () -> assertEquals("rejected", refused.code(), "the refusal is rejected"),
+                    () -> assertEquals("prerequisite_cycle", refused.check(), "the refusal names the cycle"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record and no wait is written"));
+            verify(mocks(ports));
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"plan:plan-unknown", "pull_request:4711", "pull_request:2147483648", "follow_up:1"})
         @DisplayName("a prerequisite the server cannot observe is refused: no running plan, no open pull request, "
@@ -892,6 +910,23 @@ class ReplanApplyTest {
         }
 
         @Test
+        @DisplayName("a task's re-entry at the outline leaves a queued chat revision in the queue")
+        void outlineReentryOfATaskKeepsTheQueue() {
+            var submit = new Reintegrate(judgment("D-0001"),
+                    new Revision(allKeptBut(changed(outline, 3, Change.AMENDED)), List.of(), null),
+                    Reentry.OUTLINE);
+            var replan = submitted(submit);
+            var queued = ReplanFixtures.queued();
+            plan.update(status -> status.withQueuedRevision(queued));
+            ports = ReplanFixtures.nicePorts();
+
+            assertInstanceOf(Revised.class, apply(applyInput(submit, replan.replanId()).build()),
+                    "the re-entry is taken");
+
+            assertEquals(queued, plan.status().queued().orElseThrow(), "the chat's revision stays queued");
+        }
+
+        @Test
         @DisplayName("a re-entry at the outline charges the outline loop-back and writes no outline")
         void outlineReentry() {
             var submit = new Reintegrate(judgment("D-0001"),
@@ -1198,6 +1233,42 @@ class ReplanApplyTest {
                             "the refusal names the dependent and its task"),
                     () -> assertEquals(List.of("TASK-001"), plan.storedTask("TASK-002").dependsOn(),
                             "the dependent is unchanged"),
+                    () -> assertTrue(plan.status().replans().isEmpty(), "no record is written for it"));
+            verify(mocks(ports));
+        }
+
+        @Test
+        @DisplayName("a new task that depends on the replaced task is pointed at its replacement too")
+        void newDependentIsRepointed() {
+            plan.infeasible("TASK-001");
+            var submit = new Reintegrate(judgment(), new Revision(allKeptBut(changed(outline, 1, Change.AMENDED)),
+                    List.of(newTask("again", 1).toBuilder().replaces("TASK-001").build(),
+                            newTask("verify", 1, "TASK-001")), null), Reentry.EXECUTE);
+            var replan = submittedInfeasible(submit, "TASK-001");
+
+            var revised = appliedAndExited(submit, replan);
+
+            var again = revised.replan().newTaskIds().getFirst();
+            var verify = revised.replan().newTaskIds().getLast();
+            assertEquals(List.of(again), plan.storedTask(verify).dependsOn(),
+                    "the new dependent waits for the new task");
+        }
+
+        @Test
+        @DisplayName("a replacement outside the re-planning of the task's own trigger is refused")
+        void replacementOutsideItsTriggerRefused() {
+            plan.infeasible("TASK-001");
+            var submit = replacing("TASK-001");
+            plan.pending(Kind.MERGE_CONFLICT);
+            replay(mocks(ports));
+
+            var refused = assertInstanceOf(Refused.class, submit(submitInput(submit).build(), ports),
+                    "the submit is refused");
+
+            // The check is the contract of the refusal.
+            assertAll(
+                    () -> assertEquals("replaced_task_invalid", refused.check(), "the replacement is refused"),
+                    () -> assertTrue(refused.detail().contains("TASK-001"), "the refusal names the task"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written for it"));
             verify(mocks(ports));
         }

@@ -63,6 +63,8 @@ public final class ProposalWindow {
 
     private static final String READ_BACK = "readBack";
 
+    private static final String PROPOSAL_ID = "proposalId";
+
     private final String planId;
 
     private final QueuedPort queued;
@@ -73,6 +75,9 @@ public final class ProposalWindow {
 
     /** Whether the plan's pause is one this window set and has not yet released or handed to a queued revision. */
     private boolean pauseSet;
+
+    /** The origin of a release of the pause that is owed, because the port's start failed; else {@code null}. */
+    private ReplanRecord.@Nullable Chat pendingRelease;
 
     private boolean planEnded;
 
@@ -113,7 +118,9 @@ public final class ProposalWindow {
         var before = open.get(chatId);
         var origin = before == null ? null : before.holding();
         if (holding != null && origin == null) {
-            if (!pauseSet && open.values().stream().noneMatch(window -> window.holding() != null)) {
+            if (pendingRelease != null) {
+                pendingRelease = null;
+            } else if (!pauseSet && open.values().stream().noneMatch(window -> window.holding() != null)) {
                 pauseSet = pause.pause(planId, holding);
             }
             origin = holding;
@@ -126,8 +133,8 @@ public final class ProposalWindow {
      * Takes the operator's accept of a proposal. While a revision of the plan is queued the accept is refused
      * {@value #CONFLICT} and the proposal stays open; otherwise the chat's read-back answers. The window of an
      * accepted proposal closes when the caller tells what the apply path made of it, with
-     * {@link #queuedAfterAccept(ChatId)} or {@link #refusedAfterAccept(ChatId)}; a caller whose apply path failed
-     * with an exception calls {@link #refusedAfterAccept(ChatId)} as well.
+     * {@link #queuedAfterAccept(ChatId, String)} or {@link #refusedAfterAccept(ChatId, String)}; a caller whose
+     * apply path failed with an exception calls {@link #refusedAfterAccept(ChatId, String)} as well.
      *
      * @param chatId     the chat
      * @param readBack   the chat's read-back
@@ -138,7 +145,7 @@ public final class ProposalWindow {
     public synchronized Answer accept(ChatId chatId, ChatReadBack readBack, String proposalId) {
         Objects.requireNonNull(chatId, CHAT_ID);
         Objects.requireNonNull(readBack, READ_BACK);
-        Objects.requireNonNull(proposalId, "proposalId");
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
         if (queued.queued(planId).isPresent()) {
             return new Answer.Refused(CONFLICT, ALREADY_QUEUED);
         }
@@ -148,25 +155,39 @@ public final class ProposalWindow {
     /**
      * Records that the accepted revision of a chat passed its guards and is queued: the chat's window closes with an
      * accepted apply, and a pause chosen with a proposal stays, since the plan applies the revision when the
-     * operator starts it. The pause is the operator's from then on: no window that closes later releases it.
+     * operator starts it. The pause is the operator's from then on: no window that closes later releases it. A
+     * call for a proposal that is no longer the chat's open one changes nothing, so a later proposal of the chat
+     * keeps its window.
      *
-     * @param chatId the chat
-     * @throws NullPointerException if the chat is {@code null}
+     * @param chatId     the chat
+     * @param proposalId the accepted proposal
+     * @throws NullPointerException if an argument is {@code null}
      */
-    public synchronized void queuedAfterAccept(ChatId chatId) {
-        open.remove(Objects.requireNonNull(chatId, CHAT_ID));
-        pauseSet = false;
+    public synchronized void queuedAfterAccept(ChatId chatId, String proposalId) {
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
+        var window = open.get(Objects.requireNonNull(chatId, CHAT_ID));
+        if (window != null && window.proposalId().equals(proposalId)) {
+            open.remove(chatId);
+            pauseSet = false;
+            pendingRelease = null;
+        }
     }
 
     /**
-     * Records that the accepted revision of a chat was refused by a check of its apply path at the accept: the
-     * chat's window closes without an accepted apply and a pause chosen with the proposal is released.
+     * Records that the accepted revision of a chat was refused by a check of its apply path at the accept, or that
+     * the apply path failed: the chat's window closes without an accepted apply and a pause chosen with the
+     * proposal is released. A call for a proposal that is no longer the chat's open one changes nothing.
      *
-     * @param chatId the chat
-     * @throws NullPointerException if the chat is {@code null}
+     * @param chatId     the chat
+     * @param proposalId the accepted proposal
+     * @throws NullPointerException if an argument is {@code null}
      */
-    public synchronized void refusedAfterAccept(ChatId chatId) {
-        close(Objects.requireNonNull(chatId, CHAT_ID));
+    public synchronized void refusedAfterAccept(ChatId chatId, String proposalId) {
+        Objects.requireNonNull(proposalId, PROPOSAL_ID);
+        var window = open.get(Objects.requireNonNull(chatId, CHAT_ID));
+        if (window != null && window.proposalId().equals(proposalId)) {
+            close(chatId);
+        }
     }
 
     /**
@@ -216,6 +237,7 @@ public final class ProposalWindow {
         var chats = List.copyOf(open.keySet());
         open.clear();
         pauseSet = false;
+        pendingRelease = null;
         planEnded = true;
         return chats;
     }
@@ -236,12 +258,33 @@ public final class ProposalWindow {
 
     private void close(ChatId chatId) {
         var window = open.remove(chatId);
-        if (window == null || window.holding() == null || !pauseSet
-                || open.values().stream().anyMatch(other -> other.holding() != null)) {
+        if (window != null && window.holding() != null && pauseSet
+                && open.values().stream().noneMatch(other -> other.holding() != null)) {
+            pendingRelease = window.holding();
+        }
+        release();
+    }
+
+    /**
+     * Releases the pause this window set, once no chat holds any more. The release stays owed while the port
+     * refuses it, so a later closing event or {@link #retryRelease()} tries again.
+     */
+    private void release() {
+        var origin = pendingRelease;
+        if (origin == null || open.values().stream().anyMatch(other -> other.holding() != null)) {
             return;
         }
+        pause.start(planId, origin);
+        pendingRelease = null;
         pauseSet = false;
-        pause.start(planId, window.holding());
+    }
+
+    /**
+     * Tries again to release a pause whose release the port refused with an exception. Without an owed release it
+     * does nothing.
+     */
+    public synchronized void retryRelease() {
+        release();
     }
 
     /** One open window: the proposal, and the origin of the operator's choice to hold the plan with it. */
@@ -279,7 +322,10 @@ public final class ProposalWindow {
         boolean pause(String planId, ReplanRecord.Chat origin);
 
         /**
-         * Starts the plan again.
+         * Starts the plan again, releasing the pause {@link #pause(String, ReplanRecord.Chat)} set. The port
+         * releases that pause and no other: where the operator has started the plan meanwhile, or set a pause of
+         * their own since, the call changes nothing. The window cannot see such a change; the port's
+         * implementation compares the plan's present pause with the one it set.
          *
          * @param planId the plan
          * @param origin the operator's channel and device, with the chat's task

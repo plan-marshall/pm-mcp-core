@@ -12,6 +12,7 @@ package de.planmarshall.workflow.chat;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createStrictMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.reset;
 import static org.easymock.EasyMock.verify;
@@ -145,7 +146,7 @@ class ProposalWindowTest {
             var earlier = window.propose(firstChat, first, TurnId.of(1), change(), null);
             assertInstanceOf(Answer.Accepted.class, window.accept(firstChat, first, earlier.proposalId()),
                     "the first accept is taken");
-            window.queuedAfterAccept(firstChat);
+            window.queuedAfterAccept(firstChat, earlier.proposalId());
             queue(firstChat);
             var later = window.propose(firstChat, first, TurnId.of(2), change(), null);
 
@@ -237,7 +238,7 @@ class ProposalWindowTest {
             var openBefore = window.isOpen(firstChat);
 
             window.accept(firstChat, first, proposal.proposalId());
-            window.queuedAfterAccept(firstChat);
+            window.queuedAfterAccept(firstChat, proposal.proposalId());
 
             assertAll(
                     () -> assertTrue(openBefore, "the proposal opened the window"),
@@ -255,7 +256,7 @@ class ProposalWindowTest {
             window.reject(firstChat, first, rejected.proposalId());
             var closedByReject = !window.isOpen(firstChat);
             window.accept(secondChat, second, failing.proposalId());
-            window.refusedAfterAccept(secondChat);
+            window.refusedAfterAccept(secondChat, failing.proposalId());
 
             assertAll(
                     () -> assertTrue(closedByReject, "the reject closes the window"),
@@ -345,7 +346,7 @@ class ProposalWindowTest {
             var proposal = window.propose(secondChat, second, TurnId.of(1), change(), origin);
             window.accept(secondChat, second, proposal.proposalId());
 
-            window.refusedAfterAccept(secondChat);
+            window.refusedAfterAccept(secondChat, proposal.proposalId());
 
             verify(pause);
             assertTrue(window.openChats().isEmpty(), "both windows are closed after the releases");
@@ -359,7 +360,7 @@ class ProposalWindowTest {
             var proposal = window.propose(firstChat, first, TurnId.of(1), change(), origin);
             window.accept(firstChat, first, proposal.proposalId());
 
-            window.queuedAfterAccept(firstChat);
+            window.queuedAfterAccept(firstChat, proposal.proposalId());
 
             verify(pause);
             assertFalse(window.isOpen(firstChat), "the window is closed with its accepted apply");
@@ -407,12 +408,51 @@ class ProposalWindowTest {
             var one = window.propose(firstChat, first, TurnId.of(1), change(), origin);
             var other = window.propose(secondChat, second, TurnId.of(1), change(), origin);
             window.accept(firstChat, first, one.proposalId());
-            window.queuedAfterAccept(firstChat);
+            window.queuedAfterAccept(firstChat, one.proposalId());
 
             window.reject(secondChat, second, other.proposalId());
 
             verify(pause);
             assertTrue(window.openChats().isEmpty(), "both windows are closed, the pause is kept");
+        }
+
+        @Test
+        @DisplayName("is still released when the port's start failed once: the release stays owed and is retried")
+        void releaseIsRetriedAfterAFailedStart() {
+            expect(pause.pause(planId, origin)).andReturn(true);
+            pause.start(planId, origin);
+            expectLastCall().andThrow(new IllegalStateException("the plan's start failed"));
+            pause.start(planId, origin);
+            replay(pause);
+            var proposal = window.propose(firstChat, first, TurnId.of(1), change(), origin);
+            var proposalId = proposal.proposalId();
+            assertThrows(IllegalStateException.class, () -> window.reject(firstChat, first, proposalId),
+                    "the failed start is shown to the caller");
+
+            window.retryRelease();
+            window.retryRelease();
+
+            verify(pause);
+            assertFalse(window.isOpen(firstChat), "the window is closed and the pause released");
+        }
+
+        @Test
+        @DisplayName("the callback of an accepted proposal leaves the window of the chat's later proposal as it is")
+        void callbackOfAnEarlierProposalKeepsTheLaterWindow() {
+            expect(pause.pause(planId, origin)).andReturn(true);
+            replay(pause);
+            var earlier = window.propose(firstChat, first, TurnId.of(1), change(), origin);
+            window.accept(firstChat, first, earlier.proposalId());
+            var later = window.propose(firstChat, first, TurnId.of(2), change(), origin);
+
+            window.queuedAfterAccept(firstChat, earlier.proposalId());
+            window.refusedAfterAccept(firstChat, earlier.proposalId());
+
+            verify(pause);
+            assertAll(
+                    () -> assertTrue(window.isOpen(firstChat), "the later proposal keeps its window"),
+                    () -> assertEquals(later.proposalId(), first.openProposal().orElseThrow().proposalId(),
+                            "the later proposal is the open one"));
         }
 
         @Test

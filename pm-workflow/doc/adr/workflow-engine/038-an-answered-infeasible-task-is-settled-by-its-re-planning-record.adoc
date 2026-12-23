@@ -23,8 +23,12 @@ The answer to an infeasible task is read from the re-planning records, and no ta
 
 * `ReplanActions.NewTask.replaces` names the infeasible plan task whose work a new task takes over. The guard
   `replaced_task_invalid` refuses a task that is not `infeasible` and an infeasible task replaced twice in one submit.
+  `ReplanApply.precheck` refuses with the same check a replacement outside the re-planning whose pending trigger is
+  `infeasible` and names the task: only that re-planning's record answers the task, so a replacement by another
+  re-planning, or by a chat's revision, which has no trigger, would leave it unanswered and raise its trigger again.
   `RevisionGuards.Passed.repointed` holds the pending plan tasks that depended on the replaced task (`depends_on` and
-  `depends_on_complete`), depending on the new task instead; the apply writes them with the new tasks.
+  `depends_on_complete`), depending on the new task instead; the apply writes them with the new tasks. A new task of
+  the same submit that depends on the replaced task is pointed at the replacement as well.
 * `WorkflowStatus.answeredInfeasibleTasks()` gives the task ids of the evidence keys of the `infeasible` re-plannings
   whose exit is `done` or `reentered`. A re-planning that handed back, waited or has no exit yet answers nothing.
 * `EnvelopeReturn.evaluate` is handed these ids. An answered infeasible task counts as settled: it does not raise

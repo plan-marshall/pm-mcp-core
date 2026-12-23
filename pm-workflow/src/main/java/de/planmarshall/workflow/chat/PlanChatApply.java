@@ -120,7 +120,8 @@ public class PlanChatApply {
      * @param intentContext  the context of the intent record's acceptance; needed when the revision carries an intent
      * @param boundaryTaskId the plan task after which the revision applies: the one that runs, or for a plan that
      *                       waits on a decision with no task running the task before the wait; {@code null} only for
-     *                       a paused plan, which applies the revision when it is started
+     *                       a paused plan, which applies the revision when it is started. A plan that is pausing
+     *                       while the named task runs applies the revision after that task
      */
     @Builder
     public record AcceptInput(String chatId, String turnId, ChatSubject subject, RevisionGuards.Input guards,
@@ -208,7 +209,7 @@ public class PlanChatApply {
         if (status.queued().isPresent()) {
             return new Refused(CONFLICT, REVISION_QUEUED, ProposalWindow.ALREADY_QUEUED);
         }
-        var paused = status.pauseRecord().isPresent();
+        var paused = paused(status, input.boundaryTaskId());
         if (!paused && input.boundaryTaskId() == null) {
             throw new IllegalArgumentException("a plan that is not paused names the task its boundary follows");
         }
@@ -408,6 +409,16 @@ public class PlanChatApply {
         }
         decisions.closeWithdrawn(transaction, waiting.decisionId(), ASKING_TASK_REMOVED, waiting.askingTaskId());
         return Optional.of(waiting.decisionId());
+    }
+
+    /**
+     * Whether the revision applies on the plan's start: the plan rests at its pause point, or it is pausing and the
+     * accept names no task whose end comes first. A plan that is pausing while a named task runs applies the
+     * revision after that task, at the boundary the pause holds it at.
+     */
+    private static boolean paused(WorkflowStatus status, @Nullable String boundaryTaskId) {
+        return status.pauseRecord()
+                .filter(pause -> pause.reached().isPresent() || boundaryTaskId == null).isPresent();
     }
 
     private static WorkflowStatus status(JournalScope scope, ScopeTransaction transaction) {

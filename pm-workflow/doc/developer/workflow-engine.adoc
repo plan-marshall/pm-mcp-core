@@ -888,7 +888,10 @@ approved the outline. The guard compares against exactly what it is handed.
 An infeasible plan task keeps its status: the status `infeasible` is terminal and no revision changes it. What a
 revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR 038]):
 
-* A new task that names the infeasible task in `replaces` takes over its place in the graph. `Passed.repointed` holds
+* A new task that names the infeasible task in `replaces` takes over its place in the graph, in the re-planning whose
+  pending trigger is `infeasible` and names that task. `ReplanApply.precheck` refuses a replacement anywhere else
+  (`replaced_task_invalid`), in a chat's revision too, because no record would answer the task. A new task of the
+  submit that depends on the replaced task is repointed like a pending one. `Passed.repointed` holds
   every pending plan task that depended on the infeasible one, in `depends_on` or in `depends_on_complete`, already
   depending on the new task instead; `ReplanApply.apply` writes them in the batch of the removed and the new tasks.
 * A re-planning of the trigger `infeasible` that ended with the exit `done` or `reentered` answers every task its
@@ -912,7 +915,8 @@ request of a running plan counts as that plan; a prerequisite no running plan st
 submitting plan need not be in the list. `Cycle.detail()` names the plans in the order of their waits, from the submitting plan back to it
 (link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]).
 
-Before the cycle check, `ReplanApply.submit` refuses a prerequisite the server cannot observe
+After the cycle check, so that the plan's own pull request is answered as a cycle even where no list names it,
+`ReplanApply.submit` refuses a prerequisite the server cannot observe
 (`invalid_link_args`, check `prerequisite_unobservable`) and writes nothing: a `plan:<plan_id>` that is no running plan
 of the list, a `pull_request:<number>` that is neither among the open pull requests the caller hands in
 (`SubmitInput.openPullRequests`) nor the recorded pull request of a running plan, and a `follow_up:<index>` of a plan
@@ -1010,6 +1014,7 @@ criteria do not hold it. The record is not charged to the budget.
 A chat's revision is applied from the queue and once. `ApplyInput.queued` is given exactly with the chat: the apply
 is refused with `conflict` and the check `revision_not_queued`, before any other check, while the status's
 `queued_revision` is not that revision, and an applied revision clears the member in the transaction of its writes.
+The apply of a task's submit never touches the member, its re-entry at the outline included.
 `Revised.removedTaskIds` names the plan tasks the revision set `removed`, for the caller that withdraws a decision
 those tasks asked (link:workflow-chat.adoc#_the_chat_on_a_plan[The Chat on a Plan]).
 

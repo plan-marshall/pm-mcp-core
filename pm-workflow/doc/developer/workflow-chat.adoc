@@ -186,12 +186,15 @@ else `null`. The pause is asked for once per window
 |answers `Refused(conflict, "a revision is already queued")` while `QueuedPort` reports a queued revision of the plan,
 from any chat; the proposal stays open. Otherwise the read-back's answer
 
-|`queuedAfterAccept(chatId)`
+|`queuedAfterAccept(chatId, proposalId)`
 |closes the window after `PlanChatApply.accept` queued the revision; a chosen pause stays, the revision applies on the
-operator's start
+operator's start. A call for a proposal that is no longer the chat's open one changes nothing
 
-|`refusedAfterAccept(chatId)`
-|closes the window after a check failed at the accept and releases a chosen pause
+|`refusedAfterAccept(chatId, proposalId)`
+|closes the window after a check failed at the accept and releases a chosen pause; keyed by the proposal likewise
+
+|`retryRelease()`
+|tries again to release a pause whose release failed in `PausePort.start`; the release stays owed until it succeeds
 
 |`reject`, `chatEnded`
 |the read-back's reject and end; the window closes when the chat has no open proposal left, and a chosen pause is
@@ -204,7 +207,9 @@ released
 `PausePort.pause(planId, origin)` asks for the pause form `after_task` and returns whether it set the pause; the
 window calls `PausePort.start` only for a pause it set. The pause is the plan's: it is asked for once while any chat
 holds, released when the last holding chat closes without an accepted apply, and kept for good once a revision is
-queued. Without the operator's choice the pause port is never called. A caller whose apply path ends with an exception
+queued. `PausePort.start` releases the pause the port set and no other: the adapter compares the plan's present
+pause with the one it set, so a pause the operator set since stays. Without the operator's choice the pause port is
+never called. A caller whose apply path ends with an exception
 after `accept` calls `refusedAfterAccept`, or the window stays open until the chat ends.
 
 === Accept, Queue and Boundary
@@ -220,8 +225,8 @@ workflow-chat/005]). Both functions run in the caller's open transaction of the 
   (link:workflow-engine.adoc#_re_planning_submit_apply[Submit, Apply and the End of a Wait]); a failed check is the
   refusal;
 . the status member `queued_revision` is written: the chat, the turn, the subject (`plan` with the plan id, or
-  `decision` with the decision id for a decision's chat) and `applies`: `chat.applies.on_start` for a paused plan,
-  else `chat.applies.after_task` with `boundaryTaskId`. A plan that is not paused and names no task is an
+  `decision` with the decision id for a decision's chat) and `applies`: `chat.applies.on_start` for a plan that rests
+  at its pause, or is pausing with no boundary task named, else `chat.applies.after_task` with `boundaryTaskId`. A plan that is not paused and names no task is an
   `IllegalArgumentException`.
 
 *`boundary(scope, transaction, BoundaryInput, ports, BoundaryPorts)`* returns `Applied`, `Refused` or `Lapsed`:
@@ -230,7 +235,9 @@ workflow-chat/005]). Both functions run in the caller's open transaction of the 
 . `inWindow` is false (the plan left Phase 5 and finalize before the merge): the member is cleared, `Lapsed`;
 . `ReplanApply.apply` with the chat as origin: a refusal clears the member and is returned with its check; an applied
   revision wrote the operator's record (`decided_by` `operator`, the chat, no trigger, not charged), the amendment of
-  source `operator`, the report `plan.revised`, and cleared the member;
+  source `operator`, the report `plan.revised`, and cleared the member. A revision of re-entry `outline` writes the
+  record, the corrections and the revised intent and charges the loop-back, but no amendment and no report: the
+  outline is not revised yet, the outline phase writes it;
 . `PlanFollow.onRevision` tells the epic in the same transaction; `EpicPlanFollow` appends the `revised` record for an
   orchestrated plan and nothing for another;
 . when `BoundaryInput.waiting` names a decision whose asking task is among `Revised.removedTaskIds`, `DecisionWaitPort`

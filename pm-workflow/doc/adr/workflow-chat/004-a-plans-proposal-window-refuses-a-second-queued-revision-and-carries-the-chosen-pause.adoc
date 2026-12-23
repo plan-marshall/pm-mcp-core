@@ -33,6 +33,11 @@ no proposal of its own.
   not a chat's: it is asked for once while any chat holds, and the window releases only a pause it set, once, when
   the last holding chat closes without an accepted apply. A queued revision keeps the pause and makes it the
   operator's: the revision applies on the operator's start, and no chat that closes later releases it.
+* `PausePort.start` releases the pause the port set and no other. The window knows only that it asked; whether the
+  operator started the plan or paused it anew since is the port's to compare, at the release. A release the port
+  fails with an exception stays owed and is tried again at the next closing event or by `retryRelease`.
+* The callbacks after an accept name the proposal, so one that arrives after the chat proposed again leaves the later
+  window and its hold alone.
 * The window never asks for a pause on its own.
 
 == Alternatives Considered
