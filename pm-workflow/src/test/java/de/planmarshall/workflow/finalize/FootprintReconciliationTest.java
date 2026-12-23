@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -23,6 +24,8 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ReferencesRecord;
@@ -37,16 +40,47 @@ import de.planmarshall.workflow.finalize.FootprintReconciliation.IndeterminateCo
 import de.planmarshall.workflow.finalize.FootprintReconciliation.MeasuredComparison;
 import de.planmarshall.workflow.finalize.FootprintReconciliation.MeasuredCoverage;
 import de.planmarshall.workflow.finalize.FootprintReconciliation.NotDerivableCoverage;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The pure three-way footprint reconciliation ({@link FootprintReconciliation}): the symmetric difference in both
  * directions over two equal-sized disjoint sets, {@code modify_shortfall}, the coverage populations and
  * {@code not_derivable}, a changed read-only path as unplanned, the autofix paths apart, the per-deliverable results
  * and the indeterminate answer over a state other than measured.
+ * <p>
+ * Paths, the base reference, the worktree digest, the counts and the capture instant are generated. The literals that
+ * stay are the contract: the wire names {@code unresolved} and {@code pending} of an indeterminate answer, and the
+ * populations and fractions that follow from the size of the sets a test builds.
  */
 @SuppressWarnings("java:S5778")
+@EnableGeneratorController
 @DisplayName("Footprint reconciliation")
 class FootprintReconciliationTest {
+
+    private final List<String> generated = distinctPaths(11);
+    private final String declaredPath = generated.get(0);
+    private final String expectedPath = generated.get(1);
+    private final String realizedPath = generated.get(2);
+    private final String conditionalPath = generated.get(3);
+    private final String readOnlyPath = generated.get(4);
+    private final String firstPath = generated.get(5);
+    private final String secondPath = generated.get(6);
+    private final String thirdPath = generated.get(7);
+    private final String reference = generated.get(8);
+    private final String autofixed = generated.get(9);
+    private final String other = generated.get(10);
+
+    private static List<String> distinctPaths(int count) {
+        var paths = new LinkedHashSet<String>();
+        while (paths.size() < count) {
+            paths.add(WorkflowGenerators.repoPaths().next());
+        }
+        return List.copyOf(paths);
+    }
+
+    private static Instant instant() {
+        return Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+    }
 
     private static ReferencesRecord references(List<String> declared, List<String> expected, List<String> conditional,
             List<String> readOnly, List<String> realized, RealizedState state) {
@@ -61,16 +95,21 @@ class FootprintReconciliationTest {
                 .build();
     }
 
+    /** @return sixty-four hexadecimal digits, the form of a worktree digest */
+    private static String worktreeDigest() {
+        return WorkflowGenerators.commitShas().next() + WorkflowGenerators.commitShas().next().substring(0, 24);
+    }
+
     private static RealizedState measured() {
-        return RealizedState.builder().state(State.MEASURED).baseRef("a".repeat(40)).baseCommitsBehind(0)
-                .capturedAt(Instant.parse("2026-12-21T10:15:30Z")).build();
+        return RealizedState.builder().state(State.MEASURED).baseRef(WorkflowGenerators.commitShas().next())
+                .baseCommitsBehind(Generators.integers(0, 50).next()).capturedAt(instant()).build();
     }
 
     @Test
     @DisplayName("reports two equal-sized disjoint sets fully disagreeing in both directions")
     void equalSizedDisjointSetsDisagree() {
-        var references = references(List.of("declared.java"), List.of("expected.java"), List.of(), List.of(),
-                List.of("realized.java"), measured());
+        var references = references(List.of(declaredPath), List.of(expectedPath), List.of(), List.of(),
+                List.of(realizedPath), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
@@ -81,17 +120,17 @@ class FootprintReconciliationTest {
         var derivedVsRealized = assertInstanceOf(MeasuredComparison.class, result.derivedVsRealized(),
                 "The derived versus realized comparison is measured");
         assertAll("The symmetric differences",
-                () -> assertEquals(Set.of("declared.java"), declaredVsDerived.firstOnly(),
+                () -> assertEquals(Set.of(declaredPath), declaredVsDerived.firstOnly(),
                         "The declared-only path is reported"),
-                () -> assertEquals(Set.of("expected.java"), declaredVsDerived.secondOnly(),
+                () -> assertEquals(Set.of(expectedPath), declaredVsDerived.secondOnly(),
                         "The derived-only path is reported"),
-                () -> assertEquals(Set.of("declared.java"), declaredVsRealized.firstOnly(),
+                () -> assertEquals(Set.of(declaredPath), declaredVsRealized.firstOnly(),
                         "The declared-only path is reported against realized"),
-                () -> assertEquals(Set.of("realized.java"), declaredVsRealized.secondOnly(),
+                () -> assertEquals(Set.of(realizedPath), declaredVsRealized.secondOnly(),
                         "The realized-only path is reported against declared"),
-                () -> assertEquals(Set.of("expected.java"), derivedVsRealized.firstOnly(),
+                () -> assertEquals(Set.of(expectedPath), derivedVsRealized.firstOnly(),
                         "The derived-only path is reported against realized"),
-                () -> assertEquals(Set.of("realized.java"), derivedVsRealized.secondOnly(),
+                () -> assertEquals(Set.of(realizedPath), derivedVsRealized.secondOnly(),
                         "The realized-only path is reported against derived"),
                 () -> assertEquals(declaredVsDerived.firstOnly().size(),
                         declaredVsDerived.secondOnly().size(),
@@ -101,8 +140,8 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("compares the union of the three derived keys with declared and realized files")
     void derivedSetCarriesAllThreeKeys() {
-        var references = references(List.of("a.java", "c.java"), List.of("a.java"), List.of("c.java"),
-                List.of("r.java"), List.of("a.java", "c.java", "r.java"), measured());
+        var references = references(List.of(firstPath, thirdPath), List.of(firstPath), List.of(thirdPath),
+                List.of(reference), List.of(firstPath, thirdPath, reference), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
@@ -113,7 +152,7 @@ class FootprintReconciliationTest {
         assertAll("The derived union",
                 () -> assertEquals(Set.of(), declaredVsDerived.firstOnly(),
                         "Every declared path is in the derived union"),
-                () -> assertEquals(Set.of("r.java"), declaredVsDerived.secondOnly(),
+                () -> assertEquals(Set.of(reference), declaredVsDerived.secondOnly(),
                         "The read-only reference is derived and not declared"),
                 () -> assertEquals(Set.of(), derivedVsRealized.firstOnly(),
                         "The derived union is realized"),
@@ -124,14 +163,14 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports modify_shortfall and the coverage populations")
     void modifyShortfallAndCoveragePopulations() {
-        var references = references(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
-                List.of("a.java"), measured());
+        var references = references(List.of(), List.of(firstPath, secondPath), List.of(), List.of(),
+                List.of(firstPath), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
         var coverage = assertInstanceOf(MeasuredCoverage.class, result.coverage(), "The coverage is measured");
         assertAll("The coverage and shortfall",
-                () -> assertEquals(Set.of("b.java"), result.modifyShortfall(),
+                () -> assertEquals(Set.of(secondPath), result.modifyShortfall(),
                         "The untouched expected modification is a modify shortfall"),
                 () -> assertEquals(2, coverage.expectedPopulation(),
                         "The denominator population is published"),
@@ -143,7 +182,7 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports coverage not_derivable when expected_modifications is empty")
     void coverageNotDerivableWhenExpectedIsEmpty() {
-        var references = references(List.of(), List.of(), List.of(), List.of(), List.of("a.java"), measured());
+        var references = references(List.of(), List.of(), List.of(), List.of(), List.of(firstPath), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
@@ -157,15 +196,15 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports a changed read-only path as unplanned")
     void readOnlyPathChangedIsUnplanned() {
-        var references = references(List.of(), List.of(), List.of(), List.of("read-only.java"),
-                List.of("read-only.java"), measured());
+        var references = references(List.of(), List.of(), List.of(), List.of(readOnlyPath),
+                List.of(readOnlyPath), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(), List.of());
 
         assertAll("The read-only path",
-                () -> assertEquals(Set.of("read-only.java"), result.unplanned(),
+                () -> assertEquals(Set.of(readOnlyPath), result.unplanned(),
                         "A read-only reference outside the allow set is unplanned"),
-                () -> assertTrue(result.unplanned().contains("read-only.java"),
+                () -> assertTrue(result.unplanned().contains(readOnlyPath),
                         "The unplanned list names the path"));
     }
 
@@ -173,38 +212,38 @@ class FootprintReconciliationTest {
     @DisplayName("reports quality_gate_autofix ledger paths apart from unplanned changes")
     void autofixPathsReportedApart() {
         var references = references(List.of(), List.of(), List.of(), List.of(),
-                List.of("auto.java", "other.java"), measured());
+                List.of(autofixed, other), measured());
         var ledgerEntry = ChangeLedgerRecord.builder()
                 .kind(ChangeLedgerRecord.Kind.CHANGE)
-                .worktreeSha("c".repeat(64))
+                .worktreeSha(worktreeDigest())
                 .worktreeShaVersion(1)
-                .changedPaths(List.of("auto.java"))
+                .changedPaths(List.of(autofixed))
                 .changeOrigin(ChangeOrigin.QUALITY_GATE_AUTOFIX)
                 .dirtyPaths(List.of())
                 .testFiles(List.of())
                 .failedTests(List.of())
                 .modules(List.of())
-                .recordedAt(Instant.parse("2026-12-21T10:15:30Z"))
+                .recordedAt(instant())
                 .build();
 
         var result = FootprintReconciliation.reconcile(references, List.of(ledgerEntry), List.of());
 
         assertAll("The autofix paths",
-                () -> assertEquals(Set.of("auto.java"), result.qualityGateAutofixPaths(),
+                () -> assertEquals(Set.of(autofixed), result.qualityGateAutofixPaths(),
                         "The autofix path is reported apart"),
-                () -> assertEquals(Set.of("other.java"), result.unplanned(),
+                () -> assertEquals(Set.of(other), result.unplanned(),
                         "The autofix path is not mixed into unplanned changes"));
     }
 
     @Test
     @DisplayName("publishes per-deliverable results beside the plan-level figures")
     void perDeliverableResultsBesidePlanLevel() {
-        var references = references(List.of(), List.of("a.java", "b.java"), List.of(), List.of(),
-                List.of("a.java"), measured());
+        var references = references(List.of(), List.of(firstPath, secondPath), List.of(), List.of(),
+                List.of(firstPath), measured());
 
         var result = FootprintReconciliation.reconcile(references, List.of(),
-                List.of(new DeliverableScope(1, List.of("a.java")),
-                        new DeliverableScope(2, List.of("b.java"))));
+                List.of(new DeliverableScope(1, List.of(firstPath)),
+                        new DeliverableScope(2, List.of(secondPath))));
 
         var first = result.deliverables().getFirst();
         var second = result.deliverables().get(1);
@@ -216,7 +255,7 @@ class FootprintReconciliationTest {
                         "The first deliverable has no shortfall"),
                 () -> assertEquals(new MeasuredCoverage(1, 0, 0.0), second.coverage(),
                         "The second deliverable is uncovered"),
-                () -> assertEquals(Set.of("b.java"), second.modifyShortfall(),
+                () -> assertEquals(Set.of(secondPath), second.modifyShortfall(),
                         "The second deliverable names its shortfall"),
                 () -> assertEquals(new MeasuredCoverage(2, 1, 0.5), result.coverage(),
                         "The plan-level coverage is published beside them"));
@@ -225,11 +264,11 @@ class FootprintReconciliationTest {
     @Test
     @DisplayName("reports every comparison indeterminate over a state other than measured")
     void indeterminateOverANonMeasuredState() {
-        var references = references(List.of("declared.java"), List.of("expected.java"), List.of("conditional.java"),
-                List.of("read-only.java"), List.of("realized.java"), RealizedState.unresolvedPending());
+        var references = references(List.of(declaredPath), List.of(expectedPath), List.of(conditionalPath),
+                List.of(readOnlyPath), List.of(realizedPath), RealizedState.unresolvedPending());
 
         var result = FootprintReconciliation.reconcile(references, List.of(),
-                List.of(new DeliverableScope(1, List.of("expected.java"))));
+                List.of(new DeliverableScope(1, List.of(expectedPath))));
 
         var coverage = assertInstanceOf(IndeterminateCoverage.class, result.coverage(),
                 "The coverage is indeterminate");

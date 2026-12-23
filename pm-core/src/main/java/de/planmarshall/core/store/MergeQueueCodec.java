@@ -45,8 +45,13 @@ import de.planmarshall.core.store.MergeMutex.Waiting;
 
 /**
  * Reads and writes {@code state/merge-queue.json}: {@code {"format_version": 1, "repositories": {"<repository key>":
- * {"holder": <lease> | null, "waiting": [{"owner": <owner>, "enqueued_at": <instant>}]}}}} (Store Schemas § Machine
- * Lease Stores).
+ * {"holder": <lease> | null, "waiting": [{"owner": <owner>, "enqueued_at": <instant>, "released": true}]}}}} (Store
+ * Schemas § Machine Lease Stores).
+ * <p>
+ * The member {@code released} of a waiting entry is optional: the writer emits it only as {@code true}, for a plan
+ * that released the holder slot for an asynchronous wait and keeps its FIFO position without being eligible for
+ * admission, and the reader takes an absent member as {@code false}. An ordinary waiter is therefore written without
+ * it, and a document written before the member existed reads unchanged.
  * <p>
  * The reader accepts exactly that shape and nothing else: every required member, only the declared members, each at
  * most once, the current format version, canonical instants and valid owners; a refusal is a {@link StoreRefusal}

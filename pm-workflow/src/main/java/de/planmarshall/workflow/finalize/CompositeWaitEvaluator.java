@@ -615,15 +615,6 @@ public class CompositeWaitEvaluator {
         throw new IllegalStateException("no bot status precedence matched the observations");
     }
 
-    /**
-     * @return the closed per-bot state table, keyed by every state of {@link BotState}
-     */
-    static Map<BotState, String> botStateTableEntries() {
-        var entries = new EnumMap<BotState, String>(BotState.class);
-        BOT_STATE_TABLE.forEach((state, mapping) -> entries.put(state, mapping.name()));
-        return Map.copyOf(entries);
-    }
-
     private static Map<BotState, BotStateMapping> botStateTable() {
         var table = new EnumMap<BotState, BotStateMapping>(BotState.class);
         for (var state : BotState.values()) {
