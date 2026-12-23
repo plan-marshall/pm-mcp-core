@@ -573,6 +573,31 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("a missing path read as NOT_FOUND, the contract's name for it, clears the own leftover as well")
+        void aMissingPathNamedNotFoundIsAbsent() throws Exception {
+            var path = unitPath();
+            var content = text();
+            var request = unit(MAIN, path, new UnitChange.Write(content), null);
+            var leftover = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(leftover.getParent());
+            assertTrue(fixture.git.worktreeAdd(WorktreeAddInput.builder().root(fixture.repo).path(leftover)
+                            .createBranch(false).startPoint(fixture.baseHead).build()).isOk(),
+                    "the crashed run left its worktree");
+            ShortLandingRepository.write(leftover, path, content);
+            // the ownership check and the restore each read the unit's path at the leftover's head once
+            var git = delegating(mock -> expect(mock.readFile(anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.NOT_FOUND, path)).times(2));
+
+            var result = new ShortLandingGitPrimitive(git, fixture.author, fixture.committer).prepare(request);
+
+            assertAll("the prepare after the own crash, the path read as NOT_FOUND",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
+                            "the landed commit carries the requested text"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the leftover and the new worktree are gone"));
+        }
+
+        @Test
         @DisplayName("a leftover whose unit file holds another text than the landing's is somebody's edit and stays")
         void foreignEditAtTheLandingsPathIsKept() throws Exception {
             var path = unitPath();

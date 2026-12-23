@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 
 import lombok.Builder;
@@ -199,15 +200,12 @@ public class ProjectUnitLanding {
      */
     private static Path canonical(Path path) {
         var absolute = path.toAbsolutePath().normalize();
-        var existing = absolute;
-        while (existing != null && !Files.exists(existing)) {
-            existing = existing.getParent();
-        }
-        if (existing == null) {
+        var existing = Stream.iterate(absolute, Objects::nonNull, Path::getParent).filter(Files::exists).findFirst();
+        if (existing.isEmpty()) {
             return absolute;
         }
         try {
-            return existing.toRealPath().resolve(existing.relativize(absolute)).normalize();
+            return existing.get().toRealPath().resolve(existing.get().relativize(absolute)).normalize();
         } catch (IOException _) {
             return absolute;
         }

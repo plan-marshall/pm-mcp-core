@@ -348,25 +348,47 @@ public final class ShortLandingGitPrimitive
         var head = Objects.requireNonNull(opened.value().head());
         try {
             for (var path : request.paths()) {
-                var target = confined(worktree, path);
-                var present = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
-                if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
-                    return Optional.of(LEFTOVER_FOREIGN + ": " + path);
-                }
-                var current = present ? Files.readAllBytes(target) : null;
-                var atHead = git.readFile(new ReadFileInput(opened.value().commonDir(), head, path));
-                if (!atHead.isOk() && atHead.outcome() != GitOutcome.PATH_NOT_FOUND) {
-                    return Optional.of(atHead.outcome().name());
-                }
-                var ownHead = atHead.isOk() ? atHead.value() : null;
-                if (!sameBytes(current, ownHead) && !sameBytes(current, prepared(request, path))) {
-                    return Optional.of(LEFTOVER_FOREIGN + ": " + path);
+                var foreign = foreignAt(worktree, opened.value().commonDir(), head, request, path);
+                if (foreign.isPresent()) {
+                    return foreign;
                 }
             }
         } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
             return Optional.of(e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         return Optional.empty();
+    }
+
+    /** Why the content at one path of a leftover is not the landing's own, or empty when it is. */
+    private Optional<String> foreignAt(Path worktree, Path gitDirectory, String head, PrepareRequest request,
+            String path) throws IOException {
+        var target = confined(worktree, path);
+        var present = Files.exists(target, LinkOption.NOFOLLOW_LINKS);
+        if (present && !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(LEFTOVER_FOREIGN + ": " + path);
+        }
+        var atHead = git.readFile(new ReadFileInput(gitDirectory, head, path));
+        if (!atHead.isOk() && !absentAt(worktree, head, atHead)) {
+            return Optional.of(atHead.outcome().name());
+        }
+        var current = present ? Files.readAllBytes(target) : null;
+        var ownHead = atHead.isOk() ? atHead.value() : null;
+        return sameBytes(current, ownHead) || sameBytes(current, prepared(request, path))
+                ? Optional.empty()
+                : Optional.of(LEFTOVER_FOREIGN + ": " + path);
+    }
+
+    /**
+     * Whether a read answered that the commit holds no file at the path. The git contract names that
+     * {@code NOT_FOUND}, as it names a commit the repository does not hold, and the library also answers
+     * {@code PATH_NOT_FOUND}; so a {@code NOT_FOUND} counts as an absent path only for a commit the repository
+     * resolves, and nothing is deleted or adopted on the word of a missing commit.
+     */
+    private boolean absentAt(Path root, String commit, GitResult<byte[]> read) {
+        if (read.outcome() == GitOutcome.PATH_NOT_FOUND) {
+            return true;
+        }
+        return read.outcome() == GitOutcome.NOT_FOUND && logHead(root, commit).isPresent();
     }
 
     /** The bytes this request writes at a path; {@code null} where it leaves no file. */
@@ -450,8 +472,10 @@ public final class ShortLandingGitPrimitive
         for (var path : paths) {
             var prepared = confined(worktree, path);
             var onBranch = git.readFile(new ReadFileInput(gitDirectory, head.get(), path));
-            if (!sameContent(prepared, onBranch.isOk() ? onBranch.value() : null,
-                    onBranch.outcome() == GitOutcome.PATH_NOT_FOUND)) {
+            if (!onBranch.isOk() && !absentAt(primary, head.get(), onBranch)) {
+                return Optional.empty();
+            }
+            if (!sameContent(prepared, onBranch.isOk() ? onBranch.value() : null, !onBranch.isOk())) {
                 return Optional.empty();
             }
         }
@@ -550,7 +574,7 @@ public final class ShortLandingGitPrimitive
                         Files.createDirectories(target.getParent());
                     }
                     Files.write(target, atHead.value());
-                } else if (atHead.outcome() == GitOutcome.PATH_NOT_FOUND) {
+                } else if (absentAt(worktree, head, atHead)) {
                     Files.deleteIfExists(target);
                 } else {
                     return Optional.of(atHead.outcome().name());
