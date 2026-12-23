@@ -45,9 +45,11 @@ import de.planmarshall.workflow.unit.UnitValidation.ProjectTarget;
  * the accepted file change to make. A placing or removal writes no audit record: the origin of a unit is its
  * frontmatter.
  * <p>
- * {@link #apply(Request)} performs the write at machine level through the confined path of {@link UnitNames}
- * (PLAN-CL-63) and leaves the project level's file change to PLAN-CL-66. The accepted decision itself writes nothing
- * in either case.
+ * {@link #apply(Request)} performs the write at machine level through the confined path of {@link UnitNames} and
+ * returns the project level's file change unwritten: {@link ProjectUnitLanding} hands it to the short landing
+ * {@code git.land-unit}, whose prepare writes it as the project's landing in force says. The accepted decision itself
+ * writes nothing in either case. A text above the size cap of the level's loader is refused {@code unit_invalid} with
+ * the finding {@code unit_too_large}, as {@link UnitValidation#validate(UnitValidation.Request)} reports it.
  *
  * @since 0.1
  */
@@ -232,8 +234,8 @@ public class UnitPlacement {
 
     /**
      * Decides and applies a placing or a removal: an accepted machine-level change is written through the confined
-     * path of {@link UnitNames}; a project-level file change is returned for PLAN-CL-66 to write; every refusal
-     * writes nothing.
+     * path of {@link UnitNames}; a project-level file change is returned for {@link ProjectUnitLanding} to land;
+     * every refusal writes nothing.
      *
      * @param request the request
      * @return the decision; a machine write failure is the refused {@code unit_store_io_failed}
@@ -359,7 +361,7 @@ public class UnitPlacement {
 
     private static List<Finding> validateNext(Environment environment, WorkflowDefinition next, UnitOrigin origin,
             Request request) {
-        var result = UnitValidation.validate(UnitValidation.Request.builder().kind(request.kind())
+        var result = UnitValidation.validateWithinTheCap(UnitValidation.Request.builder().kind(request.kind())
                 .name(request.name()).text(WorkflowPrinter.print(next)).origin(origin)
                 .target(new ProjectTarget(environment)).context(request.context())
                 .defaultRoster(request.defaultRoster()).verificationSteps(request.verificationSteps())

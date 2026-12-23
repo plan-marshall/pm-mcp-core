@@ -136,12 +136,12 @@ class RunningWorkTest {
     @DisplayName("an in-flight short landing of each kind is listed and keeps its project present")
     void shortLandingsListedForAllThreeKinds() {
         var landings = List.of(
-                InFlightLanding.builder().projectId("project-a").kind("git.land-removal")
+                InFlightLanding.builder().landingId("landing-1").projectId("project-a").kind("git.land-removal")
                         .state("git.land-removal.prepare").startedAt(T0).build(),
-                InFlightLanding.builder().projectId("project-a").kind("git.land-unit").state("git.land-unit.merge")
-                        .pullRequest(12).startedAt(T0.plusSeconds(5)).build(),
-                InFlightLanding.builder().projectId("project-a").kind("git.land-setup").state("git.land-setup.push")
-                        .startedAt(T0.plusSeconds(10)).build());
+                InFlightLanding.builder().landingId("landing-2").projectId("project-a").kind("git.land-unit")
+                        .state("git.land-unit.merge").pullRequest(12).startedAt(T0.plusSeconds(5)).build(),
+                InFlightLanding.builder().landingId("landing-3").projectId("project-a").kind("git.land-setup")
+                        .state("git.land-setup.push").startedAt(T0.plusSeconds(10)).build());
         var onlyLanding = project("project-a", List.of(), List.of(), EMPTY);
 
         var listed = RunningWork.list(List.of(onlyLanding), port(landings));
@@ -185,9 +185,26 @@ class RunningWorkTest {
     }
 
     @Test
+    @DisplayName("two unit landings of one project started at the same moment are listed side by side")
+    void twoLandingsOfOneKindStandSideBySide() {
+        var project = newProjectId();
+        var first = InFlightLanding.builder().landingId("a-" + newProjectId()).projectId(project)
+                .kind("git.land-unit").state("git.land-unit.prepare").startedAt(T0).build();
+        var second = InFlightLanding.builder().landingId("b-" + newProjectId()).projectId(project)
+                .kind("git.land-unit").state("git.land-unit.prepare").startedAt(T0).build();
+
+        var listed = RunningWork.list(List.of(project(project, List.of(), List.of(), EMPTY)),
+                port(List.of(second, first)));
+
+        assertEquals(List.of(first, second), listed.getFirst().inFlightLandings(),
+                "both landings are listed, ordered by their identity");
+    }
+
+    @Test
     @DisplayName("an in-flight landing kind outside the closed set is refused")
     void unknownLandingKindIsRefused() {
-        var builder = InFlightLanding.builder().projectId(newProjectId()).kind("git.land-unknown")
+        var builder = InFlightLanding.builder().landingId(newProjectId()).projectId(newProjectId())
+                .kind("git.land-unknown")
                 .state("git.land-unknown.state").startedAt(T0);
         var refusal = assertThrows(IllegalArgumentException.class, builder::build,
                 "a landing kind outside KINDS is refused");

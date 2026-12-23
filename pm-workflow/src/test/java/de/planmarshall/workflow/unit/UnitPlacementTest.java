@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -277,7 +278,7 @@ class UnitPlacementTest {
                     () -> assertInstanceOf(Accepted.class, UnitPlacement.apply(acceptedRequest),
                             "a project-level apply returns the change"),
                     () -> assertFalse(Files.exists(target(projectRoot, ".marshall/config/replan.pmwf")),
-                            "PLAN-CL-66 writes the project-level change"));
+                            "the unit landing writes the project-level change"));
         }
     }
 
@@ -346,7 +347,66 @@ class UnitPlacementTest {
                     () -> assertEquals(targetFile, decision.change().file().toAbsolutePath(),
                             "the change names the confined project file"),
                     () -> assertTrue(Files.exists(targetFile),
-                            "the project-level change is left to PLAN-CL-66"));
+                            "the project-level change is left to the landing"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The size cap")
+    class SizeCap {
+
+        private static String oversized() {
+            return replanText("designer") + "#" + "a".repeat(ProjectUnitLoader.MAX_UNIT_FILE_BYTES) + "\n";
+        }
+
+        private static List<String> listing(Path root) throws IOException {
+            try (var paths = Files.walk(root)) {
+                return paths.map(root::relativize).map(Path::toString).sorted().toList();
+            }
+        }
+
+        @Test
+        @DisplayName("a project placing of an oversized text is refused unit_invalid with unit_too_large")
+        void projectPlacingIsRefused(@TempDir Path temp) throws Exception {
+            var machineBase = Files.createDirectories(temp.resolve("machine"));
+            var projectRoot = Files.createDirectories(temp.resolve("project"));
+            var request = projectRequest(Operation.PLACE, "replan", oversized(), null, DesignerFixtures.resolver(),
+                    machineBase, projectRoot);
+
+            var decided = refused(UnitPlacement.decide(request));
+            var applied = refused(UnitPlacement.apply(request));
+
+            assertAll(
+                    () -> assertEquals(UnitPlacement.UNIT_INVALID, decided.code(), "the decision is unit_invalid"),
+                    () -> assertEquals(List.of(UnitFinding.UNIT_TOO_LARGE),
+                            decided.findings().stream().map(UnitValidation.Finding::rule).toList(),
+                            "the finding is the loader's unit_too_large"),
+                    () -> assertEquals(decided, applied, "apply returns the same refusal"),
+                    () -> assertEquals(List.of(""), listing(projectRoot), "the project directory is untouched"));
+        }
+
+        @Test
+        @DisplayName("a machine apply of an oversized text writes no file: the directory is equal before and after")
+        void machineApplyWritesNothing(@TempDir Path temp) throws Exception {
+            var machineBase = Files.createDirectories(temp.resolve("machine"));
+            var projectRoot = Files.createDirectories(temp.resolve("project"));
+            Files.writeString(Files.createDirectories(machineBase.resolve("workflows")).resolve("other.pmwf"),
+                    "the neighbour fixture");
+            var before = listing(machineBase);
+            var enrolled = List.of(environment(PROJECT_ID, DesignerFixtures.resolver()));
+            var request = machineRequest(Operation.PLACE, "replan", oversized(), null, DesignerFixtures.resolver(),
+                    enrolled, machineBase, projectRoot);
+
+            var applied = refused(UnitPlacement.apply(request));
+
+            assertAll(
+                    () -> assertEquals(List.of(UnitFinding.UNIT_TOO_LARGE),
+                            applied.findings().stream().map(UnitValidation.Finding::rule).toList(),
+                            "the refusal carries unit_too_large"),
+                    () -> assertEquals(before, listing(machineBase), "no file is written or removed"),
+                    () -> assertEquals("the neighbour fixture",
+                            Files.readString(machineBase.resolve("workflows/other.pmwf")),
+                            "the neighbour keeps its bytes"));
         }
     }
 

@@ -20,6 +20,7 @@ import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.spi.LandingFailureCause;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.IntegrityKind;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -58,9 +59,9 @@ Map<String, String> facts) {
 
     /**
      * Why a scope is held, a closed list per kind (the wire name is the cause in a record). The causes of
-     * {@code landing_failed} are the union of its two producers: PLAN-CL-84 D4 (an epic landing: {@code ejected},
-     * {@code closed}, {@code timed_out}, {@code cancelled}) and PLAN-CL-82 D2 (a short landing: {@code ejected},
-     * {@code closed}, {@code timed_out}, a refused merge, a refused push), each cause named once.
+     * {@code landing_failed} are the closed set {@link LandingFailureCause} of {@code pm-core}, which the wait of a
+     * short landing produces: every cause of that set has its constant here, under the set's
+     * own wire name, and no constant of the kind stands beside the set.
      *
      * @since 0.1
      */
@@ -92,17 +93,17 @@ Map<String, String> facts) {
         /** {@code held}: a row the server could not start has an unreadable spec. */
         SPEC_UNREADABLE(HoldKind.HELD, "spec_unreadable"),
         /** {@code landing_failed}: the landing was ejected from the merge queue. */
-        EJECTED(HoldKind.LANDING_FAILED, "ejected"),
+        EJECTED(HoldKind.LANDING_FAILED, LandingFailureCause.EJECTED.wireName()),
         /** {@code landing_failed}: the landing's pull request was closed. */
-        CLOSED(HoldKind.LANDING_FAILED, "closed"),
+        CLOSED(HoldKind.LANDING_FAILED, LandingFailureCause.CLOSED.wireName()),
         /** {@code landing_failed}: the landing's wait timed out. */
-        TIMED_OUT(HoldKind.LANDING_FAILED, "timed_out"),
+        TIMED_OUT(HoldKind.LANDING_FAILED, LandingFailureCause.TIMED_OUT.wireName()),
         /** {@code landing_failed}: the landing was cancelled. */
-        CANCELLED(HoldKind.LANDING_FAILED, "cancelled"),
+        CANCELLED(HoldKind.LANDING_FAILED, LandingFailureCause.CANCELLED.wireName()),
         /** {@code landing_failed}: the merge of the landing was refused. */
-        REFUSED_MERGE(HoldKind.LANDING_FAILED, "refused_merge"),
+        REFUSED_MERGE(HoldKind.LANDING_FAILED, LandingFailureCause.REFUSED_MERGE.wireName()),
         /** {@code landing_failed}: the push of the landing was refused. */
-        REFUSED_PUSH(HoldKind.LANDING_FAILED, "refused_push");
+        REFUSED_PUSH(HoldKind.LANDING_FAILED, LandingFailureCause.REFUSED_PUSH.wireName());
 
         private final HoldKind kind;
         private final String wireName;

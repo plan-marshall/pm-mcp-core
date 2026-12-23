@@ -248,10 +248,10 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |nothing
 |Milestone 2; Milestone 6 (the CI wait the hold watches)
 
-|link:process-designer.adoc[`process-designer`]
-|Designing a plan's process: the catalogue of building blocks, validation with its composition dry-run and placing/removing decisions built by PLAN-CL-64 over the designable set, installed-units read model and `UnitNames` confinement of PLAN-CL-63; the project-level write and short landing `git.land-unit` (PLAN-CL-66), the designer endpoints and the web app remain
-|`open`
-|`phase-sub-workflows` (the default units as phase sub-workflows); `start-source-intake` (the short landings)
+|`process-designer`
+|Designing a plan's process: the catalogue of building blocks, validation with its composition dry-run and the size cap of the level's loader, the placing and removing decisions (PLAN-CL-64) over the designable set, the installed-units read model and `UnitNames` confinement (PLAN-CL-63); the verdict when a project unit is in force and the glue from a project-level placing or removal to the short landing `git.land-unit` (PLAN-CL-66). The designer endpoints, the unit text of `git-land-unit` and the raise of `config_drift` are owed outside (link:owed-outside.adoc[`owed-outside`])
+|`done`
+|nothing
 |Milestone 11; the client work of `pm-mcp-clients`
 
 |link:cleanup.adoc[`cleanup`]

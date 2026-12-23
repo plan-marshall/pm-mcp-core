@@ -17,10 +17,15 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The in-flight landing state of the machine's short landings, shared between the short-landing implementation
- * ({@code pm-workflow}) and every reader of running work ({@code RunningWork}, the project release). The source is the
- * short-landing instances hosted by the project's workspace scope; their current state and the pull request where one
- * is open is exposed here so no second record is kept and the state survives a restart.
+ * The in-flight landing state of the machine's short landings (PM-WF-16), shared between the short-landing
+ * implementation ({@code pm-workflow}) and every reader of running work ({@code RunningWork}, the project release). A
+ * landing is in flight from its prepare until it ends as {@code landed}, {@code left}, {@code failed} or
+ * {@code given-up}, and not after: a failed landing waits for the operator as the hold {@code landing_failed} and is
+ * no running work, so a project release never waits for it.
+ * <p>
+ * The source is owed to the assembly: the short-landing instances hosted by the project's workspace scope, whose
+ * current state and open pull request feed this port and survive a restart. This repository holds the port and an
+ * in-memory view, which survives none.
  *
  * @since 0.1
  */
@@ -37,6 +42,7 @@ public interface InFlightLandingStatePort {
     /**
      * One short landing in flight.
      *
+     * @param landingId   the identity of the landing, its own among the landings of every kind and project
      * @param projectId   the project whose workspace scope hosts the landing
      * @param kind        the kind, one of {@link #KINDS}
      * @param state       the current state of the landing instance
@@ -45,19 +51,23 @@ public interface InFlightLandingStatePort {
      * @since 0.1
      */
     @Builder
-    public record InFlightLanding(String projectId, String kind, String state, @Nullable Integer pullRequest,
-    Instant startedAt) {
+    public record InFlightLanding(String landingId, String projectId, String kind, String state,
+    @Nullable Integer pullRequest, Instant startedAt) {
 
         /**
-         * @throws NullPointerException if a required component is {@code null}; blank project or state fails
+         * @throws NullPointerException     if a required component is {@code null}
+         * @throws IllegalArgumentException if the identity, the project or the state is blank, or the kind is none of
+         *                                  {@link #KINDS}
          */
         public InFlightLanding {
+            Objects.requireNonNull(landingId, "landingId");
             Objects.requireNonNull(projectId, "projectId");
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(state, "state");
             Objects.requireNonNull(startedAt, "startedAt");
-            if (projectId.isBlank() || state.isBlank()) {
-                throw new IllegalArgumentException("A landing names its project and its state, never blank");
+            if (landingId.isBlank() || projectId.isBlank() || state.isBlank()) {
+                throw new IllegalArgumentException(
+                        "A landing names its identity, its project and its state, never blank");
             }
             if (!KINDS.contains(kind)) {
                 throw new IllegalArgumentException("Not a short-landing kind, one of %s: %s".formatted(KINDS, kind));

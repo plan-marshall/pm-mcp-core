@@ -63,8 +63,14 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * the read and the commit, or became a link, is kept and logged ({@code PM_RUNTIME-170}), because the entry holds the
  * earlier content and the newer one exists nowhere else. A file git tracks, as {@link TrackedPathPort} answers, is
  * never deleted here: it is
- * named in the {@link RemovalRequest} the outcome carries, which the assembly hands to the short landing
- * {@code git.land-removal}; that landing's prepare deletes it, under every landing in force.
+ * named in the {@link RemovalRequest} the outcome carries, with the digest of the content that was stored for it, which
+ * the assembly hands to the short landing {@code git.land-removal}; that landing's prepare deletes it, under every
+ * landing in force, only while the file still holds that content, and names a file it kept in its outcome.
+ * <p>
+ * The removal request is not persisted: it lives in the {@link Stored} outcome alone. A daemon that stops after the
+ * commit and before the caller has handed the request to the landing leaves the tracked originals where they are, so
+ * that move ends as a copy. The caller that takes the request from the outcome and starts the landing is owed to the
+ * assembly.
  * <p>
  * The loopback-only acts are refused here as well as at the route ({@link LoopbackOnly}): a move and documents outside
  * the checkout are stored for the terminal client and the loopback listener alone.
@@ -162,8 +168,9 @@ public final class DocumentsIntake {
      *
      * @param source   the manifest entry of the source
      * @param manifest the manifest after the store
-     * @param removal  for a move, the documents git tracks, which the short landing {@code git.land-removal} removes;
-     *                 empty for a copy and for a move of documents git tracks none of
+     * @param removal  for a move, the documents git tracks with the digest of their stored content, which the short
+     *                 landing {@code git.land-removal} removes; empty for a copy and for a move of documents git
+     *                 tracks none of. It is not persisted: a stop before the caller starts the landing leaves a copy
      * @since 0.1
      */
     public record Stored(Source source, SourceManifest manifest, RemovalRequest removal) implements Outcome {
@@ -247,7 +254,8 @@ public final class DocumentsIntake {
         }
         Originals originals;
         try {
-            originals = mode == DocumentsMode.MOVE ? originals(admitted) : new Originals(none(), List.of());
+            originals = mode == DocumentsMode.MOVE ? originals(admitted, files)
+                    : new Originals(RemovalRequest.none(), List.of());
         } catch (IllegalArgumentException e) {
             // A tracked path the removal landing cannot name: refused before anything is staged
             return new Failed(DocumentsCheck.NOT_READABLE, List.of(new Refusal(e.getMessage(),
@@ -276,27 +284,29 @@ public final class DocumentsIntake {
     private record Originals(RemovalRequest removal, List<Path> untracked) {
     }
 
-    private static RemovalRequest none() {
-        return new RemovalRequest(List.of());
-    }
-
     /**
-     * Sorts the originals of a move: a file git tracks into the removal request, every other into the deletion after
-     * the commit. Nothing is staged here, so a path the request refuses fails the store with nothing written.
+     * Sorts the originals of a move: a file git tracks into the removal request, with the digest of the content that
+     * was stored for it, and every other into the deletion after the commit. Nothing is staged here, so a path the
+     * request refuses fails the store with nothing written.
+     *
+     * @param admitted the admitted documents
+     * @param files    the stored files, in the order of the documents
      */
-    private Originals originals(Admitted admitted) {
-        // A set each: a link inside a chosen directory and its target are two documents of one original
-        var removal = new LinkedHashSet<String>();
+    private Originals originals(Admitted admitted, List<SourceFile> files) {
+        // One entry each: a link inside a chosen directory and its target are two documents of one original
+        var removal = new LinkedHashMap<String, RemovalRequest.Document>();
         var untracked = new LinkedHashSet<Path>();
-        for (var document : admitted.documents()) {
+        for (var index = 0; index < admitted.documents().size(); index++) {
+            var document = admitted.documents().get(index);
             var checkoutPath = document.checkoutPath();
             if (checkoutPath != null && tracked.isTracked(checkoutPath)) {
-                removal.add(checkoutPath);
+                removal.putIfAbsent(checkoutPath,
+                        new RemovalRequest.Document(checkoutPath, files.get(index).sha256()));
             } else {
                 untracked.add(document.file());
             }
         }
-        return new Originals(new RemovalRequest(List.copyOf(removal)), List.copyOf(untracked));
+        return new Originals(new RemovalRequest(List.copyOf(removal.values())), List.copyOf(untracked));
     }
 
     /**
