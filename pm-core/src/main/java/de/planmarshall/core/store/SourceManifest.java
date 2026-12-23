@@ -172,6 +172,15 @@ public record SourceManifest(long revision, List<Source> sources) {
     }
 
     /**
+     * @return whether a source of the manifest is third-party content ({@link Trust#THIRD_PARTY}): a plan that holds
+     *         one counts as a plan that read text marked untrusted, although the source itself is never screened
+     *         (Model Work § Third-Party Content on This Machine)
+     */
+    public boolean holdsThirdPartyContent() {
+        return sources.stream().anyMatch(source -> source.trust() == Trust.THIRD_PARTY);
+    }
+
+    /**
      * @param source a source to add
      * @return the manifest with the source added and its revision advanced
      * @throws IllegalArgumentException if the source id is used already
@@ -235,6 +244,11 @@ public record SourceManifest(long revision, List<Source> sources) {
     public enum Trust {
         /** What the operator wrote and what is on this machine. */
         TRUSTED("trusted"),
+        /**
+         * Documents on this machine the operator marked as written by others: third-party content, never screened,
+         * and read by its plan as text marked untrusted (Model Work § Third-Party Content on This Machine).
+         */
+        THIRD_PARTY("third_party"),
         /** What comes from outside the machine. */
         UNTRUSTED("untrusted");
 
@@ -303,7 +317,8 @@ public record SourceManifest(long revision, List<Source> sources) {
      * @param trust         whether it is trusted
      * @param files         the stored files, relative to the source directory
      * @param addedAt       the instant the source was stored
-     * @param verdict       the screening verdict of an external source; {@code null} for a trusted one
+     * @param verdict       the screening verdict of an external source; {@code null} for a trusted one and for a
+     *                      third-party one, which is never screened
      * @param verdictReason the operator's reason of an accepted source; {@code null} otherwise
      * @since 0.1
      */
@@ -360,6 +375,10 @@ public record SourceManifest(long revision, List<Source> sources) {
             }
             if (trust == Trust.TRUSTED && verdict != null) {
                 throw new IllegalArgumentException("A trusted source '%s' carries no verdict".formatted(sourceId));
+            }
+            if (trust == Trust.THIRD_PARTY && verdict != null) {
+                throw new IllegalArgumentException(
+                        "A third-party source '%s' is never screened and carries no verdict".formatted(sourceId));
             }
             if (trust == Trust.UNTRUSTED && verdict == null) {
                 throw new IllegalArgumentException("An untrusted source '%s' carries a verdict".formatted(sourceId));

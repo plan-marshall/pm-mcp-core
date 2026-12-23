@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.store.SourceManifest.Kind;
@@ -82,6 +83,12 @@ class SourceManifestCodecTest {
     private Source untrusted() {
         return new Source(sourceId + "x", Kind.ISSUE, "https://github.com/example/repo/issues/42", "forge",
                 Trust.UNTRUSTED, List.of(new SourceFile(path + ".issue.md", size, digest)), addedAt, Verdict.CLEAN,
+                null);
+    }
+
+    private Source thirdParty() {
+        return new Source(sourceId + "t", Kind.DOCUMENTS, Generators.letterStrings(3, 20).next(), "operator",
+                Trust.THIRD_PARTY, List.of(new SourceFile(path + ".document.md", size, digest)), addedAt, null,
                 null);
     }
 
@@ -152,6 +159,63 @@ class SourceManifestCodecTest {
         }
 
         @Test
+        @DisplayName("a third-party source is written with the wire value third_party and read back equal")
+        void thirdPartyRoundTrip() {
+            var manifest = new SourceManifest(2, List.of(trusted(), thirdParty()));
+
+            var written = SourceManifestCodec.write(manifest);
+
+            assertAll(
+                    () -> assertTrue(new String(written, UTF_8).contains("\"third_party\""),
+                            "the document should hold the wire value"),
+                    () -> assertEquals(manifest, SourceManifestCodec.read(FILE, written),
+                            "the manifest should be read back equal"),
+                    () -> assertEquals(Trust.THIRD_PARTY,
+                            SourceManifestCodec.read(FILE, written).source(sourceId + "t").orElseThrow().trust(),
+                            "the source should be read as third-party"),
+                    () -> assertArrayEquals(written,
+                            SourceManifestCodec.write(SourceManifestCodec.read(FILE, written)),
+                            "the manifest should be written byte for byte"));
+        }
+
+        @ParameterizedTest(name = "trust {0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                trusted     | TRUSTED     | null
+                third_party | THIRD_PARTY | null
+                untrusted   | UNTRUSTED   | clean
+                """)
+        @DisplayName("every trust value is read from its wire value (the values are the schema's contract)")
+        void trustWireValues(String wireValue, Trust expected, String verdict) {
+            var verdictMember = "null".equals(verdict) ? verdict : "\"" + verdict + "\"";
+
+            var read = SourceManifestCodec.read(FILE, document("\"format_version\":1", "\"revision\":1",
+                    "\"sources\":[" + source("documents", wireValue, verdictMember, "null") + "]"));
+
+            assertAll(
+                    () -> assertEquals(expected, read.source(sourceId).orElseThrow().trust(),
+                            "the trust should be read from its wire value"),
+                    () -> assertEquals(wireValue, expected.wireName(),
+                            "the wire name should be the contract's value"),
+                    () -> assertEquals(Optional.of(expected), Trust.fromWireName(wireValue),
+                            "the wire value should resolve to its trust"));
+        }
+
+        @Test
+        @DisplayName("a manifest holds third-party content exactly when one of its sources is third-party")
+        void thirdPartyContent() {
+            var control = new SourceManifest(2, List.of(trusted(), untrusted()));
+            var holding = new SourceManifest(2, List.of(trusted(), thirdParty()));
+
+            assertAll(
+                    () -> assertTrue(holding.holdsThirdPartyContent(),
+                            "a third-party source should mark the manifest"),
+                    () -> assertFalse(control.holdsThirdPartyContent(),
+                            "trusted and untrusted sources are no third party"),
+                    () -> assertFalse(SourceManifest.empty().holdsThirdPartyContent(),
+                            "an empty manifest holds no third-party content"));
+        }
+
+        @Test
         @DisplayName("an empty manifest has revision zero and nothing to add twice")
         void empty() {
             var empty = SourceManifest.empty();
@@ -207,6 +271,7 @@ class SourceManifestCodecTest {
                 a source without files   | "revision":0,"sources":[{"source_id":"s","kind":"description","reference":"r","origin":"o","trust":"trusted","files":[],"added_at":"2026-10-13T08:00:00Z","verdict":null,"verdict_reason":null}]
                 an untrusted source without a verdict | "revision":0,"sources":[{"source_id":"s","kind":"issue","reference":"r","origin":"o","trust":"untrusted","files":[{"path":"a.md","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}],"added_at":"2026-10-13T08:00:00Z","verdict":null,"verdict_reason":null}]
                 a trusted source with a verdict | "revision":0,"sources":[{"source_id":"s","kind":"description","reference":"r","origin":"o","trust":"trusted","files":[{"path":"a.md","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}],"added_at":"2026-10-13T08:00:00Z","verdict":"clean","verdict_reason":null}]
+                a third-party source with a verdict | "revision":0,"sources":[{"source_id":"s","kind":"documents","reference":"r","origin":"o","trust":"third_party","files":[{"path":"a.md","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}],"added_at":"2026-10-13T08:00:00Z","verdict":"clean","verdict_reason":null}]
                 an accepted source without a reason | "revision":0,"sources":[{"source_id":"s","kind":"issue","reference":"r","origin":"o","trust":"untrusted","files":[{"path":"a.md","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}],"added_at":"2026-10-13T08:00:00Z","verdict":"accepted","verdict_reason":null}]
                 a digest that is no SHA-256 | "revision":0,"sources":[{"source_id":"s","kind":"description","reference":"r","origin":"o","trust":"trusted","files":[{"path":"a.md","size":1,"sha256":"ABC"}],"added_at":"2026-10-13T08:00:00Z","verdict":null,"verdict_reason":null}]
                 a path that leaves the directory | "revision":0,"sources":[{"source_id":"s","kind":"description","reference":"r","origin":"o","trust":"trusted","files":[{"path":"../a.md","size":1,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}],"added_at":"2026-10-13T08:00:00Z","verdict":null,"verdict_reason":null}]
@@ -218,6 +283,25 @@ class SourceManifestCodecTest {
         @DisplayName("a manifest outside its one shape is refused (the shapes are the schema's contract)")
         void shape(String name, String members) {
             assertRefused(("{\"format_version\":1," + members + "}").getBytes(UTF_8));
+        }
+
+        @ParameterizedTest(name = "verdict {0}")
+        @EnumSource(Verdict.class)
+        @DisplayName("a third-party source is never screened: every verdict on it is refused, naming the source")
+        void thirdPartyWithVerdict(Verdict verdict) {
+            var files = List.of(file());
+            var reason = verdict == Verdict.ACCEPTED ? Generators.letterStrings(5, 20).next() : null;
+
+            var refusal = assertThrows(IllegalArgumentException.class,
+                    () -> new Source(sourceId, Kind.DOCUMENTS, "ref", "operator", Trust.THIRD_PARTY, files, addedAt,
+                            verdict, reason),
+                    "a third-party source should carry no verdict");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains(sourceId),
+                            "the refusal should name the source"),
+                    () -> assertTrue(refusal.getMessage().contains("third-party"),
+                            "the refusal should name the third-party rule"));
         }
 
         @Test
