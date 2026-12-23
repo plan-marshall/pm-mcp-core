@@ -1544,6 +1544,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The caller of `PhaseExitCompleteness.recordCurrencyDecision`: no class in `src/main` of this repository calls it. It puts the `skip_basis` of one `VerdictCurrencyEvaluator.Decision` on the step record; the finalize step that evaluates the currency of a `headDependent` step calls it for every decision, skip or re-fire, and stores the record in the plan scope's transaction.
 |`plan-marshall-mcp` (`pm-mcp-server`, the finalize step selection)
 |`finalize-pipeline-and-merge`
+
+|The installation of the operator's proxy selector at the daemon's start
+|PLAN-KIT-07 deliverable 2 (ADR `runtime-kit/009`; R24)
+|The call `ProxySelector.setDefault(OperatorProxySelector.of(httpsProxy, noProxy))` before any `HttpHandler` of `cui-http` is built (its client takes the default selector when it is built and keeps it), with `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json`, also when the operator set no proxy (the selector then makes every address direct and keeps the JVM's own selector, which reads system properties, out). No class in `src/main` of this repository installs it, so until then no destination class of the closed outbound list takes the operator's route. `OperatorProxySelector.of` refuses a proxy address that is not `http://host[:port]` with an `IllegalArgumentException`: the composition reports an `https://` proxy address, which the schema of the setting allows and the JDK client cannot speak to.
+|`plan-marshall-mcp` (`pm-mcp-server`, the composition of the daemon's start)
+|none
 |===
 
 == To `pm-mcp-clients`

@@ -1,0 +1,54 @@
+= ADR runtime-kit/007: The archive is stored under its digest and never replaces a file
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+`ArchiveFetcher` named the stored archive after the last path segment of the URL the bytes came from. After a redirect
+to another host that is a name the other host chose, and the file was moved into place with `REPLACE_EXISTING`: a
+redirect could choose which file of the intake directory the download overwrites. The expected digest was accepted in
+any shape that is not blank, in either case.
+
+== Decision
+
+The expected SHA-256 is 64 lowercase hexadecimal digits, checked when the `Remote` source is made, and compared with
+the computed digest as it is. The archive is stored as `<sha256>.archive` in the destination directory: the name comes
+from the pin alone.
+
+The bytes are placed by a hard link from the temporary file to that name, which the filesystem creates only when no
+file has the name; the temporary name is removed afterwards. A name that is taken refuses the fetch as `unreachable`,
+with a detail that says so, and the file that was there stays as it was.
+
+== Alternatives Considered
+
+The last segment of the source URL the operator gave:: Rejected. It is still text of an address, it may be any name
+the path rules allow, and two sources may share it.
+
+One constant name:: Rejected. It says nothing about the content, and a second archive in the same directory would meet
+the first.
+
+`Files.move` without `REPLACE_EXISTING`:: Rejected. It checks for the target and then renames, so a file created between
+the two steps is replaced. The link fails for an existing name in one step.
+
+Accept an uppercase digest and compare without case:: Rejected. The digest is now a file name, and one pin would have
+two names.
+
+== Consequences
+
+A second fetch of the same pin into the same directory is refused, after its download, with the detail that the name is
+taken; the file that is there is not read and so not vouched for. The intake fetches into a directory of its own.
+
+The stored name says nothing about the archive's format, so the intake has to read the kind from the content. A
+destination directory on a filesystem without hard links refuses every fetch as `unreachable`. The last path segment of
+a URL no longer reaches the filesystem.
+
+== Source
+
+Plan PLAN-KIT-07 (Deliverable 2); link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Fetch and pin_).

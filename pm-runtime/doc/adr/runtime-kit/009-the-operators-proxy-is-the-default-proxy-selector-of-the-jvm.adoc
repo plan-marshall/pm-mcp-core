@@ -1,0 +1,59 @@
+= ADR runtime-kit/009: The operator's proxy is the default proxy selector of the JVM
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-23
+
+== Context
+
+The outbound HTTPS calls honour the operator's `proxy` setting of `machine-config.json` (`https_proxy`, `no_proxy`) and
+no other proxy source. The builder of `cui-http` 3.2's `HttpHandler` has no proxy option, so no destination class bound
+the setting. The handler builds its JDK client without a call of `proxy(...)`; such a client takes
+`ProxySelector.getDefault()` when it is built and keeps it. The JVM's own default selector reads system properties.
+
+== Decision
+
+`OperatorProxySelector.of(httpsProxy, noProxy)` makes a `ProxySelector` from the two values. It sends a request to an
+`https` address through the proxy unless its host is one of `no_proxy`, and every other address directly. A host is
+matched as a whole name, whatever its case and without the white space around it, an IPv6 literal with or without its
+brackets, and in no other spelling: a name with a trailing dot and the same name without one do not match each other. Without `https_proxy` every
+address is direct. It reads no system property and no environment variable.
+
+The proxy address is `http://host[:port]`, with or without a closing `/`, port 80 when none is given. Another scheme,
+user information, a path other than `/`, a query, a fragment or a port outside 1 to 65535 is refused with a message that names scheme and host only. The address is not resolved when the
+selector is made.
+
+The composition installs the selector with `ProxySelector.setDefault` at the daemon's start, before any `HttpHandler`
+is built, also when the operator set no proxy. That installation is owed to `plan-marshall-mcp`.
+
+== Alternatives Considered
+
+A second `HttpClient` beside `cui-http` with its own proxy:: Rejected by the plan's constraints: HTTP calls go through
+`cui-http`, and the outbound-call guard would have to be widened.
+
+The system properties `https.proxyHost` and `http.nonProxyHosts`:: Rejected. They are another proxy source, which the
+specification excludes, and their pattern rules are not the setting's.
+
+Accept an `https://` proxy address, which the schema of the setting allows:: Rejected. The JDK client speaks to a proxy
+in cleartext only. A selector that took such an address would send the `CONNECT` to a TLS port in cleartext and fail
+every call with no reason; the refusal names it at the start.
+
+Suffix or wildcard matching for `no_proxy`:: Rejected. The setting is a list of hosts; a rule that widens it is not
+written anywhere.
+
+== Consequences
+
+Every JDK HTTP client of the process takes the operator's route, the kit's fetchers and the other destination classes
+alike, when it is built after the composition installed the selector; until then the gap stands for all of them, and
+a handler built before the installation keeps the selector of that moment. A client that names its
+own proxy is not affected. Client sockets ask the selector with a `socket` address and are always direct. A
+configuration with an `https://` proxy address has to be reported by the composition.
+
+== Source
+
+Plan PLAN-KIT-07 (Deliverable 2); link:../../../../doc/specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment § Outbound HTTPS Hardening].
