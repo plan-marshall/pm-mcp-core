@@ -23,6 +23,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.StreamSupport;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -90,7 +92,7 @@ class PrimitiveGrantIndependenceTest {
 
     @Test
     @DisplayName("no implementation of Primitive names the grant store or the act in its class file")
-    void noPrimitiveNamesTheGrant() throws IOException {
+    void noPrimitiveNamesTheGrant() throws Exception {
         var primitives = mainClasses().stream().filter(PrimitiveGrantIndependenceTest::implementsPrimitive).toList();
 
         var reaching = primitives.stream().filter(PrimitiveGrantIndependenceTest::namesAGrantWriter)

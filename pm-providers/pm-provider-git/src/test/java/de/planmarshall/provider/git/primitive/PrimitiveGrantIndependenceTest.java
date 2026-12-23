@@ -90,7 +90,7 @@ class PrimitiveGrantIndependenceTest {
 
     @Test
     @DisplayName("no implementation of Primitive names the grant store or the act in its class file")
-    void noPrimitiveNamesTheGrant() throws IOException {
+    void noPrimitiveNamesTheGrant() throws Exception {
         var primitives = mainClasses().stream().filter(PrimitiveGrantIndependenceTest::implementsPrimitive).toList();
 
         var reaching = primitives.stream().filter(PrimitiveGrantIndependenceTest::namesAGrantWriter)

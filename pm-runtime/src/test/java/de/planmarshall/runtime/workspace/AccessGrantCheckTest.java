@@ -213,7 +213,7 @@ class AccessGrantCheckTest {
 
     @Nested
     @DisplayName("an access of a plan")
-        class OfAPlan {
+    class OfAPlan {
 
         static Stream<Arguments> paths() {
             return Stream.of("another project", "an archived plan of another project",
@@ -280,7 +280,7 @@ class AccessGrantCheckTest {
 
         @Test
         @DisplayName("is not satisfied by the grant of another plan, of another project, or of the project's store")
-        void isNotSatisfiedByAnotherGrant() throws IOException {
+        void isNotSatisfiedByAnotherGrant() throws Exception {
             var target = new ProjectTarget(otherProject);
             var third = "third-" + CoreGenerators.lowerCaseWords(3, 12).next();
             Files.writeString(new EnrolmentStore(base).file(third), "{}");
@@ -406,7 +406,7 @@ class AccessGrantCheckTest {
 
         @Test
         @DisplayName("grant the plan nothing, while the same grant given to the plan directly is found (control)")
-        void grantThePlanNothing() throws IOException {
+        void grantThePlanNothing() throws Exception {
             var repository = GrantRecordGenerator.repo();
             Files.createDirectories(JournalScope.plan(base, projectId, planId).pathBase().resolve("sources"));
             Files.createDirectories(JournalScope.plan(base, projectId, planId).pathBase().resolve("chat"));
@@ -439,7 +439,7 @@ class AccessGrantCheckTest {
 
         @Test
         @DisplayName("grants nothing: a line written past the digest sidecar does not admit the access")
-        void aForgedLineGrantsNothing() throws IOException {
+        void aForgedLineGrantsNothing() throws Exception {
             var target = new ProjectTarget(otherProject);
             var other = GrantRecordGenerator.repo();
             grantToPlan(planId, other, Access.READ);
@@ -459,7 +459,7 @@ class AccessGrantCheckTest {
 
         @Test
         @DisplayName("is logged as not decidable and holds the access when the plan's status cannot be read")
-        void anUnreadableStatusHolds() throws IOException {
+        void anUnreadableStatusHolds() throws Exception {
             var target = new ProjectTarget(otherProject);
             grantToPlan(planId, target, Access.READ);
             Files.writeString(new WorkflowStatusStore(JournalScope.plan(base, projectId, planId)).store(),
@@ -505,7 +505,7 @@ class AccessGrantCheckTest {
                     () -> assertFalse(port.isGranted(ofEntry("https://" + forge.host() + "/" + repository)),
                             "the provider's grant opens no other forge"),
                     () -> assertFalse(port.isGranted(GrantCheckPort.Request.builder().target(onProvider)
-                            .access("read").entryId(otherEntry.value()).build()),
+                                    .access("read").entryId(otherEntry.value()).build()),
                             "another entry is not admitted"),
                     () -> assertFalse(port.isGranted(GrantCheckPort.Request.builder().target(onProvider)
                             .access("read").planId(planId).build()), "a plan is not admitted by the entry"));
