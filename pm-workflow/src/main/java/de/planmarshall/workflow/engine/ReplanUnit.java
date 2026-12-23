@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 
 
@@ -270,7 +271,8 @@ public class ReplanUnit {
      * The facts the re-planning task receives about its trigger.
      *
      * @param trigger         the trigger with its evidence key
-     * @param infeasible      for {@code infeasible}: every infeasible plan task with its dependents
+     * @param infeasible      for {@code infeasible}: every infeasible plan task of the trigger's evidence with its
+     *                        dependents; a task an earlier re-planning answered is not among them
      * @param offeredActions  the actions offered, in the order of the specification
      * @param outlineReentry  whether {@code reintegrate_in_plan} offers the re-entry {@code outline}
      * @param replansLeft     the re-planning tasks left after this one
@@ -363,8 +365,10 @@ public class ReplanUnit {
 
     private static Facts facts(ReplanTrigger trigger, GatherInput input, long replansLeft) {
         var offered = offered(trigger);
+        var evidence = Set.copyOf(List.of(trigger.evidenceKey().split(",")));
         var infeasible = trigger.kind() == Kind.INFEASIBLE
                 ? input.tasks().stream().filter(task -> task.status() == PlanTaskRecord.Status.INFEASIBLE)
+                .filter(task -> evidence.contains(task.taskId()))
                 .map(task -> infeasible(task, input.tasks())).toList()
                 : List.<InfeasibleTask>of();
         return new Facts(trigger, infeasible, offered, input.outlineLoopBackOffered(), replansLeft);

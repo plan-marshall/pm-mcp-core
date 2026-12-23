@@ -31,6 +31,11 @@ waits for now).
   and closes no cycle. A cycle among other plans that does not reach the submitting plan is not this plan's.
 * The submitting plan need not be in the list: the walk starts from its id and the prerequisite it submits.
 
+Amended by PLAN-CL-77 (deliverable 7): the submitting plan is handed in as a `RunningPlan` with its own recorded pull
+request (`find(submitting, prerequisite, running)`), where before only its id was known. A `pull_request:<number>`
+that is the submitting plan's own closes a cycle as `plan:<its id>` does, as the direct prerequisite and at the end of
+a chain; before, such a submit was accepted when the plan was not in the list of the running plans.
+
 `ReplanApply.submit` runs the check for a `wait_for_prerequisite` before anything is written. A cycle is answered with
 the value `Refused` of code `rejected` and reason `prerequisite_cycle`; its detail names the plans of the cycle in the
 order of their waits, starting and ending with the submitting plan (`A -> B -> C -> A`). No record, no wait and no

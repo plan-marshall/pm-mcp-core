@@ -5136,9 +5136,11 @@ initial record and refuses a change of `declared_files` once `outline.gate` pass
 takes no gate flag: it reads the plan's status as the transaction would write it
 (`WorkflowStatusStore.read(transaction)`), and the gate has passed when the phase is after `phase-3-outline`, when
 `outline_loop_backs` is above 0, or when the current state or a calling state of the call stack is `outline.review` or
-`outline.route-review`; a changed `declared_files` of a plan without a status is refused (`plan_status_absent`). After a
-`revise` of the outline review a deep plan is back in `outline.deep` with no status member that says the gate had
-passed, so a write is accepted again until the gate passes again.
+`outline.route-review`; a changed `declared_files` of a plan without a status is refused (`plan_status_absent`). The
+store reads this as the status member `outline_gate_passed` (`WorkflowStatus.outlineGatePassed`), which latches: a
+deep plan that a `revise` of the outline review returned to `outline.deep` still says that its gate passed and is
+refused, while a deep plan before its gate may change its declared files
+(link:../adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR 153]).
 `rederiveDeclaredFiles` is the one sanctioned re-derivation entry for `replan.apply` and the re-gate after a loop-back
 to the outline: it writes the stored record with the `declared_files` and `derived_files` of the record it is given and
 refuses a record that differs from the stored one in any other member (`rederive_changes_other_members`, naming the
@@ -5199,8 +5201,29 @@ carries a trigger of that kind and key), `chargedReplans()` (the records charged
   records the codec writes for each decider, and a pending trigger of each kind, are validated against them in
   `ReplanRecordTest`.
 
+=== The Queued Revision and the Passed Outline Gate
+
+Two more plan-scope members of the status
+(link:../adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR 153]):
+
+`queued_revision`:: `QueuedRevision`, the revision the operator accepted in a chat while it waits for the plan's next
+task boundary: `chat_id`, `turn_id`, `subject` (`kind` `plan` or `decision`, and the id) and `applies`, a message key
+with its arguments (`chat.applies.after_task` with `task_id`, `chat.applies.on_start` with none; another key, a
+missing or a surplus argument is refused). `WorkflowStatus.queued()` reads it, `withQueuedRevision` sets or clears
+it. It is written after `follow_ups` and omitted when none is queued. `chat_open` is added by the reader of a client
+and never stored.
+`outline_gate_passed`:: `true` once the plan is behind its outline gate, and from then on. The compact constructor of
+`WorkflowStatus` sets it from the phase, `outline_loop_backs` and the call stack and never clears it. The codec writes
+the member only where those do not say it already, after `outline_review_revisions`, so a document of a plan that
+never went back keeps its bytes; an absent member reads `false` and the constructor derives the rest.
+
+`WorkflowStatus.answeredInfeasibleTasks()` is derived, not stored: the task ids of the evidence keys of the
+re-plannings of the trigger `infeasible` whose exit is `done` or `reentered`.
+
 === Invariants
 
+* `queued_revision` and `outline_gate_passed` are plan-scope members: a status of another scope that carries a queued
+  revision is refused, and its `outline_gate_passed` is always `false`.
 * The three members are plan-scope members: a status of an epic or of the workspace that carries one is refused, in
   the record and in a document.
 * `replans` holds each re-planning id once and `follow_ups` each follow-up id once.

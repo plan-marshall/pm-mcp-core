@@ -676,6 +676,8 @@ refused.
 |`<base commit>..<head commit>`; both are refused unless they are 40 lower-case hex digits.
 |===
 
+* The task ids of `infeasible` are taken without the tasks a re-planning has answered
+  (<<_re_planning_infeasible>>); a return that names answered tasks only raises nothing.
 * A trigger of `infeasible` or `merge_conflict` is not raised when a re-planning record of the plan carries the same
   kind and key (`WorkflowStatus.replanJudged`). `ceiling` is raised for every exhausted call, also for a judged key;
   the unit then takes the fallback (<<_re_planning_unit>>).
@@ -801,7 +803,8 @@ Every action carries a `Judgment`: the rationale (1 to 2000 code points), the co
 most ten decision ids of the form `D-<4 to 7 digits>`, each named once. A `Revision` is the revised outline
 (`RevisedDeliverable` with its `change`; an `amended` or `new` one carries its outline fields under its own number),
 the new tasks (`NewTask`, each with a key, at least one step and its deliverable) and an optional revised intent
-record.
+record. A new task may name in `replaces` the infeasible plan task whose work it takes over
+(<<_re_planning_infeasible>>).
 
 [#_re_planning_guards]
 === The Guards of a Revision
@@ -851,7 +854,19 @@ compared), unless the operator accepted the revision, the re-entry is the outlin
 
 |`new_task_deliverable`
 |a new task of a deliverable that is neither `amended` nor `new`
+
+|`replaced_task_invalid`
+|a new task whose `replaces` names no plan task of the status `infeasible`, or an infeasible task that two new tasks
+of the submit replace
+
+|`derivation_dry_run_unwired`
+|every revision, while the `OutlineValidator` handed in carries no ports of the derivation dry-run
+(`OutlineValidator.derivationWired()`): a check that cannot run is refused, never skipped
 |===
+
+`reviewed_criterion_changed` also holds a criterion a revision defers: a reviewed criterion that the revised intent
+marks deferred, or leaves out with its deferred deliverable, is not equal to the reviewed one, so a task's revision is
+refused where the operator's is taken (`RevisionGuardsTest`, PM-WATCH-PHASE-134).
 
 The other guards are called, and a refusal keeps the name its owner gives it as the failed check: `OutlineValidator`
 over the deliverables that stay active against the intent record in force (the revised one where the revision carries
@@ -867,16 +882,41 @@ and a key in `depends_on` is resolved to the id of the new task it names.
 The caller hands in the reviewed criteria: the criteria of the intent revision that was current when the operator
 approved the outline. The guard compares against exactly what it is handed.
 
+[#_re_planning_infeasible]
+=== An Infeasible Task and Its Replacement
+
+An infeasible plan task keeps its status: the status `infeasible` is terminal and no revision changes it. What a
+revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR 038]):
+
+* A new task that names the infeasible task in `replaces` takes over its place in the graph, in the re-planning whose
+  pending trigger is `infeasible` and names that task. `ReplanApply.precheck` refuses a replacement anywhere else
+  (`replaced_task_invalid`), in a chat's revision too, because no record would answer the task. A new task of the
+  submit that depends on the replaced task is repointed like a pending one. `Passed.repointed` holds
+  every pending plan task that depended on the infeasible one, in `depends_on` or in `depends_on_complete`, already
+  depending on the new task instead; `ReplanApply.apply` writes them in the batch of the removed and the new tasks.
+* A re-planning of the trigger `infeasible` that ended with the exit `done` or `reentered` answers every task its
+  evidence key names. `WorkflowStatus.answeredInfeasibleTasks()` reads these ids from the re-planning records; nothing
+  else is stored.
+* An answered task is settled. `EnvelopeReturn.evaluate` is handed the answered ids: such a task neither raises
+  `infeasible_pending` again nor keeps the plan from `all_complete`. `ReplanTriggers` leaves the answered ids out of
+  the evidence of a new `infeasible` trigger, and `ReplanUnit` lists as facts only the infeasible tasks its trigger's
+  key names.
+
+A re-planning that hands the plan back, or waits, answers nothing: its tasks stay evidence.
+
 [#_re_planning_cycle]
 === The Prerequisite Cycle Check
 
-`PrerequisiteCycle.find(submittingPlan, prerequisite, running)` walks the waits of the running plans the caller hands
-in and returns the cycle a wait would close. A `pull_request:<number>` that is the recorded pull request of a running
-plan counts as that plan; a prerequisite no running plan stands behind closes no cycle; the submitting plan need not be
-in the list. `Cycle.detail()` names the plans in the order of their waits, from the submitting plan back to it
+`PrerequisiteCycle.find(submitting, prerequisite, running)` walks the waits of the running plans the caller hands
+in and returns the cycle a wait would close. The submitting plan is handed in as a `RunningPlan` with its own recorded
+pull request (`SubmitInput.pullRequest`), so a `pull_request:<number>` that is the plan's own closes a cycle as
+`plan:<its id>` does, at the first step and at the end of a chain. A `pull_request:<number>` that is the recorded pull
+request of a running plan counts as that plan; a prerequisite no running plan stands behind closes no cycle; the
+submitting plan need not be in the list. `Cycle.detail()` names the plans in the order of their waits, from the submitting plan back to it
 (link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]).
 
-Before the cycle check, `ReplanApply.submit` refuses a prerequisite the server cannot observe
+After the cycle check, so that the plan's own pull request is answered as a cycle even where no list names it,
+`ReplanApply.submit` refuses a prerequisite the server cannot observe
 (`invalid_link_args`, check `prerequisite_unobservable`) and writes nothing: a `plan:<plan_id>` that is no running plan
 of the list, a `pull_request:<number>` that is neither among the open pull requests the caller hands in
 (`SubmitInput.openPullRequests`) nor the recorded pull request of a running plan, and a `follow_up:<index>` of a plan
@@ -906,6 +946,10 @@ value `Refused` and before anything is written:
 
 * `rebase_and_reverify_only` for the trigger `infeasible` (`invalid_link_args`, check `action_shape`);
 * a revision the guards reject (`invalid_link_args` with the failed check);
+* a revision the apply would refuse for another reason: `ReplanApply.precheck` asks, without a write, the guards, the
+  outline loop-back budget of a re-entry at the outline (`outline_loop_back_spent`), the acceptance of a revised intent
+  by the intent record (`revised_intent_refused`) and `DeclaredFootprintPort.check` over the deliverables that stay
+  active (the entry's own code). A refused submit appends no record and charges no budget (link:../adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR 039]);
 * for an action without a revision, an unknown corrected decision (`invalid_link_args`, `corrects_unknown`);
 * a `wait_for_prerequisite` that closes a cycle (`rejected`, reason `prerequisite_cycle`, the plans in the detail).
 
@@ -937,17 +981,19 @@ start and the deadline (the start plus `prerequisite_wait_seconds`); the wait ro
 |the gap of cause `decided`; the plan outcome `handed_back` or `returned`; the corrections
 |===
 
-*`ReplanApply.apply`* is `replan.apply`. It runs `RevisionGuards.check` again against the plan as it is, then asks
-everything else that may refuse, and only then writes
+*`ReplanApply.apply`* is `replan.apply`. It runs the same `precheck` again against the plan as it is, and only then
+writes
 (link:../adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR 036]):
 
-. A re-entry at the outline charges the outline loop-back (`LoopBackBudget.outlineLoopBack`), completes the record
-  with the deliverable changes and appends the corrections. It writes no outline and returns `outline_reentry` with
-  the exit `reauthor`. A spent budget is refused with the check `outline_loop_back_spent`.
-. Otherwise a revised intent is put to `IntentAcceptance.accept` (refusal: `revised_intent_refused`) and the revised
-  outline to `DeclaredFootprintPort.rederive` (refusal: the entry's own code).
+. A re-entry at the outline charges the outline loop-back (`LoopBackBudget.outlineLoopBack`), stores a revised
+  intent as the next revision of the intent record, completes the record with the deliverable changes and appends the
+  corrections. It writes no outline and returns `outline_reentry` with the exit `reauthor`. A spent budget is refused
+  with the check `outline_loop_back_spent`.
+. Otherwise the declared files are re-derived through `DeclaredFootprintPort.rederive` (refusal: the entry's own
+  code); the acceptance of a revised intent was asked by the precheck.
 . The writes: the next outline revision with the moved deliverables' states and the rendered `outline.md`; the revised
-  intent as the next revision of the intent record; the removed plan tasks and the new ones in one batch; one
+  intent as the next revision of the intent record; the removed plan tasks, the new ones and the repointed dependents
+  of a replaced infeasible task in one batch; one
   follow-up record from the submit's follow-up plan (kind `split` for `split_change`, else `deferred`, with the
   deferred deliverables and, for a split, the preserved ref the caller hands in); the instance version through
   `InstanceVersionPort`; the record with the deliverable changes, the new task ids, the follow-up ids, the split ref
@@ -964,6 +1010,13 @@ record the task's submit appended (`replanId`) or the chat (`ReplanRecord.Chat`)
 chat the apply appends the record itself, with `decided_by` `operator`, the chat and no trigger; the amendment's
 source and the decider of the corrections are the operator; the guards run with `operatorRevision`, so the reviewed
 criteria do not hold it. The record is not charged to the budget.
+
+A chat's revision is applied from the queue and once. `ApplyInput.queued` is given exactly with the chat: the apply
+is refused with `conflict` and the check `revision_not_queued`, before any other check, while the status's
+`queued_revision` is not that revision, and an applied revision clears the member in the transaction of its writes.
+The apply of a task's submit never touches the member, its re-entry at the outline included.
+`Revised.removedTaskIds` names the plan tasks the revision set `removed`, for the caller that withdraws a decision
+those tasks asked (link:workflow-chat.adoc#_the_chat_on_a_plan[The Chat on a Plan]).
 
 *`ReplanApply.endWait`* ends a wait with the outcome `landed`, `closed` or `expired`. It records the outcome in the
 record's `prerequisite`, ends the wait row and appends one line of the decision point `replan.prerequisite` with
@@ -1012,7 +1065,8 @@ transaction in the order of the calls and appends them once, before the commit
 |`AmendmentAppender.append` of `core.store`
 
 |`DeclaredFootprintPort`
-|the re-derive entry of `core.store.ReferencesStore` (`rederiveDeclaredFiles`) with the origin of a re-planning
+|`rederive`: the re-derive entry of `core.store.ReferencesStore` (`rederiveDeclaredFiles`) with the origin of a
+re-planning. `check`: the same derivation without a write, answering the refusal `rederive` would give
 
 |`PrerequisiteWaitRowPort`
 |the wait-row seam of the metrics, with the wait reason `prerequisite`
@@ -1038,8 +1092,8 @@ transaction in the order of the calls and appends them once, before the commit
 * The states `replan.integrate-base` and `replan.hand-back`, and the observation of a prerequisite that ends a wait.
 * The preserving of the branch head of a split, the staging of a follow-up as a row of an epic (`epic_row` is never
   set here) and the rendering of the re-plannings in a pull-request body.
-* The queue of a chat revision (`queued_revision`) and its task boundary; `ReplanApply.apply` is the function that
-  boundary calls.
+* The caller of the task boundary of a queued chat revision: `workflow.chat.PlanChatApply.boundary` is the function
+  the boundary calls, and it calls `ReplanApply.apply`.
 * The list of the running plans with their waits that the cycle check is handed, the list of the open pull requests
   and the fact that a plan is a plan of an epic, which the check of an observable prerequisite is handed.
 
@@ -1567,6 +1621,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
 * link:../adr/workflow-engine/036-a-revision-is-checked-before-the-first-write-and-again-at-apply.adoc[ADR 036]: a
   revision is checked at the submit and again at the apply, and everything that may refuse is asked before the first
   write.
+* link:../adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc[ADR 038]: an infeasible task is answered by the re-planning record of its trigger, a new task may replace it, and an
+  answered task is settled for the envelope return and for the triggers.
+* link:../adr/workflow-engine/039-a-submit-asks-every-check-of-its-apply-before-its-record-is-written.adoc[ADR 039]: the submit of a revision asks every check of its apply before its record is written, and a validator without
+  the derivation dry-run is refused.
 * link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
   that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
 

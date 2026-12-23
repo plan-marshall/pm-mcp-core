@@ -209,6 +209,27 @@ class ReplanActionsTest {
     }
 
     @Nested
+    @DisplayName("a new task that replaces an infeasible one")
+    class Replacement {
+
+        @Test
+        @DisplayName("names the task it replaces and does not depend on it")
+        void replacesNamesATaskItDoesNotDependOn() {
+            var blank = ReplanFixtures.newTask("again", 1).toBuilder().replaces(" ");
+            // The task id has the grammar of the task record.
+            var dependent = ReplanFixtures.newTask("again", 1, "TASK-001").toBuilder().replaces("TASK-001");
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, blank::build,
+                            "a blank replaced task is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, dependent::build,
+                            "a task cannot depend on what it replaces"),
+                    () -> assertEquals("TASK-001", ReplanFixtures.newTask("again", 1).toBuilder()
+                            .replaces("TASK-001").build().replaces(), "the replaced task is carried"));
+        }
+    }
+
+    @Nested
     @DisplayName("a revised deliverable")
     class Deliverables {
 

@@ -17,14 +17,23 @@ import de.planmarshall.core.store.ScopeTransaction;
 
 /**
  * The port through which {@code replan.apply} re-derives the declared footprint of a plan from its revised outline
- * (PM-WF-17): after the outline gate the declared files change only through the one sanctioned re-derive entry of the
+ * and asks beforehand whether it can (PM-WF-17): after the outline gate the declared files change only through the one sanctioned re-derive entry of the
  * references store, and the caller wires this port onto that entry with the origin of a re-planning. The engine reads
  * and writes no references record itself.
  *
  * @since 0.1
  */
-@FunctionalInterface
 public interface DeclaredFootprintPort {
+
+    /**
+     * Asks whether the re-derive entry would take the declared files of the revised outline, writing nothing: the
+     * check a submit and the accept of a chat's revision run, so that what the apply would refuse is refused before a
+     * record is written.
+     *
+     * @param revised the revised outline record
+     * @return the refusal the re-derive entry would give, empty when it would write the footprint
+     */
+    Optional<Refusal> check(OutlineRecord revised);
 
     /**
      * Re-derives the declared files from the revised outline, inside the apply transaction.
