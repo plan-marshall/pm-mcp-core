@@ -250,7 +250,7 @@ class PlanChatApplyTest {
 
             assertAll(
                     () -> assertTrue(refused.detail().contains("AC-3"), "the finding names the criterion"),
-                    () -> assertTrue(plan.status().queued().isEmpty(), "nothing is queued"));
+                    () -> assertTrue(plan.status().queued().isEmpty(), "no revision is queued by it"));
         }
 
         @Test
@@ -399,10 +399,10 @@ class PlanChatApplyTest {
             var boundary = untouched();
 
             var lapsed = assertInstanceOf(Lapsed.class, boundary(boundaryInput(submit, queued).inWindow(false).build(),
-                    ReplanFixtures.strictPortsReplayed(), boundary), "the revision lapses");
+                    ReplanFixtures.strictPortsReplayed(), boundary), "the queued revision lapses");
 
             assertAll(
-                    () -> assertEquals(queued, lapsed.queued(), "the lapsed revision is named"),
+                    () -> assertEquals(queued, lapsed.queued(), "the lapsed revision is the queued one"),
                     () -> assertTrue(plan.status().queued().isEmpty(), "the lapse clears queued_revision"),
                     () -> assertTrue(plan.status().replans().isEmpty(), "no record is written"));
             verify(boundary.follow(), boundary.decisions());
