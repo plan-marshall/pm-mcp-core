@@ -538,17 +538,17 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                     return refusalOutcome(input, transaction, snapshot, Fate.FAILED);
                 }
                 var row = baselineRedRow(input, verdict);
-                boolean alreadyStamped = alreadyStampedBaselineRed(
-                        latestGateRow(snapshot.rows(), input.gateKind()), input, row);
-                if (!alreadyStamped) {
+                var present = presentBaselineRed(latestGateRow(snapshot.rows(), input.gateKind()), input, row);
+                if (present.isEmpty()) {
                     appendIn(transaction, row);
                 }
                 baselineProofDurable = true;
                 return new Outcome.Done("gate_facts persisted; baseline_red row "
-                        + (alreadyStamped ? ALREADY_PRESENT : STAMPED) + FOR + input.gateKind()
+                        + (present.isPresent() ? ALREADY_PRESENT : STAMPED) + FOR + input.gateKind()
                         + " at " + input.worktreeSha() + "; assurance_verdict: degraded; baseline diagnostics: "
                         + verdict.baseline().size() + "; fingerprints accepted by the row: "
-                        + acceptedFingerprints(row).size() + "; " + baselineDebtReport(verdict) + "; " + factsText);
+                        + acceptedFingerprints(present.orElse(row)).size() + "; " + baselineDebtReport(verdict)
+                        + "; " + factsText);
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException e) {
@@ -576,19 +576,21 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * Whether the latest row of the gate already is the {@code baseline_red} row of this red: one of the same
-     * {@code worktree_sha} that covers the modules and accepts every failure the new row would accept. The merge
-     * barrier reads the union of the fingerprints of the rows of a check and tree, so a red with a failure the latest
-     * row does not name adds its own row; the fingerprints compared are those of the row
-     * {@link BaselineRedRow#fromVerdict} built, never a second computation.
+     * The latest row of the gate where it already is the {@code baseline_red} row of this red: one of the same
+     * {@code worktree_sha} that covers the modules and accepts every failure the new row would accept; empty where
+     * the new row has to be appended. The merge barrier reads the union of the fingerprints of the rows of a check and
+     * tree, so a red with a failure the latest row does not name adds its own row; the fingerprints compared are
+     * those of the row {@link BaselineRedRow#fromVerdict} built, never a second computation. The row returned is the
+     * one that stays authoritative, so the report counts its fingerprints, which can be more than the new row's.
      */
-    private static boolean alreadyStampedBaselineRed(@Nullable ChangeLedgerRecord latest, GateInput input,
-            ChangeLedgerRecord row) {
+    private static Optional<ChangeLedgerRecord> presentBaselineRed(@Nullable ChangeLedgerRecord latest,
+            GateInput input, ChangeLedgerRecord row) {
         if (latest == null || latest.kind() != Kind.BASELINE_RED
-                || !input.worktreeSha().equals(latest.worktreeSha()) || !covers(latest, input.derived().modules())) {
-            return false;
+                || !input.worktreeSha().equals(latest.worktreeSha()) || !covers(latest, input.derived().modules())
+                || !acceptedFingerprints(latest).containsAll(acceptedFingerprints(row))) {
+            return Optional.empty();
         }
-        return acceptedFingerprints(latest).containsAll(acceptedFingerprints(row));
+        return Optional.of(latest);
     }
 
     private static List<String> acceptedFingerprints(ChangeLedgerRecord baselineRed) {

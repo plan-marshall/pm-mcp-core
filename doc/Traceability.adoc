@@ -4554,8 +4554,8 @@ error-severity baseline diagnostic instead of an empty baseline, and `fromVerdic
 `baseline_debt_only` proof source and the fingerprints of the debt alone; a `baseline_red` row is already present only
 when the latest row of the gate also holds every fingerprint the new row would accept, so a second red of the same
 tree with another base failure appends its own row in the same lock transaction; the fault of the recovery append
-after a failed stamp is attached to the first failure as a suppressed exception, and the runner passes the cause of a
-failed settlement step, where there is one, as the exception of `PM_RUNTIME-207`):
+after a failed stamp is attached to the first failure as a suppressed exception, unless it is that failure itself, and
+the runner passes the cause of a failed settlement step, where there is one, as the exception of `PM_RUNTIME-207`):
 link:../pm-core/src/main/java/de/planmarshall/core/build/BaselineRedRow.java[BaselineRedRow],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner]

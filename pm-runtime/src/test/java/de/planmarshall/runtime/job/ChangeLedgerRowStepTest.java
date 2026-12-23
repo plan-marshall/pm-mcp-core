@@ -556,7 +556,11 @@ class ChangeLedgerRowStepTest {
                 () -> assertEquals(2, rows.getFirst().baseline().fingerprints().size(),
                         "the one row holds both failures"),
                 () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report().contains("already present"),
-                        "the report says the row was already present"));
+                        "the report says the row was already present"),
+                // Contract: the report counts the fingerprints of the row that stays in the ledger.
+                () -> assertTrue(((SettlementStep.Outcome.Done) rerun).report()
+                                .contains("fingerprints accepted by the row: 2;"),
+                        "the report counts the row that stays"));
     }
 
     @Test
