@@ -75,6 +75,7 @@ import de.planmarshall.workflow.ast.LinkAction;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.ParamSpec;
+import de.planmarshall.workflow.ast.ParamType;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
@@ -1124,7 +1125,28 @@ public final class WorkflowEngine {
             throw new IllegalArgumentException("the link '%s' requires its free parameters %s".formatted(
                     link.idPattern(), link.freeParams().stream().map(ParamSpec::name).toList()));
         }
+        link.freeParams().forEach(param -> requireSecretFits(link, param, act.parameters().get(param.name())));
         return link;
+    }
+
+    /**
+     * Refuses the submitted value of a {@code secret} parameter that is outside its length range, before a binder, a
+     * slot or a primitive sees it. The refusal names the link, the parameter and the range, never the value: nothing
+     * repeats a secret, a refused one included.
+     *
+     * @throws IllegalArgumentException if the value is outside the declared range
+     */
+    private static void requireSecretFits(LinkSpec link, ParamSpec param, @Nullable String value) {
+        if (value == null || !(param.type() instanceof ParamType.Secret(var minLength, var maxLength))
+                || minLength == null || maxLength == null) {
+            return;
+        }
+        var length = value.codePointCount(0, value.length());
+        if (length < minLength || length > maxLength) {
+            throw new IllegalArgumentException(
+                    "the secret parameter '%s' of the link '%s' is outside its length range %d..%d"
+                            .formatted(param.name(), link.idPattern(), minLength, maxLength));
+        }
     }
 
     /** The primitive a link runs; {@code do <primitive_id>} is the only link action. */

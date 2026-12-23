@@ -510,6 +510,21 @@ The slot is filled by the state that completed before the call, from the accepte
 operator is told `invalid_link_args` and can correct it, and again at the bind, because the staging set may have changed
 between the two.
 
+[#_a_secret_parameter]
+=== A Secret Parameter
+
+A free parameter of the type `secret` (link:workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide §
+The Parameter Type `secret`]) is the one whose value the engine checks itself: `WorkflowEngine.linkOf` compares the
+submitted value with the declared length range (`requireSecretFits`, counted in code points) before the binder, a slot
+or the primitive receives it, and refuses with an `IllegalArgumentException` that names the link, the parameter and the
+range, never the value. `EngineEvent.OperatorAct.toString` prints the names of the parameters without their values,
+because the engine formats an event into the refusals of an act it cannot take. The verifier keeps a secret out of a
+`fills` clause, so no slot holds one. An accepted value is passed to the binder and so to the primitive's parameter
+record; the engine writes it to no history line and to no status. That record is `Command.input` of the settlement the
+step returns: whoever persists a settlement leaves a component marked `@FreeParam(secret = true)` out
+(link:../adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]). `SecretParameterEngineTest`
+shows with a generated value that a refused one appears in no refusal, log line, history line or file of the plan.
+
 ==== Invariants
 
 * The bind is one decision per call, written once: a restart between the fill and the call resumes from the pair (state,

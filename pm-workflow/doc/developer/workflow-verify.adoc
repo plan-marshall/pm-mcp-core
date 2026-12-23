@@ -54,7 +54,7 @@ Violations are ordered by the declaration order of their state, released state n
 === Rule 1: Bindings
 
 * `PRIMITIVE_BINDING`: every primitive of an `auto`, `job`, `composite_job` or `facts` clause, of a link's `do` and of a `predicate:` guard is registered in the `PrimitiveRegistry`.
-* `PARAMETER_EQUIVALENCE`: the free parameters of a link equal the `@FreeParam` components of its primitive's parameter record in name, type (text) and bounds, a link parameter without a range counting as `0..Integer.MAX_VALUE`; optionality is not compared, because `@FreeParam` declares none.
+* `PARAMETER_EQUIVALENCE`: the free parameters of a link equal the `@FreeParam` components of its primitive's parameter record in name, type (text) and bounds, a link parameter without a range counting as `0..Integer.MAX_VALUE`; optionality is not compared, because `@FreeParam` declares none. A parameter is `secret` exactly where the component is `@FreeParam(secret = true)`; its bounds are compared as those of a text (`SecretParameterRulesTest`).
 * `ENTITY_KIND_BINDING`: the entity kind of a `job llm` state is registered; its return-evaluation primitive is registered; its entity unit, when it has one, is registered in the `WorkflowCatalog`; the primitive of an `each` clause and of a `role each` clause is registered; `role each` occurs only in the unit `adjudicate.decisions`; `ask` is refused on a `role each` state and on a kind without an entity unit.
 * `ROLE_NAME_GRAMMAR`: the role of a `job llm` state and every `consult role` match `^[a-z][a-z0-9-]{1,31}$` and are no reserved keyword.
 * `SCHEMA_BINDING`: the result schema of a unit and every `schema[...]` of a parameter name a registered schema.
@@ -206,7 +206,7 @@ Seam (link:../adr/workflow-verify/001-static-verifier-remaining-rules.adoc[ADR 0
 
 === Rule 12: Link Compatibility
 
-* `LINK_COMPATIBILITY`: the engine-owned relations `consult` and `abort` are never declared; the form of a link is one its relation admits; a `submit` link declares parameters and a `noop` link none; an `escalate` link has the identifier `request_waiver`.
+* `LINK_COMPATIBILITY`: the engine-owned relations `consult` and `abort` are never declared; the form of a link is one its relation admits; a `submit` link declares parameters and a `noop` link none; an `escalate` link has the identifier `request_waiver`. A `secret` parameter on a link of a worker unit, and a `fills` clause that takes a `secret`, are refused (`checkSecretParameters`): a model follows the first, and a slot would keep the second in the status.
 
 Seam (link:../adr/workflow-verify/001-static-verifier-remaining-rules.adoc[ADR 001]): the specification admits as an `escalate` link a `submit` link whose primitive files a waiver request and never waits for or applies an operator answer; the verifier tells that link by its identifier `request_waiver`, because the primitive SPI does not declare that a primitive files a waiver request.
 

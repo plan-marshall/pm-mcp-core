@@ -4850,6 +4850,35 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/credentials/CredentialS
 
 Documentation: link:../pm-runtime/doc/developer/runtime-credentials.adoc[Developer Guide § Credential Stores (`runtime.credentials`)]
 
+Implementation (PLAN-CL-104: a free parameter can be marked as a secret — the scalar type `secret` of the two grammars,
+read, printed and rendered, refused as the element of a list, on a link of a worker unit and as the source of a slot;
+the engine's check of the value against its range, whose refusal names the link, the parameter and the range and never
+the value; the text of an operator's act without the values of its parameters. Not implemented here: the clients'
+rendering, the route's value check and the persistence of a settled command, which `doc/plans/owed-outside.adoc`
+names):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ParamType.java[ParamType] (`Secret`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiDocTableRenderer.java[AsciiDocTableRenderer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator]
+(`compareType`, `checkSecretParameters`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
+(`requireSecretFits`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineEvent.java[EngineEvent] (`OperatorAct.toString`),
+link:../pm-core/src/main/java/de/planmarshall/core/spi/FreeParam.java[FreeParam] (`secret`)
+
+Verified by (PLAN-CL-104): link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/SecretParameterTest.java[SecretParameterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/SecretParameterRenderTest.java[SecretParameterRenderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/SecretParameterRulesTest.java[SecretParameterRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/SecretParameterEngineTest.java[SecretParameterEngineTest]
+
+Documentation (PLAN-CL-104): link:specification/hypermedia-format/02-link-grammar.adoc#secret-parameters[Hypermedia Format § Secret Parameters],
+link:specification/workflow-dsl/01-grammar.adoc#dsl-secret-parameter[Workflow DSL § Secret parameters],
+link:../pm-workflow/doc/developer/workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide § The Parameter Type `secret`],
+link:../pm-workflow/doc/developer/workflow-engine.adoc#_a_secret_parameter[Workflow Engine Developer Guide § A Secret Parameter],
+link:../pm-workflow/doc/adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]
+
 [#PM-CRED-5]
 === PM-CRED-5: Outbound Domain Scoping & Output Secret Redaction
 

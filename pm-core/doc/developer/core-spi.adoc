@@ -199,7 +199,10 @@ The constructor does not check what needs more than the primitive itself: whethe
 waivable gates, whether a produced artifact is required by anyone, whether a name collides with a keyword of the
 workflow language, and whether an execution that returns a job-starting outcome carries a job identifier. The registry
 reads `@FreeParam` to check the declaration and for nothing else: `core.spi` binds no supplied value and refuses none
-that lies outside the bounds. The workflow verifier compares a link's free parameters with the annotated components
+that lies outside the bounds. `secret = true` marks a component whose value is a secret the operator enters: the link
+that supplies it declares the type `secret`, and nothing repeats the value
+(link:../../../pm-workflow/doc/adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]). The
+workflow verifier compares a link's free parameters with the annotated components
 (link:../../../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification]).
 
 [#bounds-of-awaiting-primitives]
