@@ -14,7 +14,7 @@ Accepted.
 Phase Workflows § Step Records, Re-Fire & Loop-Back Rules keeps one entry per firing, completes a firing exactly once,
 emits no completion for an unsettled outcome and sets a re-fired step to `unverified` before it runs. Phase-Exit
 Completeness is positional; `finalize.next-step` and `merge.gate-entry` must evaluate it through one shared instance
-(PM-WATCH-PHASE-79, deleted by PLAN-CL-55 deliverable 4), and a waived completion satisfies the position but never a
+(PM-WATCH-PHASE-79, a remainder since PLAN-CL-101), and a waived completion satisfies the position but never a
 barrier predicate by itself.
 
 == Decision
@@ -48,7 +48,9 @@ settled outcome; it is false for a waived record.
 == Consequences
 
 * Both states use `PhaseExitCompleteness.shared()`; `MergeGateEntry` calls it, and the architecture guard that forbids
-  a second implementation is owned by `plan-marshall-mcp`.
+  a second implementation is owed to `plan-marshall-mcp`, recorded as a row of `doc/plans/owed-outside.adoc`
+  (PLAN-CL-101 deliverable 4): `pm-workflow` carries no architecture-test library. `PhaseExitCompletenessPropertyTest`
+  proves over generated step records that the gate entry and the shared evaluator name the same unmet steps.
 * `PhaseExitCompletenessTest` proves single completion, unsettled outcomes through both entry points, the re-fire
   outcome, the waiver behaviour and historical anchor, the per-anchor diffs, the stale lower-order block, the earlier
   remediation round, the open-firing block and the shared evaluator.
