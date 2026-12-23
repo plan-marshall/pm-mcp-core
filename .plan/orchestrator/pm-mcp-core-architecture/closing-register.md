@@ -21,9 +21,10 @@ The entries those records grade `info` need no disposition: each states correct 
 
 ## Folded into a staged plan
 
-- **PLAN-AR-23 L3-2** (graded major since the re-read), a baseline warning withholds the row of a debt-only red: PLAN-AR-29 deliverable 1.
-- **PLAN-AR-28 L3-1**, a second `baseline_red` row with other failures is not written: PLAN-AR-29 deliverable 2.
-- **PLAN-AR-23 L3-3**, the second cause of a failed settlement step is lost: PLAN-AR-29 deliverable 3.
+- **PLAN-AR-23 L3-2** (graded major since the re-read), a baseline warning withholds the row of a debt-only red: PLAN-AR-29 deliverable 1, landed (#1194).
+- **PLAN-AR-28 L3-1**, a second `baseline_red` row with other failures is not written: PLAN-AR-29 deliverable 2, landed (#1194).
+- **PLAN-AR-23 L3-3**, the second cause of a failed settlement step is lost: PLAN-AR-29 deliverable 3, landed (#1194).
+- **PLAN-AR-04 L3-6** (graded major on 2026-12-24 as PLAN-AR-29 L3-1), a run time in a message makes a base failure plan-caused: PLAN-AR-30 deliverables 1 and 2.
 
 ## Dropped
 
@@ -36,3 +37,7 @@ None entered yet.
 ## Open (to be dispositioned)
 
 - **The other minors kept in the landing records of PLAN-AR-01 to PLAN-AR-28** (the sections "Minors kept here" and the layer-1 and layer-2 minors): not walked yet. They are dispositioned here before the epic closes.
+- **PLAN-AR-29 L2-1**, the landing message calls a test a pin that fails at the base: a record error without effect on the code. Recommendation: accept.
+- **PLAN-AR-29 L3-4**, warning lines that look like test failures can count as proven failing tests (`ChangeLedgerRowStep.unattributedFailingTests`): needs the adapter to state a wrong fact. Recommendation: accept; PLAN-AR-30 deliverable 2(d) changes the same count.
+- **PLAN-AR-29 L3-5**, the duty to keep secrets out of a fault's message stands on `GateInputs` and not on `SettlementStep.Outcome.Failed`. Recommendation: one Javadoc sentence with the next change of that file.
+- **PLAN-AR-29 L3-6**, the Javadoc of `PM_RUNTIME-207` says no later step runs (`RuntimeLogMessages`): true for a failed fate only. Recommendation: correct it after PLAN-KIT-07, which is changing the file.
