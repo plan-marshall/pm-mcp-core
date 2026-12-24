@@ -173,7 +173,7 @@ final class PlanFixtures {
                 request.position(), request.previous(), request.verificationSteps(), request.finalizeSteps());
     }
 
-    private static CompositionRequest.SubUnit subUnit(String file, String text) {
+    static CompositionRequest.SubUnit subUnit(String file, String text) {
         var definition = parse(file, text, UnitOrigin.DEFAULT);
         return new CompositionRequest.SubUnit(new UnitReference(definition.id(), file, PlanFacts.sha256(text),
                 UnitOrigin.DEFAULT), definition);
@@ -467,7 +467,7 @@ final class PlanFixtures {
     /**
      * @return the phase units the per-lane plan unit calls, each with its reference
      */
-    private static List<CompositionRequest.SubUnit> phaseUnits() {
+    static List<CompositionRequest.SubUnit> phaseUnits() {
         return PER_LANE_PHASE_UNITS.stream().map(id -> subUnit(id + ".pmwf", phaseUnit(id))).toList();
     }
 
@@ -478,7 +478,7 @@ final class PlanFixtures {
      * @param id the identifier of the phase unit
      * @return its text
      */
-    private static String phaseUnit(String id) {
+    static String phaseUnit(String id) {
         var prefix = id.replace('.', '-');
         return """
                 ---

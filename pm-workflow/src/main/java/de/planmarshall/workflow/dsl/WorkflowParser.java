@@ -143,6 +143,7 @@ public final class WorkflowParser {
     private static final String KEYWORD_DERIVED_FROM = GrammarClause.DERIVED_FROM.keyword();
     private static final String KEYWORD_LLM = GrammarClause.LLM.keyword();
 
+    private static final String KEYWORD_SECRET = "secret";
     private static final String EXPECTED_BUT_FOUND = "expected %s but found '%s'";
     private static final String EXPECTED_BUT_UNIT_ENDS = "expected %s but the unit ends";
     private static final String PARAMETER_DECLARED_TWICE = "the parameter '%s' is declared twice";
@@ -773,6 +774,10 @@ public final class WorkflowParser {
     private ParamType typeSpec(LineCursor line) {
         if (line.consumeIf(KEYWORD_LIST)) {
             line.expect("<");
+            if (line.hasNext() && line.peek().is(KEYWORD_SECRET)) {
+                throw refuse(RefusalRule.STRUCTURE, line.peek(),
+                        "a secret is never the element of a list: 'list<secret>' is no type");
+            }
             var element = scalarType(line);
             line.expect(">");
             return new ParamType.ListOf(element);
@@ -781,7 +786,7 @@ public final class WorkflowParser {
     }
 
     private ParamType scalarType(LineCursor line) {
-        var type = line.next("a type (text, int, enum or schema)");
+        var type = line.next("a type (text, secret, int, enum or schema)");
         return switch (type.kind() == Token.Kind.IDENT ? type.text() : "") {
             case "text" -> {
                 if (!line.hasNext() || !line.peek().is(OPEN_BRACKET)) {
@@ -790,11 +795,18 @@ public final class WorkflowParser {
                 var range = intRange(line);
                 yield new ParamType.Text(range.low(), range.high());
             }
+            case KEYWORD_SECRET -> {
+                if (!line.hasNext() || !line.peek().is(OPEN_BRACKET)) {
+                    yield new ParamType.Secret(null, null);
+                }
+                var range = intRange(line);
+                yield new ParamType.Secret(range.low(), range.high());
+            }
             case "int" -> intType(line);
             case "enum" -> enumValues(line);
             case KEYWORD_SCHEMA -> new ParamType.SchemaRef(schemaName(line));
             default -> throw refuse(RefusalRule.STRUCTURE, type, EXPECTED_BUT_FOUND,
-                    "a type (text, int, enum, schema or list)", type.text());
+                    "a type (text, secret, int, enum, schema or list)", type.text());
         };
     }
 

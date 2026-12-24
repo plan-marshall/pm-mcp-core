@@ -523,6 +523,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`, `phase-workflows`)
 |none
 
+|The parameter type `secret`
+|PLAN-CL-104 deliverable 4
+|`pm-mcp-clients`: both clients render a `secret` parameter as the specification orders (no echo, no input history, no log, no draft on disk; a client that does not know the type refuses the link), and the credential form and `pm-operator credentials set` follow the same rules (link:../specification/hypermedia-format/02-link-grammar.adoc#secret-parameters[Hypermedia Format § Secret Parameters]). `plan-marshall-mcp`: the route of an operator act checks a `secret` value as a text and repeats it in no answer, log or record; the binder passes it to the primitive only; whoever persists a settled command (`CommandSettlement`) writes no component a parameter record marks `@FreeParam(secret = true)`; a primitive that takes a secret marks the component so; a unit that gives an act its secret as a link parameter declares it `secret` and adds the link to the list of operator acts. Built here: the type in the grammar, parser, printer, verifier and renderer, the engine's range check and the value-free text of `OperatorAct`.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|the clients' epic (the grammar form and the list of operator acts are its answer)
+
 |The envelope units and the task routes
 |staged `PLAN-CL-46` (task-envelope-execution)
 |The unit text of `phase-5-execute.pmwf` and its entity unit, the routes for `submit`, `ask`, `infeasible` and `yield`, the `implement` worker's protocol text, and the clients' rendering of a task.

@@ -138,8 +138,7 @@ public class UpstreamRelease {
 
     private static DuplicateCheck duplicates(ScopeTransaction transaction, LessonStore store, LessonId lessonId,
             LessonFrontMatter frontMatter) {
-        var arch = frontMatter.category() == Category.ARCH_CONSTRAINT;
-        var key = normalise(arch ? frontMatter.rule() : frontMatter.title());
+        var key = LessonMaintenance.duplicateKey(frontMatter);
         var compared = new ArrayList<LessonId>();
         var matching = new ArrayList<LessonId>();
         for (var resolution : store.list()) {
@@ -147,7 +146,7 @@ public class UpstreamRelease {
             if (found.isPresent()) {
                 var other = found.get().lesson().frontMatter();
                 compared.add(found.get().lessonId());
-                if (normalise(arch ? other.rule() : other.title()).equals(key)) {
+                if (LessonMaintenance.duplicateKey(other).equals(key)) {
                     matching.add(found.get().lessonId());
                 }
             }

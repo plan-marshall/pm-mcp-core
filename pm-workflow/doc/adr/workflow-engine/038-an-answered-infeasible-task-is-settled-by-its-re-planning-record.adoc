@@ -32,12 +32,48 @@ The answer to an infeasible task is read from the re-planning records, and no ta
   the same submit that depends on the replaced task is pointed at the replacement as well.
 * `WorkflowStatus.answeredInfeasibleTasks()` gives the task ids of the evidence keys of the `infeasible` re-plannings
   whose exit is `done` or `reentered`. A re-planning that handed back, waited or has no exit yet answers nothing.
+  The amendment below narrows this to a re-planning with a revision and adds the exit `reauthor`.
 * `EnvelopeReturn.evaluate` is handed these ids. An answered infeasible task counts as settled: it does not raise
   `infeasible_pending` and does not keep the plan from `all_complete`.
 * `ReplanTriggers` takes the task ids of an observed `infeasible` without the answered ones, and `ReplanUnit` lists as
   the facts of a trigger only the infeasible tasks its evidence key names.
 
+=== Amendment of 2026-12-23: The Answer Does Something About the Task
+
+The decision above let every re-planning of the trigger `infeasible` that ended `done` or `reentered` answer its
+tasks, whatever its revision held. A revision that only deferred an unrelated deliverable, or a wait for a
+prerequisite, ended the same way, and the plan reached `all_complete` with nothing done about the infeasible part. A
+re-entry at the outline ended `reauthor`, which answered nothing, so its plan could not end at all. One rule replaces
+it: a re-planning settles an infeasible task only by doing something about it.
+
+* `RevisionGuards.unanswered`, asked by `ReplanApply.precheck` at the submit and at the apply, refuses a revision of
+  the re-planning task under the trigger `infeasible` with the check `infeasible_task_unanswered` unless, for every
+  task the trigger names, a new task `replaces` it or its deliverable is `amended`, `deferred` or `removed`. The
+  refusal names the tasks left out. An amendment that repeats the fields of the deliverable as it stands answers
+  nothing, whatever title stands beside them, and a re-entry at the outline is refused `task_dependency_unresolved`
+  when a task that stays depends by an edge of its own on a task that is infeasible, removed or of a deliverable the
+  revision drops (review of pull request #1207).
+* `WorkflowStatus.answeredInfeasibleTasks()` reads the action too: only a record with a revision
+  (`reintegrate_in_plan`, `split_change`, `defer_to_follow_up_plan`) answers, with the exit `done`, `reentered` or
+  `reauthor`.
+* A `wait_for_prerequisite` answers nothing. `WorkflowStatus.infeasibleJudged` does not count a wait that ended
+  `done` or `reentered`, so `ReplanTriggers` raises the trigger for the same tasks once more after the prerequisite
+  landed and the base is integrated. The new judgment is charged to `replan_budget` like any other, which bounds a
+  plan that waits again and again.
+* A re-entry at the outline settles the task with the tasks the plan phase writes.
+  `TaskDerivation.deriveAfterLoopBack` leaves an infeasible task out of its deliverable's chain, as it leaves a
+  removed one out: the profile it held is derived anew as its successor, and a pending task that waited for it
+  through a derivation-owned edge waits for the successor. The guards do not hold the task graph as it stands against
+  such a revision, which writes no plan task; before, a pending dependent of the infeasible task refused the re-entry.
+
 == Alternatives Considered
+
+* *Record on the re-planning record that the re-authored tasks are written.* Rejected: a second writer of the
+  record in another phase and a new member of its schema, for a fact no reader can observe earlier. The answered ids
+  are read by the envelope return and the checkpoints of Phase 5 and finalize only, and the plan re-enters Phase 5
+  after the derivation.
+* *Accept a wait as an answer when its prerequisite landed.* Rejected: the task is terminal, so nothing else would do
+  its work (the orchestrator's settlement of 2026-12-23 in the plan's spec).
 
 * *A new task status `replaced`.* Rejected: the task record's schema and its transition table are shared with the
   clients, and the fact is already in the re-planning record.
@@ -56,5 +92,6 @@ The answer to an infeasible task is read from the re-planning records, and no ta
 
 == Source
 
-Plan `PLAN-CL-77-chat-plan-revision` deliverable 5; 08-dynamic-re-planning.adoc § Actions and Guards;
+Plan `PLAN-CL-77-chat-plan-revision` deliverable 5; the amendment: plan `PLAN-CL-104-engine-leftovers` deliverable 1
+(landing of `PLAN-CL-77`, findings F3 to F5); 08-dynamic-re-planning.adoc § Actions and Guards;
 03-q-gate-and-execute.adoc § Task Envelope Execution.
