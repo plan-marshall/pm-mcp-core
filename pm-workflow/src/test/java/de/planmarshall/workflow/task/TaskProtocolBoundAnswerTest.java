@@ -191,6 +191,28 @@ class TaskProtocolBoundAnswerTest {
     }
 
     @Test
+    @DisplayName("a record left bound to a task that acknowledged and then closed reaches no next task")
+    void aRecordOfAnAcknowledgedAndClosedTaskIsDropped() throws Exception {
+        queueTask(NEXT);
+        var protocol = protocol();
+        var offered = waitAt(protocol, TaskFixtures.SUCCESSOR, 3);
+        var bound = Files.readAllBytes(queue.deliveredAnswerPath(ASKED));
+        var call = TaskFixtures.call(TaskFixtures.task(offered), TaskFixtures.SUCCESSOR);
+        protocol.acknowledge(call, AT.plusSeconds(4));
+        var closed = protocol.report(call, AttemptEnd.WITHDRAWN, 3, AT.plusSeconds(5));
+        Files.write(queue.deliveredAnswerPath(ASKED), bound);
+        queueTask(LATER);
+
+        var next = waitAt(protocol(), TaskFixtures.THIRD, 6);
+
+        assertAll("The record of a receiver that acknowledged and ended",
+                () -> assertInstanceOf(CallResult.Accepted.class, closed, "the acknowledged task is closed"),
+                () -> assertEquals(LATER, TaskFixtures.task(next).queueTaskId(), "the next task is offered"),
+                () -> assertEquals(Answers.empty(), answersOf(next), "the received answer is not handed on"),
+                () -> assertTrue(queue.readDeliveredAnswer(ASKED).isEmpty(), "the received answer is dropped"));
+    }
+
+    @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a write of the offer that fails changes nothing: the next wait and a restart still deliver it")
     void aFailedWriteOfTheOfferChangesNothing() throws Exception {

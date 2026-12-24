@@ -60,8 +60,8 @@ fifth point above no longer hold; the record is now kept until the successor has
   the task carries the answer, the repeated answer to the generation that holds the offer and the offer to another
   generation after the lease was released, before and after a restart. No second task is offered it.
 * A record bound to a task that has ended, or that no longer exists, waits again for the next task of the slot, and
-  the offer of that task binds it anew. A record bound to an open task whose last attempt is acknowledged was
-  received: the next `wait()` or `restartSweep` deletes it, which is how a deletion that failed in the acknowledging
+  the offer of that task binds it anew. A record bound to a task whose last attempt is acknowledged, open or
+  closed, was received: the next `wait()` or `restartSweep` deletes it, which is how a deletion that failed in the acknowledging
   transaction is made good.
 * A write of the offer that fails binds nothing, because the binding is written after the task records: the answer
   is still waiting, in the same process and after a restart.

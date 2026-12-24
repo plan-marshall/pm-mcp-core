@@ -89,6 +89,42 @@ class JGitOperationsLeftoverTest extends JGitOperationsFixtures {
     }
 
     @Test
+    @DisplayName("a lock whose reason cannot be read as text is somebody's lock, and the listing still answers")
+    void anUnreadableReasonIsSomebodysLock() throws Exception {
+        var latinName = names.next();
+        var directoryName = names.next();
+        var latin = add(latinName);
+        var directory = add(directoryName);
+        // a reason in ISO-8859-1, which is no UTF-8: the byte of an e with an acute accent between two letters
+        Files.write(lock(latinName), new byte[] {'r', (byte) 0xE9, 's'});
+        Files.createDirectory(lock(directoryName));
+
+        var listing = git.worktreeList(repo);
+
+        assertAll("the listing beside an unreadable reason",
+                () -> assertEquals(GitOutcome.OK, listing.outcome(), "the listing is not failed by a reason"),
+                () -> assertFalse(listed(latin).initializing(), "a reason that is no UTF-8 is no addition's"),
+                () -> assertEquals(GitOutcome.WORKTREE_LOCKED, git.releaseInitializingLock(repo, latin.path())
+                        .outcome(), "such a lock is not released"),
+                () -> assertEquals("", listed(directory).lockReason(), "a lock that is no file names no reason"));
+    }
+
+    @Test
+    @DisplayName("the lock of an addition is released for a worktree named through a symbolic link")
+    void releasesThroughALink() throws Exception {
+        var name = names.next();
+        var worktree = add(name);
+        Files.writeString(lock(name), GitOperations.LOCK_INITIALIZING, StandardCharsets.UTF_8);
+        var link = Files.createSymbolicLink(temp.resolve(names.next()), worktree.path());
+
+        var released = git.releaseInitializingLock(repo, link);
+
+        assertAll("the release through a link",
+                () -> assertEquals(GitOutcome.OK, released.outcome(), "the linked path names the worktree"),
+                () -> assertFalse(Files.exists(lock(name)), "the lock file of the worktree is gone"));
+    }
+
+    @Test
     @DisplayName("only the lock of an addition is released; another lock, no lock and no worktree are answered")
     void releasesTheInitializingLockOnly() throws Exception {
         var initializingName = names.next();

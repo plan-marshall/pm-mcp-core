@@ -487,7 +487,7 @@ public interface GitOperations {
      * @param locked     whether the linked worktree is locked
      * @param prunable   whether the linked worktree's directory is gone
      * @param lockReason the reason git's {@code locked} file of the worktree names, trimmed and empty where it names
-     *                   none; {@code null} for a worktree that is not locked
+     *                   none or cannot be read; {@code null} for a worktree that is not locked or has no name
      */
     @Builder
     record Worktree(Path path, @Nullable String name, @Nullable String branch, @Nullable String head, boolean main,

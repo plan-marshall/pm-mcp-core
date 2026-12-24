@@ -201,34 +201,32 @@ public final class JGitOperations implements GitOperations {
             return withoutValue(opened);
         }
         var commonDir = Objects.requireNonNull(opened.value()).commonDir();
-        var result = new ArrayList<Worktree>();
-        try {
-            for (var worktree : worktreesOfRoot) {
-                result.add(toWorktree(worktree, lockReason(commonDir, worktree).orElse(null)));
-            }
-        } catch (IOException e) {
-            return failure(e);
-        }
-        return GitResult.ok(List.copyOf(result));
+        return GitResult.ok(worktreesOfRoot.stream()
+                .map(worktree -> toWorktree(worktree, lockReason(commonDir, worktree).orElse(null))).toList());
     }
 
     /**
      * The reason of a locked worktree: the text of git's {@code locked} file in its administration directory, trimmed.
-     * A lock file that is gone by the time it is read, or that is no regular file, names no reason.
+     * A lock file that cannot be read, that is gone by the time it is read, or that is no regular file names no
+     * reason, and bytes that are no UTF-8 are decoded leniently: an unreadable reason is somebody's lock, never the
+     * lock of an addition, and it never fails the listing.
      *
-     * @return the reason, empty text included; empty for a worktree that is not locked
-     * @throws IOException when the lock file cannot be read
+     * @return the reason, empty text included; empty for a worktree that is not locked or that the library names not
      */
-    private static Optional<String> lockReason(Path commonDir, WorktreeOperations.Worktree worktree)
-            throws IOException {
+    private static Optional<String> lockReason(Path commonDir, WorktreeOperations.Worktree worktree) {
         var name = worktree.name();
         if (!worktree.locked() || name == null) {
             return Optional.empty();
         }
         var lock = lockFile(commonDir, name);
-        return Optional.of(Files.isRegularFile(lock, LinkOption.NOFOLLOW_LINKS)
-                ? Files.readString(lock, StandardCharsets.UTF_8).strip()
-                : "");
+        if (!Files.isRegularFile(lock, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of("");
+        }
+        try {
+            return Optional.of(new String(Files.readAllBytes(lock), StandardCharsets.UTF_8).strip());
+        } catch (IOException _) {
+            return Optional.of("");
+        }
     }
 
     /** Git's lock file of a linked worktree: {@code worktrees/<name>/locked} below the common directory. */

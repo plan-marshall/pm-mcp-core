@@ -192,7 +192,8 @@ public class ShortLanding {
      * The landing is refused with its cause.
      *
      * @param cause the refusal cause
-     * @param path  the offending path or detail, or {@code null}
+     * @param path  the offending path or detail, or {@code null}; a prepare that walked around a directory an
+     *              addition of the worktree left behind names it here too, behind {@code leftover_initializing}
      * @param head  the commit whose push was refused, or the other head of a mismatched pull request; {@code null}
      *              where the refusal has none
      * @param kept  the documents of a removal that were kept because their file changed after the intake, or

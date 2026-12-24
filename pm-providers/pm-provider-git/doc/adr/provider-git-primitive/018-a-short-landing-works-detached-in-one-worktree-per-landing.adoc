@@ -55,6 +55,12 @@ so a caller that wrote the unit and passed no text lost it under `landing.files`
   cannot be removed after the push is named in the result's detail (`worktree_not_removed`) and changes no outcome.
 * The worktree's path is confined on the file system by `WorktreeRoots.below`, which `EpicWorktree` shares: a symbolic
   link at `.marshall`, `.marshall/local`, `.marshall/local/worktrees` or the worktree's own name is refused.
+* Amended 2026-12-24 (`PLAN-CL-105`, its review before the pull request): a directory at the landing's path that no worktree
+  is registered at is removed when it holds nothing but the empty `.git` file an addition claims its target with,
+  and walked around and named when it holds anything else. The landing has four directories; when an addition that
+  stopped holds each of them, the prepare is refused `worktree_failed` and names them, and a person removes them. How
+  an addition stops was read in the library (`LinkedWorktrees.create`: the claim of the target, the lock
+  `initializing`, the checkout, the release of the lock), and the tests write those files.
 
 == Alternatives Considered
 

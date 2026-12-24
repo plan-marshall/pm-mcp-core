@@ -36,6 +36,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.queue.DeliveredAnswerRecord;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.QueueTaskRecord.Attempt;
@@ -229,7 +230,7 @@ class TaskProtocolFallbackAnswerTest {
         queue.create(TaskFixtures.queued(OTHER, TaskFixtures.ROLE).build());
 
         var offered = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(8));
-        var boundByTheOffer = queue.readDeliveredAnswer(TASK).map(kept -> kept.boundTo());
+        var boundByTheOffer = queue.readDeliveredAnswer(TASK).map(DeliveredAnswerRecord::boundTo);
         restarted.acknowledge(TaskFixtures.call(TaskFixtures.task(offered), TaskFixtures.SUCCESSOR),
                 AT.plusSeconds(9));
 

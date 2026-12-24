@@ -372,26 +372,30 @@ public final class TaskProtocol {
     }
 
     /**
-     * Places the answer of a closed, fallen-back task by what its record says: handed to no task, or to one that has
-     * ended, it waits for the next task of its slot; handed to an open task that has not acknowledged the offer, it is
-     * that task's alone; handed to a task that has acknowledged, it was received and the record is deleted.
+     * Places the answer of a closed, fallen-back task by what its record says: handed to no task, or to one that
+     * ended without acknowledging the offer, it waits for the next task of its slot; handed to an open task that has
+     * not acknowledged the offer, it is that task's alone; handed to a task that has acknowledged, open or closed, it
+     * was received and the record is deleted, which makes good a deletion that failed in the acknowledging
+     * transaction.
      */
     private static void reconcileNextAnswer(QueueTaskRecord closed, DeliveredAnswerRecord sidecar,
             Map<String, QueueTaskRecord> byId, PendingAnswers pending) {
         var answers = answersOf(sidecar);
         var next = new PendingNext(nextAnswerKey(closed, answers), answers, sidecar);
         var receiver = sidecar.boundTo() == null ? null : byId.get(sidecar.boundTo());
-        if (receiver == null || receiver.isClosed()) {
+        if (receiver == null) {
             pending.fallen().add(next);
         } else if (offerAcknowledged(receiver)) {
             pending.deletes().add(closed.queueTaskId());
+        } else if (receiver.isClosed()) {
+            pending.fallen().add(next);
         } else {
             pending.bound().computeIfAbsent(receiver.queueTaskId(), _ -> new ArrayList<>()).add(next);
         }
     }
 
     /**
-     * @param task an open task a delivered-answer record is bound to; the binding is written after the offer, so the
+     * @param task a task a delivered-answer record is bound to; the binding is written after the offer, so the
      *             task's last attempt is the binding offer or a later one
      * @return whether the task acknowledged an offer that carried the answer
      */

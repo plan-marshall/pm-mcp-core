@@ -681,7 +681,7 @@ class TaskProtocolResumeGateTest {
                 AT.plusSeconds(5));
 
         var next = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6));
-        var boundTo = queue.readDeliveredAnswer(TASK).map(kept -> kept.boundTo());
+        var boundTo = queue.readDeliveredAnswer(TASK).map(DeliveredAnswerRecord::boundTo);
         restarted.acknowledge(TaskFixtures.call(TaskFixtures.task(next), TaskFixtures.SUCCESSOR),
                 AT.plusSeconds(7));
 

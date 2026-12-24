@@ -36,7 +36,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.function.Consumer;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -199,6 +201,12 @@ class ShortLandingGitPrimitiveRecoveryTest {
 
     private static String sha256(String text) {
         return StoreDigest.of(text.getBytes(StandardCharsets.UTF_8)).sha256();
+    }
+
+    private static long countEntries(Path directory) throws IOException {
+        try (var entries = Files.list(directory)) {
+            return entries.count();
+        }
     }
 
     private ShortLandingGitPrimitive over(GitOperations git) {
@@ -1130,6 +1138,8 @@ class ShortLandingGitPrimitiveRecoveryTest {
         // git's own word for the lock of a worktree that is being added, and its lock file
         private static final String INITIALIZING = "initializing";
         private static final String LOCK_FILE = "locked";
+        // fixture file name: something a directory holds that no addition wrote
+        private static final String HELD_FILE = "held.txt";
 
         @Test
         @DisplayName("stopped while the worktree is added: the next prepare lands elsewhere and names the directory")
@@ -1160,7 +1170,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
-        @DisplayName("stopped before the worktree is registered: the claimed directory is walked around and named")
+        @DisplayName("stopped before the worktree is registered: the empty claimed directory is removed and reused")
         void stoppedBeforeTheWorktreeIsRegistered() throws Exception {
             var path = unitPath();
             var content = text();
@@ -1174,10 +1184,90 @@ class ShortLandingGitPrimitiveRecoveryTest {
 
             assertAll("the prepare after a stop before the registration",
                     () -> assertEquals(Outcome.LANDED, result.outcome(), "the next prepare lands"),
+                    () -> assertEquals(Optional.of(content), fixture.originFile(result.head(), path),
+                            "the landed commit carries the requested text"),
+                    () -> assertNull(result.detail(), "no directory is left behind to name"),
+                    () -> assertFalse(Files.exists(claimed), "the claimed directory is gone with the worktree"),
+                    () -> assertTrue(fixture.onlyPrimaryWorktree(), "the directory the prepare worked in is gone"));
+        }
+
+        @Test
+        @DisplayName("an unregistered directory that holds something is walked around, named and left as it is")
+        void anUnregisteredDirectoryWithContentIsWalkedAround() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var claimed = ShortLandingGitPrimitive.worktreePath(request);
+            Files.createDirectories(claimed);
+            Files.createFile(claimed.resolve(".git"));
+            Files.writeString(claimed.resolve(HELD_FILE), text(), StandardCharsets.UTF_8);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare beside a directory nobody registered",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the prepare lands elsewhere"),
                     () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_INITIALIZING + ": " + claimed,
                             result.detail(), "the result names the directory left behind"),
-                    () -> assertTrue(Files.exists(claimed.resolve(".git")), "the claimed directory is not removed"),
+                    () -> assertEquals(2, countEntries(claimed), "the directory keeps what it holds"),
                     () -> assertTrue(fixture.onlyPrimaryWorktree(), "the directory the prepare worked in is gone"));
+        }
+
+        @Test
+        @DisplayName("every directory of the landing held: worktree_failed names all four (cause contract)")
+        void everyDirectoryOfTheLandingIsHeld() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var held = new ArrayList<Path>();
+            for (var attempt = 0; attempt < 4; attempt++) {
+                var claimed = ShortLandingGitPrimitive.worktreePath(request, attempt);
+                Files.createDirectories(claimed);
+                Files.writeString(claimed.resolve(HELD_FILE), text(), StandardCharsets.UTF_8);
+                held.add(claimed);
+            }
+
+            var result = primitive.prepare(request);
+
+            assertAll("the prepare with no directory left",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "the prepare is refused"),
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_INITIALIZING + ": " + held.stream()
+                            .map(Path::toString).collect(Collectors.joining(", ")), result.detail(),
+                            "the refusal names every held directory"));
+        }
+
+        @Test
+        @DisplayName("a lock of the addition that cannot be released: the clean leftover is walked around and named")
+        void aLockThatIsNotReleasedIsWalkedAround() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            Files.writeString(adminOf(leftover).resolve(LOCK_FILE), INITIALIZING, StandardCharsets.UTF_8);
+            var git = delegating(mock -> expect(mock.releaseInitializingLock(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.FAILED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the prepare beside a lock that stays",
+                    () -> assertEquals(Outcome.LANDED, result.outcome(), "the prepare lands elsewhere"),
+                    () -> assertEquals(ShortLandingGitPrimitive.LEFTOVER_INITIALIZING + ": " + leftover,
+                            result.detail(), "the result names the directory left behind"),
+                    () -> assertTrue(Files.isDirectory(leftover), "the locked leftover is not removed"));
+        }
+
+        @Test
+        @DisplayName("a released leftover whose removal fails refuses worktree_failed with git's outcome")
+        void aReleasedLeftoverThatIsNotRemovedRefuses() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            Files.writeString(adminOf(leftover).resolve(LOCK_FILE), INITIALIZING, StandardCharsets.UTF_8);
+            var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.FAILED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the prepare over a leftover git does not remove",
+                    () -> assertEquals(Outcome.REFUSED, result.outcome(), "the prepare is refused"),
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.FAILED.name(), result.detail(), "the detail is git's outcome"),
+                    () -> assertTrue(Files.isDirectory(leftover), "the leftover stays for the next prepare"));
         }
 
         @Test
@@ -1311,7 +1401,8 @@ class ShortLandingGitPrimitiveRecoveryTest {
                             "the cause is worktree_failed"),
                     () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
                             "the detail names the lock"),
-                    () -> assertEquals(reason, Files.readString(lock, StandardCharsets.UTF_8), "the lock keeps its reason text"),
+                    () -> assertEquals(reason, Files.readString(lock, StandardCharsets.UTF_8),
+                            "the lock keeps its reason text"),
                     () -> assertTrue(Files.isDirectory(leftover), "the locked worktree stays"),
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));

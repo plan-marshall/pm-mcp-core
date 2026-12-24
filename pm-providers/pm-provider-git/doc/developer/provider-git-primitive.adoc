@@ -538,11 +538,14 @@ releases it. `GitOperations.Worktree.lockReason` tells this lock from a person's
 leftover away: it works in the landing's next directory, the same name with `-2`, `-3` or `-4` behind it
 (`worktreePath(request, attempt)`), and the result's detail names each directory it walked around
 (`leftover_initializing: <path>`), behind the other statements of the detail. A directory at the landing's path
-that no worktree is registered at, which an addition leaves when it stops before it registers, is walked around and
-named the same way. A leftover locked `initializing` whose status is clean holds nothing but the base: the prepare
+that no worktree is registered at is what an addition leaves when it stops before it registers. One that holds
+nothing but the empty `.git` file the addition claims its target with is removed and the path used; one that holds
+anything else is walked around and named the same way, and when all four directories are held the prepare is refused
+`worktree_failed` and names them. A leftover locked `initializing` whose status is clean holds nothing but the base: the prepare
 releases the lock (`GitOperations.releaseInitializingLock`, which releases no other lock) and removes the worktree as
 any clean one. A checkout that stopped half way is not clean and stays, locked and untouched, until a person removes
-it; every prepare names it. A leftover that is no longer locked is cleared as the entry above says. A lock with another
+it; every prepare names it. The reason of a lock that cannot be read as text is somebody's, never the addition's,
+and it does not fail the listing of the worktrees. A leftover that is no longer locked is cleared as the entry above says. A lock with another
 reason, or with none, is somebody's lock: it stays and the prepare is refused `worktree_failed` with the detail
 `WORKTREE_LOCKED`. With all four directories held the prepare is refused `worktree_failed` and names them. The lock
 carries no owner, so a prepare cannot tell a stopped addition from one that runs now; running one landing twice at

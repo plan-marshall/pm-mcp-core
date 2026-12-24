@@ -155,6 +155,9 @@ public final class ShortLandingGitPrimitive
     /** How many directories a landing has: the first, and those it moves on to past an addition that stopped. */
     private static final int DIRECTORIES = 4;
 
+    /** Git's file of a linked worktree, which an addition writes first into the directory it claims. */
+    private static final String GIT_FILE = ".git";
+
     private final GitOperations git;
     private final Identity author;
     private final Identity committer;
@@ -278,36 +281,71 @@ public final class ShortLandingGitPrimitive
         var leftBehind = new ArrayList<Path>();
         for (var attempt = 0; attempt < DIRECTORIES; attempt++) {
             var worktree = worktreePath(request, attempt);
-            var leftover = clearLeftover(primary, worktree, request);
-            if (leftover.filter(LEFTOVER_INITIALIZING::equals).isPresent()) {
-                leftBehind.add(worktree);
-                continue;
+            var result = prepareIn(worktree, request, pullRequest, baseHead.get());
+            if (result.isPresent()) {
+                return naming(result.get(), leftBehind);
             }
-            if (leftover.isPresent()) {
-                return naming(refused(WORKTREE_FAILED, leftover.get()), leftBehind);
-            }
-            try {
-                Files.createDirectories(worktree.getParent());
-            } catch (IOException e) {
-                return refused(WORKTREE_FAILED, e.getClass().getSimpleName() + ": " + e.getMessage());
-            }
-            var added = git.worktreeAdd(WorktreeAddInput.builder()
-                    .root(primary)
-                    .path(worktree)
-                    .createBranch(false)
-                    .startPoint(baseHead.get())
-                    .build());
-            if (added.outcome() == GitOutcome.ALREADY_EXISTS) {
-                // a directory no worktree is registered at: an addition that stopped before it registered leaves one
-                leftBehind.add(worktree);
-                continue;
-            }
-            if (!added.isOk()) {
-                return naming(refused(WORKTREE_FAILED, added.outcome().name()), leftBehind);
-            }
-            return naming(landAndDiscard(worktree, request, pullRequest, baseHead.get()), leftBehind);
+            leftBehind.add(worktree);
         }
         return naming(refused(WORKTREE_FAILED, null), leftBehind);
+    }
+
+    /**
+     * Prepares the landing in one of its directories.
+     *
+     * @return the result of the prepare, or empty when an addition that stopped holds the directory and the prepare
+     *         has to walk around it
+     */
+    private Optional<Result> prepareIn(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
+        var primary = request.primaryCheckout();
+        var leftover = clearLeftover(primary, worktree, request);
+        if (leftover.filter(LEFTOVER_INITIALIZING::equals).isPresent()) {
+            return Optional.empty();
+        }
+        if (leftover.isPresent()) {
+            return Optional.of(refused(WORKTREE_FAILED, leftover.get()));
+        }
+        try {
+            Files.createDirectories(worktree.getParent());
+            removeEmptyClaim(worktree);
+        } catch (IOException e) {
+            return Optional.of(refused(WORKTREE_FAILED, e.getClass().getSimpleName() + ": " + e.getMessage()));
+        }
+        var added = git.worktreeAdd(WorktreeAddInput.builder()
+                .root(primary)
+                .path(worktree)
+                .createBranch(false)
+                .startPoint(baseHead)
+                .build());
+        if (added.outcome() == GitOutcome.ALREADY_EXISTS) {
+            // a directory no worktree is registered at and that holds something: it is not this prepare's to judge
+            return Optional.empty();
+        }
+        if (!added.isOk()) {
+            return Optional.of(refused(WORKTREE_FAILED, added.outcome().name()));
+        }
+        return Optional.of(landAndDiscard(worktree, request, pullRequest, baseHead));
+    }
+
+    /**
+     * Removes the directory an addition claimed and never registered: a directory no worktree is registered at
+     * whose only entry is git's file of a linked worktree, still empty. Nothing is in it, so it is this prepare's to
+     * remove. A directory that holds anything else stays, and the addition answers that it exists.
+     */
+    private static void removeEmptyClaim(Path worktree) throws IOException {
+        if (!Files.isDirectory(worktree, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        var claim = worktree.resolve(GIT_FILE);
+        List<Path> entries;
+        try (var listed = Files.list(worktree)) {
+            entries = listed.toList();
+        }
+        if (entries.equals(List.of(claim)) && Files.isRegularFile(claim, LinkOption.NOFOLLOW_LINKS)
+                && Files.size(claim) == 0) {
+            Files.delete(claim);
+            Files.delete(worktree);
+        }
     }
 
     /** Lands in the added worktree and removes it on every exit; a worktree that stays is named in the result. */
@@ -435,7 +473,8 @@ public final class ShortLandingGitPrimitive
      * Clears a leftover that the addition of a worktree left locked. Only one that holds nothing but the base, a
      * worktree whose status is clean, is this prepare's to remove: the lock of the addition is released and the
      * worktree removed as any clean one is. Every other one, a checkout that stopped half way among them, stays
-     * locked and untouched.
+     * locked and untouched. A clean one whose removal fails after its lock was released stays unlocked, for the
+     * next prepare to clear as any leftover.
      *
      * @return empty when the worktree is gone, {@link #LEFTOVER_INITIALIZING} when it stays to be walked around, or
      *         the reason a released worktree could not be removed
@@ -570,8 +609,8 @@ public final class ShortLandingGitPrimitive
     private Result land(Path worktree, PrepareRequest request, boolean pullRequest, String baseHead) {
         var primary = request.primaryCheckout();
         var set = request.kind() == ShortLandingKind.REMOVAL
-                ? removalSet(request, worktree)
-                : new RemovalSet(List.of(), request.paths());
+                ? removalPaths(request, worktree)
+                : new LandingPaths(List.of(), request.paths());
         var kept = set.kept();
         var paths = set.paths();
         if (paths.isEmpty()) {
@@ -910,7 +949,7 @@ public final class ShortLandingGitPrimitive
      * the commit, which could not name it: it is kept as well while the primary checkout still holds the original,
      * so that the caller sees it is still there, and it is done and not named where it is in neither place.
      */
-    private static RemovalSet removalSet(PrepareRequest request, Path worktree) {
+    private static LandingPaths removalPaths(PrepareRequest request, Path worktree) {
         var primary = request.primaryCheckout();
         var changed = changedDocuments(request, List.of(primary, worktree));
         var kept = new ArrayList<String>();
@@ -924,7 +963,7 @@ public final class ShortLandingGitPrimitive
                 kept.add(path);
             }
         }
-        return new RemovalSet(kept, paths);
+        return new LandingPaths(kept, paths);
     }
 
     /**
@@ -933,9 +972,9 @@ public final class ShortLandingGitPrimitive
      * @param kept  the paths the result names as kept, in the request's order
      * @param paths the paths the change is applied to and committed at
      */
-    private record RemovalSet(List<String> kept, List<String> paths) {
+    private record LandingPaths(List<String> kept, List<String> paths) {
 
-        RemovalSet {
+        LandingPaths {
             kept = List.copyOf(kept);
             paths = List.copyOf(paths);
         }
