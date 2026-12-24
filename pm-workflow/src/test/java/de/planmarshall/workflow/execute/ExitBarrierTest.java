@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -338,7 +339,7 @@ class ExitBarrierTest {
         var unclearable = Arrays.stream(FreshnessVerdict.Reason.values()).filter(reason -> !sweepClears(reason))
                 .map(FreshnessVerdict.Reason::wireName).collect(Collectors.toSet());
 
-        assertEquals(unclearable, ExitBarrier.UNCLEARABLE, "The barrier holds each unclearable reason");
+        assertEquals(ExitBarrier.UNCLEARABLE, unclearable, "The barrier holds each unclearable reason");
     }
 
     /** Exhaustive without a default: a reason added to the derivation does not compile until it is decided. */
