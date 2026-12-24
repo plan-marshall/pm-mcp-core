@@ -363,10 +363,10 @@ class PlanEndActsTest {
                 follow);
 
         var thrown = assertThrows(UncheckedIOException.class, () -> withFollow.end(PLAN, REASON,
-                ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT),
+                        ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT),
                 "the failure of the report reaches the caller");
 
-        assertArrayEquals(new Throwable[] {followFailure}, thrown.getSuppressed(),
+        assertArrayEquals(new Throwable[]{followFailure}, thrown.getSuppressed(),
                 "the follow's failure is suppressed in it");
         verify(follow, reports, workers);
     }
