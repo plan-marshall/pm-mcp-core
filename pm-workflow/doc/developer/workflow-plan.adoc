@@ -1010,7 +1010,8 @@ planning re-derives its verification scope; `Done.unverified()` carries the unve
 budget.
 
 `PlanQGateVerdict` runs the mechanical checks of `plan.qgate` and decides `clean` or `blocking` from the persisted
-blocking pending findings and the blocking mechanical findings
+blocking pending findings and the blocking mechanical findings, or answers `precondition_unmet` when the build map
+refuses the second derivation
 (link:../adr/workflow-plan/044-the-q-gate-files-its-mechanical-findings-through-a-filer.adoc[ADR 044]):
 
 [cols="2,3,1"]
@@ -1026,17 +1027,20 @@ blocking pending findings and the blocking mechanical findings
 |yes
 
 |`qgate.unverified-paths`
-|Target files of a task that the second derivation returns `unverified`.
-|only when none of the task's files derives a command
-
-|`qgate.build-map`
-|A build map that refuses the second derivation; reported once.
-|yes
+|Declared paths or target files of a task that the second derivation returns `unverified`.
+|only when none of the task's paths derives a command
 
 |`qgate.dependency-graph`
 |A refusal of `TaskGraphValidator`.
 |yes
 |===
+
+A build map that refuses the second derivation (`build_map_unseeded`, `build_map_invalid`) is no finding. No model
+can answer it, so it is never routed to a remediation: the `Result` carries the verdict `precondition_unmet` with the
+refusal as its `reason` and no mechanical finding, and the filing overload files nothing for it. The caller stops the
+plan in the condition `precondition_unmet` with that reason and the setup aspect `build_map`
+(`SETUP_ASPECT_BUILD_MAP`) in its facts. Because nothing is filed, no pending finding keeps the gate closed: the same
+tasks are `clean` at the next evaluation over a seeded map.
 
 `evaluate(tasks, findings)` runs the checks that read the bundle alone (coverage, criterion, graph); the guards of a
 re-planning revision use it for the tasks they create, because they hold no build map.

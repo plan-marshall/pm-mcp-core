@@ -27,10 +27,12 @@ import java.util.Set;
 
 
 import org.easymock.Capture;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -111,6 +113,62 @@ class QgateBypassTest {
                 () -> assertEquals(2, twoDeliverables.deliverableCount(), "Both deliverables are counted"),
                 () -> assertFalse(fourFiles.bypassed(), "Four affected files keep the gate running"),
                 () -> assertEquals(4, fourFiles.affectedFiles(), "The four files are counted"));
+    }
+
+    private static OutlineRecord.Deliverable deleting(String path) {
+        return OutlineRecord.Deliverable.builder().number(1).title(Generators.letterStrings(5, 20).next())
+                .intentGloss(Generators.letterStrings(8, 30).next()).changeType(OutlineRecord.ChangeType.TECH_DEBT)
+                .executionMode(OutlineRecord.ExecutionMode.AUTOMATED).domain("core").module("pm-core")
+                .depends(List.of()).designNotes(null).profiles(List.of(OutlineRecord.Profile.IMPLEMENTATION))
+                .affectedFiles(List.of(new OutlineRecord.AffectedFile(path, OutlineRecord.FileIntent.DELETE, null)))
+                .changePerFile(Generators.letterStrings(12, 40).next()).verification(List.of())
+                .satisfies(List.of()).build();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pm-core/src/main/java/**", "pm-core/src/main/java/*.java", "pm-core/src/main/java/",
+            "pm-core/src/main/java/A?.java", "pm-core/src/main/java/[AB].java", "pm-core/src/{main,test}/A.java"})
+    @DisplayName("runs the gate for one tech_debt deliverable with one delete glob or directory form")
+    void globDoesNotBypass(String form) {
+        // The forms are the contract: a glob metacharacter or a trailing slash names an unknown number of files.
+        var decision = QgateBypass.decide(outline(deleting(form)), ChangeType.TECH_DEBT);
+
+        assertAll("The glob over a source tree",
+                () -> assertFalse(decision.bypassed(), "A glob is no count of at most three files"),
+                () -> assertTrue(decision.affectedFiles() > QgateBypass.MAX_AFFECTED_FILES,
+                        "An unexpanded form counts as more than three"));
+    }
+
+    @Test
+    @DisplayName("counts a glob by the expansion handed in, so one that names two files bypasses")
+    void expandedGlobIsCountedByItsPaths() {
+        var form = "pm-core/src/main/java/**";
+        var narrow = Map.of(form, List.of(path(), path()));
+        var wide = Map.of(form, paths(4));
+        AuditSink sink = createMock(AuditSink.class);
+        sink.append(EasyMock.anyObject());
+        expectLastCall().once();
+        replay(sink);
+
+        var bypassed = QgateBypass.decide(outline(deleting(form)), ChangeType.TECH_DEBT, narrow, sink);
+        var gated = QgateBypass.decide(outline(deleting(form)), ChangeType.TECH_DEBT, wide);
+
+        verify(sink);
+        assertAll("The expanded glob",
+                () -> assertTrue(bypassed.bypassed(), "Two expanded files stay within the limit"),
+                () -> assertEquals(2, bypassed.affectedFiles(), "The expansion's paths are counted"),
+                () -> assertFalse(gated.bypassed(), "Four expanded files run the gate"),
+                () -> assertEquals(4, gated.affectedFiles(), "The wide expansion counts four"));
+    }
+
+    @Test
+    @DisplayName("runs the gate for a deliverable that names no affected file")
+    void noAffectedFileDoesNotBypass() {
+        var decision = QgateBypass.decide(outline(deliverable(1, List.of())), ChangeType.TECH_DEBT);
+
+        assertAll("The deliverable without a file",
+                () -> assertFalse(decision.bypassed(), "No affected file is no surgical change"),
+                () -> assertEquals(0, decision.affectedFiles(), "The count is zero"));
     }
 
     @Test
