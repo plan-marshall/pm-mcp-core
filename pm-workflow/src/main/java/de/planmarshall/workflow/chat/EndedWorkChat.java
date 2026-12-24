@@ -131,6 +131,6 @@ public class EndedWorkChat {
         var withPlan = subject instanceof ChatSubject.EndedEpic ? stem + ", plan " : null;
         return description.lines().map(String::strip).anyMatch(candidate -> candidate.equals(line)
                 || withPlan != null && candidate.startsWith(withPlan) && candidate.endsWith(".")
-                        && candidate.length() > withPlan.length() + 1);
+                && candidate.length() > withPlan.length() + 1);
     }
 }

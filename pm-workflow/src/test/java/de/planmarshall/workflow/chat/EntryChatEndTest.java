@@ -15,9 +15,9 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -234,7 +234,7 @@ class EntryChatEndTest {
 
     @Test
     @DisplayName("a chat record that cannot be read is answered as a refusal with the reason, never thrown")
-    void unreadableRecordIsARefusal() throws IOException {
+    void unreadableRecordIsARefusal() throws Exception {
         var start = subject(false);
         var path = chats.recordPath(start.recordSubject(), start.recordScope());
         Files.createDirectories(path.getParent());

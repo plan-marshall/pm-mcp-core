@@ -287,7 +287,7 @@ class EndedWorkFollowUpTest {
     void noLessonIsOffered() {
         assertAll(
                 // The proposal name is the contract of the apply paths' table.
-                () -> assertEquals(Set.of("follow_up"), EndedWorkChat.PROPOSALS, "a follow-up is the one proposal"),
+                () -> assertEquals(EndedWorkChat.PROPOSALS, Set.of("follow_up"), "a follow-up is the one proposal"),
                 () -> assertTrue(EndedWorkChat.isEndedWork(new ChatSubject.EndedEpic(epicId)),
                         "an ended epic should be ended work"),
                 () -> assertFalse(EndedWorkChat.isEndedWork(new ChatSubject.Epic(epicId)),
