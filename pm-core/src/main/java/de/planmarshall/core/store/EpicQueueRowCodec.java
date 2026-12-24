@@ -128,9 +128,6 @@ public class EpicQueueRowCodec {
     /** The members of a disposition, in the order of the schema. */
     public static final List<String> DISPOSITION_MEMBERS = List.of(FIELD_KIND, FIELD_MESSAGE_ID, FIELD_AT);
 
-    /** The members of {@code origin}; all are required. */
-    public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
-
     /** The members of {@code promoted_from}; both are required. */
     public static final List<String> PROMOTED_FROM_MEMBERS = List.of(FIELD_ITEM_ID, FIELD_DRAFT_UPDATED_AT);
 

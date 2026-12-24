@@ -545,17 +545,17 @@ class PendingEntryCreationTest {
         var content = Generators.letterStrings(5, 20).next().getBytes(UTF_8);
         // Fixture path: the stored file name the manifest names
         var stored = new SourceFile("description-1.md", content.length, StoreDigest.of(content).sha256());
-        var chat = CoreGenerators.chatOrigins().next();
+        var chatOrigin = CoreGenerators.chatOrigins().next();
         var manifest = new SourceManifest(1, List.of(new Source(sourceIdFor("chat"), SourceManifest.Kind.DESCRIPTION,
-                stored.path(), ChatOrigin.KIND, Trust.TRUSTED, List.of(stored), at, null, null, chat)));
+                stored.path(), ChatOrigin.KIND, Trust.TRUSTED, List.of(stored), at, null, null, chatOrigin)));
         var sources = Files.createDirectories(base.resolve("chat-sources"));
         Files.write(sources.resolve(stored.path()), content);
 
         var document = PendingEntryCreation.composeRequest(sources, manifest);
 
         // The reference line is the document's format.
-        assertTrue(document.contains(", from chat %s, turn %s\n".formatted(chat.chatId().value(),
-                chat.turnId().value())), "the reference should name the chat and the turn");
+        var reference = ", from chat " + chatOrigin.chatId().value() + ", turn " + chatOrigin.turnId().value() + "\n";
+        assertTrue(document.contains(reference), "the reference should name the chat and the turn");
     }
 
     @Test

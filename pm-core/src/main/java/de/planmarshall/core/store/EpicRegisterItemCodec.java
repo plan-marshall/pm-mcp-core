@@ -87,9 +87,6 @@ public class EpicRegisterItemCodec {
             FIELD_STATEMENT, FIELD_RULES, FIELD_ORIGIN, FIELD_STATE, FIELD_DROP_REASON, FIELD_TRIGGER,
             FIELD_PROMOTED_TO, FIELD_DISPOSITION_ORIGIN, FIELD_OPENED_AT, FIELD_UPDATED_AT);
 
-    /** The members of {@code disposition_origin}; all are required. */
-    public static final List<String> DISPOSITION_ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
-
     /**
      * The members a register item requires: every member but the optional {@code drop_reason} and
      * {@code disposition_origin}.

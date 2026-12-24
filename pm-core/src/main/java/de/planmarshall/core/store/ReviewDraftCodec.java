@@ -98,9 +98,6 @@ public class ReviewDraftCodec {
     public static final List<String> ITEM_MEMBERS = List.of(FIELD_ITEM_ID, FIELD_PROPOSAL, FIELD_DISPOSITION,
             FIELD_REVIEWED_VERSION, FIELD_ORIGIN);
 
-    /** The members of an item's {@code origin}; all are required. */
-    public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
-
     /** The members of a proposal, in the order of the schema. */
     public static final List<String> PROPOSAL_MEMBERS = List.of(FIELD_KIND, FIELD_RATIONALE);
 

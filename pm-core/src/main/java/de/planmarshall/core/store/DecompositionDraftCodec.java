@@ -93,9 +93,6 @@ public class DecompositionDraftCodec {
             FIELD_PREREQUISITES, FIELD_DECLARED_SURFACE, FIELD_SPEC_SECTION, FIELD_DONE_WHEN, FIELD_EDITED_BY_OPERATOR,
             FIELD_ORIGIN);
 
-    /** The members of a row's {@code origin}; all are required. */
-    public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
-
     /** The members of one workstream, in the order of the schema. */
     public static final List<String> WORKSTREAM_MEMBERS = List.of(FIELD_WORKSTREAM_ID, FIELD_TITLE, FIELD_ORDER);
 
