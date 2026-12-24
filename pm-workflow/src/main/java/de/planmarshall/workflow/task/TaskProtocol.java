@@ -795,16 +795,13 @@ public final class TaskProtocol {
     /**
      * @param task         a task that could be offered
      * @param generationId the caller's generation
-     * @return whether the binding of a chat lets the caller take the task: a chat's turn goes to the generation bound
-     *         to its chat while one lives, else to a worker of the role that is bound to no chat, and a generation
-     *         bound to a chat takes no other task
+     * @return whether the binding of a chat lets the caller take the task: where chats are bound, a chat's turn goes
+     *         to the generation bound to it and waits while none is, so no other worker of the role takes it; a
+     *         generation bound to a chat takes no other task; where no chat is bound, the turn is a task of its role
      */
     private boolean chatBound(QueueTaskRecord task, String generationId) {
-        if (isChatReply(task)) {
-            var bound = chatBinding.generationOf(task.queueTaskId());
-            if (bound.isPresent()) {
-                return bound.get().equals(generationId);
-            }
+        if (isChatReply(task) && chatBinding.bindsChats()) {
+            return chatBinding.generationOf(task.queueTaskId()).filter(generationId::equals).isPresent();
         }
         return !chatBinding.isChatGeneration(generationId);
     }

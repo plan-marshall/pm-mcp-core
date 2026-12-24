@@ -73,6 +73,7 @@ class TaskProtocolChatTest {
                 .andAnswer(() -> Optional.ofNullable(bound.get((String) getCurrentArguments()[0]))).anyTimes();
         expect(binding.isChatGeneration(anyString()))
                 .andAnswer(() -> bound.containsValue((String) getCurrentArguments()[0])).anyTimes();
+        expect(binding.bindsChats()).andAnswer(() -> !bound.isEmpty()).anyTimes();
         replay(binding);
         return binding;
     }
@@ -145,7 +146,7 @@ class TaskProtocolChatTest {
     }
 
     @Test
-    @DisplayName("a chat's generation is offered no other task, and without a live generation the role's worker takes it")
+    @DisplayName("a chat's generation is offered no other task, and a turn bound to no generation waits for its chat's")
     void chatGenerationTakesNoOtherTask(@TempDir Path base) {
         var locks = new TestLocks();
         var queue = QueueStore.ofProject(base, "project-a", locks);
@@ -163,8 +164,22 @@ class TaskProtocolChatTest {
                         "another chat's generation takes neither task"),
                 () -> assertEquals(List.of(WORK_TASK), TaskFixtures.offeredIds(roleWorker),
                         "the role's worker takes the work task"),
-                () -> assertEquals(List.of(CHAT_TASK), TaskFixtures.offeredIds(fresh),
-                        "an unbound turn goes to a worker of the role"));
+                () -> assertEquals(new WaitAnswer.WaitAgain(WaitAnswer.WaitAgainReason.NO_TASK), fresh,
+                        "an unbound turn is offered to no role worker"));
+    }
+
+    @Test
+    @DisplayName("the matched control: where no chat is bound, the turn is a task of its role")
+    void withoutABindingTheTurnIsARoleTask(@TempDir Path base) {
+        var locks = new TestLocks();
+        var queue = QueueStore.ofProject(base, "project-a", locks);
+        queue.create(chatTask());
+        var protocol = TaskProtocol.builder(queue, locks).pause(TaskFixtures.pause(paused)).build();
+
+        var roleWorker = protocol.wait(TaskFixtures.waitFor(TaskFixtures.GENERATION), TaskFixtures.AT);
+
+        assertEquals(List.of(CHAT_TASK), TaskFixtures.offeredIds(roleWorker),
+                "an unbound protocol offers the turn by role");
     }
 
     @Test

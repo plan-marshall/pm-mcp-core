@@ -119,6 +119,7 @@ class ChatWorkerBindingTest {
                 .queueTaskId(RuntimeGenerators.queueTaskIds().next())
                 .chat(chat)
                 .role(role)
+                .form(RoleForm.WARM)
                 .planWorktree(fixture.workdir)
                 .projectCheckout(checkout)
                 .stateSkills(List.of(PromptComposer.CHAT))
@@ -313,6 +314,75 @@ class ChatWorkerBindingTest {
     }
 
     @Nested
+    @DisplayName("the state the binding keeps")
+    class State {
+
+        @Test
+        @DisplayName("an ended chat ends its generation, and its next turn would be a first turn")
+        void endedChatIsForgotten() {
+            renders(planChat, 2);
+            var chatTurn = turn(planChat, warmRole()).build();
+            var first = warm(chatTurn);
+
+            binding.chatEnded(planChat.chatId());
+            var again = warm(turn(planChat, warmRole()).build());
+
+            assertAll("an ended chat",
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(first.generationId()),
+                            "the ended chat's generation is ended"),
+                    () -> assertEquals(Optional.empty(), binding.generationOf(chatTurn.queueTaskId()),
+                            "the ended chat's turn is bound no more"),
+                    () -> assertEquals(Optional.of(Reprime.FIRST_TURN), again.reprimed(),
+                            "nothing of the ended chat is kept"));
+        }
+
+        @Test
+        @DisplayName("a generation that still writes a reply is not replaced under it")
+        void openTurnHoldsTheReprimeOff() {
+            renders(planChat, 2);
+            var open = turn(planChat, warmRole()).build();
+            var first = warm(open);
+            var overBound = turn(planChat, warmRole()).changedPaths(ChatWorkerBinding.OFFER_BOUND_PATHS + 1).build();
+
+            var during = warm(overBound);
+            var endedDuring = ending.endRequested(first.generationId());
+            binding.turnClosed(open.queueTaskId());
+            binding.turnClosed(overBound.queueTaskId());
+            var after = warm(turn(planChat, warmRole())
+                    .changedPaths(ChatWorkerBinding.OFFER_BOUND_PATHS + 1).build());
+
+            assertAll("a re-prime cause during an open turn",
+                    () -> assertEquals(first.generationId(), during.generationId(),
+                            "the open turn's generation serves it"),
+                    () -> assertEquals(Optional.empty(), during.reprimed(), "no re-prime under an open reply"),
+                    () -> assertFalse(endedDuring, "the writing generation is not ended"),
+                    () -> assertEquals(Optional.of(Reprime.CHANGED_PATHS), after.reprimed(),
+                            "the next turn after the close re-primes"));
+        }
+
+        @Test
+        @DisplayName("a re-prime whose start is declined keeps its cause for the turn that is served")
+        void declinedReprimeKeepsItsCause() {
+            renders(planChat, 3);
+            var firstTurn = turn(planChat, warmRole()).build();
+            var first = warm(firstTurn);
+            binding.turnClosed(firstTurn.queueTaskId());
+            supervisor.replaced(generation(first.generationId())
+                    .withConfigurationDigest(RuntimeGenerators.sha256Digests().next()));
+            fixture.grant = false;
+            var declined = binding.serve(turn(planChat, warmRole()).build());
+            fixture.grant = true;
+
+            var served = warm(turn(planChat, warmRole()).build());
+
+            assertAll("a declined re-prime",
+                    () -> assertInstanceOf(Serving.Declined.class, declined, "the start without a slot is declined"),
+                    () -> assertEquals(Optional.of(Reprime.CONFIGURATION_CHANGED), served.reprimed(),
+                            "the served turn names the first cause"));
+        }
+    }
+
+    @Nested
     @DisplayName("the re-prime of the chat's own worker")
     class Reprimed {
 
@@ -320,7 +390,9 @@ class ChatWorkerBindingTest {
 
         private void firstTurn() {
             renders(planChat, 2);
-            first = warm(turn(planChat, warmRole()).build());
+            var opening = turn(planChat, warmRole()).build();
+            first = warm(opening);
+            binding.turnClosed(opening.queueTaskId());
         }
 
         private void assertReprimed(Serving.Warm next, Reprime cause) {
@@ -389,6 +461,28 @@ class ChatWorkerBindingTest {
     @DisplayName("a turn served fresh")
     class Fresh {
 
+        private ChatWorkerBinding.Turn endedTurn(ChatCorePort.Chat ended) {
+            return turn(ended, warmRole()).form(RoleForm.FRESH).endedWork(true).envelope(fixture.envelope())
+                    .build();
+        }
+
+        @Test
+        @DisplayName("a chat first served warm and then fresh gives up its warm generation")
+        void freshTurnEndsTheWarmGeneration() {
+            renders(planChat, 2);
+            var warmTurn = turn(planChat, warmRole()).build();
+            var first = warm(warmTurn);
+            binding.turnClosed(warmTurn.queueTaskId());
+
+            var served = binding.serve(turn(planChat, warmRole()).form(RoleForm.FRESH)
+                    .envelope(fixture.envelope()).build());
+
+            assertAll("the change to the fresh form",
+                    () -> assertInstanceOf(Serving.Fresh.class, served, "the turn is served fresh"),
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(first.generationId()),
+                            "the warm generation is released"));
+        }
+
         @Test
         @DisplayName("ended work is served by a fresh worker per turn, bound to no chat between turns")
         void endedWorkIsServedFreshPerTurn() {
@@ -397,8 +491,9 @@ class ChatWorkerBindingTest {
                     new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null));
             renders(ended, 2);
 
-            var first = binding.serve(turn(ended, warmRole()).endedWork(true).envelope(fixture.envelope()).build());
-            var second = binding.serve(turn(ended, warmRole()).endedWork(true).envelope(fixture.envelope()).build());
+            var firstTurn = endedTurn(ended);
+            var first = binding.serve(firstTurn);
+            var second = binding.serve(endedTurn(ended));
 
             var firstFresh = assertInstanceOf(Serving.Fresh.class, first, "ended work is served fresh");
             var secondFresh = assertInstanceOf(Serving.Fresh.class, second, "every turn is served fresh");
@@ -410,21 +505,26 @@ class ChatWorkerBindingTest {
                     () -> assertFalse(firstFresh.formDowngraded(), "ended work is no downgrade of the form"),
                     () -> assertEquals(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT,
                             generation(firstFresh.generationId()).workdirKind(),
-                            "ended work runs in the project checkout"));
+                            "ended work runs in the project checkout"),
+                    () -> assertEquals(Optional.of(firstFresh.generationId()),
+                            binding.generationOf(firstTurn.queueTaskId()),
+                            "the fresh worker is offered its own turn"));
             verify(core);
         }
 
         @Test
-        @DisplayName("a role in the fresh form alone is served fresh per turn and reports form_downgraded")
+        @DisplayName("a warm role that qualifies in the fresh form alone is served fresh per turn, form_downgraded")
         void freshOnlyRoleIsDowngraded() {
             renders(planChat, 1);
-            var freshRole = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
 
-            var served = binding.serve(turn(planChat, freshRole).envelope(fixture.envelope()).build());
+            var served = binding.serve(turn(planChat, warmRole()).form(RoleForm.FRESH)
+                    .envelope(fixture.envelope()).build());
 
             var fresh = assertInstanceOf(Serving.Fresh.class, served, "a fresh-only role is served fresh");
             assertAll("the downgraded form",
                     () -> assertTrue(fresh.formDowngraded(), "the serving reports the downgrade"),
+                    () -> assertEquals(RoleForm.FRESH, generation(fresh.generationId()).form(),
+                            "the worker runs in the qualified form"),
                     () -> assertEquals(planChat.chatId(), generation(fresh.generationId()).chat(),
                             "the fresh worker is the chat's"));
             verify(core);
@@ -433,15 +533,17 @@ class ChatWorkerBindingTest {
         @Test
         @DisplayName("a turn a fresh worker serves without its envelope is refused, as a warm turn with one is")
         void envelopeFollowsTheForm() {
-            var freshRole = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
-            var withoutEnvelope = turn(planChat, freshRole);
+            var withoutEnvelope = turn(planChat, warmRole()).form(RoleForm.FRESH);
             var withEnvelope = turn(planChat, warmRole()).envelope(fixture.envelope());
+            var endedWarm = turn(planChat, warmRole()).endedWork(true);
 
             assertAll("the envelope of a turn",
                     () -> assertThrows(IllegalArgumentException.class, withoutEnvelope::build,
                             "a fresh turn needs its envelope"),
                     () -> assertThrows(IllegalArgumentException.class, withEnvelope::build,
-                            "a warm turn carries no envelope"));
+                            "a warm turn carries no envelope"),
+                    () -> assertThrows(IllegalArgumentException.class, endedWarm::build,
+                            "ended work is never served warm"));
         }
     }
 

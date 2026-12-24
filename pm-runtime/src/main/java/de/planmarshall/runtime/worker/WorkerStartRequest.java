@@ -38,8 +38,8 @@ import de.planmarshall.runtime.launch.LaunchRequest;
  * @param zeroToolPrompt  the server-fixed prompt of a {@code zero_tool} role; {@code ""} for every other role
  * @param resumeSessionId the stored session a resumed generation continues; {@code null} for a new session
  * @param chat            the chat whose worker is started, with the core it is primed with; {@code null} for every
- *                        other worker. A chat's worker that carries an envelope serves one turn fresh, whatever
- *                        the form of its role
+ *                        other worker. A chat's worker takes its form from the turn and not from its role: with
+ *                        the envelope of its one turn it is fresh, without one it is the chat's warm generation
  * @since 0.1
  */
 @Builder
@@ -65,7 +65,7 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
             throw new IllegalArgumentException("A %s start %s a working directory".formatted(workdirKind.wireName(),
                     workdirKind == LaunchRequest.WorkdirKind.JOB_PRIVATE ? "carries no" : "names"));
         }
-        var fresh = role.form() == RoleForm.FRESH || chat != null && envelope != null;
+        var fresh = form(role, envelope, chat) == RoleForm.FRESH;
         if (fresh && !role.zeroTool() && envelope == null) {
             throw new IllegalArgumentException("A fresh worker carries the contract envelope of its one task");
         }
@@ -78,11 +78,18 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
     }
 
     /**
-     * @return the form the worker of this start runs in: the role's, and fresh for a chat's worker that carries the
-     *         envelope of its one turn (a chat about ended work, or a routed role that qualifies in the fresh form
-     *         alone)
+     * @return the form the worker of this start runs in: the role's; for a chat's worker, fresh with the envelope of
+     *         its one turn (a chat about ended work, or a routed role that qualifies in the fresh form alone) and
+     *         warm without one, whatever the form of the role's artifact
      */
     public RoleForm form() {
-        return chat != null && envelope != null ? RoleForm.FRESH : role.form();
+        return form(role, envelope, chat);
+    }
+
+    private static RoleForm form(EffectiveRole role, @Nullable ContractEnvelope envelope, @Nullable ChatLaunch chat) {
+        if (chat == null) {
+            return role.form();
+        }
+        return envelope != null ? RoleForm.FRESH : RoleForm.WARM;
     }
 }

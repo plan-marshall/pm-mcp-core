@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -698,22 +699,6 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @return the requests the role's form and count admit, in request order: one per queued task for a fresh role, one
      *         per working directory for a warm role. A generation the caller already asked to end holds no place.
      */
-    /**
-     * @return the requests of the batch that are started: a chat's worker is one of its chat and not one of the
-     *         role's count, so every chat request is started (its binding asks for one per chat); every other request
-     *         passes the role's admission
-     */
-    private List<WorkerStartRequest> startable(EffectiveRole role, List<WorkerStartRequest> requests,
-            Collection<String> endedGenerationIds) {
-        var chats = requests.stream().filter(request -> request.chat() != null).toList();
-        var others = requests.stream().filter(request -> request.chat() == null).toList();
-        var started = new ArrayList<>(chats);
-        if (!others.isEmpty()) {
-            started.addAll(admitted(role, others, endedGenerationIds));
-        }
-        return List.copyOf(started);
-    }
-
     private synchronized List<WorkerStartRequest> admitted(EffectiveRole role, List<WorkerStartRequest> requests,
             Collection<String> endedGenerationIds) {
         var limit = role.artifact().count();
@@ -743,6 +728,26 @@ public final class WorkerSupervisor implements GradingWorkers {
      * @return the generations of the role's form that have not reached a terminal lifecycle state and that the caller did
      *         not ask to end
      */
+    /**
+     * @return the requests of the batch that are started, in the order of the batch: a chat's worker is one of its
+     *         chat and not one of the role's count, so every chat request is started (its binding asks for one per
+     *         chat); every other request passes the role's admission
+     */
+    private List<WorkerStartRequest> startable(EffectiveRole role, List<WorkerStartRequest> requests,
+            Collection<String> endedGenerationIds) {
+        var others = requests.stream().filter(request -> request.chat() == null).toList();
+        if (others.size() == requests.size()) {
+            return admitted(role, others, endedGenerationIds);
+        }
+        Set<WorkerStartRequest> admittedOthers = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (!others.isEmpty()) {
+            admittedOthers.addAll(admitted(role, others, endedGenerationIds));
+        }
+        return requests.stream()
+                .filter(request -> request.chat() != null || admittedOthers.contains(request))
+                .toList();
+    }
+
     private List<WorkerGeneration> existing(EffectiveRole role, Collection<String> endedGenerationIds) {
         return generations.values().stream()
                 .filter(generation -> generation.role().equals(role.artifact().name()))

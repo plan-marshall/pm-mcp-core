@@ -97,10 +97,6 @@ boolean narrowsWriter) {
             Map.entry("vote", Set.of(RoleClass.READ_ONLY)));
 
     /**
-     * @param entityKind a registered entity kind
-     * @return the classes the kind's tasks require
-     */
-    /**
      * The class a role of the given class runs this use with (Model Work § Composition Check): its own class where the
      * use admits it, {@code read_only} for a {@code writer} role of a chat, which is narrowed instead of refused, and
      * none for every other mismatch.
@@ -122,6 +118,10 @@ boolean narrowsWriter) {
         return Optional.empty();
     }
 
+    /**
+     * @param entityKind a registered entity kind
+     * @return the classes the kind's tasks require
+     */
     public static Set<RoleClass> classesOf(String entityKind) {
         return DECLARED_CLASSES.getOrDefault(entityKind, Set.of(RoleClass.READ_ONLY));
     }

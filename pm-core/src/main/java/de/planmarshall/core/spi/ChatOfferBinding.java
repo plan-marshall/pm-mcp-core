@@ -33,7 +33,22 @@ public interface ChatOfferBinding {
         public boolean isChatGeneration(String generationId) {
             return false;
         }
+
+        @Override
+        public boolean bindsChats() {
+            return false;
+        }
     };
+
+    /**
+     * @return whether chats are bound to generations at all. Where they are, a {@code chat-reply} task is offered to
+     *         the generation bound to it and to no other worker, and waits while none is bound: a worker of the role
+     *         that is not the chat's would answer with another task's context and, for a {@code writer} role, with
+     *         its write tools. Where they are not ({@link #NONE}), the task is a task of its role
+     */
+    default boolean bindsChats() {
+        return true;
+    }
 
     /**
      * @param queueTaskId a {@code chat-reply} task
