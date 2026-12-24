@@ -38,7 +38,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The last two members are the kit facts of the module (PM-SKILL-6): the ecosystems its build systems name and the
  * technologies whose detection rule held, each with its {@link TechnologyEvidence}. The crawl reads a module without
- * them and the detection rules add them, so a module built without them carries none.
+ * them and the detection rules add them, so a module built without them carries none: the builder leaves both
+ * {@code null}, the constructor reads that as none, and the two accessors never answer {@code null}.
  *
  * @param moduleId             the module id, as discovery named it
  * @param path                 the repository-relative module directory, {@code "."} for the root
@@ -51,22 +52,22 @@ import org.jspecify.annotations.Nullable;
  * @param parent               the module id of the Maven reactor parent; {@code null} where none is declared
  * @param componentRefs        the outbound component references of a documentation or plugin-bundle module
  * @param descriptorHash       the SHA-256 over the module's descriptor paths and content hashes, lowercase hexadecimal
- * @param ecosystems           the kit ecosystems of the module's build systems; empty before the detection rules ran
+ * @param ecosystems           the kit ecosystems of the module's build systems; {@code null} is read as none, which
+ *                             is the state before the detection rules ran
  * @param technologies         the detected kit technologies with the evidence of each, keyed by the technology label;
- *                             empty before the detection rules ran
+ *                             {@code null} is read as none, which is the state before the detection rules ran
  * @since 0.1
  */
 @Builder
 public record DiscoveredModuleFacts(String moduleId, String path, @Nullable String packaging,
 List<String> declaredDependencies, Set<String> buildSystems, boolean testDirectoryPresent,
 Set<String> files, Map<String, String> coordinates, @Nullable String parent,
-List<String> componentRefs, String descriptorHash, Set<String> ecosystems,
-Map<String, TechnologyEvidence> technologies) {
+List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosystems,
+@Nullable Map<String, TechnologyEvidence> technologies) {
 
     /**
      * @throws NullPointerException     if the module id, the path, the dependencies, the build systems, the files, the
-     *                                  coordinates, the component references, the descriptor hash, the ecosystems or
-     *                                  the technologies are {@code null}
+     *                                  coordinates, the component references or the descriptor hash are {@code null}
      * @throws IllegalArgumentException if the module id or the path is blank
      */
     public DiscoveredModuleFacts {
@@ -78,19 +79,23 @@ Map<String, TechnologyEvidence> technologies) {
         coordinates = Map.copyOf(Objects.requireNonNull(coordinates, "coordinates"));
         componentRefs = List.copyOf(Objects.requireNonNull(componentRefs, "componentRefs"));
         Objects.requireNonNull(descriptorHash, "descriptorHash");
-        ecosystems = Set.copyOf(Objects.requireNonNull(ecosystems, "ecosystems"));
-        technologies = Map.copyOf(Objects.requireNonNull(technologies, "technologies"));
+        ecosystems = ecosystems == null ? Set.of() : Set.copyOf(ecosystems);
+        technologies = technologies == null ? Map.of() : Map.copyOf(technologies);
     }
 
     /**
-     * The builder of the record. A module built without its kit facts carries none: the two members are what the
-     * detection rules add after the crawl read the module, so they start empty.
+     * @return the kit ecosystems of the module; empty for a module the detection rules have not run on
      */
-    public static class DiscoveredModuleFactsBuilder {
+    public Set<String> ecosystems() {
+        return Objects.requireNonNullElse(ecosystems, Set.of());
+    }
 
-        private Set<String> ecosystems = Set.of();
-
-        private Map<String, TechnologyEvidence> technologies = Map.of();
+    /**
+     * @return the detected kit technologies with the evidence of each, keyed by the technology label; empty for a
+     *         module the detection rules have not run on
+     */
+    public Map<String, TechnologyEvidence> technologies() {
+        return Objects.requireNonNullElse(technologies, Map.of());
     }
 
     /**

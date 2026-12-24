@@ -206,6 +206,19 @@ class TechnologyDetectorTest {
     }
 
     @Test
+    @DisplayName("a module built without kit facts carries none, and so does one given none explicitly")
+    void moduleWithoutKitFactsCarriesNone() {
+        var built = module("service").build();
+        var cleared = new TechnologyDetector(KitVocabulary.seed())
+                .detect(module("service").buildSystems(Set.of("maven")).build()).withKit(Set.of(), Map.of());
+
+        assertAll("the kit facts before the detection",
+                () -> assertEquals(Set.of(), built.ecosystems(), "A built module has no ecosystem yet"),
+                () -> assertEquals(Map.of(), built.technologies(), "A built module has no technology yet"),
+                () -> assertEquals(Set.of(), cleared.ecosystems(), "The kit facts can be replaced by none"));
+    }
+
+    @Test
     @DisplayName("a technology of another ecosystem is not detected: a cui dependency on npm is javascript-cui alone")
     void technologyIsBoundToItsEcosystem() {
         var facts = module("web").buildSystems(Set.of("npm")).declaredDependencies(List.of("@cuioss/cui-web"))

@@ -26,8 +26,9 @@ a type of `core.domain` cannot name a type of `core.kit`.
   `ecosystems`, an array of ecosystem labels, and `technologies`, an array of `{technology, predicate, matched}`. Both
   are optional, so a record written before stays valid.
 * `DiscoveredModuleFacts` carries the two as its last components, `ecosystems` and `technologies`
-  (`Map<String, TechnologyEvidence>`). Its builder starts both empty, so a module built without them carries none and
-  no existing call site changes. `TechnologyEvidence` lives in `core.domain`, beside the predicate grammar it reports
+  (`Map<String, TechnologyEvidence>`). Both components admit `null`, which the constructor reads as none, and the two
+  accessors never answer `null`; so a module built with the builder and without them carries none and no existing call
+  site changes. `TechnologyEvidence` lives in `core.domain`, beside the predicate grammar it reports
   on.
 * `ModuleDiscovery.discover` runs `TechnologyDetector` over every crawled module before it returns the snapshot. The
   three-argument form detects with `KitVocabulary.seed()`; a new four-argument form takes the vocabulary, for the
@@ -43,6 +44,8 @@ a type of `core.domain` cannot name a type of `core.kit`.
   `core.kit`, which imports `core.domain`.
 * Required builder members without a default: every builder call site in this repository and in the assembly would
   have to name two members that only the detection fills.
+* Defaults declared as fields of a hand-written builder class that Lombok completes: the static analysis reads the
+  two fields as unused, because the method that reads them is generated.
 * Detecting when the value is written instead of when the tree is crawled: the specification places the rules with
   the discovery, and a reader of the snapshot in memory would see no kit facts.
 

@@ -85,8 +85,8 @@ build-system resolvers join a declared dependency to, and the descriptor hash is
 core-discovery/005).
 
 Its last two members are the kit facts of the module: `ecosystems` and `technologies`, the detected technologies keyed
-by their label with a `TechnologyEvidence(predicate, matched)` each. The crawl reads a module without them, the builder
-starts both empty, and `withKit` returns the facts with them set; `core.kit`'s `TechnologyDetector` fills them
+by their label with a `TechnologyEvidence(predicate, matched)` each. The crawl reads a module without them, a module
+built without them carries none (the components admit `null`, the accessors answer empty), and `withKit` returns the facts with them set; `core.kit`'s `TechnologyDetector` fills them
 (link:core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide § Technology Detection and Its
 Evidence]). `WhenPredicate.evidence(facts)` answers the first present predicate of a rule that holds and what it
 matched, `repositoryPath` spells a module-relative path from the repository root, and `GlobPattern.detection` is public

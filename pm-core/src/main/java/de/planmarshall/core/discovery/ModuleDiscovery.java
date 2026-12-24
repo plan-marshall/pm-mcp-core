@@ -103,6 +103,7 @@ public final class ModuleDiscovery {
     private static final String PYPROJECT_FAMILY = "pyproject";
     private static final String DOCUMENTATION = "documentation";
     private static final String MARSHALL_PLUGIN = "marshall-plugin";
+    private static final String IGNORED_PATHS = "ignoredPaths";
 
     /** The build-system records of the shipped catalogue and the descriptor names they attribute. */
     private static final Catalog COMPILED_CATALOG = Catalog.of(BuildSystemRecords.compiled());
@@ -169,7 +170,7 @@ public final class ModuleDiscovery {
      * @return the discovered snapshot, or the confinement refusal
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths) {
-        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
         return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, KitVocabulary.seed());
     }
 
@@ -186,14 +187,14 @@ public final class ModuleDiscovery {
      */
     public static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
             KitVocabulary vocabulary) {
-        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
         Objects.requireNonNull(vocabulary, "vocabulary");
         return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, vocabulary);
     }
 
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
             BuildSystemRecords records) {
-        Objects.requireNonNull(ignoredPaths, "ignoredPaths");
+        Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);
         return discover(roots, projectRoot, ignoredPaths, Catalog.of(records), KitVocabulary.seed());
     }
 
