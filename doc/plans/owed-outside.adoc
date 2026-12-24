@@ -513,7 +513,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The adapters of the ports of the build scope, the light gate and the tie rule
 |PLAN-CL-44 deliverables 2 to 5 (operator decision H1; ADRs `workflow-plan/042`, `043` and `046`)
-|The adapters behind three ports `pm-workflow` declares and tests with EasyMock only: `workflow.plan.BuildMapRouting` over the build map's route precedence and the owning-module lookup of `core.discovery` (module, build-neutral `no_module` or unclaimed per path); `workflow.classification.FileNeighbourSource` over the file-level neighbours resource of the module graph; `workflow.classification.DomainDetectionPort` over `DomainDetector` and `DomainNarrowing`. What only the real readers prove (that `.github/**` routes build-neutral, which module owns a path, the neighbours of a file, the union of a tie) is shown after the wiring.
+|The adapters behind three ports `pm-workflow` declares and tests with EasyMock only: `workflow.plan.BuildMapRouting` over the build map's route precedence and the owning-module lookup of `core.discovery` (module, build-neutral `no_module`, a claimed path no module owns, unclaimed, or the refusal of an absent or invalid map, per path); `workflow.classification.FileNeighbourSource` over the file-level neighbours resource of the module graph; `workflow.classification.DomainDetectionPort` over `DomainDetector` and `DomainNarrowing`. What only the real readers prove (that `.github/**` routes build-neutral, which module owns a path, the neighbours of a file, the union of a tie) is shown after the wiring.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

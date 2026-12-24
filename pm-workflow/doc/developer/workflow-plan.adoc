@@ -1074,7 +1074,7 @@ over the footprint resolved then yields the next version.
 
 `VerificationScope` decides what the sweep builds and verifies
 (link:../adr/workflow-plan/042-the-scope-of-a-verification-follows-the-realized-footprint.adoc[ADR 042]). It reads
-the build map only through the port `BuildMapRouting`, which answers one of three routes for a path:
+the build map only through the port `BuildMapRouting`, which answers one of five routes for a path:
 
 [cols="1,3"]
 |===
@@ -1087,13 +1087,23 @@ the build map only through the port `BuildMapRouting`, which answers one of thre
 |No module claims the path and the build map routes it as build-neutral (`.github/**`): it is listed as `no_module`
 and neither blocks nor widens.
 
+|`Unowned`
+|A route claims the path and no module owns it: the scope widens to the whole tree, as `DeriveVerification` widens
+such a path.
+
 |`Unclaimed`
-|No route claims the path: it is listed and never dropped.
+|No route claims the path: it is listed, never dropped, and the change does not pass as built
+(`Decision.leavesUnclaimed()`); the modules of the claimed paths are still scoped.
+
+|`Refused(reason)`
+|The build map is absent (`build_map_unseeded`) or invalid (`build_map_invalid`): no path is routed and the decision
+is `refused` with that reason.
 |===
 
-`ofRealized(footprint, deletedPaths, routing)` answers a `Decision` of one of three kinds. `modules` names the
+`ofRealized(footprint, deletedPaths, routing)` answers a `Decision` of one of four kinds. `modules` names the
 claiming modules. `whole_tree` is the widening: a deleted or renamed path (both sides of a rename) that a module
-claims, because a relocation can break a reference from another module. `indeterminate` is the answer for a footprint
+claims, because a relocation can break a reference from another module, or an `Unowned` path. `refused` is the answer
+of an absent or invalid build map. `indeterminate` is the answer for a footprint
 that is not measured, with the resolver's reason; it is neither a whole-tree build nor an empty scope that could
 pass. The function takes the realized change only: no declared intent is a parameter, so a declared `delete` widens
 nothing. The resolver's answer carries the rename pairs and no deletion status, so the deleted paths are a value the
@@ -1105,8 +1115,12 @@ deliverable's commits on, also a side of a rename its change rows do not name.
 `execute.deliverable-build`: the union of the `changed_paths` of the deliverable's `change` rows in the change ledger
 (its chain-tail commit and its remediation commits), scoped by the same rules. The declared module of the deliverable
 is no parameter. A deliverable without a change entry, which a read-only deliverable ending `clean` is, and one whose
-paths no module claims build nothing: the `Scope` carries the end `succeeded` and the empty scope for the caller to
-record.
+paths are all build-neutral build nothing: the `Scope` carries the end `succeeded` and the empty scope for the caller
+to record. A changed path no route claims never ends so: `runsBuild()` says whether the claimed modules are built, and
+the `Scope` carries the end `indeterminate` whatever that build answers, which the state routes to
+`execute.remediate-build`. Relocated paths handed in as `null` are unknown, not none, and end `indeterminate` too; a
+refused build map ends `refused`. `execute.DeliverableBuildFate` reads the end
+(link:workflow-execute.adoc[Execute Developer Guide]).
 
 Tests: `RealizedCompositionTest`, `VerificationScopeTest` and `DeliverableBuildScopeTest`. The footprint in them is
 the answer of the real `FootprintResolver` over an EasyMock double of its git port `WorktreeGitRead`, since the
