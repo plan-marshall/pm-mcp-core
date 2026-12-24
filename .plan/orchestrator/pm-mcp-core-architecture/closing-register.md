@@ -24,8 +24,13 @@ The entries those records grade `info` need no disposition: each states correct 
 - **PLAN-AR-23 L3-2** (graded major since the re-read), a baseline warning withholds the row of a debt-only red: PLAN-AR-29 deliverable 1, landed (#1194).
 - **PLAN-AR-28 L3-1**, a second `baseline_red` row with other failures is not written: PLAN-AR-29 deliverable 2, landed (#1194).
 - **PLAN-AR-23 L3-3**, the second cause of a failed settlement step is lost: PLAN-AR-29 deliverable 3, landed (#1194).
-- **PLAN-AR-04 L3-6** (graded major on 2026-12-24 as PLAN-AR-29 L3-1), a run time in a message makes a base failure plan-caused: PLAN-AR-30 deliverables 1 and 2.
-- **PLAN-AR-29 L3-6**, the Javadoc of `PM_RUNTIME-207` says no later step runs (`RuntimeLogMessages`), which `JobSettlement.settle` refutes: PLAN-AR-30 deliverable 4 (folded in 2026-12-24, after PLAN-KIT-07 had landed).
+- **PLAN-AR-04 L3-6** (graded major on 2026-12-24 as PLAN-AR-29 L3-1), a run time in a message makes a base failure plan-caused: PLAN-AR-30 deliverables 1 and 2, landed (#1219).
+- **PLAN-AR-29 L3-6**, the Javadoc of `PM_RUNTIME-207` says no later step runs (`RuntimeLogMessages`), which `JobSettlement.settle` refutes: PLAN-AR-30 deliverable 4 (folded in 2026-12-24, after PLAN-KIT-07 had landed), landed (#1219).
+- **PLAN-AR-30 L3-4 and L3-5**, a repeated test counted twice and a method only tests call: PLAN-AR-31 deliverable 5.
+- **PLAN-AR-04 L2-3** (graded major on 2026-12-24), a run with a test filter can be stamped fresh, and **PLAN-AR-04 L3-9**, a dimension that did not run is named nowhere: PLAN-AR-31 deliverable 2.
+- **PLAN-AR-13, the junk key of the Maven tree** (graded major on 2026-12-24): PLAN-AR-31 deliverable 3.
+- **PLAN-AR-13, `buildSrc` and `from files` outside the Gradle job key** (graded major on 2026-12-24): PLAN-AR-31 deliverable 4.
+- **PLAN-AR-12, the Javadoc of `ModuleDiscoverySnapshot`**, and **PLAN-AR-27 M-3**, a library version in `core-architecture.adoc` (false claims): PLAN-AR-31 deliverable 5.
 
 ## Dropped
 
@@ -33,12 +38,39 @@ None.
 
 ## Blocked outside
 
-None entered yet.
+- **`plan-marshall-mcp`:** the producer of `DiscoveryJobKey.decision` (PLAN-AR-13), and the native build that shows whether the schema loaders of `LimitProperties` and three others need a registration (PLAN-AR-26; it has no row of its own in `doc/plans/owed-outside.adoc`).
+- **The closure epic of this repository:** the `ci:checks` example of `SeededWaitBudget` (PLAN-AR-05 L1-2), to be reported on the operator's word.
 
 ## Open (to be dispositioned)
 
-- **The other minors kept in the landing records of PLAN-AR-01 to PLAN-AR-28** (the sections "Minors kept here" and the layer-1 and layer-2 minors): not walked yet. They are dispositioned here before the epic closes.
 - **PLAN-AR-29 L2-1**, the landing message calls a test a pin that fails at the base: a record error without effect on the code. Recommendation: accept.
 - **PLAN-AR-29 L3-4**, warning lines that look like test failures can count as proven failing tests (`ChangeLedgerRowStep.unattributedFailingTests`): needs the adapter to state a wrong fact. Recommendation: accept; PLAN-AR-30 deliverable 2(d) changes the same count.
 - **PLAN-AR-29 L3-5**, the duty to keep secrets out of a fault's message stands on `GateInputs` and not on `SettlementStep.Outcome.Failed`. Recommendation: one Javadoc sentence with the next change of that file.
 - **PLAN-AR-05's feed** (watch in `epic.md`): the `ci:checks` example of `SeededWaitBudget`, the escalation a killed retry clears, and the throwing probe of `TimingObservationStep`. Recommendation: report the example to the closure epic, accept the other two.
+- **PLAN-AR-30, residue 1, 3, 4 and 5** (`landings/PLAN-AR-30.md`): no execution scope and no count for an unmeasured run, a generic result line beside coverage debt, equal totals of two modules, located lines of an erroring test. Each fails closed or needs a cut log. Recommendation: accept.
+
+## Recommended for acceptance, waiting for the operator's word
+
+The minors of PLAN-AR-01 to PLAN-AR-28 without a carrier, re-read at `e04964031` on 2026-12-24 by two read-only leaves; the orchestrator re-read the points that were raised, not each one below. Each is still true of the code and small. Fixed ones, and those that concern only a spec, a count or the narrative of a landing, are not listed.
+
+**Tests that pin less than they could (the code is right):**
+- PLAN-AR-01 L2-3 (only upper bounds asserted), L2-4 (one of two collision notes asserted).
+- PLAN-AR-02 L2-5, L2-6, L2-8 (untested refusals and one message); test data that is not seed-reproducible.
+- PLAN-AR-07 L2-5; PLAN-AR-12 the `ReadGuard` and the oversize test; PLAN-AR-13 the fallback keys, the lock and the corrupt fact; PLAN-AR-15 the shallow template tests.
+- PLAN-AR-26 L2-2 to L2-5; PLAN-AR-27 M-1, M-2, M-4.
+- Literals or style in the tests of PLAN-AR-06, 09, 10, 11, 14, 19, 21 and 26; PLAN-AR-20 the nested control and `assumeFalse`; PLAN-AR-04 L2-2, L2-4; PLAN-AR-05 L2-3, L2-5; PLAN-AR-09 L2-6.
+
+**Needs an input no project here has, and fails closed or loudly:**
+- PLAN-AR-02 L3-2, L3-3, L3-5, L3-6, the raw order of globs, the empty prefix; PLAN-AR-06 L3-8.
+- PLAN-AR-07 L1-2, L3-2, L3-4, L3-5, L3-7; PLAN-AR-12 L3-2 to L3-6, L3-8, the npm negation.
+- PLAN-AR-13 the `closed` flag, the quadratic depth, the path folding, the `projectDir` join; PLAN-AR-18 L3-2 to L3-5.
+- PLAN-AR-22 D-5, D-6, D-9, D-11, D-12; PLAN-AR-04 L3-5, L3-7, L3-8, L3-11, L3-13, L3-14; PLAN-AR-05 L3-2 to L3-6.
+- PLAN-AR-09 L3-1, L3-2, L3-3, L3-5, L3-6 and the `testId` residue; PLAN-AR-10 the reactor and lifecycle rows, the labels of skipped tests, long paths and the spaced Jest suite.
+- PLAN-AR-11 L3-8, L3-10; PLAN-AR-14 L3-2; PLAN-AR-16 M-1, M-2; PLAN-AR-19 L3-6; PLAN-AR-20 L3-14 and the four backticks; PLAN-AR-21 L3-3, L3-4, L3-5; PLAN-AR-23 M-2, M-3, M-4.
+
+**Documented or decided as it is:**
+- PLAN-AR-12, Maven modules a profile declares are no modules, so their files belong to the root module: pinned by a test, stated in ADR `core-discovery/005`, and reported by a diagnostic.
+- PLAN-AR-12 L3-7 (`input_digest`, the operator's answer Q4); PLAN-AR-02 the refusal rule of `ResolverEnablement` without an ADR.
+- Layering, annotations, class size, performance and missing `throws` of PLAN-AR-02, 06, 11, 12, 13 and 26: no effect on an answer.
+
+**Not checked by the re-read, because each needs a run or was not found:** PLAN-AR-12 the reactor on a case-insensitive file system and L3-10 (resource use); PLAN-AR-13 the malformed carried entry; PLAN-AR-15 the `.gitignore` control; PLAN-AR-18 L3-8 (cost).
