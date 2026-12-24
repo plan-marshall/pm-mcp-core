@@ -519,6 +519,9 @@ class BaselineRedRowTest {
                 () -> assertFalse(BaselineRedRow.holdsGenericResultLine(
                                 allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
                         "a located error is no generic result line"),
+                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(allOnTheBase(List.of(new Diagnostic(null,
+                        null, null, "BUILD FAILED in 15s", Category.TEST_FAILURE, Severity.WARNING, null)))),
+                        "a warning is no error-severity result line"),
                 () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsGenericResultLine(null),
                         "an absent verdict is refused"));
     }
