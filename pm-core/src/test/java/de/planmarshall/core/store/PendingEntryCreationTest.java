@@ -554,8 +554,8 @@ class PendingEntryCreationTest {
         var document = PendingEntryCreation.composeRequest(sources, manifest);
 
         // The reference line is the document's format.
-        var reference = ", from chat " + chatOrigin.chatId().value() + ", turn " + chatOrigin.turnId().value() + "\n";
-        assertTrue(document.contains(reference), "the reference should name the chat and the turn");
+        var fromChat = ", from chat " + chatOrigin.chatId().value() + ", turn " + chatOrigin.turnId().value() + "\n";
+        assertTrue(document.contains(fromChat), "the reference should name the chat and the turn");
     }
 
     @Test
