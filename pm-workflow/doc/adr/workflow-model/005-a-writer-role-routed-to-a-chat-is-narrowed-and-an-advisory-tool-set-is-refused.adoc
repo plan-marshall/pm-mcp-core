@@ -1,0 +1,63 @@
+= ADR workflow-model 005: A Writer Role Routed to a Chat Is Narrowed, and an Advisory Tool Set Is Refused without Confinement
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+The kind `chat-reply` declares the class `read_only`. A chat routes to its subject's planning role, and a project may
+give that role the class `writer`. Until PLAN-CL-79 the composition check and the model caller refused such a role
+with `class_mismatch`, so a project with a writer planning role had no chat. The specification asks that the chat's
+worker runs `read_only` whatever the class of the routed role (Model Work § Composition Check; § Tool Sets), that an
+open chat is served warm whatever the form of the role's artifact, and ended work fresh (§ The Chat Worker).
+
+The read-only contract rests on the platform's confinement. Where the platform confines no job
+(`confinement: unavailable`) it rests on the harness's tool set alone, and a harness whose `read_only` entry is
+`tool_set: advisory` cannot hold a worker to it. The specification says that such a configuration does not qualify for
+a chat and that the chat is offered disabled with that reason; it names the rule and no reason code.
+
+== Decision
+
+* `RoleUse` gets the component `narrowsWriter`, set for the kind `chat-reply` alone. `RoleUse.classFor` answers the
+  role's own class where the use admits it, `read_only` for a `writer` role of a narrowing use, and empty otherwise.
+  `RoleComposition` and `ModelCaller` refuse `class_mismatch` only for empty.
+* `ModelJob` gets the component `chatForm`: `warm` for a job of the kind `chat-reply`, `fresh` for
+  `ModelJob.forEndedChat`, `null` for every other job. A job with a chat form narrows a writer. The caller asks the
+  qualification lookup for the chat form and not for the artifact's; `warm` answered `fresh` is the existing
+  `form_downgraded`.
+* The caller queues the class the task runs with as `ModelQueue.Enqueue.narrowedClass` where it differs from the
+  role's.
+* `ChatRouting` takes a `ReadOnlyContract` (`confines()`, `readOnlyToolSet(harness)`) and disables the chat where the
+  platform confines no job and the harness's `read_only` tool set is not `ENFORCED`. A harness without a `read_only`
+  class counts as not enforced.
+* The disabled reason is `tool_set_advisory` (`ChatRouting.DisabledReason.TOOL_SET_ADVISORY`). The code is this
+  plan's choice; the specification states the rule without one.
+
+== Alternatives Considered
+
+* *Admit `writer` in the declared classes of `chat-reply`.* Rejected: the declared class says what the task runs
+  with; a writer admitted would run as a writer.
+* *Refuse a writer role and ask the project for a second, read-only planning role.* Rejected: the specification
+  routes a chat to the planning role as it is.
+* *Narrow in the launch alone.* Rejected: the composition check and the caller would still refuse before a launch
+  exists. The launch narrows as well, from its own request (ADR `runtime-launch/018`).
+* *Reuse `role_unqualified` for the advisory tool set.* Rejected: the role is qualified; the operator's remedy is
+  another harness or a confining platform, not a grading run.
+* *Let the routing read the platform and the harness profiles.* Rejected: the platform's confinement is the
+  runtime's fact and `pm-workflow` may not depend on it; a port keeps the routing a function of its inputs.
+
+== Consequences
+
+* `ChatRouting` has a third constructor argument, and `Route.Enabled.qualifiedForm` now says the form the chat is
+  served in: `warm`, or `fresh` for ended work and for a role that qualifies only fresh.
+* A role whose artifact is `fresh` and whose warm form qualifies serves a chat warm; its other tasks stay fresh.
+* `tool_set_advisory` is a new closed value of the disabled reasons. The specification does not name it yet; a
+  client shows it only once it knows the code.
+* The implementation of `ReadOnlyContract` and of `ModelQueue` is the assembly's; what the queue task records of the
+  narrowed class is decided there.

@@ -43,7 +43,13 @@ Renders the launch prompt in the specification's order: the shim paragraph, the 
 skill, the role skill and its further skills — the shared prefix, byte-identical for every launch of a role on the same
 skill digests — then, per launch, the task's skills and the contract envelope of a fresh worker. The writing skill is
 owned here and added from the link schemas alone. A skill that does not resolve fails the composition; no worker ever
-runs with a required skill missing.
+runs with a required skill missing. For a chat's worker the per-launch part ends with the chat skill and the pushed
+core (<<_the_launch_of_a_chats_worker>>).
+
+`ChatLaunch`::
+What makes a launch the launch of a chat's worker: the chat (`ChatCorePort.Chat`), the port the core is rendered
+through (`core.spi.ChatCorePort`) and, where the chat's binding rendered the core already, that core.
+`LaunchRequest.chat` carries it and is `null` for every other launch.
 
 `FreeTextDerivation`::
 Derives whether a task writes free text from its entity's link schemas: a parameter of type `text`, or a named
@@ -110,6 +116,46 @@ A caller verifies the harness first and passes the accepted `HarnessEnrolment` i
 therefore never trusts an unverified build. The job record's `worker` block is composed from the same values as the
 argument vector, so the two cannot disagree, and the vector the composition made is parsed back before the launch is
 built (§ The Composed-Vector Check).
+
+[#_the_launch_of_a_chats_worker]
+== The Launch of a Chat's Worker
+
+A `LaunchRequest` whose `chat` is set launches the worker of a chat (Model Work § The Chat Worker, § Tool Sets, § The
+Chat Skill; link:../adr/runtime-launch/018-a-chats-worker-launches-read-only-and-primed-with-its-subjects-core.adoc[ADR
+018]). `LaunchComposer` changes three things for it and nothing else of the composition:
+
+* *The class.* The worker runs with the class `read_only` where the routed role's class is `writer`; every other class
+  is the role's own. The class chosen this way is the one the profile's class template, the MCP configuration, the
+  argument vector, the job token and the `class` of the `worker` block follow.
+* *The tools.* Of the tools the role's artifact names, the launch takes those `RoleValidation.readOnlyTools` keeps: a
+  tool whose name starts with `pm_` stays only if the `read_only` class allows it, and every other name, a harness
+  tool, stays as the artifact names it. The harness's resource tools are added as for every launch. The filter runs
+  for every chat launch, also where the role is `read_only` already.
+* *The prompt.* The composer hands `ChatLaunch.prime().text()` to the prompt as `PromptRequest.chatCore`. `prime()`
+  answers the core that was handed in (`ChatLaunch.primed`), and where none was, asks the port once
+  (`ChatCorePort.render`). A generation the chat's binding primes hands its core in, so the port is not asked a second
+  time; a fresh worker of a turn has the composer ask it.
+
+`PromptComposer` appends two parts for a request with a `chatCore`, after the task's skills and the envelope of a
+fresh worker, at the end of the per-launch part:
+
+. the chat skill `skill://pm/chat/SKILL.md` (`PromptComposer.CHAT`), unless a skill of that URI is delivered already;
+  it is resolved like every required skill, so a chat skill that does not resolve fails the composition
+  (`prompt_composition_failed`);
+. the heading `## Chat context` (`PromptComposer.CHAT_CORE_HEADING`), a blank line, and the core's text without
+  leading and trailing white space.
+
+The shared prefix is unchanged, so it stays byte-identical with the role's other launches. A launch without a `chat`
+carries neither the chat skill nor the core.
+
+The core is rendered by the engine's `ChatCore`
+(link:../../../pm-workflow/doc/developer/workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a
+Chat Knows]); this package sees the port alone
+(link:../../../pm-core/doc/developer/core-spi.adoc#_the_chat_ports[`core.spi` § The Chat Ports]). Who sets `chat` on a
+request is the chat's binding (link:runtime-worker.adoc#_the_chats_worker[`runtime.worker` § The Chat's Worker]).
+`LaunchComposerTest` (nested `ChatWorker`) covers a `writer` role launched `read_only` without its writer PM-MCP tool,
+the handed core with the chat skill and the port unasked, the fresh worker's one call of the port, and the launch that
+is no chat's; the port is an EasyMock mock.
 
 == The Composed-Vector Check
 
@@ -273,6 +319,8 @@ document round trip, the refused duplicates and a writer without a plan).
 * A changed executable is never its own witness: the update evidence is checked before the version probe runs.
 * The job token exists only in the composed launch and in the relay's MCP configuration; the record holds its SHA-256.
 * The model slots never exceed their count, a plan holds at most one writer slot, and a paused plan holds none.
+* A chat's worker never launches with the class `writer` or with a PM-MCP tool outside the `read_only` set, and its
+  prompt always carries the chat skill and the core of its subject.
 
 == Failure modes
 
@@ -396,6 +444,8 @@ accepts `client_id` where `harness_id` is absent and refuses a document that car
 
 * `doc/specification/model-work/04-worker-launch.adoc`
 * `doc/specification/model-work/04-worker-launch.adoc#model-slots` (Model Slots & One Writer per Plan)
+* `doc/specification/model-work/04-worker-launch.adoc#job-tool-sets` (Tool Sets) and `#job-prompt` (Launch Prompt &
+  Contract Envelope), `doc/specification/model-work/03-supervision-and-recycling.adoc#chat-worker` (The Chat Worker)
 * `doc/specification/store-schemas/11-enrolment-store.adoc` (Harness Enrolment Store)
 * `doc/specification/store-schemas/10-job-and-lesson-records.adoc` (Job Record)
 * `doc/specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores` (Machine Lease Stores)

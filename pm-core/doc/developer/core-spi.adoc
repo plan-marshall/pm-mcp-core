@@ -427,6 +427,46 @@ yet; a finding without a round record is listed with its fix commit `unknown`, a
 adapter that can read the landed record
 (link:../../../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007]).
 
+[#_the_chat_ports]
+=== The Chat Ports
+
+Two ports carry what a chat's worker needs across the module boundary: `pm-runtime` and `pm-workflow` may not depend
+on each other, so each side declares nothing and both meet here (State Catalogue § What a Chat Knows; Model Work § The
+Chat Worker, § Offer). Neither is implemented in `pm-core`, and the assembly `plan-marshall-mcp` wires both
+(link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
+
+[cols="2,3,3"]
+|===
+|Port |Implemented by |Called by
+
+|link:{src}/ChatCorePort.java[`ChatCorePort`]
+|the engine: `workflow.chat.ChatCore` of `pm-workflow`
+|the runtime: `runtime.worker.ChatWorkerBinding` when it primes a chat's generation, and `runtime.launch.ChatLaunch`
+for the launch of a turn's fresh worker
+
+|link:{src}/ChatOfferBinding.java[`ChatOfferBinding`]
+|the runtime: `runtime.worker.ChatWorkerBinding` of `pm-runtime`
+|the engine: `workflow.task.TaskProtocol` when it chooses the task of a wait
+|===
+
+`ChatCorePort.render(Chat)` answers the pushed core of a chat's subject with its transcript window. `Chat` names the
+chat id, the subject and the scope of the chat's record, each required. `Core` carries the text a generation is primed
+with, the estimated tokens of that text and the instant `asOf` it was rendered from the store; it refuses a `null`
+text or instant and a negative token estimate. The port keeps nothing: every call renders the core anew
+(link:../../../pm-workflow/doc/developer/workflow-chat.adoc#_what_a_chat_knows[The Chat Engine Developer Guide § What a
+Chat Knows];
+link:../../../pm-workflow/doc/adr/workflow-chat/007-the-pushed-core-is-rendered-behind-a-port-and-its-summary-is-derived-on-read.adoc[ADR
+workflow-chat/007]).
+
+`ChatOfferBinding` runs the other way. `generationOf(queueTaskId)` answers the live generation bound to the chat of a
+`chat-reply` task, empty while none lives; `isChatGeneration(generationId)` answers whether a generation is bound to a
+chat. The constant `ChatOfferBinding.NONE` binds nothing and is the default of the task protocol's builder
+(link:../../../pm-workflow/doc/developer/workflow-task.adoc#_a_chats_turn[Task Protocol § A Chat's Turn];
+link:../../../pm-workflow/doc/adr/workflow-task/011-a-chats-turn-is-bound-to-its-chats-generation-by-a-port.adoc[ADR
+workflow-task/011]). Neither port has a test of its own in this package: `ChatCoreTest` and `TaskProtocolChatTest` of
+`pm-workflow` and `ChatWorkerBindingTest` and `LaunchComposerTest` of `pm-runtime` cover them, the callers with the
+port as an EasyMock mock.
+
 == The Content Validators
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-6[PM-WF-6]_
 

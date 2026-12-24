@@ -1,0 +1,52 @@
+= ADR 008: A Reply Names an Act as a Reference and Performs None
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat changes its subject only through a proposal the operator accepts. Beside that the role may point the operator
+to an act the clients offer on a subject, such as a pause: the reply carries a reference `{kind: act, act, subject}`
+(State Catalogue § The Role Names an Act). The turn record of `core.store` already holds references of the kinds
+`act` and `hold`. Before PLAN-CL-79 `ChatReply.referenced` wrote every reference onto the streaming turn at once and
+nothing checked that the named act exists on its subject.
+
+== Decision
+
+* `ChatActReference.check(refs, offered)` is a pure function: every reference of the kind `act` is checked against
+  the acts its subject offers, and the answer is `Accepted` or `Refused` with the code `invalid_arguments` and the
+  unoffered acts with their subjects. A `hold` reference is not checked.
+* What a subject offers is the port `ChatActReference.OfferedActs`, which the assembly implements from the actions it
+  composes for the clients. The reply is checked against the same names the clients show.
+* The check runs at the reply's submit. `ChatReply` collects the references of `referenced` in memory and stores them
+  with the answered turn only after `submit` checked them together with the references the submit names. A refused
+  submit writes nothing, drops the collected references and leaves the turn open for another submit.
+* Nothing performs an act: `ChatActReference` holds no port that carries an act out, and `ChatReply` holds the
+  offered-acts port and the stop port of its own job alone.
+
+== Alternatives Considered
+
+* *Check a reference when it is named, in `referenced`.* Rejected: the sink has no answer to give, and a reference
+  stored on a streaming turn would be shown before it is checked.
+* *Check against a compiled list of act names.* Rejected: an act is offered by a subject in a state; the list would
+  accept an act the clients do not offer now.
+* *Drop an unoffered act and accept the reply.* Rejected: the reply's text names the act, so the operator would read
+  a pointer that leads nowhere; the specification refuses the submit.
+* *Let the reference carry the act out when the operator follows it.* Rejected: the act is the operator's, through
+  the clients' own link; the server never performs an act a chat names.
+
+== Consequences
+
+* `ChatReply` has a sixth constructor argument, the port; a caller without acts passes a port that offers none, and
+  then every act reference is refused.
+* `submitted` of the sink answers nothing: a caller that needs the refusal calls `submit` and returns its verdict to
+  the role.
+* The acts are read when the reply is submitted. An act that stops being offered afterwards stays on the turn; the
+  clients decide what they show for it.
+* The implementation of `OfferedActs` is owed to `plan-marshall-mcp`.

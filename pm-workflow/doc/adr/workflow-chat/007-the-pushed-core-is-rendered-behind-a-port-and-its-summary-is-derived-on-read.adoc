@@ -1,0 +1,72 @@
+= ADR 007: The Pushed Core Is Rendered behind a Port of `pm-core` and Its Summary Is Derived on Read
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A generation of a chat is primed with the pushed core of its subject and the transcript window, and the chat carries
+a summary `context: {knows: [{key, args}], as_of}` of what the role was given (State Catalogue § What a Chat Knows).
+The core is read from the structured store, whose readers and codecs the engine knows. The generation is started by
+the runtime: `ChatWorkerBinding` primes it and `LaunchComposer` writes its prompt. The build forbids `pm-runtime` to
+depend on `pm-workflow`, and `pm-workflow` to depend on `pm-runtime`.
+
+Before PLAN-CL-79 `chat.open` rendered no core and returned no summary, and no class rendered a core.
+
+== Decision
+
+* The port is `core.spi.ChatCorePort` in `pm-core`, the one module both sides depend on: `render(Chat)` answers
+  `Core(text, tokens, asOf)`. `workflow.chat.ChatCore` implements it; the runtime calls it and never reaches the
+  engine. The assembly wires the implementation.
+* `ChatCore` keeps nothing. Every call reads the subject once into a `ChatCoreReading`, and the core's text and the
+  `ChatContextSummary` are both made from that reading. `prime` answers both for one instant; `summary` answers the
+  summary alone, without a transcript.
+* The summary is derived on read and stored nowhere: `ChatRecord` gets no `context` member and its format stays as it
+  is. `chat.open` returns `ChatCore.summary` as the fact `context` and starts no worker.
+* The budgets are constants of `ChatCore`: 6000 tokens for the core of the subject, 12000 tokens for the transcript
+  window, 1500 characters for the start of a long text. A token is estimated as four characters, rounded up, the
+  estimate the runtime uses for an endpoint request.
+* A long text over its start length is its start with the URI of the whole text. While the core is over its budget a
+  list becomes its count with its URI: the list of the most characters first, among equals the first in the core,
+  until the core fits or no list is left. Text that is no list is never shortened further, so a decision is given in
+  full.
+* One package-private reader per kind of subject (`PlanCoreReader`, `EpicCoreReader`, `DecisionCoreReader`,
+  `EntryCoreReader`) reads the stores of `core.store` and writes nothing.
+* A member the store does not hold is left out. A missing store is one line of the core and an empty summary; a
+  store that exists and cannot be read is the store's refusal, not a line.
+
+== Alternatives Considered
+
+* *Let the runtime read the stores and render the core.* Rejected: the readings follow the engine's records (the
+  outline, the drafts, the logs of a decision), and a second set of readers in `pm-runtime` would drift from them.
+* *A port declared in `pm-workflow` and implemented by nothing.* Rejected: the runtime could not name its type.
+* *Store the summary as a `context` member of the chat record.* Rejected: a stored summary is stale as soon as the
+  subject moves, it would be a second writer of the record at every turn, and the specification asks for a snapshot at
+  its `as_of`. Rendered on read, the summary of `chat.open` and the one of the first core agree by construction where
+  the subject did not change.
+* *Render the summary by a second reading.* Rejected: two readings of one subject can disagree about it within one
+  call.
+* *Have a model summarise what does not fit.* Rejected: the specification rules it out; what the core leaves out is
+  named by its URI.
+* *Collapse the lists in their order in the core.* Rejected: the largest list frees the most budget, so fewer lists
+  lose their lines.
+
+== Consequences
+
+* The core of the specification's table is not rendered in full. Left out are a plan's holds, the pull request's
+  number and state, `since_last_turn`, the findings of the decomposition's checks, what a decision blocks, the phases
+  of ended work with their durations, the re-planning records of an ended epic and the setup step of a setup's
+  decision; the developer guide gives the reason for each. None of them is invented.
+* The specification names no URI for a plan's task list and open decisions, an epic's intent and rows, a register's
+  items and a draft. `/state` and `/ledger` stand in for them until a resource is specified.
+* A core whose text that is no list passes the budget is over the budget; `Core.tokens` says by how much, and the
+  caller decides.
+* The refresh of the `context` with every turn is the caller's: it asks `ChatCore` again. The routes, the resources
+  behind the URIs and the wiring of the port are owed to `plan-marshall-mcp`.
+* The budgets stay engine constants until they are set from what is measured on real plans.

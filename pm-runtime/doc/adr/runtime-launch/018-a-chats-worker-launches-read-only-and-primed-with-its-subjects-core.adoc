@@ -1,0 +1,54 @@
+= ADR 018: A Chat's Worker Launches `read_only` and Primed with Its Subject's Core
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A chat's worker runs with the class `read_only` whatever the class of the role its chat routes to, with the tools the
+`read_only` class allows, and it is primed with the chat skill, the pushed core of its subject and the transcript
+window (Model Work § The Chat Worker, § Tool Sets, § The Chat Skill; State Catalogue § What a Chat Knows). The launch
+is composed from the effective role: `LaunchComposer` took the class and the tools from the role's artifact, and
+`PromptComposer` knew the role's and the task's skills only. The core is rendered by the engine, which `pm-runtime`
+may not depend on.
+
+== Decision
+
+* `LaunchRequest` gets the nullable component `chat`, a `ChatLaunch(chat, core, primed)`: the chat, the port
+  `core.spi.ChatCorePort`, and the core where the chat's binding rendered it already.
+* For a request with a `chat`, `LaunchComposer` runs the launch with the class `read_only` where the role's class is
+  `writer`, and takes of the role's tools those `RoleValidation.readOnlyTools` keeps: a PM-MCP tool outside the
+  `read_only` set is dropped, a harness tool stays as the artifact names it.
+* The composer hands `ChatLaunch.prime()` to the prompt: the handed core, else one call of the port.
+* `PromptComposer` appends, at the end of the per-launch part, the chat skill `skill://pm/chat/SKILL.md` unless it is
+  delivered already, and the core under the heading `## Chat context` (`CHAT_CORE_HEADING`).
+
+== Alternatives Considered
+
+* *Have the caller pass a narrowed `EffectiveRole`.* Rejected: the role's digest, model and skills are the routed
+  role's; a rewritten role would have to keep them and change two members, and every caller would repeat it.
+* *Drop the harness tools that write by name.* Rejected: the class does not bound harness tools by a name list; the
+  harness's own `read_only` mode and the worker's confinement hold them, and where neither does the chat is not
+  offered (ADR `workflow-model/005`).
+* *Put the core into the shared prefix.* Rejected: the prefix is byte-identical for every launch of a role; the core
+  differs per chat and per re-prime.
+* *Always render the core in the composer.* Rejected: the chat's binding renders the core when it re-primes a
+  generation and hands it in; a second rendering in the composer would read the store twice for one generation.
+* *Deliver the chat skill through the role's skill list.* Rejected: the routed role serves other tasks that do not
+  need it; the launch of a chat's worker is where it is known to be needed.
+
+== Consequences
+
+* The narrowing is in two places, the engine's caller and the launch; each decides from its own input and neither
+  trusts the other.
+* A chat skill that does not resolve refuses the launch `prompt_composition_failed`. The skill's content is owed to
+  `plan-marshall-mcp`.
+* The chat skill is among the delivered skills of a chat launch (`LaunchPrompt.delivered`).
+* The port's implementation and the request's `chat` are wired by the assembly through the chat's binding; until then
+  no launch carries a `chat`.
