@@ -4,7 +4,7 @@ epic: pm-mcp-core-closure
 
 > This file is hand-written narrative only. START HERE and the Ordered Queue are generated into `queue-view.md` and nothing generated is pasted here. The ledger files (`status.json`, `queue/*.json`, `resume_anchor.md`) are the machine authority.
 
-> Condensed 2026-12-23 at the operator's word: the full narrative up to that day is preserved verbatim in `history.md` (generations 1 to 4, generation 4 the latest); each digest below cites the range it stands in for. `## Decisions` is carried unchanged.
+> Condensed 2026-12-24 at the operator's word: the full narrative up to that day is preserved verbatim in `history.md` (generations 1 to 5, generation 5 the latest); each digest below cites the range it stands in for. `## Decisions` is carried unchanged.
 
 ## Vision
 
@@ -33,6 +33,11 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 - The predecessor's last plans landed on 2026-12-11 (history.md:799-799); closed.
 
 ## Decisions
+
+- 2026-12-24 — **Four landings analyzed** (operator: "analyze, cleanup, condense, land and emit"): PLAN-CL-104, -105, -50 and -79. Thirteen majors, each re-read by the orchestrator, no blocker. The orchestrator settled where each goes and how it is built; the reasons stand in PLAN-CL-106 and PLAN-CL-76, Standing Constraints.
+  - **New plan:** PLAN-CL-106 is the shared leftover plan since PLAN-CL-105 landed.
+  - **Additions:** PLAN-CL-83 D5 (the exit barrier refuses an unanswered infeasible task), PLAN-CL-76 D2 (d) and D8, PLAN-CL-80 D8, PLAN-CL-102 D7 and D8. PLAN-CL-76, -80 and -102 hold 8 deliverables now, the cap.
+  - **Order:** PLAN-CL-106 follows PLAN-CL-83, because both change `TaskDerivation` and `WorkflowStatus`.
 
 - 2026-12-23 — **PLAN-CL-48, PLAN-CL-66 and PLAN-CL-69 landed; their repairs are placed** (standing rule for leftovers, 2026-12-13; `landings/PLAN-CL-48.md`, `-66.md`, `-69.md`). No blocker, eight majors. Seven are **PLAN-CL-105**, the shared leftover plan since PLAN-CL-104 runs (WS-10, four deliverables); one, a specification sentence, is PLAN-CL-50 D1 (d). The repairs of PLAN-CL-61, -63, -64, -82 and -84 that PLAN-CL-66 carried are done, and so are the ones of PLAN-CL-46, -47 and -101 that PLAN-CL-48 carried, except the answer above.
 - 2026-12-23 — **Decided by the orchestrator in this pass** (the reasons stand in PLAN-CL-105): an answer is kept until the next task has acknowledged it (~88 %); a worktree the library still holds locked is walked around and named, never forced (~82 %); a document missing on the base goes to `kept` while the primary checkout holds it (~85 %); the grants follow PM-SEC-2: none is withdrawn, and a project's grant covers the sources of later starts and no plan (~95 %).
@@ -129,28 +134,24 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Open Defects
 
-Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2026-12-23 (one read-only reading of every entry); minors stay in the landing records.
+Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2026-12-23, the entries of the landings of 2026-12-24 against `6cb93821a`; minors stay in the landing records.
 
-- **Settled landings:** PLAN-CL-02 (history.md:912-913), PLAN-CL-19 (history.md:918-919), PLAN-CL-24 (history.md:952-953), PLAN-CL-33 (history.md:932-933), PLAN-CL-34 (history.md:946-947), PLAN-CL-37 (history.md:960-961), PLAN-CL-42 (history.md:948-949), PLAN-CL-53 (history.md:910-911), PLAN-CL-54 (history.md:938-939), PLAN-CL-55 (history.md:978-979), PLAN-CL-56 (history.md:966-967), PLAN-CL-62 (history.md:930-931), PLAN-CL-89 (history.md:900-901), PLAN-CL-94 (history.md:906-907), PLAN-CL-95 (history.md:954-955), PLAN-CL-98 (history.md:962-963), PLAN-CL-99 (history.md:972-973), PLAN-CL-100 (history.md:976-977); the pointer list of PLAN-CL-70, -73 and -53 (history.md:888-889) and the closed landings of the carried defect list (history.md:894-895). What some of them still owe is wiring in plan-marshall-mcp, registered in `owed-outside.adoc`, or a question listed below.
-  > ↪ Archived to history.md § "Open Defects" — settled on a positive account; the full entries stand in generation 4 at the cited lines
+- **Settled landings:** PLAN-CL-02 (history.md:912-913), PLAN-CL-19 (history.md:918-919), PLAN-CL-24 (history.md:952-953), PLAN-CL-33 (history.md:932-933), PLAN-CL-34 (history.md:946-947), PLAN-CL-37 (history.md:960-961), PLAN-CL-42 (history.md:948-949), PLAN-CL-53 (history.md:910-911), PLAN-CL-54 (history.md:938-939), PLAN-CL-55 (history.md:978-979), PLAN-CL-56 (history.md:966-967), PLAN-CL-62 (history.md:930-931), PLAN-CL-89 (history.md:900-901), PLAN-CL-94 (history.md:906-907), PLAN-CL-95 (history.md:954-955), PLAN-CL-98 (history.md:962-963), PLAN-CL-99 (history.md:972-973), PLAN-CL-100 (history.md:976-977); the entries that PLAN-CL-104 (history.md:1163-1164), PLAN-CL-105 (history.md:1153-1154) and PLAN-CL-50 (history.md:1165-1166) carried, landed 2026-12-24; the pointer list of PLAN-CL-70, -73 and -53 (history.md:888-889) and the closed landings of the carried defect list (history.md:894-895). What some of them still owe is wiring in plan-marshall-mcp, registered in `owed-outside.adoc`, or a question listed below.
+  > ↪ Archived to history.md § "Open Defects" — settled on a positive account; the full entries stand at the cited lines
 - **Carried by PLAN-CL-13:** the mark uniqueness, the restore act and the eleven duplicate ADR numbers (D8) of PLAN-CL-97 (history.md:934-935) and PLAN-CL-32 (history.md:926-927); the leftovers of PLAN-CL-59 (history.md:920-921) (D6).
   [keep: open_item — closes when PLAN-CL-13 lands]
-- **Carried by PLAN-CL-60:** the validator's cleaning (D6) of PLAN-CL-82 (history.md:980-981); the documents move (D7) and the create-scope record (D8) of PLAN-CL-61 (history.md:991-992). The documents intake must not be wired in plan-marshall-mcp before PLAN-CL-60 and PLAN-CL-105 have landed.
+- **Carried by PLAN-CL-60:** the validator's cleaning (D6) of PLAN-CL-82 (history.md:980-981); the documents move (D7) and the create-scope record (D8) of PLAN-CL-61 (history.md:991-992). The documents intake must not be wired in plan-marshall-mcp before PLAN-CL-60 has landed (PLAN-CL-105 has).
   [keep: open_item — closes when PLAN-CL-60 lands]
-- **Carried by PLAN-CL-105:** the leftover worktree, the removal with a missing document and the repeated landing (D1, D2) of PLAN-CL-66 (`landings/PLAN-CL-66.md`); the answer lost between offer and acknowledgement (D3) of PLAN-CL-48 (`landings/PLAN-CL-48.md`); the grant to an ended plan and the wrong sentence on grants (D4) of PLAN-CL-69 (`landings/PLAN-CL-69.md`). Until D3 lands, a restart at that moment loses an operator's answer.
-  [keep: open_item — closes when PLAN-CL-105 lands]
-- **Carried by the chat plans:** the review commit and the relay token (PLAN-CL-79 D6, D7) of history.md:904-905; the stored reply's secrets (PLAN-CL-80 D5, D6) of PLAN-CL-78 (history.md:928-929); the reason, the held task and the epic's record (PLAN-CL-80 D7) of PLAN-CL-77 (`landings/PLAN-CL-77.md`); two of the chat-contract answers (PLAN-CL-76 D2, D5; history.md:896-897), after which the reply to the `ui-improvements` epic is sent by the orchestrator.
-  [keep: open_item — closes when PLAN-CL-76, -79 and -80 land]
-- **Carried by PLAN-CL-83, -88 and -85:** the build scope, the declared paths with the composition of the event `plan`, and the Q-Gate (PLAN-CL-83 D6 to D8) of PLAN-CL-44 (history.md:989-990); the ten majors of PLAN-CL-41 (history.md:968-969) (PLAN-CL-85 D7, D8; PLAN-CL-88 D5, D6), with the evidence binding of PLAN-CL-58 (history.md:922-923); the uncalled calibration of PLAN-CL-38 (history.md:970-971) (PLAN-CL-88 D6); the closed envelope's sizes of PLAN-CL-81 (history.md:898-899) (PLAN-CL-85 D3, D4).
+- **Carried by PLAN-CL-106** (the shared leftover plan): the infeasible task of a dropped deliverable and the missing successor (D1) of PLAN-CL-104 (`landings/PLAN-CL-104.md`); the left `index.lock` (D2) and the project's grant that outlives the unenrolment (D3) of PLAN-CL-105 (`landings/PLAN-CL-105.md`); the linked folder in the change map (D4) and the contents missing from the completion report and the landing record (D5) of PLAN-CL-50 (`landings/PLAN-CL-50.md`). The grant check must not be wired in plan-marshall-mcp before D3 has landed; the change map may be, with one false module where `docs` is a link.
+  [keep: open_item — closes when PLAN-CL-106 lands]
+- **Carried by the chat plans and PLAN-CL-102:** the token budget, the idle end and the lost turn of a chat's worker (PLAN-CL-80 D8), its writing tools and the fourth disabled reason (PLAN-CL-76 D8) and the lock order of a failed start (PLAN-CL-102 D7), all of PLAN-CL-79 (`landings/PLAN-CL-79.md`). The chat's worker must not be wired in plan-marshall-mcp before these three have landed. Also the stored reply's secrets (PLAN-CL-80 D5, D6) of PLAN-CL-78 (history.md:928-929); the reason, the held task and the epic's record (PLAN-CL-80 D7) of PLAN-CL-77 (`landings/PLAN-CL-77.md`); two of the chat-contract answers (PLAN-CL-76 D2, D5; history.md:896-897). The review commit and the relay token landed with PLAN-CL-79 (history.md:1155-1156).
+  [keep: open_item — closes when PLAN-CL-76, -80 and -102 land]
+- **Carried by PLAN-CL-83, -88 and -85:** the plan that ends as complete with an infeasible part undone (PLAN-CL-83 D5) of PLAN-CL-104 (`landings/PLAN-CL-104.md` M1); the build scope, the declared paths with the composition of the event `plan`, and the Q-Gate (PLAN-CL-83 D6 to D8) of PLAN-CL-44 (history.md:989-990); the ten majors of PLAN-CL-41 (history.md:968-969) (PLAN-CL-85 D7, D8; PLAN-CL-88 D5, D6), with the evidence binding of PLAN-CL-58 (history.md:922-923); the uncalled calibration of PLAN-CL-38 (history.md:970-971) (PLAN-CL-88 D6); the closed envelope's sizes of PLAN-CL-81 (history.md:898-899) (PLAN-CL-85 D3, D4).
   [keep: open_item — closes when the three plans land]
 - **Owed outside and registered:** the callers of the configuration digest and the integrations check (PLAN-CL-93 (history.md:890-891)), the plan-archive recovery step (PLAN-CL-15 (history.md:892-893)), the mutation step (PLAN-CL-52 (history.md:914-915)), the sanity wiring (PLAN-CL-57 (history.md:916-917)), the build egress and the listed reads (PLAN-CL-73 (history.md:924-925)), the speech engine's caller, the real program run and the launcher's network option (PLAN-CL-74 (history.md:908-909)).
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
-- **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98, the sweep's cache wording and the unstable speech test (PLAN-CL-102 D6); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
+- **Carried by PLAN-CL-102 and PLAN-CL-88:** the unregistered wiring of PLAN-CL-26 (history.md:902-903) and PLAN-CL-94, the proxy test of PLAN-CL-98, the sweep's cache wording and the unstable speech test (PLAN-CL-102 D6); the call id of an activity entry the clients asked for (PLAN-CL-102 D8); the schema test and the keys over raw text of PLAN-CL-96 (history.md:942-943) (PLAN-CL-88 D7); the writer of the gap records of PLAN-CL-43 (PLAN-CL-88 D8).
   [keep: open_item — closes when both plans land]
-- **Carried by PLAN-CL-104:** the infeasible task that counts as answered (D1) of PLAN-CL-77; the calling step in the history (D2) of PLAN-CL-23 (history.md:944-945); the recurrence by component and rule (D3) of PLAN-CL-68 (history.md:964-965); the secret parameter (D4) the clients asked for. Until D1 lands, a plan can end as complete with an infeasible part undone.
-  [keep: open_item — closes when PLAN-CL-104 lands]
-- **Carried by PLAN-CL-50:** the false differences and the missing members of the change map (D4, D5) of PLAN-CL-49 (`landings/PLAN-CL-49.md`); the specification of a task's changed paths (D1 (d)) of PLAN-CL-48. The map must not be wired in plan-marshall-mcp before this plan has landed.
-  [keep: open_item — closes when PLAN-CL-50 lands]
 - **Minors without a carrier** (PLAN-CL-57, -62, -63, -64, -84, -89, -98 and the providers leads, history.md:940-941) are dispositioned in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — dispositioned 2026-12-23
 
@@ -167,8 +168,13 @@ Grouped by who carries the rest. Each state was checked against `341eb5d7a` on 2
   [keep: open_item — re-checked before the close]
 - **JGit 8 override:** the root `pom.xml` pins `version.jgit` over the parent; it goes when the parent releases JGit 8 or issue #36 is taken. (history.md:1008-1009)
   [keep: open_item — owned by the parent release and the native build of plan-marshall-mcp; no plan here]
-- **Answers owed to the clients' epic `ui-improvements-2`** (inbox messages `ui-improvements-orchestrator-006` and `-007`): the glyph set once PLAN-CL-13 has landed; the grammar form of the secret parameter and the list of acts once PLAN-CL-104 has landed.
-  [keep: open_item — closes when both answers are sent]
+- **Answers owed to the clients' epic `ui-improvements-2`** (in pm-mcp-clients; the operator passes them on; earlier text history.md:1183-1184):
+  - Due now, the secret parameter (message `-007`): the scalar type is `"secret" , [ int_range ]`, written `secret` or `secret[8..200]`, optional with `?`; `list<secret>` is refused. No operator act takes a secret as a link parameter today; a credential goes through its form on loopback or the terminal. Hypermedia Format 02 § Secret Parameters, anchor `secret-operator-acts`.
+  - Due now, the call id (message `-008`): the member is `call_id`, optional on `tool_call` and `tool_result`; it comes with PLAN-CL-102 D8.
+  - After PLAN-CL-13 has landed: the glyph set (message `-006`).
+  [keep: open_item — closes when the three answers are given]
+- **Question P-1 of the clients** (`doc/input_from_clients.adoc` in plan-marshall-documentation): once it is answered, the description of `paired_by` in `web-devices.schema.json` follows it (message `ui-improvements-orchestrator-008`).
+  [keep: open_item — closes when P-1 is answered and the description agrees]
 - **Knowledge search** (`PM-TOOL-3`): carried by PLAN-CL-103 since 2026-12-23. (history.md:1010-1011)
   [keep: open_item — closes when PLAN-CL-103 lands]
 - PLAN-V2-52 operator questions: closed (history.md:1006-1007).
