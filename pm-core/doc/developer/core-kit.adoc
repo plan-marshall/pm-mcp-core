@@ -100,7 +100,9 @@ _Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.ado
 
 * `ecosystems(facts)` names the ecosystems of the module's build systems: `maven` and `gradle` are `java`, `npm` is
   `javascript`, `pyproject` is `python`, `documentation` is `docs` and `marshall-plugin` is `marshall-plugin`
-  (`ecosystemOfBuildSystem`). A build system outside that table gives no ecosystem.
+  (`ecosystemOfBuildSystem`). The table is read through the `discovery` family of the build-system record, which
+  `ModuleDiscovery` passes as the second component of the detector: an operator's `mvnd` record with the family `maven`
+  is of `java`. A family outside the table gives no ecosystem.
 * `technologies(facts)` evaluates every technology of one of those ecosystems, and every technology of `general`, and
   returns the detected ones with their `TechnologyEvidence`, keyed by the label. A technology of another ecosystem is
   not evaluated: the `cui` dependency of an npm module shows `javascript-cui`, not `java-cui`.

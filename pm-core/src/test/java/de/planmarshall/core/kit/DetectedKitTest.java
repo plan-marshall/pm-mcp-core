@@ -87,6 +87,20 @@ class DetectedKitTest {
     }
 
     @Test
+    @DisplayName("a stored technology that is now an alias is answered by its label, once")
+    void storedAliasIsAnsweredByItsLabel() {
+        var alias = "old" + CoreGenerators.lowerCaseWords(4, 10).next();
+        var vocabulary = KitVocabulary.seed().withOperatorTechnologies(List.of(), Map.of(alias, "junit"));
+        var modules = List.of(
+                new ModuleKit(moduleId(), Set.of("java"), Map.of(alias, evidence())),
+                new ModuleKit(moduleId(), Set.of("java"), Map.of("junit", evidence())));
+
+        var kit = DetectedKit.of(modules, Set.of("java"), vocabulary);
+
+        assertEquals(Set.of("junit"), kit.technologies(), "An alias is never a second label");
+    }
+
+    @Test
     @DisplayName("the union spans the modules, and a technology the vocabulary does not hold is left out")
     void unionSpansTheModules() {
         var removed = "gone" + CoreGenerators.lowerCaseWords(4, 10).next();

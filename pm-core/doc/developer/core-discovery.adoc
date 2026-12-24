@@ -195,7 +195,9 @@ stored value back as one `ModuleKit` per module record. The members are optional
 before they existed reads as a module with neither. `DriftReport` does not read them.
 
 Pitfall: the store skips a write whose descriptor tree hash is unchanged, so a stored record gains the members only
-when a descriptor changes, and a change of the operator's vocabulary alone does not refresh it
+when a descriptor changes; neither a change of the operator's vocabulary nor a file that is no descriptor, such as a
+`Dockerfile`, refreshes it. Decide on the kit facts of a current crawl (`ModuleKit.of`), not on the stored ones, and
+pass the same vocabulary to every crawl whose snapshot is stored, that of a discovery job included
 (link:../adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]).
 
 == The Discovery Jobs

@@ -29,8 +29,9 @@ dependency coordinate that contains `cui`. A `WhenPredicate` without any predica
 * `TechnologyDetector.evidence` refuses a technology without a rule with
   `KitVocabularyRefusal.Reason.TECHNOLOGY_WITHOUT_DETECTION_RULE`.
 * A module's ecosystems are those of its build systems: `maven` and `gradle` are `java`, `npm` is `javascript`,
-  `pyproject` is `python`, `documentation` is `docs`, `marshall-plugin` is `marshall-plugin`. A technology is evaluated
-  on a module of its own ecosystem; a technology of `general` on every module.
+  `pyproject` is `python`, `documentation` is `docs`, `marshall-plugin` is `marshall-plugin`. The names are
+  the discovery families, so a build-system record with an id of its own has the ecosystem of its family. A technology
+  is evaluated on a module of its own ecosystem; a technology of `general` on every module.
 
 == Alternatives considered
 

@@ -143,6 +143,13 @@ public final class ModuleDiscovery {
                     .toList();
         }
 
+        private Map<String, String> discoveryFamilies() {
+            var families = new LinkedHashMap<String, String>();
+            records.records().forEach(
+                    buildSystem -> families.put(buildSystem.buildSystemId(), buildSystem.discovery()));
+            return families;
+        }
+
         private Optional<DiscoveryParsers.Parser> parserFor(String buildSystemId) {
             return records.find(buildSystemId)
                     .map(buildSystem -> COMPILED_PARSERS.require(buildSystem.discovery()));
@@ -203,7 +210,8 @@ public final class ModuleDiscovery {
         var confinement = PathConfinement.confine(roots, projectRoot.toString());
         if (confinement instanceof ConfinementOutcome.Confined(var root)) {
             return new DiscoveryOutcome.Discovered(withKitFacts(
-                    crawl(root, ignoredPaths, projectRelativePrefix(roots, root), catalog), vocabulary));
+                    crawl(root, ignoredPaths, projectRelativePrefix(roots, root), catalog),
+                    new TechnologyDetector(vocabulary, catalog.discoveryFamilies())));
         }
         if (confinement instanceof ConfinementOutcome.Rejected rejected) {
             return new DiscoveryOutcome.Refused(projectRoot.toString(), rejected);
@@ -212,8 +220,7 @@ public final class ModuleDiscovery {
     }
 
     /** The crawl read the modules; the detection rules add each module's ecosystems and technologies. */
-    private static ModuleDiscoverySnapshot withKitFacts(ModuleDiscoverySnapshot snapshot, KitVocabulary vocabulary) {
-        var detector = new TechnologyDetector(vocabulary);
+    private static ModuleDiscoverySnapshot withKitFacts(ModuleDiscoverySnapshot snapshot, TechnologyDetector detector) {
         return new ModuleDiscoverySnapshot(snapshot.descriptorTreeHash(),
                 snapshot.modules().stream().map(detector::detect).toList(), snapshot.diagnostics());
     }

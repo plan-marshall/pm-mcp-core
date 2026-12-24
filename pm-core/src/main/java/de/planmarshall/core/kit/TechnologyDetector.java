@@ -23,18 +23,21 @@ import de.planmarshall.core.domain.TechnologyEvidence;
  * Runs the detection rules of the vocabulary's technologies over the facts of one module (PM-SKILL-6).
  * <p>
  * The detector is pure: it reads the module's facts and the vocabulary and nothing else. A module's ecosystems are those
- * of its build systems ({@link #ecosystemOfBuildSystem(String)}). A technology is evaluated on a module of its own
+ * of its build systems ({@link #ecosystemOfBuildSystem(String)}), read through the discovery family of the build-system
+ * record, so an operator's {@code mvnd} record with the family {@code maven} is of {@code java}. A technology is evaluated on a module of its own
  * ecosystem, and a technology of {@code general} on every module, because a technology belongs to one ecosystem: the
  * dependency that shows {@code java-cui} on a Maven module does not show it on an npm module. Per detected technology
  * the result carries the {@link TechnologyEvidence}: the first predicate of the rule, in the order of the predicate
  * grammar, of a rule that holds. A rule holds or does not; nothing is derived from the kind of its predicate.
  *
- * @param vocabulary the vocabulary whose technologies are detected
+ * @param vocabulary        the vocabulary whose technologies are detected
+ * @param discoveryFamilies the discovery family of each build-system record, keyed by the record's id; a build system
+ *                          without an entry is its own family
  * @since 0.1
  */
-public record TechnologyDetector(KitVocabulary vocabulary) {
+public record TechnologyDetector(KitVocabulary vocabulary, Map<String, String> discoveryFamilies) {
 
-    /** The ecosystem each compiled build system belongs to (Kits § What Makes an Ecosystem). */
+    /** The ecosystem each discovery family belongs to (Kits § What Makes an Ecosystem). */
     private static final Map<String, String> BUILD_SYSTEM_ECOSYSTEMS = Map.of(
             "maven", "java",
             "gradle", "java",
@@ -44,14 +47,24 @@ public record TechnologyDetector(KitVocabulary vocabulary) {
             "marshall-plugin", "marshall-plugin");
 
     /**
-     * @throws NullPointerException if the vocabulary is {@code null}
+     * @throws NullPointerException if a component is {@code null}
      */
     public TechnologyDetector {
         Objects.requireNonNull(vocabulary, "vocabulary");
+        discoveryFamilies = Map.copyOf(Objects.requireNonNull(discoveryFamilies, "discoveryFamilies"));
     }
 
     /**
-     * @param buildSystem the wire name of a build system, as a module record's {@code build_systems} states it
+     * A detector for the compiled build systems, each of which is its own discovery family.
+     *
+     * @param vocabulary the vocabulary whose technologies are detected
+     */
+    public TechnologyDetector(KitVocabulary vocabulary) {
+        this(vocabulary, Map.of());
+    }
+
+    /**
+     * @param buildSystem the discovery family of a build system, which is the id of a compiled one
      * @return the ecosystem the build system belongs to; empty for a build system no ecosystem has
      */
     public static Optional<String> ecosystemOfBuildSystem(String buildSystem) {
@@ -82,7 +95,8 @@ public record TechnologyDetector(KitVocabulary vocabulary) {
     public Set<String> ecosystems(DiscoveredModuleFacts facts) {
         var ecosystems = new LinkedHashSet<String>();
         for (var buildSystem : facts.buildSystems()) {
-            ecosystemOfBuildSystem(buildSystem).filter(vocabulary.ecosystems()::contains).ifPresent(ecosystems::add);
+            ecosystemOfBuildSystem(discoveryFamilies.getOrDefault(buildSystem, buildSystem))
+                    .filter(vocabulary.ecosystems()::contains).ifPresent(ecosystems::add);
         }
         return Set.copyOf(ecosystems);
     }

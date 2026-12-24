@@ -68,7 +68,8 @@ public record DetectedKit(Set<String> ecosystems, Set<String> technologies, List
     }
 
     /**
-     * @param modules           the kit facts of the project's modules
+     * @param modules           the kit facts of the project's modules; a technology named by an alias is answered by its
+     *                          label
      * @param machineEcosystems the ecosystems the operator chose for the machine; {@code general} is added
      * @param vocabulary        the vocabulary that places a technology in its ecosystem
      * @return the detected kit facts of the project
@@ -92,8 +93,9 @@ public record DetectedKit(Set<String> ecosystems, Set<String> technologies, List
                 }
             }
             module.technologies().keySet().stream().sorted()
-                    .filter(name -> vocabulary.technology(name)
-                            .filter(technology -> chosen.contains(technology.ecosystem())).isPresent())
+                    .flatMap(name -> vocabulary.technology(name).stream())
+                    .filter(technology -> chosen.contains(technology.ecosystem()))
+                    .map(KitTechnology::name)
                     .forEach(technologies::add);
         }
         unlisted.sort(Comparator.comparing(UnlistedModule::moduleId).thenComparing(UnlistedModule::ecosystem));

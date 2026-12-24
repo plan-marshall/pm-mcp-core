@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.discovery.DiscoveryParsers;
 import de.planmarshall.core.domain.ActivatableProfile;
 import de.planmarshall.core.domain.ApplicabilityRule;
 import de.planmarshall.core.domain.DiscoveredModuleFacts;
@@ -262,6 +263,15 @@ class TechnologyDetectorTest {
         return Stream.of(Arguments.of("maven", "java"), Arguments.of("gradle", "java"),
                 Arguments.of("npm", "javascript"), Arguments.of("pyproject", "python"),
                 Arguments.of("documentation", "docs"), Arguments.of("marshall-plugin", "marshall-plugin"));
+    }
+
+    @Test
+    @DisplayName("every compiled discovery family has an ecosystem, so no catalogue record is left without one")
+    void everyDiscoveryFamilyHasAnEcosystem() {
+        var without = DiscoveryParsers.compiled().ids().stream()
+                .filter(family -> TechnologyDetector.ecosystemOfBuildSystem(family).isEmpty()).toList();
+
+        assertEquals(List.of(), without, "No discovery family lacks an ecosystem");
     }
 
     @Test
