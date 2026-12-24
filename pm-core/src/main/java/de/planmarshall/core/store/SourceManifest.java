@@ -331,24 +331,6 @@ public record SourceManifest(long revision, List<Source> sources) {
     @Nullable ChatOrigin chatOrigin) {
 
         /**
-         * A source no chat led to.
-         *
-         * @param sourceId      the id of the source
-         * @param kind          what the source is
-         * @param reference     where the source is named
-         * @param origin        where it came from
-         * @param trust         whether it is trusted
-         * @param files         the stored files
-         * @param addedAt       the instant the source was stored
-         * @param verdict       the screening verdict, or {@code null}
-         * @param verdictReason the operator's reason of an accepted source, or {@code null}
-         */
-        public Source(String sourceId, Kind kind, String reference, String origin, Trust trust,
-                List<SourceFile> files, Instant addedAt, @Nullable Verdict verdict, @Nullable String verdictReason) {
-            this(sourceId, kind, reference, origin, trust, files, addedAt, verdict, verdictReason, null);
-        }
-
-        /**
          * @throws NullPointerException     if a non-nullable component is {@code null}
          * @throws IllegalArgumentException if a value breaks its rules
          */

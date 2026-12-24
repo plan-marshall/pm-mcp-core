@@ -29,7 +29,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -97,6 +100,26 @@ public class EpicRegisterItemCodec {
 
     /** The members of an origin, in the order of the schema. */
     public static final List<String> ORIGIN_MEMBERS = List.of(FIELD_KIND, FIELD_REF);
+
+    /** The prefix of a record's {@link #version(EpicRegisterItem) version}. */
+    public static final String VERSION_PREFIX = "sha256:";
+
+    /**
+     * The version of a register record: the SHA-256 of its written document. Two records have the same version
+     * exactly when every member is the same, so an edit in the very instant of the record's last write has another
+     * one.
+     *
+     * @param item the item
+     * @return the version, {@code sha256:} and 64 lowercase hex digits
+     */
+    public static String version(EpicRegisterItem item) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256").digest(write(item));
+            return VERSION_PREFIX + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is a required algorithm of the platform", e);
+        }
+    }
 
     /**
      * @param item the item

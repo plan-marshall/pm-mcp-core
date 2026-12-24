@@ -31,6 +31,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterItem.Register;
 import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterStore;
@@ -58,9 +59,10 @@ import de.planmarshall.core.text.LedgerTextCheck;
  * its own row by that member and promotes the item. A row of the plan id another writer staged is a finding, so the
  * item is never left {@code promoted} without a row and never adopts foreign work (ADR workflow-epic).
  * <p>
- * Every decided item is compared with its own reviewed version ({@link Item#reviewedAt()}), never with the draft's one
+ * Every decided item is compared with its own reviewed version ({@link Item#reviewedVersion()}), never with the draft's one
  * last write: a register item whose record changed since its disposition was taken refuses the commit, whatever
- * happened to the other items of the draft. A disposition the operator accepted in a chat carries the chat and the turn
+ * happened to the other items of the draft; an item that is already what its disposition asks for is written by no
+ * commit and refuses none. A disposition the operator accepted in a chat carries the chat and the turn
  * to the register record ({@code disposition_origin}) and to a promoted row ({@code origin}; PM-WF-24).
  * <p>
  * A promotion whose row fails the checks stays a disposition the operator corrects: {@link #doneOffered} answers false
@@ -420,11 +422,12 @@ public final class ReviewCommit {
     }
 
     /**
-     * @return whether the register record is another one than the disposition was taken against: its last write is
-     *         not the item's own reviewed version, whatever the draft's last write is
+     * @return whether the register record is another one than the disposition was taken against: its version is not
+     *         the item's own reviewed version, whatever the draft's last write is and also for an edit in the instant
+     *         of the reviewed record's write
      */
     private static boolean changedSinceReviewed(EpicRegisterItem current, Item item) {
-        return !current.updatedAt().equals(item.reviewedAt());
+        return !EpicRegisterItemCodec.version(current).equals(item.reviewedVersion());
     }
 
     private void writePromotion(Item item, Disposition disposition, Instant now, ReviewDraft draft) {

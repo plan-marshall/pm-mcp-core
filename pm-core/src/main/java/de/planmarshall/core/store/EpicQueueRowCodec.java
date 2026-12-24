@@ -102,7 +102,10 @@ public class EpicQueueRowCodec {
             FIELD_DISPOSITION, FIELD_ORIGIN, FIELD_PROMOTED_FROM, FIELD_STAGED_AT, FIELD_STARTED_AT,
             FIELD_UPDATED_AT);
 
-    /** The members the row requires: every member but {@code intake}, {@code follow_up} and {@code disposition}. */
+    /**
+     * The members the row requires: every member but {@code intake}, {@code follow_up}, {@code disposition},
+     * {@code origin} and {@code promoted_from}.
+     */
     public static final List<String> REQUIRED = List.of(FIELD_FORMAT_VERSION, FIELD_PLAN_ID, FIELD_ORDINAL,
             FIELD_POSITION, FIELD_WORKSTREAM_ID, FIELD_STATUS, FIELD_HELD, FIELD_PREREQUISITES,
             FIELD_DECLARED_SURFACE, FIELD_SPEC_SECTION, FIELD_DONE_WHEN, FIELD_STAGED_AT, FIELD_STARTED_AT,

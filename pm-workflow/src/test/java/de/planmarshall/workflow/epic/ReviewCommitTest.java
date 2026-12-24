@@ -59,6 +59,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 import de.planmarshall.core.store.EpicQueueRow.Status;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicRegisterItem;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterItem.Origin;
 import de.planmarshall.core.store.EpicRegisterItem.OriginKind;
 import de.planmarshall.core.store.EpicRegisterItem.Register;
@@ -212,7 +213,13 @@ class ReviewCommitTest {
     }
 
     private Item decided(String itemId, Disposition disposition) {
-        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, text(5, 50)), disposition, at, null);
+        var reviewed = registerStore.item(itemId).orElseGet(() -> CoreGenerators.epicRegisterItems().next());
+        return decided(itemId, reviewed, disposition);
+    }
+
+    private Item decided(String itemId, EpicRegisterItem reviewed, Disposition disposition) {
+        return new Item(itemId, new Proposal(ReviewDraft.Proposal.Kind.KEEP, text(5, 50)), disposition,
+                EpicRegisterItemCodec.version(reviewed), null);
     }
 
     @Test
@@ -287,8 +294,9 @@ class ReviewCommitTest {
         var crashKeep = crashed.openFinding(keepText);
         var crashPromote = crashed.openFinding(promoteText);
         var draft = draft(
-                decided(cleanKeep.itemId(), Disposition.keep()),
-                decided(cleanPromote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
+                decided(cleanKeep.itemId(), cleanKeep, Disposition.keep()),
+                decided(cleanPromote.itemId(), cleanPromote,
+                        Disposition.promote(draftedRow(promotedPlan, FILE_A))));
         clean.drafts().write(draft);
         crashed.drafts().write(draft);
         new ReviewCommit(cleanLedger, cleanScope, clean.locks(), clean.audit(), clock)
@@ -691,11 +699,25 @@ class ReviewCommitTest {
                 "a finding moved to watches after the draft is refused");
 
         assertAll("the moved finding refusal",
-                () -> assertTrue(refusal.getMessage().contains("reviewed register"),
-                        "the refusal names the reviewed register"),
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
                 () -> assertEquals(Register.WATCHES, registerStore.item(finding.itemId()).orElseThrow().register(),
                         "the item stays a watch"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an item reviewed in another register than the draft's is refused")
+    void itemOfAnotherRegisterIsRefused() {
+        var watch = openWatch(planId("plan-watched"));
+        var draft = draft(decided(watch.itemId(), Disposition.keep()));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an item of another register is refused");
+
+        assertTrue(refusal.getMessage().contains("reviewed register"), "the refusal names the reviewed register");
     }
 
     @Test
@@ -827,12 +849,14 @@ class ReviewCommitTest {
                 Item.undecided(other.itemId(), null));
         var newer = text(10, 60);
         registers.edit(edited.itemId(), newer, RULES, at.plusSeconds(1), auditSink);
-        var draft = first.withDisposition(other.itemId(), Disposition.keep(), other.updatedAt(), null,
+        var draft = first.withDisposition(other.itemId(), Disposition.keep(),
+                EpicRegisterItemCodec.version(other), null,
                 at.plusSeconds(2));
         drafts.write(draft);
 
-        var refusal = assertThrows(IllegalStateException.class,
-                () -> new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view),
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
                 "the item edited after its review is refused");
 
         assertAll("the per-item stale guard",
@@ -843,6 +867,26 @@ class ReviewCommitTest {
                 () -> assertEquals(State.OPEN, registerStore.item(other.itemId()).orElseThrow().state(),
                         "the other item is not written before refusal"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("an edit in the very instant of the reviewed record is refused")
+    void sameInstantEditIsRefused() {
+        var edited = openFinding(text(10, 60));
+        var draft = draft(decided(edited.itemId(), Disposition.edit(text(10, 60), RULES)));
+        var newer = text(10, 60);
+        registers.edit(edited.itemId(), newer, RULES, at, auditSink);
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "the same-instant edit is refused");
+
+        assertAll("the same-instant edit",
+                () -> assertTrue(refusal.getMessage().contains("changed since"),
+                        "the refusal names the changed register item"),
+                () -> assertEquals(newer, registerStore.item(edited.itemId()).orElseThrow().statement(),
+                        "the same-instant edit is not overwritten"));
     }
 
     @Test
@@ -940,9 +984,9 @@ class ReviewCommitTest {
         var keptOrigin = CoreGenerators.chatOrigins().next();
         var promotedOrigin = CoreGenerators.chatOrigins().next();
         var draft = draft(
-                new Item(kept.itemId(), null, Disposition.keep(), at, keptOrigin),
-                new Item(promoted.itemId(), null, Disposition.promote(draftedRow(promotedPlan, FILE_A)), at,
-                        promotedOrigin),
+                new Item(kept.itemId(), null, Disposition.keep(), EpicRegisterItemCodec.version(kept), keptOrigin),
+                new Item(promoted.itemId(), null, Disposition.promote(draftedRow(promotedPlan, FILE_A)),
+                        EpicRegisterItemCodec.version(promoted), promotedOrigin),
                 decided(plain.itemId(), Disposition.drop(text(5, 50))));
         drafts.write(draft);
 

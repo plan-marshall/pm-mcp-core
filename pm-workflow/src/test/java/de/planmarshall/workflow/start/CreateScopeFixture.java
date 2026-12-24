@@ -288,7 +288,7 @@ final class CreateScopeFixture {
                 SourceManifest.Trust.TRUSTED,
                 List.of(new SourceManifest.SourceFile(DESCRIPTION_FILE, content.length,
                         StoreDigest.of(content).sha256())),
-                now, null, null)));
+                now, null, null, null)));
         // The bootstrap state is a state id of the start process and its facts and options are empty JSON objects.
         var entry = PendingEntryRecord.builder().entryId(entryId).kind(PendingEntryRecord.Kind.PLAN)
                 .fromEpic(fromEpic).createdAt(now).updatedAt(now)

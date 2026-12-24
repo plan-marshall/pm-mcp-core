@@ -77,19 +77,19 @@ class SourceManifestCodecTest {
 
     private Source trusted() {
         return new Source(sourceId, Kind.DESCRIPTION, Generators.letterStrings(3, 20).next(), "operator",
-                Trust.TRUSTED, List.of(file()), addedAt, null, null);
+                Trust.TRUSTED, List.of(file()), addedAt, null, null, null);
     }
 
     private Source untrusted() {
         return new Source(sourceId + "x", Kind.ISSUE, "https://github.com/example/repo/issues/42", "forge",
                 Trust.UNTRUSTED, List.of(new SourceFile(path + ".issue.md", size, digest)), addedAt, Verdict.CLEAN,
-                null);
+                null, null);
     }
 
     private Source thirdParty() {
         return new Source(sourceId + "t", Kind.DOCUMENTS, Generators.letterStrings(3, 20).next(), "operator",
                 Trust.THIRD_PARTY, List.of(new SourceFile(path + ".document.md", size, digest)), addedAt, null,
-                null);
+                null, null);
     }
 
     private static byte[] document(String... lines) {
@@ -191,9 +191,9 @@ class SourceManifestCodecTest {
         @DisplayName("an accepted source keeps the operator's reason, and an unscreened one has none")
         void verdicts() {
             var accepted = new Source(sourceId, Kind.PR, "ref", "forge", Trust.UNTRUSTED, List.of(file()), addedAt,
-                    Verdict.ACCEPTED, "the operator read the diff");
+                    Verdict.ACCEPTED, "the operator read the diff", null);
             var unscreened = new Source(sourceId + "x", Kind.LESSON, "ref", "operator", Trust.UNTRUSTED,
-                    List.of(new SourceFile(path + ".lesson.md", size, digest)), addedAt, Verdict.UNSCREENED, null);
+                    List.of(new SourceFile(path + ".lesson.md", size, digest)), addedAt, Verdict.UNSCREENED, null, null);
 
             var read = SourceManifestCodec.read(FILE, SourceManifestCodec.write(
                     new SourceManifest(1, List.of(accepted, unscreened))));
@@ -344,7 +344,7 @@ class SourceManifestCodecTest {
 
             var refusal = assertThrows(IllegalArgumentException.class,
                     () -> new Source(sourceId, Kind.DOCUMENTS, "ref", "operator", Trust.THIRD_PARTY, files, addedAt,
-                            verdict, reason),
+                            verdict, reason, null),
                     "a third-party source should carry no verdict");
 
             assertAll(
@@ -358,7 +358,7 @@ class SourceManifestCodecTest {
         @DisplayName("two sources that name one file path are refused by the stored-twice rule, never carried twice")
         void onePathInTwoSources() {
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED, List.of(file()),
-                    addedAt, Verdict.CLEAN, null);
+                    addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(trusted(), second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -374,7 +374,7 @@ class SourceManifestCodecTest {
         @DisplayName("a stored path of the manifest's own name is refused, so the manifest is never overwritten")
         void reservedPath() {
             var reserved = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile(SourceManifestCodec.FILE_NAME, size, digest)), addedAt, null, null);
+                    List.of(new SourceFile(SourceManifestCodec.FILE_NAME, size, digest)), addedAt, null, null, null);
             var sources = List.of(reserved);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(1, sources),
@@ -392,7 +392,7 @@ class SourceManifestCodecTest {
         void caseVariantPaths() {
             var variant = path.toUpperCase(Locale.ROOT);
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                    List.of(new SourceFile(variant, size, digest)), addedAt, Verdict.CLEAN, null);
+                    List.of(new SourceFile(variant, size, digest)), addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(trusted(), second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -416,9 +416,9 @@ class SourceManifestCodecTest {
             var capital = base + "-Σ.md";
             var finalSigma = base + "-ς.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile(capital, size, digest)), addedAt, null, null);
+                    List.of(new SourceFile(capital, size, digest)), addedAt, null, null, null);
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                    List.of(new SourceFile(finalSigma, size, digest)), addedAt, Verdict.CLEAN, null);
+                    List.of(new SourceFile(finalSigma, size, digest)), addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(first, second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -442,9 +442,9 @@ class SourceManifestCodecTest {
             var composed = base + "-\u00E9.md";
             var decomposed = base + "-e\u0301.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile(composed, size, digest)), addedAt, null, null);
+                    List.of(new SourceFile(composed, size, digest)), addedAt, null, null, null);
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                    List.of(new SourceFile(decomposed, size, digest)), addedAt, Verdict.CLEAN, null);
+                    List.of(new SourceFile(decomposed, size, digest)), addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(first, second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -474,9 +474,9 @@ class SourceManifestCodecTest {
             var small = base + "-\u0390.md";
             var combined = base + "-\u0399\u0308\u0301.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile(small, size, digest)), addedAt, null, null);
+                    List.of(new SourceFile(small, size, digest)), addedAt, null, null, null);
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                    List.of(new SourceFile(combined, size, digest)), addedAt, Verdict.CLEAN, null);
+                    List.of(new SourceFile(combined, size, digest)), addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(first, second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -500,9 +500,9 @@ class SourceManifestCodecTest {
             var ligature = base + "-stra\u00DFe.md";
             var letters = base + "-strasse.md";
             var first = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile(ligature, size, digest)), addedAt, null, null);
+                    List.of(new SourceFile(ligature, size, digest)), addedAt, null, null, null);
             var second = new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                    List.of(new SourceFile(letters, size, digest)), addedAt, Verdict.CLEAN, null);
+                    List.of(new SourceFile(letters, size, digest)), addedAt, Verdict.CLEAN, null, null);
             var sources = List.of(first, second);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
@@ -528,9 +528,9 @@ class SourceManifestCodecTest {
             var second = "file first".equals(order) ? below : path;
             var sources = List.of(
                     new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                            List.of(new SourceFile(first, size, digest)), addedAt, null, null),
+                            List.of(new SourceFile(first, size, digest)), addedAt, null, null, null),
                     new Source(sourceId + "x", Kind.ISSUE, "ref", "forge", Trust.UNTRUSTED,
-                            List.of(new SourceFile(second, size, digest)), addedAt, Verdict.CLEAN, null));
+                            List.of(new SourceFile(second, size, digest)), addedAt, Verdict.CLEAN, null, null));
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(2, sources),
                     "a file and a path below it should be refused");
@@ -547,7 +547,7 @@ class SourceManifestCodecTest {
         @DisplayName("the manifest's own name is reserved in every case, so no source overwrites it")
         void reservedNameInAnotherCase() {
             var reserved = new Source(sourceId, Kind.DESCRIPTION, "ref", "operator", Trust.TRUSTED,
-                    List.of(new SourceFile("Sources.json", size, digest)), addedAt, null, null);
+                    List.of(new SourceFile("Sources.json", size, digest)), addedAt, null, null, null);
             var sources = List.of(reserved);
 
             var refusal = assertThrows(IllegalArgumentException.class, () -> new SourceManifest(1, sources),

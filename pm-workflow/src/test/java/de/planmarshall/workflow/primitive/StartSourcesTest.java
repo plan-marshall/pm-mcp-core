@@ -47,7 +47,6 @@ import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
-import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
@@ -193,8 +192,7 @@ class StartSourcesTest {
     @Test
     @DisplayName("Should store descriptions once per call and remove a source")
     void storesAndRemovesSources() {
-        // The ids are the wire format of a chat origin.
-        var chatOrigin = ChatOrigin.of("chat-0123456789abcdef", "t-0001");
+        var chatOrigin = CoreGenerators.chatOrigins().next();
         var first = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.storeDescription(tx, entries, entryId,
                 "first description", null, NOW));
         var second = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.storeDescription(tx, entries, entryId,

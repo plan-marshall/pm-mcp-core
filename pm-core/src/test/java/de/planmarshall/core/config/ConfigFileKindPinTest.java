@@ -118,7 +118,7 @@ import org.junit.jupiter.api.io.TempDir;
  * for PLAN-CL-77 deliverables 2 and 7(b).</li>
  * <li>{@code de/planmarshall/core/store/decision-record.schema.json} ({@code after_chat} from a boolean to the chat and
  * the turn), {@code queue-row.schema.json} ({@code origin}, {@code promoted_from}), {@code register-item.schema.json}
- * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_at}, {@code origin}; the pin names
+ * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_version}, {@code origin}; the pin names
  * this record since, after ADR {@code core-store/121}), {@code decomposition-draft.schema.json} (a row's
  * {@code origin}) and {@code replan-record.schema.json} ({@code chat.chat_id}, {@code chat.turn_id}; no versioned file
  * kind): the chat origin in place under {@code format_version: 1} per standing rule R13 — decided by ADR
@@ -328,7 +328,7 @@ class ConfigFileKindPinTest {
                 p("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
                 a("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "42d3a418990e1f4ef95ad4511d469db788beff9fc318d0e1d49e00efe05378b4"));
+                        "446e6d758387047ec8e44a096f4a96f42850745ff30c0bf110dcedb35e030d41"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 p("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",

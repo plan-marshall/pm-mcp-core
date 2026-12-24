@@ -102,8 +102,8 @@ class ReviewDraftSchemaParityTest {
                 .build();
     }
 
-    private static Instant reviewed() {
-        return Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
+    private static String reviewed() {
+        return EpicRegisterItemCodec.version(CoreGenerators.epicRegisterItems().next());
     }
 
     private static ReviewDraft draft() {
@@ -374,19 +374,19 @@ class ReviewDraftSchemaParityTest {
     }
 
     private static List<String> violations(Schema validator, String register, String disposition) {
-        var reviewedAt = "null".equals(disposition) ? "null" : "\"2026-12-16T08:00:00Z\"";
-        return violations(validator, register, disposition, reviewedAt, "null");
+        var reviewedVersion = "null".equals(disposition) ? "null" : "\"sha256:" + "0".repeat(64) + "\"";
+        return violations(validator, register, disposition, reviewedVersion, "null");
     }
 
-    private static List<String> violations(Schema validator, String register, String disposition, String reviewedAt,
+    private static List<String> violations(Schema validator, String register, String disposition, String reviewedVersion,
             String origin) {
         var suffix = Generators.integers(1_000, 999_000).next();
         var rationale = text(5, 50);
         var document = """
                 {"format_version":1,"register":"%s","items":[{"item_id":"EI-%d",\
-                "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s,"reviewed_at":%s,"origin":%s}],\
+                "proposal":{"kind":"keep","rationale":"%s"},"disposition":%s,"reviewed_version":%s,"origin":%s}],\
                 "updated_at":"2026-12-16T09:00:00Z"}""".formatted(register, suffix, rationale, disposition,
-                reviewedAt, origin);
+                reviewedVersion, origin);
         return SchemaValidation.validate(validator, document).stream().map(Object::toString).toList();
     }
 
@@ -396,7 +396,7 @@ class ReviewDraftSchemaParityTest {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         // The members and id forms are the wire format of the schema file.
         var keep = "{\"kind\":\"keep\"}";
-        var reviewed = "\"2026-12-16T08:00:00Z\"";
+        var reviewed = "\"sha256:" + "0".repeat(64) + "\"";
         var origin = "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}";
 
         assertAll("the reviewed version and the origin",

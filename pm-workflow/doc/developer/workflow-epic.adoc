@@ -317,9 +317,10 @@ refusing a stale draft rather than clearing a newer saved revision; a missing sa
 disposition is already applied (the crash-after-delete resume). The preflight validates every disposition before any
 write: an item must exist and be either already its target in its expected register (the reviewed register for
 register-preserving dispositions, `watches` for a `move_to_watches` retry) or unchanged since its own disposition was
-taken (its `updated_at` equal to the draft item's `reviewed_at` and still in the reviewed register), and moving an item
+taken (its version, the SHA-256 of the record as written, equal to the draft item's `reviewed_version`, and still in the
+reviewed register), and moving an item
 already in the watches is refused. The guard is per item: a later disposition of another item moves the draft's
-`updated_at` and no item's `reviewed_at`, so a task's edit of an item between its disposition and the commit is
+`updated_at` and no item's `reviewed_version`, so a task's edit of an item between its disposition and the commit is
 refused whatever the operator disposed afterwards
 (link:../adr/workflow-epic/016-the-review-commit-guards-each-item-and-writes-the-row-before-the-register.adoc[ADR
 workflow-epic/016]). A refusal on one item therefore leaves no earlier disposition written.

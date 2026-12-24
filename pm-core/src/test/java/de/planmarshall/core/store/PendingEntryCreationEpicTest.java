@@ -161,13 +161,13 @@ class PendingEntryCreationEpicTest {
         var manifest = new SourceManifest(3, List.of(
                 new Source("source_" + CoreGenerators.lowerCaseWords(3, 12).next() + "_d",
                         SourceManifest.Kind.DESCRIPTION, "the operator", origin, Trust.TRUSTED,
-                        List.of(stored(DESCRIPTION_FILE)), at, null, null),
+                        List.of(stored(DESCRIPTION_FILE)), at, null, null, null),
                 new Source("source_" + CoreGenerators.lowerCaseWords(3, 12).next() + "_f",
                         SourceManifest.Kind.DOCUMENTS, CoreGenerators.lowerCaseWords(3, 12).next(), origin,
-                        Trust.THIRD_PARTY, List.of(stored(SECOND_DOCUMENT), stored(FIRST_DOCUMENT)), at, null, null),
+                        Trust.THIRD_PARTY, List.of(stored(SECOND_DOCUMENT), stored(FIRST_DOCUMENT)), at, null, null, null),
                 new Source("source_" + CoreGenerators.lowerCaseWords(3, 12).next() + "_i", SourceManifest.Kind.ISSUE,
                         "https://github.com/example/repo/issues/" + Generators.integers(1, 100_000).next(), origin,
-                        Trust.UNTRUSTED, List.of(stored(ISSUE_FILE)), at, Verdict.CLEAN, null)));
+                        Trust.UNTRUSTED, List.of(stored(ISSUE_FILE)), at, Verdict.CLEAN, null, null)));
         inWorkspace(transaction -> store.create(transaction, entry()));
         inWorkspace(transaction -> store.replaceSources(transaction, entryId, manifest));
         for (var content : contents.entrySet()) {

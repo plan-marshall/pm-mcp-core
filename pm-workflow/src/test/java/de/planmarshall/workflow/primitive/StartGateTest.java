@@ -235,7 +235,7 @@ class StartGateTest {
     void refusesEachRecheckCause() {
         var manifest = new SourceManifest(1, List.of(new Source("description_1", Kind.DESCRIPTION,
                 "description-1.md", "operator", Trust.TRUSTED,
-                List.of(new SourceFile("description-1.md", 1, SHA)), Instant.EPOCH, null, null)));
+                List.of(new SourceFile("description-1.md", 1, SHA)), Instant.EPOCH, null, null, null)));
         var configFile = ".marshall/config/project.json";
 
         var lifecycle = refused(StartGate.recheck(recheck().lifecycle(LifecycleState.LIFECYCLE_CLOSED).build()));
@@ -282,12 +282,12 @@ class StartGateTest {
                 "https://github.com/o/r/issues/1", "https://github.com/o/r/issues/1",
                 SourceManifest.Trust.UNTRUSTED,
                 List.of(new SourceFile("issues/x/issue.md", 1, SHA)), Instant.EPOCH,
-                SourceManifest.Verdict.UNSCREENED, null)));
+                SourceManifest.Verdict.UNSCREENED, null, null)));
         var suspicious = new SourceManifest(1, List.of(new Source("issue_1", Kind.ISSUE,
                 "https://github.com/o/r/issues/1", "https://github.com/o/r/issues/1",
                 SourceManifest.Trust.UNTRUSTED,
                 List.of(new SourceFile("issues/x/issue.md", 1, SHA)), Instant.EPOCH,
-                SourceManifest.Verdict.SUSPICIOUS, null)));
+                SourceManifest.Verdict.SUSPICIOUS, null, null)));
 
         assertEquals(StartGate.SOURCE_UNSCREENED,
                 refused(StartGate.recheck(recheck().manifest(untrusted).build())).reason(),

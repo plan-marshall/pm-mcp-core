@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 
 import de.planmarshall.core.store.EpicRegisterItem.Register;
+import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.ReviewDraft;
 
 /**
@@ -33,7 +34,7 @@ public final class ReviewDraftGenerator implements TypedGenerator<ReviewDraft> {
         var item = new ReviewDraft.Item("EI-" + suffix,
                 new ReviewDraft.Proposal(ReviewDraft.Proposal.Kind.KEEP, rationale),
                 ReviewDraft.Disposition.keep(),
-                Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next()),
+                EpicRegisterItemCodec.version(new EpicRegisterItemGenerator().next()),
                 new ChatOriginGenerator().next());
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)

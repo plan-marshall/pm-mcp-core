@@ -68,7 +68,7 @@ public class ReviewDraftCodec {
     private static final String FIELD_ITEM_ID = "item_id";
     private static final String FIELD_PROPOSAL = "proposal";
     private static final String FIELD_DISPOSITION = "disposition";
-    private static final String FIELD_REVIEWED_AT = "reviewed_at";
+    private static final String FIELD_REVIEWED_VERSION = "reviewed_version";
     private static final String FIELD_ORIGIN = "origin";
     private static final String FIELD_KIND = "kind";
     private static final String FIELD_RATIONALE = "rationale";
@@ -97,7 +97,7 @@ public class ReviewDraftCodec {
 
     /** The members of one item, in the order of the schema. */
     public static final List<String> ITEM_MEMBERS = List.of(FIELD_ITEM_ID, FIELD_PROPOSAL, FIELD_DISPOSITION,
-            FIELD_REVIEWED_AT, FIELD_ORIGIN);
+            FIELD_REVIEWED_VERSION, FIELD_ORIGIN);
 
     /** The members of an item's {@code origin}; all are required. */
     public static final List<String> ORIGIN_MEMBERS = ChatOriginJson.MEMBERS;
@@ -178,7 +178,11 @@ public class ReviewDraftCodec {
         } else {
             writeDisposition(generator, item.disposition());
         }
-        writeInstant(generator, FIELD_REVIEWED_AT, item.reviewedAt());
+        if (item.reviewedVersion() == null) {
+            generator.writeNullField(FIELD_REVIEWED_VERSION);
+        } else {
+            generator.writeStringField(FIELD_REVIEWED_VERSION, item.reviewedVersion());
+        }
         if (item.origin() == null) {
             generator.writeNullField(FIELD_ORIGIN);
         } else {
@@ -287,13 +291,13 @@ public class ReviewDraftCodec {
         String itemId = null;
         Proposal proposal = null;
         Disposition disposition = null;
-        Instant reviewedAt = null;
+        String reviewedVersion = null;
         ChatOrigin origin = null;
         var seen = new HashSet<String>();
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_REVIEWED_AT -> reviewedAt = StrictJson.nullableInstant(parser, field).orElse(null);
+                case FIELD_REVIEWED_VERSION -> reviewedVersion = StrictJson.nullableString(parser, field).orElse(null);
                 case FIELD_ORIGIN -> origin = isNull(parser) ? null : ChatOriginJson.read(parser, field);
                 case FIELD_ITEM_ID -> itemId = string(parser, field);
                 case FIELD_PROPOSAL -> proposal = isNull(parser) ? null : readProposal(parser, field);
@@ -302,7 +306,7 @@ public class ReviewDraftCodec {
             }
         }
         requireFields(seen, name, ITEM_MEMBERS.toArray(String[]::new));
-        return new Item(itemId, proposal, disposition, reviewedAt, origin);
+        return new Item(itemId, proposal, disposition, reviewedVersion, origin);
     }
 
     private static Proposal readProposal(JsonParser parser, String name) throws IOException {

@@ -89,6 +89,10 @@ class ReviewDraftStoreTest {
         return Generators.letterStrings(minLength, maxLength).next();
     }
 
+    private static String version() {
+        return EpicRegisterItemCodec.version(CoreGenerators.epicRegisterItems().next());
+    }
+
     private static Instant instant() {
         return Instant.ofEpochSecond(Generators.longs(0, 2_000_000_000L).next());
     }
@@ -113,16 +117,16 @@ class ReviewDraftStoreTest {
         var rationale = text(5, 50);
         var items = List.of(
                 new Item("EI-" + suffix, new Proposal(Kind.KEEP, rationale), ReviewDraft.Disposition.keep(),
-                        instant(), CoreGenerators.chatOrigins().next()),
+                        version(), CoreGenerators.chatOrigins().next()),
                 new Item("EI-" + (suffix + 1), new Proposal(Kind.DROP, rationale),
-                        ReviewDraft.Disposition.drop(text(5, 50)), instant(), null),
+                        ReviewDraft.Disposition.drop(text(5, 50)), version(), null),
                 new Item("EI-" + (suffix + 2), new Proposal(Kind.PROMOTE, rationale),
-                        ReviewDraft.Disposition.promote(row(suffix)), instant(), null),
+                        ReviewDraft.Disposition.promote(row(suffix)), version(), null),
                 new Item("EI-" + (suffix + 3), new Proposal(Kind.MOVE_TO_WATCHES, rationale),
-                        ReviewDraft.Disposition.edit(text(10, 60), List.of(text(1, 100))), instant(), null),
+                        ReviewDraft.Disposition.edit(text(10, 60), List.of(text(1, 100))), version(), null),
                 new Item("EI-" + (suffix + 4), new Proposal(Kind.MOVE_TO_WATCHES, rationale),
                         ReviewDraft.Disposition.moveToWatches(
-                                new Trigger(TriggerKind.LANDING, "plan-" + (suffix + 1), List.of())), instant(), null),
+                                new Trigger(TriggerKind.LANDING, "plan-" + (suffix + 1), List.of())), version(), null),
                 Item.undecided("EI-" + (suffix + 5), new Proposal(Kind.KEEP, rationale)));
         return ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION)
@@ -176,7 +180,7 @@ class ReviewDraftStoreTest {
         var draft = draft();
         store.write(draft);
         var itemId = draft.items().getLast().itemId();
-        var again = draft.withDisposition(itemId, ReviewDraft.Disposition.keep(), instant(), null,
+        var again = draft.withDisposition(itemId, ReviewDraft.Disposition.keep(), version(), null,
                 draft.updatedAt().plusSeconds(Generators.longs(1, 1_000).next()));
 
         store.write(again);
@@ -279,7 +283,7 @@ class ReviewDraftStoreTest {
 
         var refusal = assertThrows(IllegalArgumentException.class, () -> ReviewDraft.builder()
                 .formatVersion(ReviewDraft.FORMAT_VERSION).register(Register.WATCHES)
-                .items(List.of(new Item(itemId, null, ReviewDraft.Disposition.moveToWatches(trigger), instant(), null)))
+                .items(List.of(new Item(itemId, null, ReviewDraft.Disposition.moveToWatches(trigger), version(), null)))
                 .updatedAt(BASE_TIME).build(), "a watches draft refuses move_to_watches");
 
         assertTrue(refusal.getMessage().contains("cannot move an item to the watches"),
@@ -300,27 +304,27 @@ class ReviewDraftStoreTest {
     @DisplayName("an item carries a reviewed version exactly while decided, and an origin only then")
     void itemTiesTheReviewedVersionToItsDisposition() {
         var itemId = "EI-" + Generators.integers(1_000, 999_999).next();
-        var reviewedAt = instant();
+        var reviewedVersion = version();
         var origin = CoreGenerators.chatOrigins().next();
         var keep = ReviewDraft.Disposition.keep();
 
         var unversioned = assertThrows(IllegalArgumentException.class,
                 () -> new Item(itemId, null, keep, null, null), "a decided item needs its reviewed version");
         var versioned = assertThrows(IllegalArgumentException.class,
-                () -> new Item(itemId, null, null, reviewedAt, null), "an undecided item has no reviewed version");
+                () -> new Item(itemId, null, null, reviewedVersion, null), "an undecided item has no reviewed version");
         var originated = assertThrows(IllegalArgumentException.class,
                 () -> new Item(itemId, null, null, null, origin), "an undecided item has no origin");
-        var built = Item.builder().itemId(itemId).disposition(keep).reviewedAt(reviewedAt).origin(origin).build();
+        var built = Item.builder().itemId(itemId).disposition(keep).reviewedVersion(reviewedVersion).origin(origin).build();
 
         assertAll("the item's invariants",
-                () -> assertTrue(unversioned.getMessage().contains("reviewed_at"),
+                () -> assertTrue(unversioned.getMessage().contains("reviewed_version"),
                         "the refusal names the reviewed version"),
-                () -> assertTrue(versioned.getMessage().contains("reviewed_at"),
+                () -> assertTrue(versioned.getMessage().contains("reviewed_version"),
                         "the refusal names the stray version"),
                 () -> assertTrue(originated.getMessage().contains("origin"), "the refusal names the origin"),
-                () -> assertEquals(new Item(itemId, null, keep, reviewedAt, origin), built,
+                () -> assertEquals(new Item(itemId, null, keep, reviewedVersion, origin), built,
                         "the builder builds the constructor's value"),
-                () -> assertNull(Item.undecided(itemId, null).reviewedAt(),
+                () -> assertNull(Item.undecided(itemId, null).reviewedVersion(),
                         "an undecided item has no reviewed version"));
     }
 
@@ -333,9 +337,9 @@ class ReviewDraftStoreTest {
         var at = instant();
 
         var change = draft.propose(itemId, proposed);
-        var reviewedAt = instant();
+        var reviewedVersion = version();
         var origin = CoreGenerators.chatOrigins().next();
-        var accepted = draft.accept(change, reviewedAt, origin, at);
+        var accepted = draft.accept(change, reviewedVersion, origin, at);
         var discarded = draft.discard(change);
         var again = draft.instructAgain(change);
 
@@ -345,7 +349,7 @@ class ReviewDraftStoreTest {
                 () -> assertEquals(proposed, accepted.item(itemId).orElseThrow().disposition(),
                         "accept writes the proposed disposition"),
                 () -> assertEquals(at, accepted.updatedAt(), "accept stamps the draft's update"),
-                () -> assertEquals(reviewedAt, accepted.item(itemId).orElseThrow().reviewedAt(),
+                () -> assertEquals(reviewedVersion, accepted.item(itemId).orElseThrow().reviewedVersion(),
                         "accept records the reviewed version"),
                 () -> assertEquals(origin, accepted.item(itemId).orElseThrow().origin(),
                         "accept records the chat origin"),
@@ -363,8 +367,8 @@ class ReviewDraftStoreTest {
         var second = draft.items().get(1);
         var at = instant();
         var changed = draft.withProposal(first.itemId(), new Proposal(Kind.DROP, text(5, 50)), at);
-        var firstReviewed = instant();
-        var reviewed = Map.of(first.itemId(), firstReviewed, second.itemId(), instant());
+        var firstReviewed = version();
+        var reviewed = Map.of(first.itemId(), firstReviewed, second.itemId(), version());
 
         var missingRefusal = assertThrows(IllegalArgumentException.class,
                 () -> draft.acceptRemaining(List.of(first), reviewed, at),
@@ -374,7 +378,7 @@ class ReviewDraftStoreTest {
                 "a changed proposal since shown is refused");
         var accepted = draft.acceptRemaining(List.of(second, first), reviewed, at);
         var unreviewedRefusal = assertThrows(IllegalArgumentException.class,
-                () -> draft.acceptRemaining(List.of(second, first), Map.of(first.itemId(), at), at),
+                () -> draft.acceptRemaining(List.of(second, first), Map.of(first.itemId(), firstReviewed), at),
                 "a confirmed item without a version is refused");
 
         assertAll("the accept-remaining act",
@@ -384,7 +388,7 @@ class ReviewDraftStoreTest {
                         "the refusal names the changed proposal"),
                 () -> assertTrue(unreviewedRefusal.getMessage().contains("reviewed version"),
                         "the refusal names the missing version"),
-                () -> assertEquals(firstReviewed, accepted.item(first.itemId()).orElseThrow().reviewedAt(),
+                () -> assertEquals(firstReviewed, accepted.item(first.itemId()).orElseThrow().reviewedVersion(),
                         "each item keeps its own reviewed version"),
                 () -> assertEquals(ReviewDraft.Disposition.keep(),
                         accepted.item(first.itemId()).orElseThrow().disposition(),
