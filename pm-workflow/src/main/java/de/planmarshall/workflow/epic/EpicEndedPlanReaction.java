@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 
 import lombok.Builder;
@@ -161,7 +163,7 @@ public final class EpicEndedPlanReaction {
         /** Validates the plan and copies the paths in their order. */
         public Overlap {
             Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
-            paths = java.util.Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(paths, "paths")));
+            paths = Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(paths, "paths")));
         }
     }
 
@@ -251,20 +253,13 @@ public final class EpicEndedPlanReaction {
         var overlaps = new ArrayList<Overlap>();
         var unevaluated = new ArrayList<String>();
         for (var row : rows) {
-            if (unplanned.isEmpty() || row.planId().equals(planId)
-                    || row.status().partition() != EpicQueueRow.Partition.LIVE
-                    || EpicStagingCheck.orderedEitherWay(rows, planId, row.planId())) {
+            if (unplanned.isEmpty() || !racesWith(row, planId, rows)) {
                 continue;
             }
             switch (DeclaredSurface.resolve(request.view(), row.declaredSurface())) {
                 case DeclaredSurface.Undeclared _ -> unevaluated.add(row.planId());
                 case DeclaredSurface.Resolved(DeclaredSurface surface) -> {
-                    var shared = new TreeSet<String>();
-                    for (var path : unplanned) {
-                        if (surface.matchesPath(path)) {
-                            shared.add(path);
-                        }
-                    }
+                    var shared = unplanned.stream().filter(surface::matchesPath).collect(Collectors.toSet());
                     if (!shared.isEmpty()) {
                         overlaps.add(new Overlap(row.planId(), shared));
                     }
@@ -272,6 +267,13 @@ public final class EpicEndedPlanReaction {
             }
         }
         return new AnalysisFacts(planId, request.unplannedChanges(), overlaps, unevaluated);
+    }
+
+    /** A live row of another plan that is not ordered with the landed plan, so its surface can race the landing. */
+    private static boolean racesWith(EpicQueueRow row, String planId, List<EpicQueueRow> rows) {
+        return !row.planId().equals(planId)
+                && row.status().partition() == EpicQueueRow.Partition.LIVE
+                && !EpicStagingCheck.orderedEitherWay(rows, planId, row.planId());
     }
 
     // ---------------------------------------------------------------- the proposal of the landing analysis
@@ -440,7 +442,7 @@ public final class EpicEndedPlanReaction {
         public Proposal {
             Objects.requireNonNull(refusal, "refusal");
             plans = List.copyOf(Objects.requireNonNull(plans, "plans"));
-            paths = java.util.Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(paths, "paths")));
+            paths = Collections.unmodifiableSet(new TreeSet<>(Objects.requireNonNull(paths, "paths")));
         }
     }
 
