@@ -168,7 +168,7 @@ class QgateBypassTest {
 
         assertAll("The deliverable without a file",
                 () -> assertFalse(decision.bypassed(), "No affected file is no surgical change"),
-                () -> assertEquals(0, decision.affectedFiles(), "The count is zero"));
+                () -> assertEquals(0, decision.affectedFiles(), "The count of files is zero"));
     }
 
     @Test
