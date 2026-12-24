@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +65,9 @@ class ChatReplyTest {
 
     private static final Instant AT = Instant.parse("2026-12-18T00:00:00Z");
 
+    /** The acts the fixture subject offers; the act name is contract data. */
+    private static final ChatActReference.OfferedActs OFFERED = _ -> Set.of("pause");
+
     @TempDir
     Path root;
 
@@ -87,7 +91,7 @@ class ChatReplyTest {
         var deltas = new ArrayList<String>();
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(deltas, new ArrayList<>(), completed);
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         var pieceOne = "alpha ".repeat(50);
         var pieceTwo = "beta ".repeat(50);
         var pieceThree = "gamma ".repeat(50);
@@ -122,7 +126,7 @@ class ChatReplyTest {
         var deltas = new ArrayList<String>();
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(deltas, new ArrayList<>(), completed);
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         var secret = "Authorization: Bearer abcdefghijklmnop";
         var first = secret.substring(0, 24);
         var second = secret.substring(24) + " ";
@@ -158,7 +162,7 @@ class ChatReplyTest {
     void longUrlCredentialIsMaskedBeforeItIsAnnounced() {
         var deltas = new ArrayList<String>();
         var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         var password = "s".repeat(600);
         reply.begin();
 
@@ -181,7 +185,7 @@ class ChatReplyTest {
     void multilineQuotedCredentialIsMasked() {
         var deltas = new ArrayList<String>();
         var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
         reply.accept(text(1, "it's --password \"abc\n"));
@@ -204,7 +208,7 @@ class ChatReplyTest {
     void proseContractionDoesNotHoldTheReply() {
         var deltas = new ArrayList<String>();
         var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         var piece = "It's ready. ";
         reply.begin();
 
@@ -218,7 +222,7 @@ class ChatReplyTest {
     void incompleteAnsiSequenceIsHeld() {
         var deltas = new ArrayList<String>();
         var events = capturingEvents(deltas, new ArrayList<>(), new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
         reply.accept(text(1, "https://deploy:secret\u001b]0;title "));
@@ -239,7 +243,7 @@ class ChatReplyTest {
     @DisplayName("an ANSI-split credential is normalized before masking")
     void ansiSplitCredentialIsMasked() {
         var events = capturingEvents(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
         reply.accept(text(1, "pass\u001b[0mword=hunter2 "));
@@ -257,7 +261,7 @@ class ChatReplyTest {
     void stepsAreMessageKeys() {
         var progress = new ArrayList<String>();
         var events = capturingEvents(new ArrayList<>(), progress, new ArrayList<>());
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         var toolName = "tool-" + Generators.letterStrings(4, 8).next();
         var toolTarget = "/some/path/" + Generators.letterStrings(4, 8).next();
         reply.begin();
@@ -294,7 +298,7 @@ class ChatReplyTest {
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(new ArrayList<>(), new ArrayList<>(), completed);
         ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
-        var reply = new ChatReply(store, chat, events, stopPort, false);
+        var reply = new ChatReply(store, chat, events, stopPort, false, OFFERED);
         var turn = reply.begin();
         var piece = "x".repeat(300);
         reply.accept(text(1, piece));
@@ -319,7 +323,7 @@ class ChatReplyTest {
     @DisplayName("infeasible and lost keep the text so far with their reason")
     void infeasibleAndLostKeepTheTextWithTheReason() {
         var first = new ChatReply(store, chat, capturingEvents(new ArrayList<>(), new ArrayList<>(),
-                new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false);
+                new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         first.begin();
         var piece = "partial answer ".repeat(20);
         first.accept(text(1, piece));
@@ -327,7 +331,7 @@ class ChatReplyTest {
 
         var storedFirst = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst();
         var second = new ChatReply(store, chat, capturingEvents(new ArrayList<>(), new ArrayList<>(),
-                new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false);
+                new ArrayList<>()), createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         second.begin();
         second.accept(text(2, piece));
         second.failed("lost");
@@ -348,7 +352,7 @@ class ChatReplyTest {
     @DisplayName("an unknown failure reason is refused")
     void unknownFailureReasonIsRefused() {
         var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class),
-                createNiceMock(ChatReplyStopPort.class), false);
+                createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
 
         assertThrows(IllegalArgumentException.class, () -> reply.failed("bogus"),
@@ -361,7 +365,7 @@ class ChatReplyTest {
         var completed = new ArrayList<ChatTurn>();
         var events = capturingEvents(new ArrayList<>(), new ArrayList<>(), completed);
         ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
-        var reply = new ChatReply(store, chat, events, stopPort, false);
+        var reply = new ChatReply(store, chat, events, stopPort, false, OFFERED);
         var turn = reply.begin();
         expect(stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId())))
                 .andReturn(new StopResult.Stopped());
@@ -386,7 +390,7 @@ class ChatReplyTest {
     @DisplayName("a submitted reply over the bound ends the job and fails the turn too long")
     void submittedOverTheBoundFailsTooLong() {
         ChatReplyStopPort stopPort = createMock(ChatReplyStopPort.class);
-        var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class), stopPort, false);
+        var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class), stopPort, false, OFFERED);
         var turn = reply.begin();
         expect(stopPort.stop(new StopRequest(chat.chatId(), chat.role(), turn.turnId())))
                 .andReturn(new StopResult.Stopped());
@@ -407,7 +411,7 @@ class ChatReplyTest {
     @DisplayName("a submitted reply exactly at the bound is accepted")
     void submittedAtTheBoundIsAccepted() {
         var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class),
-                createNiceMock(ChatReplyStopPort.class), false);
+                createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
         var exact = "z".repeat(64 * 1024);
 
@@ -423,7 +427,7 @@ class ChatReplyTest {
     @DisplayName("a reference the role names is recorded on the reply turn")
     void referenceIsRecordedOnTheTurn() {
         ChatReply.Events events = createNiceMock(ChatReply.Events.class);
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
         var ref = new ChatTurn.Ref(ChatTurn.Ref.Kind.ACT, "pause", chat.subject().id(), null);
 
@@ -451,7 +455,7 @@ class ChatReplyTest {
         events.completed(anyObject(), anyObject(), anyObject());
         expectLastCall().andAnswer(() -> null).anyTimes();
         replay(events);
-        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
         reply.accept(text(1, "first attempt ".repeat(30)));
         var beforeRestart = store.turns(chat.chatId(), chat.subject(), chat.scope()).getFirst().text();
@@ -470,7 +474,7 @@ class ChatReplyTest {
     @DisplayName("an untrusted reply stays plain and is marked untrusted")
     void untrustedReplyStaysPlain() {
         var reply = new ChatReply(store, chat, createNiceMock(ChatReply.Events.class),
-                createNiceMock(ChatReplyStopPort.class), true);
+                createNiceMock(ChatReplyStopPort.class), true, OFFERED);
         var turn = reply.begin();
 
         assertEquals(Format.PLAIN, turn.format(), "an untrusted reply should stay plain");
