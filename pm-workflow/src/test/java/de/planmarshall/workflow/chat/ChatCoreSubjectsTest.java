@@ -169,7 +169,7 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains("Part %s [task, asked]: {}".formatted(FIRST_QUESTION)),
                             "the first part should be given as asked"),
                     () -> assertTrue(text.contains("Part %s [clarification, answered]: %s".formatted(SECOND_QUESTION,
-                            options) + "\n" + "Answer: chosen [keep] — %s".formatted(words)),
+                                    options) + "\n" + "Answer: chosen [keep] — %s".formatted(words)),
                             "the answer should carry its own words"),
                     () -> assertTrue(text.contains("Part %s [clarification, answered]: {}".formatted(THIRD_QUESTION)
                             + "\nAnswer: none_fits []\n"), "an answer without words should end its line"));
@@ -330,7 +330,7 @@ class ChatCoreSubjectsTest {
             var text = text(new ChatSubject.Plan(planId));
 
             assertEquals(String.join("\n", "Open decisions (2):", "- %s %s".formatted(FIRST_QUESTION, open.title()),
-                    "- %s [clarification]".formatted(THIRD_QUESTION)), listing(text, "Open decisions"),
+                            "- %s [clarification]".formatted(THIRD_QUESTION)), listing(text, "Open decisions"),
                     "only the open questions should be listed");
         }
 
@@ -478,10 +478,10 @@ class ChatCoreSubjectsTest {
 
             assertAll(
                     () -> assertTrue(text.contains("Register item %s [watches, kept]".formatted(item.itemId()) + "\n"
-                            + "Statement: %s".formatted(item.statement())),
+                                    + "Statement: %s".formatted(item.statement())),
                             "the item should be given with its statement"),
                     () -> assertTrue(text.contains(String.join("\n", "Origin: landing %s".formatted(reference),
-                            "Trigger: landing of plan %s".formatted(watched), "Opened: ")),
+                                    "Trigger: landing of plan %s".formatted(watched), "Opened: ")),
                             "the origin and the trigger should be given"),
                     () -> assertTrue(text.contains("%skeep — %s".formatted(REVIEW_PROPOSES, proposal.rationale())
                             + "\nReview decided: keep"), "the review of the item should be given"),
@@ -507,7 +507,7 @@ class ChatCoreSubjectsTest {
 
             assertAll(
                     () -> assertTrue(text.contains("Drop reason: %s".formatted(reason) + "\n"
-                            + "Trigger: base_advanced on %s".formatted(paths) + "\n"),
+                                    + "Trigger: base_advanced on %s".formatted(paths) + "\n"),
                             "the reason and the paths should be given"),
                     () -> assertTrue(text.contains("%sdrop — %s".formatted(REVIEW_PROPOSES, proposal.rationale())),
                             "the proposal should be given"),
@@ -528,7 +528,7 @@ class ChatCoreSubjectsTest {
 
             assertAll(
                     () -> assertTrue(text.contains(String.join("\n", "Origin: observation",
-                            "Promoted to: %s".formatted(promotedTo), "Opened: ")),
+                                    "Promoted to: %s".formatted(promotedTo), "Opened: ")),
                             "the plan the item went to should be named"),
                     () -> assertFalse(text.contains(REVIEW_PROPOSES), "a review without a proposal adds no line"));
         }

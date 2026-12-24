@@ -46,6 +46,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.role.HarnessProfile.ToolSet;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
@@ -278,6 +279,7 @@ class ChatPrimitivesTest {
                 .andReturn(Optional.ofNullable(qualification));
         ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
         expect(contract.confines()).andReturn(true).anyTimes();
+        expect(contract.readOnlyToolSet(role.harness())).andReturn(Optional.of(ToolSet.ENFORCED)).anyTimes();
         replay(resolver, lookup, contract);
         return new ChatRouting(resolver, lookup, contract);
     }
