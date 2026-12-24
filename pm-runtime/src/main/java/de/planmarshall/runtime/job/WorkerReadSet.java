@@ -46,12 +46,15 @@ import de.planmarshall.core.profile.CredentialLocations;
  * @param bundleManagedFiles the files and directories the client's bundle manifest manages for the harness
  * @param profileReadablePaths the absolute paths of the profile's {@code headless.readable_paths}
  * @param crossProjectGrants the roots of other enrolled projects the worker's plan holds a grant for, read only
+ * @param withheldFiles      the ignored secret files of the project and of the granted projects, which the worker may
+ *                           not open although a grant holds their directories; no part of {@link #compose()}
  * @param operatingSystem    the operating system whose compiled locations are used; {@code null} for the running one
  * @since 0.1
  */
 @Builder
 public record WorkerReadSet(Path home, List<Path> executables, List<Path> bundleManagedFiles,
-List<Path> profileReadablePaths, List<Path> crossProjectGrants, @Nullable String operatingSystem) {
+List<Path> profileReadablePaths, List<Path> crossProjectGrants, List<Path> withheldFiles,
+@Nullable String operatingSystem) {
 
     /** The compiled read locations of Linux, in the order the specification names them. */
     public static final List<String> LINUX_SYSTEM_LOCATIONS = List.of(
@@ -72,6 +75,7 @@ List<Path> profileReadablePaths, List<Path> crossProjectGrants, @Nullable String
         bundleManagedFiles = copy(bundleManagedFiles);
         profileReadablePaths = copy(profileReadablePaths);
         crossProjectGrants = copy(crossProjectGrants);
+        withheldFiles = copy(withheldFiles);
     }
 
     /** @return the immutable copy of a list; the empty list for a builder that set none */

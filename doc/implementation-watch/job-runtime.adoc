@@ -311,19 +311,15 @@ Source:: design review.
 Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#withheld-secret-files[Job Runtime § Worker Read Set] (_Ignored secret files are withheld_),
 link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/job-runtime/02-confinement-and-environment.adoc#withheld-files[Job Runtime § Withheld Files],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
-Hazard:: Too little: only the main checkout is listed and a linked worktree or a project root granted across projects is
-not; the listing asks for ignored directories only, or matches the name against the path and misses `app/.env.local`;
-the worker renames the file and reads it under the new name; on Linux the file mounted over it is readable, or the
-worker keeps a capability of its user namespace that passes the permission bits, and it takes an empty `.env` for the
-real one. Too much: a rule by name alone refuses a tracked `.env` (`deployment/compose-sample/.env` of API-Sheriff,
-which an archived plan edited), or a search through `node_modules/` and `target/` slows every start and takes away
-the certificates a test generated.
-Guard:: On Linux and on macOS, a `writer` worker fixture with an ignored `.env` in the main checkout, `app/.env.local`
+Hazard:: The runtime lists the files and logs them with the job, and the launcher does not refuse them yet: the
+option `--withhold` is composed and not rendered (ADR `pm-runtime/doc/adr/runtime-job/039`). Once it does: the worker
+renames the file and reads it under the new name; on Linux the file mounted over it is readable, or the worker keeps a
+capability of its user namespace that passes the permission bits, and it takes an empty `.env` for the real one.
+Guard:: On Linux and on macOS, a confined `writer` worker with an ignored `.env` in the main checkout, `app/.env.local`
 in its worktree, an ignored `server.key`, and an ignored `.env` in a granted second project: every read fails with a
 permission error, and so does every write, rename, and removal in its worktree. Matched controls: the same worker reads
 and edits a tracked `.env`, reads `target/test.pem` below an ignored directory, and a `build` job of the project reads
-the ignored `.env`. A fixture whose listing fails starts no worker. The start with an ignored directory of 50,000 files
-reads none of its entries.
+the ignored `.env`.
 Source:: doc/articles/secure-local-environment.adoc (plan-marshall-documentation): an agent read a project's `.env`,
 and the key in it was misused a month later; the tracked `.env` is measured in the telemetry corpus.
 

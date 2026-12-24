@@ -64,6 +64,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.GitMetadataBaselineStore;
 import de.planmarshall.core.store.IntegrityBreachRaise;
 import de.planmarshall.core.store.JobId;
@@ -343,6 +344,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final GitMetadataChangeSink gitMetadataSink;
 
     /**
+    private final @Nullable WithheldFilesPort withheldFiles;
+
      * The store of every job this runner started and whose settlement has not recorded its fate yet. A job whose fate
      * is recorded leaves this map: its record is kept in {@link #settledRecords}, so the map does not grow with every
      * settled job.
@@ -394,7 +397,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param gitMetadataGuard the baseline of the git metadata of a project; {@code null} for a guard of this runner
      * @param gitMetadataSink  where a difference of the git metadata is reported; {@code null} for no report
      * @throws NullPointerException if an argument other than the clock, the supervision, the audit sink, the job-token
-     *                              store, the settled-record window and the settlement steps is {@code null}
+     * @param withheldFiles    lists the ignored secret files a worker may not open; {@code null} for none, which every
+     *                         worker start reports
+     *                              store, the settled-record window, the settlement steps and the listing of the
+     *                              withheld files is {@code null}
      */
     @Builder
     // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
@@ -408,7 +414,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             PrimitiveJobs primitives, @Nullable InstantSource clock, @Nullable Supervision supervision,
             @Nullable AuditSink audit, @Nullable JobTokenStore jobTokens, @Nullable Integer settledRecordsKept,
             @Nullable Map<SettlementStep.Name, SettlementStep> settlementSteps,
-            @Nullable GitMetadataGuard gitMetadataGuard, @Nullable GitMetadataChangeSink gitMetadataSink) {
+            @Nullable GitMetadataGuard gitMetadataGuard, @Nullable GitMetadataChangeSink gitMetadataSink,
+            @Nullable WithheldFilesPort withheldFiles) {
         this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
@@ -431,6 +438,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         this.gitMetadataGuard = gitMetadataGuard == null ? new GitMetadataGuard() : gitMetadataGuard;
         this.gitMetadataSink = gitMetadataSink == null ? GitMetadataChangeSink.NONE : gitMetadataSink;
         this.settledRecordsKept = settledRecordsKept == null ? SETTLED_RECORD_CACHE : settledRecordsKept;
+        this.withheldFiles = withheldFiles;
         if (this.settledRecordsKept < 1) {
             throw new IllegalArgumentException("The settled-record cache keeps at least one record: "
                     + this.settledRecordsKept);
@@ -724,11 +732,34 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                                 .profileReadablePaths(request.readablePaths())
                                 .crossProjectGrants(request.crossProjectGrants())
                                 .build(),
+                                .withheldFiles(withheldFiles(request, jobId))
                         request.writablePaths(), request.roleClass(), request.planWorktree(), false))
                 .build());
     }
 
     /**
+    /**
+     * Lists the ignored secret files of the worker's project and of every project granted to it. The listing is read
+     * at each start and kept nowhere, because a file written since the last worker is as secret as an older one.
+     *
+     * @throws UncheckedIOException if they cannot be listed; the worker is then not started, because it would read
+     *                              files nobody named
+     */
+    private List<Path> withheldFiles(WorkerStart request, JobId jobId) {
+        if (withheldFiles == null) {
+            LOGGER.warn(WARN.WITHHELD_FILES_NOT_LISTED, jobId);
+            return List.of();
+        }
+        var roots = new ArrayList<Path>();
+        roots.add(projectRoot(request.enrolment()));
+        roots.addAll(request.crossProjectGrants());
+        try {
+            return withheldFiles.withheldFiles(roots);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot list the ignored secret files of worker job " + jobId, e);
+        }
+    }
+
      * Records a worker launch the runtime refused before its spawn: the fate {@code refused}, the refusal reason and the
      * {@code worker} block, in the one write of the record. Nothing is spawned and no token is minted.
      *

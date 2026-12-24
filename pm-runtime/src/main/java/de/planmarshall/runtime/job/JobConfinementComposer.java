@@ -249,7 +249,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * <p>
      * The worker's read set is the composition of {@code workerReadSet} plus its job-private directory and the runtime
      * socket ({@link WorkerReadSet}); its {@code --deny-read} list is empty, because nothing is enumerated that a denial
-     * could subtract, and the launcher refuses that combination. A {@code build} or {@code project_script} job also
+     * could subtract, and the launcher refuses that combination. The ignored secret files the read set names are the
+     * worker's withheld list and are logged with the job by their paths; no other kind has one. A {@code build} or {@code project_script} job also
      * composes a listed read set; every other kind keeps the enumerated read set.
      *
      * @param enrolment           the verified enrolment of the job's project
@@ -302,6 +303,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         var read = new ArrayList<Path>();
         var readOnly = new ArrayList<Path>();
         var sockets = new ArrayList<Path>();
+        var withheld = List.<Path>of();
         var listed = false;
         var jobPrivate = jobPrivate(jobId);
         switch (jobId.kind()) {
@@ -338,11 +340,15 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                 sockets.add(base.resolve(RUNTIME_SOCKET));
                 read.addAll(workerReadPaths(jobId, workerReadSet));
                 readOnly.addAll(gitMetadataInside(projectRoot, write));
+                withheld = workerReadSet.withheldFiles();
+                if (!withheld.isEmpty()) {
+                    LOGGER.info(RuntimeLogMessages.INFO.WORKER_FILES_WITHHELD, jobId, withheld);
+                }
                 listed = true;
             }
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
-        return new JobConfinement(write, read, readOnly, denied, listed, sockets);
+        return new JobConfinement(write, read, readOnly, denied, listed, sockets, withheld);
     }
 
     /**

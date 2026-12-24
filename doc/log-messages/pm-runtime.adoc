@@ -46,6 +46,7 @@
 |PM_RUNTIME-42 |Upstream server '%s' started as instance '%s' (pid %s)
 |PM_RUNTIME-43 |Upstream server instance '%s' ended (template '%s')
 |PM_RUNTIME-44 |Removed the body of retired lesson '%s' (%s)
+|PM_RUNTIME-45 |The ignored secret files withheld from worker job '%s': %s
 |===
 
 === WARN Level (100-199)
@@ -124,6 +125,7 @@
 |PM_RUNTIME-171 |The credential store failed for the kit source origin '%s': %s
 |PM_RUNTIME-172 |No grant of %s access to '%s' for '%s', the access is held: %s
 |PM_RUNTIME-173 |Grant stores of '%s' cannot be decided on and grant nothing: %s
+|PM_RUNTIME-174 |No listing of ignored secret files is wired, worker job '%s' has none withheld
 |===
 
 === ERROR Level (200-299)

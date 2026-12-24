@@ -1,0 +1,44 @@
+= ADR 025: The withheld files come from a walk of names and not from a status
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+At every worker start the runtime needs the ignored, untracked files of each checkout. `WorktreeStatusReader.read`
+answers them as a part of the whole status. A status compares content: it reads each file whose time stamp differs, it
+grows with the size of a change, and the module refuses a repository whose attributes name a filter driver, because it
+runs no program a repository configures. A worker start would inherit that cost and that refusal for an answer that
+needs names only.
+
+== Decision
+
+`WorktreeStatusReader.ignoredEntries` walks the index and the work tree side by side and reports what git ignores and
+does not track. It reads names and ignore files and never the content of another file. A directory ignored as a whole is
+one entry and is not entered, unless it holds a tracked file. `GitWithheldFiles` keeps the entries whose file name is on
+the list of `WithheldFilesPort`, for the checkout of each root and for every linked worktree of its repository that lies
+below it. A symbolic link is listed with the file it names where that file lies in a checkout that was read and is not
+tracked there; a tracked target and one outside the checkouts are left alone. A root without git has no ignored file; a
+repository that cannot be read is a failure.
+
+== Alternatives Considered
+
+* *The status of `GitOperations`.* Not taken: see the context.
+* *A search of the file system by name.* Not taken: it enters `node_modules/` and `target/`, and it cannot tell a tracked
+  file.
+
+== Consequences
+
+The answer is the state at the start. A file created while the worker runs is not withheld from it. On this repository with
+six checkouts one listing took about 0.3 s (2026-12-24).
+
+== Source
+
+* PLAN-CL-102 deliverable 5
+* `GitWithheldFiles.java`, `WorktreeStatusReader.java`, `GitWithheldFilesTest.java`

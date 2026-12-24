@@ -488,6 +488,9 @@ A worker's read set is not the enumeration of the other job kinds but a list (li
 
 The socket list follows the kind: a worker lists its runtime socket; a `git` job lists `SSH_AUTH_SOCK` where the captured login environment names one, and the GPG agent sockets below a captured `GNUPGHOME` or, where the environment names a GPG agent only through `GPG_TTY`/`GPG_AGENT_INFO`, below the default `~/.gnupg`; the jobs that use the daemon store list the store, a directory entry that grants the sockets the daemons create; a `build` job of a project with the container-engine opt-in lists the engine's sockets. The user's session bus socket is on no job's list, and no job receives `DBUS_SESSION_BUS_ADDRESS` or `XDG_RUNTIME_DIR`. Two entries are residues: the egress proxy's forward socket (the specification names no path, and the launcher creates it inside the job's own domain) and a repository that signs with a GPG agent the login does not name.
 
+[[withheld-files]]
+*Withheld files.* Before it composes a worker's confinement, `SubprocessJobRunner` asks `WithheldFilesPort` of `core.spi` for the ignored secret files of the project root and of every root granted across projects. A listing that fails fails the start with nothing spawned. `JobConfinement.withheldPaths` holds the files and `PM_RUNTIME-45` names them with the job, never a content; `launcherArguments` leaves the option `--withhold` out until `pm-exec` parses it, so today the files are named and not refused. A runner built without the port starts its workers and logs `PM_RUNTIME-174` at each start. A job of another kind holds no withheld path (link:../adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR 039]).
+
 [[worker-write-set]]
 === The Write Set of a Worker
 

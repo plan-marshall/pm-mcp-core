@@ -1688,6 +1688,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The engine holds the search and nothing here serves it: the resource `pm://project/knowledge{?q,module,kind}` with its TOON form over `KnowledgeSearch.search(q, module, kind)` (a `KnowledgeAnswer` or a `KnowledgeQuery.Refused`), one `KnowledgeSearch` kept per project so that its index lives between two queries, built with the project's `LessonStore`, `DecisionLogs.project`, the main checkout with its `FileInventorySource` and `ModuleGraph.moduleIds()`; the offer of the resource to the roles `refine`, `outline`, `replan` and `decompose` in their role skills; the delimiters around every text of a hit that carries the untrusted mark; the reader behind `FactsTrust` over the facts snapshots (`DecisionFacts` writes them and nothing reads the mark; until the reader exists every rationale of a role is marked); and the fill of `facts.adr_index` from `AdrFiles.read` and `AdrRecord.indexEntry`.
 |`plan-marshall-mcp` (`pm-mcp-server`, the resource routes, the role skills and the facts gathering)
 |`knowledge-search`
+
+|The wait rows' seam in the engine's ports
+|PLAN-CL-23; PLAN-CL-102 deliverable 6(b)
+|The assembly hands its `WaitSlices` instance to the engine as `Ports.waits` and to the operator's acts; without it no `wait` row is written and the figures of the waits stay at zero.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The restore of the metrics at the start
+|PLAN-CL-26; PLAN-CL-102 deliverable 6(b)
+|The start sequence calls `MetricsRecorder.restore()` and `restoreGauges()` once the recorder is wired, and the assembly records the live increment of `work.waits` (link:../../pm-runtime/doc/developer/runtime-metrics.adoc#_wait_rows_and_the_restored_figures[Runtime Metrics Developer Guide]).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The lane of a plan's settings change
+|PLAN-CL-94 deliverable 1; PLAN-CL-102 deliverable 6(b)
+|The route that builds `PlanSettingsChange.Validation` supplies the plan's lane from the version in force; with `null` an `adopt` plan's override of the landing axis is not refused (ADR `workflow-plan/033`).
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The listing of the withheld secret files
+|PLAN-CL-102 deliverable 5 (package `job-confinement-and-environment`)
+|The assembly gives `GitWithheldFiles` of `pm-provider-git` to the job runner (`SubprocessJobRunner` builder, `withheldFiles`); without it every worker start logs `PM_RUNTIME-174` and withholds nothing.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`job-confinement-and-environment`
 |===
 
 == To `pm-mcp-clients`
@@ -1852,6 +1876,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The view of a proposed revision with the pause the operator may choose, the answer `conflict` with `a revision is already queued`, and the status line of `queued_revision` from its message key (`chat.applies.after_task` with `task_id`, `chat.applies.on_start`) with `chat_open`.
 |`pm-mcp-clients` (the chat views)
 |`chat-plan-revision`
+
+|The launcher's option for a withheld file
+|PLAN-CL-102 deliverable 5(d) (package `job-confinement-and-environment`)
+|`pm-exec` parses `--withhold <absolute path>`, one per file, and refuses the worker each of them (its specification § Withheld Files names no option; the name is this repository's proposal, `JobConfinement.WITHHOLD`). The switch here is `JobConfinement.launcherArguments`, which then renders `withheldPaths`; until then the files are listed and logged and a worker can read them.
+|`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
+|`job-confinement-and-environment`
+
+|The call id in the shipped harness profiles
+|PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
+|The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
+|`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
+|none
 |===
 
 == To `plan-marshall-documentation`
@@ -1876,18 +1912,6 @@ The requirements, use cases, roadmap, concept and user documentation.
 
 |The three specification contradictions of PLAN-V2-210
 |routing R17 (defect D13)
-
-|The launcher's option for a withheld file
-|PLAN-CL-102 deliverable 5(d) (package `job-confinement-and-environment`)
-|`pm-exec` parses `--withhold <absolute path>`, one per file, and refuses the worker each of them (its specification § Withheld Files names no option; the name is this repository's proposal, `JobConfinement.WITHHOLD`). The switch here is `JobConfinement.launcherArguments`, which then renders `withheldPaths`; until then the files are listed and logged and a worker can read them.
-|`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
-|`job-confinement-and-environment`
-
-|The call id in the shipped harness profiles
-|PLAN-CL-102 deliverable 8(e) (message `ui-improvements-orchestrator-008`)
-|The optional pointer `call_id` in `headless.events.kinds.tool_call` and `tool_result` of each shipped profile whose harness reports an id, and the member in the clients' copy of the profile schema and of the activity entry; without the pointer an entry has no `call_id` and a client pairs by order.
-|`pm-mcp-clients` (`pm-api`, `src/main/resources/profiles`)
-|none
 |The three contradictions the reread of PLAN-V2-210 found are corrected in the specification.
 |`plan-marshall-documentation`
 |none
