@@ -94,11 +94,11 @@ which fails closed. A warning on the base neither explains a red nor withholds a
 debt-only red names the debt alone; an error-severity baseline diagnostic, a test-count summary included, still
 withholds it. The production `GateInputs` adapter is owed to the assembly (`doc/plans/owed-outside.adoc`), so
 until it supplies the fact every debt-only red is a failed `build` row. The schema's `base_commit` and `proof_source`
-descriptions state what each row rests on, and the Javadoc of `ChangeLedgerRecord.Baseline` states the same rule. Since
-the amendment of 2026-12-23 the Javadoc says "no error-severity baseline diagnostic"; the `proof_source` description of
-the schema still words the base of a debt-only row as "a readable base with no baseline diagnostic", because that
-amendment left the schema file untouched. It is read as no error-severity baseline diagnostic, and its rewording is
-owed.
+descriptions state what each row rests on, and the Javadoc of `ChangeLedgerRecord.Baseline` states the same rule: both
+word the base of a debt-only row as a readable base with no error-severity baseline diagnostic (the schema description
+since 2026-12-24, PLAN-AR-30 deliverable 3; `ConfigFileKindPinTest` pins the reworded file). A generic result line of
+the build tool is such an error-severity diagnostic and withholds the debt-only row as well, although it explains no
+red itself (ADR `core-build/017`, amended 2026-12-24).
 
 == Amendment of 2026-12-22
 
