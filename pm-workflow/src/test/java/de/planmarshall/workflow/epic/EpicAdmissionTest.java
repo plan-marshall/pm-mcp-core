@@ -106,6 +106,22 @@ class EpicAdmissionTest {
         }
 
         @Test
+        @DisplayName("a row whose prerequisite is handed_back waits dependency, with a recorded landing as well")
+        void handedBackPrerequisiteIsNotShipped() {
+            var prereq = planId("prereq");
+            var candidate = staged(planId("cand"), 1, List.of(prereq), List.of("a.java"));
+            var handedBack = row(prereq, 0, EpicQueueRow.Status.HANDED_BACK, List.of(),
+                    new EpicQueueRow.DeclaredSurface(List.of("p.java"), List.of()));
+            var facts = Facts.builder().landings(Map.of(prereq, new LandingState(true, true, true))).build();
+
+            var verdict = EpicLaunchability.evaluate(candidate,
+                    Map.of(candidate.planId(), candidate, prereq, handedBack), facts);
+
+            assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq, "prerequisite_not_shipped"),
+                    verdict, "a handed-back prerequisite is not shipped");
+        }
+
+        @Test
         @DisplayName("each negative refuses with its derived wait reason")
         void eachNegative() {
             var prereq = planId("prereq");
@@ -195,6 +211,30 @@ class EpicAdmissionTest {
             var admitted = EpicAdmission.admit(afterEnd);
             assertEquals(candidate.planId(), admitted.admitted().getFirst().planId(),
                     "the row is admitted once the overlapping plan ended");
+        }
+
+        @Test
+        @DisplayName("an admitted row counts as running for the rows after it in the same pass")
+        void admittedRowCountsAsRunning() {
+            var shared = planId("shared") + ".java";
+            var first = staged(planId("first"), 0, List.of(), List.of(shared));
+            var second = staged(planId("second"), 1, List.of(), List.of(shared));
+            var apart = staged(planId("apart"), 2, List.of(), List.of(planId("apart") + ".java"));
+            var request = EpicAdmission.Request.builder()
+                    .rows(List.of(first, second, apart))
+                    .settings(new EpicSettings(3, true, 0))
+                    .launchFacts(emptyFacts())
+                    .build();
+
+            var decision = EpicAdmission.admit(request);
+
+            assertAll("two rows on the same files in one pass",
+                    () -> assertEquals(List.of(first.planId(), apart.planId()),
+                            decision.admitted().stream().map(EpicAdmission.Admitted::planId).toList(),
+                            "the first and the disjoint row are admitted"),
+                    () -> assertEquals(List.of(new EpicAdmission.Waiting(second.planId(), WaitReason.OVERLAP,
+                                    first.planId(), "overlap_over_limit")), decision.waiting(),
+                            "the second waits overlap naming the first"));
         }
 
         @Test

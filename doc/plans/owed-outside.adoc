@@ -404,10 +404,10 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`epic-review`
 
 |The epic reactions
-|staged `PLAN-CL-12` (epic-reactions)
-|The unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and of the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value; the decision the `coordinate` task raises for a plan that ended without landing.
+|`PLAN-CL-12` (epic-reactions; ADR `workflow-epic/017` and `workflow-epic/018`)
+|The unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and of the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value (`workflow.finalize.PullRequestObservation`); the decision the `coordinate` task raises for a plan that ended without landing. With the engine half built, the inputs of its two classes: for `EpicReconciliation` the observation of every `handed_back` row before each pass (an absent observation for a plan without a pull request), the head of the plan's last recorded push (`branch_pushed_at`), the lesson the plan was started from, the outcomes of ended plans, and the derivation of landing facts from the plan's archive and the git history; the result handed to `EpicNextWork.RunRequest.reconciliation` and `epic.commit-ledger` after a pass that ended `reconciled` or ended by a store's exception; the call of `EpicEndedPlanReaction.endedWithoutLanding` for each plan `endsOwedAReaction` names, because the pass writes no inbox record; `epic.commit-ledger` for a ledger a process left changed and uncommitted, at start, because `reconciled` is owed in memory only; the expiry of a prerequisite wait, without which a waiting source keeps its slot of the scope. For `EpicEndedPlanReaction` the call on each end that reaches the inbox, the landing's unplanned changes, the hand-over of the analysis' proposal, the declared surface of a re-plan's follow-up derived from its moved deliverables (the follow-up record carries none) with its section and done-when, and the landing states (`recorded`, `analysed`, `recutApplied`) the predicates and the launchability read, for which the ledger has no record yet. The call of `EpicNextWork.startFailed` when a start fails. The operator's acts on a plan tell the epic after their commit (the package `plan-and-epic-control`, done; its file is deleted, so this row and the Traceability row of PM-WF-23 state the result).
 |`plan-marshall-mcp`
-|`epic-auto`
+|none (the package `epic-auto` is done)
 
 |The release of a project
 |staged `PLAN-CL-13` (project-release)
@@ -1688,6 +1688,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
 |`plan-marshall-mcp` (`pm-mcp-server`, the worker composition and the chat routes)
 |`chat-context`
+
+|The knowledge search as a resource
+|PLAN-CL-103 deliverables 1 to 5 (ADRs `workflow-knowledge/001` to `006`)
+|The engine holds the search and nothing here serves it: the resource `pm://project/knowledge{?q,module,kind}` with its TOON form over `KnowledgeSearch.search(q, module, kind)` (a `KnowledgeAnswer` or a `KnowledgeQuery.Refused`), one `KnowledgeSearch` kept per project so that its index lives between two queries, built with the project's `LessonStore`, `DecisionLogs.project`, the main checkout with its `FileInventorySource` and `ModuleGraph.moduleIds()`; the offer of the resource to the roles `refine`, `outline`, `replan` and `decompose` in their role skills; the delimiters around every text of a hit that carries the untrusted mark; the reader behind `FactsTrust` over the facts snapshots (`DecisionFacts` writes them and nothing reads the mark; until the reader exists every rationale of a role is marked); and the fill of `facts.adr_index` from `AdrFiles.read` and `AdrRecord.indexEntry`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the resource routes, the role skills and the facts gathering)
+|`knowledge-search`
 |===
 
 == To `pm-mcp-clients`

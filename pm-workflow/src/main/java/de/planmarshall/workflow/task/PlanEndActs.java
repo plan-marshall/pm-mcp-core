@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.task;
 
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -59,7 +60,8 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * status write and the rename is finished by {@link de.planmarshall.core.store.PlanArchiveRecovery PlanArchiveRecovery}.
  * After the commit it withdraws the plan's open queue tasks, ends its workers and cancels its jobs through
  * {@link WorkerEndPort}, releases every lesson the plan claimed, and hands the report {@code plan.ended} to
- * {@link ReportSink}.
+ * {@link ReportSink}. Telling the epic through {@link PlanFollow} is the last step, below the plan lock and after the
+ * report, so a follow that fails leaves the end carried out.
  * <p>
  * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
  * calls no provider operation, so the operator's choice about an open pull request is recorded in the audit record
@@ -248,18 +250,38 @@ public final class PlanEndActs implements ScopeEnd {
                 case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
                         "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
             };
-            if (follow != null) {
-                follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
-            }
         }
         // Below the plan lock: each takes the lock of its own store, which the plan's lock precedes, never follows.
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
         var released = releaseLessons(planId);
-        reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
-                Map.of(REPORT_PLAN_ARGUMENT, planId),
-                Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
-                ReportKind.PLAN_ENDED.detailPath(planId));
+        RuntimeException reportFailure = null;
+        try {
+            reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
+                    Map.of(REPORT_PLAN_ARGUMENT, planId),
+                    Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT,
+                            reason),
+                    ReportKind.PLAN_ENDED.detailPath(planId));
+        } catch (UncheckedIOException | IllegalStateException e) {
+            reportFailure = e;
+        }
+        // Last, after the commit, the archive and every other step of the end, and also when the report could not
+        // be handed over: a follow that fails leaves the end carried out, and the epic's reconciliation pass
+        // settles the row. The failure of the report is the one the caller sees; that of the follow is suppressed
+        // in it.
+        try {
+            if (follow != null) {
+                follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
+            }
+        } catch (UncheckedIOException | IllegalStateException e) {
+            if (reportFailure == null) {
+                throw e;
+            }
+            reportFailure.addSuppressed(e);
+        }
+        if (reportFailure != null) {
+            throw reportFailure;
+        }
         return new Ended.Done(confirmation, archive, released);
     }
 
