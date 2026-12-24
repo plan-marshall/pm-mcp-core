@@ -155,10 +155,10 @@ class StartChatTest {
 
         assertAll(
                 () -> assertEquals(expected, StartChat.offer(entry,
-                        manifest(source(Kind.ISSUE, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
+                                manifest(source(Kind.ISSUE, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
                         "the issue's verdict should decide the offer"),
                 () -> assertEquals(expected, StartChat.offer(entry,
-                        manifest(source(Kind.LESSON, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
+                                manifest(source(Kind.LESSON, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
                         "the derived lesson's verdict should decide it"));
     }
 

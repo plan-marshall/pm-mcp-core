@@ -494,11 +494,11 @@ class ChatCoreSubjectsTest {
                     new ChatSubject.Register(epicId, EpicRegisterItem.Register.WATCHES)));
 
             assertAll(
-                    () -> assertTrue(findings.core().text().contains(finding.statement()), "the finding is listed"),
+                    () -> assertTrue(findings.core().text().contains(finding.statement()), "the finding should be listed"),
                     () -> assertFalse(findings.core().text().contains(watch.statement()),
                             "a watch is no item of the findings"),
                     () -> assertTrue(findings.context().knows().contains(Knows.items(1)), "one finding is counted"),
-                    () -> assertTrue(watches.core().text().contains(watch.statement()), "the watch is listed"),
+                    () -> assertTrue(watches.core().text().contains(watch.statement()), "the watch should be listed"),
                     () -> assertFalse(watches.core().text().contains(finding.statement()),
                             "a finding is no item of the watches"));
         }
