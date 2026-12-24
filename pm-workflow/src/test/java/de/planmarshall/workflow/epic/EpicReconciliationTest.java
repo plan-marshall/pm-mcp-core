@@ -1,0 +1,480 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.epic;
+
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueStore;
+import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LandingRecord;
+import de.planmarshall.core.store.LandingStore;
+import de.planmarshall.core.store.Lesson;
+import de.planmarshall.core.store.LessonFrontMatter;
+import de.planmarshall.core.store.LessonId;
+import de.planmarshall.core.store.LessonResolution;
+import de.planmarshall.core.store.LessonStore;
+import de.planmarshall.core.store.LessonSubmission;
+import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.epic.EpicReconciliation.HandedBack;
+import de.planmarshall.workflow.epic.EpicReconciliation.LandingFacts;
+import de.planmarshall.workflow.epic.EpicReconciliation.Pass;
+import de.planmarshall.workflow.finalize.PullRequestObservation;
+import de.planmarshall.workflow.task.TestLocks;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+
+/**
+ * {@link EpicReconciliation} settles every {@code handed_back} row from one observation of its pull request, gives
+ * every shipped row its landing record and lets a row follow an ended plan through the one outcome table (Model Work
+ * § Epic Workflow, <i>Next work</i>; § Server-Derived Landing Facts, <i>Shipped-Without-Landing Reconciliation</i>;
+ * watch PM-WATCH-DISP-37, second half).
+ * <p>
+ * The row statuses, the lesson states and the retirement verdict are the contract of the stores; the ids and the
+ * commits are generated.
+ */
+@EnableGeneratorController
+@DisplayName("Epic reconciliation")
+class EpicReconciliationTest {
+
+    private static final Instant AT = Instant.parse("2026-12-24T09:00:00Z");
+    private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+
+    /** The three observations that end a handed-back row abandoned. */
+    enum Unmerged {
+        MERGED_WITH_ANOTHER_HEAD, CLOSED, NO_PULL_REQUEST
+    }
+
+    @TempDir
+    Path base;
+
+    private String projectId;
+    private String planId;
+    private String pushedHead;
+    private Path ledgerDirectory;
+    private TestLocks locks;
+    private AuditSink audit;
+    private EpicQueueStore queue;
+    private LandingStore landings;
+    private JournalScope lessonScope;
+    private LessonStore lessons;
+    private EpicReconciliation reconciliation;
+    private List<String> derivedFor;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        var suffix = Generators.integers(1_000, 999_999).next();
+        projectId = "project-" + suffix;
+        var epicId = "epic-" + suffix;
+        planId = "plan-" + suffix;
+        pushedHead = WorkflowGenerators.commitShas().next();
+        ledgerDirectory = base.resolve("ledger").resolve(epicId);
+        Files.createDirectories(ledgerDirectory);
+        locks = new TestLocks();
+        audit = createNiceMock(AuditSink.class);
+        replay(audit);
+        var epicScope = JournalScope.epic(base, projectId, epicId);
+        queue = new EpicQueueStore(ledgerDirectory, epicScope.lockKey(), locks);
+        landings = new LandingStore(ledgerDirectory, epicScope.lockKey(), locks);
+        lessonScope = JournalScope.lessons(base, projectId);
+        Files.createDirectories(lessonScope.pathBase());
+        lessons = new LessonStore(lessonScope);
+        reconciliation = new EpicReconciliation(ledgerDirectory, epicScope, lessonScope, locks, audit, CLOCK);
+        derivedFor = new ArrayList<>();
+    }
+
+    private EpicQueueRow createRow(String rowPlanId, EpicQueueRow.Status status) {
+        return queue.create(position -> EpicQueueRow.builder()
+                .formatVersion(EpicQueueRow.FORMAT_VERSION).planId(rowPlanId).ordinal("PLAN-" + rowPlanId)
+                .position(position).status(status).prerequisites(List.of())
+                .declaredSurface(new EpicQueueRow.DeclaredSurface(List.of(rowPlanId + ".java"), List.of()))
+                .specSection("surface-check").doneWhen("the row is reconciled with its plan")
+                .stagedAt(AT.minusSeconds(60)).updatedAt(AT.minusSeconds(60)).build());
+    }
+
+    private EpicQueueRow.Status statusOf(String rowPlanId) {
+        return queue.read(rowPlanId).orElseThrow().status();
+    }
+
+    private LandingFacts deriving() {
+        return derivedPlanId -> {
+            derivedFor.add(derivedPlanId);
+            return Optional.of(new LandingRecord(LandingRecord.FORMAT_VERSION, derivedPlanId,
+                    CoreGenerators.landingEnvelopes(derivedPlanId).next()));
+        };
+    }
+
+    private Pass pass(Map<String, HandedBack> handedBack) {
+        return Pass.builder().landingFacts(deriving()).handedBack(handedBack).at(AT).build();
+    }
+
+    private static PullRequestObservation observed(PullRequestObservation.State state, @Nullable String mergedHead) {
+        return PullRequestObservation.builder().state(state).headSha(mergedHead).mergedHeadSha(mergedHead).build();
+    }
+
+    private HandedBack mergedAtLastPush(@Nullable LessonId lessonId) {
+        return new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), pushedHead, lessonId);
+    }
+
+    private HandedBack unmerged(Unmerged kind, LessonId lessonId) {
+        return switch (kind) {
+            case MERGED_WITH_ANOTHER_HEAD -> new HandedBack(observed(PullRequestObservation.State.MERGED,
+                    WorkflowGenerators.commitShas().next()), pushedHead, lessonId);
+            case CLOSED -> new HandedBack(observed(PullRequestObservation.State.CLOSED, null), pushedHead, lessonId);
+            case NO_PULL_REQUEST -> new HandedBack(null, pushedHead, lessonId);
+        };
+    }
+
+    private LessonId createLesson() {
+        var remedy = new LessonFrontMatter.Remedy(LessonFrontMatter.Remedy.Kind.CHECK,
+                "add a deterministic check for the trap", null);
+        var submitted = LessonSubmission.Submission.builder().title("A lesson").component("workflow")
+                .category(LessonFrontMatter.Category.BUG).rule(null).remedy(remedy)
+                .provenance(LessonFrontMatter.Provenance.OPERATOR_ACTION).body("the lesson body").build();
+        var facts = LessonSubmission.CreatingTransition.builder().planId(planId)
+                .references(List.of(new LessonFrontMatter.Source(LessonFrontMatter.Source.Kind.OPERATOR_ACTION,
+                        "test", null)))
+                .writingTaskGivenUntrustedText(false).planReadThirdPartyContent(false).build();
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessonScope.lockKey());
+            var transaction = ScopeTransaction.open(lock, lessonScope, audit, CLOCK);
+            var outcome = new LessonSubmission(lessons, Set.of(), "0.1").submit(transaction, submitted, facts, CLOCK);
+            transaction.commit();
+            return assertInstanceOf(LessonSubmission.Created.class, outcome, "The lesson is created").lessonId();
+        }
+    }
+
+    private void claim(LessonId lessonId, String claimingPlan) {
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessonScope.lockKey());
+            var transaction = ScopeTransaction.open(lock, lessonScope, audit, CLOCK);
+            lessons.claim(transaction, lessonId, claimingPlan, AT.minusSeconds(30));
+            transaction.commit();
+        }
+    }
+
+    private Lesson lesson(LessonId lessonId) {
+        return assertInstanceOf(LessonResolution.Found.class, lessons.get(lessonId), "the lesson resolves").lesson();
+    }
+
+    @Nested
+    @DisplayName("A handed-back row")
+    class HandedBackRows {
+
+        @Test
+        @DisplayName("merged at the last recorded push becomes merged with its landing and its lesson retired applied")
+        void mergedAtTheLastPush() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var lessonId = createLesson();
+
+            var result = reconciliation.run(pass(Map.of(planId, mergedAtLastPush(lessonId))));
+
+            var retired = lesson(lessonId).frontMatter();
+            assertAll("the merged handed-back row",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row becomes merged"),
+                    () -> assertTrue(landings.contains(planId), "the landing facts are recorded"),
+                    () -> assertEquals(LessonFrontMatter.Status.RETIRED, retired.status(),
+                            "the lesson is retired in that step"),
+                    () -> assertEquals(LessonFrontMatter.Retired.Verdict.APPLIED, retired.retired().verdict(),
+                            "the retirement verdict is applied"),
+                    () -> assertEquals(planId, retired.retired().by(), "the retirement names the plan"),
+                    () -> assertEquals(List.of(planId), result.rowsWritten(), "the pass names the row it wrote"),
+                    () -> assertEquals(List.of(planId), result.landingsWritten(),
+                            "the pass names the landing it wrote"),
+                    () -> assertTrue(result.reconciled(), "a pass that wrote ends reconciled"));
+        }
+
+        @Test
+        @DisplayName("retires a lesson the plan still claims and leaves one another plan claimed since")
+        void lessonClaims() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var ownClaim = createLesson();
+            claim(ownClaim, planId);
+            var otherPlan = "other-" + planId;
+            var claimedSince = createLesson();
+            claim(claimedSince, otherPlan);
+
+            reconciliation.run(pass(Map.of(planId, mergedAtLastPush(claimedSince))));
+
+            var own = lesson(ownClaim).frontMatter();
+            var other = lesson(claimedSince).frontMatter();
+            assertAll("the lessons of the merged plan",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row becomes merged"),
+                    () -> assertEquals(LessonFrontMatter.Status.RETIRED, own.status(),
+                            "the plan's own claim ends retired"),
+                    () -> assertNull(own.claim(), "the retired lesson keeps no claim"),
+                    () -> assertEquals(LessonFrontMatter.Status.ACTIVE, other.status(),
+                            "the lesson another plan claimed stays active"),
+                    () -> assertEquals(otherPlan, other.claim().planId(),
+                            "the other plan keeps its claim"));
+        }
+
+        @Test
+        @DisplayName("merged while another plan claimed its only lesson becomes merged and writes no lesson")
+        void onlyLessonClaimedByAnotherPlan() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var claimedSince = createLesson();
+            claim(claimedSince, "other-" + planId);
+            var before = lesson(claimedSince);
+
+            reconciliation.run(pass(Map.of(planId, mergedAtLastPush(claimedSince))));
+
+            assertAll("the lesson another plan claimed",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row becomes merged"),
+                    () -> assertEquals(before, lesson(claimedSince), "the lesson stays as it is"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Unmerged.class)
+        @DisplayName("merged with another head, closed, or without a pull request becomes abandoned, lesson active")
+        void abandoned(Unmerged kind) {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var lessonId = createLesson();
+
+            var result = reconciliation.run(pass(Map.of(planId, unmerged(kind, lessonId))));
+
+            assertAll("the abandoned handed-back row",
+                    () -> assertEquals(EpicQueueRow.Status.ABANDONED, statusOf(planId), "the row becomes abandoned"),
+                    () -> assertEquals(LessonFrontMatter.Status.ACTIVE, lesson(lessonId).frontMatter().status(),
+                            "the lesson stays active"),
+                    () -> assertFalse(landings.contains(planId), "an abandoned row gets no landing record"),
+                    () -> assertTrue(result.reconciled(), "a pass that wrote a row ends reconciled"));
+        }
+
+        @Test
+        @DisplayName("stays handed_back while the pull request is open, and a merge on the next pass settles all")
+        void openThenMerged() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var lessonId = createLesson();
+            var open = new HandedBack(observed(PullRequestObservation.State.OPEN, pushedHead), pushedHead, lessonId);
+
+            var whileOpen = reconciliation.run(pass(Map.of(planId, open)));
+            var statusWhileOpen = statusOf(planId);
+            var lessonWhileOpen = lesson(lessonId).frontMatter().status();
+            var afterMerge = reconciliation.run(pass(Map.of(planId, mergedAtLastPush(lessonId))));
+
+            assertAll("the open pull request and its later merge",
+                    () -> assertEquals(EpicQueueRow.Status.HANDED_BACK, statusWhileOpen,
+                            "the row stays handed_back while open"),
+                    () -> assertEquals(LessonFrontMatter.Status.ACTIVE, lessonWhileOpen,
+                            "the lesson stays active while open"),
+                    () -> assertFalse(whileOpen.reconciled(), "a pass that wrote nothing is not reconciled"),
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId),
+                            "the next pass makes the row merged"),
+                    () -> assertTrue(landings.contains(planId), "the next pass records the landing"),
+                    () -> assertEquals(LessonFrontMatter.Status.RETIRED, lesson(lessonId).frontMatter().status(),
+                            "the next pass retires the lesson"),
+                    () -> assertTrue(afterMerge.reconciled(), "the settling pass ends reconciled"));
+        }
+
+        @Test
+        @DisplayName("is left as it is by an unavailable observation, by no observation and without a recorded push")
+        void undecided() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var unobserved = "unobserved-" + planId;
+            createRow(unobserved, EpicQueueRow.Status.HANDED_BACK);
+            var unpushed = "unpushed-" + planId;
+            createRow(unpushed, EpicQueueRow.Status.HANDED_BACK);
+            var unavailable = new HandedBack(observed(PullRequestObservation.State.UNAVAILABLE, null), pushedHead,
+                    null);
+            var mergedWithoutPush = new HandedBack(observed(PullRequestObservation.State.MERGED, pushedHead), null,
+                    null);
+
+            var result = reconciliation.run(pass(Map.of(planId, unavailable, unpushed, mergedWithoutPush)));
+
+            assertAll("the rows no observation decides",
+                    () -> assertEquals(EpicQueueRow.Status.HANDED_BACK, statusOf(planId),
+                            "an unavailable observation decides nothing"),
+                    () -> assertEquals(EpicQueueRow.Status.HANDED_BACK, statusOf(unobserved),
+                            "a row without an observation is left alone"),
+                    () -> assertEquals(EpicQueueRow.Status.ABANDONED, statusOf(unpushed),
+                            "a merge without a recorded push is another head"),
+                    () -> assertEquals(List.of(unpushed), result.rowsWritten(), "only the decided row is written"));
+        }
+
+        @Test
+        @DisplayName("resumes after a crash between the lesson's retirement and the row's write")
+        void crashAfterTheRetirement() {
+            createRow(planId, EpicQueueRow.Status.HANDED_BACK);
+            var lessonId = createLesson();
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(lessonScope.lockKey());
+                var transaction = ScopeTransaction.open(lock, lessonScope, audit, CLOCK);
+                lessons.endClaimApplied(transaction, lessonId, planId, AT.minusSeconds(10));
+                transaction.commit();
+            }
+            var retiredBefore = lesson(lessonId);
+
+            var result = reconciliation.run(pass(Map.of(planId, mergedAtLastPush(lessonId))));
+
+            assertAll("the pass after the crash",
+                    () -> assertEquals(EpicQueueRow.Status.MERGED, statusOf(planId), "the row is written merged"),
+                    () -> assertEquals(retiredBefore, lesson(lessonId), "the retired lesson is left untouched"),
+                    () -> assertTrue(result.reconciled(), "the resumed pass ends reconciled"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A shipped row")
+    class ShippedRows {
+
+        @Test
+        @DisplayName("without a landing record is listed, gets its derived landing and ends the pass reconciled")
+        void unlandedShippedIsDerived() {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            var landed = "landed-" + planId;
+            createRow(landed, EpicQueueRow.Status.COMPLETED);
+            landings.append(audit, new LandingRecord(LandingRecord.FORMAT_VERSION, landed,
+                    CoreGenerators.landingEnvelopes(landed).next()));
+
+            var result = reconciliation.run(pass(Map.of()));
+
+            assertAll("the shipped row without a landing",
+                    () -> assertEquals(List.of(planId), result.unlandedShipped(),
+                            "the row is listed unlanded_shipped"),
+                    () -> assertEquals(List.of(planId), derivedFor, "only its landing facts are derived"),
+                    () -> assertTrue(landings.contains(planId), "the derived landing is recorded"),
+                    () -> assertTrue(result.stillUnlanded().isEmpty(), "no shipped row stays unlanded"),
+                    () -> assertTrue(result.reconciled(), "a pass that wrote a landing fact ends reconciled"));
+        }
+
+        @Test
+        @DisplayName("stays listed while its facts cannot be derived, and the pass that wrote nothing is not reconciled")
+        void underivedStaysUnlanded() {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            var pass = Pass.builder().landingFacts(_ -> Optional.empty()).at(AT).build();
+
+            var result = reconciliation.run(pass);
+
+            assertAll("the shipped row whose facts are not derivable",
+                    () -> assertEquals(List.of(planId), result.stillUnlanded(), "the row stays unlanded_shipped"),
+                    () -> assertFalse(landings.contains(planId), "no landing record is invented"),
+                    () -> assertFalse(result.reconciled(), "a pass that wrote neither is not reconciled"));
+        }
+
+        @Test
+        @DisplayName("states a count of zero when every shipped row has its landing record")
+        void countOfZeroIsStated() {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+
+            var result = reconciliation.run(pass(Map.of()));
+
+            assertAll("the pass with nothing to reconcile",
+                    () -> assertEquals(List.of(), result.unlandedShipped(), "the count of zero is stated"),
+                    () -> assertTrue(derivedFor.isEmpty(), "nothing is derived"),
+                    () -> assertFalse(result.reconciled(), "a pass that wrote neither is not reconciled"));
+        }
+
+        @Test
+        @DisplayName("is refused a landing record that names another plan")
+        void landingOfAnotherPlanIsRefused() {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            var foreign = new LandingRecord(LandingRecord.FORMAT_VERSION, "foreign-" + planId,
+                    CoreGenerators.landingEnvelopes("foreign-" + planId).next());
+            var pass = Pass.builder().landingFacts(_ -> Optional.of(foreign)).at(AT).build();
+
+            assertThrows(IllegalArgumentException.class, () -> reconciliation.run(pass),
+                    "a landing of another plan is refused");
+
+            assertFalse(landings.contains(planId), "nothing is recorded for the row");
+        }
+
+        @Test
+        @DisplayName("is listed and not derived while the landing store holds an unreadable line")
+        void unreadableStoreDerivesNothing() throws IOException {
+            createRow(planId, EpicQueueRow.Status.MERGED);
+            Files.writeString(landings.store(), "{\"format_version\":1,\"plan_id\":\n", StandardCharsets.UTF_8);
+
+            var result = reconciliation.run(pass(Map.of()));
+
+            assertAll("the shipped row beside an unreadable landing line",
+                    () -> assertEquals(List.of(planId), result.unlandedShipped(), "the row is listed unlanded"),
+                    () -> assertTrue(derivedFor.isEmpty(), "no landing is derived over an unreadable store"),
+                    () -> assertFalse(result.reconciled(), "the pass wrote nothing"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A row of any other ended outcome")
+    class EndedOutcomes {
+
+        @ParameterizedTest
+        @EnumSource(PlanOutcome.class)
+        @DisplayName("takes the status the outcome table of EpicPlanFollow gives")
+        void followsTheOneTable(PlanOutcome outcome) {
+            createRow(planId, EpicQueueRow.Status.RUNNING);
+            var pass = Pass.builder().landingFacts(_ -> Optional.empty())
+                    .endedOutcomes(Map.of(planId, outcome)).at(AT).build();
+
+            var result = reconciliation.run(pass);
+
+            var expected = EpicPlanFollow.statusFor(outcome);
+            assertAll("the row of the ended plan",
+                    () -> assertEquals(expected.orElse(EpicQueueRow.Status.RUNNING), statusOf(planId),
+                            "the row takes the status of the table"),
+                    () -> assertEquals(expected.isPresent(), result.rowsWritten().contains(planId),
+                            "the pass names the row only when it wrote it"));
+        }
+
+        @Test
+        @DisplayName("leaves a terminal row and a row already at its status unwritten")
+        void writesOnlyAChange() {
+            var merged = createRow(planId, EpicQueueRow.Status.MERGED);
+            var handedBack = "handed-" + planId;
+            var already = createRow(handedBack, EpicQueueRow.Status.HANDED_BACK);
+            var pass = Pass.builder().landingFacts(_ -> Optional.empty())
+                    .endedOutcomes(Map.of(planId, PlanOutcome.CANCELLED, handedBack, PlanOutcome.HANDED_BACK))
+                    .at(AT).build();
+
+            var result = reconciliation.run(pass);
+
+            assertAll("the rows the outcomes do not move",
+                    () -> assertEquals(merged, queue.read(planId).orElseThrow(), "a terminal row is unchanged"),
+                    () -> assertEquals(already, queue.read(handedBack).orElseThrow(),
+                            "a row already at its status is unchanged"),
+                    () -> assertTrue(result.rowsWritten().isEmpty(), "the pass wrote no row"));
+        }
+    }
+}
