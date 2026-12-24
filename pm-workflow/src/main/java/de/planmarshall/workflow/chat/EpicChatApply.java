@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import org.jspecify.annotations.Nullable;
@@ -190,28 +191,19 @@ public final class EpicChatApply {
             for (var row : committedRows) {
                 byId.put(row.planId(), row);
             }
+            var refusal = changes.stream().map(change -> refusalOf(change, byId.get(change.planId()), origin))
+                    .flatMap(Optional::stream).findFirst();
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
             var rows = new ArrayList<Row>();
             for (var change : changes) {
-                var committed = byId.get(change.planId());
-                if (committed == null) {
-                    return refused(change.planId(), UNKNOWN_PLAN, "the epic holds no row of the plan");
-                }
-                if (committed.status() != EpicQueueRow.Status.STAGED) {
-                    return refused(change.planId(), NOT_STAGED, "status=" + committed.status().wireName());
-                }
-                try {
-                    rows.add(rowOf(committed, change, origin));
-                } catch (IllegalArgumentException e) {
-                    return refused(change.planId(), INVALID_CHANGE, String.valueOf(e.getMessage()));
-                }
+                rows.add(rowOf(byId.get(change.planId()), change, origin));
             }
             // a prerequisite orders other rows too: the unchanged staged rows are checked with the changed ones
-            for (var committed : committedRows) {
-                if (committed.status() == EpicQueueRow.Status.STAGED && !named.contains(committed.planId())) {
-                    rows.add(rowOf(committed, new RowChange(committed.planId(), committed.prerequisites(),
-                            committed.declaredSurface()), committed.origin()));
-                }
-            }
+            committedRows.stream()
+                    .filter(row -> row.status() == EpicQueueRow.Status.STAGED && !named.contains(row.planId()))
+                    .map(EpicChatApply::unchanged).forEach(rows::add);
             var findings = DecompositionChecks.recutFindings(proposal(rows),
                     new DecompositionChecks.Context(epicId, headers.read().orElse(null), committedRows, view));
             if (!findings.isEmpty()) {
@@ -219,6 +211,27 @@ public final class EpicChatApply {
             }
             return new Applied(write(changes, byId, origin));
         }
+    }
+
+    /** @return why the change cannot be checked at all; empty if it names a staged row and is well formed */
+    private static Optional<Refused> refusalOf(RowChange change, @Nullable EpicQueueRow committed, ChatOrigin origin) {
+        if (committed == null) {
+            return Optional.of(refused(change.planId(), UNKNOWN_PLAN, "the epic holds no row of the plan"));
+        }
+        if (committed.status() != EpicQueueRow.Status.STAGED) {
+            return Optional.of(refused(change.planId(), NOT_STAGED, "status=" + committed.status().wireName()));
+        }
+        try {
+            rowOf(committed, change, origin);
+            return Optional.empty();
+        } catch (IllegalArgumentException e) {
+            return Optional.of(refused(change.planId(), INVALID_CHANGE, String.valueOf(e.getMessage())));
+        }
+    }
+
+    private static Row unchanged(EpicQueueRow committed) {
+        return rowOf(committed, new RowChange(committed.planId(), committed.prerequisites(),
+                committed.declaredSurface()), committed.origin());
     }
 
     private List<String> write(List<RowChange> changes, Map<String, EpicQueueRow> byId, ChatOrigin origin) {

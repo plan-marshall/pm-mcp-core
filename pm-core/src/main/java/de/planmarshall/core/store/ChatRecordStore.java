@@ -14,9 +14,11 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -216,12 +218,8 @@ public final class ChatRecordStore {
     public List<ChatRecord> openOfEntry(String entryId) {
         Objects.requireNonNull(entryId, "entryId");
         var directory = root.resolve(PENDING + new Scope(ScopeType.ENTRY, entryId).id() + "/" + DIRECTORY);
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (!holdsChats(directory)) {
             return List.of();
-        }
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-            throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
-                    "the chat directory is a link or no directory", null);
         }
         List<Path> files;
         try (var listing = Files.list(directory)) {
@@ -239,6 +237,22 @@ public final class ChatRecordStore {
                     .filter(ChatRecord::isOpen).ifPresent(open::add);
         }
         return List.copyOf(open);
+    }
+
+    /** @return whether the chat directory is there; only a confirmed absence is a {@code false} */
+    private static boolean holdsChats(Path directory) {
+        try {
+            var attributes = Files.readAttributes(directory, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attributes.isDirectory()) {
+                throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
+                        "the chat directory is a link or no directory", null);
+            }
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The chat directory cannot be read: " + directory, e);
+        }
     }
 
     /** Reads a record and refuses one whose subject and scope do not name the file it was read from. */

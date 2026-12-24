@@ -404,6 +404,22 @@ class ChatRecordStoreTest {
                 "a record that is not the entry's own is refused");
     }
 
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @Test
+    @DisplayName("a chat directory that cannot be looked for is a failure, never an entry without a chat")
+    void uninspectableChatDirectoryIsNoAbsence() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        var entry = Files.createDirectories(root.resolve("pending").resolve(entryId));
+        var searchable = Files.getPosixFilePermissions(entry);
+        Files.setPosixFilePermissions(entry, PosixFilePermissions.fromString("---------"));
+        try {
+            assertThrows(UncheckedIOException.class, () -> store.openOfEntry(entryId),
+                    "a failed look should not read as no chat");
+        } finally {
+            Files.setPosixFilePermissions(entry, searchable);
+        }
+    }
+
     /** What a chat directory of an entry can hold in the place of the entry's own record. */
     enum Misplaced {
         CHAT_IS_A_FILE, CHAT_IS_A_DANGLING_LINK, RECORD_IS_A_DIRECTORY, RECORD_IS_A_LINK, RECORD_OF_ANOTHER_ENTRY,
