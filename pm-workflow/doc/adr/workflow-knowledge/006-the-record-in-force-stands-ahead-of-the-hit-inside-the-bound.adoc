@@ -1,0 +1,50 @@
+= ADR 006: The Record in Force Stands Ahead of the Hit, Inside the Bound
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-24
+
+== Context
+
+A superseded ADR or a merged lesson that matches a query tells a reader what no longer holds. The specification asks
+that the record in force is listed directly ahead of it, also when it matches neither the query nor the module filter,
+inside the bound of 20 hits and once only.
+
+== Decision
+
+* The successor of an ADR is the one its status names (ADR `workflow-knowledge/004`), of a lesson its
+  `retired.into`. The record in force is the last record of that chain; a chain that returns to a record it already
+  passed, or that names a record the index does not hold, has no record in force, and the hit is listed alone.
+* `KnowledgeSearch` walks the ranked matches in order. Before a match with a record in force that is not yet listed,
+  the record in force is listed; a record in force that matches itself is not listed a second time at its own rank.
+* The hit names its record in force (`successor`: identifier, title, link). A record in force that was pulled in is an
+  ordinary hit whose excerpt is the start of its text; it stands directly ahead of the first hit that names it and so
+  ahead of every later one.
+* A match and its record in force are listed together or not at all: when both no longer fit into the 20, the list
+  ends there.
+* `total` counts the records that match the query; a record in force that was pulled in is not counted.
+
+== Alternatives Considered
+
+1. **List the successor only as a member of the hit.** *Rejected*: the specification asks for the record itself,
+   ahead of the hit.
+2. **List successors outside the bound.** *Rejected*: an answer of 20 replaced ADRs would have 40 rows.
+3. **Skip a match whose pair does not fit and go on with the next.** *Rejected*: a weaker match would stand in the
+   answer while a stronger one is missing, and the order could no longer be read off the list.
+4. **Follow a chain only one step.** *Rejected*: the middle record of a chain of three is itself replaced.
+
+== Consequences
+
+* An answer can hold fewer than 20 hits although `total` is above 20.
+* A kind filter does not hide a record in force: it is of the kind of the hit by construction.
+* Two hits of one successor both name it and it is listed once, ahead of the first.
+
+== Source
+
+* link:../../../../../plan-marshall-documentation/doc/specification/mcp-tools/03-resource-uris.adoc#knowledge-resource[MCP Tools Specification, Knowledge Search]
+* `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-103-knowledge-search.md` Deliverable 4

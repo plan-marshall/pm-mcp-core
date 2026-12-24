@@ -1688,6 +1688,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The engine holds the rules and nothing here calls them: the call states `decision.chat`, `start.chat` and `start-epic.chat` with `DecisionChat.offer` and `StartChat.offer` as their guards, and the description of `StartChat.carried` stored through `StartSources.storeDescription`; `ChatApplyPaths.of(followUp, epics)` handed to `chat.apply`, with the adapter of `EpicChatApplyPath.Epics` that gives an epic's `EpicChatApply` (its ledger directory, scope and lock) and workspace view; `start.open` answering `follow_up` through `StartGate.openFollowUp` for the entry an applied follow-up names (`entry_id`); `EntryChatEnd` bound to `core.spi.EntryChatEndPort` with a `LiveChats` over the live replies and proposals, handed to `CreateScopeSequence.Stores.chatEnd`, to `EntryAbandonment` from `start.abandoned`, and to the creation of an epic from an entry, whose sequence no package of this repository builds yet (the package `start-from-clients` stays open for it; the operator names the plan); `ChatWorkerBinding.Turn.disabledReason` filled from `ChatRouting.route` before each turn is served, and the close of a turn answered `Serving.Refused`; `DecisionChat.answered` called by the answer path.
 |`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the default units)
 |`chat`
+
+|The knowledge search as a resource
+|PLAN-CL-103 deliverables 1 to 5 (ADRs `workflow-knowledge/001` to `006`)
+|The engine holds the search and nothing here serves it: the resource `pm://project/knowledge{?q,module,kind}` with its TOON form over `KnowledgeSearch.search(q, module, kind)` (a `KnowledgeAnswer` or a `KnowledgeQuery.Refused`), one `KnowledgeSearch` kept per project so that its index lives between two queries, built with the project's `LessonStore`, `DecisionLogs.project`, the main checkout with its `FileInventorySource` and `ModuleGraph.moduleIds()`; the offer of the resource to the roles `refine`, `outline`, `replan` and `decompose` in their role skills; the delimiters around every text of a hit that carries the untrusted mark; the reader behind `FactsTrust` over the facts snapshots (`DecisionFacts` writes them and nothing reads the mark; until the reader exists every rationale of a role is marked); and the fill of `facts.adr_index` from `AdrFiles.read` and `AdrRecord.indexEntry`.
+|`plan-marshall-mcp` (`pm-mcp-server`, the resource routes, the role skills and the facts gathering)
+|`knowledge-search`
 |===
 
 == To `pm-mcp-clients`
