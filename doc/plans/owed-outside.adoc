@@ -1622,6 +1622,18 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The call `ProxySelector.setDefault(OperatorProxySelector.of(httpsProxy, noProxy))` before any `HttpHandler` of `cui-http` is built (its client takes the default selector when it is built and keeps it), with `proxy.https_proxy` and `proxy.no_proxy` of `machine-config.json`, also when the operator set no proxy (the selector then makes every address direct and keeps the JVM's own selector, which reads system properties, out). No class in `src/main` of this repository installs it, so until then no destination class of the closed outbound list takes the operator's route. `OperatorProxySelector.of` refuses a proxy address that is not `http://host[:port]` with an `IllegalArgumentException`: the composition reports an `https://` proxy address, which the schema of the setting allows and the JDK client cannot speak to.
 |`plan-marshall-mcp` (`pm-mcp-server`, the composition of the daemon's start)
 |none
+
+|The chat origin handed into the engine's writers
+|PLAN-CL-79 deliverable 5 (package `chat-context`)
+|The engine records the origin where it is handed one and nothing here hands it in: the accept of a chat's proposal sets `DecompositionDraft.Row.origin` and the review item's origin (`ReviewDraft.Item.withDisposition`, `accept`), builds `ReplanRecord.Chat` with `chat_id` and `turn_id` for a plan's revision, and passes the `ChatOrigin` to `StartSources.storeDescription` for a description a chat led to. The stage submit of the decomposition (`DecompositionSubmits`) rebuilds a draft row without an earlier origin; the caller sets it again.
+|`plan-marshall-mcp` (`pm-mcp-server`, the chat routes and the apply adapters)
+|`chat-context`
+
+|Whether a relay job token in a command line is exploitable
+|PLAN-CL-79 deliverable 7 (ADR `runtime-launch/017`)
+|FILE delivery no longer writes the relay's job token into the launch vector. Whether a token that leaked this way before could be used (its lifetime, what the relay accepts it for, who could read the process list) is not decided from this repository: it needs the relay's code and a run.
+|`plan-marshall-mcp` (`pm-mcp-server`, the relay)
+|none
 |===
 
 == To `pm-mcp-clients`

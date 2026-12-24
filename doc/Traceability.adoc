@@ -2044,7 +2044,8 @@ refusal on an ended epic): link:../pm-workflow/src/main/java/de/planmarshall/wor
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest]
 
 Documentation (the review commit): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_review_commit[Epic Package Developer Guide § The Review Commit],
-link:../pm-workflow/doc/adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR workflow-epic/012]
+link:../pm-workflow/doc/adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR workflow-epic/012],
+link:../pm-workflow/doc/adr/workflow-epic/016-the-review-commit-guards-each-item-and-writes-the-row-before-the-register.adoc[ADR workflow-epic/016]
 
 Implementation (of the through predicate, the archive check and the completion review's record of the epic workflow):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicThrough.java[EpicThrough],
@@ -3264,8 +3265,22 @@ replacement and refused accept of a replaced proposal, the chat primitives `chat
 `chat-reply` of class `read_only`; for a plan's chat the proposal window with the queued-revision `conflict` and the
 chosen pause, the accept that queues a checked revision in `queued_revision`, its apply, refusal or lapse at the
 plan's boundary with the epic told and a decision closed `withdrawn`, and the changed intent as a revision or a
-follow-up; the `chat.pmwf` unit text, the routes and operator endpoints, the chat skill's
+follow-up; the origin of every change a chat leads to, the chat and the turn on the queue row, the decomposition
+draft row, the review draft item, the register item's `disposition_origin`, the decision line's `after_chat`, the
+re-planning record's `chat` and the manifest entry of a description; the `chat.pmwf` unit text, the routes and
+operator endpoints, the chat skill's
 content and the clients' chat views are owed outside to `plan-marshall-mcp` and `pm-mcp-clients`):
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatOrigin.java[ChatOrigin],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ChatOriginJson.java[ChatOriginJson],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicQueueRow.java[EpicQueueRow],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraft.java[DecompositionDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
+link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem],
+link:../pm-core/src/main/java/de/planmarshall/core/store/DecisionRecord.java[DecisionRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReplanRecord.java[ReplanRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SourceManifest.java[SourceManifest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/DecisionAnswerEndpoint.java[DecisionAnswerEndpoint],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/StartSources.java[StartSources],
 link:../pm-core/src/main/java/de/planmarshall/core/id/ChatId.java[ChatId],
 link:../pm-core/src/main/java/de/planmarshall/core/id/TurnId.java[TurnId],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecord.java[ChatRecord],
@@ -3308,7 +3323,17 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ProposalWindowTe
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/PlanChatApplyTest.java[PlanChatApplyTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/IntentRevisionTest.java[IntentRevisionTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/QueuedRevisionTest.java[QueuedRevisionTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatUnitContractTest.java[ChatUnitContractTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.java[EpicQueueRowCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/EpicRegisterItemCodecTest.java[EpicRegisterItemCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewDraftStoreTest.java[ReviewDraftStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecompositionDraftCodecTest.java[DecompositionDraftCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/DecisionRecordAfterChatTest.java[DecisionRecordAfterChatTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReplanRecordTest.java[ReplanRecordTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/SourceManifestCodecTest.java[SourceManifestCodecTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/question/DecisionAnswerEndpointTest.java[DecisionAnswerEndpointTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/ReviewCommitTest.java[ReviewCommitTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-chat.adoc[The Chat Engine Developer Guide],
 link:../pm-workflow/doc/developer/workflow-model.adoc[The One Model Caller Developer Guide],
@@ -3325,7 +3350,9 @@ link:../pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-pas
 link:../pm-core/doc/adr/core-id/002-chat-and-turn-identifiers.adoc[ADR core-id/002],
 link:../pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc[ADR core-store/112],
 link:../pm-core/doc/adr/core-store/126-the-chat-turn-is-one-strict-record-per-line-of-the-transcript-file.adoc[ADR core-store/126],
-link:../pm-core/doc/adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127]
+link:../pm-core/doc/adr/core-store/127-the-transcript-location-reuses-the-chat-record-mapping.adoc[ADR core-store/127],
+link:../pm-core/doc/developer/core-store.adoc#_the_chat_origin[§ The Chat Origin],
+link:../pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc[ADR core-store/157]
 
 Implementation (speech transcription, Model Work § Speech Transcription (`transcribe`): the role's machine value
 `transcribe` with its allowed methods, local model and provider; `TranscribeMethods` narrowing the machine's methods
@@ -6025,6 +6052,8 @@ link:../pm-runtime/doc/adr/runtime-launch/014-the-vector-check-bounds-a-slot-by-
 runtime-launch/014],
 link:../pm-runtime/doc/adr/runtime-launch/016-the-launch-merges-inline-settings-beside-the-servers-parts.adoc[ADR
 runtime-launch/016],
+link:../pm-runtime/doc/adr/runtime-launch/017-file-delivery-keeps-the-relay-out-of-the-inline-document.adoc[ADR
+runtime-launch/017],
 link:../pm-core/doc/adr/core-profile/028-inline-settings-is-a-null-or-object-without-the-server-keys.adoc[ADR
 core-profile/028]
 
