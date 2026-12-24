@@ -42,7 +42,8 @@ import de.planmarshall.core.spi.ShortLandingKind;
  * {@link UnitChange}, write this text or remove the file, and this class and its caller write no file. A
  * {@code removal} hands in the digest of the stored content of each document; the port keeps a document whose file no
  * longer holds it, or that the base branch does not have while the primary checkout still does, and every outcome
- * names the kept paths. The repeat of a landing that already took effect is no conflict: it answers {@link Left} under
+ * the port reaches after it has looked at the documents names the kept paths; a refusal before that, as
+ * {@code base_unreachable}, names none. The repeat of a landing that already took effect is no conflict: it answers {@link Left} under
  * {@code landing.files} and {@code nothing_to_land} where the base branch already holds the change.
  * <p>
  * A refusal names its cause: {@code nothing_to_land}, {@code path_outside_set}, {@code base_unreachable},
