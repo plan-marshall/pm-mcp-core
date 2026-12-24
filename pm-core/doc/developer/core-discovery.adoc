@@ -179,6 +179,25 @@ directory, the file sets and the plugin lists are read but not certified unchang
 The call of this write path from the setup unit `setup.discover-modules` is owed outside: it belongs to
 `plan-marshall-mcp` and is not built in this repository.
 
+=== The Kit Facts of a Module
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`ModuleDiscovery.discover` runs the detection rules of the kit vocabulary over every crawled module before it returns
+the snapshot (`TechnologyDetector`, link:core-kit.adoc#_technology_detection_and_its_evidence[Core Kit Developer Guide
+§ Technology Detection and Its Evidence]). The form with three arguments detects with the compiled seed
+(`KitVocabulary.seed()`); the form with a `KitVocabulary` detects the operator's technologies as well. Each
+`DiscoveredModuleFacts` then carries `ecosystems` and `technologies`, the detected technologies keyed by their label
+with the `TechnologyEvidence` of each. A module built with the builder and without them carries none.
+
+`ModuleDiscoveryFact` writes them into the module record as `ecosystems` (an array of labels) and `technologies` (an
+array of `technology`, `predicate` and `matched`), both sorted, and `ModuleDiscoveryFact.moduleKits(value)` reads a
+stored value back as one `ModuleKit` per module record. The members are optional in the schema: a record written
+before they existed reads as a module with neither. `DriftReport` does not read them.
+
+Pitfall: the store skips a write whose descriptor tree hash is unchanged, so a stored record gains the members only
+when a descriptor changes, and a change of the operator's vocabulary alone does not refresh it
+(link:../adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc[ADR core-discovery/013]).
+
 == The Discovery Jobs
 
 What a build tool computes is never parsed from its build files: the jobs of Maven and Gradle state it

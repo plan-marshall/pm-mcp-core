@@ -14,15 +14,19 @@ link:../../../doc/specification/kits/01-items-and-registry.adoc#kit-shipped-labe
 link:../adr/core-kit/002-task-labels-close-parents-and-implied-concerns.adoc[ADR core-kit/002],
 link:../adr/core-kit/003-kit-items-order-by-layer-and-refine.adoc[ADR core-kit/003],
 link:../adr/core-kit/004-the-provides-check-runs-per-level-with-replacements.adoc[ADR core-kit/004],
-link:../adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005]
+link:../adr/core-kit/005-shipped-skill-plain-names-follow-the-item-id-grammar.adoc[ADR core-kit/005],
+link:../adr/core-kit/006-a-detection-rule-holds-as-a-whole-and-its-first-predicate-is-the-evidence.adoc[ADR core-kit/006],
+link:../adr/core-kit/007-the-more-literal-claim-takes-a-file-and-a-tie-takes-none.adoc[ADR core-kit/007],
+link:../adr/core-kit/008-the-detected-kit-names-what-the-machine-leaves-out.adoc[ADR core-kit/008]
 |===
 
 == Purpose
 
 `de.planmarshall.core.kit` holds the kit's selection engine as plain values: the closed label vocabulary, the task
-labels closure and match rule, the layer order and the `provides` check over an enabled set. It is framework-free and
-performs no I/O; the registry, level operations, technology detection and per-task selection of the later plans build
-on these values.
+labels closure and match rule, the layer order and the `provides` check over an enabled set, the detection of the
+technologies on a module with its evidence, the attribution of a changed file, and the detected kit facts of a project.
+It is framework-free and performs no I/O; the registry, level operations and per-task selection of the later plans
+build on these values.
 
 == The Label Vocabulary
 
@@ -88,11 +92,88 @@ Shipped Skills): `shipped_name_not_an_id` for a shipped skill's short name outsi
 skill. The id grammar and the three `kit` patterns of `local-config.schema.json` stay unchanged; `shipped:<domain>/<name>`
 is a display form only.
 
+== Technology Detection and Its Evidence
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`TechnologyDetector(vocabulary)` runs the detection rules of the vocabulary's technologies over the
+`DiscoveredModuleFacts` of one module. It is pure: the same facts and vocabulary give the same result.
+
+* `ecosystems(facts)` names the ecosystems of the module's build systems: `maven` and `gradle` are `java`, `npm` is
+  `javascript`, `pyproject` is `python`, `documentation` is `docs` and `marshall-plugin` is `marshall-plugin`
+  (`ecosystemOfBuildSystem`). A build system outside that table gives no ecosystem.
+* `technologies(facts)` evaluates every technology of one of those ecosystems, and every technology of `general`, and
+  returns the detected ones with their `TechnologyEvidence`, keyed by the label. A technology of another ecosystem is
+  not evaluated: the `cui` dependency of an npm module shows `javascript-cui`, not `java-cui`.
+* `detect(facts)` returns the facts with both (`DiscoveredModuleFacts.withKit`). `ModuleDiscovery.discover` calls it
+  for every crawled module, so the module record carries them
+  (link:core-discovery.adoc#_the_kit_facts_of_a_module[Discovery Developer Guide § The Kit Facts of a Module]).
+* `evidence(technology, facts)` evaluates one rule whatever the ecosystems, and refuses a technology without a rule
+  with `technology_without_detection_rule`.
+
+A rule is one `WhenPredicate`: its present predicates must all hold. `TechnologyEvidence(predicate, matched)` in
+`core.domain` names the first predicate that is present, in the order of the grammar, of a rule that holds, and what
+it matched:
+
+[cols="2,2,4",options="header"]
+|===
+|Predicate of the rule |`predicate` |`matched`
+|`build_system` |`build_system` |the build system the rule names
+|`packaging_equals` |`packaging` |the module's packaging
+|`packaging_not_equals` |`packaging` |the module's packaging, `none` where it has none
+|`dependency_contains` |`dependency_coordinate` |the first declared coordinate that contains the fragment
+|`path_matches` |`module_path_glob` |the repository-relative module path
+|`file_exists` |`file_existence` |the repository-relative path of the file
+|===
+
+A rule holds or does not; the kind of predicate says nothing about how sure the detection is. A rule without a
+predicate gives no evidence, so its technology is detected nowhere (ADR core-kit/006).
+
+Pitfall: the crawl reads declared dependencies from an npm and a pyproject descriptor only. A Maven or Gradle module's
+dependencies come from a discovery job, so a rule that names a dependency coordinate does not hold on such a module
+from the crawl alone.
+
+== File Attribution
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`FileAttributor(vocabulary, pathClaims)` attributes a changed file to at most one technology. Two kinds of claim meet
+on the file: the `fileGlobs` of the vocabulary's technologies, in the detection glob dialect, and the Axis-D path claims
+(`PathClaim`) the caller passes, each of which gives a subtree to a module and binds at a segment boundary. The claim
+that states more literal characters wins: a glob counts its characters without the `*`, a path claim its prefix without
+a trailing `/` (ADR core-kit/007).
+
+`attribute(path)` returns a `FileAttribution`:
+
+* a technology's glob wins: `technology` and the `ecosystem` it brings into the task;
+* a module's path claim wins: `module`, and no technology, so a `SKILL.md` under a claimed `skills` is the plugin
+  module's and not `markdown`;
+* the most literal claims belong to different owners: neither, and `contenders` lists the owners (`tied()`);
+* no claim matches: neither, and no contender.
+
+`ecosystems(moduleEcosystems, paths)` joins the module's ecosystems with those of the files' technologies: a
+`README.md` changed beside `pom.xml` makes the task one of `java` and `docs`. A file a module's path claim takes brings
+nothing of its own; the caller reads that module's ecosystems from its record.
+
+== The Detected Kit of a Project
+_Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]_
+
+`ModuleKit(moduleId, ecosystems, technologies)` is the kit facts of one module, from the crawl (`ModuleKit.of(facts)`)
+or from a stored record (`ModuleDiscoveryFact.moduleKits(value)`). `DetectedKit.of(modules, machineEcosystems,
+vocabulary)` joins them within the machine's ecosystems:
+
+* `ecosystems`: `general` always, and every module ecosystem the machine holds;
+* `technologies`: the detected technologies whose ecosystem the machine holds; a technology the vocabulary no longer
+  holds is left out;
+* `unlisted`: one `UnlistedModule(moduleId, ecosystem)` per module ecosystem the machine lacks, ordered by module id and
+  ecosystem, so the onboarding can name the module and nothing is dropped silently.
+
+A project without modules gives `DetectedKit.empty()`, which holds `general` alone (ADR core-kit/008).
+
 == Build and Test
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-core -am"`
 * Fresh clone without the generated `.plan/execute-script.py` executor: `./mvnw test -pl pm-core -am` (the build
   instructions are in the repository's root `README.md`).
 
-The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest` in
-`de.planmarshall.core.kit` and `ShippedLabelsCheckTest` in `de.planmarshall.core.domain`.
+The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest`,
+`TechnologyDetectorTest`, `FileAttributorTest` and `DetectedKitTest` in `de.planmarshall.core.kit`,
+`ShippedLabelsCheckTest` in `de.planmarshall.core.domain` and `ModuleKitFactTest` in `de.planmarshall.core.discovery`.

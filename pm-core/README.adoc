@@ -113,13 +113,13 @@ the class path. The corpus is validated in the module `pm-corpus`, which holds i
 * link:doc/adr/core-config/[`doc/adr/core-config/`]: the consent store's gate and the settings conflict that carries the
   current value.
 * link:doc/adr/core-discovery/[`doc/adr/core-discovery/`]: the live crawl and its descriptor hash, the strict TOML subset
-  reader, the malformed descriptor as a diagnostic, and the snapshot shape.
+  reader, the malformed descriptor as a diagnostic, the snapshot shape, and the kit facts of the module record.
 * link:doc/adr/core-findings/[`doc/adr/core-findings/`]: the findings contract.
 * link:doc/adr/core-id/[`doc/adr/core-id/`]: the identifier types; ADR 001 the one definition of the short-name grammar
   and its source-scan guard.
 * link:doc/adr/core-kit/[`doc/adr/core-kit/`]: the kit's selection engine: the compiled vocabulary and its refusals, the
-  task labels closure and match rule, the layer order, the `provides` check per level and the plain-name shipped-label
-  rules.
+  task labels closure and match rule, the layer order, the `provides` check per level, the plain-name shipped-label
+  rules, the evidence of a detection rule, the file attribution and the detected kit of a project.
 * link:doc/adr/core-profile/[`doc/adr/core-profile/`]: the client profile validator, its digest and sidecar, the refused
   profile as a value, the bundle-managed paths as installation data, the schema literals named once per class, the
   endpoint profile, the ordered scan and list, the one verification gate, the idle margin and the long-context
