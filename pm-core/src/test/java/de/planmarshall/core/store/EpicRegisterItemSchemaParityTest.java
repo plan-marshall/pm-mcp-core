@@ -95,10 +95,10 @@ class EpicRegisterItemSchemaParityTest {
                         SchemaParity.properties(SchemaParity.object(SchemaParity.member(schema, "origin"))),
                         "the origin members are the file's in order"),
                 () -> assertEquals(EpicRegisterItemCodec.DISPOSITION_ORIGIN_MEMBERS, SchemaParity.properties(
-                        SchemaParity.object(SchemaParity.member(schema, "disposition_origin"))),
+                                SchemaParity.object(SchemaParity.member(schema, "disposition_origin"))),
                         "the disposition origin members are the file's"),
                 () -> assertEquals(EpicRegisterItemCodec.DISPOSITION_ORIGIN_MEMBERS, SchemaParity.required(
-                        SchemaParity.object(SchemaParity.member(schema, "disposition_origin"))),
+                                SchemaParity.object(SchemaParity.member(schema, "disposition_origin"))),
                         "every disposition origin member is required"));
     }
 

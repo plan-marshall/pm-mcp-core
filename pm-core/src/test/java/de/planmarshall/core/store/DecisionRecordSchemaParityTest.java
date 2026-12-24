@@ -124,10 +124,10 @@ class DecisionRecordSchemaParityTest {
                 () -> assertEquals(SchemaParity.properties(deciderSchema), SchemaParity.members(decider),
                         "the decider members should equal the schema"),
                 () -> assertEquals(DecisionRecordCodec.AFTER_CHAT_MEMBERS, SchemaParity.properties(
-                        SchemaParity.object(SchemaParity.member(deciderSchema, "after_chat"))),
+                                SchemaParity.object(SchemaParity.member(deciderSchema, "after_chat"))),
                         "the after_chat members should equal the schema"),
                 () -> assertEquals(DecisionRecordCodec.AFTER_CHAT_MEMBERS, SchemaParity.required(
-                        SchemaParity.object(SchemaParity.member(deciderSchema, "after_chat"))),
+                                SchemaParity.object(SchemaParity.member(deciderSchema, "after_chat"))),
                         "both after_chat members should be required"),
                 () -> assertEquals(SchemaParity.properties(voteSchema), SchemaParity.members(vote),
                         "the vote members should equal the schema"),

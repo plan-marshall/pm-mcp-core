@@ -413,7 +413,7 @@ class ReviewDraftSchemaParityTest {
                 () -> assertFalse(violations(validator, "findings", keep, reviewed,
                         origin.replace("\"chat\"", "\"operator\"")).isEmpty(), "another origin kind violates it"),
                 () -> assertFalse(violations(validator, "findings", keep, reviewed,
-                        origin.replace(",\"turn_id\":\"t-0001\"", "")).isEmpty(),
+                                origin.replace(",\"turn_id\":\"t-0001\"", "")).isEmpty(),
                         "an origin without a turn violates it"));
     }
 

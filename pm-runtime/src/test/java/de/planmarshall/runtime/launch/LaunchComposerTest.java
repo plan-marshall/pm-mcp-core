@@ -134,7 +134,7 @@ class LaunchComposerTest {
         // The profile members "delivery": "file" and "path" are the contract of the harness profile schema.
         var block = HeadlessBlock.of(LaunchFixtures.profile(LaunchFixtures.documentWithInlineSettings(
                 "{\"compaction.auto\": false}").replace("\"delivery\": \"slot\"",
-                        "\"delivery\": \"file\", \"path\": \".mcp.json\"")));
+                "\"delivery\": \"file\", \"path\": \".mcp.json\"")));
 
         var launch = composeWithBlock(block, LaunchFixtures.writer(skills));
         var document = JsonDocument.parse(launch.argv().stream().filter(argument -> argument.startsWith("{"))
