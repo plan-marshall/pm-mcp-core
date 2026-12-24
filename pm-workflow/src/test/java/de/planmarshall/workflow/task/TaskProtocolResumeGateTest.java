@@ -681,13 +681,17 @@ class TaskProtocolResumeGateTest {
                 AT.plusSeconds(5));
 
         var next = restarted.wait(TaskFixtures.waitFor(TaskFixtures.SUCCESSOR), AT.plusSeconds(6));
+        var boundTo = queue.readDeliveredAnswer(TASK).map(DeliveredAnswerRecord::boundTo);
+        restarted.acknowledge(TaskFixtures.call(TaskFixtures.task(next), TaskFixtures.SUCCESSOR),
+                AT.plusSeconds(7));
 
         assertAll("The recovered leftover answer",
                 () -> assertInstanceOf(WaitAnswer.Offered.class, next, "The successor task is offered"),
                 () -> assertEquals(delivered, ((WaitAnswer.Offered) next).answers(),
                         "The successor carries the recovered answer"),
+                () -> assertEquals(Optional.of(OTHER), boundTo, "The offer binds the record to the successor"),
                 () -> assertTrue(queue.readDeliveredAnswer(TASK).isEmpty(),
-                        "The leftover answer record is removed"));
+                        "The acknowledgement removes the record"));
     }
 
     @Test

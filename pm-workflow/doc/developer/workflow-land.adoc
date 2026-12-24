@@ -37,8 +37,12 @@ The request carries the change as a value. A `unit` request names its path and i
 `UnitChange.Remove()`; a path with no change is refused at construction, so an absent text never means a removal. A
 `removal` request carries the `RemovalRequest`: each path with the SHA-256 of the content that was stored for it. The
 git half keeps a document that no longer holds that content and names it in `kept`, which every outcome carries; a
-request whose every document was kept is `nothing_to_land`. `Landed` and `PullRequestOpened` also carry `leftover`:
-why the short-lived worktree is still there after the push, when it could not be removed; the landing stays a
+request whose every document was kept is `nothing_to_land`. Under `landing.main` and `landing.pull-request` a
+document the base branch does not have is left out of the commit and is named in `kept` too while the primary
+checkout still holds it, and a removal with no document on the base is `nothing_to_land`; `landing.files` reads no
+base branch and removes the document from the primary checkout. `Landed` and `PullRequestOpened` also carry `leftover`:
+why the short-lived worktree is still there after the push, when it could not be removed, and which directory an
+addition that stopped left behind and the prepare walked around (`leftover_initializing`); the landing stays a
 success. A `Refused` that comes after the push, `pull_request_head_mismatch`, carries `leftover` as well and `pushed`,
 the commit this landing pushed to its branch, beside `head`, the other head the pull request reports; where the
 remote branch is now is the caller's to read.
@@ -50,7 +54,9 @@ A `Refused` names its cause, and with a refused push also the head that was not 
 |Cause |When
 
 |`nothing_to_land`
-|The change set is empty, the commit would change nothing, or every document of a removal was kept.
+|The change set is empty, the commit would change nothing, the unit already is what the request wants on the base
+branch, every document of a removal was kept, or, under `landing.main` and `landing.pull-request`, no document of a
+removal is on the base branch.
 
 |`path_outside_set`
 |A path lies outside the kind's set, or below a `.git` directory.
@@ -59,11 +65,12 @@ A `Refused` names its cause, and with a refused push also the head that was not 
 |The fetch of the base branch failed or the remote has no such branch.
 
 |`unit_changed`
-|The unit's file is not the version the request's `UnitExpectation` names where the change takes effect; nothing is
-written.
+|The unit's file is neither the version the request's `UnitExpectation` names nor what the request wants where the
+change takes effect; nothing is written.
 
 |`worktree_failed`
-|The short-lived worktree could not be added, or a leftover of the same landing could not be cleared.
+|The short-lived worktree could not be added, or a leftover of the same landing holds somebody's content or
+somebody's lock and is not cleared.
 
 |`commit_failed`
 |The commit in the worktree failed.

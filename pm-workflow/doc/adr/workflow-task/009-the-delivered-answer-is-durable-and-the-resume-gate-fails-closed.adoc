@@ -6,7 +6,8 @@
 
 Accepted. Supersedes ADR workflow-task/005. Amended by
 link:010-the-fallback-answer-stays-durable-until-the-successors-offer.adoc[ADR workflow-task/010]: the answer of a
-fallen-back task is no longer moved to a process-local entry but stays in its record until the successor's offer.
+fallen-back task is no longer moved to a process-local entry but stays in its record until the successor's offer,
+and since the amendment of ADR 010 of 2026-12-24 until the successor acknowledges that offer.
 
 == Date
 

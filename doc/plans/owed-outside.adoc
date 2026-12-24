@@ -1634,6 +1634,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The composition of `KitIntakePorts` and the states that call `KitIntake.add`, `update`, `accept`, `reject`, `confirm` and `check`: the `Screener` over the model caller with the server-fixed prompt `kit-item` (a lost task and `role_unqualified` as `Answer.Lost`), the `Labeller` over the role `kit-labeller` with the submission schema built from `KitLabelSchema`, the `ServerConnector` over the upstream connection (`tools/list`), the `SkillRules` over the compiled skill rule checker, one `KitVerdictCache` for the runtime, the intake ids, the machine's `ecosystems` supplier and the holding of a `KitIntakeCase` between two acts. The driver, level 1, the flag, the verdict cache and the recorder are in `pm-runtime` package `runtime.kit`.
 |`plan-marshall-mcp` (`pm-mcp-server`; the units of item 18)
 |none
+
+|The callers of a short landing: what a repeat answers
+|PLAN-CL-105 deliverable 2 (landing `PLAN-CL-66`, M2 and M3)
+|The callers of the row "The callers of a short landing" read the repeat of a landing that already took effect as no failure: `Left` under `landing.files`, `Refused` with `nothing_to_land` under `landing.main`, and under `landing.pull-request` `nothing_to_land` once the base branch holds the change and the pull request of the branch that carries it before that. `nothing_to_land` stays no receipt of an earlier push, so the confirmation from the base branch stays theirs. They show `kept` of a removal to the operator: it now also names a document the base branch does not have while the primary checkout still holds it. And they show a directory an addition that stopped left behind (`leftover_initializing: <path>`) wherever the result names it: in `leftover` of `Landed` and `PullRequestOpened`, and in `path` of `Refused`, where `leftover` is empty before a push. A person removes such a directory after looking into it: it may hold a checkout that stopped half way, or, where no worktree is registered at it, files nobody of the landing wrote; the landing itself removes only a clean worktree and a directory that holds nothing but the empty `.git` file of an addition.
+|`plan-marshall-mcp`
+|`start-from-clients`
 |===
 
 == To `pm-mcp-clients`

@@ -47,6 +47,37 @@ out of its transaction.
   already left a damaged suspension ineligible (ADR 009).
 * The format version of the record and of the queue task record stays 1; no signature of a public method changes.
 
+Amended 2026-12-24 (`PLAN-CL-105`, deliverable 3; landing `PLAN-CL-48`, findings M1 and M2). The third, fourth and
+fifth point above no longer hold; the record is now kept until the successor has received the answer:
+
+* The transaction that records the successor's offer no longer deletes the record. After the offered task record is
+  written it binds the record to that task: the member `bound_to` of the `DeliveredAnswerRecord` names the task the
+  answer was handed to (`TaskProtocol.nextAnswers`, `settleDeliveredAnswers`).
+* The transaction that acknowledges the offer deletes every record bound to the task, after the acknowledged task
+  record is written (`acknowledge`). The acknowledgement is the worker's word that it received the representation
+  with `facts.answers`; nothing earlier says so.
+* A bound record is that task's alone while the task is open and its last attempt is not acknowledged: every offer of
+  the task carries the answer, the repeated answer to the generation that holds the offer and the offer to another
+  generation after the lease was released, before and after a restart. No second task is offered it.
+* A record bound to a task that has ended, or that no longer exists, waits again for the next task of the slot, and
+  the offer of that task binds it anew. A record bound to a task whose last attempt is acknowledged, open or
+  closed, was received: the next `wait()` or `restartSweep` deletes it, which is how a deletion that failed in the
+  acknowledging transaction is made good. A `wait()` that has to delete such a record gives the task no new attempt
+  and answers `no_task`: a new attempt is unacknowledged, and with a deletion that failed once more the answer would
+  be delivered a second time. The next `wait()` offers the task.
+* Only a new offer hands a waiting answer to a task. The repeat of an offer to the generation that holds it carries
+  the answers already bound to the task and no other: the acknowledgement names the task and its generation, not the
+  answer it saw, and it deletes every record bound to the task. An answer that arrives while an offer is held waits
+  for the next new offer of its slot.
+* The closed task that asked is not removed by the retention sweep while its record is there
+  (`StoreResidueSweep.queueCandidate`): the record is read only through that task.
+* A write of the offer that fails binds nothing, because the binding is written after the task records: the answer
+  is still waiting, in the same process and after a restart.
+* `carriedAnswers`, `handedOn` and the lock that guarded them are gone. Every fact they held is in the record, read
+  inside the queue transaction, so the queue lock alone orders the hand-over.
+* A record written before the member existed has no `bound_to` and is read as unbound; an unbound record is written
+  without the member, byte for byte as before. The format version stays 1.
+
 == Alternatives Considered
 
 * A new record keyed by the next-task slot (scope, role, kind, plan task), written in the fallback's transaction:
@@ -55,8 +86,19 @@ out of its transaction.
   same facts and the closed task supplies the key.
 * Keeping `nextAnswers` as a cache beside the kept record: not taken. Two sources for one answer have to be kept
   equal across every close, offer and scope end, and the map is what a restart loses.
-* Keeping the record until the successor acknowledges its offer: not taken. The spec of `PLAN-CL-48` deliverable 4
-  names the offer's transaction as the one that deletes.
+* Keeping the record until the successor acknowledges its offer: not taken at first, because the spec of
+  `PLAN-CL-48` deliverable 4 named the offer's transaction as the one that deletes; taken with the amendment of
+  2026-12-24, after the landing of that plan showed the two losses the deletion at the offer leaves: a restart
+  between the offer and its acknowledgement, and a failed write of the offer after which `handedOn` made the next
+  `wait()` delete the only durable copy.
+* The binding as a member of the queue task record of the successor: not taken. The successor may receive the
+  answers of several closed tasks, the queue task record's schema is closed, and the record that holds the answer is
+  the one that has to say where it went.
+* A process-local map kept beside the binding, to save the read of the records: not taken. It is the second source
+  the amendment removes; `wait()` reads the records of the closed tasks in its transaction already.
+* Delivering a bound answer once more after an acknowledgement whose deletion failed: not taken. The acknowledged
+  attempt in the queue task record says that the answer was received, so the leftover record is deleted and not
+  delivered again.
 * Closing the task and discarding or skipping an unreadable record: not taken. The successor would start without an
   answer the operator gave, silently; the refusal keeps the task and the record as evidence.
 * A new `TaskRefusal` value or a new component of `RestartSweep` for the unreadable record: not taken here. Both change
@@ -65,13 +107,22 @@ out of its transaction.
 == Consequences
 
 * A restart between a fallback and the successor's offer delivers the answer in `facts.answers`.
-* `deliveredAnswers` and `answerDeliveredAt` answer for a closed, fallen-back task until its successor is offered.
+* `deliveredAnswers` and `answerDeliveredAt` answer for a closed, fallen-back task until its successor has
+  acknowledged its offer (amended 2026-12-24; until its successor is offered before).
 * A fallen-back answer whose slot gets no successor stays on disk until its scope ends; every `wait()` reads the
   waiting records, as it already read every answer record of the queue.
 * A record whose question is not the continuation's is not carried forward; the next `wait()` or `restartSweep` deletes
   it, as for an open task.
-* Open: a restart between the successor's offer and its acknowledgement loses `carriedAnswers`, so a repeated offer of
-  that task carries no answer. A task that cannot fall back because its record is unreadable stays in its status until
+* Closed by the amendment of 2026-12-24: a restart between the successor's offer and its acknowledgement lost
+  `carriedAnswers`, so a repeated offer of that task carried no answer. The answer is now delivered at least once:
+  an acknowledgement whose response the worker never read leaves a worker that acknowledged and holds no answer, as
+  for every acknowledged offer.
+* A build before the amendment refuses a bound record as one with an unknown member; the format version stays 1
+  because the product is before 1.0 and keeps no reader of an older build.
+* The tests of the amendment (`TaskProtocolBoundAnswerTest`) failed at the merge base `49148e3ec` with only the
+  record's member added: the repeated offer after a restart carried no answer, the record was gone before the
+  acknowledgement, and the `wait()` after a failed write of the offer delivered nothing.
+* Open: a task that cannot fall back because its record is unreadable stays in its status until
   the record is repaired or the scope ends; no result of these closes names the unreadable record, because they answer no result type; the warning
   `PM_WORKFLOW-107` (`ANSWER_RECORD_UNREADABLE`) names the task each time such a close is refused.
 
@@ -79,4 +130,5 @@ out of its transaction.
 
 Plan `PLAN-CL-48` deliverable 4 (leftover of `PLAN-CL-46`); the operator's decision D6(b) of `PLAN-CL-46`
 (2026-12-19); Model Work § Continuing after a Question; Store Schemas § Task Queue;
-`TaskProtocolFallbackAnswerTest`.
+`TaskProtocolFallbackAnswerTest`. Amendment: plan `PLAN-CL-105-landing-answer-and-grant-leftovers`
+(pm-mcp-core-closure), deliverable 3; landing `PLAN-CL-48`, findings M1 and M2; `TaskProtocolBoundAnswerTest`.

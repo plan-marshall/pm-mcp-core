@@ -47,7 +47,9 @@ import de.planmarshall.core.store.StrictJson;
  * <p>
  * The reader accepts {@code format_version} 1 only, every declared member at most once and each with its one JSON
  * type, refuses an unknown member and an absent required member, and gives the same {@link StoreRefusal} for an
- * unreadable file as every other store codec. The writer writes the members in the order of the schema.
+ * unreadable file as every other store codec. The writer writes the members in the order of the schema. The member
+ * {@code bound_to} is the one optional member: it is written only for a bound record, and a record without it, as
+ * every record written before the member existed, is read as unbound.
  *
  * @since 0.1
  */
@@ -61,6 +63,7 @@ public class DeliveredAnswerCodec {
     private static final String FIELD_GENERATION_ID = "generation_id";
     private static final String FIELD_DELIVERED_AT = "delivered_at";
     private static final String FIELD_ANSWERS = "answers";
+    private static final String FIELD_BOUND_TO = "bound_to";
     private static final String FIELD_PLAN_TASK_ID = "plan_task_id";
     private static final String FIELD_QUESTION_TEXT = "question_text";
     private static final String FIELD_BRANCH_KEY = "branch_key";
@@ -107,6 +110,9 @@ public class DeliveredAnswerCodec {
                 generator.writeEndObject();
             }
             generator.writeEndArray();
+            if (deliveredAnswer.boundTo() != null) {
+                generator.writeStringField(FIELD_BOUND_TO, deliveredAnswer.boundTo());
+            }
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Delivered-answer record cannot be written", e);
@@ -140,6 +146,7 @@ public class DeliveredAnswerCodec {
                 case FIELD_GENERATION_ID -> builder.generationId(nullableString(parser, field).orElse(null));
                 case FIELD_DELIVERED_AT -> builder.deliveredAt(instant(parser, field));
                 case FIELD_ANSWERS -> answers = array(parser, field, DeliveredAnswerCodec::readItem);
+                case FIELD_BOUND_TO -> builder.boundTo(string(parser, field));
                 default -> throw undeclared(field);
             }
         }

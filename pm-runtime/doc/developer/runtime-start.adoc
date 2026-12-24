@@ -1329,8 +1329,10 @@ decision that names no snapshot is still removed
 (link:../adr/runtime-start/036-an-unreferenced-facts-snapshot-is-residue-and-unknown-references-keep-the-decision.adoc[ADR
 runtime-start/036]). The workspace holds no row of a plan, and a plan's
 metrics store is never touched. The ended records are the closed queue task records of the project queue and the machine
-queue, and the settled job records of the workspace, the project's workers and the machine. Two guards keep what a
-scope still lists: a closed queue task its scope's `active_tasks` still lists is kept, and a job record of a plan or
+queue, and the settled job records of the workspace, the project's workers and the machine. Three guards keep what is
+still in use: a closed queue task its scope's `active_tasks` still lists is kept, as is one whose
+delivered-answer record is still there (the answer of a task that fell back waits in it for the next task, and
+`workflow.task` reads it only through the task), and a job record of a plan or
 epic is kept with its archived plan or epic. A job record whose job-private directory still exists is kept as well,
 counted in the report, and the filesystem step removes the directory. Every removal hands its audit record over before
 the record file is deleted, so a failing audit sink leaves the record in place.

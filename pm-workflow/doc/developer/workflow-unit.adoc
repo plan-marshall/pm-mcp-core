@@ -349,7 +349,10 @@ landing, the commit message, title and body the call site resolved, and the `Uni
 was when the decision was taken, its bytes' SHA-256 or its absence. The decision checked the unit's digest against the
 loaded level; the landing checks the expectation again where the change takes effect and refuses `unit_changed` for
 another version, so an acceptance for one version does not write over an uncommitted edit it finds under
-`landing.files` or a colleague's newer commit on the base. Under `landing.files` that check and the write are two
+`landing.files` or a colleague's newer commit on the base. A unit that already is what the decision wants is no
+other version: the repeat of a landing that took effect answers `Left` under `landing.files` and `Refused` with
+`nothing_to_land` where the base branch holds the change (under `landing.pull-request`, while only the branch
+carries it, the pull request of that branch again). Under `landing.files` that check and the write are two
 steps in a checkout nothing locks: an editor's save between them is overwritten, and keeping editors out of the
 unit while a decision lands is the caller's. The project root may be reached through a symbolic link: the root and the file
 are compared by their real paths.

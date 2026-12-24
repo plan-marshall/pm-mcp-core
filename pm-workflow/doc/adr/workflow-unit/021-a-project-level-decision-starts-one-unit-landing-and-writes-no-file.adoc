@@ -30,12 +30,21 @@ bytes or its absence. The git half checks it where the change takes effect — t
 against the loaded level at decision time, and without this second check an acceptance for one version could replace
 or remove another that was written or landed in between.
 
+Amended 2026-12-24 (`PLAN-CL-105`): a unit that already is what the decision wants, the text in place or the file
+gone, is no conflict. The expectation was compared first, so the repeat of a landing that had taken effect was refused
+`unit_changed`: its expectation names the version before the change, and the unit now is the change. The git half
+looks for the wanted state before it compares, and answers `left` under `landing.files` and `nothing_to_land` in a
+worktree of the base. Any other content is still refused `unit_changed`.
+
 == Alternatives Considered
 
 * *Writing the file in `UnitPlacement.apply` as at machine level.* Rejected: the machine file has one place and no
   landing; the project file's place depends on the landing in force.
 * *A batch of units in one landing.* Rejected: a decision validates one unit against the levels as they are; a batch
   would land a set nobody validated together, and a failed landing would hold units that had nothing to do with it.
+* *Answering the repeat of a finished landing as a success with the head on the base.* Rejected: the prepare cannot
+  tell its own earlier push from a colleague's commit of the same content, and `nothing_to_land` is no receipt; the
+  caller confirms a landing from the base branch.
 * *Deriving the commit message and the branch here.* Rejected: both are the call site's, as for every commit of the
   product; the glue passes them through.
 
@@ -49,4 +58,6 @@ the prepare writes. The caller in the designer's routes is owed to the assembly.
 == Source
 
 * plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 2
+* plan `PLAN-CL-105-landing-answer-and-grant-leftovers` (pm-mcp-core-closure), deliverable 2; landing `PLAN-CL-66`,
+  finding M3
 * Workflow DSL § Designing a Process; State Catalogue § Short Landings; requirements PM-WF-22 and PM-WF-16
