@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -29,6 +30,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.FreshnessVerdict.AssuranceVerdict;
@@ -459,5 +462,85 @@ class BaselineRedRowTest {
                         "the row names the proof source"),
                 () -> assertEquals(BaselineRedRow.diagnosticsDigest(row.baseline().fingerprints()),
                         row.baseline().diagnosticsDigest(), "the digest covers the accepted diagnostics"));
+    }
+
+    /** A file-less error line as the JVM parsers file the result lines of a failed build. */
+    private static Diagnostic resultLine(String message) {
+        return new Diagnostic(null, null, null, message, Category.TEST_FAILURE, Severity.ERROR, null);
+    }
+
+    private static BaselineVerdict allOnTheBase(List<Diagnostic> diagnostics) {
+        return BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(diagnostics).baseDiagnostics(diagnostics).coverageFailures(List.of()).build());
+    }
+
+    // Contract: the result lines Gradle and Maven print for every failed build, as recorded in
+    // gradle-test-failure.txt and maven-epilogue-maven3.txt and as Gradle 9.8.1 words the failed task.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "FAILURE: Build failed with an exception.",
+            "Execution failed for task ':test'.",
+            "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
+            "BUILD FAILED in 15s",
+            "BUILD FAILED",
+            "Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test (default-test) on project b: "
+                    + "There are test failures."})
+    @DisplayName("a generic result line of the build tool on the base explains no red")
+    void genericResultLineExplainsNoRed(String message) {
+        var verdict = allOnTheBase(List.of(resultLine(message)));
+
+        assertAll("the generic result line",
+                () -> assertEquals(1, verdict.baseline().size(), "the result line is on the base"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, false), "a result line explains no red"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(
+                        spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                        verdict, false).isEmpty(), "a result line writes no baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("a generic result line on the baseline beside debt withholds the debt-only row and is reported")
+    void genericResultLineBesideDebtWithholdsRow() {
+        // Contract: the banner Gradle prints for every failed build, as recorded in gradle-test-failure-real.log.
+        var banner = resultLine("BUILD FAILED in 15s");
+        var verdict = BaselineVerdictEngine.evaluate(BaselineVerdictEngine.BaselineInput.builder()
+                .planDiagnostics(List.of(banner)).baseDiagnostics(List.of(banner))
+                .coverageFailures(List.of(new CoverageFailure("untouched", false))).build());
+        var spec = spec("coverage", digest(), List.of(), commit(), commit(), ProofSource.LOCAL_MERGE_BASE_BUILD,
+                instant());
+
+        assertAll("generic result line beside debt",
+                () -> assertFalse(verdict.baselineDebt().isEmpty(), "the unchanged module is baseline debt"),
+                () -> assertFalse(BaselineRedRow.explainsRed(verdict, true),
+                        "an error-severity line withholds the debt"),
+                () -> assertTrue(BaselineRedRow.fromVerdict(spec, verdict, true).isEmpty(),
+                        "no row is written beside the result line"),
+                () -> assertTrue(BaselineRedRow.holdsGenericResultLine(verdict),
+                        "the verdict names the generic result line"),
+                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(
+                                allOnTheBase(List.of(diagnostic("src/App.java", "cannot find symbol")))),
+                        "a located error is no generic result line"),
+                () -> assertFalse(BaselineRedRow.holdsGenericResultLine(allOnTheBase(List.of(new Diagnostic(null,
+                                null, null, "BUILD FAILED in 15s", Category.TEST_FAILURE, Severity.WARNING, null)))),
+                        "a warning is no error-severity result line"),
+                () -> assertThrows(NullPointerException.class, () -> BaselineRedRow.holdsGenericResultLine(null),
+                        "an absent verdict is refused"));
+    }
+
+    @Test
+    @DisplayName("a located baseline error beside the generic result lines explains the red and accepts them all")
+    void locatedErrorBesideGenericResultLinesExplainsRed() {
+        var located = diagnostic("src/App.java", "cannot find symbol");
+        var lines = List.of(located, resultLine("FAILURE: Build failed with an exception."),
+                resultLine("Execution failed for task ':compileJava'."), resultLine("BUILD FAILED in 5s"));
+        var verdict = allOnTheBase(lines);
+
+        var row = BaselineRedRow.fromVerdict(
+                spec("verify", digest(), List.of(), commit(), commit(), ProofSource.CI_BASE_RESULT, instant()),
+                verdict, false);
+
+        assertAll("the located error beside the result lines",
+                () -> assertTrue(BaselineRedRow.explainsRed(verdict, false), "the located error explains the red"),
+                () -> assertEquals(BaselineRedRow.fingerprintsOf(lines),
+                        row.orElseThrow().baseline().fingerprints(), "the row accepts every baseline line"));
     }
 }
