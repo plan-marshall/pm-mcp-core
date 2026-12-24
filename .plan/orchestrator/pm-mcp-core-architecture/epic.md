@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-30, all 30; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219) and its record in `landings/`. **Running:** none. **Staged:** PLAN-AR-31.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-30, all 30; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219) and its record in `landings/`. **Running:** PLAN-AR-31. **Staged:** none.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -127,7 +127,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Open Defects
 
 - **PLAN-AR-30 landing, L3-1 and L3-2 (majors), and four raised minors of PLAN-AR-04 and PLAN-AR-13, placed under R22 (2026-12-24)** (`landings/PLAN-AR-30.md`, `closing-register.md`): a red of the plan can be recorded as the base's, a filtered run can be stamped fresh, and two discovery steps report as read what they did not read. Placed in PLAN-AR-31 deliverables 1 to 4. Close when that plan lands.
-  [keep: open_item — PLAN-AR-31 is staged and has not landed]
+  [keep: open_item — PLAN-AR-31 is running and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
