@@ -10,6 +10,10 @@
 package de.planmarshall.workflow.primitive;
 
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.createStrictMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -220,7 +224,8 @@ class EndedWorkFollowUpTest {
         var subject = new ChatSubject.EndedEpic(epicId);
         var text = EndedWorkChat.proposal(subject, null, Generators.letterStrings(20, 200).next());
         var primitive = new ChatApplyPrimitive(ChatApplyPaths.of(followUp,
-                new EpicChatApplyPath(createNiceMock(EpicChatApplyPath.Epics.class))));
+                new EpicChatApplyPath(createNiceMock(EpicChatApplyPath.Epics.class)),
+                createNiceMock(ChatApplyPrimitive.ApplyPort.class)));
 
         var executed = primitive.execute(null, ChatApplyPrimitive.Params.builder().subject(subject)
                 .proposalId(CoreGenerators.lowerCaseWords(2, 8).next()).change(text).origin(origin).build());
@@ -230,6 +235,26 @@ class EndedWorkFollowUpTest {
                 () -> assertEquals(ChatApplyPrimitive.Outcome.APPLIED, executed.outcome(), "the result is applied"),
                 () -> assertTrue(entries.read(new EntryId(String.valueOf(entryId))).isPresent(),
                         "the fact should name the entry that was created"));
+    }
+
+    @Test
+    @DisplayName("an accepted change of a live plan's chat goes to the plan's path and to no other")
+    void planChangeGoesToThePlansPath() {
+        var subject = new ChatSubject.Plan(planId);
+        var proposalId = CoreGenerators.lowerCaseWords(2, 8).next();
+        var change = Generators.letterStrings(20, 200).next();
+        ChatApplyPrimitive.ApplyPort plans = createStrictMock(ChatApplyPrimitive.ApplyPort.class);
+        // The result is only passed on, so any refusal text serves.
+        var answered = ApplyResult.refused(Generators.letterStrings(5, 20).next());
+        expect(plans.apply(subject, proposalId, change, origin)).andReturn(answered).once();
+        replay(plans);
+
+        var result = ChatApplyPaths.of(followUp,
+                new EpicChatApplyPath(createNiceMock(EpicChatApplyPath.Epics.class)), plans)
+                .apply(subject, proposalId, change, origin);
+
+        verify(plans);
+        assertEquals(answered, result, "the plan's path should answer the change");
     }
 
     static Stream<Arguments> refusals() {

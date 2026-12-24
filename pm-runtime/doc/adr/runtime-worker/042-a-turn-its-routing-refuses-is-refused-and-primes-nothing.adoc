@@ -22,8 +22,10 @@ that harness. The routing is the engine's, which `pm-runtime` may not depend on.
 `ChatWorkerBinding.Turn` carries the nullable `disabledReason`, the routing's closed reason for the routed role as it
 is now. `serve` answers `Serving.Refused(reason)` for such a turn before anything else: it renders no core and starts
 no worker, warm or fresh. The generation the chat was served by before is ended, unless it still writes the reply of
-an open turn. The binding then keeps nothing of the chat, so the turn that is served once the reason is gone primes
-a new generation with the cause `first_turn`.
+an open turn. Where it was ended, the binding keeps nothing of the chat, and the turn that is served once the reason
+is gone primes a new generation with the cause `first_turn`. Where a reply is still open, the binding keeps the
+generation: a turn served after the reason is gone, by the same configuration digest, goes to that generation without
+a new core, and once its idle release has come the next generation has the cause `released`.
 
 == Alternatives Considered
 

@@ -13,18 +13,18 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
-import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatTranscriptLocation;
+import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.input.PathRules;
 
@@ -40,28 +40,11 @@ class ChatTranscriptInputTest {
     @TempDir
     Path machine;
 
-    static Stream<Arguments> subjects() {
-        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
-        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
-        var entryId = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
-        var start = new ChatSubject.StartPlan(entryId);
-        // The decision id is the contract's form: D- and a number.
-        var decisionId = "D-%04d".formatted(Generators.integers(1, 9999).next());
-        return Stream.of(
-                Arguments.of("a plan", new ChatSubject.Plan(planId)),
-                Arguments.of("an epic", new ChatSubject.Epic(epicId)),
-                Arguments.of("a plan's start", start),
-                Arguments.of("an epic's start", new ChatSubject.StartEpic(entryId)),
-                Arguments.of("a decision of an entry",
-                        new ChatSubject.Decision(decisionId, start, ChatSubject.Raiser.SERVER_RULE, null)),
-                Arguments.of("an ended plan", new ChatSubject.EndedPlan(planId)),
-                Arguments.of("an ended epic", new ChatSubject.EndedEpic(epicId)));
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("subjects")
+    @ParameterizedTest
+    @EnumSource(ChatRecord.SubjectKind.class)
     @DisplayName("the path from a checkout to the transcript, relative or absolute, is refused as an input path")
-    void transcriptIsNoInputPath(String description, ChatSubject subject) {
+    void transcriptIsNoInputPath(ChatRecord.SubjectKind kind) {
+        var subject = subject(kind);
         var store = machine.resolve("projects").resolve("project-" + Generators.integers(1_000, 999_999).next());
         var checkout = machine.resolve("checkout");
         var transcript = ChatTranscriptLocation.of(subject.recordSubject(), subject.recordScope())
@@ -72,5 +55,27 @@ class ChatTranscriptInputTest {
                 () -> assertTrue(PathRules.check(relative).isPresent(), "a path leaving the checkout is refused"),
                 () -> assertTrue(PathRules.check(transcript.toString().replace('\\', '/')).isPresent(),
                         "an absolute path is refused as an input"));
+    }
+
+    private static ChatSubject subject(ChatRecord.SubjectKind kind) {
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
+        var entryId = "ent-%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
+        return switch (kind) {
+            case PLAN -> new ChatSubject.Plan(planId);
+            case EPIC -> new ChatSubject.Epic(epicId);
+            case DECOMPOSITION_DRAFT -> new ChatSubject.DecompositionDraft(epicId);
+            case REGISTER -> new ChatSubject.Register(epicId,
+                    Generators.enumValues(EpicRegisterItem.Register.class).next());
+            case REGISTER_ITEM -> new ChatSubject.RegisterItem(epicId,
+                    CoreGenerators.epicRegisterItems().next().itemId());
+            // The decision id is the contract's form: D- and a number.
+            case DECISION -> new ChatSubject.Decision("D-%04d".formatted(Generators.integers(1, 9999).next()),
+                    new ChatSubject.StartPlan(entryId), ChatSubject.Raiser.SERVER_RULE, null);
+            case START_PLAN -> new ChatSubject.StartPlan(entryId);
+            case START_EPIC -> new ChatSubject.StartEpic(entryId);
+            case ENDED_PLAN -> new ChatSubject.EndedPlan(planId);
+            case ENDED_EPIC -> new ChatSubject.EndedEpic(epicId);
+        };
     }
 }

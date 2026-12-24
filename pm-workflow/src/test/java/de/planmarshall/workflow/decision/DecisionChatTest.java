@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -225,7 +226,7 @@ class DecisionChatTest {
                 () -> assertNotEquals(reopened.chatId(), open.chatId(), "the re-opened chat should be new"));
     }
 
-    private static QuestionRecord.Answer answer(QuestionRecord.ChatReference chat) {
+    private static QuestionRecord.Answer answer(QuestionRecord.@Nullable ChatReference chat) {
         return QuestionRecord.Answer.builder().kind(AnswerKind.CHOSEN)
                 .branchKeys(List.of(CoreGenerators.lowerCaseWords(3, 12).next())).afterChat(chat != null).chat(chat)
                 .build();

@@ -166,10 +166,13 @@ public class StartChat {
         return new Description(proposal, origin);
     }
 
-    /** A source from outside the machine without a verdict; a lesson derived from untrusted content counts as screened. */
+    /**
+     * A source no model but the screener reads yet: one from outside the machine, or a lesson derived from untrusted
+     * text, whose verdict is neither {@code clean} nor accepted by the operator.
+     */
     private static boolean unscreened(Source source) {
         return source.trust() == SourceManifest.Trust.UNTRUSTED
-                && source.verdict() == SourceManifest.Verdict.UNSCREENED
-                && source.kind() != SourceManifest.Kind.LESSON;
+                && source.verdict() != SourceManifest.Verdict.CLEAN
+                && source.verdict() != SourceManifest.Verdict.ACCEPTED;
     }
 }

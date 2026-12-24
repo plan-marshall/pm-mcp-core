@@ -62,7 +62,7 @@ final class DecisionCoreReader {
      * @return the reading of the decision; one line if no log of the scope holds it
      */
     ChatCoreReading decision(String id, ChatRecord.Scope scope) {
-        if (scope.id() != null && !ChatCore.Stores.isScopeId(scope.id())) {
+        if (!namesAScope(scope)) {
             return missing(id);
         }
         for (var logs : logs(scope)) {
@@ -82,6 +82,16 @@ final class DecisionCoreReader {
             }
         }
         return missing(id);
+    }
+
+    /** The id of a scope is the name of its directory, so its form is checked before a path is made of it. */
+    private static boolean namesAScope(ChatRecord.Scope scope) {
+        var id = scope.id();
+        if (id == null) {
+            return true;
+        }
+        return scope.type() == ChatRecord.ScopeType.ENTRY ? EntryId.parse(id).isPresent()
+                : ChatCore.Stores.isScopeId(id);
     }
 
     /**

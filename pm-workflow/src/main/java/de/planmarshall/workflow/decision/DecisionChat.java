@@ -188,7 +188,8 @@ public class DecisionChat {
 
     /**
      * Ends the decision's chat when the decision is answered. An answer that followed the open chat is the chat's
-     * own carried proposal, and the chat is closed {@code proposed}; an answer in another channel ends the chat.
+     * own carried proposal, and the chat is closed {@code proposed}; an answer in another channel ends the chat. The
+     * chat that was compared is the one that is closed; one opened in its place meanwhile is compared again.
      *
      * @param chats    the chat record store of the project
      * @param decision the decision as the chat's subject
@@ -201,16 +202,16 @@ public class DecisionChat {
         Objects.requireNonNull(answer, "answer");
         var subject = decision.recordSubject();
         var scope = decision.recordScope();
-        var open = chats.current(subject, scope).filter(ChatRecord::isOpen);
-        if (open.isEmpty()) {
-            return Ending.NO_CHAT;
-        }
         var reference = answer.chat();
-        if (reference != null && reference.chatId().equals(open.get().chatId().value())) {
-            chats.close(subject, scope, ChatRecord.State.PROPOSED);
-            return Ending.CARRIED;
+        var open = chats.current(subject, scope).filter(ChatRecord::isOpen);
+        while (open.isPresent()) {
+            var carried = reference != null && reference.chatId().equals(open.get().chatId().value());
+            var closed = chats.closeChat(open.get(), carried ? ChatRecord.State.PROPOSED : ChatRecord.State.ENDED);
+            if (closed.isPresent()) {
+                return carried ? Ending.CARRIED : Ending.ENDED;
+            }
+            open = chats.current(subject, scope).filter(ChatRecord::isOpen);
         }
-        chats.close(subject, scope, ChatRecord.State.ENDED);
-        return Ending.ENDED;
+        return Ending.NO_CHAT;
     }
 }

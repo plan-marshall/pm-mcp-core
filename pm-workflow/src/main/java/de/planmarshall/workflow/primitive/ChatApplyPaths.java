@@ -22,7 +22,8 @@ import de.planmarshall.workflow.primitive.ChatApplyPrimitive.ApplyResult;
  * The apply paths of {@code chat.apply} by the kind of the chat's subject (state-catalogue.adoc § Chatting with the
  * Planning Role, Apply paths): an accepted change goes to the path of its subject's kind and to no other, and a kind
  * without a path is refused with {@link #NO_APPLY_PATH} and changes nothing. The paths of this module are
- * {@link EndedWorkFollowUp} for an ended plan and an ended epic; the others are wired by the assembly.
+ * {@link EndedWorkFollowUp} for an ended plan and an ended epic and {@link EpicChatApplyPath} for an epic; the path of
+ * a live plan is the assembly's adapter.
  *
  * @since 0.1
  */
@@ -58,13 +59,18 @@ public final class ChatApplyPaths implements ChatApplyPrimitive.ApplyPort {
     /**
      * @param followUp the path of a chat about ended work
      * @param epics    the path of a chat about an epic
-     * @return the paths this repository builds: the follow-up for ended work and the staged rows of an epic
+     * @param plans    the path of a chat about a live plan, the adapter that hands a change to {@code PlanChatApply}
+     * @return the paths of every subject whose accepted change {@code chat.apply} applies: a live plan, the staged
+     *         rows of an epic and the follow-up for ended work
      */
-    public static ChatApplyPaths of(EndedWorkFollowUp followUp, EpicChatApplyPath epics) {
+    public static ChatApplyPaths of(EndedWorkFollowUp followUp, EpicChatApplyPath epics,
+            ChatApplyPrimitive.ApplyPort plans) {
         Objects.requireNonNull(followUp, "followUp");
         Objects.requireNonNull(epics, "epics");
+        Objects.requireNonNull(plans, "plans");
         return new ChatApplyPaths(Map.of(ChatRecord.SubjectKind.ENDED_PLAN, followUp,
-                ChatRecord.SubjectKind.ENDED_EPIC, followUp, ChatRecord.SubjectKind.EPIC, epics));
+                ChatRecord.SubjectKind.ENDED_EPIC, followUp, ChatRecord.SubjectKind.EPIC, epics,
+                ChatRecord.SubjectKind.PLAN, plans));
     }
 
     @Override

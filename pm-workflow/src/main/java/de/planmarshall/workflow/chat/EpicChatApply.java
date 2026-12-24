@@ -34,6 +34,7 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.DecompositionChecks;
 import de.planmarshall.workflow.epic.DecompositionChecks.Finding;
+import de.planmarshall.workflow.epic.ReviewCommit;
 import de.planmarshall.workflow.epic.WorkspaceView;
 
 /**
@@ -179,7 +180,12 @@ public final class EpicChatApply {
         }
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
-            var committedRows = queue.list().rows();
+            var listing = queue.list();
+            if (!listing.unreadable().isEmpty()) {
+                return new Refused(listing.unreadable().stream()
+                        .map(file -> new Finding(null, ReviewCommit.UNREADABLE_QUEUE_ROW, file.toString())).toList());
+            }
+            var committedRows = listing.rows();
             var byId = new HashMap<String, EpicQueueRow>();
             for (var row : committedRows) {
                 byId.put(row.planId(), row);
@@ -197,6 +203,13 @@ public final class EpicChatApply {
                     rows.add(rowOf(committed, change, origin));
                 } catch (IllegalArgumentException e) {
                     return refused(change.planId(), INVALID_CHANGE, String.valueOf(e.getMessage()));
+                }
+            }
+            // a prerequisite orders other rows too: the unchanged staged rows are checked with the changed ones
+            for (var committed : committedRows) {
+                if (committed.status() == EpicQueueRow.Status.STAGED && !named.contains(committed.planId())) {
+                    rows.add(rowOf(committed, new RowChange(committed.planId(), committed.prerequisites(),
+                            committed.declaredSurface()), committed.origin()));
                 }
             }
             var findings = DecompositionChecks.recutFindings(proposal(rows),
@@ -238,7 +251,7 @@ public final class EpicChatApply {
                 .build();
     }
 
-    private static Row rowOf(EpicQueueRow committed, RowChange change, ChatOrigin origin) {
+    private static Row rowOf(EpicQueueRow committed, RowChange change, @Nullable ChatOrigin origin) {
         return Row.builder().planId(committed.planId()).replaces(committed.planId())
                 .workstreamId(committed.workstreamId()).prerequisites(change.prerequisites())
                 .declaredSurface(change.declaredSurface()).specSection(committed.specSection())

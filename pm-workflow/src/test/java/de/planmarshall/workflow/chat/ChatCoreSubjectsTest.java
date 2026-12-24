@@ -289,6 +289,26 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains("Subject: the project's workspace"),
                             "the workspace should be the subject"));
         }
+
+        @Test
+        @DisplayName("of a start it is read from the log of its pending entry, for a plan's and an epic's start")
+        void decisionOfAStartIsReadFromItsEntry() {
+            var entryId = fixtures.entry(letters(40), SourceManifest.Trust.TRUSTED, 0);
+            var decision = decision();
+            fixtures.questions(QuestionLog.ofEntry(fixtures.workspaceScope(), entryId),
+                    List.of(fixtures.asked(FIRST_QUESTION, FIRST_QUESTION).decision(decision).build()));
+
+            var ofPlan = text(new ChatSubject.Decision(FIRST_QUESTION, new ChatSubject.StartPlan(entryId.value()),
+                    ChatSubject.Raiser.SERVER_RULE, null));
+            var ofEpic = text(new ChatSubject.Decision(FIRST_QUESTION, new ChatSubject.StartEpic(entryId.value()),
+                    ChatSubject.Raiser.SERVER_RULE, null));
+
+            assertAll(
+                    () -> assertTrue(ofPlan.contains("Title: " + decision.title()), "the plan start's is found"),
+                    () -> assertTrue(ofEpic.contains("Title: " + decision.title()), "the epic start's is found"),
+                    () -> assertTrue(ofPlan.contains("pending entry " + entryId.value()),
+                            "the entry should be the subject"));
+        }
     }
 
     @Nested
@@ -456,6 +476,31 @@ class ChatCoreSubjectsTest {
                     () -> assertTrue(text.contains(
                                     longStatement.substring(0, ChatCoreReading.LINE_CHARS - 3) + "...\n"),
                             "a long statement should be cut to its line"));
+        }
+
+        @Test
+        @DisplayName("a register's chat lists and counts the items of the register it names, never the other's")
+        void registerListsItsOwnItems() {
+            var epicId = fixtures.epic(CoreGenerators.epicHeaders().next());
+            var trigger = new EpicRegisterItem.Trigger(EpicRegisterItem.TriggerKind.BASE_ADVANCED, null, List.of());
+            var finding = finding(1, EpicRegisterItem.State.OPEN).build();
+            var watch = item(2, EpicRegisterItem.Register.WATCHES, EpicRegisterItem.State.OPEN).trigger(trigger)
+                    .build();
+            fixtures.register(epicId, List.of(finding, watch));
+
+            var findings = core.prime(ChatCoreFixtures.chat(
+                    new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS)));
+            var watches = core.prime(ChatCoreFixtures.chat(
+                    new ChatSubject.Register(epicId, EpicRegisterItem.Register.WATCHES)));
+
+            assertAll(
+                    () -> assertTrue(findings.core().text().contains(finding.statement()), "the finding is listed"),
+                    () -> assertFalse(findings.core().text().contains(watch.statement()),
+                            "a watch is no item of the findings"),
+                    () -> assertTrue(findings.context().knows().contains(Knows.items(1)), "one finding is counted"),
+                    () -> assertTrue(watches.core().text().contains(watch.statement()), "the watch is listed"),
+                    () -> assertFalse(watches.core().text().contains(finding.statement()),
+                            "a finding is no item of the watches"));
         }
 
         @Test

@@ -82,7 +82,8 @@ public final class ReviewCommit {
             "The register item changed since its disposition was reviewed: ";
     private static final String DUPLICATE_PLAN_ID = "duplicate_plan_id";
     private static final String SPEC_SECTION_IN_USE = "spec_section_in_use";
-    private static final String UNREADABLE_QUEUE_ROW = "unreadable_queue_row";
+    /** A change of the epic's rows while one of them cannot be read, so the checks would not see it. */
+    public static final String UNREADABLE_QUEUE_ROW = "unreadable_queue_row";
     private static final String ORDINAL_PREFIX = "PLAN-";
 
     /** The writes of the commit, in their crash-resumable order. */

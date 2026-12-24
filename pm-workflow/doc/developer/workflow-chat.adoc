@@ -184,12 +184,15 @@ Every change is one the operator accepted in a read-back, applied by the path of
 
 `EpicChatApply` takes the epic's lock and reads the queue as it is then. It refuses a change that names a row twice or
 no row (`invalid_change`), a plan the epic does not hold (`unknown_plan`) and a row that is not staged, a plan that
-runs or ended (`not_staged`). It then asks `DecompositionChecks.recutFindings` with a re-cut draft of the changed rows
-and the epic's whole population, which holds the surfaces disjoint and the dependencies without a cycle; any
+runs or ended (`not_staged`). While a row of the epic cannot be read it refuses every change
+(`unreadable_queue_row`, with the file), since the checks would not see that row's surface. It then asks
+`DecompositionChecks.recutFindings` with a re-cut draft of the changed rows and the unchanged staged ones, because a
+changed prerequisite can take the order from two rows the change does not name, and with the epic's whole population.
+The checks hold the surfaces disjoint and the dependencies without a cycle; any
 finding refuses the change with all of them, and nothing is written. An applied row carries the new prerequisites and surface, the
 chat's `origin` and `updatedAt`. A change that adds, drops or re-scopes a plan is the decomposition's, which a called
 chat carries. The rows of a change are written one after the other under the epic's lock, so a failure of the store
-between two rows leaves the first written.
+between two rows leaves the first written; the same change applied again is checked as a whole again and completes it.
 
 `workflow.primitive.EpicChatApplyPath` is the path `chat.apply` reaches it by: it reads the primitive's `change`, one
 JSON object `{"rows": [{"plan_id", "prerequisites", "declared_surface": {"paths", "modules"}}]}` with the member names
@@ -203,10 +206,10 @@ workflow-chat/009]).
 
 * `None` for an entry a recipe is bound to, which has no chat;
 * `Disabled("sources_not_stored")` while the manifest holds no source;
-* `Disabled("sources_not_screened")` while an untrusted source other than a lesson carries the verdict `unscreened`;
+* `Disabled("sources_not_screened")` while the verdict of an untrusted source, a lesson derived from untrusted text
+  among them, is neither `clean` nor `accepted`: no model but the screener reads such a source;
 * `Disabled` with the routing's reason where the role does not qualify;
-* `Enabled(role, untrusted)` otherwise, `untrusted` where any source is untrusted. A lesson derived from untrusted
-  content counts as screened and keeps the mark.
+* `Enabled(role, untrusted)` otherwise, `untrusted` where any source is untrusted: a screened source keeps its mark.
 
 The chat's one change is a description: `StartChat.carried(text, origin)`, 1 to 32768 characters, stored as a new
 source `description-<n>.md` whose `origin` is the chat and the turn. A stored description is never rewritten
@@ -230,9 +233,11 @@ first write, and stops with an `IllegalStateException` on `Refused`; `EntryAband
 and keeps the entry whole on `Refused` (link:workflow-start.adoc[`workflow.start` Developer Guide]). The release of a
 project calls it with `RELEASE` from `pm-runtime` once PLAN-CL-13 lands. The step ends every open chat kept with the
 entry (`ChatRecordStore.openOfEntry`): the chat about its start and a chat inside one of its decisions, which lies
-in the same directory. A record or a turn it cannot read or write is answered `Refused` with the reason, never
-thrown; the chats ended before stay ended. A closed chat that moved into a plan or an epic with its entry is history
-there: the record store answers it as no chat of the new scope, so the decision opens a new chat (link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
+in the same directory. A record or a turn it cannot read or write, and a record that is a link, no
+regular file or another entry's, is answered `Refused` with the reason, never thrown; the chats ended before stay ended. A closed chat that moved into a plan or an epic with its entry is history
+there: the record store answers it as no chat of the new scope, so the decision opens a new chat. The step ends
+the chats that are open when it runs; that no chat of the entry opens from then until the entry has moved or is
+deleted is the caller's to hold, since an open takes the record's lock alone (link:../../../pm-core/doc/adr/core-spi/027-an-entrys-chat-is-ended-through-a-port-before-the-entry-moves-or-is-deleted.adoc[ADR
 core-spi/027]).
 
 === The Chat about Ended Work
@@ -539,7 +544,7 @@ other.
 
 |`chat.knows.items`
 |`count`
-|the register (its items) and a register item (`1`)
+|a register (its own items, not those of the epic's other register) and a register item (`1`)
 
 |`chat.knows.decision`
 |`id`

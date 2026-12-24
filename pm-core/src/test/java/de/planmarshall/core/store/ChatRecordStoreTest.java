@@ -23,6 +23,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -32,9 +33,12 @@ import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.ChatRecord.Scope;
@@ -358,6 +362,66 @@ class ChatRecordStoreTest {
                 () -> assertEquals(List.of(ofDecision), one, "a closed chat should be left out"));
     }
 
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @ParameterizedTest
+    @EnumSource(Misplaced.class)
+    @DisplayName("a record of an entry's directory that is not the entry's own regular file is refused, never opened")
+    void misplacedRecordOfAnEntryIsRefused(Misplaced misplaced) throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, 1_000).next());
+        var other = "ent-" + "%08x".formatted(Generators.integers(1_001, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("pending").resolve(other));
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        store.open(decision, new Scope(ScopeType.ENTRY, other), role);
+        var foreign = store.recordPath(decision, new Scope(ScopeType.ENTRY, other));
+        var path = store.recordPath(decision, new Scope(ScopeType.ENTRY, entryId));
+        switch (misplaced) {
+            case CHAT_IS_A_FILE -> Files.createFile(path.getParent());
+            case CHAT_IS_A_DANGLING_LINK -> Files.createSymbolicLink(path.getParent(), root.resolve("missing"));
+            case RECORD_IS_A_DIRECTORY -> Files.createDirectories(path);
+            case RECORD_IS_A_LINK -> {
+                Files.createDirectories(path.getParent());
+                Files.createSymbolicLink(path, foreign);
+            }
+            case RECORD_OF_ANOTHER_ENTRY -> {
+                Files.createDirectories(path.getParent());
+                Files.copy(foreign, path);
+            }
+            case RECORD_UNDER_ANOTHER_NAME -> {
+                store.open(decision, new Scope(ScopeType.ENTRY, entryId), role);
+                Files.move(path, path.resolveSibling("chat-start_plan-" + entryId + ".json"));
+            }
+            case SUBJECT_AND_SCOPE_ARE_NO_PAIR -> {
+                store.open(decision, new Scope(ScopeType.ENTRY, entryId), role);
+                var start = path.resolveSibling("chat-start_plan-" + entryId + ".json");
+                Files.writeString(start, Files.readString(path).replace("\"" + decisionId + "\"", "\"" + entryId + "\"")
+                        .replace("\"decision\"", "\"start_plan\""));
+                Files.delete(path);
+            }
+        }
+
+        assertThrows(StoreRefusal.class, () -> store.openOfEntry(entryId),
+                "a record that is not the entry's own is refused");
+    }
+
+    /** What a chat directory of an entry can hold in the place of the entry's own record. */
+    enum Misplaced {
+        CHAT_IS_A_FILE, CHAT_IS_A_DANGLING_LINK, RECORD_IS_A_DIRECTORY, RECORD_IS_A_LINK, RECORD_OF_ANOTHER_ENTRY,
+        RECORD_UNDER_ANOTHER_NAME, SUBJECT_AND_SCOPE_ARE_NO_PAIR
+    }
+
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @Test
+    @DisplayName("a store whose root is a link into the git-tracked tree of the ledgers is refused")
+    void rootLinkedIntoTheLedgerTreeIsRefused() throws Exception {
+        // The directory name is the contract: the git-tracked tree that holds the ledgers.
+        var ledgerTree = Files.createDirectories(root.resolve(".marshall").resolve("epics"));
+        var linked = Files.createSymbolicLink(root.resolve("machine"), ledgerTree).resolve("project");
+
+        assertThrows(IllegalArgumentException.class, () -> new ChatRecordStore(linked),
+                "a link does not lead a chat record into a ledger");
+    }
+
     @Test
     @DisplayName("a closed chat that moved here with its entry is history: the decision opens a new chat in the plan")
     void closedChatMovedWithItsEntryIsHistory() throws Exception {
@@ -432,6 +496,28 @@ class ChatRecordStoreTest {
     }
 
     @Test
+    @DisplayName("closing a chat as it was read leaves a chat that was opened after it untouched")
+    void closeOfAReadChatLeavesItsSuccessor() {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var read = store.open(subject, scope, role);
+        var closed = store.closeChat(read, State.PROPOSED);
+        var again = store.closeChat(read, State.PROPOSED);
+        var successor = store.open(subject, scope, role);
+
+        var late = store.closeChat(read, State.ENDED);
+
+        assertAll(
+                () -> assertEquals(State.PROPOSED, closed.orElseThrow().state(), "the read chat should be closed"),
+                () -> assertEquals(closed, again, "the repeated close should answer the closed chat"),
+                () -> assertEquals(Optional.empty(), late, "a chat that is gone should close nothing"),
+                () -> assertEquals(successor, store.current(subject, scope).orElseThrow(),
+                        "the chat opened after it should stay open"),
+                () -> assertThrows(IllegalArgumentException.class, () -> store.closeChat(successor, State.OPEN),
+                        "a chat does not close as open"));
+    }
+
+    @Test
     @DisplayName("a close after a failed directory force and a re-open closes the re-opened chat")
     void closeAfterAFailedForceAndAReopenClosesTheNewChat() throws Exception {
         var subject = new Subject(SubjectKind.PLAN, planId);
@@ -483,6 +569,39 @@ class ChatRecordStoreTest {
                 () -> assertEquals(State.ENDED, retried.state(), "the retry should answer the ended record"),
                 () -> assertThrows(IllegalStateException.class, () -> failing.close(subject, scope, State.PROPOSED),
                         "a second retry finds the chat closed"));
+    }
+
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @Test
+    @DisplayName("a re-open that cannot be written keeps the close whose directory force failed")
+    void failedReopenKeepsTheUnforcedClose() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        ChatRecordStore.DirectoryForce force = EasyMock.createMock(ChatRecordStore.DirectoryForce.class);
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().once();
+        force.force(EasyMock.anyObject());
+        EasyMock.expectLastCall().andThrow(new IOException("the directory force is refused")).once();
+        EasyMock.replay(force);
+        var failing = new ChatRecordStore(root, force);
+        var opened = failing.open(subject, scope, role);
+        assertThrows(UncheckedIOException.class, () -> failing.close(subject, scope, State.ENDED),
+                "the close should report the failed directory force");
+        var directory = failing.chatDirectory(subject, scope);
+        var writable = Files.getPosixFilePermissions(directory);
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            assertThrows(UncheckedIOException.class, () -> failing.open(subject, scope, role),
+                    "the re-open should report the failed write");
+        } finally {
+            Files.setPosixFilePermissions(directory, writable);
+        }
+
+        var retried = failing.close(subject, scope, State.PROPOSED);
+
+        assertAll(
+                () -> assertEquals(opened.chatId(), retried.chatId(), "the retry should answer the same chat"),
+                () -> assertEquals(State.ENDED, retried.state(), "the retry should answer the ended record"));
     }
 
     static Stream<Arguments> directoryRows() {

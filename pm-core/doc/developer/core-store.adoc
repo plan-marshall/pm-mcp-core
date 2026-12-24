@@ -4765,14 +4765,18 @@ all three is serialized per record by an in-process lock shared by every store i
 record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
 an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
 that fails after the replacement keeps that record for the next close: the unforced close is remembered by its chat
-id and cleared by the next open of the subject, so a record that was replaced since is never taken for it. The force
+id and cleared once the next open of the subject has written its record, so a record that was replaced since is never
+taken for it. `closeChat(chat, state)` closes the chat a caller has read and compares its id under the record's lock:
+a chat opened after it is left open. The force
 is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
 subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
 entry is history there and is answered as no chat of the new scope. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
-them before the entry moves or is deleted. The store refuses a root inside the git-tracked tree `.marshall`, as the
-transcript's location does (`ChatTranscriptLocation.outsideLedgerTree`).
+them before the entry moves or is deleted. It opens regular files only and refuses a chat directory or a record that
+is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.
+The store refuses a root inside the git-tracked tree `.marshall`, by its name or through a link, as the transcript's
+location does (`ChatTranscriptLocation.outsideLedgerTree`).
 
 Tested by `ChatRecordStoreTest` (each subject's location, the one-open-chat rule under concurrent store instances, a
 closed chat minting a new id, one record per subject and round trip, scope mismatch and dangling-link refusals),

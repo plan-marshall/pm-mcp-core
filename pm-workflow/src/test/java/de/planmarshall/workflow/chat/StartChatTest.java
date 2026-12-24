@@ -145,20 +145,27 @@ class StartChatTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Verdict.class, names = "UNSCREENED", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("an outside source with any verdict counts as screened")
-    void everyVerdictIsScreened(Verdict verdict) {
-        var sources = manifest(source(Kind.ISSUE, Trust.UNTRUSTED, verdict));
+    @EnumSource(Verdict.class)
+    @DisplayName("an outside source and a derived lesson are readable once clean or accepted, never flagged or unscreened")
+    void onlyACleanOrAcceptedSourceIsReadable(Verdict verdict) {
+        var readable = verdict == Verdict.CLEAN || verdict == Verdict.ACCEPTED;
+        var expected = readable ? new Offer.Enabled(REFINE, true)
+                : new Offer.Disabled(StartChat.SOURCES_NOT_SCREENED);
+        var entry = entry(PendingEntryRecord.Kind.PLAN, null);
 
-        var offer = StartChat.offer(entry(PendingEntryRecord.Kind.PLAN, null), sources, enabled(REFINE));
-
-        assertEquals(new Offer.Enabled(REFINE, true), offer, "a screened source should offer the chat");
+        assertAll(
+                () -> assertEquals(expected, StartChat.offer(entry,
+                        manifest(source(Kind.ISSUE, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
+                        "the issue's verdict should decide the offer"),
+                () -> assertEquals(expected, StartChat.offer(entry,
+                        manifest(source(Kind.LESSON, Trust.UNTRUSTED, verdict)), enabled(REFINE)),
+                        "the derived lesson's verdict should decide it"));
     }
 
     @Test
-    @DisplayName("a derived lesson counts as screened; it and third-party documents stay marked untrusted")
-    void derivedLessonCountsAsScreened() {
-        var derived = manifest(source(Kind.LESSON, Trust.UNTRUSTED, Verdict.UNSCREENED));
+    @DisplayName("a screened derived lesson and third-party documents stay marked untrusted")
+    void screenedLessonStaysMarked() {
+        var derived = manifest(source(Kind.LESSON, Trust.UNTRUSTED, Verdict.CLEAN));
         var thirdParty = manifest(source(Kind.DOCUMENTS, Trust.THIRD_PARTY, null));
         var trusted = manifest(source(Kind.DOCUMENTS, Trust.TRUSTED, null));
         var entry = entry(PendingEntryRecord.Kind.PLAN, null);

@@ -162,6 +162,46 @@ class EpicChatApplyTest {
                 () -> assertEquals(before, queue.list().rows(), "a refused change should write no row"));
     }
 
+    @Test
+    @DisplayName("a change that takes the order from two unchanged rows of one surface is refused and writes nothing")
+    void overlapOfTwoUnchangedRowsIsRefused() {
+        queue.replace(changed(planC, List.of(planA), FILE_C));
+        queue.replace(changed(planB, List.of(planC), FILE_A));
+        var before = queue.list().rows();
+
+        var result = apply.apply(List.of(new RowChange(planC, List.of(), surface(FILE_C))), view, origin);
+
+        var refused = assertInstanceOf(Refused.class, result, "the unordered overlap should be refused");
+        assertAll(
+                // The cause is the contract: the closed refusal of the staging check.
+                () -> assertEquals("surface_overlap", refused.findings().getFirst().cause(),
+                        "the finding should be the surface overlap"),
+                () -> assertTrue(refused.finding().contains(planA) && refused.finding().contains(planB),
+                        "the finding should name the two unchanged rows"),
+                () -> assertEquals(before, queue.list().rows(), "a refused change should write no row"));
+    }
+
+    @Test
+    @DisplayName("a change of an epic with a row that cannot be read is refused with the row's file")
+    void unreadableRowRefusesTheChange() throws Exception {
+        try (var files = Files.walk(base)) {
+            var file = files.filter(path -> path.getFileName().toString().contains(planB)
+                    && path.getFileName().toString().endsWith(".json")).findFirst().orElseThrow();
+            Files.writeString(file, Generators.letterStrings(5, 30).next());
+        }
+        var before = queue.list().rows();
+
+        var result = apply.apply(List.of(new RowChange(planC, List.of(planA), surface(FILE_C, FILE_D))), view, origin);
+
+        var refused = assertInstanceOf(Refused.class, result, "an incomplete queue should refuse");
+        assertAll(
+                // The cause is the contract: the finding the review commit reports for the same condition.
+                () -> assertEquals("unreadable_queue_row", refused.findings().getFirst().cause(),
+                        "the finding should be the unreadable row"),
+                () -> assertTrue(refused.finding().contains(planB), "the finding should name the row's file"),
+                () -> assertEquals(before, queue.list().rows(), "a refused change should write no row"));
+    }
+
     @ParameterizedTest
     @EnumSource(value = Status.class, names = "STAGED", mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("the row of a plan that is not staged is never changed")
@@ -223,6 +263,11 @@ class EpicChatApplyTest {
 
         assertThrows(IllegalArgumentException.class, () -> new Refused(none),
                 "a refusal without a finding should be refused");
+    }
+
+    private EpicQueueRow changed(String planId, List<String> prerequisites, String path) {
+        var position = queue.read(planId).orElseThrow().position();
+        return row(planId, position, Status.STAGED, prerequisites, path);
     }
 
     private static String cause(EpicChatApply.Result result) {

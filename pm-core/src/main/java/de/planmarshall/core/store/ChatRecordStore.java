@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -67,6 +68,7 @@ public final class ChatRecordStore {
     private static final String SCOPE = "scope";
     private static final String EPICS = "epics/";
     private static final String PENDING = "pending/";
+    private static final String NOT_OPEN = "the chat is not open: ";
 
     private static final ConcurrentHashMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<Path, ChatRecord> UNFORCED_CLOSES = new ConcurrentHashMap<>();
@@ -207,14 +209,19 @@ public final class ChatRecordStore {
      * @param entryId a pending entry
      * @return the open chat records of the entry's chat directory, ordered by their file names; empty when the
      *         directory does not exist
-     * @throws StoreRefusal         if a record cannot be read
+     * @throws StoreRefusal         if the chat directory is a link or no directory, or a record is a link, no regular
+     *                              file, unreadable, or not the record of its file name in this entry
      * @throws UncheckedIOException if the directory or a record cannot be read
      */
     public List<ChatRecord> openOfEntry(String entryId) {
         Objects.requireNonNull(entryId, "entryId");
         var directory = root.resolve(PENDING + new Scope(ScopeType.ENTRY, entryId).id() + "/" + DIRECTORY);
-        if (!Files.isDirectory(directory)) {
+        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return List.of();
+        }
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw StoreRefusal.unreadable(directory, ChatRecord.FORMAT_VERSION,
+                    "the chat directory is a link or no directory", null);
         }
         List<Path> files;
         try (var listing = Files.list(directory)) {
@@ -224,10 +231,31 @@ public final class ChatRecordStore {
         }
         var open = new ArrayList<ChatRecord>();
         for (var file : files) {
-            StoreSnapshot.read(file).content().map(content -> ChatRecordCodec.read(file, content))
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                        "the chat record is a link or no regular file", null);
+            }
+            StoreSnapshot.read(file).content().map(content -> ownRecord(file, content))
                     .filter(ChatRecord::isOpen).ifPresent(open::add);
         }
         return List.copyOf(open);
+    }
+
+    /** Reads a record and refuses one whose subject and scope do not name the file it was read from. */
+    private ChatRecord ownRecord(Path file, byte[] content) {
+        var stored = ChatRecordCodec.read(file, content);
+        Path own;
+        try {
+            own = recordPath(stored.subject(), stored.scope());
+        } catch (IllegalArgumentException e) {
+            throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                    "the chat record's subject and scope are no pair", e);
+        }
+        if (!own.equals(file)) {
+            throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                    "the chat record belongs to another location: " + own, null);
+        }
+        return stored;
     }
 
     private static boolean isRecordFile(Path file) {
@@ -261,8 +289,9 @@ public final class ChatRecordStore {
                     .scope(scope)
                     .state(State.OPEN)
                     .build();
-            UNFORCED_CLOSES.remove(path);
+            // only a written replacement ends the recovery of the close before it
             writeLocked(path, opened, false);
+            UNFORCED_CLOSES.remove(path);
             return opened;
         });
     }
@@ -281,29 +310,53 @@ public final class ChatRecordStore {
     public ChatRecord close(Subject subject, Scope scope, State state) {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
+        requireClosed(state);
+        var path = recordPath(subject, scope);
+        return locked(path, () -> closeLocked(path, current(subject, scope)
+                .orElseThrow(() -> new IllegalStateException(NOT_OPEN + subject.id())), state));
+    }
+
+    /**
+     * Closes one chat a caller has read, and no other: the chat's id is compared under the lock that changes the
+     * record, so a chat that was closed and followed by another one meanwhile leaves the other one untouched.
+     *
+     * @param chat  the chat to close, as it was read
+     * @param state the closed state, {@code ended} or {@code proposed}
+     * @return the closed chat record; empty if the subject's current chat is another one or there is none
+     * @throws IllegalArgumentException if the state is {@code open}
+     * @throws IllegalStateException    if the chat is closed in another state
+     */
+    public Optional<ChatRecord> closeChat(ChatRecord chat, State state) {
+        Objects.requireNonNull(chat, "chat");
+        requireClosed(state);
+        var path = recordPath(chat.subject(), chat.scope());
+        return locked(path, () -> current(chat.subject(), chat.scope())
+                .filter(current -> current.chatId().equals(chat.chatId()))
+                .map(current -> closeLocked(path, current, state)));
+    }
+
+    private static void requireClosed(State state) {
         Objects.requireNonNull(state, "state");
         if (state == State.OPEN) {
             throw new IllegalArgumentException("A chat closes as ended or proposed, not open");
         }
-        var path = recordPath(subject, scope);
-        return locked(path, () -> {
-            var current = current(subject, scope)
-                    .orElseThrow(() -> new IllegalStateException("the chat is not open: " + subject.id()));
-            if (current.state() == state) {
-                UNFORCED_CLOSES.remove(path);
-                return current;
-            }
-            var unforced = UNFORCED_CLOSES.remove(path);
-            if (unforced != null && unforced.chatId().equals(current.chatId())) {
-                return unforced;
-            }
-            if (!current.isOpen()) {
-                throw new IllegalStateException("the chat is not open: " + subject.id());
-            }
-            var closed = current.toBuilder().state(state).build();
-            writeLocked(path, closed, true);
-            return closed;
-        });
+    }
+
+    private ChatRecord closeLocked(Path path, ChatRecord current, State state) {
+        if (current.state() == state) {
+            UNFORCED_CLOSES.remove(path);
+            return current;
+        }
+        var unforced = UNFORCED_CLOSES.remove(path);
+        if (unforced != null && unforced.chatId().equals(current.chatId())) {
+            return unforced;
+        }
+        if (!current.isOpen()) {
+            throw new IllegalStateException(NOT_OPEN + current.subject().id());
+        }
+        var closed = current.toBuilder().state(state).build();
+        writeLocked(path, closed, true);
+        return closed;
     }
 
     /**

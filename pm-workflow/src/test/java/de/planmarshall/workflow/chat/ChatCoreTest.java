@@ -489,7 +489,7 @@ class ChatCoreTest {
 
             var epic = core.prime(ChatCoreFixtures.chat(new ChatSubject.Epic(epicId))).context();
             var register = core.prime(ChatCoreFixtures.chat(
-                    new ChatSubject.Register(epicId, EpicRegisterItem.Register.FINDINGS)));
+                    new ChatSubject.Register(epicId, item.register())));
 
             assertAll(
                     () -> assertTrue(epic.knows().contains(ChatContextSummary.Knows.rows(3)),

@@ -93,7 +93,7 @@ public final class EntryChatEnd implements EntryChatEndPort {
                         .ifPresent(turn -> transcripts.writeTurn(open.chatId(), open.subject(), open.scope(),
                                 turn.toBuilder().status(ChatTurn.Status.STOPPED).reason(null).build()));
                 live.dropProposal(open.chatId());
-                chats.close(open.subject(), open.scope(), ChatRecord.State.ENDED);
+                chats.closeChat(open, ChatRecord.State.ENDED);
                 ended++;
             }
             return new EndResult.Ended(ended);

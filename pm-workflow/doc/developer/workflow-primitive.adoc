@@ -100,7 +100,7 @@ is the chat and the turn of the accepted proposal (`Params.origin`), which a pat
 the fact `entry_id` (`ENTRY_ID_FACT`) where the result names an entry.
 
 `ChatApplyPaths` is the port the assembly hands to the primitive: a map from the subject's kind to its path, which
-refuses a kind without a path with `no_apply_path` and changes nothing. `ChatApplyPaths.of(followUp, epics)` holds
+refuses a kind without a path with `no_apply_path` and changes nothing. `ChatApplyPaths.of(followUp, epics, plans)` holds
 the two paths of this package, `ofEndedWork(followUp)` the first alone:
 
 `EpicChatApplyPath` applies an accepted change of a chat about an epic. It reads the `change`, one JSON object

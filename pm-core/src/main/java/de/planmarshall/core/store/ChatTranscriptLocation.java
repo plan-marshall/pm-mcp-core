@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.stream.StreamSupport;
@@ -143,18 +146,37 @@ public record ChatTranscriptLocation(ChatRecord.Subject subject, ChatRecord.Scop
     }
 
     /**
-     * The check every store of a chat applies to its root: the record's as the transcript's.
+     * The check every store of a chat applies to its root: the record's as the transcript's. The root is judged by
+     * its name and by where it really lies, so a link does not lead into the tree.
      *
      * @param projectStoreRoot the per-project machine store root
      * @return the root, absolute and normalized
      * @throws IllegalArgumentException if the root lies inside the git-tracked tree {@value #LEDGER_TREE}
+     * @throws UncheckedIOException     if the root exists and its real location cannot be read
      */
     static Path outsideLedgerTree(Path projectStoreRoot) {
         var root = projectStoreRoot.toAbsolutePath().normalize();
-        if (StreamSupport.stream(root.spliterator(), false).anyMatch(name -> LEDGER_TREE.equals(name.toString()))) {
+        if (inLedgerTree(root) || inLedgerTree(realLocation(root))) {
             throw new IllegalArgumentException(IN_LEDGER + root);
         }
         return root;
+    }
+
+    private static boolean inLedgerTree(Path path) {
+        return StreamSupport.stream(path.spliterator(), false).anyMatch(name -> LEDGER_TREE.equals(name.toString()));
+    }
+
+    /** @return the real path of the path's nearest existing ancestor, or of the path itself */
+    private static Path realLocation(Path path) {
+        var existing = path;
+        while (existing.getParent() != null && !Files.exists(existing)) {
+            existing = existing.getParent();
+        }
+        try {
+            return existing.toRealPath();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The real location of the store cannot be read: " + path, e);
+        }
     }
 
     /**
