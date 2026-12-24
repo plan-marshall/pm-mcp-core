@@ -208,19 +208,7 @@ public final class DecompositionCommit {
 
     private void validateRows(DecompositionDraft draft) {
         for (var row : draft.rows()) {
-            if (row.replaces() != null && !row.replaces().equals(row.planId())) {
-                throw new IllegalArgumentException("A row may amend only its own plan id: " + row.planId());
-            }
-            var existing = queue.read(row.planId());
-            if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
-                throw new IllegalStateException("Only a staged row can be changed: " + row.planId());
-            }
-            if (row.replaces() != null && existing.isEmpty()) {
-                throw new IllegalStateException("A replaced row does not exist: " + row.planId());
-            }
-            if (row.replaces() == null && existing.isPresent() && differs(existing.get(), row)) {
-                throw new IllegalStateException(DIFFERENT_ROW + row.planId());
-            }
+            validateRow(row);
         }
         for (var planId : draft.dropped()) {
             var existing = queue.read(planId);
@@ -228,6 +216,22 @@ public final class DecompositionCommit {
                     && existing.get().status() != EpicQueueRow.Status.RETIRED) {
                 throw new IllegalStateException("Only a staged row can be dropped: " + planId);
             }
+        }
+    }
+
+    private void validateRow(Row row) {
+        if (row.replaces() != null && !row.replaces().equals(row.planId())) {
+            throw new IllegalArgumentException("A row may amend only its own plan id: " + row.planId());
+        }
+        var existing = queue.read(row.planId());
+        if (existing.isPresent() && existing.get().status() != EpicQueueRow.Status.STAGED) {
+            throw new IllegalStateException("Only a staged row can be changed: " + row.planId());
+        }
+        if (row.replaces() != null && existing.isEmpty()) {
+            throw new IllegalStateException("A replaced row does not exist: " + row.planId());
+        }
+        if (row.replaces() == null && existing.isPresent() && differs(existing.get(), row)) {
+            throw new IllegalStateException(DIFFERENT_ROW + row.planId());
         }
     }
 
