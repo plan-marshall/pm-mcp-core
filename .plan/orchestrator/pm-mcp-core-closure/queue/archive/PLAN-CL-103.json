@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-103",
+  "slug": "knowledge-search",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-103-knowledge-search",
+  "pr": "1220",
+  "landing": "landings/PLAN-CL-103.md",
+  "seq": 103
+}
