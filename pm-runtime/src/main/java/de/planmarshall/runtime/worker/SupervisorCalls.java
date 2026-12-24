@@ -291,7 +291,8 @@ public final class SupervisorCalls implements WorkerCalls {
     public synchronized void planPaused(String planId) {
         Objects.requireNonNull(planId, "planId");
         for (var generation : supervisor.generations()) {
-            if (!generation.terminal() && planId.equals(generation.planId())) {
+            // a chat's generation is spared: a paused plan's chat is still served, and its reply is left
+            if (!generation.terminal() && planId.equals(generation.planId()) && generation.chat() == null) {
                 ending.forceEnd(generation, EndCause.PAUSE_AT_ONCE);
             }
         }

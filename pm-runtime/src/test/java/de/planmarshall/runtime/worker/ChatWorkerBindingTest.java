@@ -1,0 +1,552 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.worker;
+
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.profile.WorkerParameters;
+import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.RoleArtifact;
+import de.planmarshall.core.role.RoleClass;
+import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.spi.ChatCorePort;
+import de.planmarshall.core.store.ChatRecord;
+import de.planmarshall.core.store.WorkerState.ContextTokens;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.core.service.JobRunner;
+import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.launch.PromptComposer;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.worker.ChatWorkerBinding.Reprime;
+import de.planmarshall.runtime.worker.ChatWorkerBinding.Serving;
+
+@EnableGeneratorController
+@DisplayName("Chat worker binding")
+class ChatWorkerBindingTest {
+
+    /** The token budget of the fixture's warm role. */
+    private static final int TOKEN_BUDGET = 20_000;
+
+    private static final WorkerParameters PARAMETERS = new WorkerParameters(true, 270, false, 600, 3, 300, false);
+
+    @TempDir
+    Path base;
+
+    private SupervisorTestFixture fixture;
+
+    private SupervisorEnvironment environment;
+
+    private WorkerSupervisor supervisor;
+
+    private WorkerEnding ending;
+
+    private ChatCorePort core;
+
+    private ChatWorkerBinding binding;
+
+    private ChatCorePort.Chat planChat;
+
+    private Path checkout;
+
+    private String coreText;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        fixture = new SupervisorTestFixture(base);
+        environment = fixture.environment(SupervisorEnvironment.StartGuard.open(),
+                SupervisorEnvironment.EligibilityGate.open());
+        supervisor = new WorkerSupervisor(environment);
+        ending = new WorkerEnding(environment, () -> false, () -> {
+        });
+        checkout = Files.createDirectories(base.resolve("checkout"));
+        coreText = "core-" + Generators.letterStrings(20, 60).next();
+        planChat = new ChatCorePort.Chat(CoreGenerators.chatIds().next(),
+                new ChatRecord.Subject(ChatRecord.SubjectKind.PLAN, fixture.plan),
+                new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, fixture.plan));
+    }
+
+    /** Binds the port mock that renders the fixture core the given number of times, and no more. */
+    private void renders(ChatCorePort.Chat chat, int times) {
+        core = createMock(ChatCorePort.class);
+        if (times > 0) {
+            expect(core.render(chat)).andReturn(new ChatCorePort.Core(coreText, 12, SupervisorTestFixture.NOW))
+                    .times(times);
+        }
+        replay(core);
+        binding = new ChatWorkerBinding(supervisor, ending, core);
+    }
+
+    private EffectiveRole warmRole() {
+        return fixture.role(RoleClass.WRITER, RoleForm.WARM, 1);
+    }
+
+    private ChatWorkerBinding.Turn.TurnBuilder turn(ChatCorePort.Chat chat, EffectiveRole role) {
+        return ChatWorkerBinding.Turn.builder()
+                .queueTaskId(RuntimeGenerators.queueTaskIds().next())
+                .chat(chat)
+                .role(role)
+                .planWorktree(fixture.workdir)
+                .projectCheckout(checkout)
+                .stateSkills(List.of(PromptComposer.CHAT))
+                .domainSkills(List.of())
+                .endedWork(false)
+                .changedPaths(0);
+    }
+
+    private Serving.Warm warm(ChatWorkerBinding.Turn turn) {
+        return assertInstanceOf(Serving.Warm.class, binding.serve(turn), "a warm generation serves the turn");
+    }
+
+    private WorkerGeneration generation(String generationId) {
+        return supervisor.generation(generationId).orElseThrow();
+    }
+
+    @Nested
+    @DisplayName("the generation of an open chat")
+    class Bound {
+
+        @Test
+        @DisplayName("the first turn starts one warm generation bound to the chat, read_only and primed with the core")
+        void firstTurnStartsTheChatsGeneration() {
+            renders(planChat, 1);
+
+            var served = warm(turn(planChat, warmRole()).build());
+
+            var generation = generation(served.generationId());
+            var start = fixture.starts.getFirst();
+            assertAll("the chat's generation",
+                    () -> assertEquals(Optional.of(Reprime.FIRST_TURN), served.reprimed(),
+                            "the first turn primes the generation"),
+                    () -> assertEquals(planChat.chatId(), generation.chat(), "the generation names its chat"),
+                    () -> assertEquals(RoleForm.WARM, generation.form(), "the chat's generation is warm"),
+                    () -> assertEquals(1, fixture.starts.size(), "one worker is started for the chat"),
+                    () -> assertEquals(RoleClass.READ_ONLY, start.roleClass(),
+                            "a writer role runs read_only for a chat"),
+                    () -> assertTrue(start.launch().prompt().text().contains(coreText),
+                            "the launch prompt holds the pushed core"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("the matched control: the next turn is served by the same generation, and nothing is primed again")
+        void nextTurnIsServedByTheSameGeneration() {
+            renders(planChat, 1);
+            var first = warm(turn(planChat, warmRole()).build());
+
+            var second = warm(turn(planChat, warmRole()).changedPaths(ChatWorkerBinding.OFFER_BOUND_PATHS).build());
+
+            assertAll("the same generation",
+                    () -> assertEquals(first.generationId(), second.generationId(),
+                            "the chat's generation serves the next turn"),
+                    () -> assertEquals(Optional.empty(), second.reprimed(), "a live generation is not primed again"),
+                    () -> assertEquals(1, fixture.starts.size(), "no second worker is started"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("a plan's chat runs in the plan worktree")
+        void planChatRunsInThePlanWorktree() {
+            renders(planChat, 1);
+
+            var served = warm(turn(planChat, warmRole()).build());
+
+            var generation = generation(served.generationId());
+            assertAll("the working directory of a plan's chat",
+                    () -> assertEquals(LaunchRequest.WorkdirKind.PLAN_WORKTREE, generation.workdirKind(),
+                            "a plan's chat runs in its worktree"),
+                    () -> assertEquals(fixture.workdir, fixture.starts.getFirst().launch().workingDirectory(),
+                            "the launch is fixed to the worktree"));
+        }
+
+        @Test
+        @DisplayName("an epic's chat runs in the project checkout, whatever worktree is named")
+        void epicChatRunsInTheProjectCheckout() {
+            var epic = RuntimeGenerators.planIds().next();
+            var epicChat = new ChatCorePort.Chat(CoreGenerators.chatIds().next(),
+                    new ChatRecord.Subject(ChatRecord.SubjectKind.EPIC, epic),
+                    new ChatRecord.Scope(ChatRecord.ScopeType.EPIC, epic));
+            renders(epicChat, 1);
+
+            var served = warm(turn(epicChat, warmRole()).build());
+
+            var generation = generation(served.generationId());
+            assertAll("the working directory of an epic's chat",
+                    () -> assertEquals(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, generation.workdirKind(),
+                            "an epic's chat runs in the checkout"),
+                    () -> assertEquals(checkout, fixture.starts.getFirst().launch().workingDirectory(),
+                            "the launch is fixed to the checkout"));
+        }
+
+        @Test
+        @DisplayName("the turn's task belongs to the chat's generation while it lives, and to none once it is lost")
+        void turnBelongsToTheChatsGeneration() {
+            renders(planChat, 1);
+            var chatTurn = turn(planChat, warmRole()).build();
+            var served = warm(chatTurn);
+            var other = supervisor.start(List.of(fixture.warmRequest(
+                    fixture.role("planner", RoleClass.WRITER, RoleForm.WARM, 1), fixture.workdir))).getFirst();
+            var otherId = assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, other,
+                    "a worker of another role is started").generation().generationId();
+            var whileLive = binding.generationOf(chatTurn.queueTaskId());
+
+            supervisor.replaced(generation(served.generationId()).withLifecycle(WorkerLifecycle.LOST));
+
+            assertAll("the offer binding",
+                    () -> assertEquals(Optional.of(served.generationId()), whileLive,
+                            "the turn belongs to the chat's generation"),
+                    () -> assertTrue(binding.isChatGeneration(served.generationId()),
+                            "the chat's generation takes its chat alone"),
+                    () -> assertFalse(binding.isChatGeneration(otherId), "another worker is no chat generation"),
+                    () -> assertEquals(Optional.empty(), binding.generationOf(chatTurn.queueTaskId()),
+                            "a lost generation binds no turn"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the release of an idle generation")
+    class Release {
+
+        @Test
+        @DisplayName("the generation is released after the idle release of 600 s, and the next turn primes a new one")
+        void idleGenerationIsReleasedAfterTheIdleRelease() {
+            renders(planChat, 2);
+            var chatTurn = turn(planChat, warmRole()).build();
+            var first = warm(chatTurn);
+            binding.turnClosed(chatTurn.queueTaskId());
+            fixture.advance(ChatWorkerBinding.IDLE_RELEASE.minusSeconds(1));
+            var beforeTheBound = ending.endRequested(first.generationId());
+
+            fixture.advance(Duration.ofSeconds(1));
+            var releasedAtTheBound = ending.requestedCause(first.generationId());
+            var next = warm(turn(planChat, warmRole()).build());
+
+            assertAll("the idle release",
+                    () -> assertFalse(beforeTheBound, "the generation lives before the idle release"),
+                    () -> assertEquals(Optional.of(EndCause.RECYCLE), releasedAtTheBound,
+                            "the idle generation is released at 600 s"),
+                    () -> assertNotEquals(first.generationId(), next.generationId(),
+                            "the next turn is served by a new generation"),
+                    () -> assertEquals(Optional.of(Reprime.RELEASED), next.reprimed(),
+                            "the new generation is primed after the release"),
+                    () -> assertEquals(planChat.chatId(), generation(next.generationId()).chat(),
+                            "the new generation is the chat's own"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("the matched control: a turn within the idle release keeps the generation")
+        void turnWithinTheIdleReleaseKeepsTheGeneration() {
+            renders(planChat, 1);
+            var chatTurn = turn(planChat, warmRole()).build();
+            var first = warm(chatTurn);
+            binding.turnClosed(chatTurn.queueTaskId());
+            fixture.advance(ChatWorkerBinding.IDLE_RELEASE.minusSeconds(1));
+
+            var second = warm(turn(planChat, warmRole()).build());
+            fixture.advance(ChatWorkerBinding.IDLE_RELEASE.minusSeconds(1));
+
+            assertAll("a turn within the idle release",
+                    () -> assertEquals(first.generationId(), second.generationId(),
+                            "the generation serves the turn in time"),
+                    () -> assertFalse(ending.endRequested(first.generationId()),
+                            "an open turn holds the idle release off"));
+        }
+
+        @Test
+        @DisplayName("under slot pressure the idle chat generation is released at once, before another idle worker")
+        void slotPressureReleasesTheChatGenerationFirst() {
+            renders(planChat, 1);
+            var plannerRole = fixture.role("planner", RoleClass.WRITER, RoleForm.WARM, 1);
+            var planner = assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class,
+                    supervisor.start(List.of(fixture.warmRequest(plannerRole, fixture.workdir))).getFirst(),
+                    "an idle worker of another role is started").generation();
+            supervisor.replaced(planner.withLifecycle(WorkerLifecycle.WAITING).withIdleWakeups(2L));
+            var served = warm(turn(planChat, warmRole()).build());
+            supervisor.replaced(generation(served.generationId()).withLifecycle(WorkerLifecycle.WAITING));
+            var recycling = new WorkerRecycling(environment, ending, supervisor::generations,
+                    _ -> Optional.of(new RoleArtifact.Recycling(null, TOKEN_BUDGET, null)), fixture.tasks, PARAMETERS);
+            fixture.waitingRole = "implementer";
+
+            var cause = recycling.yieldIdleSlot();
+
+            assertAll("the yield under slot pressure",
+                    () -> assertEquals(Optional.of(RecycleCause.IDLE_YIELD), cause, "an idle slot is yielded"),
+                    () -> assertTrue(ending.endRequested(served.generationId()),
+                            "the chat's idle generation is released"),
+                    () -> assertFalse(ending.endRequested(planner.generationId()),
+                            "the other idle worker keeps its slot"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the re-prime of the chat's own worker")
+    class Reprimed {
+
+        private Serving.Warm first;
+
+        private void firstTurn() {
+            renders(planChat, 2);
+            first = warm(turn(planChat, warmRole()).build());
+        }
+
+        private void assertReprimed(Serving.Warm next, Reprime cause) {
+            assertAll("the re-prime for " + cause.wireName(),
+                    () -> assertEquals(Optional.of(cause), next.reprimed(), "the turn names its re-prime cause"),
+                    () -> assertNotEquals(first.generationId(), next.generationId(),
+                            "a new generation serves the turn"),
+                    () -> assertEquals(planChat.chatId(), generation(next.generationId()).chat(),
+                            "the new generation is the chat's own"),
+                    () -> assertEquals(RoleForm.WARM, generation(next.generationId()).form(),
+                            "the chat is never handed to a fresh worker"),
+                    () -> assertEquals(2, fixture.starts.size(), "one new worker is started"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("a generation whose context reached the role's token budget is replaced and primed again")
+        void tokenBudgetReprimes() {
+            firstTurn();
+            supervisor.replaced(generation(first.generationId())
+                    .withContextTokens(ContextTokens.measured(TOKEN_BUDGET)));
+
+            var next = warm(turn(planChat, warmRole()).build());
+
+            assertReprimed(next, Reprime.TOKEN_BUDGET);
+            assertEquals(Optional.of(EndCause.RECYCLE), ending.requestedCause(first.generationId()),
+                    "the spent generation is recycled");
+        }
+
+        @Test
+        @DisplayName("a lost generation is replaced and primed again")
+        void lossReprimes() {
+            firstTurn();
+            supervisor.replaced(generation(first.generationId()).withLifecycle(WorkerLifecycle.LOST));
+
+            var next = warm(turn(planChat, warmRole()).build());
+
+            assertReprimed(next, Reprime.LOST);
+        }
+
+        @Test
+        @DisplayName("a changed configuration digest replaces the generation and primes it again")
+        void changedDigestReprimes() {
+            firstTurn();
+            supervisor.replaced(generation(first.generationId())
+                    .withConfigurationDigest(RuntimeGenerators.sha256Digests().next()));
+
+            var next = warm(turn(planChat, warmRole()).build());
+
+            assertReprimed(next, Reprime.CONFIGURATION_CHANGED);
+        }
+
+        @Test
+        @DisplayName("a turn whose changed paths exceed the offer bound of 200 primes the chat's own worker again")
+        void changedPathsOverTheBoundReprime() {
+            firstTurn();
+
+            var next = warm(turn(planChat, warmRole())
+                    .changedPaths(ChatWorkerBinding.OFFER_BOUND_PATHS + 1).build());
+
+            assertReprimed(next, Reprime.CHANGED_PATHS);
+        }
+    }
+
+    @Nested
+    @DisplayName("a turn served fresh")
+    class Fresh {
+
+        @Test
+        @DisplayName("ended work is served by a fresh worker per turn, bound to no chat between turns")
+        void endedWorkIsServedFreshPerTurn() {
+            var ended = new ChatCorePort.Chat(CoreGenerators.chatIds().next(),
+                    new ChatRecord.Subject(ChatRecord.SubjectKind.ENDED_PLAN, fixture.plan),
+                    new ChatRecord.Scope(ChatRecord.ScopeType.WORKSPACE, null));
+            renders(ended, 2);
+
+            var first = binding.serve(turn(ended, warmRole()).endedWork(true).envelope(fixture.envelope()).build());
+            var second = binding.serve(turn(ended, warmRole()).endedWork(true).envelope(fixture.envelope()).build());
+
+            var firstFresh = assertInstanceOf(Serving.Fresh.class, first, "ended work is served fresh");
+            var secondFresh = assertInstanceOf(Serving.Fresh.class, second, "every turn is served fresh");
+            assertAll("ended work",
+                    () -> assertNotEquals(firstFresh.generationId(), secondFresh.generationId(),
+                            "each turn has a worker of its own"),
+                    () -> assertEquals(RoleForm.FRESH, generation(firstFresh.generationId()).form(),
+                            "the worker of ended work is fresh"),
+                    () -> assertFalse(firstFresh.formDowngraded(), "ended work is no downgrade of the form"),
+                    () -> assertEquals(LaunchRequest.WorkdirKind.PROJECT_CHECKOUT,
+                            generation(firstFresh.generationId()).workdirKind(),
+                            "ended work runs in the project checkout"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("a role in the fresh form alone is served fresh per turn and reports form_downgraded")
+        void freshOnlyRoleIsDowngraded() {
+            renders(planChat, 1);
+            var freshRole = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+
+            var served = binding.serve(turn(planChat, freshRole).envelope(fixture.envelope()).build());
+
+            var fresh = assertInstanceOf(Serving.Fresh.class, served, "a fresh-only role is served fresh");
+            assertAll("the downgraded form",
+                    () -> assertTrue(fresh.formDowngraded(), "the serving reports the downgrade"),
+                    () -> assertEquals(planChat.chatId(), generation(fresh.generationId()).chat(),
+                            "the fresh worker is the chat's"));
+            verify(core);
+        }
+
+        @Test
+        @DisplayName("a turn a fresh worker serves without its envelope is refused, as a warm turn with one is")
+        void envelopeFollowsTheForm() {
+            var freshRole = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+            var withoutEnvelope = turn(planChat, freshRole);
+            var withEnvelope = turn(planChat, warmRole()).envelope(fixture.envelope());
+
+            assertAll("the envelope of a turn",
+                    () -> assertThrows(IllegalArgumentException.class, withoutEnvelope::build,
+                            "a fresh turn needs its envelope"),
+                    () -> assertThrows(IllegalArgumentException.class, withEnvelope::build,
+                            "a warm turn carries no envelope"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the chat of a paused plan")
+    class PausedPlan {
+
+        private WorkerGeneration planWorker() {
+            return assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class,
+                    supervisor.start(List.of(fixture.warmRequest(
+                            fixture.role("planner", RoleClass.WRITER, RoleForm.WARM, 1), fixture.workdir))).getFirst(),
+                    "a worker of the plan is started").generation();
+        }
+
+        @Test
+        @DisplayName("a pause now ends the plan's worker and leaves the chat's generation and its reply")
+        void pauseNowLeavesTheChatsGeneration() {
+            renders(planChat, 1);
+            var served = warm(turn(planChat, warmRole()).build());
+            var planWorker = planWorker();
+            var recycling = new WorkerRecycling(environment, ending, supervisor::generations,
+                    _ -> Optional.empty(), fixture.tasks, PARAMETERS);
+            var calls = new SupervisorCalls(supervisor, ending, recycling, PARAMETERS, _ -> RoleClass.WRITER);
+
+            calls.planPaused(fixture.plan);
+
+            assertAll("a pause now",
+                    () -> assertFalse(ending.endRequested(served.generationId()),
+                            "the chat's generation is left"),
+                    () -> assertEquals(Optional.of(EndCause.PAUSE_AT_ONCE),
+                            ending.requestedCause(planWorker.generationId()), "the plan's worker is ended"),
+                    () -> assertEquals(List.of(JobRunner.CancelCause.PLAN_PAUSED_NOW), fixture.cancels,
+                            "one job is cancelled, the plan worker's"));
+        }
+
+        @Test
+        @DisplayName("the end port's pause at once spares the chat's generation as well")
+        void endPortPauseSparesTheChatsGeneration() {
+            renders(planChat, 1);
+            var served = warm(turn(planChat, warmRole()).build());
+            var planWorker = planWorker();
+
+            PlanWorkerEnding.ending(supervisor, ending).end(fixture.plan, EndCause.PAUSE_AT_ONCE);
+
+            assertAll("the end port's pause",
+                    () -> assertFalse(ending.endRequested(served.generationId()),
+                            "the port leaves the chat's generation"),
+                    () -> assertTrue(ending.endRequested(planWorker.generationId()),
+                            "the port ends the plan's worker"));
+        }
+
+        @Test
+        @DisplayName("the matched control: the plan's end ends the chat's generation too")
+        void planEndEndsTheChatsGeneration() {
+            renders(planChat, 1);
+            var served = warm(turn(planChat, warmRole()).build());
+
+            PlanWorkerEnding.ending(supervisor, ending).end(fixture.plan, EndCause.PLAN_ENDED);
+
+            assertEquals(Optional.of(EndCause.PLAN_ENDED), ending.requestedCause(served.generationId()),
+                    "the plan's end ends its chat worker");
+        }
+
+        @Test
+        @DisplayName("the chat's worker holds a slot of its own while the plan's slots grant none")
+        void chatWorkerHoldsItsOwnSlot() {
+            ModelSlots chatSlots = createMock(ModelSlots.class);
+            expect(chatSlots.claim(anyObject(String.class), anyObject(String.class))).andAnswer(() -> {
+                var arguments = getCurrentArguments();
+                return Optional.of(new ModelSlots.Lease((String) arguments[0], (String) arguments[1]));
+            }).once();
+            replay(chatSlots);
+            supervisor = new WorkerSupervisor(environment, chatSlots);
+            renders(planChat, 1);
+            fixture.grant = false;
+
+            var served = warm(turn(planChat, warmRole()).build());
+
+            assertAll("the chat's own slot",
+                    () -> assertEquals("implementer", generation(served.generationId()).slot().role(),
+                            "the chat's generation holds its lease"),
+                    () -> assertTrue(fixture.claimed.isEmpty(), "no slot of the plan's writer is claimed"));
+            verify(chatSlots);
+        }
+
+        @Test
+        @DisplayName("the matched control: without a slot the turn is declined and stays queued")
+        void noSlotDeclinesTheTurn() {
+            ModelSlots chatSlots = createMock(ModelSlots.class);
+            expect(chatSlots.claim(anyObject(String.class), anyObject(String.class))).andReturn(Optional.empty());
+            chatSlots.withdraw(anyObject(String.class));
+            expectLastCall().once();
+            replay(chatSlots);
+            supervisor = new WorkerSupervisor(environment, chatSlots);
+            renders(planChat, 1);
+            var chatTurn = turn(planChat, warmRole()).build();
+
+            var served = binding.serve(chatTurn);
+
+            assertAll("a turn without a slot",
+                    () -> assertInstanceOf(Serving.Declined.class, served, "the turn is declined without a slot"),
+                    () -> assertEquals(Optional.empty(), binding.generationOf(chatTurn.queueTaskId()),
+                            "a declined turn is bound to no generation"),
+                    () -> assertTrue(fixture.starts.isEmpty(), "no worker is started without a slot"));
+            verify(chatSlots);
+        }
+    }
+}

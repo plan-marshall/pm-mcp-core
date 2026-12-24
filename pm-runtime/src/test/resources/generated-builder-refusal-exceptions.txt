@@ -50,6 +50,7 @@ de.planmarshall.runtime.verify.IsolationStage$Setup=null
 de.planmarshall.runtime.verify.StageHarness=validated
 de.planmarshall.runtime.verify.StageJobGroup=validated
 de.planmarshall.runtime.verify.StageTask=validated
+de.planmarshall.runtime.worker.ChatWorkerBinding$Turn=null
 de.planmarshall.runtime.worker.ItemTaskOffers$Task=null
 de.planmarshall.runtime.worker.StartFailureState=validated
 de.planmarshall.runtime.worker.SupervisorEnvironment=null

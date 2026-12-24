@@ -1676,6 +1676,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |FILE delivery no longer writes the relay's job token into the launch vector. Whether a token that leaked this way before could be used (its lifetime, what the relay accepts it for, who could read the process list) is not decided from this repository: it needs the relay's code and a run.
 |`plan-marshall-mcp` (`pm-mcp-server`, the relay)
 |none
+
+|The chat worker's wiring
+|PLAN-CL-79 deliverables 1 to 4 (ADR `runtime-worker/041`)
+|The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the retry of a declined turn; the call of `turnClosed`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
+|`plan-marshall-mcp` (`pm-mcp-server`, the worker composition and the chat routes)
+|`chat-context`
 |===
 
 == To `pm-mcp-clients`

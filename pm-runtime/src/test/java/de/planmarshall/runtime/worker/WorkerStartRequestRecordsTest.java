@@ -47,7 +47,7 @@ class WorkerStartRequestRecordsTest {
         var resumeSessionId = Generators.letterStrings(1, 40).next();
 
         var constructed = new WorkerStartRequest(role, workdirKind, null, null, null, writesFreeText, stateSkills,
-                domainSkills, zeroToolPrompt, resumeSessionId);
+                domainSkills, zeroToolPrompt, resumeSessionId, null);
         var built = WorkerStartRequest.builder()
                 .role(role)
                 .workdirKind(workdirKind)

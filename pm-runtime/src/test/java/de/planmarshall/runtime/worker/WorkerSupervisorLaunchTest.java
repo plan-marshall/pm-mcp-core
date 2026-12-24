@@ -153,7 +153,7 @@ class WorkerSupervisorLaunchTest {
     void projectCheckoutStartCarriesNoWorktree() {
         var role = fixture.role(RoleClass.READ_ONLY, RoleForm.FRESH, 1);
         var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null,
-                fixture.workdir, fixture.envelope(), false, List.of(), List.of(), "", null);
+                fixture.workdir, fixture.envelope(), false, List.of(), List.of(), "", null, null);
 
         new WorkerSupervisor(fixture.environment(OPEN_GUARD, OPEN_GATE)).start(List.of(request));
         var start = fixture.starts.getFirst();
