@@ -14,14 +14,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The verdict of the verify sweep of {@code execute.verify-sweep}: the exit of the state from the fates of the
@@ -178,7 +179,7 @@ public class VerifySweepVerdict {
         }
         var interaction = !input.staleTree() && !input.relocationOverride()
                 && input.commitsAfterMergeBase() >= INTERACTION_COMMITS && charged.stream().allMatch(
-                        constituent -> constituent.outcome() == Outcome.FAILED && constituent.passedPerDeliverable());
+                constituent -> constituent.outcome() == Outcome.FAILED && constituent.passedPerDeliverable());
         return interaction ? Exit.RED_INTERACTION : Exit.RED;
     }
 

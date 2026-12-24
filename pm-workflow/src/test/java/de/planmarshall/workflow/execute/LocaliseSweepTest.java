@@ -20,6 +20,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,8 +32,10 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+
 import org.easymock.Capture;
 import org.easymock.CaptureType;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -127,10 +130,10 @@ class LocaliseSweepTest {
     void culpritFoundWithinTheBound(int count, int culprit) {
         var commits = ExecuteTestData.commits(count);
         var probes = new ArrayList<String>();
-        worktrees = org.easymock.EasyMock.createMock(PlanWorktrees.class);
-        starter = org.easymock.EasyMock.createMock(JobStarter.class);
+        worktrees = EasyMock.createMock(PlanWorktrees.class);
+        starter = EasyMock.createMock(JobStarter.class);
         expect(worktrees.detachedAt(eq(name()), anyString())).andAnswer(() -> {
-            probes.add((String) org.easymock.EasyMock.getCurrentArguments()[1]);
+            probes.add((String) EasyMock.getCurrentArguments()[1]);
             return new Outcome.Done<>(detached);
         }).anyTimes();
         expect(starter.start(capture(requests))).andAnswer(
@@ -148,10 +151,10 @@ class LocaliseSweepTest {
                 () -> assertEquals(found.builds(), probes.size(), "Every counted build is a probe"),
                 () -> assertTrue(found.worktreeRemoved(), "The job-private worktree is removed"),
                 () -> assertEquals(probes, requests.getValues().stream()
-                        .map(request -> request.arguments().get(LocaliseSweep.ARGUMENT_REVISION)).toList(),
+                                .map(request -> request.arguments().get(LocaliseSweep.ARGUMENT_REVISION)).toList(),
                         "Each request names its revision"),
                 () -> assertTrue(requests.getValues().stream().allMatch(
-                        request -> detached.equals(request.arguments().get(LocaliseSweep.ARGUMENT_WORKTREE))),
+                                request -> detached.equals(request.arguments().get(LocaliseSweep.ARGUMENT_WORKTREE))),
                         "Each request names the detached worktree"));
     }
 
@@ -175,7 +178,7 @@ class LocaliseSweepTest {
                 () -> assertEquals(LocaliseSweep.PRIMITIVE_ID, request.primitiveId(), "It names the primitive"),
                 () -> assertEquals(PLAN, request.scopeId(), "It names the plan scope"),
                 () -> assertEquals(Map.of(LocaliseSweep.ARGUMENT_WORKTREE, detached,
-                        LocaliseSweep.ARGUMENT_REVISION, commits.getLast(), LocaliseSweep.ARGUMENT_STEP, STEP),
+                                LocaliseSweep.ARGUMENT_REVISION, commits.getLast(), LocaliseSweep.ARGUMENT_STEP, STEP),
                         request.arguments(), "The arguments are worktree, revision and step"));
     }
 
@@ -187,7 +190,7 @@ class LocaliseSweepTest {
         replay(worktrees, starter);
 
         var settled = assertInstanceOf(Settled.class, LocaliseSweep.next(input(commits,
-                Map.of(commits.getLast(), ChangeLedgerRecord.Outcome.SUCCEEDED)), worktrees, starter),
+                        Map.of(commits.getLast(), ChangeLedgerRecord.Outcome.SUCCEEDED)), worktrees, starter),
                 "The bisection settles");
 
         verify(worktrees, starter);
@@ -201,8 +204,8 @@ class LocaliseSweepTest {
     @DisplayName("the compiled cap of eight builds ends the bisection indeterminate with cap_spent")
     void capSpentIsIndeterminate() {
         var commits = ExecuteTestData.commits(300);
-        worktrees = org.easymock.EasyMock.createMock(PlanWorktrees.class);
-        starter = org.easymock.EasyMock.createMock(JobStarter.class);
+        worktrees = EasyMock.createMock(PlanWorktrees.class);
+        starter = EasyMock.createMock(JobStarter.class);
         expect(worktrees.detachedAt(eq(name()), anyString())).andReturn(new Outcome.Done<>(detached))
                 .times(LocaliseSweep.BUILD_CAP);
         expect(starter.start(capture(requests))).andAnswer(
@@ -294,12 +297,12 @@ class LocaliseSweepTest {
         replay(worktrees, starter);
 
         var settled = assertInstanceOf(Settled.class, LocaliseSweep.next(input(commits,
-                Map.of(commits.getLast(), ChangeLedgerRecord.Outcome.SUCCEEDED)), worktrees, starter),
+                        Map.of(commits.getLast(), ChangeLedgerRecord.Outcome.SUCCEEDED)), worktrees, starter),
                 "The bisection settles");
 
         assertAll("The failed removal",
                 () -> assertEquals(Fact.NOT_REPRODUCED, settled.culprit().fact(), "The fact is still returned"),
-                () -> assertEquals(false, settled.culprit().worktreeRemoved(), "The removal is reported as failed"));
+                () -> assertFalse(settled.culprit().worktreeRemoved(), "The removal is reported as failed"));
     }
 
     @Test

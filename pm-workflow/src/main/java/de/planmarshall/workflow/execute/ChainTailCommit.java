@@ -10,11 +10,15 @@
 package de.planmarshall.workflow.execute;
 
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedger;
@@ -23,8 +27,6 @@ import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
 import de.planmarshall.core.store.ChangeLedgerRecord.Kind;
 import de.planmarshall.core.store.ChangeLedgerRecord.WorktreeShaFailure;
 import de.planmarshall.core.store.ScopeTransaction;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The commit decision at the end of a task chain: {@code execute.chain-tail-commit} with the message mode
@@ -204,7 +206,7 @@ public class ChainTailCommit {
         if (message != null) {
             arguments.put(ARGUMENT_MESSAGE, message);
         }
-        return java.util.Collections.unmodifiableMap(arguments);
+        return Collections.unmodifiableMap(arguments);
     }
 
     /**

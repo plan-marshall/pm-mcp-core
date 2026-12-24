@@ -16,7 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.WorktreeGitRead;
@@ -27,8 +31,6 @@ import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.execute.FreshnessVerdictSource.Freshness;
 import de.planmarshall.workflow.execute.FreshnessVerdictSource.State;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The exit barrier of {@code execute.exit-barrier}: the execute phase ends only when two gates agree, the
@@ -185,7 +187,8 @@ public class ExitBarrier {
             return result.route(Route.GUARD_INDETERMINATE).reason(unreadable.get()).build();
         }
         if (!open.isEmpty()) {
-            return tasksRoute(input, result, unanswered);
+            var route = tasksRoute(input, unanswered);
+            return result.route(route).reason(route == Route.GUARD_INDETERMINATE ? SUCCESSORS_WAITING : null).build();
         }
         if (!unanswered.isEmpty()) {
             return result.route(Route.NONE_RUNNABLE).build();
@@ -207,14 +210,14 @@ public class ExitBarrier {
         result.remediationCause().ifPresent(cause -> RemediationEntry.write(scope, transaction, cause));
     }
 
-    private static Result tasksRoute(Input input, Result.ResultBuilder result, List<String> unanswered) {
+    /** The route of a plan with open tasks: runnable, waiting behind an answered task, or none runnable. */
+    private static Route tasksRoute(Input input, List<String> unanswered) {
         if (!PlanTaskRecord.runnableTasks(input.tasks()).isEmpty()) {
-            return result.route(Route.RUNNABLE_OPEN).build();
+            return Route.RUNNABLE_OPEN;
         }
         var answeredHolds = unanswered.isEmpty() && input.tasks().stream()
                 .anyMatch(task -> task.status() == Status.INFEASIBLE);
-        return answeredHolds ? result.route(Route.GUARD_INDETERMINATE).reason(SUCCESSORS_WAITING).build()
-                : result.route(Route.NONE_RUNNABLE).build();
+        return answeredHolds ? Route.GUARD_INDETERMINATE : Route.NONE_RUNNABLE;
     }
 
     private static Freshness freshness(Input input, FreshnessVerdictSource source) {
@@ -255,7 +258,7 @@ public class ExitBarrier {
         return List.copyOf(paths);
     }
 
-    private static List<String> ids(List<PlanTaskRecord> tasks, java.util.function.Predicate<PlanTaskRecord> held) {
+    private static List<String> ids(List<PlanTaskRecord> tasks, Predicate<PlanTaskRecord> held) {
         return tasks.stream().filter(held).map(PlanTaskRecord::taskId).toList();
     }
 

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -95,7 +96,7 @@ class VerifySweepVerdictTest {
         assertAll(name,
                 () -> assertEquals(expected, verdict.exit(), "The sweep ends with the exit of the table"),
                 () -> assertEquals(expected == Exit.RED || expected == Exit.CANCELLED
-                        ? Optional.of(RemediationCause.SWEEP) : Optional.empty(), verdict.remediationCause(),
+                                ? Optional.of(RemediationCause.SWEEP) : Optional.empty(), verdict.remediationCause(),
                         "Only red and cancelled write the cause sweep"),
                 () -> assertEquals(expected == Exit.RED || expected == Exit.RED_INTERACTION,
                         verdict.triageRequired(), "A red sweep asks for triage"));

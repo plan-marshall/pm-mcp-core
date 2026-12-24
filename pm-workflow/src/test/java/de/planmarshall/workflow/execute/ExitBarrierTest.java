@@ -22,8 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -114,7 +116,7 @@ class ExitBarrierTest {
                 Arguments.of("no pending task, the infeasible task answered", List.of(completed("TASK-001"),
                         infeasible("TASK-002")), Set.of("TASK-002"), Route.PASS),
                 Arguments.of("an answered infeasible task whose successor still waits", List.of(
-                        infeasible("TASK-001"), task("TASK-002", "TASK-001")), Set.of("TASK-001"),
+                                infeasible("TASK-001"), task("TASK-002", "TASK-001")), Set.of("TASK-001"),
                         Route.GUARD_INDETERMINATE));
     }
 
@@ -156,7 +158,7 @@ class ExitBarrierTest {
         assertAll("The dirty tree",
                 () -> assertEquals(Route.DIRTY, result.route(), "The barrier routes dirty"),
                 () -> assertEquals(List.of(path, renamed), result.dirtyPaths(), "The uncommitted paths are named"),
-                () -> assertEquals(java.util.Optional.of(RemediationCause.EXIT_BARRIER), result.remediationCause(),
+                () -> assertEquals(Optional.of(RemediationCause.EXIT_BARRIER), result.remediationCause(),
                         "The route writes the cause exit_barrier"));
     }
 

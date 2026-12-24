@@ -10,6 +10,11 @@
 package de.planmarshall.workflow.execute;
 
 import java.util.Objects;
+import java.util.Optional;
+
+
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.spi.PlanWorktrees;
@@ -18,7 +23,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
-import lombok.experimental.UtilityClass;
 
 /**
  * The worktree initialisation of {@code execute.worktree-init}: the plan's feature branch and its worktree at
@@ -129,7 +133,7 @@ public class WorktreeInit {
                 .worktreePath();
         return switch (worktrees.find(input.planId())) {
             case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
-            case PlanWorktrees.Outcome.Done<java.util.Optional<PlanWorktree>>(var found) -> {
+            case PlanWorktrees.Outcome.Done<Optional<PlanWorktree>>(var found) -> {
                 if (found.isEmpty()) {
                     yield made(store, transaction, input, worktrees, recorded);
                 }
@@ -146,7 +150,7 @@ public class WorktreeInit {
     }
 
     private static Outcome made(WorkflowStatusStore store, ScopeTransaction transaction, Input input,
-            PlanWorktrees worktrees, @org.jspecify.annotations.Nullable String recorded) {
+            PlanWorktrees worktrees, @Nullable String recorded) {
         return switch (worktrees.branchExists(input.branch())) {
             case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
             case PlanWorktrees.Outcome.Done<Boolean>(var exists) -> {

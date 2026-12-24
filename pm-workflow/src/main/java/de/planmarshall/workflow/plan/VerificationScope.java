@@ -203,7 +203,7 @@ public class VerificationScope {
         var wholeTree = !widenedBy.isEmpty();
         var scoped = wholeTree
                 ? "a deleted or renamed path a module claims, or a claimed path no module owns, widens the scope to"
-                        + " the whole tree"
+                + " the whole tree"
                 : "the modules that claim the changed paths";
         return Decision.builder()
                 .kind(wholeTree ? Kind.WHOLE_TREE : Kind.MODULES)

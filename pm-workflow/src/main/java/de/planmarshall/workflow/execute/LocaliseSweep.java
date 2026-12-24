@@ -13,6 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.JobStarter;
@@ -20,8 +23,6 @@ import de.planmarshall.core.spi.JobStarter.StartRequest;
 import de.planmarshall.core.spi.JobStarter.StartResult;
 import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The localising bisection of {@code execute.localise-sweep}: it finds the first of the plan's commits at which the
@@ -163,7 +164,7 @@ public class LocaliseSweep {
      * @param worktreeRemoved whether the job-private worktree is gone
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Culprit(Fact fact, @Nullable String commit, @Nullable String reason, List<String> skipped,
     int builds, boolean worktreeRemoved) {
     }
@@ -212,7 +213,7 @@ public class LocaliseSweep {
             if (outcome == Outcome.SUCCEEDED) {
                 if (bad == commits.size()) {
                     return settled(worktrees, input, Culprit.builder().fact(Fact.NOT_REPRODUCED)
-                            .skipped(List.of()).builds(builds));
+                            .skipped(List.of()).builds(builds).build());
                 }
                 good = probe;
             } else if (outcome == Outcome.FAILED) {
@@ -223,7 +224,7 @@ public class LocaliseSweep {
             probe = (good + bad) / 2;
         }
         return settled(worktrees, input, Culprit.builder().fact(Fact.FOUND).commit(commits.get(bad))
-                .skipped(List.of()).builds(builds));
+                .skipped(List.of()).builds(builds).build());
     }
 
     private static Step started(Input input, PlanWorktrees worktrees, JobStarter starter, String revision,
@@ -248,12 +249,13 @@ public class LocaliseSweep {
         };
     }
 
-    private static Culprit.CulpritBuilder indeterminate(String reason, List<String> skipped, int builds) {
-        return Culprit.builder().fact(Fact.INDETERMINATE).reason(reason).skipped(skipped).builds(builds);
+    private static Culprit indeterminate(String reason, List<String> skipped, int builds) {
+        return Culprit.builder().fact(Fact.INDETERMINATE).reason(reason).skipped(skipped).builds(builds).build();
     }
 
-    private static Settled settled(PlanWorktrees worktrees, Input input, Culprit.CulpritBuilder culprit) {
+    /** Removes the job-private worktree and settles the fact with whether the removal succeeded. */
+    private static Settled settled(PlanWorktrees worktrees, Input input, Culprit culprit) {
         var removed = worktrees.removeDetached(worktreeName(input.planId())) instanceof PlanWorktrees.Outcome.Done;
-        return new Settled(culprit.worktreeRemoved(removed).build());
+        return new Settled(culprit.toBuilder().worktreeRemoved(removed).build());
     }
 }

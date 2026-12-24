@@ -13,6 +13,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ChangeLedger;
@@ -24,8 +27,6 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The fates of the per-deliverable build of {@code execute.deliverable-build}. Every end of the build is one of four

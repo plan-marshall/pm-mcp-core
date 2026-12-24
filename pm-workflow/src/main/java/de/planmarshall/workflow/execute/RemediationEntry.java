@@ -11,11 +11,13 @@ package de.planmarshall.workflow.execute;
 
 import java.util.Objects;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
-import lombok.experimental.UtilityClass;
 
 /**
  * Writes the status member {@code remediation_cause} in the transaction of the transition that enters a remediation

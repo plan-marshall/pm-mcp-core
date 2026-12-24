@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Set;
 
 
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.VerificationDerivation;
+import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.validation.TaskDerivation;
 import de.planmarshall.core.store.IntentRecord;
 import de.planmarshall.core.store.OutlineRecord;
@@ -69,12 +71,10 @@ import de.planmarshall.workflow.engine.ReplanApply.ApplyInput;
 import de.planmarshall.workflow.engine.ReplanApply.Refused;
 import de.planmarshall.workflow.engine.ReplanApply.Revised;
 import de.planmarshall.workflow.engine.ReplanApply.SubmitInput;
-import de.planmarshall.core.spi.WorktreeGitRead;
-import de.planmarshall.workflow.execute.ExitBarrier;
-import de.planmarshall.workflow.execute.FreshnessVerdictSource;
-import org.easymock.EasyMock;
 import de.planmarshall.workflow.envelope.EnvelopeReturn;
 import de.planmarshall.workflow.envelope.EnvelopeReturn.EnvelopeEnd;
+import de.planmarshall.workflow.execute.ExitBarrier;
+import de.planmarshall.workflow.execute.FreshnessVerdictSource;
 
 /**
  * What answers an infeasible plan task (PM-WF-17): a revision under the trigger {@code infeasible} is taken only when

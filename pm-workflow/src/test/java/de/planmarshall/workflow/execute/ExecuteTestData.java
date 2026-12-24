@@ -12,12 +12,14 @@ package de.planmarshall.workflow.execute;
 import java.util.ArrayList;
 import java.util.List;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord;
 import de.planmarshall.core.store.JsonlStoreFile;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
-import lombok.experimental.UtilityClass;
 
 /** The generated values the tests of the execute phase share. */
 @UtilityClass
