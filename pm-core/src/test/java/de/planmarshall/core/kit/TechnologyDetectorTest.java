@@ -197,8 +197,8 @@ class TechnologyDetectorTest {
         assertAll("the detected kit facts of a maven module",
                 () -> assertEquals(Set.of("java"), detected.ecosystems(), "A maven module is of the ecosystem java"),
                 () -> assertEquals(Map.of("junit",
-                        new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, junit), "quarkus",
-                        new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, quarkus)),
+                                new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, junit), "quarkus",
+                                new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, quarkus)),
                         detected.technologies(), "Each technology carries the coordinate that matched"),
                 () -> assertEquals(facts.moduleId(), detected.moduleId(), "The module's own facts are kept"));
     }
@@ -229,7 +229,7 @@ class TechnologyDetectorTest {
         assertAll("the general technology oci",
                 () -> assertEquals(Set.of("python"), python.ecosystems(), "A pyproject module is of python"),
                 () -> assertEquals(Map.of("oci",
-                        new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, "tool/Dockerfile")),
+                                new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, "tool/Dockerfile")),
                         python.technologies(), "The Dockerfile is the evidence of oci"),
                 () -> assertTrue(bare.ecosystems().isEmpty(), "A module with no build system has no ecosystem"),
                 () -> assertTrue(bare.technologies().isEmpty(), "A module with no facts has no technology"));

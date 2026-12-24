@@ -123,7 +123,7 @@ class ModuleKitFactTest {
         assertAll("the kit facts of the crawled module",
                 () -> assertEquals(Set.of("javascript"), module.ecosystems(), "The npm module is of javascript"),
                 () -> assertEquals(Map.of("jest",
-                        new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, coordinate)),
+                                new TechnologyEvidence(TechnologyEvidence.Kind.DEPENDENCY_COORDINATE, coordinate)),
                         module.technologies(), "Jest carries the coordinate that matched"));
     }
 
