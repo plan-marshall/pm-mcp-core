@@ -66,7 +66,15 @@ class ChatReplyTest {
     private static final Instant AT = Instant.parse("2026-12-18T00:00:00Z");
 
     /** The acts the fixture subject offers; the act name is contract data. */
-    private static final ChatActReference.OfferedActs OFFERED = _ -> Set.of("pause");
+    private static final ChatActReference.OfferedActs OFFERED = offered();
+
+    /** @return the acts every subject of these tests offers: the one act {@code pause} */
+    private static ChatActReference.OfferedActs offered() {
+        ChatActReference.OfferedActs mock = createNiceMock(ChatActReference.OfferedActs.class);
+        expect(mock.of(anyString())).andReturn(Set.of("pause")).anyTimes();
+        replay(mock);
+        return mock;
+    }
 
     @TempDir
     Path root;
