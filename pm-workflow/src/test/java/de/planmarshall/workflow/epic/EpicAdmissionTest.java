@@ -106,6 +106,22 @@ class EpicAdmissionTest {
         }
 
         @Test
+        @DisplayName("a row whose prerequisite is handed_back waits dependency, with a recorded landing as well")
+        void handedBackPrerequisiteIsNotShipped() {
+            var prereq = planId("prereq");
+            var candidate = staged(planId("cand"), 1, List.of(prereq), List.of("a.java"));
+            var handedBack = row(prereq, 0, EpicQueueRow.Status.HANDED_BACK, List.of(),
+                    new EpicQueueRow.DeclaredSurface(List.of("p.java"), List.of()));
+            var facts = Facts.builder().landings(Map.of(prereq, new LandingState(true, true, true))).build();
+
+            var verdict = EpicLaunchability.evaluate(candidate,
+                    Map.of(candidate.planId(), candidate, prereq, handedBack), facts);
+
+            assertEquals(new EpicLaunchability.Waiting(WaitReason.DEPENDENCY, prereq, "prerequisite_not_shipped"),
+                    verdict, "a handed-back prerequisite is not shipped");
+        }
+
+        @Test
         @DisplayName("each negative refuses with its derived wait reason")
         void eachNegative() {
             var prereq = planId("prereq");

@@ -398,10 +398,10 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`epic-review`
 
 |The epic reactions
-|staged `PLAN-CL-12` (epic-reactions)
-|The unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and of the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value; the decision the `coordinate` task raises for a plan that ended without landing.
+|`PLAN-CL-12` (epic-reactions; ADR `workflow-epic/017` and `workflow-epic/018`)
+|The unit text of `epic.next-work`, `epic.analyze-landing`, `epic.ingest` and of the entities `landing` and `coordinate`; the assembly's adapter from `ci.pr-observe` to this module's observation value (`workflow.finalize.PullRequestObservation`); the decision the `coordinate` task raises for a plan that ended without landing. With the engine half built, the inputs of its two classes: for `EpicReconciliation` the observation of every `handed_back` row before each pass (an absent observation for a plan without a pull request), the head of the plan's last recorded push (`branch_pushed_at`), the lesson the plan was started from, the outcomes of ended plans, and the derivation of landing facts from the plan's archive and the git history; the result handed to `EpicNextWork.RunRequest.reconciliation` and `epic.commit-ledger` after a pass that ended `reconciled`. For `EpicEndedPlanReaction` the call on each end that reaches the inbox, the landing's unplanned changes, the hand-over of the analysis' proposal, the declared surface of a re-plan's follow-up derived from its moved deliverables (the follow-up record carries none) with its section and done-when, and the landing states (`recorded`, `analysed`, `recutApplied`) the predicates and the launchability read, for which the ledger has no record yet. The call of `EpicNextWork.startFailed` when a start fails. The operator's acts on a plan tell the epic after their commit (the package `plan-and-epic-control`, done; its file is deleted, so this row and the Traceability row of PM-WF-23 state the result).
 |`plan-marshall-mcp`
-|`epic-auto`
+|none (the package `epic-auto` is done)
 
 |The release of a project
 |staged `PLAN-CL-13` (project-release)
