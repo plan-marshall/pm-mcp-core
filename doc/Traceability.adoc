@@ -2089,6 +2089,35 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 
 Documentation (the epic's settings, admission, next work and source read): link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told], link:../pm-workflow/doc/adr/workflow-epic/005-the-closed-outcome-list-of-next-work.adoc[ADR workflow-epic/005], link:../pm-workflow/doc/adr/workflow-epic/006-the-epic-settings-port-and-admission-inputs.adoc[ADR workflow-epic/006]
 
+Implementation (of the epic's reactions of PM-WF-15, PLAN-CL-12, closing the package `epic-auto`: the reconciliation pass
+that settles a `handed_back` row from one observation of its pull request, derives the landing of a shipped row and
+selects `reconciled`; the reaction on an ended plan with the overlap facts of the landing analysis, the proposal through
+the return evaluation, the hold `prerequisite_ended` and the predicates `landing_unanalyzed`, `rows_impacted` and
+`message_pending`; an admitted row counted as running within its pass and a failed start giving its slot back; the
+report `epic.recut_applied` at least once, by an evaluation that has a row to write and before its last write. The in-memory guarantees of `EpicNextWork` end with
+the process. Owed to `plan-marshall-mcp`: the observation through `ci.pr-observe`, the derivation of the landing facts,
+the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coordinate`. The watch items the package
+named beside PM-WATCH-DISP-37 stay in the watch with their own guards):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RecutEvaluation.java[RecutEvaluation],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/DeclaredSurface.java[DeclaredSurface] (`matchesPath`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PullRequestObservation.java[PullRequestObservation]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReconciliationTest.java[EpicReconciliationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest] (`reconciled`, two overlapping rows in one pass, the failed start, the restart),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reconciliation_pass[Epic Package Developer Guide § The Reconciliation Pass],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[§ The Reaction on an Ended Plan],
+link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told],
+link:../pm-workflow/doc/adr/workflow-epic/017-a-handed-back-row-is-settled-from-one-observation.adoc[ADR workflow-epic/017],
+link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
+
 Implementation (of the epic decomposition's intent source claims, draft record and store, staged specification, checks,
 agreement, later runs, re-cut evaluation and operator-work guards, PLAN-CL-10):
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIntent.java[EpicIntent],
@@ -2854,6 +2883,18 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReplanInfeasib
 Documentation (PLAN-CL-83): link:../pm-workflow/doc/developer/workflow-execute.adoc#_the_exit_barrier[Execute Phase Developer Guide § The Exit Barrier],
 link:../pm-workflow/doc/adr/workflow-execute/001-the-exit-is-the-agreement-of-two-gates.adoc[ADR workflow-execute/001]
 
+Implementation (PLAN-CL-12: the staging of a re-plan's follow-up in the plan's epic, as one queue row with `follow_up`
+set and the next `position`, under the epic lock and the staging check; a follow-up that fails a check stays the
+recorded proposal. The declared surface of the row is the caller's input, because the follow-up record carries none;
+its derivation from the moved deliverables and the call after the revision's apply are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction] (`stageFollowUp`)
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest] (each kind staged as one row, the repeat,
+the overlapping follow-up refused, the detached plan with its orchestrated control)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[Epic Package Developer Guide § The Reaction on an Ended Plan],
+link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
+
 [#PM-WF-18]
 === PM-WF-18: Question Recommendation Score & Decision Quorum
 
@@ -3285,14 +3326,27 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/Epi
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_acts_on_an_ended_epic[Epic Package Developer Guide § The Acts on an Ended Epic],
 link:../pm-workflow/doc/adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]
 
-Implementation (of the settings acts, the next-plan refusal and the epic-told wiring of the operator's acts on plans):
+Implementation (of the settings acts, the next-plan refusal and the epic-told wiring of the operator's acts on plans:
+pause, start, cancel, abandon and a settings change each tell the epic as their last step, after their own commit, a
+failing follow leaving the act carried out and a terminal row unchanged; the work package `plan-and-epic-control` this
+closes is done and its file deleted, so the result is stated here and in
+link:plans/owed-outside.adoc[the owed-outside register]):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PlanFollow.java[PlanFollow],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanActivityActs.java[PlanActivityActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/task/PlanEndActs.java[PlanEndActs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettingsChange.java[PlanSettingsChange]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest]
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest] (the row
+moved by the activity and by every outcome, a terminal row left unchanged),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanActivityActsTest.java[PlanActivityActsTest] (pause and start: the row moved, the inbox record appended,
+after the commit),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest] (cancel and abandon),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanSettingsChangeTest.java[PlanSettingsChangeTest] (told after the commit, nothing told by a rollback)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_settings_and_the_launchable_set[Epic Package Developer Guide § The Epic's Settings and the Launchable Set],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told]

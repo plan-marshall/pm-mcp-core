@@ -37,9 +37,15 @@ import de.planmarshall.core.store.ReportKind;
 /**
  * The decision of {@code epic.next-work} (Model Work § Epic Workflow, {@code state epic.next-work}): a pending operator
  * request first, in the order received, then the first outcome that holds in the fixed closed order from
- * {@code reconciled} to {@code idle}, skipping {@code held} items.
+ * {@code reconciled} to {@code idle}. An outcome is a fact of the epic and never of one row; a {@code held} row is
+ * skipped where rows are chosen, by {@link EpicLaunchability}, so it is neither started nor reported launchable.
  * <p>
- * Each outcome has one owner of its predicate. The predicates built elsewhere are handed in as values; this class owns
+ * Each outcome has one owner of its predicate. {@code reconciled} holds when the reconciliation pass of the run
+ * ({@link EpicReconciliation}, handed in with the run's inputs as {@link RunRequest#reconciliation()}) wrote a queue
+ * row or a landing fact, and not when it wrote neither; a run whose pending operator request is taken first keeps the
+ * outcome owed for the next run; {@code rows_impacted}, {@code message_pending} and
+ * {@code landing_unanalyzed} are the predicates of {@link EpicEndedPlanReaction#predicates}. The predicates built
+ * elsewhere are handed in as values; this class owns
  * the closed order, the operator-request queue ({@code decompose_requested}, {@code review_requested},
  * {@code archive_requested}), {@code settings_changed}, {@code idle}, the start of rows and the guard that while the
  * epic's archive flag is set it starts and serves nothing.
@@ -50,6 +56,19 @@ import de.planmarshall.core.store.ReportKind;
  * launchable row under the same admission in both modes, answers per row when none is launchable, is refused on an
  * ended epic by {@link EpicActGuard}, and at a full scope starts the next row once on confirmation, leaving the scope
  * unchanged and naming the over-scope start in the audit record.
+ * <p>
+ * <b>Lifetime of the guarantees.</b> The rows this instance started, the rows it reported as launchable or as waiting
+ * for an overlap, the pending operator requests and a pending {@code settings_changed} live in the memory of the
+ * instance and in no store (operator decision 2026-12-19). "Once per row" and "no row starts twice" therefore hold
+ * for the lifetime of one instance. A new instance, as after a restart of the daemon, reports each launchable and each
+ * overlap-waiting row again, has lost the pending requests and the pending settings change, and starts no row twice
+ * only because the caller's facts name the plans that exist ({@link EpicLaunchability.Facts#existingPlanIds()}) and
+ * the rows read back from the ledger carry their status. A start the caller could not carry out is taken back with
+ * {@link #startFailed(String)}: the row is offered again and counts neither toward the scope nor toward an overlap. A
+ * caller that neither starts an admitted row nor takes it back leaves the row counted as started for the lifetime of
+ * the instance. A row is marked as reported after its report was handed over, so a report that failed is made again by
+ * the next run; a row that stopped waiting for an overlap and waits for one again is reported again. A
+ * {@code reconciled} that a pending operator request preceded is owed and selected by a later run of the instance.
  *
  * @since 0.1
  */
@@ -82,6 +101,7 @@ public final class EpicNextWork {
     private final Set<String> reportedOverlap = new HashSet<>();
     private final Set<String> plannedStarts = new HashSet<>();
     private boolean settingsChanged;
+    private boolean reconciledOwed;
     private boolean endedReported;
 
     /**
@@ -162,6 +182,18 @@ public final class EpicNextWork {
     }
 
     /**
+     * Takes back a start the caller reports failed: the row this instance handed out as started, by a run or by
+     * {@code next plan}, is no longer counted as running, so the next admission offers it again and it holds neither
+     * a slot of the scope nor an overlap against another row. A plan id this instance did not start changes nothing.
+     *
+     * @param planId the row whose start failed
+     */
+    public void startFailed(String planId) {
+        Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
+        plannedStarts.remove(planId);
+    }
+
+    /**
      * The inputs of one {@code epic.next-work} run.
      *
      * @param header             the epic header
@@ -174,12 +206,14 @@ public final class EpicNextWork {
      * @param at                 the instant
      * @param channel            the act channel
      * @param deviceId           the paired device, or {@code null}
+     * @param reconciliation     what the reconciliation pass of this run found and wrote, the rows being those read
+     *                           after it; {@code null} when the caller ran none
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record RunRequest(EpicHeader header, EpicSettings settings, List<EpicQueueRow> rows,
     List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
     Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints, Instant at,
-    String channel, @Nullable String deviceId) {
+    String channel, @Nullable String deviceId, EpicReconciliation.@Nullable Result reconciliation) {
 
         /** Validates the non-null components and copies the collections. */
         public RunRequest {
@@ -308,6 +342,9 @@ public final class EpicNextWork {
             reportEndedOnce(request.header(), archiveOutcome);
             return new Decision(archiveOutcome, true, List.of(), List.of(), List.of(), List.of());
         }
+        if (request.reconciliation() != null && request.reconciliation().reconciled()) {
+            reconciledOwed = true;
+        }
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
                 request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
@@ -323,6 +360,8 @@ public final class EpicNextWork {
             pendingRequests.removeFirst();
         } else if (outcome == Outcome.SETTINGS_CHANGED) {
             settingsChanged = false;
+        } else if (outcome == Outcome.RECONCILED) {
+            reconciledOwed = false;
         }
     }
 
@@ -349,11 +388,12 @@ public final class EpicNextWork {
     private List<String> reportLaunchable(List<String> launchable) {
         var reported = new ArrayList<String>();
         for (var planId : launchable) {
-            if (reportedLaunchable.add(planId)) {
-                reported.add(planId);
+            if (!reportedLaunchable.contains(planId)) {
                 reports.report(ReportKind.EPIC_LAUNCHABLE, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.of(PLAN_ID_ARGUMENT, planId),
                         ReportKind.EPIC_LAUNCHABLE.detailPath(EPIC_DETAIL_PREFIX + epicId));
+                reportedLaunchable.add(planId);
+                reported.add(planId);
             }
         }
         return List.copyOf(reported);
@@ -421,6 +461,9 @@ public final class EpicNextWork {
         if (!pendingRequests.isEmpty()) {
             return pendingRequests.peekFirst();
         }
+        if (reconciledOwed) {
+            return Outcome.RECONCILED;
+        }
         for (var outcome : Outcome.values()) {
             if (outcome == Outcome.IDLE) {
                 return Outcome.IDLE;
@@ -439,22 +482,33 @@ public final class EpicNextWork {
         if (outcome == Outcome.SETTINGS_CHANGED) {
             return settingsChanged;
         }
+        if (outcome == Outcome.RECONCILED) {
+            return false;
+        }
         var predicate = predicates.get(outcome);
         return predicate != null && predicate.getAsBoolean();
     }
 
     private List<String> reportOverlaps(EpicAdmission.Decision decision) {
         var reported = new ArrayList<String>();
+        var waitingNow = new HashSet<String>();
+        for (var waiting : decision.waiting()) {
+            if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP) {
+                waitingNow.add(waiting.planId());
+            }
+        }
+        reportedOverlap.retainAll(waitingNow);
         for (var waiting : decision.waiting()) {
             if (waiting.reason() == EpicLaunchability.WaitReason.OVERLAP
-                    && reportedOverlap.add(waiting.planId())) {
-                reported.add(waiting.planId());
+                    && !reportedOverlap.contains(waiting.planId())) {
                 var body = new LinkedHashMap<String, String>();
                 body.put(PLAN_ID_ARGUMENT, waiting.planId());
                 body.put(RUNNING_PLAN_ID_ARGUMENT, waiting.namedPlanId() == null ? "" : waiting.namedPlanId());
                 reports.report(ReportKind.EPIC_WAITS_OVERLAP, ReportFrom.epic(projectId, epicId),
                         Map.of(EPIC_ID_ARGUMENT, epicId), Map.copyOf(body),
                         ReportKind.EPIC_WAITS_OVERLAP.detailPath(EPIC_DETAIL_PREFIX + epicId));
+                reportedOverlap.add(waiting.planId());
+                reported.add(waiting.planId());
             }
         }
         return List.copyOf(reported);

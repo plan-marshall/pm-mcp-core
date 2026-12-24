@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 
 
 import org.jspecify.annotations.Nullable;
@@ -49,7 +50,12 @@ import de.planmarshall.core.store.StoreRefusal;
  * A proposal that only re-orders staged rows or amends a staged row's declared surface or prerequisites is applied once
  * the staging check and the dependency cycle check pass (outcome {@link Applied}), the re-order rewriting each moved
  * row's {@code position} row by row through {@link EpicQueueStore#replace} so a crash resumes row by row; the report
- * {@code epic.recut_applied} is handed to {@link ReportSink} once after the writes, outside the transaction. A proposal
+ * {@code epic.recut_applied} is handed to {@link ReportSink} at least once per applied proposal, by an evaluation that
+ * has a row to write, before the last of its writes. A proposal that is already applied changes nothing and reports
+ * nothing, so evaluating it again, also after a crash between the last write and the return, reports it no second
+ * time. The ledger keeps no identity of a proposal, so exactly once is not given: after a crash between the report and
+ * the last write the next evaluation writes that row and reports again. The reader of the operator's reports has to
+ * tolerate that duplicate; it says the same as the first and asks for nothing. A proposal
  * that adds, drops or re-scopes a plan (a changed section) is routed to the review (outcome {@link Review}) with no
  * write and no report, whatever the epic's automatic mode.
  * <p>
@@ -108,7 +114,8 @@ public final class RecutEvaluation {
     }
 
     /**
-     * The proposal was applied without the review and reported once.
+     * The proposal was applied without the review; it was reported when this evaluation had a row to write, and not
+     * when both counts are zero.
      *
      * @param amendedRows   the rows whose surface or prerequisites were amended
      * @param reorderedRows the rows whose position was rewritten
@@ -157,6 +164,7 @@ public final class RecutEvaluation {
     private final LockKey epicLock;
     private final Clock clock;
     private final @Nullable RowWriteHook hook;
+    private static final String EPIC_ID = "epic_id";
 
     /**
      * @param ledgerDirectory the epic's ledger directory
@@ -269,13 +277,41 @@ public final class RecutEvaluation {
                 return new Refused(findings);
             }
             var now = clock.instant();
-            amended = amend(proposal, byId, now);
-            reordered = reorder(proposal, committedRows, now);
+            var writes = new ArrayList<PlannedWrite>(amendments(proposal, byId, now));
+            amended = writes.size();
+            writes.addAll(moves(proposal, committedRows, now));
+            reordered = writes.size() - amended;
+            apply(writes);
         }
-        reports.report(ReportKind.EPIC_RECUT_APPLIED, ReportFrom.epic(projectId, epicId),
-                Map.of("epic_id", epicId), Map.of("epic_id", epicId),
-                ReportKind.EPIC_RECUT_APPLIED.detailPath("/api/v1/epics/" + epicId));
         return new Applied(amended, reordered);
+    }
+
+    /** One row write of an applied proposal: the row is read as it is stored and written changed. */
+    private record PlannedWrite(String planId, UnaryOperator<EpicQueueRow> change, boolean move) {
+    }
+
+    /**
+     * Writes the planned rows in order and hands the report over before the last of them. An evaluation with nothing
+     * to write reports nothing. A crash before the last write is resumed by the next evaluation, which then has a row
+     * left to write and reports; a crash behind it leaves nothing to write and nothing to report.
+     */
+    private void apply(List<PlannedWrite> writes) {
+        var moveIndex = 0;
+        for (var index = 0; index < writes.size(); index++) {
+            var write = writes.get(index);
+            if (index == writes.size() - 1) {
+                reports.report(ReportKind.EPIC_RECUT_APPLIED, ReportFrom.epic(projectId, epicId),
+                        Map.of(EPIC_ID, epicId), Map.of(EPIC_ID, epicId),
+                        ReportKind.EPIC_RECUT_APPLIED.detailPath("/api/v1/epics/" + epicId));
+            }
+            queue.replace(write.change().apply(queue.read(write.planId()).orElseThrow()));
+            if (write.move()) {
+                if (hook != null) {
+                    hook.afterRow(moveIndex, write.planId());
+                }
+                moveIndex++;
+            }
+        }
     }
 
     private DecompositionDraft merged(DecompositionDraft proposal, List<EpicQueueRow> committedRows,
@@ -318,30 +354,30 @@ public final class RecutEvaluation {
                 .build();
     }
 
-    private int amend(DecompositionDraft proposal, Map<String, EpicQueueRow> byId, Instant now) {
-        var amended = 0;
+    private static List<PlannedWrite> amendments(DecompositionDraft proposal, Map<String, EpicQueueRow> byId,
+            Instant now) {
+        var amended = new ArrayList<PlannedWrite>();
         for (var row : proposal.rows()) {
             var committed = byId.get(row.planId());
             if (committed.declaredSurface().equals(row.declaredSurface())
                     && committed.prerequisites().equals(row.prerequisites())) {
                 continue;
             }
-            var updated = new EpicQueueRow(committed.formatVersion(), committed.planId(), committed.ordinal(),
-                    committed.position(), committed.workstreamId(), committed.status(), committed.held(),
-                    row.prerequisites(), row.declaredSurface(), committed.specSection(), committed.doneWhen(),
-                    committed.intake(), committed.followUp(), committed.disposition(), committed.origin(),
-                    committed.promotedFrom(), committed.stagedAt(), committed.startedAt(), now);
-            queue.replace(updated);
-            amended++;
+            amended.add(new PlannedWrite(row.planId(), stored -> new EpicQueueRow(stored.formatVersion(),
+                    stored.planId(), stored.ordinal(), stored.position(), stored.workstreamId(), stored.status(),
+                    stored.held(), row.prerequisites(), row.declaredSurface(), stored.specSection(),
+                    stored.doneWhen(), stored.intake(), stored.followUp(), stored.disposition(), stored.origin(),
+                    stored.promotedFrom(), stored.stagedAt(), stored.startedAt(), now), false));
         }
         return amended;
     }
 
     @SuppressWarnings("java:S3776") // the order is built from the proposal and the committed rows in one pass
-    private int reorder(DecompositionDraft proposal, List<EpicQueueRow> committedRows, Instant now) {
+    private static List<PlannedWrite> moves(DecompositionDraft proposal, List<EpicQueueRow> committedRows,
+            Instant now) {
         var staged = stagedByPosition(committedRows);
         if (staged.isEmpty()) {
-            return 0;
+            return List.of();
         }
         var proposedOrder = new ArrayList<String>();
         for (var row : proposal.rows()) {
@@ -358,10 +394,10 @@ public final class RecutEvaluation {
         var currentOrder = staged.stream().map(EpicQueueRow::planId).toList();
         var distinctPositions = staged.stream().map(EpicQueueRow::position).distinct().count();
         if (currentOrder.equals(proposedOrder) && distinctPositions == staged.size()) {
-            return 0;
+            return List.of();
         }
         var occupied = new HashSet<Integer>();
-        for (var row : queue.list().rows()) {
+        for (var row : committedRows) {
             if (row.status() != EpicQueueRow.Status.STAGED) {
                 occupied.add(row.position());
             }
@@ -372,23 +408,19 @@ public final class RecutEvaluation {
                 targets.add(candidate);
             }
         }
-        var reordered = 0;
-        var writeIndex = 0;
+        var positions = new HashMap<String, Integer>();
+        for (var row : staged) {
+            positions.put(row.planId(), row.position());
+        }
+        var moved = new ArrayList<PlannedWrite>();
         for (var index = 0; index < proposedOrder.size(); index++) {
             var planId = proposedOrder.get(index);
-            var current = queue.read(planId).orElseThrow();
-            var target = targets.get(index);
-            if (current.position() == target) {
-                continue;
+            int target = targets.get(index);
+            if (positions.get(planId) != target) {
+                moved.add(new PlannedWrite(planId, stored -> stored.withPosition(target, now), true));
             }
-            queue.replace(current.withPosition(target, now));
-            if (hook != null) {
-                hook.afterRow(writeIndex, planId);
-            }
-            writeIndex++;
-            reordered++;
         }
-        return reordered;
+        return moved;
     }
 
     private static List<EpicQueueRow> stagedByPosition(List<EpicQueueRow> rows) {

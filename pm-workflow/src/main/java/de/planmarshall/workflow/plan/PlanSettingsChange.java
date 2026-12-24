@@ -364,7 +364,11 @@ public class PlanSettingsChange {
     }
 
     /**
-     * The same change, telling the epic through the follow seam after the write.
+     * The same change, telling the epic through the follow seam after the caller's commit: the call is registered as
+     * an after-commit action of the transaction, so a change that is rolled back tells the epic nothing, and a follow
+     * that fails leaves the settings written. A follow that fails on I/O is logged by the commit ({@code PM_CORE-103})
+     * and does not reach the caller; any other failure reaches the caller from the commit. The epic is then not told
+     * of this change, and nothing tells it later.
      *
      * @param store       the plan's overrides
      * @param transaction the open transaction of the plan
@@ -430,7 +434,8 @@ public class PlanSettingsChange {
         transaction.owe(AuditEvent.planSettingsChanged(planId, channel, deviceId,
                 transaction.recordId().value()));
         if (follow != null) {
-            follow.onSettingsChanged(planId, "plan settings changed", channel, deviceId, at);
+            transaction.afterCommit(
+                    () -> follow.onSettingsChanged(planId, "plan settings changed", channel, deviceId, at));
         }
         return new Result.Applied(written, version);
     }

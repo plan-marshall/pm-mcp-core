@@ -212,16 +212,16 @@ are owed outside to `plan-marshall-mcp`, the git fetch to the providers epic
 |`chat`; `epic-resource-and-release` (the archive check reads its registers)
 |Milestone 12; the client work of `pm-mcp-clients`
 
-|link:epic-auto.adoc[`epic-auto`]
+|`epic-auto`
 |An epic runs by itself: its automatic mode, the overlap wait, its reactions on a finished plan
-|`open`
+|`done`
 |`epic-resource-and-release` (next plan, the toggle among the epic's actions, archive, the release); `epic-decomposition`
 |Milestone 12; the client work of `pm-mcp-clients`
 
 |link:operator-reports.adoc[`operator-reports`]
 |Reports to the operator: the record, its catalogue and store, read per machine, the endpoints, a plan's completion report with its Tokens section (without the navigation figures, link:../../../plan-marshall-documentation/doc/later-improvements.adoc#L-40[L-40])
 |`open`
-|`epic-resource-and-release` (the end of an epic, the release of a project); `epic-auto`; `decision-engine`; `start-source-intake` (a screened source flagged)
+|`epic-resource-and-release` (the end of an epic, the release of a project); `decision-engine`; `start-source-intake` (a screened source flagged)
 |Milestone 7; the client work of `pm-mcp-clients`
 
 |link:runtime-control.adoc[`runtime-control`]
