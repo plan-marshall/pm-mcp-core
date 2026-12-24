@@ -42,12 +42,19 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 ## Claim Labels
 
 - OBSERVED: `DiscoveredModuleFacts` carries module id, path, packaging, dependencies, buildSystems, test flag, files, coordinates, parent, componentRefs, descriptorHash, no ecosystems or technologies — `pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java:53-56`.
-- OBSERVED: no main code in pm-core, pm-workflow or pm-runtime outside `domain/` mentions a technology — grep of `technolog` over the three main trees.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/domain/DiscoveredModuleFacts.java:53-56
+- OBSERVED (re-grounded 2026-12-24 at `6cb93821a`): the technology vocabulary exists — `pm-core/src/main/java/de/planmarshall/core/kit/KitTechnology.java` and `KitVocabulary.java` (PLAN-KIT-06, #1151), `pm-runtime/src/main/java/de/planmarshall/runtime/kit/OperatorTechnology.java` (PLAN-KIT-09, #1163); no detector, no `DetectedKit` and no file attribution exist. Build on `KitTechnology` and its detection rule; the first wording of this claim ("no main code outside `domain/` mentions a technology") held at `2e4b02acc` only.
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: KitTechnology and KitVocabulary (KIT-06), OperatorTechnology (KIT-09) exist; claim reworded in place, no detector exists
 - OBSERVED: `ModuleDiscoveryFact.moduleValue` writes the module record — `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscoveryFact.java:140-187`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/discovery/ModuleDiscoveryFact.java:137-200
 - OBSERVED: spec fixes the evidence record and "first predicate that held" — `doc/specification/kits/03-labels-and-match.adoc:61`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: doc/specification/kits/03-labels-and-match.adoc:61
 - HYPOTHESIS: the snapshot schema is a resource of `pm-core` whose file name is found before the change (`ModuleDiscoverySnapshot.java`); the sibling-carrier versus extended-record choice is an ADR of this plan.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; read-consistent: core/store/fact-module-discovery.schema.json, named at ModuleDiscoveryFact.java:60
 - HYPOTHESIS: the glob claim machinery of Axis D (`PathClaimSet`, `PathOwnershipClaim`) can attribute a file to one technology — confirm in `core/domain/PathClaimSet.java` (verify before you build on it).
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; core/domain/PathClaimSet.java:27 exists, suitability not shown by reading
 - Verify-first clause: before scoping, read the open `PLAN-AR-*` surfaces for `core/discovery` and record the alignment; a refutation re-scopes deliverable 2.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction of the plan's verify-first
 
 ## Expected Surface
 
@@ -57,6 +64,9 @@ The module record carries no ecosystems or technologies, so KIT-05's default whi
 - HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/domain/TechnologyDetector.java`, `pm-core/src/main/java/de/planmarshall/core/kit/DetectedKit.java` (new)
 - HYPOTHESIS: the snapshot schema resource and `pm-core/src/test/java/de/planmarshall/core/discovery/`, `pm-core/src/test/java/de/planmarshall/core/domain/`
 - HYPOTHESIS: `pm-core/doc/developer/core-discovery.adoc`, `pm-core/doc/adr/core-discovery/` (ADR)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java` (the facts are built there, where the rules must run)
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/kit/` (the `DetectedKit` tests of deliverable 4)
+- HYPOTHESIS: `pm-core/doc/developer/core-kit.adoc`, `pm-core/doc/adr/core-kit/` (R11 for `core.kit`)
 - OBSERVED: `doc/Traceability.adoc`, `doc/implementation-watch/kits.adoc`, `doc/plans/owed-outside.adoc` [append]
 
 ## Dependencies and Sequencing

@@ -27,8 +27,8 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
    - Done when: each fails when the property it names is broken.
    - Skills: pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
-4. A generator for `QueueTaskRecord.Scope` in `pm-core:tests` (`CoreGenerators`) replaces the three records `generated-builder-refusal-exceptions.txt` gained; the file shrinks.
-   - Done when: failing at `2e4b02acc`: the three records are removed and the scan still passes.
+4. A generator for `QueueTaskRecord.Scope` in `pm-core:tests` (`CoreGenerators`), and `GeneratedBuilderContractTest` of `pm-workflow` builds a `Scope` placeholder the constructors accept (from that generator, or by its own placeholder rule; decide and record), so that the three records `pm-workflow`'s `generated-builder-refusal-exceptions.txt` gained (`ModelJob`, `ModelQueue$Close`, `ModelQueue$Enqueue`) are removed; the file shrinks. (Re-worded 2026-12-24: the contract test builds placeholders by reflection, so the generator alone changes nothing.)
+   - Done when: the three records are removed from `pm-workflow`'s file and `GeneratedBuilderContractTest` passes, having been seen to fail with the records removed and the test unchanged.
    - Skills: pm-dev-java-cui:cui-testing, pm-dev-java:junit-core
    - Persona: module-tester
 
@@ -42,12 +42,21 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 ## Claim Labels
 
 - OBSERVED: `own` excludes a `kit-item` item of any role, `KIT_ITEM` is given only to a `ZERO_TOOL` role — `pm-core/src/main/java/de/planmarshall/core/role/qualification/RoleTopics.java:66,91,151`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: RoleTopics.java:66,72-74,91,151
 - OBSERVED: `MachineQualification` names the fields `skip_roles` and `skip_decisions` — `pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java:73-74`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: MachineQualification.java:73-74
 - HYPOTHESIS: no type check of those two fields, unknown top-level members ignored, bounds hand-copied without a parity test — confirm in `MachineQualification.java` (verify before you build on it).
-- HYPOTHESIS: the two tests and the three exception records as described; the exceptions file is `generated-builder-refusal-exceptions.txt` under `pm-core/src/test/resources` (locate it before you build on it).
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; the reading confirms: MachineQualification.java:131-169, :144-157, bounds :61-62, :186-190
+- OBSERVED (re-grounded 2026-12-24 at `6cb93821a`; the first wording placed the file under `pm-core`, refuted): the three exception records are `ModelJob`, `ModelQueue$Close` and `ModelQueue$Enqueue` in `pm-workflow/src/test/resources/generated-builder-refusal-exceptions.txt:32-34` (PLAN-KIT-04, `14a8ae728`); `pm-core`'s file holds none of them. `GeneratedBuilderContractTest` of `pm-workflow` (`pm-workflow/src/test/java/de/planmarshall/workflow/testing/GeneratedBuilderContractTest.java`) builds its placeholders by reflection and consults no generator, so a generator in `CoreGenerators` alone removes no record: the contract test must build a `Scope` its constructor accepts (deliverable 4, re-worded).
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: the three records are in pm-workflow/src/test/resources/generated-builder-refusal-exceptions.txt:32-34, not in pm-core's file; claim and deliverable 4 reworded
+- OBSERVED (re-grounded 2026-12-24, by reading): this repository has no loader for own corpus items, only `ImportedItemCodec` (imported items) and `CorpusValidator`; deliverable 1's "refuse at corpus load" is built where own items are read today — name the class in the ADR.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: leaf reading: only ImportedItemCodec and CorpusValidator exist
 - HYPOTHESIS: a generator for `Scope` is placed in `de.planmarshall.core.testing.generators` registered by `CoreGenerators` (ADR 012 of the repository).
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; no Scope generator exists there yet
 - OBSERVED: a `kit-item` item of the role `worker` would be graded as `generic` for every role that is not `zero_tool`, while `pm-corpus/README.adoc:63` says "graded nowhere" — `RoleTopics.java:69,95-97,150` at `2ea5f79de` (landing of PLAN-KIT-19, F2). No such item exists, and `CorpusValidationTest` fails on one.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: RoleTopics.java:69,95-97,150; pm-corpus/README.adoc:63; CorpusValidationTest.java:325-329
 - OBSERVED: `ImportedItem.Target.answer` is a `String`, while the six items of `corpus/kit-labelling/` hold an object there, the only ones of the corpus — `ImportedItem.java:144` at `2ea5f79de` (F7). This repository has no loader for own items: say in the landing whether the load rule of deliverable 1 meets them, and register a needed change of the loader as owed outside.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: core/role/corpus/ImportedItem.java:144; corpus/kit-labelling/*.json:160
 
 ## Expected Surface
 
@@ -56,6 +65,10 @@ Close the minors of PLAN-KIT-04: a `kit-item` corpus item of a role that is not 
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/model/MachineQualificationTest.java`, `pm-workflow/src/test/java/de/planmarshall/workflow/model/ModelCallerTest.java`
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/envelope/EnvelopePackerTest.java`, `pm-core/src/test/java/de/planmarshall/core/role/qualification/`, `pm-core/src/test/java/de/planmarshall/core/testing/generators/` and the exceptions file
 - OBSERVED: `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`, `doc/implementation-watch/kits.adoc`, `pm-corpus/README.adoc` [append]
+- OBSERVED: `pm-workflow/src/test/resources/generated-builder-refusal-exceptions.txt`, `pm-workflow/src/test/java/de/planmarshall/workflow/testing/GeneratedBuilderContractTest.java` (deliverable 4)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/role/corpus/` (deliverable 1, if the refusal is built in `CorpusValidator`)
+- HYPOTHESIS: `pm-core/doc/adr/core-role/`, `pm-workflow/doc/adr/workflow-model/` (the ADRs of deliverable 1), `pm-core/doc/developer/core-role.adoc`, `pm-workflow/doc/developer/workflow-model.adoc` [append]
+- HYPOTHESIS: `doc/specification/model-work/01-roles-and-configuration.adoc` [append] (deliverable 1: the rule is recorded in the specification)
 
 ## Dependencies and Sequencing
 

@@ -45,9 +45,13 @@ Compute, as pure functions, what a task's kit is: the deliverable's labels from 
 ## Claim Labels
 
 - OBSERVED: resolution, explanation and bound rules — `doc/specification/kits/04-levels-and-selection.adoc:61-76`; deliverable labels — `doc/specification/phase-workflows/02-planning-lanes-phases-3-4.adoc:196-205`; bound `131072` bytes, provisional — `doc/specification/timeouts/03-retention-harness-config.adoc:222`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/04:61-76; phase-workflows/02:196-204; timeouts/03:223
 - OBSERVED: no producer of labels or `tools[]` exists — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:262` passes `Set.of()`.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: wf/envelope/EnvelopeAllocator.java:262 Set.of(); no producer found by search
 - HYPOTHESIS: the functions live in `de.planmarshall.core.kit` (pure values); the bytes of a skill come in through a value, not a file read — confirm against `pm-workflow` callers before you build on it.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis (a design choice)
 - HYPOTHESIS: the synthetic catalogue for deliverable 5 can be built with `KitDeclaration` builders — `KitDeclaration.java:34`.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; core/domain/KitDeclaration.java:33-34 carries no MCP server or tool
 
 ## Expected Surface
 

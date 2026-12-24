@@ -29,17 +29,22 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 
 ## Claim Labels
 
-- OBSERVED: `origin/chore/cl-38-pre-commit-rewrites` is not merged into `origin/main` at `2e4b02acc` and its head commit message is "apply the pre-commit rewrites to files outside PLAN-CL-38" — `git log` of the branch.
+- OBSERVED (re-grounded 2026-12-24 at `6cb93821a`; the first wording, "the branch is not merged", no longer holds): the branch `origin/chore/cl-38-pre-commit-rewrites` no longer exists and its commit `495e2f7cd` is no ancestor of `main`, but its content is on `main`: #1133 (`2e4b02acc`) touched 286 of its 287 files and #1144 the other one. By reading at `6cb93821a`, 223 of the files equal the rewritten blob, 36 more have the rewritten import block, 28 changed their imports since and none has the old block; `ModelCallerTest` has `CoreGenerators` sorted. So the rewrite left is likely small or empty, and only the gate run tells.
+  - verdict: contradicted | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: yes | evidence: the branch is gone and 495e2f7cd is no ancestor of main; its content landed with #1133 (286 of 287 files) and #1144; claim reworded in place
 - OBSERVED: about 275 of the 279 files of `0fd791d86` are also in `495e2f7cd` — by name comparison of the two commits.
+  - verdict: corroborated | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 275 files shared; 279 in 0fd791d86, 287 in 495e2f7cd
 - HYPOTHESIS: the KIT-05 291-file rewrite and the ADR 035 line are not in that branch — not shown by reading.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: hypothesis; 495e2f7cd lacks the ADR 035 file, the KIT-05 rewrite was not identified
 - Verify-first clause: the first step is the gate run at the then-current head; its result decides the content. OPERATOR DECISION 2026-12-21: the plan stays, it no longer waits for the closure branch (its rewrite landed as #1144, `0395cddc2`, one file), and it is closed without a commit, recorded as already clean, if the gate rewrites nothing; it still runs alone.
+  - verdict: unverifiable | checked_at: 6cb93821a | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction and an operator decision; #1144 0395cddc2 one file is true
 
 ## Expected Surface
 
 - OBSERVED: `pm-core/src/test/`
 - OBSERVED: `pm-runtime/src/test/`
 - OBSERVED: `pm-workflow/src/test/`
-- HYPOTHESIS: `pm-workflow/doc/adr/` (ADR 035 line)
+- HYPOTHESIS: `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc` (the ADR 035 line; the first declaration named `pm-workflow/doc/adr/`, the wrong path)
+- HYPOTHESIS: `pm-core/src/main/java/`, `pm-runtime/src/main/java/`, `pm-workflow/src/main/java/` (most files of both dropped rewrites are main sources, and the gate runs over all modules)
 
 ## Dependencies and Sequencing
 

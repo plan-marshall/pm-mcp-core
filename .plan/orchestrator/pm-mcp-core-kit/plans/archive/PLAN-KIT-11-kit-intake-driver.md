@@ -45,17 +45,28 @@ Build the engine side of the kit's intake (`kits/02-intake.adoc`) as a driver ov
 ## Claim Labels
 
 - OBSERVED: the release document is `latest_release`, equality decides "newer" — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/ReleaseLookup.java:330-337` (at `0d00ff09c`); `Request` takes a `releaseUrl` the registry spec never names — `ReleaseLookup.java:116`.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: held at the base 0d00ff09c: ReleaseLookup.java:336 equality, :116 Request; replaced by the merge dd9efa3e6 (published after the pin)
 - OBSERVED: `kit-labeller` is exempt from Qualify — `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java:138`; the constant — `pm-core/src/main/java/de/planmarshall/core/role/RoleCatalog.java:41`.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ModelCaller.java:138, RoleCatalog.java:41
 - OBSERVED: `IngestionValidator` exists — `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/IngestionValidator.java`.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: runtime/ingest/IngestionValidator.java:48
 - OBSERVED: `IntakeVerdict` and `AbsoluteAddressScan` have no caller outside each other — `doc/implementation-watch/kits.adoc` PM-WATCH-TOOL-31 Remaining.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: no caller outside the pair at the base; KitVerdicts.java:65 used the constants only; the merge adds KitScreenings as the caller
 - HYPOTHESIS: a verdict cache keyed by the cleaned-text digest already exists for other screenings — locate at `pm-runtime/src/main/java/de/planmarshall/runtime/ingest/` (verify before you build on it); else this plan adds the store.
+  - verdict: contradicted | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: no | evidence: no verdict cache in runtime/ingest; the only one is pm-workflow ScreeningVerdicts, which pm-runtime may not use; the plan added KitVerdictCache as the spec's else-arm says
 - Verify-first clause: deliverable 1 starts with the operator's decision (open question) and does not scope code before it.
 - OBSERVED (PLAN-KIT-09, #1163): the record already has `release_url` (`KitSource.releaseUrl`, a `KitReleaseUrl` or an explicit none, required for an archive or release asset) and `recordedAt`, and no release identifier — `pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSource.java:33`, `KitItemRecord.java:51`. `ReleaseLookup.Request.recordedRelease` (`ReleaseLookup.java:116`) has no source, so it goes with the equality rule deliverable 1 replaces; the registry schema needs no new member.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitSource.java:33, KitItemRecord.java:51
 - OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.changeStatus` refuses `refused` for an item that replaces a shipped one (`replacement_invalid`), so the replacement is undone first — `KitRegistryStore.java:161,271-279`.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitRegistryStore.java:161,270-279
 - OBSERVED (PLAN-KIT-09, #1163): `KitRegistryStore.add` checks the registry's revision only, so the driver checks the labels against the vocabulary again right before it records the item — `KitRegistryStore.java:110`.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: KitRegistryStore.java:110 (it also refuses name_taken); the recorder rechecks the labels, KitIntakeRecorder.java:194-195
 - OBSERVED (PLAN-KIT-07, #1192): `SourceCredential.credentialFor` returns the sealed `Lookup` (`Found`, `None`, `StoreFailed`), and a failing store ends a fetch or a lookup as `unreachable` without a request — `SourceCredential.java`, `ReleaseLookup.java:211-212`, `ArchiveFetcher.java` at `0d00ff09c`; the driver treats `StoreFailed` as its own case and never as "no credential".
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: SourceCredential.java:161 sealed Lookup; StoreFailed ends without a request
 - OBSERVED (PLAN-KIT-07, #1192): `ArchiveFetcher` refuses a time bound above 24 h as `time_bound_invalid` (`ArchiveFetcher.java:270`), takes a digest of 64 lowercase hexadecimal digits only, stores the archive as `<sha256>.archive` and refuses a second fetch of the same pin into the same directory as `unreachable` after its download (`:398-416`); the driver gives each intake its own directory or reads the stored file first.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ArchiveFetcher.java:270 and :398-416
 - OBSERVED (PLAN-KIT-07 landing, L3-7): `ReleaseLookup` still converts its bound unguarded — `ReleaseLookup.java:251` (`toMillis`) and `:289` (`toNanos`) at `0d00ff09c`; a huge `Duration` overflows there as it did in `ArchiveFetcher`. Deliverable 1 changes this class: bound it the same way (`Limits.MAX_TIME_BOUND`, a typed refusal), with a test seen failing first.
+  - verdict: corroborated | checked_at: dd9efa3e6 | by: pm-mcp-core-kit/analyze | rescoped: n/a | evidence: ReleaseLookup.java:251,289 unguarded at 0d00ff09c; bounded by the merge dd9efa3e6 (24 h refusal)
 
 ## Expected Surface
 
