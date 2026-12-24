@@ -69,8 +69,8 @@ import de.planmarshall.workflow.finalize.PullRequestObservation;
  * one that is retired already, is not written.
  * <p>
  * The pass writes a queue row and never an inbox record. For a row it made {@code cancelled}, {@code abandoned} or
- * {@code handed_back}, the caller calls {@link EpicEndedPlanReaction#endedWithoutLanding} from
- * {@link Result#rowsWritten()},
+ * {@code handed_back}, the caller calls {@link EpicEndedPlanReaction#endedWithoutLanding} for the plans
+ * {@link EpicEndedPlanReaction#endsOwedAReaction()} names,
  * as it does for an end that reached the inbox. A pass that ends by an exception of a store has written what it wrote
  * before: the caller treats it as possibly reconciled and commits the ledger.
  *

@@ -157,14 +157,15 @@ class EpicNextWorkTest {
             var header = header(epicId, Lifecycle.ACTIVE, null);
             for (var outcome : Outcome.values()) {
                 if (EpicNextWork.isOperatorRequest(outcome) || outcome == Outcome.IDLE
-                        || outcome == Outcome.SETTINGS_CHANGED) {
+                        || outcome == Outcome.SETTINGS_CHANGED || outcome == Outcome.RECONCILED) {
                     continue;
                 }
                 var predicates = new EnumMap<Outcome, BooleanSupplier>(Outcome.class);
                 for (var candidate : Outcome.values()) {
                     if (!EpicNextWork.isOperatorRequest(candidate) && candidate != Outcome.IDLE
                             && candidate != Outcome.SETTINGS_CHANGED) {
-                        var selected = candidate == outcome;
+                        // reconciled is owned by the pass's result: its predicate is set and must never select
+                        var selected = candidate == outcome || candidate == Outcome.RECONCILED;
                         predicates.put(candidate, () -> selected);
                     }
                 }

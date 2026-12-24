@@ -254,14 +254,19 @@ public final class PlanEndActs implements ScopeEnd {
         protocol.endPlan(planId, at);
         workers.end(new WorkerEndPort.EndRequest(planId, WorkerEndPort.PLAN_ENDED, at));
         var released = releaseLessons(planId);
-        reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
-                Map.of(REPORT_PLAN_ARGUMENT, planId),
-                Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT, reason),
-                ReportKind.PLAN_ENDED.detailPath(planId));
-        // Last, after the commit, the archive and every other step of the end: a follow that fails leaves the end
-        // carried out, and the epic's reconciliation pass settles the row.
-        if (follow != null) {
-            follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
+        try {
+            reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId),
+                    Map.of(REPORT_PLAN_ARGUMENT, planId),
+                    Map.of(REPORT_OUTCOME_ARGUMENT, confirmation.outcome().wireName(), REPORT_REASON_ARGUMENT,
+                            reason),
+                    ReportKind.PLAN_ENDED.detailPath(planId));
+        } finally {
+            // Last, after the commit, the archive and every other step of the end, and also when the report could
+            // not be handed over: a follow that fails leaves the end carried out, and the epic's reconciliation
+            // pass settles the row.
+            if (follow != null) {
+                follow.onOutcome(planId, confirmation.outcome(), reason, channel.wireName(), deviceId, at);
+            }
         }
         return new Ended.Done(confirmation, archive, released);
     }

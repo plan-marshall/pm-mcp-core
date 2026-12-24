@@ -302,6 +302,23 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
+        @DisplayName("is owed a reaction while a live unheld row relies on it, read from the queue alone")
+        void endOwedAReactionIsReadFromTheQueue() {
+            stage(planA, Status.ABANDONED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(planA), FILE_B);
+            stage(planC, Status.MERGED, List.of(), FILE_C);
+            var reaction = reaction();
+
+            var owed = reaction.endsOwedAReaction();
+            reaction.endedWithoutLanding(planA, EpicLinkage.State.ORCHESTRATED, AT);
+
+            assertAll("the reaction that is owed",
+                    () -> assertEquals(List.of(planA), owed, "the ended plan with a dependant is owed"),
+                    () -> assertEquals(List.of(), reaction.endsOwedAReaction(),
+                            "nothing is owed once the dependant is held"));
+        }
+
+        @Test
         @DisplayName("of an orchestrated plan without a row in the epic is refused and not recorded")
         void landingWithoutARowIsRefused() {
             stage(planB, Status.STAGED, List.of(), FILE_B);
@@ -577,23 +594,37 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
-        @DisplayName("of the kind prerequisite may touch the surface of the plan that waits for it")
-        void prerequisiteFollowUpIsOrderedWithItsSource() {
-            var source = stage(planA, Status.RUNNING, List.of(), FILE_A);
+        @DisplayName("of the kind prerequisite on the surface of its source stays a proposal, surface_overlap")
+        void prerequisiteFollowUpOnItsSourcesSurfaceStaysAProposal() {
+            stage(planA, Status.RUNNING, List.of(), FILE_A);
             var prerequisite = staging(FollowUpRecord.Kind.PREREQUISITE, FILE_A).build();
 
             var result = reaction().stageFollowUp(prerequisite);
 
-            assertAll("the prerequisite follow-up on its source's surface",
-                    () -> assertInstanceOf(Staged.class, result, "the follow-up is staged beside its source"),
-                    () -> assertEquals(source, committed(planA), "the source row is not written"));
+            assertEquals(EpicStagingCheck.SURFACE_OVERLAP,
+                    assertInstanceOf(Proposal.class, result, "the unordered overlap is a proposal").refusal(),
+                    "the refusal is the surface overlap");
+        }
+
+        @Test
+        @DisplayName("whose section an interrupted staging wrote without its row is completed by the repeated call")
+        void sectionOfAnInterruptedStagingIsCompleted() {
+            stage(planA, Status.RUNNING, List.of(), FILE_A);
+            var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).build();
+            EpicSpec.writeSection(ledgerDirectory.resolve("spec.md"), request.planId(), request.sectionText());
+
+            var result = reaction().stageFollowUp(request);
+
+            assertFalse(assertInstanceOf(Staged.class, result, "the repeated staging writes the row")
+                    .alreadyStaged(), "the row is created by this call");
         }
 
         @Test
         @DisplayName("whose anchor a section of the specification already has stays a proposal, section_in_use")
         void sectionInUseStaysAProposal() {
             stage(planA, Status.RUNNING, List.of(), FILE_A);
-            var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).planId(planC).build();
+            var request = staging(FollowUpRecord.Kind.DEFERRED, FILE_D).planId(planC)
+                    .sectionText(SECTION + "\n- OBSERVED: a second claim of the follow-up").build();
 
             var result = reaction().stageFollowUp(request);
 

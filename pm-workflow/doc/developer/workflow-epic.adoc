@@ -214,7 +214,8 @@ confirmation: the scope is unchanged, the extra plan counts toward it, and the a
 
 `reconciled` is the one outcome whose fact arrives with the run: `RunRequest.reconciliation` carries the result of the
 reconciliation pass of that run (next section), and the outcome is selected after a pending operator request when the
-pass wrote a queue row or a landing fact; a run that took a request first keeps `reconciled` owed for the next run. `rows_impacted`, `message_pending` and `landing_unanalyzed` take their
+pass wrote a queue row or a landing fact; a run that took a request first keeps `reconciled` owed for the next run. A
+predicate handed in for `reconciled` is never read. `rows_impacted`, `message_pending` and `landing_unanalyzed` take their
 predicates from `EpicEndedPlanReaction.predicates`.
 
 A row `EpicAdmission` admitted counts as running for every later row of the same pass, with its declared surface as
@@ -297,7 +298,9 @@ While the landing store holds an unreadable line the pass lists the unlanded row
 derivation answers for another plan is not appended, and its row stays unlanded.
 
 The pass writes rows and no inbox record. For a row it made `cancelled`, `abandoned` or `handed_back` the caller runs
-`EpicEndedPlanReaction.endedWithoutLanding` from `Result.rowsWritten`, as for an end that reached the inbox. A pass
+`EpicEndedPlanReaction.endedWithoutLanding`, as for an end that reached the inbox. It takes the plans from
+`EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue alone (an ended row a live unheld row relies on), so
+a process that ended between the row and the reaction is followed by the reaction on the next run. A pass
 that ends by a store's exception has written what it wrote before; the caller commits the ledger as after a pass that
 ended `reconciled`.
 
@@ -330,8 +333,11 @@ answers without a write for a plan whose epic linkage is not `orchestrated`.
   merges later and the reconciliation pass makes its row `merged`.
 * `stageFollowUp(FollowUpStaging)` stages the follow-up of a re-plan as one row: `follow_up` names the continued plan,
   the follow-up id, the kind and the split ref, the row is placed last, and a `split` or `deferred` follow-up carries
-  the continued plan as prerequisite. The plan a `prerequisite` follow-up was carved from waits for it, so the staging
-  check reads that row as ordered after the follow-up; the edge is not written to the row. The follow-up record has
+  the continued plan as prerequisite. A `prerequisite` follow-up is unordered with the plan it was carved from, so one that
+  touches that plan's surface is refused `surface_overlap` like any other and stays a proposal: admission would hold
+  it for the overlap with its own running source. A section under the follow-up's anchor with the follow-up's own
+  text is the one an interrupted staging left without its row, and the repeated call completes it; any other section
+  there is `section_in_use`. The follow-up record has
   no declared surface, so the caller hands one in. A
   follow-up that fails a check (`surface_missing`, `source_row_unknown`, `plan_id_in_use`, `ordinal_too_long`,
   `section_in_use`, `claim_section_unreadable`, or a refusal of `EpicStagingCheck` such as `surface_overlap`) is answered as `Proposal`
@@ -383,7 +389,8 @@ crash leaves duplicate positions readable and the resume completes the order; `e
 `ReportSink` at least once per applied proposal, by an evaluation that has a row to write and before the last of its
 writes: a proposal that is applied already is answered `Applied(0, 0)` without a report, and a process that ends
 between the report and the last write reports again when the evaluation is repeated. The reader of the operator's
-reports tolerates that duplicate. A proposal that adds, drops or re-scopes a plan returns `Review` with no write and
+reports tolerates that duplicate. The report is therefore no proof that the last row was written: an evaluation whose
+last write fails has reported, and the caller's repetition writes the row and reports again. A proposal that adds, drops or re-scopes a plan returns `Review` with no write and
 no report, independent of `auto_start`. `decompositionPending` is the predicate value `EpicNextWork` takes for the
 `decomposition_pending` outcome. Tests: `DecompositionSubmitsTest`, `DecompositionChecksTest`, `DecompositionCommitTest`
 and `RecutEvaluationTest`; design decision

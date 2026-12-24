@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
@@ -59,6 +60,7 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
  * directly or through other rows, with the reason {@value #PREREQUISITE_ENDED}. It writes no inbox transition: the
  * record stays {@code pending} for the {@code coordinate} task, which raises the operator's decision. The hold is
  * lifted by that decision and never by the engine, also when the plan's pull request merges later.
+ * {@link #endsOwedAReaction} names, from the queue alone, the ended plans a live unheld row still relies on.
  * <p>
  * {@link #stageFollowUp} stages the follow-up of a re-plan as one row of the epic, under the epic lock and the staging
  * check; a follow-up that fails a check stays a recorded proposal and is answered as one, never written.
@@ -94,6 +96,8 @@ public final class EpicEndedPlanReaction {
     /** A follow-up whose section holds an unreadable claim section. */
     public static final String CLAIM_SECTION_UNREADABLE = DecompositionChecks.CLAIM_SECTION_UNREADABLE;
 
+    private static final Set<EpicQueueRow.Status> ENDED_WITHOUT_LANDING = Set.of(EpicQueueRow.Status.CANCELLED,
+            EpicQueueRow.Status.ABANDONED, EpicQueueRow.Status.HANDED_BACK);
     private static final String ORDINAL_PREFIX = "PLAN-";
     private static final String REQUEST_ARGUMENT = "request";
     private static final String PLAN_ID_ARGUMENT = "planId";
@@ -368,6 +372,25 @@ public final class EpicEndedPlanReaction {
         return List.copyOf(held);
     }
 
+    /**
+     * The plans whose reaction on an end without landing is owed: every row that is {@code cancelled},
+     * {@code abandoned} or {@code handed_back} and has a live, unheld row relying on it, directly or through other
+     * rows. The answer is read from the queue alone, so it names such a plan also after a process ended between the
+     * write of its row and the call of {@link #endedWithoutLanding}; the caller reacts from this list and not only
+     * from the rows one reconciliation pass wrote.
+     *
+     * @return the plan ids, in the order of the queue
+     */
+    public List<String> endsOwedAReaction() {
+        var rows = queue.list().rows();
+        return rows.stream()
+                .filter(row -> ENDED_WITHOUT_LANDING.contains(row.status()))
+                .filter(row -> rows.stream().anyMatch(other -> other.held() == null
+                        && other.status().partition() == EpicQueueRow.Partition.LIVE
+                        && dependants(row.planId(), rows).contains(other.planId())))
+                .map(EpicQueueRow::planId).toList();
+    }
+
     private static Set<String> dependants(String planId, List<EpicQueueRow> rows) {
         Set<String> dependants = new LinkedHashSet<>();
         var grew = true;
@@ -482,16 +505,12 @@ public final class EpicEndedPlanReaction {
                     return new Staged(row, true);
                 }
             }
-            var refusal = precheck(request, rows);
-            if (refusal == null) {
-                refusal = sectionRefusal(request.planId());
-            }
-            if (refusal != null) {
-                return refusal;
+            var refusal = precheck(request, rows).or(() -> sectionRefusal(request));
+            if (refusal.isPresent()) {
+                return refusal.get();
             }
             var candidate = candidate(request, rows);
-            var population = EpicPopulation.of(epicId, orderedWithSource(request, rows));
-            return switch (EpicStagingCheck.check(candidate, population, request.view())) {
+            return switch (EpicStagingCheck.check(candidate, EpicPopulation.of(epicId, rows), request.view())) {
                 case EpicStagingCheck.Outcome.Refused(String code, List<String> plans, Set<String> paths) ->
                     new Proposal(code, plans, paths);
                 case EpicStagingCheck.Outcome.Admitted _ -> {
@@ -503,61 +522,52 @@ public final class EpicEndedPlanReaction {
         }
     }
 
-    /**
-     * The rows the staging check compares the follow-up with. The plan a {@code prerequisite} follow-up was carved
-     * from waits for it, so the two cannot race: the check reads the continued row as ordered after the follow-up.
-     * The edge is read by the check only and never written to the row.
-     */
-    private static List<EpicQueueRow> orderedWithSource(FollowUpStaging request, List<EpicQueueRow> rows) {
-        if (request.followUp().kind() != FollowUpRecord.Kind.PREREQUISITE) {
-            return rows;
-        }
-        return rows.stream().map(row -> row.planId().equals(request.sourcePlanId())
-                ? waitingFor(row, request.planId())
-                : row).toList();
-    }
-
-    private static EpicQueueRow waitingFor(EpicQueueRow row, String planId) {
-        var prerequisites = new ArrayList<>(row.prerequisites());
-        prerequisites.add(planId);
-        return new EpicQueueRow(row.formatVersion(), row.planId(), row.ordinal(), row.position(), row.workstreamId(),
-                row.status(), row.held(), prerequisites, row.declaredSurface(), row.specSection(), row.doneWhen(),
-                row.intake(), row.followUp(), row.disposition(), row.origin(), row.promotedFrom(), row.stagedAt(),
-                row.startedAt(), row.updatedAt());
-    }
-
     private static boolean isRowOf(EpicQueueRow row, FollowUpStaging request) {
         var followUp = row.followUp();
         return followUp != null && followUp.sourcePlanId().equals(request.sourcePlanId())
                 && followUp.followUpId().equals(request.followUp().followUpId());
     }
 
-    private static @Nullable Proposal precheck(FollowUpStaging request, List<EpicQueueRow> rows) {
+    private static Optional<Proposal> precheck(FollowUpStaging request, List<EpicQueueRow> rows) {
         var planId = request.planId();
         if (rows.stream().noneMatch(row -> row.planId().equals(request.sourcePlanId()))) {
-            return new Proposal(SOURCE_ROW_UNKNOWN, List.of(request.sourcePlanId()), Set.of());
+            return refused(SOURCE_ROW_UNKNOWN, List.of(request.sourcePlanId()), Set.of());
         }
         if (rows.stream().anyMatch(row -> row.planId().equals(planId))) {
-            return new Proposal(PLAN_ID_IN_USE, List.of(planId), Set.of());
+            return refused(PLAN_ID_IN_USE, List.of(planId), Set.of());
         }
         if (request.declaredSurface() == null) {
-            return new Proposal(SURFACE_MISSING, List.of(planId), Set.of());
+            return refused(SURFACE_MISSING, List.of(planId), Set.of());
         }
         var ordinal = ORDINAL_PREFIX + planId;
         if (ordinal.codePointCount(0, ordinal.length()) > EpicQueueRow.ORDINAL_MAX_LENGTH) {
-            return new Proposal(ORDINAL_TOO_LONG, List.of(planId), Set.of());
+            return refused(ORDINAL_TOO_LONG, List.of(planId), Set.of());
         }
         if (EpicSpec.claimSectionState(request.sectionText()) == EpicSpec.ClaimSectionState.UNREADABLE) {
-            return new Proposal(CLAIM_SECTION_UNREADABLE, List.of(planId), Set.of());
+            return refused(CLAIM_SECTION_UNREADABLE, List.of(planId), Set.of());
         }
-        return null;
+        return Optional.empty();
     }
 
-    private @Nullable Proposal sectionRefusal(String planId) {
-        if (!EpicSpec.isAnchor(planId) || EpicSpec.read(specFile).containsKey(planId)) {
-            return new Proposal(SECTION_IN_USE, List.of(planId), Set.of());
+    /**
+     * A section with the follow-up's anchor and the follow-up's own text is the section an earlier call of this
+     * staging wrote before its row failed: the repeated call completes it. Any other section under the anchor is in
+     * use.
+     */
+    private Optional<Proposal> sectionRefusal(FollowUpStaging request) {
+        var planId = request.planId();
+        if (!EpicSpec.isAnchor(planId)) {
+            return refused(SECTION_IN_USE, List.of(planId), Set.of());
         }
-        return null;
+        var existing = EpicSpec.read(specFile).get(planId);
+        if (existing != null && !existing.strip().equals(request.sectionText().strip())) {
+            return refused(SECTION_IN_USE, List.of(planId), Set.of());
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Proposal> refused(String code, List<String> plans, Set<String> paths) {
+        return Optional.of(new Proposal(code, plans, paths));
     }
 
     private static EpicQueueRow candidate(FollowUpStaging request, List<EpicQueueRow> rows) {

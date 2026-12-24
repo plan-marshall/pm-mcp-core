@@ -68,7 +68,7 @@ pull request exists already as `de.planmarshall.workflow.finalize.PullRequestObs
 * A `handed_back` row the caller did not observe is left as it is; the pass cannot tell "not observed" from "nothing to
   observe", so a plan without a pull request must be handed in with an absent observation.
 * The pass writes rows and no inbox record: for a row it ended without landing the caller runs the reaction on the
-  end from the result. A pass that ends by a store's exception returns no result although its earlier writes are
+  end, from `EpicEndedPlanReaction.endsOwedAReaction`, which reads the queue and so survives a restart. A pass that ends by a store's exception returns no result although its earlier writes are
   durable; the caller commits the ledger then.
 * A record the derivation answers for another plan is not appended; its row stays unlanded.
 * The landing record of a row is appended outside the lesson transaction and after the row. The three stores are not

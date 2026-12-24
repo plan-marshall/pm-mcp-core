@@ -321,6 +321,29 @@ class PlanEndActsTest {
     }
 
     @Test
+    @DisplayName("a report that cannot be handed over does not keep the end from telling the epic")
+    void failingReportStillTellsTheEpic() {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        PlanFollow follow = createMock(PlanFollow.class);
+        follow.onOutcome(EasyMock.eq(PLAN), EasyMock.eq(PlanOutcome.CANCELLED), EasyMock.eq(REASON),
+                EasyMock.eq("cli"), EasyMock.isNull(), EasyMock.eq(AT));
+        expectLastCall().once();
+        EasyMock.expect(reports.report(EasyMock.eq(ReportKind.PLAN_ENDED), EasyMock.anyObject(),
+                EasyMock.anyObject(), EasyMock.anyObject(), EasyMock.anyObject()))
+                .andThrow(new UncheckedIOException(new IOException("the report journal cannot be written")));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(EasyMock.anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0)).once();
+        replay(follow, reports, workers);
+        var withFollow = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports,
+                follow);
+
+        assertThrows(UncheckedIOException.class, () -> withFollow.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.LEAVE_OPEN, AT), "the failure of the report reaches the caller");
+
+        verify(follow, reports, workers);
+    }
+
+    @Test
     @DisplayName("a blank reason is refused before any status is read")
     void blankReasonIsRefused() {
         var thrown = assertThrows(IllegalArgumentException.class, () -> prepare(" "),

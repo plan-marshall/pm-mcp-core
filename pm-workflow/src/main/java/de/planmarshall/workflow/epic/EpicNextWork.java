@@ -482,6 +482,9 @@ public final class EpicNextWork {
         if (outcome == Outcome.SETTINGS_CHANGED) {
             return settingsChanged;
         }
+        if (outcome == Outcome.RECONCILED) {
+            return false;
+        }
         var predicate = predicates.get(outcome);
         return predicate != null && predicate.getAsBoolean();
     }

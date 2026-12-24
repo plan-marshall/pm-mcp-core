@@ -43,8 +43,10 @@ Several decisions were open, and three of them are corrections of what the work 
   plan id in use, an ordinal above the bound, a section anchor in use, an unreadable claim section, or a refusal of
   `EpicStagingCheck`, the
   call answers `Proposal` with the code and writes nothing. A `split` and a `deferred` follow-up carry the continued
-  plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it,
-  and the staging check reads the continued row as ordered after it without that edge being written.
+  plan as their one prerequisite; a `prerequisite` follow-up carries none, because the continued plan waits for it.
+  It is unordered with that plan, so one on that plan's surface stays a proposal (`surface_overlap`); an edge read
+  only by the staging check was built and removed in review, because admission does not know it and would hold the
+  staged row for the overlap with its own source.
   The section is written before the row, and a row with the same `follow_up.source_plan_id` and `follow_up_id` is
   answered as staged already.
 * *The three predicates read values.* `predicates(landings, inbox)` answers `landing_unanalyzed` (a recorded landing
@@ -62,7 +64,8 @@ Several decisions were open, and three of them are corrections of what the work 
   `EpicPlanFollow.onOutcome` writes a live row only.
 * *`epic.recut_applied` is reported at least once, before the last row write.* An evaluation that finds the proposal
   applied already writes nothing and reports nothing. A crash between the report and the last write is followed by a
-  second report when the evaluation is repeated; the reader of the operator's reports tolerates it.
+  second report when the evaluation is repeated; the reader of the operator's reports tolerates it. A last write that
+  fails leaves a report without its row until the evaluation is repeated: the report is no proof of completion.
 
 == Alternatives Considered
 
