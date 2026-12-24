@@ -268,19 +268,23 @@ public final class EpicReconciliation {
     private void settleHandedBack(LockTransaction transaction, Pass pass, List<String> rowsWritten) {
         for (var row : queue.list().rows()) {
             var facts = pass.handedBack().get(row.planId());
-            if (row.status() != EpicQueueRow.Status.HANDED_BACK || facts == null) {
-                continue;
+            if (row.status() == EpicQueueRow.Status.HANDED_BACK && facts != null
+                    && settle(transaction, row, facts, pass.at())) {
+                rowsWritten.add(row.planId());
             }
-            var settled = settlement(facts);
-            if (settled.isEmpty()) {
-                continue;
-            }
-            if (settled.get() == PlanOutcome.MERGED) {
-                retireLessons(transaction, row.planId(), facts.lessonId(), pass.at());
-            }
-            queue.replace(row.withStatus(EpicPlanFollow.statusFor(settled.get()).orElseThrow(), pass.at()));
-            rowsWritten.add(row.planId());
         }
+    }
+
+    private boolean settle(LockTransaction transaction, EpicQueueRow row, HandedBack facts, Instant at) {
+        var settled = settlement(facts);
+        if (settled.isEmpty()) {
+            return false;
+        }
+        if (settled.get() == PlanOutcome.MERGED) {
+            retireLessons(transaction, row.planId(), facts.lessonId(), at);
+        }
+        queue.replace(row.withStatus(EpicPlanFollow.statusFor(settled.get()).orElseThrow(), at));
+        return true;
     }
 
     /**
