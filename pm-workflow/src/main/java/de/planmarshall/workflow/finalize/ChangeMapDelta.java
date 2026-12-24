@@ -273,7 +273,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
             var parsed = SanityTeamFiles.parseDependencies(content.value());
             return parsed instanceof SanityTeamFiles.DependenciesReading.Refused(var refusal)
                     ? new SanityTeamFiles.DependenciesReading.Refused(
-                            new SanityTeamFiles.Refusal(baseline, refusal.rule(), refusal.detail()))
+                    new SanityTeamFiles.Refusal(baseline, refusal.rule(), refusal.detail()))
                     : parsed;
         }
 
