@@ -47,6 +47,7 @@ import de.planmarshall.core.spi.IssueView;
 import de.planmarshall.core.spi.ProviderReadPort;
 import de.planmarshall.core.spi.ProviderReadResult;
 import de.planmarshall.core.spi.PullRequestView;
+import de.planmarshall.core.store.ChatOrigin;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
@@ -67,7 +68,6 @@ import de.planmarshall.core.store.SourceManifest.Trust;
 import de.planmarshall.core.store.SourceManifest.Verdict;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.primitive.StartSourceOffer.Offers;
-import de.planmarshall.workflow.primitive.StartSources.ChatOrigin;
 import de.planmarshall.workflow.primitive.StartSources.LessonCheck;
 import de.planmarshall.workflow.primitive.StartSources.LessonUnavailable;
 import de.planmarshall.workflow.primitive.StartSources.PremiseAnswer;
@@ -193,17 +193,20 @@ class StartSourcesTest {
     @Test
     @DisplayName("Should store descriptions once per call and remove a source")
     void storesAndRemovesSources() {
+        // The ids are the wire format of a chat origin.
+        var chatOrigin = ChatOrigin.of("chat-0123456789abcdef", "t-0001");
         var first = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.storeDescription(tx, entries, entryId,
                 "first description", null, NOW));
         var second = inWorkspace(tx -> (StoreOutcome.Stored) StartSources.storeDescription(tx, entries, entryId,
-                "second description", new ChatOrigin("chat-1", "turn-1"), NOW));
+                "second description", chatOrigin, NOW));
 
         assertEquals("description-1.md", first.source().reference(),
                 "The first description should be description-1.md");
         assertEquals("description-2.md", second.source().reference(),
                 "A second description should be a new entry");
         assertEquals(Trust.TRUSTED, second.source().trust(), "A description should be trusted");
-        assertTrue(second.source().origin().contains("chat-1"), "The chat origin should name the chat");
+        assertEquals(chatOrigin, second.source().chatOrigin(), "The chat origin should name chat and turn");
+        assertNull(first.source().chatOrigin(), "A description without a chat should carry none");
         assertTrue(manifest().source("description_1").isPresent(), "The first description stays stored");
 
         var removed = inWorkspace(tx -> StartSources.removeSource(tx, entries, entryId, "description_1"));

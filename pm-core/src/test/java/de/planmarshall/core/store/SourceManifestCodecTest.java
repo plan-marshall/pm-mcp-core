@@ -118,6 +118,56 @@ class SourceManifestCodecTest {
                 + "\"added_at\":\"%s\",\"verdict\":null,\"verdict_reason\":null}".formatted(addedAt);
     }
 
+    /** A manifest of one description whose {@code origin} is the given JSON value; the members are the wire format. */
+    private byte[] describedWithOrigin(String origin) {
+        return document("\"format_version\":1", "\"revision\":1", "\"sources\":["
+                + sourceStoring(sourceId, path).replace("\"origin\":\"operator\"", "\"origin\":" + origin) + "]");
+    }
+
+    @Nested
+    @DisplayName("chat origin")
+    class ChatOriginOfADescription {
+
+        // The origin's members and id forms are the wire format (State Catalogue, Origin).
+        private static final String CHAT =
+                "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}";
+
+        @Test
+        @DisplayName("a description rewritten in a chat records the chat and the turn as its origin, byte for byte")
+        void chatOriginRoundTrips() {
+            var document = describedWithOrigin(CHAT);
+
+            var written = SourceManifestCodec.write(SourceManifestCodec.read(FILE, document));
+
+            assertAll("the origin of a chat's description",
+                    () -> assertTrue(new String(written, UTF_8).contains("\"origin\":" + CHAT),
+                            "the origin is written as the chat object"),
+                    () -> assertArrayEquals(written,
+                            SourceManifestCodec.write(SourceManifestCodec.read(FILE, written)),
+                            "the second write is the first one byte for byte"),
+                    () -> assertTrue(new String(SourceManifestCodec.write(SourceManifestCodec.read(FILE,
+                            describedWithOrigin("\"operator\""))), UTF_8).contains("\"origin\":\"operator\""),
+                            "a source without a chat keeps its text origin"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{\"kind\":\"operator\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\"}",
+                "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\"}",
+                "{\"kind\":\"chat\",\"chat_id\":\"chat-1\",\"turn_id\":\"t-0001\"}",
+                "{\"kind\":\"chat\",\"chat_id\":\"chat-0123456789abcdef\",\"turn_id\":\"t-0001\",\"device\":\"x\"}",
+                "true",
+                "\"chat\"",
+                "\"{\\\"kind\\\":\\\"chat\\\"}\""})
+        @DisplayName("an origin that is neither a text nor the closed chat object is refused")
+        void otherOriginsAreRefused(String origin) {
+            var refusal = assertRefused(describedWithOrigin(origin));
+
+            assertTrue(refusal.getMessage().contains("origin") || refusal.getMessage().contains("device"),
+                    "the refusal names the origin member");
+        }
+    }
+
     @Nested
     @DisplayName("round trip")
     class RoundTrip {

@@ -133,7 +133,11 @@ public class SourceManifestCodec {
         generator.writeStringField(SOURCE_ID, source.sourceId());
         generator.writeStringField(KIND, source.kind().wireName());
         generator.writeStringField(REFERENCE, source.reference());
-        generator.writeStringField(ORIGIN, source.origin());
+        if (source.chatOrigin() == null) {
+            generator.writeStringField(ORIGIN, source.origin());
+        } else {
+            ChatOriginJson.write(generator, ORIGIN, source.chatOrigin());
+        }
         generator.writeStringField(TRUST, source.trust().wireName());
         generator.writeArrayFieldStart(FILES);
         for (var stored : source.files()) {
@@ -176,7 +180,13 @@ public class SourceManifestCodec {
                 case SOURCE_ID -> source.sourceId(string(parser, field));
                 case KIND -> source.kind(kind(string(parser, field)));
                 case REFERENCE -> source.reference(string(parser, field));
-                case ORIGIN -> source.origin(string(parser, field));
+                case ORIGIN -> {
+                    if (parser.currentToken() == JsonToken.START_OBJECT) {
+                        source.chatOrigin(ChatOriginJson.read(parser, field)).origin(ChatOrigin.KIND);
+                    } else {
+                        source.origin(string(parser, field));
+                    }
+                }
                 case TRUST -> source.trust(trust(string(parser, field)));
                 case FILES -> source.files(array(parser, field, SourceManifestCodec::readFile));
                 case ADDED_AT -> source.addedAt(instant(parser, field));

@@ -313,18 +313,40 @@ public record SourceManifest(long revision, List<Source> sources) {
      * @param sourceId      the id of the source, unique in its manifest
      * @param kind          what the source is
      * @param reference     where the source is named, for an issue or a pull request its URL
-     * @param origin        where it came from
+     * @param origin        where it came from; {@link ChatOrigin#KIND} exactly for a description a chat proposed
      * @param trust         whether it is trusted
      * @param files         the stored files, relative to the source directory
      * @param addedAt       the instant the source was stored
      * @param verdict       the screening verdict of an external source; {@code null} for a trusted one and for a
      *                      third-party one, which is never screened
      * @param verdictReason the operator's reason of an accepted source; {@code null} otherwise
+     * @param chatOrigin    the chat and the turn that proposed a description the operator accepted (PM-WF-24); the
+     *                      manifest then writes it as the member {@code origin} in place of the text. {@code null}
+     *                      for every other source
      * @since 0.1
      */
     @Builder
     public record Source(String sourceId, Kind kind, String reference, String origin, Trust trust,
-    List<SourceFile> files, Instant addedAt, @Nullable Verdict verdict, @Nullable String verdictReason) {
+    List<SourceFile> files, Instant addedAt, @Nullable Verdict verdict, @Nullable String verdictReason,
+    @Nullable ChatOrigin chatOrigin) {
+
+        /**
+         * A source no chat led to.
+         *
+         * @param sourceId      the id of the source
+         * @param kind          what the source is
+         * @param reference     where the source is named
+         * @param origin        where it came from
+         * @param trust         whether it is trusted
+         * @param files         the stored files
+         * @param addedAt       the instant the source was stored
+         * @param verdict       the screening verdict, or {@code null}
+         * @param verdictReason the operator's reason of an accepted source, or {@code null}
+         */
+        public Source(String sourceId, Kind kind, String reference, String origin, Trust trust,
+                List<SourceFile> files, Instant addedAt, @Nullable Verdict verdict, @Nullable String verdictReason) {
+            this(sourceId, kind, reference, origin, trust, files, addedAt, verdict, verdictReason, null);
+        }
 
         /**
          * @throws NullPointerException     if a non-nullable component is {@code null}
@@ -335,10 +357,32 @@ public record SourceManifest(long revision, List<Source> sources) {
             Objects.requireNonNull(kind, "kind");
             requireText(reference, "reference", MAX_REFERENCE);
             requireText(origin, "origin", MAX_ORIGIN);
+            requireOriginForm(sourceId, kind, origin, chatOrigin);
             Objects.requireNonNull(trust, "trust");
             files = requireFiles(sourceId, files);
             Objects.requireNonNull(addedAt, "addedAt");
             requireVerdict(sourceId, trust, verdict, verdictReason);
+        }
+
+        /**
+         * The member {@code origin} is a text or the chat object, never both and never one in the other's place: the
+         * text {@code chat} and a text that is a JSON object belong to the object form.
+         */
+        private static void requireOriginForm(String sourceId, Kind kind, String origin,
+                @Nullable ChatOrigin chatOrigin) {
+            if (chatOrigin != null && kind != Kind.DESCRIPTION) {
+                throw new IllegalArgumentException(
+                        "only a description has a chat as its 'origin': %s".formatted(sourceId));
+            }
+            if ((chatOrigin != null) != ChatOrigin.KIND.equals(origin)) {
+                throw new IllegalArgumentException(
+                        "the 'origin' %s names the chat and the turn exactly as an object: %s"
+                                .formatted(ChatOrigin.KIND, sourceId));
+            }
+            if (origin.startsWith("{")) {
+                throw new IllegalArgumentException(
+                        "an 'origin' that is an object is no text: %s".formatted(sourceId));
+            }
         }
 
         private static void requireSourceId(String sourceId) {
