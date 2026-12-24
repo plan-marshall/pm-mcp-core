@@ -54,6 +54,7 @@
     "envelope_id": { "type": ["string", "null"], "pattern": "^envelope-[0-9]+$" },
     "skills": { "type": "array", "items": { "type": "string" } },
     "target_files": { "type": "array", "items": { "type": "string" } },
+    "declared_paths": { "type": "array", "items": { "type": "string" }, "description": "The paths the task derivation declared for the task. Written by the derivation and changed by no description or revision, which replace target_files; the later derivations read both. Optional: a record without it reads as its target_files." },
     "verification": {
       "type": "object",
       "required": ["commands", "criteria"],

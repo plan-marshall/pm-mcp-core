@@ -40,11 +40,13 @@ import de.planmarshall.core.store.TaskGraphValidator;
  * The mechanical checks over the persisted task bundle are the verification coverage (every task that is not
  * {@code removed} or {@code infeasible} carries at least one verification command, and an implementing or testing task
  * among them at least one criterion, Store Schemas § Task Record), the
- * second {@code derive-verification} over the target files of each such task, read through the same
- * {@link VerificationDerivation} port the task derivation and the describe and revise submissions use, and the
- * dependency graph ({@link TaskGraphValidator}). A target file the derivation returns unverified is flagged, never
- * dropped: the finding blocks when none of the task's files derives a command and is non-blocking when the task is
- * verified in part. The verdict is {@value #BLOCKING} when a blocking finding of the findings store is still pending or
+ * second {@code derive-verification} over the declared paths plus the target files of each such task
+ * ({@link PlanTaskRecord#derivationPaths()}), read through the same {@link VerificationDerivation} port the task
+ * derivation and the describe and revise submissions use, and the dependency graph ({@link TaskGraphValidator}). A
+ * path the derivation returns unverified is flagged, never dropped: the finding blocks when none of the task's paths
+ * derives a command and is non-blocking when the task is verified in part. Because the declared paths are among the
+ * paths, a task whose description names documentation alone is judged by the commands its declared paths derive,
+ * which are the commands it carries. The verdict is {@value #BLOCKING} when a blocking finding of the findings store is still pending or
  * a mechanical check returned a blocking finding, else {@value #CLEAN}.
  * <p>
  * A mechanical finding is a value. {@link #evaluate(List, List, VerificationDerivation, Filing, Supplier, FindingFiler)}
@@ -274,7 +276,7 @@ public final class PlanQGateVerdict {
             if (ended(task)) {
                 continue;
             }
-            var outcome = Objects.requireNonNull(verification.derive(task.targetFiles()), "derivation");
+            var outcome = Objects.requireNonNull(verification.derive(task.derivationPaths()), "derivation");
             if (outcome instanceof VerificationDerivation.Refused(var reason)) {
                 found.add(new MechanicalFinding(RULE_BUILD_MAP, null,
                         "the build map refuses derive-verification: " + reason, true));
@@ -283,7 +285,7 @@ public final class PlanQGateVerdict {
             var derived = (VerificationDerivation.Derived) outcome;
             if (!derived.unverified().isEmpty()) {
                 found.add(new MechanicalFinding(RULE_UNVERIFIED_PATHS, task.taskId(),
-                        "the target files %s derive no verification".formatted(derived.unverified()),
+                        "the paths %s derive no verification".formatted(derived.unverified()),
                         derived.commands().isEmpty()));
             }
         }

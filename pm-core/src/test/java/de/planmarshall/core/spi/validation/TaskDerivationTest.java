@@ -318,7 +318,12 @@ class TaskDerivationTest {
             assertAll("The flag",
                     () -> assertEquals(List.of(new TaskDerivation.UnverifiedPaths(1, List.of(unclaimed))),
                             applied.unverified(), "Only the partly claimed deliverable is flagged"),
-                    () -> assertEquals(2, applied.tasks().size(), "Both deliverables derive their task"));
+                    () -> assertEquals(2, applied.tasks().size(), "Both deliverables derive their task"),
+                    () -> assertEquals(List.of(claimed, unclaimed), applied.tasks().getFirst().declaredPaths(),
+                            "The derivation records the declared paths"),
+                    () -> assertEquals(applied.tasks().getFirst().targetFiles(),
+                            applied.tasks().getFirst().derivationPaths(),
+                            "A derived task derives over its declared paths"));
         }
 
         @ParameterizedTest

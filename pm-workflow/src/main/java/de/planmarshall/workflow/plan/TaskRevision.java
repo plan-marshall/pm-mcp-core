@@ -214,7 +214,7 @@ public final class TaskRevision {
         }
         var submission = new TaskDescriptionSubmission.Submission(revision.taskId(), revision.description(),
                 revision.steps(), revision.targetFiles(), revision.dependsOn());
-        return rederived(tasks, index, TaskDescriptionSubmission.rederive(target,
+        return rederived(tasks, index, TaskDescriptionSubmission.rederive(
                 TaskDescriptionSubmission.stamped(target, submission, table), verification));
     }
 

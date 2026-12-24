@@ -768,6 +768,7 @@ public class TaskDerivation {
                 .derivationDependsOn(List.copyOf(dependsOn))
                 .skills(planned.skills())
                 .targetFiles(planned.paths())
+                .declaredPaths(planned.paths())
                 .verification(PlanTaskRecord.Verification.builder()
                         .commands(planned.commands())
                         .criteria(planned.criteria())
