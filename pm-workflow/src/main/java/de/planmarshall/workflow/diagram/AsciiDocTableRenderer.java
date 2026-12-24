@@ -215,6 +215,7 @@ final class AsciiDocTableRenderer {
     private static String type(ParamType type) {
         return switch (type) {
             case ParamType.Text(var minLength, var maxLength) -> "text" + range(minLength, maxLength);
+            case ParamType.Secret(var minLength, var maxLength) -> "secret" + range(minLength, maxLength);
             case ParamType.Int(var min, var max) -> "int" + range(min, max);
             case ParamType.EnumOf(var values) -> "enum[" + String.join("|", values) + "]";
             case ParamType.SchemaRef(var schemaName) -> "schema[" + schemaName + "]";

@@ -453,6 +453,24 @@ class GrantActTest {
             return WorkflowStatus.TERMINAL_PHASES.stream();
         }
 
+        @Test
+        @DisplayName("for an ended plan that lies in the archive answers plan_ended and writes nothing (code contract)")
+        void archivedPlan() throws Exception {
+            writeStatus("completed");
+            PlanArchive.Outcome archived;
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                archived = PlanArchive.archive(transaction, new ProjectStore(base, projectId), planId);
+            }
+            var before = everything();
+
+            var outcome = toPlan(request(new ProjectTarget(otherProject), Access.READ));
+
+            assertInstanceOf(PlanArchive.Archived.class, archived, "the ended plan should be archived first");
+            assertFalse(Files.exists(plan.pathBase()), "the plan should no longer lie below plans");
+            assertRefused(Refusal.PLAN_ENDED, "plan_ended", outcome, before);
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("providerTargets")
         @DisplayName("of another access than read for a provider target answers access_not_read (code contract)")

@@ -510,6 +510,21 @@ The slot is filled by the state that completed before the call, from the accepte
 operator is told `invalid_link_args` and can correct it, and again at the bind, because the staging set may have changed
 between the two.
 
+[#_a_secret_parameter]
+=== A Secret Parameter
+
+A free parameter of the type `secret` (link:workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide §
+The Parameter Type `secret`]) is the one whose value the engine checks itself: `WorkflowEngine.linkOf` compares the
+submitted value with the declared length range (`requireSecretFits`, counted in code points) before the binder, a slot
+or the primitive receives it, and refuses with an `IllegalArgumentException` that names the link, the parameter and the
+range, never the value. `EngineEvent.OperatorAct.toString` prints the names of the parameters without their values,
+because the engine formats an event into the refusals of an act it cannot take. The verifier keeps a secret out of a
+`fills` clause, so no slot holds one. An accepted value is passed to the binder and so to the primitive's parameter
+record; the engine writes it to no history line and to no status. That record is `Command.input` of the settlement the
+step returns: whoever persists a settlement leaves a component marked `@FreeParam(secret = true)` out
+(link:../adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]). `SecretParameterEngineTest`
+shows with a generated value that a refused one appears in no refusal, log line, history line or file of the plan.
+
 ==== Invariants
 
 * The bind is one decision per call, written once: a restart between the fill and the call resumes from the pair (state,
@@ -679,7 +694,9 @@ refused.
 * The task ids of `infeasible` are taken without the tasks a re-planning has answered
   (<<_re_planning_infeasible>>); a return that names answered tasks only raises nothing.
 * A trigger of `infeasible` or `merge_conflict` is not raised when a re-planning record of the plan carries the same
-  kind and key (`WorkflowStatus.replanJudged`). `ceiling` is raised for every exhausted call, also for a judged key;
+  kind and key (`WorkflowStatus.replanJudged`). For `infeasible` one record does not count
+  (`WorkflowStatus.infeasibleJudged`): a `wait_for_prerequisite` that ended `done` or `reentered`. Its prerequisite
+  has landed, it answered no task, and the trigger is raised and judged once more, charged like any other. `ceiling` is raised for every exhausted call, also for a judged key;
   the unit then takes the fallback (<<_re_planning_unit>>).
 * One checkpoint raises at most one trigger, in the order `infeasible`, `ceiling`, `merge_conflict`. A trial merge is
   not evaluated when one of the first two was raised.
@@ -859,6 +876,12 @@ compared), unless the operator accepted the revision, the re-entry is the outlin
 |a new task whose `replaces` names no plan task of the status `infeasible`, or an infeasible task that two new tasks
 of the submit replace
 
+|`infeasible_task_unanswered`
+|a revision of the re-planning task under the trigger `infeasible` that leaves an infeasible task the trigger names
+untouched: no new task `replaces` it and its deliverable is neither `amended` nor `deferred` nor `removed`. The detail
+names every task left out. `RevisionGuards.unanswered` is the check; `ReplanApply.precheck` asks it, because it knows
+the pending trigger
+
 |`derivation_dry_run_unwired`
 |every revision, while the `OutlineValidator` handed in carries no ports of the derivation dry-run
 (`OutlineValidator.derivationWired()`): a check that cannot run is refused, never skipped
@@ -872,7 +895,8 @@ The other guards are called, and a refusal keeps the name its owner gives it as 
 over the deliverables that stay active against the intent record in force (the revised one where the revision carries
 one), with the `Satisfies` coverage and the derivation dry-run it is wired with; `TaskGraphValidator` over the
 existing tasks, the removed ones in their new status, and the new tasks; and the blocking mechanical findings of
-`PlanQGateVerdict` over the new tasks.
+`PlanQGateVerdict` over the new tasks. A re-entry at the outline is not held to the task graph: it writes no plan
+task, and the plan phase derives the graph anew (<<_re_planning_infeasible>>).
 
 The plan tasks set `removed` are the tasks of the moved deliverables and their transitive dependents that have not
 ended; a task that ended keeps its status. Their disposition names the model, or the operator for a chat revision, and
@@ -894,15 +918,36 @@ revision does is answer it (link:../adr/workflow-engine/038-an-answered-infeasib
   submit that depends on the replaced task is repointed like a pending one. `Passed.repointed` holds
   every pending plan task that depended on the infeasible one, in `depends_on` or in `depends_on_complete`, already
   depending on the new task instead; `ReplanApply.apply` writes them in the batch of the removed and the new tasks.
-* A re-planning of the trigger `infeasible` that ended with the exit `done` or `reentered` answers every task its
-  evidence key names. `WorkflowStatus.answeredInfeasibleTasks()` reads these ids from the re-planning records; nothing
-  else is stored.
+* A re-planning settles an infeasible task only by doing something about it. `RevisionGuards.unanswered` refuses a
+  revision under the trigger `infeasible` (`infeasible_task_unanswered`, naming the tasks left out) unless a new task
+  replaces each task the trigger names or the task's deliverable is `amended`, `deferred` or `removed`. An amendment
+  that repeats the fields of the deliverable as it stands (`RevisionGuards.otherFields`) answers nothing, whatever
+  title stands beside them: the outline keeps the fields.
+* A re-entry at the outline skips the graph check, because the plan phase derives the graph anew, with one exception:
+  `RevisionGuards.unrepairedAtTheOutline` reads the stored tasks, because the re-entry writes none, and refuses it
+  `task_dependency_unresolved` when a task that stays depends by an edge of its own on a task that is infeasible,
+  removed or of a deliverable the revision drops; the derivation does not point such an edge to a successor.
+* A re-planning of the trigger `infeasible` with a revision (`reintegrate_in_plan`, `split_change`,
+  `defer_to_follow_up_plan`) that ended with the exit `done`, `reentered` or `reauthor` answers every task its
+  evidence key names. `WorkflowStatus.answeredInfeasibleTasks()` reads these ids from the action and the exit of the
+  re-planning records; nothing else is stored.
+* A re-entry at the outline (`reauthor`) settles the task with the tasks the plan phase writes:
+  `TaskDerivation.deriveAfterLoopBack` leaves an infeasible task out of its deliverable's chain like a removed one, so
+  the profile it held is derived anew as its successor and a pending task that waited for it through a
+  derivation-owned edge waits for the successor; a deliverable the re-authored outline drops takes its pending tasks
+  with it. The revision of such a re-entry is not held to the task graph as it stands, so a pending dependent of the
+  infeasible task does not refuse it. No reader asks for the answered ids between the exit and that derivation: the
+  envelope return and the checkpoints run in Phase 5 and in finalize only.
 * An answered task is settled. `EnvelopeReturn.evaluate` is handed the answered ids: such a task neither raises
   `infeasible_pending` again nor keeps the plan from `all_complete`. `ReplanTriggers` leaves the answered ids out of
   the evidence of a new `infeasible` trigger, and `ReplanUnit` lists as facts only the infeasible tasks its trigger's
   key names.
 
-A re-planning that hands the plan back, or waits, answers nothing: its tasks stay evidence.
+A re-planning that hands the plan back, or waits, answers nothing: its tasks stay evidence. When the prerequisite of
+a wait has landed and the unit ended `done` or `reentered`, `WorkflowStatus.infeasibleJudged` no longer counts the
+wait's record, so the next checkpoint raises the trigger for the same tasks again and the plan does not reach
+`all_complete` before a re-planning answered them. Every such judgment is charged to `replan_budget`; a spent budget
+takes the fallback `hand_back`.
 
 [#_re_planning_cycle]
 === The Prerequisite Cycle Check
@@ -1498,7 +1543,7 @@ from the version, its `InstancePosition` read at the entering state, with the `i
 composition raises `precondition_unmet` and takes no version; an operator event takes force from the next transition,
 never mid-state, and a refused one is returned and logged; the version in force runs the stored sub-unit text although
 the project's copy changed; a composition resets no counter and rewrites no history line
-|`PlanHistoryEngineTest` |The history of an advance: entered, left, called, returned and the `instance` line, read whole
+|`PlanHistoryEngineTest` |The history of an advance: entered, left, called, returned and the `instance` line, read whole; every line written inside a call names the calling state of each frame (`caller_path`), a line outside a call none;
 |`CommandDispatchTest` |One settlement per primitive run in run order with its own command id, one correlation id and
 the binder's own input record; the provenance of every trigger; the triggers derived from the entry points and the
 permitted events; the settlement of a mapped and of an unmapped reason; equal settlements under equal seeds. Its units

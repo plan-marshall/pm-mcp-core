@@ -274,6 +274,7 @@ public final class WorkflowValidator {
                     violations);
             checkLinkIdentifiers(definition.scope(), state, violations);
             checkLinkCompatibility(state, violations);
+            checkSecretParameters(definition, state, violations);
             checkJobStartingOutcomes(definition, state, violations);
             checkAbortTerminalTargeting(state, violations, targetedAbortTerminals);
             checkReservedTargets(state, violations);
@@ -806,7 +807,7 @@ public final class WorkflowValidator {
             }
             case ParamType.ListOf(var elementType) ->
                 checkParamSchema(paramName, elementType, location, stateId, violations);
-            case ParamType.Text _, ParamType.Int _, ParamType.EnumOf _ -> {
+            case ParamType.Text _, ParamType.Secret _, ParamType.Int _, ParamType.EnumOf _ -> {
             }
         }
     }
@@ -1077,19 +1078,84 @@ public final class WorkflowValidator {
 
     private static void compareType(StateNode state, LinkSpec link, Primitive<?, ?> primitive, ParamSpec param,
             FreeParam freeParam, List<Violation> violations) {
-        if (!(param.type() instanceof ParamType.Text(var minLength, var maxLength))) {
+        var stated = TextBounds.of(param.type());
+        if (stated.isEmpty()) {
             violations.add(parameterViolation(state, param.location(), link, primitive,
-                    "declares the free parameter '%s' as %s, but the parameter record declares a text"
-                            .formatted(param.name(), param.type())));
+                    "declares the free parameter '%s' as %s, but the parameter record declares a %s"
+                            .formatted(param.name(), param.type(), typeName(freeParam.secret()))));
             return;
         }
-        var min = minLength != null ? minLength : 0;
-        var max = maxLength != null ? maxLength : Integer.MAX_VALUE;
+        var bounds = stated.get();
+        if (bounds.secret() != freeParam.secret()) {
+            violations.add(parameterViolation(state, param.location(), link, primitive,
+                    "declares the free parameter '%s' as a %s, but the parameter record declares a %s"
+                            .formatted(param.name(), typeName(bounds.secret()), typeName(freeParam.secret()))));
+            return;
+        }
+        var min = bounds.min();
+        var max = bounds.max();
         if (min != freeParam.minLength() || max != freeParam.maxLength()) {
             violations.add(parameterViolation(state, param.location(), link, primitive,
                     "declares the free parameter '%s' with the length %d..%d, but the parameter record declares %d..%d"
                             .formatted(param.name(), min, max, freeParam.minLength(), freeParam.maxLength())));
         }
+    }
+
+    private static String typeName(boolean secret) {
+        return secret ? "secret" : "text";
+    }
+
+    /** The length bounds of a text or a secret as the parameter record states them, and which of the two it is. */
+    private record TextBounds(int min, int max, boolean secret) {
+
+        /** @return the bounds of a {@code text} or a {@code secret} type; empty for every other type */
+        static Optional<TextBounds> of(ParamType type) {
+            return switch (type) {
+                case ParamType.Text(var minLength, var maxLength) -> Optional.of(of(minLength, maxLength, false));
+                case ParamType.Secret(var minLength, var maxLength) -> Optional.of(of(minLength, maxLength, true));
+                case ParamType.Int _, ParamType.EnumOf _, ParamType.SchemaRef _, ParamType.ListOf _ ->
+                    Optional.empty();
+            };
+        }
+
+        private static TextBounds of(@Nullable Integer minLength, @Nullable Integer maxLength, boolean secret) {
+            return new TextBounds(minLength != null ? minLength : 0,
+                    maxLength != null ? maxLength : Integer.MAX_VALUE, secret);
+        }
+    }
+
+    /**
+     * Rule 12: a {@code secret} parameter stands only where the operator enters it and nothing keeps it. A link of a
+     * worker unit is followed by a model, and a slot is written into the status of the scope, so both are refused.
+     */
+    private void checkSecretParameters(WorkflowDefinition definition, StateNode state, List<Violation> violations) {
+        var fills = state.fills();
+        for (var link : UnitGraph.declaredLinks(state.behavior())) {
+            for (var param : link.freeParams()) {
+                if (!(param.type() instanceof ParamType.Secret)) {
+                    continue;
+                }
+                if (isWorkerUnit(definition)) {
+                    violations.add(secretViolation(state, param, "the link '%s' declares the secret parameter '%s', "
+                            + "but a model follows the links of the unit '%s'; a secret is entered by the operator only",
+                            link.idPattern(), param.name(), definition.id()));
+                }
+                if (fills != null && fills.fromParam().equals(param.name())) {
+                    violations.add(secretViolation(state, param, "the fills clause of '%s' takes the secret parameter "
+                            + "'%s' of the link '%s'; a secret is never kept in a slot",
+                            state.id(), param.name(), link.idPattern()));
+                }
+            }
+        }
+    }
+
+    private static Violation secretViolation(StateNode state, ParamSpec param, String format, Object... arguments) {
+        return Violation.builder()
+                .rule(VerificationRule.LINK_COMPATIBILITY)
+                .stateId(state.id())
+                .location(param.location())
+                .message(format.formatted(arguments))
+                .build();
     }
 
     private static Violation parameterViolation(StateNode state, SourceLocation location, LinkSpec link,

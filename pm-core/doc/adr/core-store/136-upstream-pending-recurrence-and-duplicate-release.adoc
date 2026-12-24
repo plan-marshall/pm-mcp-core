@@ -51,8 +51,26 @@ specification and the refusal detail are pinned here, and the test is appended.
 * `ArchConstraintRecurrenceTest` and `UpstreamReleaseTest` pin both decisions with a shipped-catalogue fixture and a
   matched retired control.
 
+== Amendment of 2026-12-23: The Same Component, Too
+
+The first decision above said "with the same rule" and `matches` compared the rule alone. A finding reinforces a
+lesson only when the component and the normalised rule are both equal: the same rule for a second component creates a
+second lesson and leaves the count of the first alone, for an `active` and for an `upstream_pending` lesson. `matches`
+keeps the status check and compares the duplicate key of
+link:134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR 134], the one function the release's
+duplicate check uses.
+
+Refused: keep the match by rule alone and treat the component as a detail of the first finding. The recurrence count
+then says how often a rule was broken anywhere, the lesson names one component only, and a release of it files the
+defect against the wrong component for every later finding.
+
+`ArchConstraintRecurrenceTest.sameRuleForAnotherComponentCreatesLesson` pins both statuses; the cases that reinforce
+now state the component they share.
+
 == Source
 
 PLAN-CL-68 deliverable 5; link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#lesson-record[Store
 Schemas § Lesson Record] (arch-constraint Recurrence; Upstream Release, Duplicates); `ArchConstraintRecurrenceTest`,
 `UpstreamReleaseTest`.
+
+The amendment: PLAN-CL-104 deliverable 3.

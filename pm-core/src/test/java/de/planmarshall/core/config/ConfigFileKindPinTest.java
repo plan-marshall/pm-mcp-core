@@ -116,6 +116,11 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code queued_revision} in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc},
  * for PLAN-CL-77 deliverables 2 and 7(b).</li>
+ * <li>{@code de/planmarshall/core/store/history-line.schema.json}: adds the optional member {@code caller_path}, the
+ * calling step of each frame of {@code call_path}, in place under {@code format_version: 1} per standing rule R13 —
+ * decided by the amendment of 2026-12-23 of ADR
+ * {@code pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc}, for PLAN-CL-104
+ * deliverable 2.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -254,7 +259,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/grant-record.schema.json",
                 p("0f8d999db4dd68165cc01d29ffff82ee983d0dd02b08d309b1b249fdd9fbd6a8"));
         pins.put("de/planmarshall/core/store/history-line.schema.json",
-                p("9c71b7c8e3343862da08b2335070590aecee0cb7e7e366b99a9d950596b65fdf"));
+                a("pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc",
+                        "9a05b7b77b1242e1c4b7f2f1f8d67f3cde18ef95feaf096c2f97909bb3dbb7cb"));
         pins.put("de/planmarshall/core/store/intent-record-v1.schema.json",
                 n("an intent record is a type plus codec, not a versioned file kind",
                         "7bd68f82eef34ee663f327f337e8b53e19495a9864553ee3c27a59838e63d176"));

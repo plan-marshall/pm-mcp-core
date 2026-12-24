@@ -31,6 +31,12 @@ import org.jspecify.annotations.Nullable;
 public interface GitOperations {
 
     /**
+     * The reason of the lock a linked worktree carries while it is being added: git's own word, which the library
+     * writes as well.
+     */
+    String LOCK_INITIALIZING = "initializing";
+
+    /**
      * Opens the repository whose working tree contains {@code root} (main or linked worktree).
      *
      * @param root the worktree root
@@ -108,6 +114,40 @@ public interface GitOperations {
      *         branch, {@code REFUSED_BY_POLICY}, {@code NOT_A_REPOSITORY} or {@code FAILED}
      */
     GitResult<String> releaseBranchReservation(Path root, String branch);
+
+    /**
+     * {@code git.release-initializing-lock}: frees the lock a process that ended during {@link #worktreeAdd} left on
+     * the linked worktree it was adding.
+     * <p>
+     * The lock is git's {@code locked} file of the worktree's administration directory, and only one whose reason reads
+     * {@link #LOCK_INITIALIZING} is deleted: a lock with another reason, or with none, is somebody's lock and stays.
+     * The lock is read again right before it is deleted, and a lock that names another reason by then stays. The
+     * lock carries no owner process identifier, so invoking this while a {@link #worktreeAdd} of the same
+     * worktree is running drops a live lock. Callers must ensure no addition of that worktree is active.
+     *
+     * @param root     the main worktree root
+     * @param worktree the linked worktree whose initialising lock to release
+     * @return {@code OK} with the worktree's path, {@code WORKTREE_NOT_FOUND} for a path that is no linked worktree,
+     *         {@code NOT_FOUND} for a worktree that is not locked, {@code WORKTREE_LOCKED} for a lock with another
+     *         reason, {@code NOT_A_REPOSITORY} or {@code FAILED}
+     */
+    GitResult<Path> releaseInitializingLock(Path root, Path worktree);
+
+    /**
+     * {@code git.unstage}: puts the index entries at the listed paths back to what {@code HEAD} holds there, so a path
+     * {@code HEAD} does not hold leaves the index. No file of the worktree is written.
+     * <p>
+     * Staged content that the index alone holds is not put back: an entry that is neither what {@code HEAD} holds at
+     * its path nor what the file of the worktree holds there, or a staged removal of a file both still hold. The call
+     * then changes no entry and answers {@code WORKTREE_DIRTY} with that path, so a caller that discards its own
+     * staging calls this while its files are still in the worktree.
+     *
+     * @param input the worktree root and the repository-relative paths
+     * @return {@code OK} with the paths, {@code PATH_REFUSED} for a path the commit would refuse,
+     *         {@code WORKTREE_DIRTY} with the path of staged content the index alone holds,
+     *         {@code NOT_A_REPOSITORY}, {@code REFUSED_BY_POLICY} or {@code FAILED}
+     */
+    GitResult<List<String>> unstage(UnstageInput input);
 
     /**
      * {@code git.commit}: stages the listed paths of {@link CommitInput#paths()}, or every change of the worktree when
@@ -451,12 +491,36 @@ public interface GitOperations {
      * @param branch   the checked-out branch, {@code null} when detached
      * @param head     the {@code HEAD} commit id, {@code null} when unborn
      * @param main     whether this is the main worktree
-     * @param locked   whether the linked worktree is locked
-     * @param prunable whether the linked worktree's directory is gone
+     * @param locked     whether the linked worktree is locked
+     * @param prunable   whether the linked worktree's directory is gone
+     * @param lockReason the reason git's {@code locked} file of the worktree names, trimmed and empty where it names
+     *                   none or cannot be read; {@code null} for a worktree that is not locked or has no name
      */
     @Builder
     record Worktree(Path path, @Nullable String name, @Nullable String branch, @Nullable String head, boolean main,
-    boolean locked, boolean prunable) {
+    boolean locked, boolean prunable, @Nullable String lockReason) {
+
+        /** @return whether the lock is the one an addition of the worktree holds while it writes it */
+        public boolean initializing() {
+            return locked && LOCK_INITIALIZING.equals(lockReason);
+        }
+    }
+
+    /**
+     * Input of {@code git.unstage}.
+     *
+     * @param root  the worktree root
+     * @param paths the repository-relative paths whose index entries are put back to {@code HEAD}
+     */
+    record UnstageInput(Path root, List<String> paths) {
+
+        /**
+         * Requires the root and copies the paths into an immutable list.
+         */
+        public UnstageInput {
+            Objects.requireNonNull(root, "UnstageInput.root");
+            paths = List.copyOf(Objects.requireNonNull(paths, "UnstageInput.paths"));
+        }
     }
 
     /**

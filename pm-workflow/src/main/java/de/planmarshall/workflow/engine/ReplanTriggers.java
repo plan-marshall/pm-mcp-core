@@ -57,7 +57,9 @@ import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
  * decision-log port, raised or not; a checkpoint whose fetch failed hands in no trial merge and records nothing.</li>
  * </ul>
  * A trigger of {@code infeasible} or {@code merge_conflict} is raised once per evidence: never when a re-planning
- * record of the plan carries the same kind and key. The raised trigger is written to the status member
+ * record of the plan carries the same kind and key. One record does not hold an {@code infeasible} trigger back: a
+ * wait for a prerequisite that ended with the plan going on answered no task, so the trigger is raised and judged once
+ * more ({@link WorkflowStatus#infeasibleJudged(String)}). The raised trigger is written to the status member
  * {@code replan_pending} in the transaction of the checkpoint, where the unit reads it.
  *
  * @since 0.1
@@ -280,8 +282,7 @@ public class ReplanTriggers {
         }
         var infeasible = observed.infeasible() == null ? null
                 : observed.infeasible().without(status.answeredInfeasibleTasks());
-        if (infeasible != null && infeasible.raises()
-                && !status.replanJudged(Kind.INFEASIBLE, infeasible.evidenceKey())) {
+        if (infeasible != null && infeasible.raises() && !status.infeasibleJudged(infeasible.evidenceKey())) {
             return new Evaluation(trigger(Kind.INFEASIBLE, infeasible.evidenceKey(), checkpoint).build(), List.of());
         }
         var ceiling = observed.ceiling();

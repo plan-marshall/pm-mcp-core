@@ -108,7 +108,10 @@ public enum VerificationRule {
     OPERATOR_LINKS_APART(10),
     /** Every cycle contains an awaited event (11b) or an engine-chained cycle measure (11a). */
     CYCLE_AWAITED_EVENT(11),
-    /** Link relation and form compatibility, parameter requirements, and reserved relations. */
+    /**
+     * Link relation and form compatibility, parameter requirements, and reserved relations; a {@code secret} parameter
+     * only on an operator's link and never as the source of a slot.
+     */
     LINK_COMPATIBILITY(12);
 
     private final int specificationRule;

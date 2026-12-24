@@ -274,7 +274,7 @@ public final class PlanTimeline {
 
     private static Draft historyDraft(PlanHistoryLine line, Map<List<String>, String> prefixes,
             Map<List<String>, String> lastStateByUnitPath, Map<String, Instant> opened) {
-        var prefix = prefixes.getOrDefault(line.callPath(), "");
+        var prefix = PlanProcessTree.callSitePrefix(line, prefixes);
         var target = historyTarget(line, lastStateByUnitPath);
         var nodeId = PlanProcessTree.nodeId(prefix, target);
         var duration = historyDuration(line, nodeId, opened);

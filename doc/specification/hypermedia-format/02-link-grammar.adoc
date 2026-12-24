@@ -92,6 +92,7 @@ param_name    = lowercase_alpha , { lowercase_alpha | digit | "_" } ;
 param_type    = scalar_type
               | "list<" , scalar_type , ">" ;
 scalar_type   = "text" , [ int_range ]
+              | "secret" , [ int_range ]
               | "int" , [ int_range ]
               | "enum[" , enum_val , { "|" , enum_val } , "]"
               | schema_ref ;
@@ -108,6 +109,50 @@ nonzero_digit = ? ASCII "1".."9" ? ;
 ----
 
 `param_name` is bounded as registered in the link:../identifiers/01-general-rules-and-registry.adoc#id-param-name[Identifier Registry]. `param_type` mirrors the DSL `type_spec` (link:../workflow-dsl.adoc[Workflow DSL Specification]): lists use the single syntax `list<…>` (for example `paths:list<text>?`), enum values may contain upper case (`enum[FIX|SUPPRESS|ACCEPT]`), and there is no free-form object type: the only object-valued type is the named schema reference `schema[<schema_name>]` (<<named-parameter-schemas>>), also as a list element (`list<schema[<schema_name>]>`).
+
+[#secret-parameters]
+==== Secret Parameters
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CRED-4[PM-CRED-4: Operator-Only Secret Entry & Zero Model Exposure]_
+
+The scalar type `secret` marks a free parameter whose value is a secret the operator enters: a credential, a token, a password. Its form is `secret` with the optional length range of `text`, for example `token: secret[8..200]`; for the value check it is a text. `list<secret>` is no type and is refused.
+
+*What the server does with it.*
+
+* It never repeats the value. A refusal of the value names the link, the parameter and the rule it broke (its length range), never the value; no answer, log line, history line, record or link carries it. The engine checks the value against its range before a binder, a slot or a primitive receives it, and the text of an operator's act names its parameters without their values.
+* A `secret` parameter is entered by the operator only. A `secret` on a link that a model is offered is refused by the verifier, and so is a `fills` clause that takes it, because a slot is kept in the status of the scope (link:../workflow-dsl/01-grammar.adoc#dsl-secret-parameter[Workflow DSL Specification, Secret parameters]).
+* The accepted value goes to the link's primitive in its parameter record and from there to the credential store. A parameter record that holds a secret is never written to a store, a journal or a log by whoever settles the command.
+
+*What a client does with it.* A client that renders a link with a `secret` parameter:
+
+* does not echo the value: the field is masked while it is typed, and the client never shows the value again;
+* keeps no input history of it: no shell history, no recall of earlier input, no autofill or suggestion store;
+* writes it to no log, trace or crash report, and into no error message it shows or sends;
+* keeps no draft of it on disk: a form that saves its unsent fields leaves this one out;
+* sends it in the body of the one request of the act and drops it from memory when that request has ended.
+
+A client that does not know the type `secret` refuses the link instead of rendering the parameter as a text: that is why the marker is a type and not a flag.
+
+[#secret-operator-acts]
+*The operator acts that carry the type.* No operator act takes a secret as a free parameter of a link today: every act below enters its secret through the credential form of the local API and not through a link, so no link of these states declares a `secret` parameter, and the form follows the client rules above.
+
+[cols="3,3,5",options="header"]
+|===
+|Act |State |Where the secret is entered
+
+|`set:<key>`
+|link:../state-catalogue/19-onboarding-aspects-models-providers.adoc#state-providers.credentials[`providers.credentials`]
+|The credential form of the local API, `PUT /api/v1/credentials/{credential_key}`, on the loopback listener only; on the LAN listener the form names the terminal command `pm-operator credentials set <credential_key>` (link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-credentials[CLI, Coordination & Security Specification, Credentials in the Web App]).
+
+|`rotate`, `replace`
+|link:../state-catalogue/14-machine-onboarding.adoc#state-settings.credential[`settings.credential`]
+|The same credential form and terminal command; the act names the entry, and the secret travels in the body of the form's request.
+
+|`kit_add` of a server with a credential
+|link:../state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[`kit-intake`]
+|The entry of the server's credential names no place of its own: it is stored with the credential form's endpoint under the server's credential key when the connection and the fetch of the tool list succeed (link:../credentials-and-enrolment/01-provider-credentials.adoc[Credentials & Enrolment Specification]). No link of `kit-intake` carries it.
+|===
+
+An act that is later given its secret as a free parameter of its link declares that parameter `secret`, and this table then names the link.
 
 [#named-parameter-schemas]
 ==== Named Parameter Schemas

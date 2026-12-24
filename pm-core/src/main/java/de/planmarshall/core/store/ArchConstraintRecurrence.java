@@ -25,11 +25,13 @@ import de.planmarshall.core.store.LessonFrontMatter.Category;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.LessonState;
 import de.planmarshall.core.store.LessonFrontMatter.Retired.Verdict;
 import de.planmarshall.core.store.LessonFrontMatter.Status;
+import de.planmarshall.core.store.LessonMaintenance.DuplicateKey;
 
 /**
  * The recurrence of an {@code arch-constraint} lesson and its quiet-window retirement (Store Schemas § Lesson Record,
- * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code rule} matches an active or {@code upstream_pending}
- * {@code arch-constraint} lesson reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and
+ * arch-constraint Recurrence; PM-ARCH-2): an add whose {@code component} and normalised {@code rule} are both those of
+ * an active or {@code upstream_pending} {@code arch-constraint} lesson, compared by the duplicate key of
+ * {@link LessonMaintenance#duplicateKey}, reinforces it — increments {@code recurrence_count}, refreshes {@code last_seen} and
  * keeps {@code derived_from_untrusted} true when the add carries an untrusted fact — instead of allocating a new
  * lesson; a retired lesson is never reinforced. Every other add is created through
  * {@link LessonSubmission}. The submission's validation runs before a reinforcement acts. The transaction's staged
@@ -51,8 +53,9 @@ import de.planmarshall.core.store.LessonFrontMatter.Status;
 public class ArchConstraintRecurrence {
 
     /**
-     * Adds a lesson: when the submission is an {@code arch-constraint} lesson whose rule matches an active or
-     * {@code upstream_pending} {@code arch-constraint} lesson, that lesson is reinforced; a retired lesson is never
+     * Adds a lesson: when the submission is an {@code arch-constraint} lesson whose component and rule are those of an
+     * active or {@code upstream_pending} {@code arch-constraint} lesson, that lesson is reinforced; the same rule for
+     * another component is another lesson; a retired lesson is never
      * reinforced and the submission creates the lesson instead.
      *
      * @param transaction the open transaction of the lesson store, which holds the lesson store lock
@@ -77,7 +80,8 @@ public class ArchConstraintRecurrence {
         if (submitted.category() == Category.ARCH_CONSTRAINT && submitted.rule() != null
                 && !submitted.rule().isBlank()) {
             var untrusted = facts.writingTaskGivenUntrustedText() || facts.planReadThirdPartyContent();
-            var reinforced = reinforceMatching(transaction, store, submitted.rule(), untrusted, clock.instant());
+            var reinforced = reinforceMatching(transaction, store,
+                    DuplicateKey.ofRule(submitted.component(), submitted.rule()), untrusted, clock.instant());
             if (reinforced.isPresent()) {
                 return reinforced.get();
             }
@@ -187,10 +191,9 @@ public class ArchConstraintRecurrence {
         return new Report(List.copyOf(retired), List.copyOf(refused), List.copyOf(skipped));
     }
 
-    private static Optional<Reinforced> reinforceMatching(ScopeTransaction transaction, LessonStore store, String rule,
-            boolean derivedFromUntrusted, Instant now) {
+    private static Optional<Reinforced> reinforceMatching(ScopeTransaction transaction, LessonStore store,
+            DuplicateKey target, boolean derivedFromUntrusted, Instant now) {
         store.recover(transaction);
-        var target = UpstreamRelease.normalise(rule);
         var stagedPaths = transaction.targetPaths();
         for (var path : stagedPaths) {
             var staged = stagedReinforcement(transaction, path, target, derivedFromUntrusted, now);
@@ -211,7 +214,8 @@ public class ArchConstraintRecurrence {
         return Optional.empty();
     }
 
-    private static Optional<Reinforced> stagedReinforcement(ScopeTransaction transaction, String path, String target,
+    private static Optional<Reinforced> stagedReinforcement(ScopeTransaction transaction, String path,
+            DuplicateKey target,
             boolean derivedFromUntrusted, Instant now) {
         var lessonId = LessonId.fromFileName(path);
         if (lessonId.isEmpty()) {
@@ -231,7 +235,7 @@ public class ArchConstraintRecurrence {
     }
 
     private static Optional<Reinforced> committedReinforcement(ScopeTransaction transaction, LessonStore store,
-            LessonResolution resolution, String target, boolean derivedFromUntrusted, Instant now) {
+            LessonResolution resolution, DuplicateKey target, boolean derivedFromUntrusted, Instant now) {
         if (!(resolution instanceof LessonResolution.Found listed)) {
             return Optional.empty();
         }
@@ -248,10 +252,15 @@ public class ArchConstraintRecurrence {
         return Optional.of(new Reinforced(found.lessonId(), reinforced));
     }
 
-    private static boolean matches(LessonFrontMatter frontMatter, String target) {
+    /**
+     * Whether a finding reinforces the lesson: the lesson is live, an {@code arch-constraint} lesson, and has the
+     * duplicate key of the finding, that is the same component and the same normalised rule. The key is the one the
+     * duplicate check of the upstream release compares ({@link LessonMaintenance#duplicateKey}).
+     */
+    private static boolean matches(LessonFrontMatter frontMatter, DuplicateKey target) {
         return (frontMatter.status() == Status.ACTIVE || frontMatter.status() == Status.UPSTREAM_PENDING)
                 && frontMatter.category() == Category.ARCH_CONSTRAINT
-                && frontMatter.rule() != null && UpstreamRelease.normalise(frontMatter.rule()).equals(target);
+                && frontMatter.rule() != null && LessonMaintenance.duplicateKey(frontMatter).equals(target);
     }
 
     private static Lesson reinforceLesson(LessonFrontMatter frontMatter, String body, boolean derivedFromUntrusted,
