@@ -360,7 +360,7 @@ class DecompositionCommitTest {
         sections.put(added, PARSED);
         sections.put(conflicting, PARSED);
         var draft = draft(intent(), List.of(row(added, null, FILE_A, null),
-                row(conflicting, null, FILE_B, CoreGenerators.chatOrigins().next())), sections,
+                        row(conflicting, null, FILE_B, CoreGenerators.chatOrigins().next())), sections,
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
         drafts.write(draft);
         var commit = commit(null);
