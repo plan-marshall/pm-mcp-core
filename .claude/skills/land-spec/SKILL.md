@@ -110,6 +110,12 @@ although every step succeeded, and the command after it is then not run: read th
 - `running` or `queued` with a `job_id` is the normal answer for a build longer than 300 s, not a failure: the call is
   a bounded wait. Re-attach with `plan-marshall:build-server-client:build_server wait --job-id <id> --bound 540`, again
   until the status is terminal. Never background a routed build and never start it a second time.
+- Every full build can wait in the queue behind other sessions: ten of them waited up to 15 minutes each in one run,
+  over an hour together. So make each one count: collect the fixes you already know of into one commit before you submit
+  it, and use the module's tests (below) in between.
+- The client has no verb to cancel a build, queued or running. Do not edit the worktree while one runs: its result
+  would belong to no commit, and the gate's rewrites would mix with your edits. Reading, and a reviewing agent that
+  edits nothing, can go on beside it.
 - A terminal `timeout` means the build ran past its bound. That happens for a command the project has not measured (the
   default is 300 s), for a measured one the plan has made longer, as a new module does, and for any command while other
   builds load the machine, as a second session does: the bound comes from a measured duration, which a loaded machine
@@ -124,6 +130,9 @@ although every step succeeded, and the command after it is then not run: read th
   the module itself pass without a match: read the test count at the end of the log, and a run that ran no test of the
   module tested nothing. The command is not measured, so the default bound of 300 s ends it as `timeout`. In-process,
   the Bash timeout of 600000 ends it first: give it `--timeout 540` there.
+  Before a commit, name the module's whole base package (`de/planmarshall/workflow/**/*Test`: 6600 tests in under a
+  minute), not only the package you work on: the scan tests that check assertion messages, builders and test doubles
+  lie in another package, and tests that were green in their own package failed there, which cost three more runs.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it
   is at the end of the log `log_file` names.
 - One wait per Bash call: a build, a `build_server wait`, a `ci checks wait` or a `wait-for-queue-settle` is the only
@@ -153,6 +162,11 @@ although every step succeeded, and the command after it is then not run: read th
 - Follow `traced-implementation`: the trace matrix before code; the specification, watch and traceability changes of
   this repository go into the same pull request. A documentation pull request it requires in
   `plan-marshall-documentation` passes the same gates and merges after the one here.
+- `ref-asciidoc:asciidoc verify-links` run on a file in the worktree reports every link into
+  `../plan-marshall-documentation` as broken, because no such checkout stands beside a worktree. Leave out the targets
+  below `worktrees/plan-marshall-documentation/`, check those against `origin/main` of that repository
+  (`git show origin/main:<path>`), and fix what remains and is yours. `validate` reports missing header attributes for
+  the existing guides too: follow the form of a neighbouring document, and cut the output of both, which is long.
 
 ## Gates
 
@@ -161,18 +175,22 @@ although every step succeeded, and the command after it is then not run: read th
    skips no test, so it compiled and tested the head. When it rewrote a file, review every diff it made and commit it,
    then build with `"verify"`, the full verify `CLAUDE.md`, _Build Commands_ asks for after a resulting diff:
    OpenRewrite runs after the compiler (phase `process-test-classes`), so the rewritten sources were not compiled or
-   tested. Commit your change before each run, so that `git status` shows only what the gate rewrote. Whether it rewrote
-   one is read from `git status` in the worktree, after every run of this gate and before the push: a green run has
-   reindented a single wrapped line of a test, and a head pushed without that rewrite costs one more push and one more
-   run of the checks. Add every build the spec or the standing rules it names require (R01, for a plan that works a
-   package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests as `CLAUDE.md`, _Build
-   Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change touches. All green at the
-   head. Before every run of this gate, `git fetch origin main` and merge it when it moved as gate 6 says, so that one
-   run of the builds covers your change and the merge.
+   tested. Where the rules ask for `verify -Pcoverage` anyway, that build is this one: the profile adds JaCoCo to
+   `verify` and nothing else. Commit your change before each run, so that `git status` shows only what the gate
+   rewrote. Whether it rewrote one is read from `git status` in the worktree, after every run of this gate and before
+   the push: a green run has reindented a single wrapped line of a test, and a head pushed without that rewrite costs
+   one more push and one more run of the checks. Add every build the spec or the standing rules it names require (R01,
+   for a plan that works a package: `verify -Pcoverage` and `verify -Pintegration-tests`). Run the integration tests
+   as `CLAUDE.md`, _Build Commands_ scopes them (`-pl pm-core -am`, `-pl pm-runtime -am`), for the modules the change
+   touches. All green at the head. Before every run of this gate, `git fetch origin main` and merge it when it moved
+   as gate 6 says, so that one run of the builds covers your change and the merge. Read the answer before you submit
+   the build, in a call of its own: a call that fetched, counted and built in one chain started a build of 11 minutes
+   on a head already behind.
 2. Have one fresh agent, with `plan-marshall:persona-code-reviewer` loaded, check the diff against every "Done when" and
    against the Sonar rules gate 5 lists as shown by no local build. When the change adds state that is kept from one
    call to the next, ask it also for every place that state is dropped or rebuilt, and for what each leaves behind when
-   a call ends early. It reports and does not edit. Fix what holds.
+   a call ends early. It reports and does not edit. Fix what holds. Do this before the first full build of gate 1, on a
+   commit whose module tests are green: its findings change the head, and a build made before them is spent.
 3. Open the pull request (`ci pr create`). The body lists each "Done when" with its evidence. Wait for the checks
    (`ci checks wait --timeout 540`; an answer of `deadline_exceeded` with `last_status: pending` is no failure, the
    checks take longer than one wait: call it again). A check that failed for a reason outside the change, as a download
@@ -182,7 +200,8 @@ although every step succeeded, and the command after it is then not run: read th
    the checks are done and the fixes of the first Sonar read (below) are pushed. A trigger on top of a review that had
    already started was answered with the rate limit. Make the first Sonar read of gate 5 as soon as the checks are done
    and fix what it lists before you trigger a reviewer: the first analysis has listed findings on a head whose local
-   builds were clean, and a review of a head that then changes is spent.
+   builds were clean, and a review of a head that then changes is spent. When the reviewer did start on its own, fix its
+   findings and those of the Sonar read in one push.
 4. Reviews: read `ci pr comments` and `ci pr reviews` after every push. Fix or answer, then resolve, every comment
    (`ci pr thread-reply` before `ci pr resolve-thread`). **Read every review body yourself**: `review-gate` counts
    inline threads and some findings, not every kind; it has reported 0 for review bodies that held findings. A body is
@@ -199,6 +218,9 @@ although every step succeeded, and the command after it is then not run: read th
    - `ci pr wait-for-comments` (never `sleep`) returns as soon as a reviewer changes anything, its status comment
      included: whether a review arrived is read from the times of the reviewer's own entries in `ci pr reviews`. Your
      replies in a thread are listed there too, as reviews of the account that posted them.
+   - A reviewer can answer your reply within a minute, also in a thread you have resolved, and `review-gate` counts that
+     thread as handled. Read the answers before the next push: one held a valid follow-up to a fix, was read a push
+     later and cost one more.
    - Rate limit: wait as long as the reviewer's message says, or 90 minutes when it names no time. `wait-for-comments`
      lists the reviewer under `rate_limited_bots`: the wait is `eta_seconds` from `written_at`, the last edit of its
      status comment and not its creation, and `stale: true` says that it has passed. Trigger again only once it reports
@@ -230,6 +252,8 @@ although every step succeeded, and the command after it is then not run: read th
        `"verify -Pcoverage"` and compare the changed lines of the main sources with the report
        `target/site/jacoco/jacoco.xml` of each module.
      - A file you touch later, a test file for the coverage included, brings its own findings into the pull request.
+     - So does a fix: hold the lines you write for a review or a Sonar finding against the list below as well. Two new
+       findings, one of them of the type bug, came from such fixes and turned the quality gate red.
      - No local build shows these:
        - `java:S5778`, a lambda of `assertThrows` with more than one call that can throw: build the arguments before
          the lambda, so that it holds the one call.
@@ -251,6 +275,15 @@ although every step succeeded, and the command after it is then not run: read th
        - `java:S1130`, a `throws` clause for an exception the method cannot throw: remove it.
        - `java:S4144`, two methods with the same body, also two parameterized tests that differ in their values only:
          make them one test, or give each the shape its case needs.
+       - `java:S6885`, `Math.max` around `Math.min`: use `Math.clamp`. Its first parameter is a `long`, so an `int`
+         subtraction passed there is `java:S2184`, of the type bug: cast one operand,
+         `Math.clamp((long) a - b, low, high)`.
+       - `java:S135`, more than one `break` or `continue` in a loop: give the body a method of its own that answers
+         whether to go on.
+       - `java:S3457`, a `\n` in a format string: where the text needs `\n` on every platform, join the lines
+         (`String.join("\n", …)`) instead of formatting them.
+       - `java:S8786`, a regular expression that backtracks, such as `\s*(.*)`, where both parts match the same
+         characters: drop the first and strip the group in code.
 6. `git fetch origin main`. If `origin/main` moved in a path outside `.plan/orchestrator/`, or the pull request reports
    a conflict, merge it into the branch and pass gates 1 and 3 to 5 again. Gate 1 after such a merge is the same as
    before it: a green `verify -Ppre-commit` that rewrote nothing, with the builds the rules add, and no plain `verify`
