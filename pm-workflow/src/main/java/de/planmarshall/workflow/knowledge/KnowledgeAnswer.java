@@ -24,7 +24,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param query       the query, echoed
  * @param total       the number of records that matched the query, also those beyond the bound
- * @param hits        the hits in their order; a record in force stands directly ahead of the hit it replaced
+ * @param hits        the hits in their order; a record in force stands ahead of every hit it replaced
  * @param searched    what was searched, one entry per kind
  * @param notSearched the sources that were not searched or searched only in part
  * @since 0.1

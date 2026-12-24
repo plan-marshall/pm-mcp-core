@@ -342,6 +342,45 @@ class KnowledgeIndexTest {
     }
 
     @Test
+    @DisplayName("a lesson kept as verified is not searched while the journal of its scope is open")
+    void openJournalWithdrawsAKeptLesson() throws Exception {
+        var word = fixture.word();
+        var lessonId = fixture.lesson(fixture.words(3), fixture.word(), word, false, START);
+        var before = ask(word);
+
+        // An existing journal file is the store's sign of a transaction that is open or was interrupted.
+        Files.writeString(fixture.lessonJournal(), "{}", UTF_8);
+        var during = ask(word);
+        Files.delete(fixture.lessonJournal());
+
+        assertAll("a kept lesson around an open transaction",
+                () -> assertEquals(1, before.total(), "the lesson is found before the transaction"),
+                () -> assertEquals(0, during.total(), "the lesson is not searched during it"),
+                () -> assertEquals(List.of(lessonId.value()),
+                        during.notSearched().stream().map(NotSearched::source).toList(),
+                        "the lesson is named as not searched"),
+                () -> assertEquals(1, ask(word).total(), "the lesson is found again afterwards"));
+    }
+
+    @Test
+    @DisplayName("a lesson file that is a symbolic link is named as unreadable and the rest is searched")
+    void linkedLessonIsNamed() throws Exception {
+        var word = fixture.word();
+        var lessonId = fixture.lesson(fixture.words(3), fixture.word(), word, false, START);
+        // A link named like a lesson: the id is a literal of the id grammar.
+        var linked = "2026-01-01-00-001";
+        Files.createSymbolicLink(fixture.lessonDirectory().resolve(linked + ".md"), fixture.lessonFile(lessonId));
+
+        var answer = ask(word);
+
+        assertAll("a linked lesson file",
+                () -> assertEquals(List.of(lessonId.value()),
+                        answer.hits().stream().map(Hit::identifier).toList(), "the real lesson is searched"),
+                () -> assertEquals(List.of(new NotSearched(KnowledgeKind.LESSON, linked, "unreadable", false)),
+                        answer.notSearched(), "the link is named as unreadable"));
+    }
+
+    @Test
     @DisplayName("an ADR file that cannot be read is named with its reason")
     void unreadableAdrIsNamed() {
         var word = fixture.word();

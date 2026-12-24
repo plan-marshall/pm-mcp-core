@@ -9,6 +9,8 @@
  */
 package de.planmarshall.workflow.knowledge;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import java.nio.file.Path;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import de.planmarshall.core.discovery.FileInventorySource;
+import de.planmarshall.core.store.AuditCodec;
 import de.planmarshall.workflow.knowledge.KnowledgeAnswer.NotSearched;
 
 /**
@@ -50,7 +53,7 @@ final class AdrSource implements KnowledgeSource {
         var units = new ArrayList<Unit>();
         var paths = AdrFiles.adrPaths(inventory.tracked());
         // The successor of an ADR is resolved against the listed paths, so the listing is part of every stamp.
-        var listed = Integer.toHexString(paths.hashCode());
+        var listed = AuditCodec.sha256Hex((inventory.complete() + "\n" + String.join("\n", paths)).getBytes(UTF_8));
         for (var path : paths) {
             units.add(new Unit(path, FileStamps.of(checkout.resolve(path)) + '|' + listed));
         }
@@ -63,7 +66,7 @@ final class AdrSource implements KnowledgeSource {
     @Override
     public Reading read(Unit unit, Listing listing) {
         var known = listing.units().stream().map(Unit::key).collect(Collectors.toUnmodifiableSet());
-        var reading = AdrFiles.readOne(checkout, unit.key(), known);
+        var reading = AdrFiles.readOne(checkout, unit.key(), known, listing.notSearched().isEmpty());
         var entries = reading.records().stream().map(AdrSource::entry).toList();
         var notSearched = reading.notRead().stream().map(notRead -> NotSearched.builder().kind(KnowledgeKind.ADR)
                 .source(notRead.path()).reason(notRead.reason().wireName()).partial(false).build()).toList();

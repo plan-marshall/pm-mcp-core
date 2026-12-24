@@ -114,7 +114,7 @@ class KnowledgeRanking {
             }
             return true;
         });
-        var start = Math.max(0, Math.min(match[0] - EXCERPT_LEAD, text.length() - EXCERPT_LENGTH));
+        var start = Math.clamp(match[0] - EXCERPT_LEAD, 0, Math.max(0, text.length() - EXCERPT_LENGTH));
         var end = Math.min(text.length(), start + EXCERPT_LENGTH);
         if (start > 0 && Character.isLowSurrogate(text.charAt(start))) {
             start++;

@@ -90,7 +90,7 @@ An answer without a match has an empty `hits` list and still says in `searched` 
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
 
-A hit whose record was replaced (an ADR by its status, a lesson by `retired.into`) names the last record of its chain as `successor`, and that record stands directly ahead of it in the list, also when it matches neither the query nor the module filter.
+A hit whose record was replaced (an ADR by its status, a lesson by `retired.into`) names the last record of its chain as `successor`, and that record stands ahead of it in the list (directly ahead of the first hit that names it), also when it matches neither the query nor the module filter.
 It is listed once, it counts inside the 20, and `total` does not count it.
 A chain that is a circle or that names a record the index does not hold gives no successor (ADR link:../adr/workflow-knowledge/006-the-record-in-force-stands-ahead-of-the-hit-inside-the-bound.adoc[`workflow-knowledge/006`]).
 
@@ -98,7 +98,7 @@ A chain that is a circle or that names a record the index does not hold gives no
 
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/04-tools.adoc#PM-TOOL-3[PM-TOOL-3]_
 
-Title and text of a decision are redacted by `SecretRedactor` as a whole before the index holds them, so the excerpt is cut from redacted text.
+Title and text of a decision and of a lesson are redacted by `SecretRedactor` as a whole before the index holds them, so the excerpt is cut from redacted text.
 A hit is marked `untrusted` when it is a lesson derived from untrusted input, when it is a decision of a role or a quorum whose facts snapshot `FactsTrust` does not answer as `TRUSTED`, or when the successor it names is marked (ADR link:../adr/workflow-knowledge/005-a-rationale-is-untrusted-unless-its-facts-snapshot-is-known-as-trusted.adoc[`workflow-knowledge/005`]).
 The mark covers every text of the hit; the delimiters around an untrusted text are set by the assembly.
 

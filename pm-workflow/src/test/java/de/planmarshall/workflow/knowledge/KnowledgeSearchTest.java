@@ -200,7 +200,7 @@ class KnowledgeSearchTest {
             assertAll("an answer without a hit",
                     () -> assertEquals(List.of(), answer.hits(), "no record is listed as a hit"),
                     () -> assertEquals(0, answer.total(), "the total of the answer is zero"),
-                    () -> assertEquals(List.of(KnowledgeKind.LESSON, KnowledgeKind.ADR, KnowledgeKind.DECISION),
+                    () -> assertEquals(List.of(KnowledgeKind.values()),
                             answer.searched().stream().map(KnowledgeAnswer.Searched::kind).toList(),
                             "every kind is named as searched"),
                     () -> assertEquals(1, answer.searched().getFirst().records(), "the lesson was searched"));
@@ -450,6 +450,42 @@ class KnowledgeSearchTest {
         }
 
         @Test
+        @DisplayName("a record in force that was pulled in shows the start of its text, not a late match")
+        void pulledInSuccessorIsExcerptedFromItsStart() {
+            var word = fixture.word();
+            var module = fixture.word();
+            fixture.module(module);
+            var successor = fixture.adr(adrPath(904), fixture.words(3), "Accepted", fixture.words(80) + " " + word);
+            fixture.adr(adrPath(903), fixture.words(3), "Superseded by link:%s[ADR]".formatted(fileOf(successor)),
+                    word + " " + module);
+
+            var answer = search.search(new KnowledgeQuery(word, module, null));
+
+            // "= ADR 904:" is the title line the fixture writes at the start of the file.
+            assertAll("a successor past the module filter",
+                    () -> assertEquals(List.of("904", "903"), identifiers(answer), "the successor is pulled in"),
+                    () -> assertTrue(answer.hits().getFirst().excerpt().startsWith("= ADR 904:"),
+                            "its excerpt is the start of its text"));
+        }
+
+        @Test
+        @DisplayName("while the listing of the tracked files is incomplete a number alone names no successor")
+        void incompleteListingNamesNoSuccessorByNumber() {
+            var word = fixture.word();
+            fixture.adr(adrPath(904), fixture.words(3), "Accepted", fixture.words(3));
+            fixture.adr(adrPath(903), fixture.words(3), "Superseded by ADR 904", word);
+            var complete = ask(word);
+
+            fixture.incompleteListing();
+
+            assertAll("the same files behind an incomplete listing",
+                    () -> assertEquals(List.of("904", "903"), identifiers(complete),
+                            "a complete listing resolves the number"),
+                    () -> assertEquals(List.of("903"), identifiers(ask(word)),
+                            "an incomplete listing names no successor"));
+        }
+
+        @Test
         @DisplayName("the successor counts inside the 20")
         void successorCountsInsideTheBound() {
             var word = fixture.word();
@@ -525,6 +561,21 @@ class KnowledgeSearchTest {
                     () -> assertFalse(across.excerpt().contains(secret.substring(0, 8)),
                             "no start of the token passes the cut"),
                     () -> assertFalse(inTitle.title().contains(secret), "a token in a choice is masked too"));
+        }
+
+        @Test
+        @DisplayName("a token in a lesson does not appear in its excerpt or its title")
+        void lessonSecretsAreRedacted() {
+            var word = fixture.word();
+            var secret = Generators.letterStrings(40, 40).next();
+            // "password=" is the assignment shape the redactor masks: a literal as the contract.
+            fixture.lesson(word + " password=" + secret, fixture.word(), word + " password=" + secret, false, START);
+
+            var hit = ask(word).hits().getFirst();
+
+            assertAll("a lesson that holds a token",
+                    () -> assertEquals(word + " password=[redacted]", hit.excerpt(), "the body is masked in the excerpt"),
+                    () -> assertEquals(word + " password=[redacted]", hit.title(), "the title of the lesson is masked"));
         }
 
         @Test

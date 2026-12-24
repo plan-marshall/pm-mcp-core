@@ -13,12 +13,15 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeMap;
 
+import de.planmarshall.core.queue.SecretRedactor;
+import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.Lesson;
 import de.planmarshall.core.store.LessonFrontMatter;
 import de.planmarshall.core.store.LessonId;
@@ -57,18 +60,26 @@ final class LessonSource implements KnowledgeSource {
 
     @Override
     public Listing list() {
-        var units = new ArrayList<Unit>();
+        var lessonFiles = new TreeMap<String, Path>();
+        var scope = new StringBuilder();
         try (var files = Files.list(store.directoryPath())) {
-            for (var file : files.toList()) {
-                LessonId.fromFileName(file.getFileName().toString())
-                        .ifPresent(lessonId -> units.add(new Unit(lessonId.value(), FileStamps.of(file))));
+            for (var file : files.sorted().toList()) {
+                var name = file.getFileName().toString();
+                var lessonId = LessonId.fromFileName(name);
+                if (lessonId.isPresent()) {
+                    lessonFiles.put(lessonId.get().value(), file);
+                } else {
+                    // The sidecar and the journal of the scope decide whether a lesson counts as verified.
+                    scope.append(name).append('=').append(FileStamps.of(file)).append(';');
+                }
             }
         } catch (NoSuchFileException _) {
             return new Listing(List.of(), List.of());
         } catch (IOException | UncheckedIOException _) {
             return new Listing(List.of(), List.of(notSearched(LINK_DIRECTORY, UNREADABLE)));
         }
-        units.sort(Comparator.comparing(Unit::key));
+        var units = new ArrayList<Unit>();
+        lessonFiles.forEach((lessonId, file) -> units.add(new Unit(lessonId, FileStamps.of(file) + '|' + scope)));
         return new Listing(units, List.of());
     }
 
@@ -77,7 +88,7 @@ final class LessonSource implements KnowledgeSource {
         LessonResolution resolution;
         try {
             resolution = store.get(new LessonId(unit.key()));
-        } catch (StoreRefusal | UncheckedIOException _) {
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal _) {
             return unread(unit.key(), UNREADABLE);
         }
         return switch (resolution) {
@@ -102,11 +113,16 @@ final class LessonSource implements KnowledgeSource {
                 : "%s (%s)".formatted(frontMatter.status().wireName(), retired.verdict().wireName());
         var into = retired == null ? null : retired.into();
         var entry = KnowledgeEntry.builder().key(key(lessonId)).kind(KnowledgeKind.LESSON).identifier(lessonId)
-                .title(frontMatter.title()).status(status).text(lesson.body()).component(frontMatter.component())
+                .title(redacted(frontMatter.title())).status(status).text(redacted(lesson.body())).component(frontMatter.component())
                 .at(lastWritten(frontMatter)).link(LINK_DIRECTORY + LessonStore.storePath(frontMatter.lessonId()))
                 .successorKey(into == null ? null : key(into.value()))
                 .trust(new KnowledgeEntry.Marked(frontMatter.derivedFromUntrusted())).build();
         return new Reading(List.of(entry), List.of(), 1);
+    }
+
+    /** A lesson is stored as it was submitted: what looks like a secret is masked before the index holds it. */
+    private static String redacted(String text) {
+        return SecretRedactor.redactText(text).orElse("");
     }
 
     private static Instant lastWritten(LessonFrontMatter frontMatter) {

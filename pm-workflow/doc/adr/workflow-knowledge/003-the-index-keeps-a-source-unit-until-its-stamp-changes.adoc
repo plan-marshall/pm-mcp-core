@@ -33,7 +33,10 @@ project in one call and tells nothing about what changed.
 * A reading that names something it could not search is not kept: the unit is read again by the next query. The cause
   of such a reading may lie outside the unit and its stamp — an open transaction of the lesson store, an unreadable
   sidecar, an interrupted or refused read — so a kept failure could outlive its cause.
-* The stamp of an ADR file also holds a hash of the listed ADR paths, because the successor of an ADR is resolved
+* The stamp of a lesson also holds the stamps of every other file of the lesson directory, the digest sidecar and the
+  journal of the scope among them: they decide whether the store counts a lesson as verified, so a lesson kept as
+  verified is read again when a transaction opens or the sidecar changes.
+* The stamp of an ADR file also holds a SHA-256 over the listed ADR paths and whether the listing is complete, because the successor of an ADR is resolved
   against that listing: a tracked, removed or renamed ADR file makes every ADR file be read once more.
 
 == Alternatives Considered

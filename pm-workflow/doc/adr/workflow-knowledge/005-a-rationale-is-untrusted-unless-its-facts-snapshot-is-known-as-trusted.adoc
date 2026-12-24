@@ -26,7 +26,7 @@ repository, and `pm-workflow` may not read the store layout of the facts on its 
 * A lesson is marked by its own `derived_from_untrusted`. An ADR is a tracked file of the checkout and is not marked.
 * The mark is one boolean of the hit and covers its title, its excerpt and the title of the successor it names: a hit
   whose record in force is untrusted is marked too.
-* Every text of a decision is redacted by `SecretRedactor` whole, before the excerpt is cut, so a token that lies
+* Every text of a decision and of a lesson is redacted by `SecretRedactor` whole, before the excerpt is cut, so a token that lies
   across the cut cannot pass in part. The delimiters that wrap an untrusted text are set by the assembly, which knows
   the form of the resource.
 
@@ -44,7 +44,8 @@ repository, and `pm-workflow` may not read the store layout of the facts on its 
 * Until the assembly implements `FactsTrust` over the snapshots, every rationale of a role is marked; the row of
   `doc/plans/owed-outside.adoc` names it.
 * The port is asked once per role decision that is listed, not per indexed record.
-* Redaction is of the texts of decisions; a lesson was screened when it was stored and an ADR is a tracked file.
+* Redaction is of the texts of decisions and of lessons, which are stored as they were submitted; an ADR is a tracked
+  file of the checkout and is searched as it is.
 
 == Source
 

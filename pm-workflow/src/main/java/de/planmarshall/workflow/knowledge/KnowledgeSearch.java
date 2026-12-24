@@ -40,7 +40,7 @@ import de.planmarshall.workflow.knowledge.KnowledgeIndex.Indexed;
  * The order is the text relevance ({@link KnowledgeRanking}), then a match on a module the query names, then the
  * later record, and last the key of the record, so that equal input gives equal output. A lesson names the module of
  * its component; an ADR and a decision name the module ids of the project's discovery that their text holds. A hit
- * whose record was replaced names the last record of its chain, and that record is listed directly ahead of it, once,
+ * whose record was replaced names the last record of its chain, and that record is listed ahead of it, once,
  * also where it matches neither the query nor the module, inside the bound of {@value #MAX_HITS}; where a hit and its
  * record in force no longer fit both, the list ends. A chain that ends in a circle or in a record the index does not
  * hold names no successor.
@@ -179,22 +179,33 @@ public final class KnowledgeSearch {
         var listed = new LinkedHashSet<String>();
         for (var candidate : ranked) {
             var entry = candidate.indexed().entry();
-            if (listed.contains(entry.key())) {
-                continue;
-            }
-            var inForce = inForce(entry, entries);
-            var ahead = inForce.filter(successor -> !listed.contains(successor.key()));
-            if (hits.size() + 1 + (ahead.isPresent() ? 1 : 0) > MAX_HITS) {
+            if (!listed.contains(entry.key()) && !list(entry, entries, queryWords, modules, hits, listed)) {
                 break;
             }
-            ahead.ifPresent(successor -> {
-                hits.add(hit(successor, null, queryWords, modules));
-                listed.add(successor.key());
-            });
-            hits.add(hit(entry, inForce.orElse(null), queryWords, modules));
-            listed.add(entry.key());
         }
         return hits;
+    }
+
+    /**
+     * Lists one match, with its record in force ahead of it when that is not listed yet.
+     *
+     * @return {@code false} when the match and what stands ahead of it no longer fit into the answer
+     */
+    private boolean list(KnowledgeEntry entry, Map<String, Indexed> entries, Set<String> queryWords,
+            List<String> modules, List<Hit> hits, Set<String> listed) {
+        var inForce = inForce(entry, entries);
+        var ahead = inForce.filter(successor -> !listed.contains(successor.key()));
+        if (hits.size() + 1 + (ahead.isPresent() ? 1 : 0) > MAX_HITS) {
+            return false;
+        }
+        ahead.ifPresent(successor -> {
+            // A record in force that was pulled in is no match of the query: its excerpt is the start of its text.
+            hits.add(hit(successor, null, Set.of(), modules));
+            listed.add(successor.key());
+        });
+        hits.add(hit(entry, inForce.orElse(null), queryWords, modules));
+        listed.add(entry.key());
+        return true;
     }
 
     /** The last record of the chain a replaced record starts; empty when it was not replaced or the chain breaks. */

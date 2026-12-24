@@ -22,8 +22,9 @@ inside the bound of 20 hits and once only.
   passed, or that names a record the index does not hold, has no record in force, and the hit is listed alone.
 * `KnowledgeSearch` walks the ranked matches in order. Before a match with a record in force that is not yet listed,
   the record in force is listed; a record in force that matches itself is not listed a second time at its own rank.
-* The hit names its record in force (`successor`: identifier, title, link). The record in force is an ordinary hit
-  with an excerpt from the start of its text.
+* The hit names its record in force (`successor`: identifier, title, link). A record in force that was pulled in is an
+  ordinary hit whose excerpt is the start of its text; it stands directly ahead of the first hit that names it and so
+  ahead of every later one.
 * A match and its record in force are listed together or not at all: when both no longer fit into the 20, the list
   ends there.
 * `total` counts the records that match the query; a record in force that was pulled in is not counted.

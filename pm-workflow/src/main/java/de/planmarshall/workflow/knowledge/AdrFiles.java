@@ -63,7 +63,7 @@ public class AdrFiles {
     private static final String SECTION_PREFIX = "==";
     private static final String SUPERSEDED_BY = "Superseded by";
     private static final Pattern NUMBERED_TITLE = Pattern.compile(
-            "^(?:ADR\\s+)?(?:[a-z][a-z0-9-]*[ /])?\\d{1,3}\\s*[:\\u2014\\u2013-]\\s*(\\S.*)$");
+            "^(?:ADR\\s+)?(?:[a-z][a-z0-9-]*[ /])?\\d{1,3}\\s*[:\\u2014\\u2013-]\\s*(.*)$");
     private static final Pattern ISO_DATE = Pattern.compile("^(\\d{4}-\\d{2}-\\d{2})(?!\\d)");
     private static final Pattern NAMED_NUMBER = Pattern.compile(
             "^`?(?:([a-z][a-z0-9-]*)[ /])?(\\d{1,3})(?![A-Za-z0-9])");
@@ -198,6 +198,15 @@ public class AdrFiles {
      * @throws IllegalArgumentException if the path names no ADR file
      */
     public static Reading readOne(Path checkout, String path, Set<String> adrPaths) {
+        return readOne(checkout, path, adrPaths, true);
+    }
+
+    /**
+     * Reads one ADR file against a listing that may be incomplete: a successor named by its number alone is resolved
+     * only when the listing is complete, because one visible file of that number does not show that it is the only
+     * one.
+     */
+    static Reading readOne(Path checkout, String path, Set<String> adrPaths, boolean listingComplete) {
         Objects.requireNonNull(checkout, "checkout");
         Objects.requireNonNull(adrPaths, "adrPaths");
         if (!isAdrPath(path)) {
@@ -216,6 +225,12 @@ public class AdrFiles {
             try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
                 content = in.readNBytes(MAX_BYTES + 1);
             }
+            // The path is checked again after the read: a directory above the file that was exchanged meanwhile
+            // shows as another file or as a path out of the checkout.
+            var after = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!Objects.equals(attributes.fileKey(), after.fileKey()) || !inside(checkout, file)) {
+                return notRead(path, Reason.NOT_A_REGULAR_FILE);
+            }
         } catch (IOException _) {
             return notRead(path, Reason.UNREADABLE);
         }
@@ -226,7 +241,7 @@ public class AdrFiles {
         if (text.isEmpty()) {
             return notRead(path, Reason.NOT_UTF8);
         }
-        return parse(path, text.get(), adrPaths).map(adr -> new Reading(List.of(adr), List.of()))
+        return parse(path, text.get(), adrPaths, listingComplete).map(adr -> new Reading(List.of(adr), List.of()))
                 .orElseGet(() -> notRead(path, Reason.NO_TITLE));
     }
 
@@ -249,7 +264,8 @@ public class AdrFiles {
         }
     }
 
-    private static Optional<AdrRecord> parse(String path, String text, Set<String> adrPaths) {
+    private static Optional<AdrRecord> parse(String path, String text, Set<String> adrPaths,
+            boolean listingComplete) {
         var lines = text.lines().toList();
         var title = title(lines);
         if (title.isEmpty()) {
@@ -261,7 +277,7 @@ public class AdrFiles {
         var status = member(lines, "Status");
         return Optional.of(AdrRecord.builder().identifier(identifier(path)).number(number).title(title.get())
                 .status(status).date(date(member(lines, "Date")).orElse(null)).path(path).text(text)
-                .supersededBy(supersededBy(status, path, adrPaths).orElse(null)).build());
+                .supersededBy(supersededBy(status, path, adrPaths, listingComplete).orElse(null)).build());
     }
 
     private static Optional<String> title(List<String> lines) {
@@ -342,7 +358,8 @@ public class AdrFiles {
      * The ADR a status names as the one that replaced it: only a status that begins with {@code Superseded by} and
      * then names an ADR of the project, by a link or by a number of the same directory.
      */
-    private static Optional<String> supersededBy(String status, String path, Set<String> adrPaths) {
+    private static Optional<String> supersededBy(String status, String path, Set<String> adrPaths,
+            boolean listingComplete) {
         if (!status.startsWith(SUPERSEDED_BY) || status.length() == SUPERSEDED_BY.length()
                 || !Character.isWhitespace(status.charAt(SUPERSEDED_BY.length()))) {
             return Optional.empty();
@@ -357,7 +374,7 @@ public class AdrFiles {
             return resolve(directory, link.group(1)).filter(adrPaths::contains).filter(target -> !target.equals(path));
         }
         var number = NAMED_NUMBER.matcher(named);
-        if (!number.find()) {
+        if (!listingComplete || !number.find()) {
             return Optional.empty();
         }
         var qualifier = number.group(1);

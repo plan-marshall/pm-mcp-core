@@ -183,6 +183,50 @@ class AdrFilesTest {
         assertTrue(only(path).replacedBy().isEmpty(), "an ambiguous number names no successor");
     }
 
+    @ParameterizedTest
+    @DisplayName("a title line that holds a numbering and no title text is no title")
+    // The lines are the forms of a title the reader knows, each without the text behind its numbering.
+    @ValueSource(strings = {"= ADR 906: ", "= 906: ", "= ADR core-store/906: ", "= 906 \u2014", "= ADR 906:"})
+    void numberingWithoutTextIsNoTitle(String titleLine) {
+        var path = fixture.file("doc/adr/906-%s.adoc".formatted(fixture.word()), titleLine + "\n");
+
+        assertEquals(List.of(new NotRead(path, Reason.NO_TITLE)), read().notRead(),
+                "a numbering alone is reported as no title");
+    }
+
+    @Test
+    @DisplayName("a leading byte order mark is no part of the title line")
+    void byteOrderMarkIsSkipped() {
+        var title = fixture.words(3);
+        // U+FEFF ahead of the first line is the byte order mark some editors write.
+        fixture.file("doc/adr/906-%s.adoc".formatted(fixture.word()), "\uFEFF= ADR 906: " + title + "\n");
+
+        assertEquals(List.of(title), read().records().stream().map(AdrRecord::title).toList(),
+                "the title is read behind the mark");
+    }
+
+    @Test
+    @DisplayName("against an incomplete listing a successor is named by a link and not by a number alone")
+    void incompleteListingResolvesNoNumber() {
+        var successor = fixture.adr("doc/adr/904-%s.adoc".formatted(fixture.word()), fixture.words(3), "Accepted",
+                fixture.words(3));
+        var byNumber = fixture.adr("doc/adr/901-%s.adoc".formatted(fixture.word()), fixture.words(3),
+                "Superseded by ADR 904", fixture.words(3));
+        var byLink = fixture.adr("doc/adr/902-%s.adoc".formatted(fixture.word()), fixture.words(3),
+                "Superseded by link:%s[ADR 904]".formatted(successor.substring(successor.lastIndexOf('/') + 1)),
+                fixture.words(3));
+        var checkout = fixture.checkout();
+        var known = Set.copyOf(fixture.tracked());
+
+        assertAll("a listing that may miss a second file of the number",
+                () -> assertTrue(AdrFiles.readOne(checkout, byNumber, known, false).records().getFirst()
+                        .replacedBy().isEmpty(), "a number alone names no successor"),
+                () -> assertEquals(successor, AdrFiles.readOne(checkout, byNumber, known, true).records().getFirst()
+                        .replacedBy().orElseThrow(), "a complete listing resolves the number"),
+                () -> assertEquals(successor, AdrFiles.readOne(checkout, byLink, known, false).records().getFirst()
+                        .replacedBy().orElseThrow(), "a link names its successor either way"));
+    }
+
     @Test
     @DisplayName("a file without a title, too large, not UTF-8, missing or a link out of the checkout is reported")
     void unreadableFilesAreReportedAndTheOthersRead() throws Exception {

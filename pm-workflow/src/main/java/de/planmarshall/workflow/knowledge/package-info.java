@@ -15,7 +15,7 @@
  * {@link de.planmarshall.workflow.knowledge.KnowledgeSearch} answers a
  * {@link de.planmarshall.workflow.knowledge.KnowledgeQuery} with a
  * {@link de.planmarshall.workflow.knowledge.KnowledgeAnswer}: at most twenty hits, ranked by text relevance, then a
- * match on the module, then recency, with the record in force listed directly ahead of the record it replaced. The
+ * match on the module, then recency, with the record in force listed ahead of every record it replaced. The
  * index is kept per project in memory and is brought up to date before every query from the sources that changed
  * since; a source that cannot be read is named in the answer. No model takes part and no search library is used (ADR
  * {@code workflow-knowledge/001}).

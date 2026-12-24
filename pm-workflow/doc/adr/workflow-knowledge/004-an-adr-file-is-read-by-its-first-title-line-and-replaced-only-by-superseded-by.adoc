@@ -33,9 +33,12 @@ by …", "Accepted, Amended by …", "Accepted. Supersedes ADR …".
 * A record is replaced only when its status *begins* with "Superseded by" and then names one ADR: by a `link:` or
   `xref:` target that resolves, relative to the file, to a tracked ADR file, or by a number, optionally qualified by
   the file's own directory, that exactly one other file of the same directory carries. "Superseded in part by",
-  "Amended by", a status that names itself, and a number that two files carry replace nothing.
+  "Amended by", a status that names itself, and a number that two files carry replace nothing. While the listing of
+  the tracked files is incomplete a number alone replaces nothing either: one visible file of a number does not show
+  that it is the only one.
 * A file is read only when it is a regular file that is no symbolic link, whose real path lies inside the checkout,
-  of at most `MAX_BYTES` (262144), and strict UTF-8. Every other file is reported with its reason
+  of at most `MAX_BYTES` (262144), and strict UTF-8; file and path are checked again after the read, so a directory
+  exchanged meanwhile is noticed. A leading byte order mark is skipped. Every other file is reported with its reason
   (`not_a_regular_file`, `too_large`, `not_utf8`, `no_title`, `unreadable`) and the read goes on.
 
 == Alternatives Considered

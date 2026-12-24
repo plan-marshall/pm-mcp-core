@@ -27,6 +27,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 
+import org.jspecify.annotations.Nullable;
+
 import de.planmarshall.core.discovery.FileInventorySource;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.DeciderKind;
@@ -108,6 +110,11 @@ final class KnowledgeFixture {
         return lessonStore.store(lessonId);
     }
 
+    /** @return the journal file of the lesson scope, which exists while a transaction of the scope is open */
+    Path lessonJournal() {
+        return lessons.journalFile();
+    }
+
     Path lessonDirectory() {
         return lessonStore.directoryPath();
     }
@@ -175,9 +182,9 @@ final class KnowledgeFixture {
 
     /** Writes a tracked ADR file in the form of the template and answers its path. */
     String adr(String path, String title, String status, String body) {
-        return file(path, "= ADR %s: %s\n:nofooter:\n\n== Status\n\n%s\n\n== Date\n\n2026-12-0%d\n\n== Context\n\n%s\n"
-                .formatted(path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('/') + 4), title, status,
-                        tracked.size() % 9 + 1, body));
+        var number = path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('/') + 4);
+        return file(path, String.join("\n", "= ADR " + number + ": " + title, ":nofooter:", "", "== Status", "", status,
+                "", "== Date", "", "2026-12-0" + (tracked.size() % 9 + 1), "", "== Context", "", body, ""));
     }
 
     /** Writes a tracked file of the checkout with that text and answers its path. */
@@ -227,19 +234,20 @@ final class KnowledgeFixture {
     }
 
     /** A decision an operator took: its rationale is the operator's own and is never marked untrusted. */
-    static DecisionRecord decided(String decisionId, String choice, String rationale, Instant at) {
+    static DecisionRecord decided(String decisionId, @Nullable String choice, String rationale, Instant at) {
         return decided(decisionId, choice, rationale, at, Decider.builder().kind(DeciderKind.OPERATOR).build(),
                 null);
     }
 
     /** A decision a role took over the facts of that digest; {@code null} when the decision names no snapshot. */
-    static DecisionRecord decidedByRole(String decisionId, String rationale, String factsDigest, Instant at) {
+    static DecisionRecord decidedByRole(String decisionId, String rationale, @Nullable String factsDigest,
+            Instant at) {
         return decided(decisionId, null, rationale, at,
                 Decider.builder().kind(DeciderKind.ROLE).role("outline").build(), factsDigest);
     }
 
-    private static DecisionRecord decided(String decisionId, String choice, String rationale, Instant at,
-            Decider decider, String factsDigest) {
+    private static DecisionRecord decided(String decisionId, @Nullable String choice, String rationale, Instant at,
+            Decider decider, @Nullable String factsDigest) {
         // The decision point, the state and the subject are members the schema requires.
         return DecisionRecord.builder().event(DecisionRecord.Event.DECIDED).decisionId(decisionId)
                 .decisionPoint("outline.approach").stateId("outline.decide")
