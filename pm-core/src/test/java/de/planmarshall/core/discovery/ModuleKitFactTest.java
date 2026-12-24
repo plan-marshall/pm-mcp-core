@@ -207,7 +207,7 @@ class ModuleKitFactTest {
         var read = ModuleDiscoveryFact.moduleKits(value);
 
         assertEquals(List.of(new ModuleKit(moduleId, Set.of("docs"), Map.of("plantuml",
-                new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
+                        new TechnologyEvidence(TechnologyEvidence.Kind.FILE_EXISTENCE, matched)))), read,
                 "Only the well-formed entries are read");
     }
 
