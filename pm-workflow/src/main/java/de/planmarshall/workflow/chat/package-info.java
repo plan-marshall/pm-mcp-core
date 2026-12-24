@@ -23,6 +23,10 @@
  * next task boundary, and {@link de.planmarshall.workflow.chat.IntentRevision} proposes a changed intent as a revision
  * or, outside the plan's surface, as a follow-up plan.
  * <p>
+ * {@link de.planmarshall.workflow.chat.ChatCore} renders the pushed core of a chat's subject with its transcript
+ * window from the structured store, and {@link de.planmarshall.workflow.chat.ChatContextSummary} is the summary of
+ * what the role is given, derived from the same reading.
+ * <p>
  * Specification: {@code doc/specification/state-catalogue.adoc} § Chatting with the Planning Role.
  */
 @NullMarked
