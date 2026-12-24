@@ -98,10 +98,12 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
         // Contract: the goal lines of two modules that fail in one rule under --fail-at-end; their first 100 characters,
         // which are what the diagnostics are deduplicated by, are equal.
         var goal = "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-enforcer-plugin:3.5.0:enforce (enforce) "
-                + "on project %s: Some Enforcer rules have failed.\n";
+                + "on project %s: Some Enforcer rules have failed.";
 
-        var twoModules = MavenOutputParser.parse(goal.formatted("a") + goal.formatted("b") + "[INFO] BUILD FAILURE\n");
-        var printedTwice = MavenOutputParser.parse(goal.formatted("a").repeat(2) + "[INFO] BUILD FAILURE\n");
+        var twoModules = MavenOutputParser.parse(String.join("\n", goal.formatted("a"), goal.formatted("b"),
+                "[INFO] BUILD FAILURE"));
+        var printedTwice = MavenOutputParser.parse(String.join("\n", goal.formatted("a"), goal.formatted("a"),
+                "[INFO] BUILD FAILURE"));
 
         assertAll("the member of a parse that dropped a line",
                 () -> assertEquals(1, twoModules.diagnostics().size(), "the second goal line is a duplicate"),
@@ -113,9 +115,10 @@ class MavenOutputParserTest extends ParsedBuildPortedTest {
     @DisplayName("a failing test printed again with another run time leaves nothing unfiled")
     void sameLineWithAnotherRunTimeIsNoOtherFailure() {
         // Contract: surefire's line of one failing test, whose name is longer than what is deduplicated by.
-        var test = "[ERROR] de.example." + "a".repeat(100) + "Test.fails -- Time elapsed: %s s <<< FAILURE!\n";
+        var test = "[ERROR] de.example." + "a".repeat(100) + "Test.fails -- Time elapsed: %s s <<< FAILURE!";
 
-        var build = MavenOutputParser.parse(test.formatted("0.1") + test.formatted("0.2") + "[INFO] BUILD FAILURE\n");
+        var build = MavenOutputParser.parse(String.join("\n", test.formatted("0.1"), test.formatted("0.2"),
+                "[INFO] BUILD FAILURE"));
 
         assertTrue(build.everyFailureFiled(), "the run time makes no other failure");
     }
