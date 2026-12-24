@@ -749,7 +749,7 @@ class StoreResidueSweepTest {
 
         @Test
         @DisplayName("an old closed queue task that still holds a delivered answer is kept until the answer is gone")
-        void aTaskHoldingADeliveredAnswerIsKept() throws IOException {
+        void aTaskHoldingADeliveredAnswerIsKept() throws Exception {
             var queue = QueueStore.ofProject(base, projectId, locks);
             Files.createDirectories(queue.directory());
             var holdingId = "qt-" + "%016x".formatted(Generators.longs(0, Long.MAX_VALUE).next());
