@@ -50,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
@@ -62,6 +63,7 @@ import de.planmarshall.core.build.ExaminedPopulation;
 import de.planmarshall.core.build.FailureFingerprint;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
 import de.planmarshall.core.build.GateFacts;
+import de.planmarshall.core.build.GradleOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.Severity;
@@ -110,10 +112,27 @@ class ChangeLedgerRowStepTest {
     /** Contract: the report text of a debt-only red whose input does not carry the only-failure fact. */
     private static final String ONLY_FAILURE_NOT_SHOWN = "coverage is not shown to be the gate's only failure";
 
+    /** Contract: the report text of a red whose baseline diagnostics are generic result lines alone. */
+    private static final String GENERIC_RESULT_LINES_ONLY = "say that the build failed and not what failed";
+
+    /** Contract: the report text of a red with more measured failing tests than the baseline proves. */
+    private static final String FAILING_TESTS_NOT_COVERED =
+            "measured failing tests are not covered by baseline diagnostics";
+
+    /** Contract: the report text of a red whose summary states more failing tests than the baseline proves. */
+    private static final String SUMMARY_TESTS_NOT_COVERED =
+            "the failing tests a test-count summary states are not covered by baseline diagnostics";
+
     /** Recorded: the run times of the failing class and test of {@code maven-failure-epilogue.log} of pm-core. */
     private static final String RECORDED_CLASS_TIME = "0.031";
 
     private static final String RECORDED_TEST_TIME = "0.012";
+
+    /** Recorded: what the stand-in check of the Gradle 9.8.1 run of 2026-12-24 printed and how long the run took. */
+    private static final String RECORDED_FINDING = "[ant:checkstyle] [ERROR] /home/dev/probe/src/main/java/probe/Foo.java"
+            + ":3:8: Unused import - java.util.List. [UnusedImport]";
+
+    private static final String RECORDED_GRADLE_TIME = "4s";
 
     @TempDir
     Path base;
@@ -1709,6 +1728,57 @@ class ChangeLedgerRowStepTest {
         return "0." + Generators.integers(100, 999).next();
     }
 
+    /**
+     * Contract: the lines Gradle 9.8.1 printed on 2026-12-24 for a task that fails after it printed a finding of its
+     * own, a check the Gradle parser has no pattern for; the path of the build file is left out.
+     */
+    private static ParsedBuild failingGradleCheck(String finding, String runTime) {
+        return GradleOutputParser.parse("""
+                > Task :compileJava
+
+                > Task :styleCheck FAILED
+                %s
+
+                FAILURE: Build failed with an exception.
+
+                * What went wrong:
+                Execution failed for task ':styleCheck' (registered in build file 'build.gradle').
+                > Checkstyle rule violations were found. See the report at: \
+                file:///home/dev/probe/build/reports/checkstyle/main.html
+
+                BUILD FAILED in %s
+                2 actionable tasks: 2 executed
+                """.formatted(finding, runTime));
+    }
+
+    /** Contract: the lines of the compile failure recorded in {@code gradle-failure-real.log} of pm-core. */
+    private static ParsedBuild failingGradleCompile(String runTime) {
+        return GradleOutputParser.parse("""
+                > Task :compileJava FAILED
+
+                /Users/dev/project/src/main/java/com/example/api/GenshinService.java:45: error: cannot find symbol
+                    private Logger logger = LoggerFactory.getLogger(GenshinService.class);
+                            ^
+                  symbol:   class Logger
+                  location: class com.example.api.GenshinService
+                1 error
+
+                FAILURE: Build failed with an exception.
+
+                * What went wrong:
+                Execution failed for task ':compileJava'.
+                > Compilation failed; see the compiler error output for details.
+
+                BUILD FAILED in %s
+                1 actionable task: 1 executed
+                """.formatted(runTime));
+    }
+
+    private ChangeLedgerRowStep.GateInput.GateInputBuilder gradleInputBuilder(ParsedBuild parsed) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.gradle(":")))
+                .discoveredModules(List.of(discoveredModule(".", "gradle", "build.gradle")));
+    }
+
     private static String report(Outcome outcome) {
         return assertInstanceOf(SettlementStep.Outcome.Done.class, outcome, "the step completes done").report();
     }
@@ -1754,5 +1824,180 @@ class ChangeLedgerRowStepTest {
                 () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
                 () -> assertTrue(report(outcome).contains("plan-caused diagnostics: 1 [" + FailureFingerprint.of(second)),
                         "the report names the new failing test"));
+    }
+
+    // Contract: the run time the base recorded and two other forms Gradle prints a run time in.
+    @ParameterizedTest(name = "BUILD FAILED in {0}")
+    @ValueSource(strings = {RECORDED_GRADLE_TIME, "504ms", "1m 12s"})
+    @DisplayName("a Gradle task that fails on both sides over findings the parser does not know gets no baseline_red row")
+    void sameFailingGradleTaskWithUnknownFindingsIsNoBaselineRed(String planRunTime) {
+        var base = failingGradleCheck(RECORDED_FINDING, RECORDED_GRADLE_TIME);
+        var plan = failingGradleCheck("[ant:checkstyle] [ERROR] /home/dev/probe/src/main/java/probe/Bar.java:7: "
+                + "Line is longer than 120 characters (found 131). [LineLength]", planRunTime);
+        var input = gradleInputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the task that fails on both sides",
+                () -> assertEquals(List.of("FAILURE: Build failed with an exception.",
+                                "Execution failed for task ':styleCheck' (registered in build file 'build.gradle').",
+                                "BUILD FAILED in " + planRunTime),
+                        plan.diagnostics().stream().map(Diagnostic::message).toList(),
+                        "the parser filed the generic lines alone"),
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(GENERIC_RESULT_LINES_ONLY),
+                        "the report says the lines explain no red"));
+    }
+
+    @Test
+    @DisplayName("a located Gradle compile error beside the generic lines keeps the baseline_red row in a second run")
+    void locatedGradleErrorBesideGenericLinesIsBaselineRed() {
+        var base = failingGradleCompile("5s");
+        var plan = failingGradleCompile(Generators.integers(1, 59).next() + "m " + Generators.integers(6, 59).next()
+                + "s");
+        var input = gradleInputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the located error beside the generic lines",
+                () -> assertEquals(4, plan.diagnostics().size(), "the located error and three generic lines"),
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"),
+                () -> assertTrue(report(outcome).contains("fingerprints accepted by the row: 4"),
+                        "the row accepts the generic lines too"));
+    }
+
+    @Test
+    @DisplayName("two matching lines of one old failing test do not cover a second failing test without filed lines")
+    void twoLinesOfOneTestDoNotCoverASecondFailingTest() {
+        var header = new Diagnostic(null, null, null, "probe.b.BTest.fails -- Time elapsed: 0.012 s  <<< FAILURE!",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var located = new Diagnostic("BTest.java", 10, null, "BTest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(header, located), 2))
+                .baseDiagnostics(List.of(header, located)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("one test with two lines beside an unfiled second test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(FAILING_TESTS_NOT_COVERED),
+                        "the report names the uncovered failing test"));
+    }
+
+    @Test
+    @DisplayName("two old failing tests with one located line each cover two measured failing tests")
+    void twoLocatedLinesCoverTwoFailingTests() {
+        var first = new Diagnostic("BTest.java", 10, null, "BTest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var second = new Diagnostic("BTest.java", 21, null, "BTest.failsToo:21 expected: <3> but was: <4>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failedWithMeasuredFailures(List.of(first, second), 2))
+                .baseDiagnostics(List.of(first, second)).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("two tests with one located line each",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    @Test
+    @DisplayName("without measured counts, a summary's failing count above the baseline-proven tests records a failed row")
+    void summaryFailingCountAboveProvenTestsIsNotCovered() {
+        var located = new Diagnostic("BTest.java", 10, null, "BTest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        // Contract: the summary line Maven prints, with two failing tests on both sides.
+        var baseSummary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 1, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var planSummary = new Diagnostic(null, null, null, "Tests run: " + (5 + Generators.integers(1, 40).next())
+                + ", Failures: 2, Errors: 0, Skipped: 0", Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(located, planSummary)))
+                .baseDiagnostics(List.of(located, baseSummary)).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("two failing tests of a summary beside one proven test",
+                () -> assertEquals(1, rows.size(), "one failed build row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a failed build row"),
+                () -> assertNull(rows.getFirst().baseline(), "no baseline proof is recorded"),
+                () -> assertTrue(report(outcome).contains(SUMMARY_TESTS_NOT_COVERED),
+                        "the report names the summary's failing tests"));
+    }
+
+    @Test
+    @DisplayName("without measured counts, a summary's failing count the baseline proves keeps the baseline_red row")
+    void summaryFailingCountWithinProvenTestsIsBaselineRed() {
+        var located = new Diagnostic("BTest.java", 10, null, "BTest.fails:10 expected: <1> but was: <2>",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        // Contract: the summary line Maven prints, with one failing test on both sides.
+        var baseSummary = new Diagnostic(null, null, null, "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0",
+                Category.TEST_FAILURE, Severity.ERROR, null);
+        var planSummary = new Diagnostic(null, null, null, "Tests run: " + (5 + Generators.integers(1, 40).next())
+                + ", Failures: 1, Errors: 0, Skipped: 0", Category.TEST_FAILURE, Severity.ERROR, null);
+        var input = inputBuilder(failingBuild(List.of(located, planSummary)))
+                .baseDiagnostics(List.of(located, baseSummary)).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("one failing test of a summary beside one proven test",
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
+    }
+
+    /**
+     * Contract: the lines Maven 3.9 and surefire 3.5.2 print for one test that ends with an exception. The form is
+     * that of {@code maven-failure-epilogue.log} of pm-core with the result marker and the section of an erroring test;
+     * no log below {@code ported/build} records an erroring test.
+     */
+    private static ParsedBuild erroringMavenRun(String classTime, String testTime, int testsRun) {
+        return MavenOutputParser.parse("""
+                [INFO] Building Core Engine 1.0-SNAPSHOT
+                [INFO] Running probe.b.BTest
+                [ERROR] Tests run: %3$d, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: %1$s s <<< ERROR! \
+                -- in probe.b.BTest
+                [ERROR] probe.b.BTest.breaks -- Time elapsed: %2$s s  <<< ERROR!
+                java.lang.IllegalStateException: no connection
+                [INFO] Results:
+                [ERROR] Errors:
+                [ERROR]   BTest.breaks:14 » IllegalState no connection
+                [ERROR] Tests run: %3$d, Failures: 0, Errors: 1, Skipped: 0
+                [INFO] BUILD FAILURE
+                [ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.5.2:test \
+                (default-test) on project b: There are test failures.
+                """.formatted(classTime, testTime, testsRun));
+    }
+
+    @Test
+    @DisplayName("the same erroring Maven test of a second run is proven by its own line and gets its baseline_red row")
+    void sameErroringMavenTestInASecondRunIsBaselineRed() {
+        var base = erroringMavenRun(RECORDED_CLASS_TIME, RECORDED_TEST_TIME, 1);
+        var plan = erroringMavenRun(otherMavenTime(), otherMavenTime(), 1 + Generators.integers(1, 40).next());
+        var input = inputBuilder(plan).baseDiagnostics(base.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        var rows = rows();
+        assertAll("the second run of one erroring Maven test",
+                () -> assertEquals(1, assertInstanceOf(TestCounts.Measured.class, plan.testCounts(),
+                        "the second run measured its tests").failed(), "the erroring test is a failing test"),
+                () -> assertTrue(plan.diagnostics().stream()
+                                .noneMatch(diagnostic -> diagnostic.file() != null
+                                        && diagnostic.category() == Category.TEST_FAILURE),
+                        "the parser filed no located test failure"),
+                () -> assertEquals(1, rows.size(), "one row is written for the red"),
+                () -> assertEquals(Kind.BASELINE_RED, rows.getFirst().kind(), "the row is a baseline_red row"));
     }
 }

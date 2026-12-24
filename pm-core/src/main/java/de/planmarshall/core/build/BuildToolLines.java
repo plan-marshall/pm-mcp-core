@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
 
@@ -32,6 +33,15 @@ import lombok.experimental.UtilityClass;
  * The run time of a Maven line is a figure with the unit {@code s} or {@code sec}. A form is matched on the whole line: a
  * line that only holds {@code Time elapsed: 5 s} somewhere, as an assertion message can, is none of them and keeps its
  * run time, and so does every other number of every line.
+ * <p>
+ * <strong>Generic result lines.</strong> A line that says that the build failed and not what failed is no evidence of a
+ * failure that stood on the base, so it explains no red ({@link BaselineRedRow}): Gradle's
+ * {@code FAILURE: Build failed with an exception.}, {@code Execution failed for task '<task>'…} and {@code BUILD FAILED}
+ * with or without its run time, and Maven's {@code Failed to execute goal …}.
+ * <p>
+ * <strong>Lines of one failing test.</strong> A failing test prints several lines, of which one names it: Maven's line
+ * of a failing test above and Gradle's {@code <class> > <test> FAILED}. The count of the failing tests the base proves
+ * reads these, so the lines of one test are never counted as two tests.
  *
  * @since 0.1
  */
@@ -54,10 +64,22 @@ public class BuildToolLines {
 
     private static final List<String> MAVEN_CLASS_SEPARATORS = List.of(" -- in ", " - in ");
 
+    private static final String MAVEN_FAILED_GOAL = "Failed to execute goal ";
+
+    private static final String GRADLE_BANNER = "BUILD FAILED";
+
     /** Gradle's banner with its run time, and what the banner holds in the place of the run time in the fingerprint. */
     private static final String GRADLE_TIMED_BANNER = "BUILD FAILED in";
 
     private static final List<String> GRADLE_TIME_UNITS = List.of("h", "m", "s", "ms");
+
+    private static final String GRADLE_FAILURE = "FAILURE: Build failed with an exception.";
+
+    private static final String GRADLE_FAILED_TASK = "Execution failed for task '";
+
+    private static final String GRADLE_TEST_SEPARATOR = " > ";
+
+    private static final String GRADLE_FAILED_TEST = " FAILED";
 
     /**
      * A Maven line with a run time, cut at the run time.
@@ -87,6 +109,46 @@ public class BuildToolLines {
             return GRADLE_TIMED_BANNER;
         }
         return mavenTimedLine(message).map(MavenTimedLine::withoutRunTime).orElse(message);
+    }
+
+    /**
+     * Whether a diagnostic is a generic result line of the build tool: evidence that the build failed, never of what
+     * failed.
+     *
+     * @param diagnostic the diagnostic to classify
+     * @return whether the diagnostic names no file and is one of the generic result lines of the closed list
+     */
+    public static boolean isGenericResult(Diagnostic diagnostic) {
+        Objects.requireNonNull(diagnostic, "diagnostic");
+        if (diagnostic.file() != null) {
+            return false;
+        }
+        String message = FailureFingerprint.normalize(diagnostic.message());
+        return message.equals(GRADLE_FAILURE) || message.equals(GRADLE_BANNER) || isTimedGradleBanner(message)
+                || message.startsWith(GRADLE_FAILED_TASK) || message.startsWith(MAVEN_FAILED_GOAL);
+    }
+
+    /**
+     * Whether a diagnostic is the one line of a failing test that names it: Maven's line of a failing test or Gradle's
+     * {@code <class> > <test> FAILED}. An assertion text, a count line and a generic result line name no test. The
+     * category takes no part: the Maven parser files the line of a test that ended with {@code <<< ERROR!} as
+     * unrecognised, and that test failed as well.
+     *
+     * @param diagnostic the diagnostic to classify
+     * @return whether the diagnostic names no file and is in one of the two forms
+     */
+    public static boolean isFailingTest(Diagnostic diagnostic) {
+        Objects.requireNonNull(diagnostic, "diagnostic");
+        if (diagnostic.file() != null) {
+            return false;
+        }
+        String message = FailureFingerprint.normalize(diagnostic.message());
+        return isFailingGradleTest(message)
+                || mavenTimedLine(message).filter(line -> !line.countLine()).isPresent();
+    }
+
+    private static boolean isFailingGradleTest(String message) {
+        return message.endsWith(GRADLE_FAILED_TEST) && message.indexOf(GRADLE_TEST_SEPARATOR) > 0;
     }
 
     private static boolean isTimedGradleBanner(String message) {

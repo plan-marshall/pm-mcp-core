@@ -26,6 +26,7 @@ import de.planmarshall.core.build.BaselineVerdict;
 import de.planmarshall.core.build.BaselineVerdictEngine;
 import de.planmarshall.core.build.BaselineVerdictEngine.CoverageFailure;
 import de.planmarshall.core.build.BuildRowMembers;
+import de.planmarshall.core.build.BuildToolLines;
 import de.planmarshall.core.build.Category;
 import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.build.CoverageLineRecords;
@@ -40,6 +41,7 @@ import de.planmarshall.core.build.GateFactsWriter;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.PopulationCheck;
 import de.planmarshall.core.build.SideStateFilter;
+import de.planmarshall.core.build.TestCountSummaries;
 import de.planmarshall.core.build.TestCounts;
 import de.planmarshall.core.build.UncoveredChanges;
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
@@ -73,9 +75,11 @@ import de.planmarshall.core.store.StoreRefusal;
  * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
  * passing whole-tree gate with complete coverage gets its fresh {@code build} row once (never twice), an all-baseline
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
- * assurance verdict, and a red that is not provably baseline-only, or whose measured failing tests no baseline-proven
- * test diagnostic covers, records its plan-caused remainder and a failed {@code build} row for the same
- * {@code worktree_sha} and gate without a baseline row. A red whose verdict holds coverage debt and no error-severity
+ * assurance verdict, and a red that is not provably baseline-only, or that holds more failing tests than the baseline
+ * proves, counted by test and not by line, records its plan-caused remainder and a failed {@code build} row for the
+ * same {@code worktree_sha} and gate without a baseline row. A red whose baseline diagnostics are generic result lines
+ * of the build tool alone ({@code BUILD FAILED}, {@code Failed to execute goal}) is not explained either, because the
+ * plan and the base can fail in one task over different findings. A red whose verdict holds coverage debt and no error-severity
  * baseline diagnostic is baseline-only only when {@link GateInput#coverageOnlyFailure()} says that coverage is the
  * gate's only failure; without that fact it records a failed {@code build} row and the report says so. A warning that
  * is also on the base does not change either result, because a warning is no failure of the gate: the row of such a
@@ -598,11 +602,13 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     }
 
     /**
-     * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, measured
-     * failing tests no baseline diagnostic covers, coverage debt without the supplied fact that coverage is the gate's
-     * only failure (also where a warning of the base stands beside the debt), or neither debt nor an error-severity
-     * baseline diagnostic that explains it. An error-severity test-count summary on the baseline explains no red
-     * and withholds the row of the debt beside it, so that red is reported as the last of these cases.
+     * Records a failed {@code build} row for a red the baseline does not explain: a plan-caused failure, more failing
+     * tests than the baseline proves, coverage debt without the supplied fact that coverage is the gate's only failure
+     * (also where a warning of the base stands beside the debt), a baseline whose error-severity diagnostics are
+     * generic result lines of the build tool, or neither debt nor an error-severity baseline diagnostic that explains
+     * it. An error-severity test-count summary on the baseline explains no red and withholds the row of the debt
+     * beside it, so that red is reported as the last of these cases; a generic result line withholds it too, and that
+     * red is reported as the case before it.
      *
      * @return the outcome of the failed row, or empty where the baseline explains the red
      */
@@ -618,9 +624,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                             + ", plan-caused coverage failures: " + verdict.planCausedCoverageFailures().size() + " "
                             + coverageModules + ", " + baselineDebtReport(verdict) + "; " + factsText));
         }
-        if (unattributedFailingTests(input, verdict)) {
-            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; measured failing tests are not covered "
-                    + "by baseline diagnostics; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
+        Optional<String> uncovered = unattributedFailingTests(input, verdict);
+        if (uncovered.isPresent()) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; " + uncovered.get()
+                    + " are not covered by baseline diagnostics; failed build row ",
+                    WITHOUT_BASELINE_RED_ROW + factsText));
         }
         if (BaselineRedRow.explainsRed(verdict, input.coverageOnlyFailure())) {
             return Optional.empty();
@@ -629,6 +637,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
             return Optional.of(stampFailedGateRow(input, "gate_facts persisted; coverage is not shown to be the gate's "
                     + "only failure, so the baseline debt alone explains no red; failed build row ",
                     WITHOUT_BASELINE_RED_ROW + baselineDebtReport(verdict) + "; " + factsText));
+        }
+        if (BaselineRedRow.holdsGenericResultLine(verdict)) {
+            return Optional.of(stampFailedGateRow(input, "gate_facts persisted; the error-severity baseline "
+                    + "diagnostics are generic result lines of the build tool, which say that the build failed and "
+                    + "not what failed, so they explain no red; failed build row ",
+                    WITHOUT_BASELINE_RED_ROW + factsText));
         }
         return Optional.of(stampFailedGateRow(input, "gate_facts persisted; no error-severity baseline diagnostic "
                 + "explains the red; failed build row ", WITHOUT_BASELINE_RED_ROW + factsText));
@@ -747,15 +761,38 @@ public final class ChangeLedgerRowStep implements SettlementStep {
                 .build());
     }
 
-    private static boolean unattributedFailingTests(GateInput input, BaselineVerdict verdict) {
-        if (!(input.parsedBuild().testCounts() instanceof TestCounts.Measured measured) || measured.failed() <= 0) {
-            return false;
+    /**
+     * The failing tests of the run where the baseline proves fewer of them, as the report names them. The failing
+     * tests of the run are the measured count; where the parser measured none, they are the largest failing count a
+     * test-count summary of the run states, so a summary the baseline match accepted on its failing count is never the
+     * only word on them.
+     *
+     * @return what the report calls the uncovered failing tests, or empty where the baseline proves each of them
+     */
+    private static Optional<String> unattributedFailingTests(GateInput input, BaselineVerdict verdict) {
+        boolean measured = input.parsedBuild().testCounts() instanceof TestCounts.Measured;
+        long failing = input.parsedBuild().testCounts() instanceof TestCounts.Measured counts ? counts.failed()
+                : input.parsedBuild().diagnostics().stream().map(TestCountSummaries::counts).flatMap(Optional::stream)
+                        .mapToLong(TestCountSummaries.Counts::failing).max().orElse(0);
+        if (failing <= 0 || provenBaselineTests(verdict) >= failing) {
+            return Optional.empty();
         }
-        long provenBaselineTests = verdict.baseline().stream()
-                .filter(diagnostic -> diagnostic.category() == Category.TEST_FAILURE)
-                .filter(diagnostic -> !isTestCountSummary(diagnostic))
+        return Optional.of(measured ? "measured failing tests" : "the failing tests a test-count summary states");
+    }
+
+    /**
+     * The failing tests the baseline proves, counted by test and not by line. A failing test prints several lines; of
+     * the baseline's diagnostics, at most one test failure with a file and at most one line that names the test
+     * ({@link BuildToolLines#isFailingTest(Diagnostic)}) belong to one test, so the larger of the two groups is the
+     * count. A count summary, a generic result line and an assertion text without a file name no test and prove none,
+     * and two lines of one old failing test never cover a second failing test whose own lines were not filed.
+     */
+    private static long provenBaselineTests(BaselineVerdict verdict) {
+        long located = verdict.baseline().stream()
+                .filter(diagnostic -> diagnostic.file() != null && diagnostic.category() == Category.TEST_FAILURE)
                 .count();
-        return provenBaselineTests < measured.failed();
+        long named = verdict.baseline().stream().filter(BuildToolLines::isFailingTest).count();
+        return Math.max(located, named);
     }
 
     private static boolean isTestCountSummary(Diagnostic diagnostic) {
