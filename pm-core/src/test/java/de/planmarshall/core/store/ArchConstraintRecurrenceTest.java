@@ -36,6 +36,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.ArchConstraintRecurrence.AddOutcome;
@@ -81,6 +83,7 @@ class ArchConstraintRecurrenceTest {
     private RecordingLockManager locks;
     private AuditSink audit;
     private String serverVersion;
+    private String component;
 
     @BeforeEach
     void createStore() throws IOException {
@@ -92,6 +95,7 @@ class ArchConstraintRecurrenceTest {
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
         serverVersion = "%d.%d.%d".formatted(Generators.integers(0, 9).next(), Generators.integers(0, 9).next(),
                 Generators.integers(0, 9).next());
+        component = "component-" + CoreGenerators.lowerCaseWords(3, 12).next();
     }
 
     private <T> T inTransaction(Function<ScopeTransaction, T> work) {
@@ -119,10 +123,11 @@ class ArchConstraintRecurrenceTest {
         return new LessonSubmission(store, Set.of(shippedComponent), serverVersion);
     }
 
-    private static Submission.SubmissionBuilder arch(String rule, String title, String body) {
+    /** @return an {@code arch-constraint} submission for the component of the test, which a case may replace */
+    private Submission.SubmissionBuilder arch(String rule, String title, String body) {
         return Submission.builder()
                 .title(title)
-                .component(CoreGenerators.lowerCaseWords(3, 12).next())
+                .component(component)
                 .category(Category.ARCH_CONSTRAINT)
                 .rule(rule)
                 .remedy(LessonFixtures.remedy())
@@ -249,6 +254,39 @@ class ArchConstraintRecurrenceTest {
                             "the first recurrence count is one"),
                     () -> assertEquals(LocalDate.of(2026, 12, 20), first.frontMatter().lastSeen(),
                             "the first last-seen date is the creation day"));
+        }
+
+        @ParameterizedTest(name = "shipped components: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("the same rule for a second component creates a second lesson and leaves the first's count alone")
+        void sameRuleForAnotherComponentCreatesLesson(boolean shipped) {
+            var other = "other-" + CoreGenerators.lowerCaseWords(3, 12).next();
+            var rule = "rule-" + CoreGenerators.lowerCaseWords(4, 10).next();
+            var submission = new LessonSubmission(store, shipped ? Set.of(component, other) : Set.of(),
+                    serverVersion);
+            var expected = shipped ? Status.UPSTREAM_PENDING : Status.ACTIVE;
+            var first = assertInstanceOf(Created.class,
+                    add(submission, arch(rule, LessonFixtures.text(), LessonFixtures.body()).build(), CLOCK),
+                    "the first component creates its lesson");
+
+            var second = assertInstanceOf(Created.class,
+                    add(submission, arch(" " + rule.toUpperCase(Locale.ROOT) + " ", LessonFixtures.text(),
+                                    LessonFixtures.body()).component(other).build(),
+                            Clock.fixed(NOW.plusSeconds(86_400), ZoneOffset.UTC)),
+                    "the second component creates its own lesson");
+
+            assertAll("the two lessons of one rule",
+                    () -> assertNotEquals(first.lessonId(), second.lessonId(),
+                            "the second component has another lesson"),
+                    () -> assertEquals(expected, stored(first.lessonId()).frontMatter().status(),
+                            "the first lesson has the expected status"),
+                    () -> assertEquals(1, stored(first.lessonId()).frontMatter().recurrenceCount(),
+                            "the first lesson's count is left alone"),
+                    () -> assertEquals(LocalDate.of(2026, 12, 20), stored(first.lessonId()).frontMatter().lastSeen(),
+                            "the first lesson keeps its last-seen date"),
+                    () -> assertEquals(1, stored(second.lessonId()).frontMatter().recurrenceCount(),
+                            "the second lesson starts at one"),
+                    () -> assertEquals(2, store.list().size(), "the store holds both lessons"));
         }
 
         @Test

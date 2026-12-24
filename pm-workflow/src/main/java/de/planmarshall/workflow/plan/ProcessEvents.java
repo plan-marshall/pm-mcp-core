@@ -284,7 +284,7 @@ public final class ProcessEvents {
         long historySeq = cursor.historySeq();
         var ordered = history.stream().sorted(Comparator.comparingLong(PlanHistoryLine::seq)).toList();
         for (var line : ordered) {
-            var prefix = prefixes.getOrDefault(line.callPath(), "");
+            var prefix = PlanProcessTree.callSitePrefix(line, prefixes);
             var unit = unitPaths.getOrDefault(line.callPath(), instance.unit());
             if (line.event() == PlanHistoryLine.Event.ENTERED) {
                 lastStateByUnitPath.put(line.callPath(), line.node());

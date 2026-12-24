@@ -93,6 +93,8 @@ class PlanHistorySchemaParityTest {
         assertAll(
                 () -> assertEquals(written, required, "The schema requires every member the codec writes"),
                 () -> assertFalse(required.contains("reason"), "The reason member is not required"),
+                () -> assertFalse(required.contains("caller_path"), "The caller path member is not required"),
+                () -> assertTrue(properties.containsKey("caller_path"), "The caller path is a schema member"),
                 () -> assertTrue(properties.containsKey("reason"), "The reason is a member of the schema"));
     }
 
@@ -178,6 +180,8 @@ class PlanHistorySchemaParityTest {
     @DisplayName("the bounds of the schema are the limits the codec enforces")
     void boundsEqualLimits() {
         var callPathMax = ((Number) SchemaResource.object(properties.get("call_path")).get("maxItems")).intValue();
+        var callerPathMax = ((Number) SchemaResource.object(properties.get("caller_path")).get("maxItems"))
+                .intValue();
         var seqMin = ((Number) SchemaResource.object(properties.get("seq")).get("minimum")).longValue();
         var versionMin = ((Number) SchemaResource.object(properties.get("instance_version")).get("minimum"))
                 .intValue();
@@ -197,6 +201,7 @@ class PlanHistorySchemaParityTest {
         assertAll(
                 () -> assertEquals(PlanHistoryLine.MAX_CALL_PATH, callPathMax,
                         "The call path limit is the schema maxItems"),
+                () -> assertEquals(callPathMax, callerPathMax, "The caller path has the call path's limit"),
                 () -> assertDoesNotThrow(() -> build(seqMin, versionMin, callPathMax, word),
                         "The codec accepts every schema minimum"),
                 () -> assertThrows(IllegalArgumentException.class,
@@ -277,14 +282,15 @@ class PlanHistorySchemaParityTest {
                 Instant.ofEpochSecond(Generators.longs(0, 4_000_000_000L).next()));
     }
 
-    /** @return a {@code left} line whose outcome carries a reason, so every member of the schema is written */
+    /** @return a {@code left} line inside a call whose outcome carries a reason, so every member of the schema is written */
     private static PlanHistoryLine reasonLine() {
         return PlanHistoryLine.builder()
                 .formatVersion(PlanHistoryLine.FORMAT_VERSION)
                 .seq(Generators.longs(1, 1_000_000).next())
                 .event(Event.LEFT)
                 .node(Generators.letterStrings(1, 32).next())
-                .callPath(List.of())
+                .callPath(List.of(Generators.letterStrings(1, 16).next()))
+                .callerPath(List.of(Generators.letterStrings(1, 16).next()))
                 .phase(CoreGenerators.lowerCaseWords(1, 16).next())
                 .outcome(CoreGenerators.lowerCaseWords(1, 16).next())
                 .reason(CoreGenerators.lowerCaseWords(1, 16).next())

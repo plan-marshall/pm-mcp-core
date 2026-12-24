@@ -29,12 +29,20 @@ import org.jspecify.annotations.Nullable;
  * A {@code left} line names the reason of its outcome when the primitive's result carried one: the reason is data
  * that explains the outcome and never chose the transition. It is an optional member, written only when present, so a
  * line without a reason is the line of format version {@value #FORMAT_VERSION} it always was.
+ * <p>
+ * A line written while a unit runs in a call names the calling states: {@code callerPath} holds the id of the state
+ * that made the call of every frame of the call stack, beside the sub-workflow ids of {@code callPath}. Two states
+ * that call the same unit give its lines the same call path and different caller paths, so a reader places a line
+ * under the step that made the call. The member is optional too: a line outside a call carries none, and a line
+ * written before the member existed is read with an empty caller path.
  *
  * @param formatVersion   the format version, always {@value #FORMAT_VERSION}
  * @param seq             the position of the line in the plan's history, one above the last
  * @param event           what the line records
  * @param node            the fully qualified state id, the sub-workflow id, or {@code plan} for an instance line
  * @param callPath        the sub-workflow id of every frame of the call stack, bottom to top
+ * @param callerPath      the id of the calling state of every frame of the call stack, bottom to top, one per entry of
+ *                        {@code callPath}; empty outside a call and on a line written before the member existed
  * @param phase           the plan's phase value at the line; {@code null} before the first phase is called
  * @param outcome         the outcome the state settled or the sub-workflow returned; {@code null} otherwise
  * @param reason          the wire name of the reason of the outcome of a {@code left} line whose result carried one;
@@ -45,7 +53,7 @@ import org.jspecify.annotations.Nullable;
  */
 @Builder
 public record PlanHistoryLine(int formatVersion, long seq, Event event, String node, List<String> callPath,
-@Nullable String phase, @Nullable String outcome, @Nullable String reason, int instanceVersion, Instant at) {
+@Nullable List<String> callerPath, @Nullable String phase, @Nullable String outcome, @Nullable String reason, int instanceVersion, Instant at) {
 
     /** The format version of the history line. */
     public static final int FORMAT_VERSION = 1;
@@ -73,14 +81,16 @@ public record PlanHistoryLine(int formatVersion, long seq, Event event, String n
      * @param event           what the line records
      * @param node            the node of the line
      * @param callPath        the call stack of the line
+     * @param callerPath      the calling states of the call stack, or {@code null} for none
      * @param phase           the phase at the line, or {@code null}
      * @param outcome         the outcome of the line, or {@code null}
      * @param reason          the reason of the outcome of a {@code left} line, or {@code null}
      * @param instanceVersion the instance version in force
      * @param at              when the line was written
-     * @throws IllegalArgumentException if the format version, the sequence, the node, the call path, the outcome, the
-     *                                  reason or the instance version does not fit, or a reason is on a line that is no
-     *                                  {@code left} line or carries no outcome
+     * @throws IllegalArgumentException if the format version, the sequence, the node, the call path, the caller path,
+     *                                  the outcome, the reason or the instance version does not fit, a caller path
+     *                                  names another number of frames than the call path or an empty state id, or a
+     *                                  reason is on a line that is no {@code left} line or carries no outcome
      * @throws NullPointerException     if a required component is {@code null}
      */
     public PlanHistoryLine {
@@ -102,6 +112,14 @@ public record PlanHistoryLine(int formatVersion, long seq, Event event, String n
         if (callPath.size() > MAX_CALL_PATH) {
             throw new IllegalArgumentException("the history line carries %d call frames, not at most %d"
                     .formatted(callPath.size(), MAX_CALL_PATH));
+        }
+        callerPath = callerPath == null ? List.of() : List.copyOf(callerPath);
+        if (!callerPath.isEmpty() && callerPath.size() != callPath.size()) {
+            throw new IllegalArgumentException("the history line names %d calling states for %d call frames"
+                    .formatted(callerPath.size(), callPath.size()));
+        }
+        if (callerPath.stream().anyMatch(String::isEmpty)) {
+            throw new IllegalArgumentException("the history line names a calling state without an id");
         }
         if (outcome != null && !OUTCOME_PATTERN.matcher(outcome).matches()) {
             throw new IllegalArgumentException("the history line outcome '%s' is not a lowercase identifier"
@@ -129,7 +147,7 @@ public record PlanHistoryLine(int formatVersion, long seq, Event event, String n
      */
     public static PlanHistoryLine of(long seq, Event event, String node, List<String> callPath, String phase,
             String outcome, int instanceVersion, Instant at) {
-        return new PlanHistoryLine(FORMAT_VERSION, seq, event, node, callPath, phase, outcome, null,
+        return new PlanHistoryLine(FORMAT_VERSION, seq, event, node, callPath, null, phase, outcome, null,
                 instanceVersion, at);
     }
 
@@ -145,6 +163,35 @@ public record PlanHistoryLine(int formatVersion, long seq, Event event, String n
         if (outcome == null) {
             throw new IllegalArgumentException("the history line reason '%s' explains no outcome".formatted(reason));
         }
+    }
+
+    /**
+     * The path of the calling states as a reader joins it: the call-site prefix of the node ids of the unit the line
+     * was written in.
+     *
+     * @return the calling states of the line's call stack; empty for a line outside a call and for a line written
+     *         before the member existed, which a reader tells apart by the call path
+     */
+    @Override
+    public List<String> callerPath() {
+        var path = callerPath;
+        return path == null ? List.of() : path;
+    }
+
+    /**
+     * Whether the line was written in the unit a reader reached through these frames. A line that names its calling
+     * states belongs to the one call site; a line written before the member existed names none and belongs to every
+     * call site of its call path, as it always did.
+     *
+     * @param unitCallPath the sub-workflow id of every frame down to the unit, bottom to top
+     * @param callSitePath the id of the calling state of every such frame
+     * @return whether the line belongs to the unit called through these states
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public boolean writtenIn(List<String> unitCallPath, List<String> callSitePath) {
+        Objects.requireNonNull(unitCallPath, "unitCallPath");
+        Objects.requireNonNull(callSitePath, "callSitePath");
+        return callPath.equals(unitCallPath) && (callerPath().isEmpty() || callerPath().equals(callSitePath));
     }
 
     /**

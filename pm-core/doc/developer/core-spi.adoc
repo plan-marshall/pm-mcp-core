@@ -199,7 +199,10 @@ The constructor does not check what needs more than the primitive itself: whethe
 waivable gates, whether a produced artifact is required by anyone, whether a name collides with a keyword of the
 workflow language, and whether an execution that returns a job-starting outcome carries a job identifier. The registry
 reads `@FreeParam` to check the declaration and for nothing else: `core.spi` binds no supplied value and refuses none
-that lies outside the bounds. The workflow verifier compares a link's free parameters with the annotated components
+that lies outside the bounds. `secret = true` marks a component whose value is a secret the operator enters: the link
+that supplies it declares the type `secret`, and nothing repeats the value
+(link:../../../pm-workflow/doc/adr/workflow-dsl/019-a-secret-is-a-parameter-type.adoc[ADR workflow-dsl/019]). The
+workflow verifier compares a link's free parameters with the annotated components
 (link:../../../pm-workflow/doc/developer/workflow-verify.adoc[Workflow Verification]).
 
 [#bounds-of-awaiting-primitives]
@@ -538,7 +541,8 @@ the tail task of each prerequisite deliverable; `TaskGraphValidator` checks the 
 nothing when task files already exist; `deriveAfterLoopBack(transaction, existing, revised, ...)` adds only the tasks of
 profiles not yet present, rebuilds each retained deliverable's nonterminal chain in the bound method order (inserting a
 new profile task at its method position and amending retained nonterminal predecessor edges while leaving completed and
-infeasible tasks and their evidence untouched), puts the revised prerequisite tails (the tail task and its last
+infeasible tasks and their evidence untouched; an infeasible task is no member of the chain, like a removed one, so the
+profile it held is derived anew as its successor and the nonterminal tasks that waited for it wait for the successor), puts the revised prerequisite tails (the tail task and its last
 nonterminal task) on the first nonterminal task including a new task after completed history, retires only superseded
 derivation-owned edges recorded in the task's `derivation_depends_on` while preserving task-owned dependencies, and
 sets the non-completed tasks of a deliverable the revised outline dropped to

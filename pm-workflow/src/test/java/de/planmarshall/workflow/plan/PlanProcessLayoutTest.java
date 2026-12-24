@@ -221,4 +221,30 @@ class PlanProcessLayoutTest {
 
             state branch.skipped terminal done success
             """;
+
+
+    @Test
+    @DisplayName("the layout of a unit called from two steps counts the runs of the selected step alone")
+    void runCountsOfTheSelectedCallSite() {
+        var instance = CallSiteFixtures.instance();
+        var history = CallSiteFixtures.history(true);
+        var first = PlanProcessLayout.of(instance, history, CallSiteFixtures.FIRST_SITE,
+                CallSiteFixtures.resolved());
+        var second = PlanProcessLayout.of(instance, history, CallSiteFixtures.SECOND_SITE,
+                CallSiteFixtures.resolved());
+
+        assertAll(
+                () -> assertEquals(1, edge(first, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN), CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.READY), "pass").runCount(), "the first call took the pass branch"),
+                () -> assertEquals(0, edge(first, CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.BEGIN), CallSiteFixtures.below(CallSiteFixtures.FIRST_SITE,
+                        CallSiteFixtures.DELIVER), "deep").runCount(), "the first call never took deep"),
+                () -> assertEquals(1, edge(second, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN), CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.DELIVER), "deep").runCount(), "the second call took the deep branch"),
+                () -> assertEquals(0, edge(second, CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.BEGIN), CallSiteFixtures.below(CallSiteFixtures.SECOND_SITE,
+                        CallSiteFixtures.READY), "pass").runCount(), "the second call never took pass"));
+    }
 }

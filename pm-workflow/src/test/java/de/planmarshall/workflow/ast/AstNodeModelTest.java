@@ -758,6 +758,7 @@ class AstNodeModelTest {
     private static String name(ParamType type) {
         return switch (type) {
             case ParamType.Text _ -> "text";
+            case ParamType.Secret _ -> "secret";
             case ParamType.Int _ -> "int";
             case ParamType.EnumOf _ -> "enum";
             case ParamType.SchemaRef schema -> "schema[" + schema.schemaName() + "]";

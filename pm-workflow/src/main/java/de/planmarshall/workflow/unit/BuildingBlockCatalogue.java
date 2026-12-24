@@ -688,8 +688,9 @@ public class BuildingBlockCatalogue {
             if (free == null) {
                 continue;
             }
-            var type = free.minLength() == 0 && free.maxLength() == Integer.MAX_VALUE ? "text"
-                    : "text[%d..%d]".formatted(free.minLength(), free.maxLength());
+            var scalar = free.secret() ? "secret" : "text";
+            var type = free.minLength() == 0 && free.maxLength() == Integer.MAX_VALUE ? scalar
+                    : "%s[%d..%d]".formatted(scalar, free.minLength(), free.maxLength());
             parts.add(component.getName() + ": " + type);
         }
         return String.join(", ", parts);

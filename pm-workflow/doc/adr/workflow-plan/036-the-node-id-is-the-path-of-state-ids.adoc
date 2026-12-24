@@ -46,6 +46,34 @@ uses the same ids, and every node of the tree has a unique id.
   stores a bare state id, so a task link selects the leaf by state id when two units declare the same one. Both are
   limits of the persisted schema, not of the `node_id` form.
 
+== Amendment of 2026-12-23: The History Line Names the Calling Step
+
+The fifth consequence above no longer holds for a line written from now on. The persisted history gains the optional
+member `caller_path` (`PlanHistoryLine.callerPath`): the id of the calling state of every frame of the call stack at
+the line, one per entry of `call_path`, written by the engine from the frames' `caller_state_id`. Joined by `/` it is
+the call-site prefix of this decision's `node_id`, so the node id of a line is read from the line and no longer guessed
+from the unit ids.
+
+* `PlanProcessTree` gives a call site the lines `PlanHistoryLine.writtenIn(unitCallPath, callSitePath)` accepts, and
+  `PlanProcessLayout` counts the runs of the selected call site from the same lines; `ProcessEvents` and `PlanTimeline`
+  take the prefix from `PlanProcessTree.callSitePrefix`. `PlanProcessStates.deriveUnit` is unchanged: it derives from
+  the lines the tree hands it.
+* A line without the member, written before it existed, is read and shown as before: the tree and the layout show it
+  under every call site of its call path, the events and the timeline under the first one. A history is never
+  rewritten, so no line is migrated.
+* The member is optional and omitted outside a call, so a line of the plan unit is byte for byte the line it was, and
+  the format version stays 1.
+
+Alternatives considered for the amendment:
+
+* *Replace `call_path` by the path of calling states*: refused. A reader finds the unit of a line by the unit ids, and
+  every line already written carries them; the calling states are added beside them.
+* *Write the `node_id` on the line*: refused. The node id is derived (this decision); a stored one would be a second
+  source for it, and the line's `node` would no longer be the state id the engine left.
+* *A new format version*: refused. An optional member read by every reader of version 1 needs none, and the lines of
+  a plan already running would otherwise be unreadable to the codec.
+
 == Source
 
 The plan of the closure epic `pm-mcp-core-closure`: PLAN-CL-23 deliverable 1.
+The amendment: PLAN-CL-104 deliverable 2.
