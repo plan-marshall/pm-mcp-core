@@ -267,8 +267,14 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 return new SanityTeamFiles.DependenciesReading.Absent();
             }
             var content = tree.value().content(baseline, (int) SanityTeamFiles.MAX_BYTES + 1);
-            return content.failed() ? unreadable(baseline, content.failure())
-                    : SanityTeamFiles.parseDependencies(content.value());
+            if (content.failed()) {
+                return unreadable(baseline, content.failure());
+            }
+            var parsed = SanityTeamFiles.parseDependencies(content.value());
+            return parsed instanceof SanityTeamFiles.DependenciesReading.Refused(var refusal)
+                    ? new SanityTeamFiles.DependenciesReading.Refused(
+                            new SanityTeamFiles.Refusal(baseline, refusal.rule(), refusal.detail()))
+                    : parsed;
         }
 
         private static SanityTeamFiles.DependenciesReading unreadable(String path, String failure) {
@@ -376,7 +382,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
      * The modules of both sides by their path, the one property that says two modules are the same module: the id of
      * two modules with one name follows the order of their paths, so it can pass from one module to another between
      * the trees. A module and an edge are shown with the id of the head, or of the base for a module the head does
-     * not hold, and by its path where the head gives that id to another module.
+     * not hold, and with its path beside that id where the head gives the id to another module.
      *
      * @param base the id of each module of the base by its path
      * @param head the id of each module of the head by its path
@@ -411,8 +417,8 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
 
         /**
          * The name a path is shown with: the id of the head, else the id of the base. Where the head gives that
-         * base id to a module at another path, the module only the base holds is shown by its path, so one name
-         * never stands for two modules.
+         * base id to a module at another path, the module only the base holds is shown as {@code <id> (<path>)},
+         * so one name never stands for two modules: the path alone could be the id of another module.
          */
         String id(String path) {
             var id = head.get(path);
@@ -420,7 +426,7 @@ Set<String> edgesPartial, @Nullable String edgeFailure, @Nullable String thirdPa
                 return id;
             }
             var baseId = String.valueOf(base.get(path));
-            return head.containsValue(baseId) ? path : baseId;
+            return head.containsValue(baseId) ? "%s (%s)".formatted(baseId, path) : baseId;
         }
 
         List<String> ids(Set<String> paths) {

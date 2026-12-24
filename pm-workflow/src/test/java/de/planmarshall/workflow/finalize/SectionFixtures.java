@@ -12,6 +12,8 @@ package de.planmarshall.workflow.finalize;
 import java.time.Instant;
 import java.util.List;
 
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.test.generator.Generators;
 import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.PlanTaskRecord;
@@ -25,10 +27,8 @@ import de.planmarshall.core.store.ReferencesRecord.UnplannedChange;
 import de.planmarshall.core.testing.generators.OwnCallGenerator;
 
 /** The records the tests of the server-owned sections and of the review facts share. */
-final class SectionFixtures {
-
-    private SectionFixtures() {
-    }
+@UtilityClass
+class SectionFixtures {
 
     /** A zero-width space, a hidden character of the class {@code format}. */
     static final String HIDDEN = "\u200B";

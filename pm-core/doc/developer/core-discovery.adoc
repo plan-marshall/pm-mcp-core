@@ -444,8 +444,13 @@ beside a `pom.xml`. Only the first is a failed descriptor of the tree; the kind 
 (`ModuleDiscoveryFact` is unchanged). `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and the
 symbolic links of the tree at the revision, which `paths()` leaves out: the crawl of the worktree reads the checkout
 of a submodule and a descriptor through a link, and the tree of git objects holds neither, so the caller compares no
-module at or below one of them. The crawl of the worktree follows no link to a directory, so a module behind one is
-in neither tree.
+module at or below one of them. The descriptor walk of the worktree follows no link to a directory, so a module with a
+descriptor behind one is in neither tree. Two limits remain, because the port names an unread entry by its path alone,
+without its kind and without the target of a link: a submodule mounted under the name of a descriptor (`pom.xml` as a
+gitlink) is taken for a linked descriptor, and the modules only one side holds in its directory are then reported as
+not comparable; and the documentation scan (`doc`, `docs`) and the bundle scan of a marketplace do follow a directory
+link inside the project (`DocumentationScan`, `MarshallPluginScan`), so the module of such a directory, which the base
+tree cannot show, is reported as added or as removed.
 `Unreadable`:: The side (`base_ref` or `head`) and the reason: the tree read failed, a path of the tree or the
 project path of the request is no plain relative path, or a blob could not be read.
 

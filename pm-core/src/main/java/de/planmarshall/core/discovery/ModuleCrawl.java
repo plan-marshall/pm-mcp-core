@@ -52,6 +52,13 @@ import de.planmarshall.core.store.WorkspaceRoots;
  * holds a module of another build system. The submodules and symbolic links the base tree names and does not read
  * are carried in {@link CrawledTree#entriesNotRead()}, with the directory of each that is a descriptor, because the
  * crawl of the worktree reads the checkout of a submodule and a descriptor through a link and so sees a module there.
+ * <p>
+ * Two known limits follow from the port, whose {@code entriesNotRead()} names a path without its kind and without the
+ * target of a link. A submodule mounted under the name of a descriptor is taken for a linked descriptor, so the
+ * modules only one side holds in its directory are reported as not comparable although they are. And the
+ * documentation directory ({@code doc}, {@code docs}) or a bundle directory of a marketplace that is a link is followed
+ * by the scans of the worktree to its target, which the base tree does not name: the module of such a directory is
+ * reported as added, or as removed, although only the link is what one side does not read.
  *
  * @since 0.1
  */
@@ -134,8 +141,9 @@ public final class ModuleCrawl {
      *                          side names and does not read, and the directory of each that is a descriptor; a
      *                          module at or below one is not in the snapshot although the other side may hold it.
      *                          Empty for the worktree: its crawl reads the content of a submodule and a descriptor
-     *                          through a link from the disk, and it follows no link to a directory, so a module
-     *                          behind one is in neither tree
+     *                          through a link from the disk. Its descriptor walk follows no link to a
+     *                          directory; the documentation scan and the bundle scan do follow one inside the
+     *                          project, and such a module is the known limit {@link ModuleCrawl} names
      * @since 0.1
      */
     @Builder

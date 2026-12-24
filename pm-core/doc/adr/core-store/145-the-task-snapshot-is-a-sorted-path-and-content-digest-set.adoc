@@ -74,9 +74,11 @@ situations in which a snapshot could not be taken.
   `taken_at`.
 * A task has no measurable change set where a snapshot it is measured from is unavailable: its own start snapshot,
   or, for a task whose record holds no start, the end snapshot of the task that ended before it. Its accepting
-  transaction then appends no `task_diff` row, and `ChangeAttribution` reads that as `unavailable`. A task whose
-  predecessor's snapshot is missing still gets its row when its own start snapshot is there, and a submit whose own
-  end snapshot cannot be taken is not accepted (`TaskChangeSet`, `TaskSubmitVerification`; corrected by
+  transaction then appends no `task_diff` row, and `ChangeAttribution` reads that as `unavailable`; the same holds
+  where a measured changed path is blank. A task whose predecessor's snapshot is missing still gets its row when its
+  own start snapshot is there, and a submit whose own end snapshot cannot be taken is not accepted: refused where the
+  boundary check finds a footprint violation all the same, else indeterminate (`TaskChangeSet`,
+  `TaskSubmitVerification`; corrected by
   `PLAN-CL-50`: the sentence said that an unavailable predecessor's end always left the task without a row).
 * The record grows with the number of changed paths of the plan, once per snapshot.
 * No class of this repository implements `WorktreeGitRead`; the adapter of the content-digest read is owed to

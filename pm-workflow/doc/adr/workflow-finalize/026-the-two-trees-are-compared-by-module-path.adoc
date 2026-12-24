@@ -25,7 +25,8 @@ two build systems answered "no edge" for a module of a third.
 
 * `ChangeMapDelta.of` matches modules and edges by the path of the module. The ids it shows are the head's, and the
   base's for a module only the base holds; where the head gives that base id to another module, the module only the
-  base holds is shown by its path, so one name never stands for two modules.
+  base holds is shown as `<id> (<path>)`, so one name never stands for two modules (the path alone can be the id of another
+  module).
 * A diagnostic carries its kind (`DiscoveryDiagnostic.Kind`): only `NOT_READ` is a failed descriptor of a tree; the
   exclusion note `NO_MODULE` is none. The kind stays inside the snapshot and is not written to the wire.
 * `WorktreeGitRead.RevisionTree.entriesNotRead()` names the submodules and symbolic links of the tree, and
@@ -54,6 +55,11 @@ two build systems answered "no edge" for a module of a third.
   the excluded descriptor, the second module of one name, the submodule and the link, and the bundle.
 * The facts gain `modules_not_comparable[]` beside the members the specification named; the specification states it
   (Change Map, items 1 and 7).
+* The port names an unread entry by its path alone. Two limits follow, both stated in the Module Discovery guide: a
+  submodule mounted under the name of a descriptor is taken for a linked descriptor (the one-sided modules of its
+  directory are reported as not comparable), and a documentation or bundle directory that is a link is followed by the
+  scans of the worktree, so its module is reported as added or removed. Both end when the port names the kind of an
+  entry and the target of a link.
 * The adapter of `treeAt` has to name the submodules and symbolic links, and the feed of the edge port its coverage;
   both are owed to `plan-marshall-mcp`.
 

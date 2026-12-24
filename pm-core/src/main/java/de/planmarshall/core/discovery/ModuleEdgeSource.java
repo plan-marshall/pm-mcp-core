@@ -14,6 +14,9 @@ import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.domain.NpmEdgeResolver;
+import de.planmarshall.core.domain.PyprojectEdgeResolver;
+
 /**
  * The port that delivers the module edges a crawl can state without an enrolled discovery job, from what the
  * descriptors and documents of the crawled modules declare (PM-EXT-3).
@@ -34,8 +37,11 @@ import org.jspecify.annotations.Nullable;
 @FunctionalInterface
 public interface ModuleEdgeSource {
 
-    /** The build systems whose edges an answer of {@link Edges#of(List)} derived: npm and {@code pyproject}. */
-    Set<String> DESCRIPTOR_BUILD_SYSTEMS = Set.of("npm", "pyproject");
+    /**
+     * The build systems whose edges an answer of {@link Edges#of(List)} derived: the ones of the two descriptor
+     * resolvers, npm and {@code pyproject}.
+     */
+    Set<String> DESCRIPTOR_BUILD_SYSTEMS = Set.of(NpmEdgeResolver.BUILD_SYSTEM, PyprojectEdgeResolver.BUILD_SYSTEM);
 
     /**
      * @param snapshot the modules of one crawl

@@ -228,12 +228,26 @@ class ChangeMapDeltaTest {
             var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
 
             assertAll(
-                    () -> assertEquals(List.of("a/core"), delta.modulesRemoved(),
-                            "The removed module is named by its path"),
+                    () -> assertEquals(List.of("core (a/core)"), delta.modulesRemoved(),
+                            "The removed module is named with its path"),
                     () -> assertTrue(delta.modulesAdded().isEmpty(), "The kept module is not added"),
-                    () -> assertEquals(List.of(new ModuleEdge("app", "a/core")), delta.edgesRemoved(),
+                    () -> assertEquals(List.of(new ModuleEdge("app", "core (a/core)")), delta.edgesRemoved(),
                             "The removed edge names the path as well"),
                     () -> assertTrue(delta.edgesAdded().isEmpty(), "The kept edge is not added"));
+        }
+
+        @Test
+        @DisplayName("keeps a moved module apart from its old place when its id equals the old path")
+        void keepsAMovedModuleApartFromItsOldPlace() {
+            var base = tree(List.of(module("core", "core", "npm")), List.of());
+            var head = tree(List.of(module("core", "moved", "npm")), List.of());
+
+            var delta = ChangeMapDelta.of(new TwoTrees(base, head), NO_THIRD_PARTY);
+
+            assertAll(
+                    () -> assertEquals(List.of("core"), delta.modulesAdded(), "The module at the new path is added"),
+                    () -> assertEquals(List.of("core (core)"), delta.modulesRemoved(),
+                            "The removed place has a name of its own"));
         }
 
         @Test

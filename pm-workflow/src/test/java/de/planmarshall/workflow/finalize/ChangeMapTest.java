@@ -649,6 +649,30 @@ class ChangeMapTest {
         }
 
         @Test
+        @DisplayName("names a refused baseline of a project below the root with its whole path (contract codes)")
+        void namesARefusedBaselineWithItsProjectPath() {
+            var path = "sub/.marshall/sanity/dependencies.json";
+            RevisionTree tree = createMock(RevisionTree.class);
+            expect(tree.paths()).andReturn(List.of(path)).anyTimes();
+            expect(tree.entriesNotRead()).andReturn(List.of()).anyTimes();
+            expect(tree.content(path, (int) SanityTeamFiles.MAX_BYTES + 1))
+                    .andReturn(Result.of("{ broken".getBytes(StandardCharsets.UTF_8)));
+            replay(tree);
+            WorktreeGitRead git = createMock(WorktreeGitRead.class);
+            expect(git.treeAt(baseRef)).andReturn(Result.of(tree));
+            replay(git);
+
+            var reading = ThirdParty.baselineAt(git, baseRef, "sub");
+
+            var refused = assertInstanceOf(DependenciesReading.Refused.class, reading,
+                    "A malformed baseline is refused");
+            assertAll(
+                    () -> assertEquals(path, refused.refusal().file(), "The refusal names the path that was read"),
+                    () -> assertEquals("malformed_document", refused.refusal().rule(),
+                            "The rule of the parser is kept"));
+        }
+
+        @Test
         @DisplayName("refuses a baseline blob git cannot read and one above the size bound (contract codes)")
         void refusesAnUnreadableOrOversizedBlob() {
             var path = "sub/.marshall/sanity/dependencies.json";
