@@ -166,7 +166,7 @@ class LocaliseSweepTest {
         replay(worktrees, starter);
 
         var build = assertInstanceOf(Build.class, LocaliseSweep.next(Input.builder().scopeId(PLAN).planId(PLAN)
-                .step(STEP).commits(commits).judged(Map.of()).running(commits.getLast(), job).build(), worktrees,
+                        .step(STEP).commits(commits).judged(Map.of()).running(commits.getLast(), job).build(), worktrees,
                 starter), "The step is the running build");
 
         verify(worktrees, starter);
